@@ -23,10 +23,7 @@ import { MembershipCharger } from '../../../helpers/MembershipCharger.js';
 import { MemberUserSyncer } from '../../../helpers/MemberUserSyncer.js';
 import { PeriodHelper } from '../../../helpers/PeriodHelper.js';
 import { RecordAnswerHelper } from '../../../helpers/RecordAnswerHelper.js';
-import {
-    sanitizeRichText,
-    sanitizeTranslatedRichText,
-} from '../../../helpers/RichTextSanitizer.js';
+import { sanitizeTranslatedRichText } from '../../../helpers/RichTextSanitizer.js';
 import { SetupStepUpdater } from '../../../helpers/SetupStepUpdater.js';
 import { TagHelper } from '../../../helpers/TagHelper.js';
 import { PlatformMembershipService } from '../../../services/PlatformMembershipService.js';
@@ -177,7 +174,7 @@ export class PatchPlatformEndpoint extends Endpoint<Params, Query, Body, Respons
                 }
                 if (newConfig.privacy !== undefined) {
                     for (const policy of platform.config.privacy.policies) {
-                        sanitizeRichText(policy.richText);
+                        sanitizeTranslatedRichText(policy.richText);
                     }
                 }
             }
