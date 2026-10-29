@@ -6,6 +6,7 @@ import type {
 } from '@stamhoofd/node-sql';
 import { SQL, SQLOrderBy } from '@stamhoofd/node-sql';
 import { Formatter } from '@stamhoofd/utility';
+import { SQLTranslatedString } from '../helpers/SQLTranslatedString.js';
 
 export const eventSorters: SQLSortDefinitions<Event> = new Map<string, SQLSortDefinition<Event>>([
     // WARNING! TEST NEW SORTERS THOROUGHLY!
@@ -34,11 +35,11 @@ export const eventSorters: SQLSortDefinitions<Event> = new Map<string, SQLSortDe
         'name',
         {
             getValue(a) {
-                return a.name;
+                return a.name.toString();
             },
             toSQL: (direction: SQLOrderByDirection): SQLOrderBy => {
                 return new SQLOrderBy({
-                    column: SQL.column('name'),
+                    column: new SQLTranslatedString(SQL.column('name'), '$.value'),
                     direction,
                 });
             },
