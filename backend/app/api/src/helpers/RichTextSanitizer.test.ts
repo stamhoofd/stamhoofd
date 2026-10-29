@@ -1,7 +1,13 @@
-import { RichText } from '@stamhoofd/structures';
+import { RichText, TranslatedRichText } from '@stamhoofd/structures';
+import { Language } from '@stamhoofd/types/Language';
 import { RichTextPolicy, sanitizeRichTextUrl } from '@stamhoofd/utility/RichTextPolicy.js';
 import { STExpect } from '@stamhoofd/test-utils';
-import { countParsedNodes, sanitizeRichText, sanitizeRichTextHtml } from './RichTextSanitizer.js';
+import {
+    countParsedNodes,
+    sanitizeRichText,
+    sanitizeRichTextHtml,
+    sanitizeTranslatedRichText,
+} from './RichTextSanitizer.js';
 import { defaultTreeAdapter, parseFragment } from 'parse5';
 import type { DefaultTreeAdapterTypes } from 'parse5';
 
@@ -548,6 +554,29 @@ describe('RichTextSanitizer', () => {
             sanitizeRichText(richText);
             expect(richText.html).toBe('<p>Hallo</p>');
             expect(richText.text).toBe('Hallo');
+        });
+    });
+
+    describe('sanitizeTranslatedRichText', () => {
+        const unsafe = (text: string) =>
+            RichText.create({ html: `<p>${text}</p><img src="x" onerror="alert(1)">`, text });
+
+        test('cleans an untranslated value', () => {
+            const value = TranslatedRichText.create(unsafe('Hallo'));
+            sanitizeTranslatedRichText(value);
+            expect(value.html).toBe('<p>Hallo</p>');
+        });
+
+        test('cleans every language, not only the one of the request', () => {
+            const value = TranslatedRichText.create({
+                [Language.Dutch]: unsafe('Hallo'),
+                [Language.French]: unsafe('Bonjour'),
+                [Language.English]: unsafe('Hello'),
+            });
+            sanitizeTranslatedRichText(value);
+            expect(value.getIfExists(Language.Dutch)?.html).toBe('<p>Hallo</p>');
+            expect(value.getIfExists(Language.French)?.html).toBe('<p>Bonjour</p>');
+            expect(value.getIfExists(Language.English)?.html).toBe('<p>Hello</p>');
         });
     });
 });

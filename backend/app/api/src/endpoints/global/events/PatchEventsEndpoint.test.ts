@@ -42,7 +42,11 @@ import {
     ResourcePermissions,
     RichText,
     TranslatedString,
+    TranslatedRichText,
+    TranslatedRichTextPatch,
+    Version,
 } from '@stamhoofd/structures';
+import { Language } from '@stamhoofd/types/Language';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { v4 as uuidv4 } from 'uuid';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
@@ -86,6 +90,9 @@ const TestRequest = {
         return await testServer.test(endpoint, request);
     },
 };
+
+const maliciousHtml =
+    '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>';
 
 describe('Endpoint.PatchEventsEndpoint', () => {
     let admin: User;
@@ -1177,7 +1184,9 @@ describe('Endpoint.PatchEventsEndpoint', () => {
                     startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
                     endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
                     meta: EventMeta.create({
-                        description: RichText.create({ html: maliciousHtml, text: 'Welkom klik' }),
+                        description: TranslatedRichText.create(
+                            RichText.create({ html: maliciousHtml, text: 'Welkom klik' }),
+                        ),
                     }),
                 }),
             );
@@ -1204,7 +1213,9 @@ describe('Endpoint.PatchEventsEndpoint', () => {
                 Event.patch({
                     id: event.id,
                     meta: EventMeta.patch({
-                        description: RichText.create({ html: maliciousHtml, text: 'Welkom klik' }),
+                        description: TranslatedRichText.create(
+                            RichText.create({ html: maliciousHtml, text: 'Welkom klik' }),
+                        ),
                     }),
                 }),
             );
@@ -1232,7 +1243,9 @@ describe('Endpoint.PatchEventsEndpoint', () => {
                 Event.patch({
                     id: event.id,
                     meta: EventMeta.patch({
-                        description: RichText.create({ html, text: 'Titel' }),
+                        description: TranslatedRichText.create(
+                            RichText.create({ html, text: 'Titel' }),
+                        ),
                     }),
                 }),
             );
@@ -1252,7 +1265,9 @@ describe('Endpoint.PatchEventsEndpoint', () => {
         const event = await new EventFactory({
             organization,
             meta: EventMeta.create({
-                description: RichText.create({ html: legacyHtml, text: 'Oud' }),
+                description: TranslatedRichText.create(
+                    RichText.create({ html: legacyHtml, text: 'Oud' }),
+                ),
             }),
         }).create();
 
@@ -1274,7 +1289,55 @@ describe('Endpoint.PatchEventsEndpoint', () => {
         expect(stored!.meta.description.html).toBe(legacyHtml);
     });
 
-    test('A patch of only the html of a description is stored sanitized', async () => {
+    test.each([
+        {
+            name: 'the whole text',
+            change: () => RichText.create({ html: maliciousHtml, text: 'Welkom klik' }),
+        },
+        { name: 'only the html', change: () => RichText.patch({ html: maliciousHtml }) },
+    ])(
+        'A patch of a description with $name of a language is stored sanitized',
+        async ({ change }) => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: minimumUserPermissions,
+            }).create();
+            const event = await new EventFactory({
+                organization,
+                meta: EventMeta.create({
+                    description: TranslatedRichText.create({
+                        [Language.Dutch]: RichText.create({ html: '<p>Oud</p>', text: 'Oud' }),
+                    }),
+                }),
+            }).create();
+
+            const body: Body = new PatchableArray();
+            body.addPatch(
+                Event.patch({
+                    id: event.id,
+                    meta: EventMeta.patch({
+                        description: new TranslatedRichTextPatch({
+                            [Language.French]: change(),
+                        }),
+                    }),
+                }),
+            );
+
+            const result = await TestRequest.patch({ body, user, organization });
+            expect(result.body[0].meta.description.get(Language.French).html).toBe(
+                '<p>Welkom</p><p>klik</p>',
+            );
+
+            const stored = await EventModel.getByID(event.id);
+            expect(stored!.meta.description.get(Language.French).html).toBe(
+                '<p>Welkom</p><p>klik</p>',
+            );
+            expect(stored!.meta.description.get(Language.Dutch).html).toBe('<p>Oud</p>');
+        },
+    );
+
+    test('A patch of only the html from an API client on the previous version is refused', async () => {
         const organization = await new OrganizationFactory({}).create();
         const user = await new UserFactory({
             organization,
@@ -1283,28 +1346,27 @@ describe('Endpoint.PatchEventsEndpoint', () => {
         const event = await new EventFactory({
             organization,
             meta: EventMeta.create({
-                description: RichText.create({ html: '<p>Oud</p>', text: 'Oud' }),
+                description: TranslatedRichText.create(
+                    RichText.create({ html: '<p>Oud</p>', text: 'Oud' }),
+                ),
             }),
         }).create();
+        const token = await SessionService.createSession(user);
 
-        const body: Body = new PatchableArray();
-        body.addPatch(
-            Event.patch({
-                id: event.id,
-                meta: EventMeta.patch({
-                    description: RichText.patch({
-                        html: '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>',
-                    }),
-                }),
-            }),
-        );
+        const description = { _isPatch: true, html: '<p>Welkom</p>' };
+        const patch = { _isPatch: true, id: event.id, meta: { _isPatch: true, description } };
+        const request = new Request({
+            method: 'PATCH',
+            url: baseUrl,
+            host: organization.getApiHost(),
+            version: Version - 1,
+            body: Promise.resolve(JSON.stringify([{ patch }])),
+            headers: { authorization: 'Bearer ' + token.accessToken },
+        });
+        await expect(testServer.test(endpoint, request)).rejects.toThrow('send the full rich text');
 
-        const result = await TestRequest.patch({ body, user, organization });
-        expect(result.body[0].meta.description.html).toBe('<p>Welkom</p><p>klik</p>');
-        expect(result.body[0].meta.description.text).toBe('Oud');
-
-        const stored = await EventModel.getByID(event.id);
-        expect(stored!.meta.description.html).toBe('<p>Welkom</p><p>klik</p>');
+        const stored = (await EventModel.getByID(event.id))!.meta.description;
+        expect(stored.html).toBe('<p>Oud</p>');
     });
 
     test('A description that is too long or too complex is refused', async () => {
@@ -1333,7 +1395,9 @@ describe('Endpoint.PatchEventsEndpoint', () => {
                     name: 'test event',
                     startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
                     endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-                    meta: EventMeta.create({ description: RichText.create({ html }) }),
+                    meta: EventMeta.create({
+                        description: TranslatedRichText.create(RichText.create({ html })),
+                    }),
                 }),
             );
 
@@ -1356,7 +1420,9 @@ describe('Endpoint.PatchEventsEndpoint', () => {
                 startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
                 endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
                 meta: EventMeta.create({
-                    description: RichText.create({ html: '<p>' + 'a'.repeat(200_001) + '</p>' }),
+                    description: TranslatedRichText.create(
+                        RichText.create({ html: '<p>' + 'a'.repeat(200_001) + '</p>' }),
+                    ),
                 }),
             }),
         );
