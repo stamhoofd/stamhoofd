@@ -34,6 +34,27 @@ class Cat extends AutoEncoder {
 }
 
 describe('DeepSet', () => {
+    it('replaces a nested value that changes between a dictionary and a class instance', () => {
+        const dog = () => Dog.create({ id: 'dog', name: 'Rex' });
+
+        const base: { value: unknown } = { value: { nl: dog() } };
+        const source: { value: unknown } = { value: dog() };
+        deepSet(base, source);
+        expect(base.value).toBeInstanceOf(Dog);
+        expect(base.value).toEqual(dog());
+        expect(source.value).toBe(base.value);
+
+        deepSet(base, { value: { nl: dog() } });
+        expect(base.value).not.toBeInstanceOf(Dog);
+        expect(base.value).toEqual({ nl: dog() });
+    });
+
+    it('still accepts a plain object with a part of the fields', () => {
+        const dog = Dog.create({ id: 'dog', name: 'Rex' });
+        dog.deepSet({ name: 'Fido' });
+        expect(dog).toEqual(Dog.create({ id: 'dog', name: 'Fido' }));
+    });
+
     it('notifies reactive observers and synchronizes wrapped container references', () => {
         const base = reactive({ nested: { name: 'before' }, items: ['before'], lookup: new Map([['key', 'before']]) });
         const references = { nested: base.nested, items: base.items, lookup: base.lookup };

@@ -1,5 +1,6 @@
 import { ArrayDecoder, EnumDecoder } from '@stamhoofd/common-encoding';
-import { AuditLogPatchItem, AuditLogPatchItemType, AuditLogReplacement, AuditLogReplacementType, BaseOrganization, EventNotification, EventNotificationStatus, MemberDetails, NationalRegisterNumberOptOut, Parent } from '@stamhoofd/structures';
+import { AuditLogPatchItem, AuditLogPatchItemType, AuditLogReplacement, AuditLogReplacementType, BaseOrganization, EventNotification, EventNotificationStatus, MemberDetails, NationalRegisterNumberOptOut, Parent, RichText, TranslatedRichText, TranslatedString } from '@stamhoofd/structures';
+import { Language } from '@stamhoofd/types/Language';
 import { ObjectDiffer } from './ObjectDiffer.js';
 
 describe('ObjectDiffer', () => {
@@ -233,6 +234,53 @@ describe('ObjectDiffer', () => {
             id: 'EventNotificationStatus',
             value: EventNotificationStatus.Draft,
             type: AuditLogReplacementType.Enum,
+        });
+    });
+
+    describe('Translated texts', () => {
+        const { Dutch, French, English } = Language;
+        type Texts = string | { [key in Language]?: string };
+
+        function richText(text: string) {
+            return RichText.create({ html: `<p>${text}</p>`, text });
+        }
+
+        const types = [
+            {
+                name: 'TranslatedString',
+                create: (texts: Texts) => new TranslatedString(texts),
+            },
+            {
+                name: 'TranslatedRichText',
+                create: (texts: Texts) => new TranslatedRichText(
+                    typeof texts === 'string'
+                        ? richText(texts)
+                        : Object.fromEntries(Object.entries(texts).map(([language, text]) => [language, richText(text)])),
+                ),
+            },
+        ];
+
+        test.each(types)('$name logs every changed language', ({ create }) => {
+            const diff = (from: Texts, to: Texts) => ObjectDiffer.diff(create(from), create(to), AuditLogReplacement.key('description'))
+                .map(item => [item.key.toKey(), item.oldValue?.value ?? null, item.value?.value ?? null]);
+
+            expect(diff('Hallo', 'Hallo')).toEqual([]);
+            expect(diff('Hallo', 'Dag')).toEqual([['description', 'Hallo', 'Dag']]);
+            expect(diff({ [Dutch]: 'Hallo', [French]: 'Bonjour' }, { [Dutch]: 'Dag', [French]: 'Bonjour', [English]: 'Hi' })).toEqual([
+                ['description.nl', 'Hallo', 'Dag'],
+                ['description.en', null, 'Hi'],
+            ]);
+
+            // A language was removed
+            expect(diff({ [Dutch]: 'Hallo', [French]: 'Bonjour' }, { [Dutch]: 'Hallo' })).toEqual([['description.fr', 'Bonjour', null]]);
+
+            // The text without a language was shown in every language
+            expect(diff('Hallo', { [Dutch]: 'Hallo' })).toEqual([]);
+            expect(diff('Hallo', { [Dutch]: 'Dag' })).toEqual([['description.nl', 'Hallo', 'Dag']]);
+            expect(diff({ [Dutch]: 'Hallo', [French]: 'Bonjour' }, 'Weg')).toEqual([
+                ['description.nl', 'Hallo', 'Weg'],
+                ['description.fr', 'Bonjour', 'Weg'],
+            ]);
         });
     });
 });

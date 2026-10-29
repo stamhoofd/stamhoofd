@@ -351,6 +351,21 @@ function diffMap(oldValue: unknown, value: unknown, key?: AuditLogReplacement) {
     return items;
 }
 
+/**
+ * A text without a language is what readers of every language saw, so it is compared with each translation.
+ */
+function diffTranslatedString(oldValue: TranslatedString, value: TranslatedString, key?: AuditLogReplacement): AuditLogPatchItem[] {
+    const languages = new Set([...oldValue.languages, ...value.languages]);
+    if (languages.size === 0) {
+        return diffUnknown(oldValue.toString(), value.toString(), key);
+    }
+    return [...languages].flatMap(language => diffUnknown(
+        oldValue.getIfExists(language),
+        value.getIfExists(language),
+        getDiffKey(language).prepend(key),
+    ));
+}
+
 export function transformValueForDiff(value: unknown) {
     if (typeof value === 'object' && value !== null && 'transformForDiff' in value && typeof value.transformForDiff === 'function') {
         return value.transformForDiff();
@@ -369,6 +384,10 @@ function diffUnknown(oldValue: unknown, value: unknown, key?: AuditLogReplacemen
     if ((oldValue === null || oldValue === undefined) && (value === null || value === undefined)) {
         // Both removed
         return [];
+    }
+
+    if (oldValue instanceof TranslatedString && value instanceof TranslatedString) {
+        return diffTranslatedString(oldValue, value, key);
     }
 
     if (Array.isArray(oldValue) && Array.isArray(value)) {
