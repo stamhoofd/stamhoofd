@@ -4,27 +4,40 @@
     </template>
 </template>
 
-<script setup lang="ts">
-import { LanguageHelper, TranslatedString } from '@stamhoofd/structures';
-import { computed } from 'vue';
-import { useEditorLanguage } from './hooks/useEditorLanguage';
+<script setup lang="ts" generic="T extends TranslateableValue">
+import { LanguageHelper, RichText, TranslatedRichText, TranslatedRichTextPatch, TranslatedString } from '@stamhoofd/structures';
+import type { Language } from '@stamhoofd/types/Language';
+import type { TranslateableValue } from './hooks/useEditorContext';
 import { ContextMenu, ContextMenuItem } from '../overlays/ContextMenu';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { useSwitchLanguage } from '../views/hooks/useSwitchLanguage';
 
-const value = defineModel<TranslatedString>({ required: true });
-const editorLanguage = useEditorLanguage();
+const value = defineModel<T>({ required: true });
 const { hasLanguages } = useSwitchLanguage();
-const isDefault = computed(() => {
-    return typeof value.value.translations === 'string';
-});
 
-const isMissing = computed(() => {
-    return editorLanguage.value && (!value.value.getIfExists(editorLanguage.value) && value.value.get(editorLanguage.value));
-});
+function untranslated(): TranslateableValue {
+    const v: TranslateableValue = value.value;
+    if (v instanceof TranslatedRichText) {
+        return new TranslatedRichText(v.toRichText());
+    }
+    return new TranslatedString(v.toString());
+}
 
-async function showAll() {
-    editorLanguage.value = null;
+function withLanguage(lang: Language): TranslateableValue {
+    // On an untranslated value, getIfExists returns the untranslated content and patch converts it into a language map
+    const v: TranslateableValue = value.value;
+    if (v instanceof TranslatedRichText) {
+        return v.patch(new TranslatedRichTextPatch({ [lang]: v.getIfExists(lang) ?? RichText.create({}) }));
+    }
+    return v.patch({ [lang]: v.getIfExists(lang) ?? '' });
+}
+
+function withoutLanguage(lang: Language): TranslateableValue {
+    const v: TranslateableValue = value.value;
+    if (v instanceof TranslatedRichText) {
+        return v.patch(new TranslatedRichTextPatch({ [lang]: null }));
+    }
+    return v.patch({ [lang]: null });
 }
 
 async function showMenu(event: MouseEvent) {
@@ -34,7 +47,7 @@ async function showMenu(event: MouseEvent) {
                 name: $t('%14n'),
                 selected: value.value.isDefault,
                 action: () => {
-                    value.value = value.value.patch(value.value.toString());
+                    value.value = untranslated() as T;
                 },
             }),
         ],
@@ -44,24 +57,14 @@ async function showMenu(event: MouseEvent) {
             action: () => {
                 const included = value.value.languages.includes(lang);
                 if (!included) {
-                    if (value.value.isDefault) {
-                        value.value = new TranslatedString({
-                            [lang]: value.value.toString(),
-                        });
-                    } else {
-                        value.value = value.value.patch({
-                            [lang]: value.value.getIfExists(lang) ?? '',
-                        });
-                    }
+                    value.value = withLanguage(lang) as T;
                 } else {
                     if (value.value.languages.length > 1) {
                         // Remove the language
-                        value.value = value.value.patch({
-                            [lang]: null,
-                        });
+                        value.value = withoutLanguage(lang) as T;
                     } else {
                         // Set as untranslated
-                        value.value = new TranslatedString(value.value.toString());
+                        value.value = untranslated() as T;
                     }
                 }
                 return false; // Do not close
