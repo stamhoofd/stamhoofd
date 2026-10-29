@@ -23,7 +23,10 @@ import { MembershipCharger } from '../../../helpers/MembershipCharger.js';
 import { MemberUserSyncer } from '../../../helpers/MemberUserSyncer.js';
 import { PeriodHelper } from '../../../helpers/PeriodHelper.js';
 import { RecordAnswerHelper } from '../../../helpers/RecordAnswerHelper.js';
-import { sanitizeRichText } from '../../../helpers/RichTextSanitizer.js';
+import {
+    sanitizeRichText,
+    sanitizeTranslatedRichText,
+} from '../../../helpers/RichTextSanitizer.js';
 import { SetupStepUpdater } from '../../../helpers/SetupStepUpdater.js';
 import { TagHelper } from '../../../helpers/TagHelper.js';
 import { PlatformMembershipService } from '../../../services/PlatformMembershipService.js';
@@ -167,10 +170,10 @@ export class PatchPlatformEndpoint extends Endpoint<Params, Query, Body, Respons
                 // Only the rich texts in this request, so other changes do not rewrite stored html.
                 // The policies are one list: a change to one policy sanitizes all of them.
                 if (newConfig.footerText !== undefined) {
-                    sanitizeRichText(platform.config.footerText);
+                    sanitizeTranslatedRichText(platform.config.footerText);
                 }
                 if (newConfig.shopFooterText !== undefined) {
-                    sanitizeRichText(platform.config.shopFooterText);
+                    sanitizeTranslatedRichText(platform.config.shopFooterText);
                 }
                 if (newConfig.privacy !== undefined) {
                     for (const policy of platform.config.privacy.policies) {

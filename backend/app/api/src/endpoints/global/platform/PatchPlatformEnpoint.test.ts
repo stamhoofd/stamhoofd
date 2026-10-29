@@ -24,6 +24,7 @@ import {
     responsibilityPermissionsStepFeatureFlag,
     RichText,
     Version,
+    TranslatedRichText,
 } from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';
 import { SessionService } from '../../../services/SessionService.js';
@@ -507,11 +508,15 @@ describe('Endpoint.PatchPlatform', () => {
             const response = await patchPlatform({
                 patch: PlatformStruct.patch({
                     config: PlatformConfig.patch({
-                        footerText: RichText.create({ html: maliciousHtml, text: 'Welkom klik' }),
-                        shopFooterText: RichText.create({
-                            html: maliciousHtml,
-                            text: 'Welkom klik',
-                        }),
+                        footerText: TranslatedRichText.create(
+                            RichText.create({ html: maliciousHtml, text: 'Welkom klik' }),
+                        ),
+                        shopFooterText: TranslatedRichText.create(
+                            RichText.create({
+                                html: maliciousHtml,
+                                text: 'Welkom klik',
+                            }),
+                        ),
                         privacy: PrivacySettings.create({
                             policies: [
                                 PlatformPolicy.create({
@@ -555,8 +560,12 @@ describe('Endpoint.PatchPlatform', () => {
 
         const platform = await Platform.getForEditing();
         const before = platform.config.clone();
-        platform.config.footerText = RichText.create({ html: legacyHtml, text: 'Oud' });
-        platform.config.shopFooterText = RichText.create({ html: legacyHtml, text: 'Oud' });
+        platform.config.footerText = TranslatedRichText.create(
+            RichText.create({ html: legacyHtml, text: 'Oud' }),
+        );
+        platform.config.shopFooterText = TranslatedRichText.create(
+            RichText.create({ html: legacyHtml, text: 'Oud' }),
+        );
         platform.config.privacy = PrivacySettings.create({
             policies: [
                 PlatformPolicy.create({
@@ -586,7 +595,9 @@ describe('Endpoint.PatchPlatform', () => {
             await patchPlatform({
                 patch: PlatformStruct.patch({
                     config: PlatformConfig.patch({
-                        footerText: RichText.create({ html: legacyHtml, text: 'Oud' }),
+                        footerText: TranslatedRichText.create(
+                            RichText.create({ html: legacyHtml, text: 'Oud' }),
+                        ),
                     }),
                 }),
                 organization,
