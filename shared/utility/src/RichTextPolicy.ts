@@ -151,6 +151,12 @@ export const RichTextPolicy = {
     maxLength: 200_000,
 
     /**
+     * The maximum number of characters of the encoded editor json the backend keeps.
+     * Short elements take about five times as many characters in the json as in the html.
+     */
+    maxJSONLength: 1_000_000,
+
+    /**
      * The maximum number of nodes (elements and texts) in the parsed html.
      * A long policy of 30 pages has a few thousand nodes. Html can be written so that a parser creates
      * many more nodes than it has tags, so the length alone does not limit the work of sanitizing.

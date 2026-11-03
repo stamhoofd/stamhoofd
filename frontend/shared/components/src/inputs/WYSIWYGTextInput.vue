@@ -42,7 +42,8 @@ import { DataValidator } from '@stamhoofd/utility';
 import Placeholder from '@tiptap/extension-placeholder';
 import Typography from '@tiptap/extension-typography';
 import StarterKit from '@tiptap/starter-kit';
-import { Editor, EditorContent } from '@tiptap/vue-3';
+import type { Extensions, JSONContent } from '@tiptap/vue-3';
+import { Editor, EditorContent, getHTMLFromFragment, getSchema } from '@tiptap/vue-3';
 import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import type { Ref } from 'vue';
 
@@ -113,32 +114,58 @@ onBeforeUnmount(() => {
     editor.value?.destroy();
 });
 
-function buildEditor() {
-    let content = model.value.html;
+/**
+ * TipTap shows an empty editor for a json it can't load, and the next save would then overwrite the html
+ */
+function canLoadJSON(json: unknown, extensions: Extensions): json is JSONContent {
+    try {
+        const schema = getSchema(extensions);
+        const node = schema.nodeFromJSON(json);
+        node.check();
+        // The check does not look at attributes, but writing the html throws for a link that is not a string
+        getHTMLFromFragment(node.content, schema);
+        return node.type === schema.topNodeType;
+    } catch {
+        return false;
+    }
+}
 
-    if (!content && model.value.text) {
+function buildEditor() {
+    const extensions: Extensions = [
+        StarterKit.configure({
+            heading: {
+                levels: [props.headingStartLevel as any, props.headingStartLevel + 1 as any],
+            },
+            link: false,
+        }),
+        RichTextLink,
+        Placeholder.configure({
+            placeholder: props.placeholder,
+        }),
+        WarningBox.configure({}),
+        Typography.configure({}),
+    ];
+
+    // Content stored before json existed only has html
+    let content: JSONContent | string = model.value.html;
+
+    if (canLoadJSON(model.value.json, extensions)) {
+        content = model.value.json;
+    } else if (!content && model.value.text) {
         // Special conversion operation
+        content = '';
         const splitted = model.value.text.split('\n');
         for (const split of splitted) (
             content += `<p>${escapeHtml(split)}</p>`
         );
     }
-    return new Editor({
+
+    // A full copy, because deepSet changes the value and the nodes in its json after a save
+    const originalValue = model.value.clone();
+    originalValue.json = JSON.parse(JSON.stringify(originalValue.json));
+    const newEditor = new Editor({
         content,
-        extensions: [
-            StarterKit.configure({
-                heading: {
-                    levels: [props.headingStartLevel as any, props.headingStartLevel + 1 as any],
-                },
-                link: false,
-            }),
-            RichTextLink,
-            Placeholder.configure({
-                placeholder: props.placeholder,
-            }),
-            WarningBox.configure({}),
-            Typography.configure({}),
-        ],
+        extensions,
         onSelectionUpdate: ({ editor: e }) => {
             if (showLinkEditor.value) {
                 if (e.isActive('link')) {
@@ -151,7 +178,11 @@ function buildEditor() {
             }
         },
         onUpdate: ({ editor: e }) => {
-            model.value = RichText.create({ html: e.getHTML(), text: e.getText() });
+            const html = e.getHTML();
+            // The stored json can be empty or have its keys in another order, so without this an undone change still counts as one
+            model.value = html === originalHTML
+                ? originalValue
+                : RichText.create({ html, text: e.getText(), json: e.getJSON() });
         },
         editorProps: {
             attributes: {
@@ -160,6 +191,8 @@ function buildEditor() {
             handleScrollToSelection: keepCaretVisible,
         },
     });
+    const originalHTML = newEditor.getHTML();
+    return newEditor;
 }
 
 function openLinkEditor() {

@@ -185,5 +185,12 @@ export function sanitizeRichText(richText: RichText) {
     const cleaned = sanitizeRichTextHtml(richText.html);
     if (cleaned !== richText.html) {
         richText.html = cleaned;
+        // The json still contains what was removed: without it the editor loads the sanitized html
+        richText.json = {};
+    }
+
+    if (JSON.stringify(richText.json).length > RichTextPolicy.maxJSONLength) {
+        // Not refused, because the editor can do without: it loads the html
+        richText.json = {};
     }
 }

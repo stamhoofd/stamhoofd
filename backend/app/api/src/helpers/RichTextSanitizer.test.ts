@@ -549,5 +549,34 @@ describe('RichTextSanitizer', () => {
             expect(richText.html).toBe('<p>Hallo</p>');
             expect(richText.text).toBe('Hallo');
         });
+
+        test('only keeps the editor json when the html did not change', () => {
+            const json = { type: 'doc', content: [{ type: 'paragraph' }] };
+
+            const clean = RichText.create({ html: '<p>Hallo</p>', text: 'Hallo', json });
+            sanitizeRichText(clean);
+            expect(clean.json).toEqual(json);
+
+            const unsafe = RichText.create({
+                html: '<p>Hallo</p><script>alert(1)</script>',
+                text: 'Hallo',
+                json,
+            });
+            sanitizeRichText(unsafe);
+            expect(unsafe.json).toEqual({});
+        });
+
+        test('drops a json that is too long, and keeps the rest', () => {
+            const text = 'a'.repeat(RichTextPolicy.maxJSONLength);
+            const richText = RichText.create({
+                html: '<p>Hallo</p>',
+                text: 'Hallo',
+                json: { type: 'doc', content: [{ type: 'text', text }] },
+            });
+            sanitizeRichText(richText);
+            expect(richText.json).toEqual({});
+            expect(richText.html).toBe('<p>Hallo</p>');
+            expect(richText.text).toBe('Hallo');
+        });
     });
 });
