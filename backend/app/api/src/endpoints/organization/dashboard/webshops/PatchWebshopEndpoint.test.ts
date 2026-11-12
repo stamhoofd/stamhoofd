@@ -43,6 +43,125 @@ describe('Endpoint.PatchWebshop', () => {
     }
     type AdminContext = Awaited<ReturnType<typeof createAdminContext>>;
 
+    describe('custom domains', () => {
+        beforeEach(() => {
+            TestUtils.setEnvironment('domains', {
+                ...STAMHOOFD.domains,
+                webshopCname: 'shop.stamhoofd.test',
+            });
+        });
+
+        async function createWebshopWithDomain(
+            organizationId: string,
+            options: { active: boolean; domain?: string; domainUri?: string },
+        ) {
+            const domain =
+                options.domain ??
+                'shop-' + Math.floor(Math.random() * 1_000_000_000) + '.example.test';
+            const webshop = await new WebshopFactory({ organizationId }).create();
+            webshop.domain = domain;
+            webshop.domainUri = options.domainUri ?? '';
+            webshop.meta.domainActive = options.active;
+            await webshop.save();
+            return { domain, webshop };
+        }
+
+        function buildDomainPatch(
+            { organization, token }: AdminContext,
+            webshop: Webshop,
+            domain: string,
+        ) {
+            const patch = PrivateWebshop.patch({
+                domain,
+                domainUri: 'promo',
+            });
+            const request = Request.buildJson(
+                'PATCH',
+                '/webshop/' + webshop.id,
+                organization.getApiHost(),
+                patch,
+            );
+            request.headers.authorization = 'Bearer ' + token.accessToken;
+            return request;
+        }
+
+        test.each([
+            ['an active', true],
+            ['an inactive', false],
+        ])('cannot use %s domain of another organization', async (_, active) => {
+            const owner = await createAdminContext();
+            const { domain } = await createWebshopWithDomain(owner.organization.id, { active });
+
+            const context = await createAdminContext();
+            const webshop = await new WebshopFactory({
+                organizationId: context.organization.id,
+            }).create();
+
+            await expect(
+                testServer.test(endpoint, buildDomainPatch(context, webshop, domain)),
+            ).rejects.toThrow(STExpect.simpleError({ code: 'domain_already_used' }));
+
+            const webshops = await Webshop.getByDomainOnly(domain);
+            expect(webshops.map((w) => w.organizationId)).toEqual([owner.organization.id]);
+        });
+
+        async function createSharedDomain(options: { ownActive: boolean }) {
+            const owner = await createAdminContext();
+            const { domain } = await createWebshopWithDomain(owner.organization.id, {
+                active: true,
+            });
+
+            const context = await createAdminContext();
+            await createWebshopWithDomain(context.organization.id, {
+                active: options.ownActive,
+                domain,
+                domainUri: 'own',
+            });
+            const webshop = await new WebshopFactory({
+                organizationId: context.organization.id,
+            }).create();
+
+            return { context, webshop, domain };
+        }
+
+        test('cannot use a domain of another organization when the own webshop on it is inactive', async () => {
+            const { context, webshop, domain } = await createSharedDomain({ ownActive: false });
+
+            await expect(
+                testServer.test(endpoint, buildDomainPatch(context, webshop, domain)),
+            ).rejects.toThrow(STExpect.simpleError({ code: 'domain_already_used' }));
+        });
+
+        test('can use a domain shared with another organization when the own webshop on it is active', async () => {
+            const { context, webshop, domain } = await createSharedDomain({ ownActive: true });
+
+            const response = await testServer.test(
+                endpoint,
+                buildDomainPatch(context, webshop, domain),
+            );
+            expect(response.body.domain).toBe(domain);
+            expect(response.body.domainUri).toBe('promo');
+        });
+
+        test.each([
+            ['an active', true],
+            ['an inactive', false],
+        ])('can use %s domain of the same organization', async (_, active) => {
+            const context = await createAdminContext();
+            const { domain } = await createWebshopWithDomain(context.organization.id, { active });
+            const webshop = await new WebshopFactory({
+                organizationId: context.organization.id,
+            }).create();
+
+            const response = await testServer.test(
+                endpoint,
+                buildDomainPatch(context, webshop, domain),
+            );
+            expect(response.body.domain).toBe(domain);
+            expect(response.body.domainUri).toBe('promo');
+        });
+    });
+
     test('defaultLanguage can be updated', async () => {
         const { organization, token } = await createAdminContext();
         const webshop = await new WebshopFactory({ organizationId: organization.id }).create();

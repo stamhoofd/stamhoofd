@@ -123,9 +123,16 @@ export class CreateWebshopEndpoint extends Endpoint<Params, Query, Body, Respons
                 }
 
                 const knownWebshops = await Webshop.getByDomainOnly(cleaned);
+                // A domain with a webshop of another organization is refused, unless this organization already has an active webshop on it.
+                // That exception keeps a few existing, legitimately shared domains working, and is where per-organization
+                // domain verification (a DNS token per organization) can later allow sharing. Until then, support can add an
+                // organization to a shared domain by setting `domain` and `meta.domainActive` on one of its webshops in the database.
+                const hasOwnActiveWebshop = !!knownWebshops.find(
+                    (w) => w.organizationId === organization.id && w.meta.domainActive,
+                );
                 if (
-                    knownWebshops.find((k) => k.meta.domainActive) &&
-                    !knownWebshops.find((w) => w.organizationId === organization.id)
+                    knownWebshops.find((w) => w.organizationId !== organization.id) &&
+                    !hasOwnActiveWebshop
                 ) {
                     throw new SimpleError({
                         code: 'domain_already_used',

@@ -33,12 +33,12 @@ describe('Endpoint.CreateWebshop', () => {
         return { organization, token };
     }
 
-    async function createWebshopWithActiveDomain(organizationId: string) {
+    async function createWebshopWithDomain(organizationId: string, options: { active: boolean }) {
         const domain = 'shop-' + Math.floor(Math.random() * 1_000_000_000) + '.example.test';
         const webshop = await new WebshopFactory({ organizationId }).create();
         webshop.domain = domain;
         webshop.domainUri = '';
-        webshop.meta.domainActive = true;
+        webshop.meta.domainActive = options.active;
         await webshop.save();
         return { domain, webshop };
     }
@@ -67,7 +67,9 @@ describe('Endpoint.CreateWebshop', () => {
             ['without a domain uri', null],
         ])('cannot use an active domain of another organization %s', async (_, domainUri) => {
             const owner = await createAdminContext();
-            const { domain } = await createWebshopWithActiveDomain(owner.organization.id);
+            const { domain } = await createWebshopWithDomain(owner.organization.id, {
+                active: true,
+            });
 
             const { organization, token } = await createAdminContext();
             const request = buildCreateRequest(organization, token, domain, domainUri);
@@ -82,7 +84,9 @@ describe('Endpoint.CreateWebshop', () => {
 
         test('cannot use an active domain of another organization with different casing', async () => {
             const owner = await createAdminContext();
-            const { domain } = await createWebshopWithActiveDomain(owner.organization.id);
+            const { domain } = await createWebshopWithDomain(owner.organization.id, {
+                active: true,
+            });
 
             const { organization, token } = await createAdminContext();
             const request = buildCreateRequest(organization, token, domain.toUpperCase(), 'promo');
@@ -92,9 +96,76 @@ describe('Endpoint.CreateWebshop', () => {
             );
         });
 
+        test.each([
+            ['with a domain uri', 'promo'],
+            ['without a domain uri', null],
+        ])('cannot use an inactive domain of another organization %s', async (_, domainUri) => {
+            const owner = await createAdminContext();
+            const { domain } = await createWebshopWithDomain(owner.organization.id, {
+                active: false,
+            });
+
+            const { organization, token } = await createAdminContext();
+            const request = buildCreateRequest(organization, token, domain, domainUri);
+
+            await expect(testServer.test(endpoint, request)).rejects.toThrow(
+                STExpect.simpleError({ code: 'domain_already_used' }),
+            );
+
+            const webshops = await Webshop.getByDomainOnly(domain);
+            expect(webshops.map((w) => w.organizationId)).toEqual([owner.organization.id]);
+        });
+
+        async function createSharedDomain(options: { ownActive: boolean }) {
+            const owner = await createAdminContext();
+            const { domain } = await createWebshopWithDomain(owner.organization.id, {
+                active: true,
+            });
+
+            const context = await createAdminContext();
+            const ownWebshop = await new WebshopFactory({
+                organizationId: context.organization.id,
+            }).create();
+            ownWebshop.domain = domain;
+            ownWebshop.domainUri = 'own';
+            ownWebshop.meta.domainActive = options.ownActive;
+            await ownWebshop.save();
+
+            return { ...context, domain };
+        }
+
+        test('cannot use a domain of another organization when the own webshop on it is inactive', async () => {
+            const { organization, token, domain } = await createSharedDomain({ ownActive: false });
+            const request = buildCreateRequest(organization, token, domain, 'promo');
+
+            await expect(testServer.test(endpoint, request)).rejects.toThrow(
+                STExpect.simpleError({ code: 'domain_already_used' }),
+            );
+        });
+
+        test('can use a domain shared with another organization when the own webshop on it is active', async () => {
+            const { organization, token, domain } = await createSharedDomain({ ownActive: true });
+            const request = buildCreateRequest(organization, token, domain, 'promo');
+
+            const response = await testServer.test(endpoint, request);
+            expect(response.body.domain).toBe(domain);
+            expect(response.body.domainUri).toBe('promo');
+        });
+
+        test('can add a webshop on an inactive domain of the same organization', async () => {
+            const { organization, token } = await createAdminContext();
+            const { domain } = await createWebshopWithDomain(organization.id, { active: false });
+
+            const request = buildCreateRequest(organization, token, domain, 'promo');
+            const response = await testServer.test(endpoint, request);
+
+            expect(response.body.domain).toBe(domain);
+            expect(response.body.domainUri).toBe('promo');
+        });
+
         test('can add a webshop on an active domain of the same organization', async () => {
             const { organization, token } = await createAdminContext();
-            const { domain } = await createWebshopWithActiveDomain(organization.id);
+            const { domain } = await createWebshopWithDomain(organization.id, { active: true });
 
             const request = buildCreateRequest(organization, token, domain, 'promo');
             const response = await testServer.test(endpoint, request);

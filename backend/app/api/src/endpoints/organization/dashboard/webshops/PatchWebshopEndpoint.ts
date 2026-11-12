@@ -133,35 +133,31 @@ export class PatchWebshopEndpoint extends Endpoint<Params, Query, Body, Response
                         // Check if this is a known domain
                         const knownWebshops = await Webshop.getByDomainOnly(cleaned);
 
-                        if (knownWebshops.length > 0) {
-                            const active = !!knownWebshops.find((k) => k.meta.domainActive);
+                        // Same rule as CreateWebshopEndpoint: see the comment there for why an own active webshop allows sharing
+                        const hasOwnActiveWebshop = !!knownWebshops.find(
+                            (w) => w.organizationId === organization.id && w.meta.domainActive,
+                        );
+                        if (
+                            knownWebshops.find((w) => w.organizationId !== organization.id) &&
+                            !hasOwnActiveWebshop
+                        ) {
+                            throw new SimpleError({
+                                code: 'domain_already_used',
+                                message: 'This domain is already used by another organization',
+                                human: $t(`%FM`),
+                                statusCode: 400,
+                            });
+                        }
 
-                            if (active) {
-                                const sameOrg = knownWebshops.find(
-                                    (w) => w.organizationId === organization.id,
-                                );
-                                const otherOrg = knownWebshops.find(
-                                    (w) => w.organizationId !== organization.id,
-                                );
-                                if (otherOrg && !sameOrg) {
-                                    throw new SimpleError({
-                                        code: 'domain_already_used',
-                                        message:
-                                            'This domain is already used by another organization',
-                                        human: $t('%FM'),
-                                        statusCode: 400,
-                                    });
-                                }
-
-                                // Automatically update the dns records already.
-                                // This domain was already used, so no risk of making DNS-caches dirty
-                                console.log(
-                                    'Automatically updating dns records for',
-                                    cleaned,
-                                    'during patch',
-                                );
-                                await webshop.updateDNSRecords();
-                            }
+                        if (knownWebshops.find((k) => k.meta.domainActive)) {
+                            // Automatically update the dns records already.
+                            // This domain was already used, so no risk of making DNS-caches dirty
+                            console.log(
+                                'Automatically updating dns records for',
+                                cleaned,
+                                'during patch',
+                            );
+                            await webshop.updateDNSRecords();
                         }
 
                         if (cleaned.length < 4 || !cleaned.includes('.')) {
