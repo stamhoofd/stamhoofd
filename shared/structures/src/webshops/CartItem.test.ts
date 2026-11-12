@@ -39,6 +39,46 @@ describe('Structure.CartItem', () => {
         },
     );
 
+    describe('amount', () => {
+        it.each([
+            [0, false],
+            [-1, false],
+            [0, true],
+            [-1, true],
+        ])('rejects amount %i (admin: %s)', (amount, admin) => {
+            const product = Product.create({ name: 'Product' });
+            const webshop = Webshop.create({ products: [product] });
+            const item = CartItem.create({ product, productPrice: product.prices[0], amount });
+
+            expect(() => item.validate(webshop, Cart.create({}), { admin })).toThrow(
+                expect.objectContaining({ code: 'invalid_amount' }),
+            );
+        });
+
+        it('sets a negative amount to 1 when the product can only be ordered once', () => {
+            const product = Product.create({ name: 'Product', allowMultiple: false });
+            const webshop = Webshop.create({ products: [product] });
+            const item = CartItem.create({ product, productPrice: product.prices[0], amount: -10 });
+
+            item.validate(webshop, Cart.create({}));
+            expect(item.amount).toBe(1);
+        });
+
+        it('sets a negative amount to 1 when the product collects a customer per item', () => {
+            const product = Product.create({ name: 'Ticket', enableCustomer: true });
+            const webshop = Webshop.create({ products: [product] });
+            const item = CartItem.create({
+                product,
+                productPrice: product.prices[0],
+                amount: -10,
+                customer: Customer.create({ firstName: 'John', lastName: 'Doe' }),
+            });
+
+            item.validate(webshop, Cart.create({}));
+            expect(item.amount).toBe(1);
+        });
+    });
+
     it('can contain multiple options for the same multiple choice menu', () => {
         const optionA = Option.create({ name: 'A' });
         const optionB = Option.create({ name: 'B' });

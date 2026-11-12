@@ -1068,6 +1068,85 @@ describe('Endpoint.PlaceOrderEndpoint', () => {
         });
     });
 
+    describe('Cart item amounts', () => {
+        function buildOrderData(items: CartItem[]) {
+            return OrderData.create({
+                paymentMethod: PaymentMethod.PointOfSale,
+                checkoutMethod: onSiteMethod,
+                timeSlot: slot4,
+                cart: Cart.create({ items }),
+                customer,
+            });
+        }
+
+        test('A negative item does not free up stock for another item', async () => {
+            product.stock = 2;
+            await saveChanges();
+
+            const r = Request.buildJson(
+                'POST',
+                `/webshop/${webshop.id}/order`,
+                organization.getApiHost(),
+                buildOrderData([
+                    CartItem.create({ product, productPrice: freeProductPrice, amount: -10 }),
+                    CartItem.create({ product, productPrice: freeProductPrice, amount: 12 }),
+                ]),
+            );
+            await expect(testServer.test(endpoint, r)).rejects.toThrow(
+                STExpect.simpleErrors([
+                    { code: 'invalid_amount' },
+                    // The rejected item isn't counted for the stock of the items after it
+                    { code: 'product_unavailable' },
+                ]),
+            );
+
+            await refreshAll();
+            expect(product.usedStock).toBe(0);
+        });
+
+        test.each([0, -1])('An item with amount %i is rejected', async (amount) => {
+            const r = Request.buildJson(
+                'POST',
+                `/webshop/${webshop.id}/order`,
+                organization.getApiHost(),
+                buildOrderData([
+                    CartItem.create({ product, productPrice: freeProductPrice, amount }),
+                ]),
+            );
+            await expect(testServer.test(endpoint, r)).rejects.toThrow(
+                STExpect.errorWithCode('invalid_amount'),
+            );
+        });
+
+        test('A negative item is rejected for manually created orders', async () => {
+            const patchArray: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
+            patchArray.addPut(
+                PrivateOrder.create({
+                    id: uuidv4(),
+                    data: buildOrderData([
+                        CartItem.create({ product, productPrice: freeProductPrice, amount: -10 }),
+                        CartItem.create({ product, productPrice: freeProductPrice, amount: 12 }),
+                    ]),
+                    webshopId: webshop.id,
+                }),
+            );
+
+            const r = Request.buildJson(
+                'PATCH',
+                `/webshop/${webshop.id}/orders`,
+                organization.getApiHost(),
+                patchArray,
+            );
+            r.headers.authorization = 'Bearer ' + token.accessToken;
+            await expect(testServer.test(patchWebshopOrdersEndpoint, r)).rejects.toThrow(
+                STExpect.errorWithCode('invalid_amount'),
+            );
+
+            await refreshAll();
+            expect(product.usedStock).toBe(0);
+        });
+    });
+
     describe('Order modes', () => {
         async function setOrderMode(orderMode: WebshopOrderMode) {
             webshop.meta.orderMode = orderMode;

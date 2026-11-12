@@ -47,7 +47,7 @@ export class CartStockHelper {
             if (item.product.id !== product.id) {
                 return prev;
             }
-            return prev + item.amount;
+            return prev + Math.max(0, item.amount);
         }, 0);
 
         const reserved = cart.items.reduce((prev, item) => {
@@ -122,7 +122,7 @@ export class CartStockHelper {
             if (item.productPrice.id !== productPrice.id) {
                 return prev;
             }
-            return prev + item.amount;
+            return prev + Math.max(0, item.amount);
         }, 0);
 
         const reserved = cart.items.reduce((prev, item) => {
@@ -217,7 +217,7 @@ export class CartStockHelper {
             if (!hasOption(item)) {
                 return prev;
             }
-            return prev + item.amount;
+            return prev + Math.max(0, item.amount);
         }, 0);
 
         const reserved = cart.items.reduce((prev, item) => {
@@ -376,7 +376,7 @@ export class CartStockHelper {
             if (item.product.id !== product.id) {
                 return prev;
             }
-            return prev + item.amount;
+            return prev + Math.max(0, item.amount);
         }, 0);
 
         const remaining = product.maxPerOrder - inCart;
@@ -442,7 +442,7 @@ export class CartStockHelper {
             if (item.code !== oldItem?.code) {
                 return prev;
             }
-            return prev + item.amount;
+            return prev + Math.max(0, item.amount);
         }, 0);
 
         if (inCart > 0) {

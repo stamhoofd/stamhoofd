@@ -506,8 +506,8 @@ const count = computed(() => {
         if (item.product.id !== product.value.id) {
             return prev;
         }
-        return prev + item.amount;
-    }, 0) - (props.oldItem?.amount ?? 0);
+        return prev + Math.max(0, item.amount);
+    }, 0) - Math.max(0, props.oldItem?.amount ?? 0);
 });
 
 const availableStock = computed(() => {

@@ -1068,6 +1068,18 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
             this.amount = 1;
         }
 
+        // A zero or negative amount would lower the stock counted for the other items in the cart
+        if (this.amount < 1) {
+            throw new SimpleError({
+                code: 'invalid_amount',
+                message: 'The amount of a cart item should be at least 1',
+                human: $t('Het aantal van {product} moet minstens 1 zijn.', {
+                    product: this.product.name,
+                }),
+                field: 'amount',
+            });
+        }
+
         // Check stock
         if (!admin) {
             if (!product.isEnabled && this.amount > this.reservedAmount) {
