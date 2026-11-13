@@ -1,8 +1,9 @@
 import { Request } from '@stamhoofd/node-endpoints';
-import type { Organization, User, Webshop, Token } from '@stamhoofd/models';
+import type { User, Webshop, Token } from '@stamhoofd/models';
 import {
     EventFactory,
     GroupFactory,
+    Organization,
     OrganizationFactory,
     OrganizationRegistrationPeriod,
     Platform,
@@ -280,6 +281,72 @@ describe('Endpoint.PatchOrganization', () => {
 
             expect(response.body.id).toEqual(organization.id);
             expect(response.body.name).toEqual('My crazy name');
+        });
+    });
+
+    describe('Impersonation feature flag', () => {
+        const patchFeatureFlags = async (
+            organization: Organization,
+            token: Token,
+            featureFlags: string[],
+        ) => {
+            return await patchOrganization({
+                patch: OrganizationStruct.patch({
+                    id: organization.id,
+                    privateMeta: OrganizationPrivateMetaData.patch({ featureFlags }),
+                }),
+                organization,
+                token,
+            });
+        };
+
+        test('An organization admin cannot enable impersonation', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = await SessionService.createSession(user);
+
+            await expect(patchFeatureFlags(organization, token, ['impersonation'])).rejects.toThrow(
+                STExpect.errorWithCode('permission_denied'),
+            );
+
+            const updated = await Organization.getByID(organization.id);
+            expect(updated?.privateMeta.featureFlags).not.toContain('impersonation');
+        });
+
+        test('An organization admin can change other feature flags while impersonation stays enabled', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            organization.privateMeta.featureFlags = ['impersonation'];
+            await organization.save();
+
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = await SessionService.createSession(user);
+
+            const response = await patchFeatureFlags(organization, token, [
+                'impersonation',
+                'other-flag',
+            ]);
+            expect(response.body.privateMeta?.featureFlags).toEqual([
+                'impersonation',
+                'other-flag',
+            ]);
+        });
+
+        test('A platform admin can enable impersonation', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = await SessionService.createSession(user);
+
+            const response = await patchFeatureFlags(organization, token, ['impersonation']);
+            expect(response.body.privateMeta?.featureFlags).toEqual(['impersonation']);
         });
     });
 

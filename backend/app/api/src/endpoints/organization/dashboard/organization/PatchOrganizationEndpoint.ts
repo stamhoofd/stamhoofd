@@ -226,10 +226,23 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                 }
                 organization.privateMeta.privateKey =
                     request.body.privateMeta.privateKey ?? organization.privateMeta.privateKey;
+                const hadImpersonation =
+                    organization.privateMeta.featureFlags.includes('impersonation');
                 organization.privateMeta.featureFlags = patchObject(
                     organization.privateMeta.featureFlags,
                     request.body.privateMeta.featureFlags,
                 );
+
+                // Impersonation lets admins sign in as other users, so only a platform admin may switch it on
+                if (
+                    !hadImpersonation &&
+                    organization.privateMeta.featureFlags.includes('impersonation') &&
+                    !Context.auth.hasPlatformFullAccess()
+                ) {
+                    throw Context.auth.error({
+                        message: 'Only platform admins can enable impersonation',
+                    });
+                }
                 organization.privateMeta.externalSyncData = patchObject(
                     organization.privateMeta.externalSyncData,
                     request.body.privateMeta.externalSyncData,
