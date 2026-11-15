@@ -1,4 +1,10 @@
-import { ArrayDecoder, AutoEncoder, field, IntegerDecoder, StringDecoder } from '@stamhoofd/common-encoding';
+import {
+    ArrayDecoder,
+    AutoEncoder,
+    field,
+    IntegerDecoder,
+    StringDecoder,
+} from '@stamhoofd/common-encoding';
 
 /**
  * A reason why a document, or the whole export when documentId is null, cannot be sent to Belcotax.
