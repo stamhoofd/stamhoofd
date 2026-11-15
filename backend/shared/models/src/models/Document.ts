@@ -91,19 +91,4 @@ export class Document extends QueryableModel {
     getStructure() {
         return DocumentStruct.create(this);
     }
-
-    static async deleteForRegistrations(registrations: Registration[]) {
-        if (registrations.length === 0) {
-            return [];
-        }
-
-        const existingDocuments = await Document.where({
-            registrationId: { sign: 'IN', value: registrations.map((r) => r.id) },
-        });
-
-        for (const document of existingDocuments) {
-            console.log('Deleting document for registration', document.registrationId);
-            await document.delete();
-        }
-    }
 }
