@@ -1147,6 +1147,188 @@ describe('Endpoint.PlaceOrderEndpoint', () => {
         });
     });
 
+    /**
+     * The stock calculations exclude the item that is being validated by its id, so items that share an id would
+     * not count against each other.
+     */
+    describe('Duplicate cart item ids', () => {
+        function buildOrderData(items: CartItem[]) {
+            return OrderData.create({
+                paymentMethod: PaymentMethod.PointOfSale,
+                checkoutMethod: onSiteMethod,
+                timeSlot: slot4,
+                cart: Cart.create({ items }),
+                customer,
+            });
+        }
+
+        function itemWithId(id: string, amount: number) {
+            return CartItem.create({ id, product, productPrice: freeProductPrice, amount });
+        }
+
+        test('Items with the same id do not bypass the product stock', async () => {
+            product.stock = 5;
+            await saveChanges();
+
+            const r = Request.buildJson(
+                'POST',
+                `/webshop/${webshop.id}/order`,
+                organization.getApiHost(),
+                buildOrderData([
+                    itemWithId('duplicate', 2),
+                    itemWithId('duplicate', 2),
+                    itemWithId('duplicate', 2),
+                ]),
+            );
+            await expect(testServer.test(endpoint, r)).rejects.toThrow(
+                STExpect.simpleErrors([
+                    { code: 'duplicate_cart_item' },
+                    { code: 'duplicate_cart_item' },
+                ]),
+            );
+
+            await refreshAll();
+            expect(product.usedStock).toBe(0);
+        });
+
+        test('Items with the same id do not bypass the maximum per order', async () => {
+            product.maxPerOrder = 2;
+            await saveChanges();
+
+            const r = Request.buildJson(
+                'POST',
+                `/webshop/${webshop.id}/order`,
+                organization.getApiHost(),
+                buildOrderData([itemWithId('duplicate', 2), itemWithId('duplicate', 2)]),
+            );
+            await expect(testServer.test(endpoint, r)).rejects.toThrow(
+                STExpect.errorWithCode('duplicate_cart_item'),
+            );
+
+            await refreshAll();
+            expect(product.usedStock).toBe(0);
+        });
+
+        test('Items with the same id cannot book the same seat twice', async () => {
+            const seat = () =>
+                CartReservedSeat.create({
+                    section: seatingPlan.sections[0].id,
+                    row: 'A',
+                    seat: '1',
+                });
+            const r = Request.buildJson(
+                'POST',
+                `/webshop/${webshop.id}/order`,
+                organization.getApiHost(),
+                buildOrderData([
+                    CartItem.create({
+                        id: 'duplicate',
+                        product: seatProduct,
+                        productPrice: seatProductPrice,
+                        amount: 1,
+                        seats: [seat()],
+                    }),
+                    CartItem.create({
+                        id: 'duplicate',
+                        product: seatProduct,
+                        productPrice: seatProductPrice,
+                        amount: 1,
+                        seats: [seat()],
+                    }),
+                ]),
+            );
+            await expect(testServer.test(endpoint, r)).rejects.toThrow(
+                STExpect.errorWithCode('duplicate_cart_item'),
+            );
+
+            await refreshAll();
+            expect(seatProduct.reservedSeats).toHaveLength(0);
+        });
+
+        test('Items with the same id are rejected for manually created orders', async () => {
+            product.stock = 5;
+            await saveChanges();
+
+            const patchArray: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
+            patchArray.addPut(
+                PrivateOrder.create({
+                    id: uuidv4(),
+                    data: buildOrderData([itemWithId('duplicate', 3), itemWithId('duplicate', 3)]),
+                    webshopId: webshop.id,
+                }),
+            );
+
+            const r = Request.buildJson(
+                'PATCH',
+                `/webshop/${webshop.id}/orders`,
+                organization.getApiHost(),
+                patchArray,
+            );
+            r.headers.authorization = 'Bearer ' + token.accessToken;
+            await expect(testServer.test(patchWebshopOrdersEndpoint, r)).rejects.toThrow(
+                STExpect.errorWithCode('duplicate_cart_item'),
+            );
+
+            await refreshAll();
+            expect(product.usedStock).toBe(0);
+        });
+
+        test('An item that repeats an id of an existing order is rejected when an admin edits the order', async () => {
+            product.stock = 5;
+            await saveChanges();
+
+            const placed = Request.buildJson(
+                'POST',
+                `/webshop/${webshop.id}/order`,
+                organization.getApiHost(),
+                buildOrderData([itemWithId('existing', 2)]),
+            );
+            const response: Response<OrderResponse> = await testServer.test(endpoint, placed);
+
+            const patchArray: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
+            patchArray.addPatch(
+                PrivateOrder.patch({
+                    id: response.body.order.id,
+                    data: OrderData.patch({
+                        cart: Cart.create({
+                            items: [itemWithId('existing', 2), itemWithId('existing', 3)],
+                        }),
+                    }),
+                }),
+            );
+
+            const r = Request.buildJson(
+                'PATCH',
+                `/webshop/${webshop.id}/orders`,
+                organization.getApiHost(),
+                patchArray,
+            );
+            r.headers.authorization = 'Bearer ' + token.accessToken;
+            await expect(testServer.test(patchWebshopOrdersEndpoint, r)).rejects.toThrow(
+                STExpect.errorWithCode('duplicate_cart_item'),
+            );
+
+            await refreshAll();
+            expect(product.usedStock).toBe(2);
+        });
+
+        test('Items with distinct ids within the stock are accepted', async () => {
+            product.stock = 5;
+            await saveChanges();
+
+            const r = Request.buildJson(
+                'POST',
+                `/webshop/${webshop.id}/order`,
+                organization.getApiHost(),
+                buildOrderData([itemWithId('first', 2), itemWithId('second', 2)]),
+            );
+            await testServer.test(endpoint, r);
+
+            await refreshAll();
+            expect(product.usedStock).toBe(4);
+        });
+    });
+
     describe('Order modes', () => {
         async function setOrderMode(orderMode: WebshopOrderMode) {
             webshop.meta.orderMode = orderMode;

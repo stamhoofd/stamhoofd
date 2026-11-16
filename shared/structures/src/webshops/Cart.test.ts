@@ -187,6 +187,44 @@ describe('Cart.removeItem and Cart.replaceItem with a participant per item', () 
     });
 });
 
+describe('Cart.validate with duplicate item ids', () => {
+    function setup() {
+        const product = Product.create({ name: 'A', stock: 5, maxPerOrder: 2 });
+        const webshop = Webshop.create({
+            meta: WebshopMetaData.create({ orderMode: WebshopOrderMode.Cart }),
+            products: [product],
+        });
+        const withId = (id: string) =>
+            CartItem.create({ id, product, productPrice: product.prices[0], amount: 2 });
+        return { webshop, withId };
+    }
+
+    it('rejects items that reuse the id of an earlier item and removes them', () => {
+        const { webshop, withId } = setup();
+        const first = withId('duplicate');
+        const cart = Cart.create({ items: [first, withId('duplicate'), withId('duplicate')] });
+
+        expect(() => cart.validate(webshop)).toThrow(
+            expect.objectContaining({
+                errors: [
+                    expect.objectContaining({ code: 'duplicate_cart_item' }),
+                    expect.objectContaining({ code: 'duplicate_cart_item' }),
+                ],
+            }),
+        );
+        expect(cart.items).toEqual([first]);
+    });
+
+    it('also rejects duplicate ids for admins', () => {
+        const { webshop, withId } = setup();
+        const cart = Cart.create({ items: [withId('duplicate'), withId('duplicate')] });
+
+        expect(() => cart.validate(webshop, true)).toThrow(
+            expect.objectContaining({ code: 'duplicate_cart_item' }),
+        );
+    });
+});
+
 describe('Cart.splitIntoUnits', () => {
     it('splits items with an amount into one item per unit', () => {
         const { productA, productB } = createWebshop(WebshopOrderMode.Bulk);

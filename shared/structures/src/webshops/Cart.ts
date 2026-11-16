@@ -225,11 +225,22 @@ export class Cart extends AutoEncoder {
         }: { validateSeats?: boolean; validateDetails?: boolean } = {},
     ) {
         const newItems: CartItem[] = [];
+        const newItemIds = new Set<string>();
         const errors = new SimpleErrors();
         const singleItem = webshop.orderMode === WebshopOrderMode.Single;
 
         for (const [index, item] of this.items.entries()) {
             try {
+                // The stock and seat checks recognise the item that is being validated by its id, so items that
+                // share an id would not count against each other
+                if (newItemIds.has(item.id)) {
+                    throw new SimpleError({
+                        code: 'duplicate_cart_item',
+                        message: 'Duplicate cart item id',
+                        human: $t('Dit artikel stond dubbel in je winkelmandje.'),
+                    });
+                }
+
                 item.validate(
                     webshop,
                     Cart.create({ items: [...newItems, ...this.items.slice(index)] }),
@@ -245,6 +256,7 @@ export class Cart extends AutoEncoder {
                     },
                 );
                 newItems.push(item);
+                newItemIds.add(item.id);
 
                 if (singleItem) {
                     break;
@@ -260,6 +272,7 @@ export class Cart extends AutoEncoder {
                 if (isSimpleError(e) && (e.meta as any)?.recoverable) {
                     item.cartError = e;
                     newItems.push(item);
+                    newItemIds.add(item.id);
 
                     if (singleItem) {
                         break;
