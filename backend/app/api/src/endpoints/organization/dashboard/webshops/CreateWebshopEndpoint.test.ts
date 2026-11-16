@@ -152,6 +152,34 @@ describe('Endpoint.CreateWebshop', () => {
             expect(response.body.domainUri).toBe('promo');
         });
 
+        test('cannot use a domain of another organization when the domain has more than 200 own webshops', async () => {
+            const owner = await createAdminContext();
+            const { domain, webshop: ownerWebshop } = await createWebshopWithDomain(
+                owner.organization.id,
+                { active: true },
+            );
+            // Sorts the webshop of the other organization after the own ones in the (domain, domainUri) index
+            ownerWebshop.domainUri = 'zzz';
+            await ownerWebshop.save();
+
+            const { organization, token } = await createAdminContext();
+            await Promise.all(
+                Array.from({ length: 200 }, async (_, i) => {
+                    const webshop = await new WebshopFactory({
+                        organizationId: organization.id,
+                    }).create();
+                    webshop.domain = domain;
+                    webshop.domainUri = 'own-' + i.toString().padStart(3, '0');
+                    await webshop.save();
+                }),
+            );
+
+            const request = buildCreateRequest(organization, token, domain, 'promo');
+            await expect(testServer.test(endpoint, request)).rejects.toThrow(
+                STExpect.simpleError({ code: 'domain_already_used' }),
+            );
+        });
+
         test('can add a webshop on an inactive domain of the same organization', async () => {
             const { organization, token } = await createAdminContext();
             const { domain } = await createWebshopWithDomain(organization.id, { active: false });

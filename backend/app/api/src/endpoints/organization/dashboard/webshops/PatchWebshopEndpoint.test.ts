@@ -160,6 +160,54 @@ describe('Endpoint.PatchWebshop', () => {
             expect(response.body.domain).toBe(domain);
             expect(response.body.domainUri).toBe('promo');
         });
+
+        test('cannot use a domain of another organization when the domain has more than 200 own webshops', async () => {
+            const owner = await createAdminContext();
+            // Sorts the webshop of the other organization after the own ones in the (domain, domainUri) index
+            const { domain } = await createWebshopWithDomain(owner.organization.id, {
+                active: true,
+                domainUri: 'zzz',
+            });
+
+            const context = await createAdminContext();
+            await Promise.all(
+                Array.from({ length: 200 }, (_, i) =>
+                    createWebshopWithDomain(context.organization.id, {
+                        active: false,
+                        domain,
+                        domainUri: 'own-' + i.toString().padStart(3, '0'),
+                    }),
+                ),
+            );
+            const webshop = await new WebshopFactory({
+                organizationId: context.organization.id,
+            }).create();
+
+            await expect(
+                testServer.test(endpoint, buildDomainPatch(context, webshop, domain)),
+            ).rejects.toThrow(STExpect.simpleError({ code: 'domain_already_used' }));
+        });
+
+        test('refreshes the DNS records when the domain is already active', async () => {
+            const context = await createAdminContext();
+            const { domain } = await createWebshopWithDomain(context.organization.id, {
+                active: true,
+            });
+            const webshop = await new WebshopFactory({
+                organizationId: context.organization.id,
+            }).create();
+            const updateDNSRecords = vi
+                .spyOn(Webshop.prototype, 'updateDNSRecords')
+                .mockResolvedValue(undefined);
+
+            try {
+                await testServer.test(endpoint, buildDomainPatch(context, webshop, domain));
+                expect(updateDNSRecords).toHaveBeenCalledOnce();
+                expect(updateDNSRecords.mock.contexts[0]).toMatchObject({ id: webshop.id });
+            } finally {
+                updateDNSRecords.mockRestore();
+            }
+        });
     });
 
     test('defaultLanguage can be updated', async () => {

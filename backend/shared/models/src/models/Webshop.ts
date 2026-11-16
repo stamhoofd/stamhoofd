@@ -1,7 +1,7 @@
 import type { ManyToOneRelation } from '@stamhoofd/node-database';
 import { column, Database } from '@stamhoofd/node-database';
 import { ArrayDecoder } from '@stamhoofd/common-encoding';
-import { QueryableModel } from '@stamhoofd/node-sql';
+import { QueryableModel, SQL } from '@stamhoofd/node-sql';
 import {
     Category,
     DNSRecordStatus,
@@ -145,6 +145,33 @@ export class Webshop extends QueryableModel {
 
         // Read member + address from first row
         return this.fromRows(rows, this.table);
+    }
+
+    /**
+     * Whether any webshop uses this domain, optionally only counting webshops of one organization,
+     * webshops of all other organizations, or webshops where the domain is active.
+     */
+    static async isDomainUsed(
+        domain: string,
+        options: { organizationId?: string; otherThanOrganizationId?: string; active?: true } = {},
+    ): Promise<boolean> {
+        const query = SQL.select(SQL.column('id'))
+            .from(SQL.table(this.table))
+            .where('domain', domain);
+
+        if (options.organizationId !== undefined) {
+            query.where('organizationId', options.organizationId);
+        }
+
+        if (options.otherThanOrganizationId !== undefined) {
+            query.whereNot('organizationId', options.otherThanOrganizationId);
+        }
+
+        if (options.active) {
+            query.where(SQL.jsonValue(SQL.column('meta'), '$.value.domainActive', 'UNSIGNED'), 1);
+        }
+
+        return (await query.first(false)) !== null;
     }
 
     // Methods

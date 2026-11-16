@@ -1,6 +1,6 @@
 import { Database } from '@stamhoofd/node-database';
 import { Request } from '@stamhoofd/node-endpoints';
-import { OrganizationFactory, Platform, ROOT_TENANT_ID } from '@stamhoofd/models';
+import { OrganizationFactory, Platform, ROOT_TENANT_ID, WebshopFactory } from '@stamhoofd/models';
 import { Version } from '@stamhoofd/structures';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 
@@ -75,6 +75,20 @@ describe('Endpoint.CheckDomainCertEndpoint', () => {
         await createTenant({ domain: 'tenant.example.com' });
 
         await expect(ask('tenant.example.com')).resolves.toBeDefined();
+    });
+
+    test.each([
+        ['active', true],
+        ['inactive', false],
+    ])('an %s webshop domain is accepted', async (_, domainActive) => {
+        const domain = 'shop-' + Math.floor(Math.random() * 1_000_000_000) + '.example.test';
+        const webshop = await new WebshopFactory({}).create();
+        webshop.domain = domain;
+        webshop.domainUri = 'promo';
+        webshop.meta.domainActive = domainActive;
+        await webshop.save();
+
+        await expect(ask(domain)).resolves.toBeDefined();
     });
 
     test('a tenant without a uri or domain matches nothing', async () => {

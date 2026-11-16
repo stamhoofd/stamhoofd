@@ -130,16 +130,16 @@ export class PatchWebshopEndpoint extends Endpoint<Params, Query, Body, Response
                         webshop.privateMeta.dnsRecords =
                             WebshopPrivateMetaData.buildDNSRecords(cleaned);
 
-                        // Check if this is a known domain
-                        const knownWebshops = await Webshop.getByDomainOnly(cleaned);
-
                         // Same rule as CreateWebshopEndpoint: see the comment there for why an own active webshop allows sharing
-                        const hasOwnActiveWebshop = !!knownWebshops.find(
-                            (w) => w.organizationId === organization.id && w.meta.domainActive,
-                        );
+                        const hasOwnActiveWebshop = await Webshop.isDomainUsed(cleaned, {
+                            organizationId: organization.id,
+                            active: true,
+                        });
                         if (
-                            knownWebshops.find((w) => w.organizationId !== organization.id) &&
-                            !hasOwnActiveWebshop
+                            !hasOwnActiveWebshop &&
+                            (await Webshop.isDomainUsed(cleaned, {
+                                otherThanOrganizationId: organization.id,
+                            }))
                         ) {
                             throw new SimpleError({
                                 code: 'domain_already_used',
@@ -149,7 +149,9 @@ export class PatchWebshopEndpoint extends Endpoint<Params, Query, Body, Response
                             });
                         }
 
-                        if (knownWebshops.find((k) => k.meta.domainActive)) {
+                        // Without an own active webshop, any other webshop on this domain was refused above,
+                        // so an active webshop on this domain can only be an own one
+                        if (hasOwnActiveWebshop) {
                             // Automatically update the dns records already.
                             // This domain was already used, so no risk of making DNS-caches dirty
                             console.log(

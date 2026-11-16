@@ -104,8 +104,7 @@ export class CheckDomainCertEndpoint extends Endpoint<Params, Query, Body, Respo
             return new Response(undefined);
         }
 
-        const webshops = await Webshop.getByDomainOnly(request.query.domain);
-        if (webshops.length > 0) {
+        if (await Webshop.isDomainUsed(request.query.domain)) {
             return new Response(undefined);
         }
 
