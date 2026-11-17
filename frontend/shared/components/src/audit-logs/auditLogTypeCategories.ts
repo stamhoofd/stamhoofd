@@ -129,6 +129,8 @@ export const auditLogTypeOrder: AuditLogType[] = [
     AuditLogType.StripeAccountAdded,
     AuditLogType.StripeAccountEdited,
     AuditLogType.StripeAccountDeleted,
+    AuditLogType.DataRetentionPolicyChanged,
+    AuditLogType.DataRetentionPendingChangeCancelled,
 
     AuditLogType.Unknown,
 ];
@@ -236,6 +238,8 @@ export function getAuditLogTypeCategory(type: AuditLogType, context: AuditLogTyp
         case AuditLogType.StripeAccountAdded:
         case AuditLogType.StripeAccountDeleted:
         case AuditLogType.StripeAccountEdited:
+        case AuditLogType.DataRetentionPolicyChanged:
+        case AuditLogType.DataRetentionPendingChangeCancelled:
             return AuditLogTypeCategory.Settings;
 
         case AuditLogType.Unknown:
