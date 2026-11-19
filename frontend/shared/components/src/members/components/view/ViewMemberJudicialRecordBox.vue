@@ -4,7 +4,8 @@
         <h2>{{ $t('Uittreksel strafregister') }}</h2>
 
         <STList>
-            <STListItem class="left-center">
+            <!-- Not centered: the status reads over several lines, like the rows of the responsibilities above it -->
+            <STListItem :selectable="canDeliver" :data-testid="canDeliver ? 'judicial-record-upload' : undefined" @click="canDeliver && startDelivery()">
                 <template #left>
                     <span :class="'icon ' + appearance.icon + ' ' + appearance.color" />
                 </template>
@@ -16,16 +17,25 @@
                 <p class="style-description-small">
                     {{ judicialRecord.description }}
                 </p>
+
+                <template v-if="canDeliver" #right>
+                    <span v-tooltip="$t('Uploaden')" class="icon upload gray" />
+                </template>
             </STListItem>
         </STList>
     </div>
 </template>
 
 <script setup lang="ts">
+import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
+import { AsyncComponent } from '#containers/AsyncComponent.ts';
+import { useAuth } from '#hooks/useAuth.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import type { PlatformMember } from '@stamhoofd/structures';
 import { JudicialRecordHelper, JudicialRecordStatus } from '@stamhoofd/structures';
+import { judicialRecordDeliveryFlowFirstStep } from '#judicial-record/judicialRecordDeliveryFlow.ts';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { computed } from 'vue';
 
 defineOptions({
@@ -38,10 +48,19 @@ const props = defineProps<{
 
 const platform = usePlatform();
 const organization = useOrganization();
+const auth = useAuth();
+const present = usePresent();
 
 const isConfigured = computed(() => JudicialRecordHelper.asksForExtract({ platform: platform.value, organization: organization.value }));
 
 const judicialRecord = computed(() => props.member.judicialRecord);
+
+/** A temporary rejection asks the member for another extract, so it is as open to a delivery as a first request. */
+const canDeliver = computed(() => {
+    return (judicialRecord.value.status === JudicialRecordStatus.Required
+        || judicialRecord.value.status === JudicialRecordStatus.TemporarilyRejected)
+        && auth.canAccessPlatformMember(props.member, PermissionLevel.Full);
+});
 
 /** One icon per status, so the block reads at a glance rather than by its words. */
 const appearance = computed((): { icon: string; color: string } => {
@@ -60,4 +79,26 @@ const appearance = computed((): { icon: string; color: string } => {
             return { icon: 'info', color: 'gray' };
     }
 });
+
+/**
+ * The same three steps as in the member portal, but presented as a popup on top of the member
+ * detail rather than pushed onto a tab: the detail is itself a popup, so pushing would bury it.
+ */
+async function startDelivery() {
+    await present({
+        components: [
+            new ComponentWithProperties(NavigationController, {
+                root: AsyncComponent(
+                    judicialRecordDeliveryFlowFirstStep.component,
+                    judicialRecordDeliveryFlowFirstStep.props({
+                        member: props.member,
+                        onBehalfOfMember: !auth.isOwnMember(props.member),
+                        dismissHandler: async navigate => await navigate.dismiss({ force: true }),
+                    }),
+                ),
+            }),
+        ],
+        modalDisplayStyle: 'popup',
+    });
+}
 </script>
