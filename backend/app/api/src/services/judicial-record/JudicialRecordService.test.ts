@@ -1,4 +1,8 @@
+import { Database } from '@stamhoofd/node-database';
 import { SimpleError, isSimpleError } from '@stamhoofd/common-errors';
+import { EmailMocker } from '@stamhoofd/email';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import type { Member, Organization } from '@stamhoofd/models';
 import {
     Image,
@@ -498,6 +502,15 @@ describe('JudicialRecordService.deliver', () => {
 
             expect(await deliver()).toBe(JudicialRecordStatus.Ok);
         });
+
+        /** The expiry mails ask whether the member still has to hold an extract, approved or not. */
+        test('the requirement leaves the delivered record out, unlike the delivery', async () => {
+            await storeRecord(JudicialRecordReviewDecision.Ok, new Date());
+
+            const { status } = await JudicialRecordService.getRequirement(member);
+
+            expect(status).toBe(JudicialRecordStatus.Required);
+        });
     });
 
     test('answers UnderReview on a failed Authentic check, rather than refusing the delivery', async () => {
@@ -719,5 +732,113 @@ describe('JudicialRecordService.review', () => {
             JudicialRecordReviewDecision.UnderReview,
         );
         expect(objects.has(delivered.file!.reference!)).toBe(true);
+    });
+});
+
+/**
+ * That the write path notifies at all, rather than only that the service would if it were called.
+ *
+ * Every approval is announced, an automatic one included, so the trigger has to sit on the write and not only
+ * on a reviewer's action - which is the thing a unit test of the notification service cannot show.
+ */
+describe('judicial record notifications are triggered by the write path', () => {
+    useFakeBucket();
+
+    let organization: Organization;
+    let responsibility: MemberResponsibility;
+    let originalResponsibilities: MemberResponsibility[];
+    let originalFeatureFlags: string[];
+    let member: Member;
+
+    beforeAll(async () => {
+        organization = await new OrganizationFactory({}).create();
+
+        const platform = await Platform.getForEditing();
+        originalResponsibilities = platform.config.responsibilities;
+        originalFeatureFlags = platform.config.featureFlags;
+
+        // Delivering is what sends these mails, and that asks for the feature flag
+        platform.config.featureFlags = [...originalFeatureFlags, judicialRecordFeatureFlag];
+        await platform.save();
+        await Platform.clearCache();
+
+        responsibility = await new PlatformResponsibilityFactory({
+            name: 'Notified',
+            judicialRecordMinimumAge: 18,
+        }).create();
+        await Platform.clearCache();
+
+        member = await new MemberFactory({
+            organization,
+            birthDay: { year: 1990, month: 1, day: 1 },
+        }).create();
+        member.details.email = 'nora@example.com';
+        await member.save();
+
+        await new MemberResponsibilityRecordFactory({
+            member,
+            organizationId: organization.id,
+            responsibility,
+            startDate: new Date(2020, 0, 1),
+        }).create();
+
+        for (const file of [
+            '../../migrations/1794326107-default-judicial-record-email-templates.sql',
+            '../../migrations/1794326109-default-judicial-record-identity-email-template.sql',
+        ]) {
+            await Database.statement(
+                await readFile(path.resolve(import.meta.dirname, file), 'utf-8'),
+            );
+        }
+    });
+
+    afterAll(async () => {
+        const platform = await Platform.getForEditing();
+        platform.config.responsibilities = originalResponsibilities;
+        platform.config.featureFlags = originalFeatureFlags;
+        await platform.save();
+        await Platform.clearCache();
+    });
+
+    // A delivery is only taken while the member is asked for one, so every test starts without a record
+    beforeEach(async () => {
+        for (const record of await JudicialRecord.select().where('memberId', member.id).fetch()) {
+            await record.delete();
+        }
+    });
+
+    function mockChecks(passed: boolean) {
+        checkJudicialRecordMock.mockReset();
+        assertChainNotRevokedMock.mockReset();
+        assertChainNotRevokedMock.mockResolvedValue(undefined);
+        checkJudicialRecordMock.mockResolvedValue({
+            report: passed
+                ? report({})
+                : report({ [JudicialRecordCheck.EmptyRecord]: JudicialRecordCheckStatus.Failed }),
+            certificatePath: CERTIFICATE_PATH,
+        });
+    }
+
+    test('an extract the checks approved on their own still tells the member', async () => {
+        mockChecks(true);
+
+        await JudicialRecordService.deliver(member, PDF);
+
+        const emails = await EmailMocker.transactional.getSucceededEmails();
+        expect(emails).toHaveLength(1);
+        expect(emails[0].to).toContain('nora@example.com');
+        expect(emails[0].text).toContain('goedgekeurd');
+    });
+
+    test('an extract waiting for a person does not tell the member it was decided', async () => {
+        mockChecks(false);
+
+        await JudicialRecordService.deliver(member, PDF);
+
+        const toMember = (await EmailMocker.transactional.getSucceededEmails()).filter((email) =>
+            email.to.includes('nora@example.com'),
+        );
+
+        expect(toMember).toHaveLength(0);
     });
 });

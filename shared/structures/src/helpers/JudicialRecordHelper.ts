@@ -373,6 +373,61 @@ export class JudicialRecordHelper {
     }
 
     /**
+     * Why a member who delivered before has to deliver again, or null when their responsibilities explain it better.
+     *
+     * This is the half of `Required` that the responsibilities cannot explain: a record exists, but
+     * `getStoredStatus` stopped accepting it. Without this the member reads the start date of their
+     * responsibility, which says nothing about a renewal they did nothing to cause.
+     */
+    static getRenewalReason({
+        record,
+        firstName,
+        requiredFrom,
+        atDate,
+    }: {
+        record: JudicialRecordCurrentRecord;
+        firstName: string;
+        requiredFrom: JudicialRecordRequiredFrom | null;
+        atDate: Date;
+    }): string | null {
+        // Checked in the same order as getStoredStatus, so one record never gives two different answers.
+        if (!record.identityMatches) {
+            // "Het vorige uittreksel" rather than "de goedkeuring": a delivery nobody looked at, or one that was
+            // refused, stops holding on a new name just the same.
+            return $t(
+                `Opnieuw verplicht omdat de naam of geboortedatum van {name} gewijzigd is sinds het vorige uittreksel.`,
+                { name: firstName },
+            );
+        }
+
+        if (record.reviewDecision === JudicialRecordReviewDecision.UnderReview) {
+            return record.hasDocument
+                ? null
+                : $t(
+                      `Opnieuw verplicht omdat het uittreksel dat op {date} geüpload werd, verwijderd is voordat het beoordeeld werd.`,
+                      { date: Formatter.date(record.deliveredAt, true) },
+                  );
+        }
+
+        const expiryDate = this.getExpiryDate(record.reviewedAt);
+
+        if (expiryDate === null || expiryDate > atDate) {
+            return null;
+        }
+
+        // A responsibility taken on after the previous decision expired is what asks for an extract now
+        if (requiredFrom !== null && requiredFrom.date > expiryDate) {
+            return null;
+        }
+
+        // "Beoordeling" rather than "goedkeuring": an expired PermanentlyRejected lands here too, and telling that
+        // member their approval expired would be plainly wrong.
+        return $t(`Opnieuw verplicht sinds {date}, toen de vorige beoordeling verliep.`, {
+            date: Formatter.date(expiryDate, true),
+        });
+    }
+
+    /**
      * Why the member has the status `getForMember` gave them, in the words of that status.
      *
      * A status the record decided is described by the record: a member whose extract was checked has no use for the
@@ -436,6 +491,20 @@ export class JudicialRecordHelper {
                 break;
 
             case JudicialRecordStatus.Required:
+                if (record !== null) {
+                    const renewalReason = this.getRenewalReason({
+                        record,
+                        firstName,
+                        requiredFrom,
+                        atDate,
+                    });
+
+                    if (renewalReason !== null) {
+                        return renewalReason;
+                    }
+                }
+                break;
+
             case JudicialRecordStatus.NotRequired:
                 break;
         }

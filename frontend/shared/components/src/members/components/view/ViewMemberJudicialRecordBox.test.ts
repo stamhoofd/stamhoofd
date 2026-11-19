@@ -312,3 +312,22 @@ test('leaves out the comment of a decision the status no longer rests on', () =>
     expect(document.body.textContent).toContain('Ontbreekt');
     expect(document.body.textContent).not.toContain('Niet autorijden met leden.');
 });
+
+test('tells a renamed member only that their name changed, and nothing of the extract before it', () => {
+    renderBox({ judicialRecord: MemberJudicialRecord.create({
+        reviewDecision: JudicialRecordReviewDecision.ConditionallyAccepted,
+        identityMatches: false,
+        deliveredAt: new Date(2026, 0, 10),
+        reviewedAt: new Date(2026, 0, 15),
+        reviewedBy: JudicialRecordReviewedBy.Organization,
+        comment: 'Niet autorijden met leden.',
+    }) });
+
+    const text = document.body.textContent ?? '';
+
+    expect(text).toContain('Ontbreekt');
+    expect(text).toContain('gewijzigd is sinds het vorige uittreksel');
+    expect(text).not.toContain('Niet autorijden met leden.');
+    expect(text).not.toContain('Door de organisatie');
+    expect(text).not.toContain('Gecontroleerd');
+});
