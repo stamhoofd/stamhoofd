@@ -35,6 +35,7 @@ import {
     EventMeta,
     GroupStatus,
     GroupType,
+    JudicialRecordReviewDetails,
     JudicialRecordReviewDecision,
     JudicialRecordReviewDetails,
     JudicialRecordStatus,
@@ -4234,7 +4235,21 @@ describe('Endpoint.GetMembersEndpoint', () => {
             }).create();
             const token = await SessionService.createSession(user);
 
-            return { token, members, memberIds: Object.values(members).map((m) => m.id) };
+            /** An administrator who may read every member, but holds no judicial record right. */
+            async function createReaderToken() {
+                const reader = await new UserFactory({
+                    globalPermissions: Permissions.create({ level: PermissionLevel.Read }),
+                }).create();
+
+                return await SessionService.createSession(reader);
+            }
+
+            return {
+                token,
+                createReaderToken,
+                members,
+                memberIds: Object.values(members).map((m) => m.id),
+            };
         }
 
         async function fetchMemberIds({
@@ -4277,6 +4292,33 @@ describe('Endpoint.GetMembersEndpoint', () => {
             await record.save();
             return record;
         }
+
+        test('Withholds the record from an administrator without the right to read the status', async () => {
+            const { createReaderToken, members, memberIds } = await setupMembers();
+            await approve(members.adult);
+
+            const readerToken = await createReaderToken();
+
+            const response = await testServer.test(
+                endpoint,
+                Request.get({
+                    path: baseUrl,
+                    host: platformHost,
+                    query: new LimitedFilteredRequest({
+                        filter: { id: { $in: memberIds } },
+                        sort: [{ key: 'id', order: SortItemDirection.ASC }],
+                        limit: 100,
+                    }),
+                    headers: { authorization: 'Bearer ' + readerToken.accessToken },
+                }),
+            );
+            expect(response.status).toBe(200);
+
+            // The member is readable, the status behind it is not
+            const approved = response.body.results.members.find((m) => m.id === members.adult.id);
+            expect(approved).toBeDefined();
+            expect(approved?.judicialRecord).toBeNull();
+        });
 
         test('Returns the stored record alongside the member, so the list and the member view agree', async () => {
             const { token, members, memberIds } = await setupMembers();
@@ -4374,6 +4416,90 @@ describe('Endpoint.GetMembersEndpoint', () => {
             });
 
             expect(ids).toIncludeSameMembers(memberIds);
+        });
+    });
+
+    describe('Who may see who reviewed a judicial record extract', () => {
+        const platformHost = 'platform.stamhoofd.app';
+
+        /** A reviewed record, with the audit trail a decision leaves behind. */
+        async function setup() {
+            const tag = await new OrganizationTagFactory({}).create();
+            const organization = await new OrganizationFactory({ period, tags: [tag.id] }).create();
+            const member = await new MemberFactory({}).create();
+            await new RegistrationFactory({ member, organization }).create();
+
+            const record = new JudicialRecord();
+            record.memberId = member.id;
+            record.reviewDecision = JudicialRecordReviewDecision.Ok;
+            record.reviewedAt = new Date();
+            record.reviewDetails = JudicialRecordReviewDetails.create({
+                userId: uuidv4(),
+                name: 'Wies Beoordelaar',
+                email: 'wies@example.com',
+                organizationId: organization.id,
+            });
+            await record.save();
+
+            return { tag, organization, member };
+        }
+
+        async function fetchMember(user: User, host: string, memberId: string) {
+            const token = await SessionService.createSession(user);
+            const response = await testServer.test(endpoint, Request.get({
+                path: baseUrl,
+                host,
+                query: new LimitedFilteredRequest({ filter: { id: memberId }, limit: 10 }),
+                headers: { authorization: 'Bearer ' + token.accessToken },
+            }));
+
+            return response.body.results.members.find(m => m.id === memberId) ?? null;
+        }
+
+        /** Granted for the tag of the member's organization, which is how the platform hands this right out. */
+        function reviewerForTag(tagId: string) {
+            return Permissions.create({
+                level: PermissionLevel.None,
+                resources: new Map([[
+                    PermissionsResourceType.OrganizationTags,
+                    new Map([[tagId, ResourcePermissions.create({
+                        level: PermissionLevel.Full,
+                        accessRights: [AccessRight.MemberReviewJudicialRecord],
+                    })]]),
+                ]]),
+            });
+        }
+
+        test('A reviewer sees who decided', async () => {
+            const { tag, member } = await setup();
+            const reviewer = await new UserFactory({ globalPermissions: reviewerForTag(tag.id) }).create();
+
+            const record = (await fetchMember(reviewer, platformHost, member.id))?.judicialRecord;
+
+            expect(record?.reviewDetails?.name).toBe('Wies Beoordelaar');
+            expect(record?.reviewDetails?.email).toBe('wies@example.com');
+        });
+
+        test('A full admin of the organization does not, because full access does not carry this right', async () => {
+            const { organization, member } = await setup();
+            const organizationAdmin = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+
+            const record = (await fetchMember(organizationAdmin, organization.getApiHost(), member.id))?.judicialRecord;
+
+            // The record itself stays: without it the member view falls back to Required for an approved member
+            expect(record?.reviewDecision).toBe(JudicialRecordReviewDecision.Ok);
+            expect(record?.reviewDetails).toBeNull();
+        });
+
+        test('A reviewer for another tag reaches neither the record nor the member', async () => {
+            const { member } = await setup();
+            const otherTag = await new OrganizationTagFactory({}).create();
+            const reviewer = await new UserFactory({ globalPermissions: reviewerForTag(otherTag.id) }).create();
+
+            expect(await fetchMember(reviewer, platformHost, member.id)).toBeNull();
         });
     });
 });

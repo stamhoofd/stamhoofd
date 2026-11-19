@@ -1,5 +1,5 @@
 <template>
-    <div v-if="isConfigured" id="judicial-record" class="container">
+    <div v-if="isVisible" id="judicial-record" class="container">
         <hr>
         <h2>{{ $t('Uittreksel strafregister') }}</h2>
 
@@ -42,11 +42,11 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
+import { judicialRecordDeliveryFlowFirstStep } from '#judicial-record/judicialRecordDeliveryFlow.ts';
 import type { PlatformMember } from '@stamhoofd/structures';
 import { JudicialRecordHelper, JudicialRecordStatus } from '@stamhoofd/structures';
-import { judicialRecordDeliveryFlowFirstStep } from '#judicial-record/judicialRecordDeliveryFlow.ts';
 import { Formatter } from '@stamhoofd/utility';
-import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { computed } from 'vue';
 
 defineOptions({
@@ -64,6 +64,15 @@ const present = usePresent();
 
 const isConfigured = computed(() => JudicialRecordHelper.asksForExtract({ platform: platform.value, organization: organization.value }));
 
+/**
+ * The status is behind a right of its own, which a member does not need for their own file.
+ *
+ * The block itself is shown whatever the status is, including `Niet vereist`: a reader who may see the status
+ * has to be able to tell "nothing is required of this member" apart from "this screen is not showing it".
+ */
+const isVisible = computed(() => isConfigured.value
+    && (auth.isOwnMember(props.member) || auth.hasAccessRight(AccessRight.MemberViewJudicialRecord)));
+
 const judicialRecord = computed(() => props.member.judicialRecord);
 const record = computed(() => props.member.patchedMember.judicialRecord);
 
@@ -71,7 +80,7 @@ const record = computed(() => props.member.patchedMember.judicialRecord);
 const canDeliver = computed(() => {
     return (judicialRecord.value.status === JudicialRecordStatus.Required
         || judicialRecord.value.status === JudicialRecordStatus.TemporarilyRejected)
-        && auth.canAccessPlatformMember(props.member, PermissionLevel.Full);
+        && (auth.isOwnMember(props.member) || auth.hasAccessRight(AccessRight.MemberViewJudicialRecord));
 });
 
 /** One icon per status, so the block reads at a glance rather than by its words. */
@@ -93,10 +102,29 @@ const appearance = computed((): { icon: string; color: string } => {
     }
 });
 
+/**
+ * Who last checked, in the words this reader is entitled to: a reviewer reads the name, everyone else reads
+ * whether it was the checks, the organization or the platform.
+ */
 const lastCheckedDescription = computed(() => {
     const reviewedAt = record.value?.reviewedAt;
 
-    return reviewedAt ? $t('Gecontroleerd op {date}', { date: Formatter.date(reviewedAt, true) }) : '';
+    if (!reviewedAt) {
+        return '';
+    }
+
+    const date = Formatter.date(reviewedAt, true);
+    const name = record.value?.reviewDetails?.name;
+
+    if (name) {
+        return $t('Gecontroleerd door {name} op {date}', { name, date });
+    }
+
+    const reviewedBy = record.value?.reviewedBy ?? null;
+
+    return reviewedBy === null
+        ? $t('Gecontroleerd op {date}', { date })
+        : $t('{by} op {date}', { by: JudicialRecordHelper.getReviewedByName(reviewedBy), date });
 });
 
 /**
@@ -111,7 +139,7 @@ async function startDelivery() {
                     judicialRecordDeliveryFlowFirstStep.component,
                     judicialRecordDeliveryFlowFirstStep.props({
                         member: props.member,
-                        onBehalfOfMember: true,
+                        onBehalfOfMember: !auth.isOwnMember(props.member),
                         dismissHandler: async navigate => await navigate.dismiss({ force: true }),
                     }),
                 ),

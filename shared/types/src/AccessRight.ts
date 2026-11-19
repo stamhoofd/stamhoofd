@@ -34,6 +34,22 @@ export enum AccessRight {
      */
     MemberManageNRN = 'MemberManageNRN',
 
+    /**
+     * Read a member's judicial record status, search and filter on it, and deliver an extract for them.
+     *
+     * The status says something about a person that most administrators have no business knowing, so it is
+     * behind a right of its own rather than following from access to the member.
+     */
+    MemberViewJudicialRecord = 'MemberViewJudicialRecord',
+
+    /**
+     * Review a delivered judicial record extract, and read the document and audit trail behind it.
+     *
+     * Only the platform can grant this, never an organization itself: the decision it records holds for every
+     * organization the member is registered in, so one organization would otherwise decide for all the others.
+     */
+    MemberReviewJudicialRecord = 'MemberReviewJudicialRecord',
+
     // Webshop level permissions
     WebshopScanTickets = 'WebshopScanTickets',
 

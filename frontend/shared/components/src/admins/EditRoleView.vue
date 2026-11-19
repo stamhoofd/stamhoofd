@@ -341,9 +341,9 @@ const allRoles = computed(() => [patched.value, ...props.inheritedRoles]);
 
 const organizationTagAccessRights = computed(() => {
     if ($feature('event-notifications')) {
-        return [AccessRight.EventWrite, AccessRight.OrganizationFinanceDirector, AccessRight.OrganizationEventNotificationReviewer, AccessRight.PlatformCreateOrganizations];
+        return [AccessRight.EventWrite, AccessRight.OrganizationFinanceDirector, AccessRight.OrganizationEventNotificationReviewer, AccessRight.PlatformCreateOrganizations, AccessRight.MemberReviewJudicialRecord];
     }
-    return [AccessRight.EventWrite, AccessRight.OrganizationFinanceDirector, AccessRight.PlatformCreateOrganizations];
+    return [AccessRight.EventWrite, AccessRight.OrganizationFinanceDirector, AccessRight.PlatformCreateOrganizations, AccessRight.MemberReviewJudicialRecord];
 });
 
 /**

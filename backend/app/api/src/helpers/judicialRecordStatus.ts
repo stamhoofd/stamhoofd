@@ -14,6 +14,7 @@ import {
 import {
     JudicialRecordHelper,
     JudicialRecordReviewDecision,
+    JudicialRecordReviewedBy,
     JudicialRecordStatus,
 } from '@stamhoofd/structures';
 
@@ -42,6 +43,29 @@ export async function getJudicialRecordMinimumAges(
     }
 
     return minimumAges;
+}
+
+/**
+ * Who gave this record its outcome, as much of it as every reader of the status may know.
+ *
+ * Null while nobody has decided. A reviewer always acted for an organization or for the platform, which is
+ * what `reviewDetails.organizationId` records; without reviewer details nobody looked, so it was the checks.
+ */
+export function judicialRecordReviewedBy(record: {
+    reviewedAt: Date | null;
+    reviewDetails: { userId: string | null; organizationId: string | null } | null;
+}): JudicialRecordReviewedBy | null {
+    if (record.reviewedAt === null) {
+        return null;
+    }
+
+    if (record.reviewDetails?.userId == null) {
+        return JudicialRecordReviewedBy.Automatic;
+    }
+
+    return record.reviewDetails.organizationId === null
+        ? JudicialRecordReviewedBy.Platform
+        : JudicialRecordReviewedBy.Organization;
 }
 
 /** The status of a member that matches none of the conditions below. */

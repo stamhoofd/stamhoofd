@@ -2,6 +2,7 @@ import { Column } from '#tables/classes/Column.ts';
 import type { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
 import type { AppType, Group, GroupCategoryTree, GroupPrice, Organization, Platform, PlatformMember, RecordAnswer, RegisterItemOption } from '@stamhoofd/structures';
 import type { Language } from '@stamhoofd/types/Language';
+import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { ContinuousMembershipStatus, GroupType, JudicialRecordHelper, JudicialRecordStatus, LanguageHelper, MembershipStatus } from '@stamhoofd/structures';
 import { Formatter, Sorter } from '@stamhoofd/utility';
@@ -12,7 +13,11 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
     const isPlatform = STAMHOOFD.userMode === 'platform';
     const showLanguage = organization ? organization.language === null : platform.language === null;
 
-    const asksForJudicialRecord = JudicialRecordHelper.asksForExtract({ platform, organization });
+    // Behind the right rather than behind access to the member: the status says something about a person
+    // that reading their file does not by itself entitle anyone to.
+    const asksForJudicialRecord
+        = JudicialRecordHelper.asksForExtract({ platform, organization })
+        && auth.hasAccessRight(AccessRight.MemberViewJudicialRecord);
 
     const allColumns: Column<ObjectType, any>[] = [
         new Column<ObjectType, string>({
