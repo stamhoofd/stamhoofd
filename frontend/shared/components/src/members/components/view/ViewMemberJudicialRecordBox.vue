@@ -14,6 +14,10 @@
                     {{ JudicialRecordHelper.getStatusName(judicialRecord.status) }}
                 </h3>
 
+                <p v-if="restsOnDecision && record?.comment" class="style-description-small pre-wrap">
+                    {{ $t('Opmerking: {comment}', { comment: record.comment }) }}
+                </p>
+
                 <p class="style-description-small">
                     {{ judicialRecord.description }}
                 </p>
@@ -54,6 +58,18 @@ const present = usePresent();
 const isConfigured = computed(() => JudicialRecordHelper.asksForExtract({ platform: platform.value, organization: organization.value }));
 
 const judicialRecord = computed(() => props.member.judicialRecord);
+const record = computed(() => props.member.patchedMember.judicialRecord);
+
+/**
+ * Whether the status shown is the decision on the delivered extract. Once that decision expired, or the member is no
+ * longer the person it was about, the status is about something else and nothing of the old extract belongs next to it.
+ */
+const restsOnDecision = computed(() => {
+    const status = judicialRecord.value.status;
+    return status === JudicialRecordStatus.Ok
+        || status === JudicialRecordStatus.TemporarilyRejected
+        || status === JudicialRecordStatus.PermanentlyRejected;
+});
 
 /** A temporary rejection asks the member for another extract, so it is as open to a delivery as a first request. */
 const canDeliver = computed(() => {

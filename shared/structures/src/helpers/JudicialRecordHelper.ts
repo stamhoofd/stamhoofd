@@ -1,4 +1,5 @@
 import { Formatter } from '@stamhoofd/utility';
+import { JudicialRecordReviewDecision } from '../members/JudicialRecordReview.js';
 import type { Organization } from '../Organization.js';
 import type { Platform } from '../Platform.js';
 import { hasJudicialRecordFeature } from './judicialRecordFeature.js';
@@ -7,8 +8,7 @@ import { hasJudicialRecordFeature } from './judicialRecordFeature.js';
  * The judicial record status of a member: what the rest of the system acts on.
  *
  * Every status the feature will ever have is here from the start, so a call site that switches on one does
- * not have to be found again later. Only `NotRequired` and `Required` are reached until a member can
- * actually deliver an extract; the delivered outcomes follow further down the stack.
+ * not have to be found again later.
  *
  * The delivered outcomes live here rather than in an enum of their own so that a member has one judicial
  * record status, not two that have to be combined at every call site. Each outcome a reviewer can give keeps
@@ -37,6 +37,9 @@ export enum JudicialRecordStatus {
     /** An extract was accepted. */
     Ok = 'Ok',
 }
+
+/** How long a reviewer's decision stands before the member has to deliver again. */
+export const JUDICIAL_RECORD_VALIDITY_YEARS = 3;
 
 /**
  * A status with the reason behind it, so a member view can explain why an extract is (not) required.
@@ -67,6 +70,17 @@ export interface JudicialRecordRequiredFrom {
     minimumAge: number | null;
 }
 
+/** The member's current judicial record, reduced to what decides their status. */
+export interface JudicialRecordCurrentRecord {
+    reviewDecision: JudicialRecordReviewDecision;
+
+    /** When the extract was uploaded. */
+    deliveredAt: Date;
+
+    /** When a reviewer decided, null while nobody has looked. */
+    reviewedAt: Date | null;
+}
+
 export class JudicialRecordHelper {
     /**
      * Whether any responsibility asks for a judicial record extract.
@@ -78,13 +92,7 @@ export class JudicialRecordHelper {
      * This is also where the feature flag is answered: everything the feature shows or asks for hangs off this
      * one question, so turning the flag off hides all of it without a second check anywhere else.
      */
-    static asksForExtract({
-        platform,
-        organization,
-    }: {
-        platform: Platform;
-        organization?: Organization | null;
-    }): boolean {
+    static asksForExtract({ platform, organization }: { platform: Platform; organization?: Organization | null }): boolean {
         if (!hasJudicialRecordFeature({ platform, organization })) {
             return false;
         }
@@ -112,6 +120,54 @@ export class JudicialRecordHelper {
     }
 
     /**
+     * The status a member's current record gives them, or null when the record does not decide it.
+     *
+     * Null means fall back to the responsibilities: there is no usable record, so the member is in the same
+     * position as one who never delivered.
+     */
+    static getStoredStatus(record: JudicialRecordCurrentRecord | null, atDate: Date = new Date()): JudicialRecordStatus | null {
+        if (record === null) {
+            return null;
+        }
+
+        switch (record.reviewDecision) {
+            case JudicialRecordReviewDecision.UnderReview:
+                // Nobody has looked yet, so there is no decision to expire.
+                return JudicialRecordStatus.UnderReview;
+
+            case JudicialRecordReviewDecision.TemporarilyRejected:
+                // The member has to deliver another extract, which is what this status already asks of them,
+                // so there is nothing for an expiry to change.
+                return JudicialRecordStatus.TemporarilyRejected;
+
+            case JudicialRecordReviewDecision.Ok:
+                return this.hasExpired(record.reviewedAt, atDate) ? null : JudicialRecordStatus.Ok;
+
+            case JudicialRecordReviewDecision.ConditionallyAccepted:
+                return this.hasExpired(record.reviewedAt, atDate) ? null : JudicialRecordStatus.ConditionallyAccepted;
+
+            case JudicialRecordReviewDecision.PermanentlyRejected:
+                return this.hasExpired(record.reviewedAt, atDate) ? null : JudicialRecordStatus.PermanentlyRejected;
+        }
+    }
+
+    /** The date a decision taken on `reviewedAt` stops standing. Null for a record nobody decided. */
+    static getExpiryDate(reviewedAt: Date | null): Date | null {
+        if (reviewedAt === null) {
+            return null;
+        }
+
+        return Formatter.luxon(reviewedAt).startOf('day').plus({ years: JUDICIAL_RECORD_VALIDITY_YEARS }).toJSDate();
+    }
+
+    /** Whether a decision taken on `reviewedAt` no longer stands. A record nobody decided cannot expire. */
+    static hasExpired(reviewedAt: Date | null, atDate: Date = new Date()): boolean {
+        const expiryDate = this.getExpiryDate(reviewedAt);
+
+        return expiryDate !== null && expiryDate <= atDate;
+    }
+
+    /**
      * The date from which a member is at least `minimumAge` years old. Null when their birth day is unknown.
      */
     static getMinimumAgeDate(birthDay: Date | null, minimumAge: number): Date | null {
@@ -123,24 +179,14 @@ export class JudicialRecordHelper {
     }
 
     /** Whether the member holds this responsibility on `atDate`. */
-    static holdsResponsibility(
-        responsibility: JudicialRecordResponsibility,
-        atDate: Date,
-    ): boolean {
-        return (
-            responsibility.startDate <= atDate &&
-            (responsibility.endDate === null || responsibility.endDate > atDate)
-        );
+    static holdsResponsibility(responsibility: JudicialRecordResponsibility, atDate: Date): boolean {
+        return responsibility.startDate <= atDate && (responsibility.endDate === null || responsibility.endDate > atDate);
     }
 
     /**
      * Whether this single responsibility requires the member to have an extract checked on `atDate`.
      */
-    static requiresExtract({
-        responsibility,
-        birthDay,
-        atDate = new Date(),
-    }: {
+    static requiresExtract({ responsibility, birthDay, atDate = new Date() }: {
         responsibility: JudicialRecordResponsibility;
         birthDay: Date | null;
         atDate?: Date;
@@ -162,11 +208,7 @@ export class JudicialRecordHelper {
      * The earliest date from which the responsibilities the member holds on `atDate` ask for an extract. Null when
      * none of them asks for one.
      */
-    static getRequiredFrom({
-        birthDay,
-        responsibilities,
-        atDate,
-    }: {
+    static getRequiredFrom({ birthDay, responsibilities, atDate }: {
         birthDay: Date | null;
         responsibilities: JudicialRecordResponsibility[];
         atDate: Date;
@@ -174,23 +216,16 @@ export class JudicialRecordHelper {
         let requiredFrom: JudicialRecordRequiredFrom | null = null;
 
         for (const responsibility of responsibilities) {
-            if (
-                responsibility.minimumAge === null ||
-                !this.holdsResponsibility(responsibility, atDate)
-            ) {
+            if (responsibility.minimumAge === null || !this.holdsResponsibility(responsibility, atDate)) {
                 continue;
             }
 
             const minimumAgeDate = this.getMinimumAgeDate(birthDay, responsibility.minimumAge);
-            const reachesAgeLater =
-                minimumAgeDate !== null && minimumAgeDate > responsibility.startDate;
+            const reachesAgeLater = minimumAgeDate !== null && minimumAgeDate > responsibility.startDate;
             const date = reachesAgeLater ? minimumAgeDate : responsibility.startDate;
 
             if (requiredFrom === null || date < requiredFrom.date) {
-                requiredFrom = {
-                    date,
-                    minimumAge: reachesAgeLater ? responsibility.minimumAge : null,
-                };
+                requiredFrom = { date, minimumAge: reachesAgeLater ? responsibility.minimumAge : null };
             }
         }
 
@@ -200,32 +235,33 @@ export class JudicialRecordHelper {
     /**
      * The judicial record status of the member on `atDate`, with the reason behind it.
      */
-    static getForMember({
-        firstName,
-        birthDay,
-        responsibilities,
-        atDate = new Date(),
-    }: {
+    static getForMember({ firstName, birthDay, responsibilities, record = null, atDate = new Date() }: {
         /** Used in the description, so it talks about the member by name. */
         firstName: string;
         birthDay: Date | null;
         responsibilities: JudicialRecordResponsibility[];
+
+        /** The member's current record, when they have one. */
+        record?: JudicialRecordCurrentRecord | null;
         atDate?: Date;
     }): JudicialRecordForMember {
-        const status = responsibilities.some((responsibility) =>
-            this.requiresExtract({ responsibility, birthDay, atDate }),
-        )
-            ? JudicialRecordStatus.Required
-            : JudicialRecordStatus.NotRequired;
+        const requiresExtract = responsibilities.some(responsibility => this.requiresExtract({ responsibility, birthDay, atDate }));
+
+        // A delivered outcome only says anything while an extract is actually required: a member who no longer
+        // holds a responsibility that asks for one is NotRequired, whatever they delivered before.
+        const stored = requiresExtract ? this.getStoredStatus(record, atDate) : null;
+
+        const status = stored
+            ?? (requiresExtract ? JudicialRecordStatus.Required : JudicialRecordStatus.NotRequired);
 
         return {
             status,
             description: this.getDescription({
+                status,
                 firstName,
                 requiredFrom: this.getRequiredFrom({ birthDay, responsibilities, atDate }),
-                holdsResponsibility: responsibilities.some((responsibility) =>
-                    this.holdsResponsibility(responsibility, atDate),
-                ),
+                holdsResponsibility: responsibilities.some(responsibility => this.holdsResponsibility(responsibility, atDate)),
+                record,
                 atDate,
             }),
         };
@@ -233,26 +269,65 @@ export class JudicialRecordHelper {
 
     /**
      * Why the member has the status `getForMember` gave them, in the words of that status.
+     *
+     * A status the record decided is described by the record: a member whose extract was checked has no use for the
+     * date their responsibility started asking for one. The responsibilities describe the rest.
      */
-    static getDescription({
-        firstName,
-        requiredFrom,
-        holdsResponsibility,
-        atDate,
-    }: {
+    static getDescription({ status, firstName, requiredFrom, holdsResponsibility, record, atDate }: {
+        status: JudicialRecordStatus;
         firstName: string;
         requiredFrom: JudicialRecordRequiredFrom | null;
 
         /** Whether the member holds any responsibility on `atDate`, one that asks for an extract or not. */
         holdsResponsibility: boolean;
+        record: JudicialRecordCurrentRecord | null;
         atDate: Date;
     }): string {
+        const reviewedAt = record?.reviewedAt ?? null;
+        const expiryDate = this.getExpiryDate(reviewedAt);
+
+        switch (status) {
+            case JudicialRecordStatus.UnderReview:
+                if (record !== null) {
+                    return $t(`Geüpload op {date}.`, { date: Formatter.date(record.deliveredAt, true) });
+                }
+                break;
+
+            case JudicialRecordStatus.Ok:
+                if (reviewedAt !== null && expiryDate !== null) {
+                    return $t(`Gecontroleerd op {date}, geldig tot {expiryDate}.`, {
+                        date: Formatter.date(reviewedAt, true),
+                        expiryDate: Formatter.date(expiryDate, true),
+                    });
+                }
+                break;
+
+            case JudicialRecordStatus.TemporarilyRejected:
+                if (reviewedAt !== null) {
+                    return $t(`Afgekeurd op {date}. {name} moet een nieuw uittreksel uploaden.`, {
+                        date: Formatter.date(reviewedAt, true),
+                        name: firstName,
+                    });
+                }
+                break;
+
+            case JudicialRecordStatus.PermanentlyRejected:
+                if (reviewedAt !== null && expiryDate !== null) {
+                    return $t(`Afgekeurd op {date}. Deze beslissing geldt tot {expiryDate}.`, {
+                        date: Formatter.date(reviewedAt, true),
+                        expiryDate: Formatter.date(expiryDate, true),
+                    });
+                }
+                break;
+
+            case JudicialRecordStatus.Required:
+            case JudicialRecordStatus.NotRequired:
+                break;
+        }
+
         if (requiredFrom === null) {
             return holdsResponsibility
-                ? $t(
-                      `Geen enkele functie van {name} vraagt een uittreksel uit het strafregister.`,
-                      { name: firstName },
-                  )
+                ? $t(`Geen enkele functie van {name} vraagt een uittreksel uit het strafregister.`, { name: firstName })
                 : $t(`{name} heeft geen functies.`, { name: firstName });
         }
 
@@ -260,24 +335,13 @@ export class JudicialRecordHelper {
 
         // Only responsibilities the member already holds count, so one decided by its start date started in the past.
         if (requiredFrom.minimumAge === null) {
-            return $t(`Verplicht sinds {date}, toen {name} deze functie kreeg.`, {
-                date,
-                name: firstName,
-            });
+            return $t(`Verplicht sinds {date}, toen {name} deze functie kreeg.`, { date, name: firstName });
         }
 
         const ordinal = Formatter.ordinalNumber(requiredFrom.minimumAge);
 
         return requiredFrom.date <= atDate
-            ? $t(`Verplicht sinds {date}, {name}'s {ordinal} verjaardag.`, {
-                  date,
-                  ordinal,
-                  name: firstName,
-              })
-            : $t(`Verplicht vanaf {date}, {name}'s {ordinal} verjaardag.`, {
-                  date,
-                  ordinal,
-                  name: firstName,
-              });
+            ? $t(`Verplicht sinds {date}, {name}'s {ordinal} verjaardag.`, { date, ordinal, name: firstName })
+            : $t(`Verplicht vanaf {date}, {name}'s {ordinal} verjaardag.`, { date, ordinal, name: firstName });
     }
 }
