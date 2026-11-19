@@ -44,6 +44,16 @@ const slots = defineSlots<{
     actions?: () => any;
 }>();
 
+const props = withDefaults(defineProps<{
+    /**
+     * The room the view needs next to the preview. Set it when --preview-panel-width depends on the height of
+     * the panel: the preview then only gets a column while this much is left next to it.
+     */
+    minViewWidth?: number | null;
+}>(), {
+    minViewWidth: null,
+});
+
 // Below this width the preview moves into the scroll area of the view (see PreviewOutlet)
 const minWideWidth = 900;
 
@@ -53,7 +63,19 @@ const column = useTemplateRef<HTMLElement>('column');
 const wide = defineModel<boolean>('wide', { default: false });
 
 useResizeObserver(root, (entry) => {
-    wide.value = (entry?.contentRect.width ?? 0) >= minWideWidth;
+    const width = entry?.contentRect.width ?? 0;
+
+    if (props.minViewWidth !== null && root.value) {
+        // Resolved to pixels because the property is registered as a length
+        const previewWidth = parseFloat(getComputedStyle(root.value).getPropertyValue('--preview-panel-width'));
+
+        if (Number.isFinite(previewWidth)) {
+            wide.value = width - previewWidth >= props.minViewWidth;
+            return;
+        }
+    }
+
+    wide.value = width >= minWideWidth;
 });
 
 // A function instead of a computed: slots are not reactive, but the template renders again when they change
@@ -72,6 +94,13 @@ const target = computed(() => wide.value ? column.value : outlet.value);
 <style lang="scss">
 @use "@stamhoofd/scss/base/variables.scss" as *;
 @use "@stamhoofd/scss/base/text-styles.scss" as *;
+
+// Registered so a width that is calculated from the height of the panel can be read in pixels
+@property --preview-panel-width {
+    syntax: '<length>';
+    inherits: true;
+    initial-value: 450px;
+}
 
 .preview-panel-preview {
     // Same text styles as the main of a view, also when the preview is shown in its own column

@@ -37,6 +37,27 @@ export enum JudicialRecordReviewDecision {
 export const JUDICIAL_RECORD_MAX_COMMENT_LENGTH = 1000;
 
 /**
+ * The outcomes a reviewer can pick, in the order they are offered.
+ *
+ * `UnderReview` is not among them: it is the absence of a decision, so a reviewer cannot choose it.
+ */
+export const judicialRecordReviewOutcomes: readonly JudicialRecordReviewDecision[] = [
+    JudicialRecordReviewDecision.Ok,
+    JudicialRecordReviewDecision.TemporarilyRejected,
+    JudicialRecordReviewDecision.PermanentlyRejected,
+];
+
+/**
+ * The outcomes whose comment is the decision rather than a note about it.
+ *
+ * A rejection for now rests on what the member has to deliver instead, so it says nothing without one. An
+ * approval and a rejection for good carry no comment at all: what the member has to know is the status itself.
+ */
+export const JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT: readonly JudicialRecordReviewDecision[] = [
+    JudicialRecordReviewDecision.TemporarilyRejected,
+];
+
+/**
  * Who gave a member's standing record its outcome.
  *
  * A dimension of its own rather than a field on the record: "approved by the checks" and "approved by a

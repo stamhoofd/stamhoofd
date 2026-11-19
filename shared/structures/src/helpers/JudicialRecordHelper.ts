@@ -148,6 +148,19 @@ export class JudicialRecordHelper {
         }
     }
 
+    static getReviewDecisionName(status: JudicialRecordReviewDecision): string {
+        switch (status) {
+            case JudicialRecordReviewDecision.UnderReview:
+                return $t(`Wordt beoordeeld`);
+            case JudicialRecordReviewDecision.Ok:
+                return $t(`Goedgekeurd`);
+            case JudicialRecordReviewDecision.TemporarilyRejected:
+                return $t(`Tijdelijk afgekeurd`);
+            case JudicialRecordReviewDecision.PermanentlyRejected:
+                return $t(`Permanent afgekeurd`);
+        }
+    }
+
     /**
      * The status a member's current record gives them, or null when the record does not decide it.
      *

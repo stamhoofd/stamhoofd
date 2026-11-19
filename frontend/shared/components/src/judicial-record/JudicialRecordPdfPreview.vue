@@ -1,5 +1,5 @@
 <template>
-    <div class="judicial-record-pdf-preview">
+    <div class="judicial-record-pdf-preview" :class="{ 'in-column': inColumn, 'with-pages': pageCount > 1 }">
         <div class="judicial-record-pdf-preview-box">
             <!-- Most extracts are one page, and then there is nothing to page through -->
             <div v-if="pageCount > 1" class="judicial-record-pdf-preview-pages" :style="{ '--digits': pageCount.toString().length }">
@@ -10,7 +10,7 @@
                 <button v-tooltip="$t('Volgende pagina')" class="button icon arrow-right" type="button" :disabled="pageNumber >= pageCount" :aria-label="$t('Volgende pagina')" @click="goToPage(pageNumber + 1)" />
             </div>
 
-            <PdfViewer ref="viewer" :data="data" horizontal @loaded="pageCount = $event.pageCount" @page="pageNumber = $event" @error="emit('error', $event)" @contextmenu="showMenu" />
+            <PdfViewer ref="viewer" :data="data" horizontal :fixed-height="inColumn" @loaded="pageCount = $event.pageCount" @page="pageNumber = $event" @error="emit('error', $event)" @contextmenu="showMenu" />
         </div>
     </div>
 </template>
@@ -24,6 +24,8 @@ import { ContextMenu } from '../overlays/ContextMenu';
 
 const props = defineProps<{
     data: Uint8Array;
+    /** Shown in the column next to the view, where it grows with the room the column has */
+    inColumn: boolean;
     /** What can be done with the file itself, in the menu of the viewer */
     fileMenuItems: ContextMenuItem[];
 }>();
@@ -69,6 +71,79 @@ function showMenu(event: MouseEvent) {
 </script>
 
 <style lang="scss">
+// The room the view gets next to the extract in a popup
+$judicial-record-view-width: 600px;
+
+.judicial-record-pdf-preview {
+    // The row of page arrows, in the column where the size of the page follows from it
+    --judicial-record-pages-height: 0px;
+
+    // The room above the page in the column. The arrows are taller than their icons and leave space
+    // of their own, a page on its own needs the usual padding.
+    --judicial-record-preview-top: var(--st-horizontal-padding, 30px);
+
+    &.with-pages {
+        --judicial-record-pages-height: 40px;
+        --judicial-record-preview-top: 10px;
+    }
+}
+
+.judicial-record-pdf-preview.in-column {
+    // The viewer scrolls up and down here, and its scroll area starts 10px above the page to leave room
+    // for the shadow. Without this margin a zoomed page scrolls up to right below the arrows.
+    &.with-pages {
+        --judicial-record-pages-height: 50px;
+    }
+
+    .judicial-record-pdf-preview-pages {
+        margin-bottom: 10px;
+    }
+
+    // Fills the column of the preview panel, like WebshopPreviewCard: the height of that column, less
+    // the padding it is given below
+    height: calc(var(--vh, 1vh) * 100 - var(--judicial-record-preview-top) - var(--st-horizontal-padding, 30px) - var(--st-safe-area-top, 0px) - var(--st-safe-area-bottom, 0px));
+    container-type: size;
+
+    > .judicial-record-pdf-preview-box {
+        // One A4 page as large as the column fits below the arrows, limited by its width or its height
+        width: min(100cqw, calc((100cqh - var(--judicial-record-pages-height)) * 595 / 842));
+
+        // Never taller than the column though: in a short one the page scrolls up and down inside the
+        // viewer, which scrolls already, instead of the column scrolling around it as well
+        .pdf-viewer {
+            max-height: calc(100cqh - var(--judicial-record-pages-height));
+        }
+    }
+}
+
+// The extract is as tall as the panel, and its column is as wide as an A4 page of that height. The view
+// gets what is left (see minViewWidth of PreviewPanel.vue for when that is too little).
+.preview-panel.judicial-record-preview-panel {
+    --preview-panel-width: calc((var(--vh, 1vh) * 100 - 2 * 30px - var(--st-safe-area-top, 0px) - var(--st-safe-area-bottom, 0px)) * 595 / 842 + 2 * 30px);
+}
+
+// In a popup the default width leaves no room for that column, so the popup is widened to make that room
+.popup .preview-panel.judicial-record-preview-panel:has(.judicial-record-pdf-preview) {
+    --st-popup-width: calc(var(--preview-panel-width) + #{$judicial-record-view-width});
+    width: min(100vw, var(--st-popup-width));
+
+    // The panel shares the width of the popup between the view and the extract
+    &.wide > .preview-panel-view > .st-view {
+        width: auto;
+    }
+}
+
+// The column keeps its content as wide as in the narrowest column (see PreviewPanel.vue). The pdf
+// takes the room a wider column has.
+.preview-panel-column:has(.judicial-record-pdf-preview.in-column) {
+    --preview-panel-padding-bottom: calc(var(--st-horizontal-padding) + var(--st-safe-area-bottom, 0px));
+    padding: calc(var(--st-horizontal-padding) + var(--st-safe-area-top, 0px)) var(--st-horizontal-padding) var(--preview-panel-padding-bottom);
+}
+
+.preview-panel-column:has(.judicial-record-pdf-preview.in-column.with-pages) {
+    padding-top: calc(10px + var(--st-safe-area-top, 0px));
+}
+
 .judicial-record-pdf-preview-pages {
     display: grid;
 

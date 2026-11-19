@@ -49,6 +49,25 @@ test('shows the preview and actions in their own column when the panel is at lea
     expect(previewElement().closest('.preview-outlet')).toBeNull();
 });
 
+test.each([
+    { width: 1300, wide: true },
+    { width: 1100, wide: false },
+])('with a minimum view width, a $width px panel with a 700px preview is wide: $wide', async ({ width, wide }) => {
+    const screen = render(defineComponent({
+        setup() {
+            return () => h('div', { style: { 'width': `${width}px`, '--preview-panel-width': '700px' } }, [
+                h(PreviewPanel, { minViewWidth: 500 }, {
+                    default: ({ wide }: { wide: boolean }) => h('div', { 'data-testid': 'view', 'data-wide': String(wide) }, [h(PreviewOutlet)]),
+                    preview: () => h(StatefulPreview),
+                }),
+            ]);
+        },
+    }));
+
+    await vi.waitFor(() => expect(previewElement().closest(wide ? '.preview-panel-column' : '.preview-outlet')).not.toBeNull());
+    expect(screen.getByTestId('view').element().getAttribute('data-wide')).toBe(String(wide));
+});
+
 test('moves the preview to the outlet of the view on narrow panels, without the actions', async () => {
     const { screen } = renderPanel({ width: 600 });
 
