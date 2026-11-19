@@ -7,6 +7,7 @@ import {
     OrganizationFactory,
     Platform,
     PlatformResponsibilityFactory,
+    UserFactory,
 } from '@stamhoofd/models';
 import { SQL, SQLAlias, SQLSelectAs, compileToSQLFilter } from '@stamhoofd/node-sql';
 import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilterTypes';
@@ -21,9 +22,12 @@ import {
     JudicialRecordHelper,
     JudicialRecordReviewDecision,
     JudicialRecordStatus,
+    Permissions,
 } from '@stamhoofd/structures';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Formatter } from '@stamhoofd/utility';
 
+import { ContextInstance } from '../../src/helpers/Context.js';
 import { judicialRecordStatusExpression } from '../../src/helpers/judicialRecordStatus.js';
 import { memberFilterCompilers } from '../../src/sql-filters/members.js';
 
@@ -431,16 +435,26 @@ describe('Judicial record status (structures helper vs backend SQL parity)', () 
 
     /** The member ids the SQL filter returns, the same way GetMembersEndpoint compiles it */
     async function runSQLFilter(filter: StamhoofdFilter): Promise<string[]> {
-        const rows = await SQL.select(SQL.column('members', 'id'))
-            .from(SQL.table(Member.table))
-            .where(
+        // Filtering on the status asks for the right to read it
+        const admin = await new UserFactory({
+            globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+
+        const where = await ContextInstance.startForUser(
+            admin,
+            organization,
+            async () =>
                 await compileToSQLFilter(
                     filter,
                     memberFilterCompilers(organization.id, {
                         judicialRecordMinimumAges: minimumAges,
                     }),
                 ),
-            )
+        );
+
+        const rows = await SQL.select(SQL.column('members', 'id'))
+            .from(SQL.table(Member.table))
+            .where(where)
             .fetch();
 
         return rows.map((row) => row['members']['id'] as string).sort();

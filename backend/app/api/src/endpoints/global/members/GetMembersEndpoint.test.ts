@@ -4234,7 +4234,21 @@ describe('Endpoint.GetMembersEndpoint', () => {
             }).create();
             const token = await SessionService.createSession(user);
 
-            return { token, members, memberIds: Object.values(members).map((m) => m.id) };
+            /** An administrator who may read every member, but holds no judicial record right. */
+            async function createReaderToken() {
+                const reader = await new UserFactory({
+                    globalPermissions: Permissions.create({ level: PermissionLevel.Read }),
+                }).create();
+
+                return await SessionService.createSession(reader);
+            }
+
+            return {
+                token,
+                createReaderToken,
+                members,
+                memberIds: Object.values(members).map((m) => m.id),
+            };
         }
 
         async function fetchMemberIds({
@@ -4277,6 +4291,33 @@ describe('Endpoint.GetMembersEndpoint', () => {
             await record.save();
             return record;
         }
+
+        test('Withholds the record from an administrator without the right to read the status', async () => {
+            const { createReaderToken, members, memberIds } = await setupMembers();
+            await approve(members.adult);
+
+            const readerToken = await createReaderToken();
+
+            const response = await testServer.test(
+                endpoint,
+                Request.get({
+                    path: baseUrl,
+                    host: platformHost,
+                    query: new LimitedFilteredRequest({
+                        filter: { id: { $in: memberIds } },
+                        sort: [{ key: 'id', order: SortItemDirection.ASC }],
+                        limit: 100,
+                    }),
+                    headers: { authorization: 'Bearer ' + readerToken.accessToken },
+                }),
+            );
+            expect(response.status).toBe(200);
+
+            // The member is readable, the status behind it is not
+            const approved = response.body.results.members.find((m) => m.id === members.adult.id);
+            expect(approved).toBeDefined();
+            expect(approved?.judicialRecord).toBeNull();
+        });
 
         test('Returns the stored record alongside the member, so the list and the member view agree', async () => {
             const { token, members, memberIds } = await setupMembers();
@@ -4374,6 +4415,279 @@ describe('Endpoint.GetMembersEndpoint', () => {
             });
 
             expect(ids).toIncludeSameMembers(memberIds);
+        });
+
+        /** Filtering on the status would reveal it for every member in the result. */
+        test('Refuses to filter or count on the status without the right to read it', async () => {
+            const { createReaderToken, memberIds } = await setupMembers();
+            const readerToken = await createReaderToken();
+            const filter: StamhoofdFilter = {
+                id: { $in: memberIds },
+                judicialRecordStatus: { $in: [JudicialRecordStatus.Required] },
+            };
+
+            await expect(fetchMemberIds({ token: readerToken, filter })).rejects.toThrow(
+                STExpect.errorWithCode('permission_denied'),
+            );
+
+            await expect(
+                testServer.test(
+                    new GetMembersCountEndpoint(),
+                    Request.get({
+                        path: `${baseUrl}/count`,
+                        host: platformHost,
+                        query: new CountFilteredRequest({ filter }),
+                        headers: { authorization: 'Bearer ' + readerToken.accessToken },
+                    }),
+                ),
+            ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
+        });
+
+        test('Refuses to sort on the status', async () => {
+            const { token } = await setupMembers();
+
+            await expect(
+                testServer.test(
+                    endpoint,
+                    Request.get({
+                        path: baseUrl,
+                        host: platformHost,
+                        query: new LimitedFilteredRequest({
+                            sort: [{ key: 'judicialRecordStatus', order: SortItemDirection.ASC }],
+                            limit: 10,
+                        }),
+                        headers: { authorization: 'Bearer ' + token.accessToken },
+                    }),
+                ),
+            ).rejects.toThrow(STExpect.errorWithCode('invalid_sort'));
+        });
+    });
+
+    describe('Who may see who reviewed a judicial record extract', () => {
+        const platformHost = 'platform.stamhoofd.app';
+
+        /** A reviewed record, with the audit trail a decision leaves behind. */
+        async function setup() {
+            const tag = await new OrganizationTagFactory({}).create();
+            const organization = await new OrganizationFactory({ period, tags: [tag.id] }).create();
+            const member = await new MemberFactory({}).create();
+            await new RegistrationFactory({ member, organization }).create();
+
+            const record = new JudicialRecord();
+            record.memberId = member.id;
+            record.reviewDecision = JudicialRecordReviewDecision.Ok;
+            record.reviewedAt = new Date();
+            record.reviewDetails = JudicialRecordReviewDetails.create({
+                userId: uuidv4(),
+                name: 'Wies Beoordelaar',
+                email: 'wies@example.com',
+                organizationId: organization.id,
+            });
+            await record.save();
+
+            return { tag, organization, member };
+        }
+
+        async function fetchMember(user: User, host: string, memberId: string) {
+            const token = await SessionService.createSession(user);
+            const response = await testServer.test(
+                endpoint,
+                Request.get({
+                    path: baseUrl,
+                    host,
+                    query: new LimitedFilteredRequest({ filter: { id: memberId }, limit: 10 }),
+                    headers: { authorization: 'Bearer ' + token.accessToken },
+                }),
+            );
+
+            return response.body.results.members.find((m) => m.id === memberId) ?? null;
+        }
+
+        /** A role of the platform, whose access rights hold for every member the user may read. */
+        async function createPlatformUser(
+            accessRights: AccessRight[],
+            globalPermissions = Permissions.create({ level: PermissionLevel.Read }),
+        ) {
+            const role = PermissionRoleDetailed.create({ name: 'Strafregister', accessRights });
+            const platform = await Platform.getForEditing();
+            platform.privateConfig.roles.push(role);
+            await platform.save();
+
+            globalPermissions.roles = [role];
+            return await new UserFactory({ globalPermissions }).create();
+        }
+
+        /** A role of one organization, whose access rights hold only for the members of that organization. */
+        async function createOrganizationRole(
+            organization: Organization,
+            accessRights: AccessRight[],
+        ) {
+            const role = PermissionRoleDetailed.create({ name: 'Strafregister', accessRights });
+            organization.privateMeta.roles.push(role);
+            await organization.save();
+            return role;
+        }
+
+        /** Granted for the tag of an organization, which gives access to its members. */
+        function forTag(tagId: string, accessRights: AccessRight[]) {
+            return Permissions.create({
+                level: PermissionLevel.None,
+                resources: new Map([
+                    [
+                        PermissionsResourceType.OrganizationTags,
+                        new Map([
+                            [
+                                tagId,
+                                ResourcePermissions.create({
+                                    level: PermissionLevel.Full,
+                                    accessRights,
+                                }),
+                            ],
+                        ]),
+                    ],
+                ]),
+            });
+        }
+
+        test('A reviewer of the platform sees who decided', async () => {
+            const { member } = await setup();
+            const reviewer = await createPlatformUser([AccessRight.MemberReviewJudicialRecord]);
+
+            const record = (await fetchMember(reviewer, platformHost, member.id))?.judicialRecord;
+
+            expect(record?.reviewDetails?.name).toBe('Wies Beoordelaar');
+            expect(record?.reviewDetails?.email).toBe('wies@example.com');
+        });
+
+        /** A review binds every organization the member is registered in, so only the platform grants it. */
+        test('A review right granted for the tag of the organization does not count', async () => {
+            const { tag, member } = await setup();
+            const reviewer = await new UserFactory({
+                globalPermissions: forTag(tag.id, [AccessRight.MemberReviewJudicialRecord]),
+            }).create();
+
+            const record = (await fetchMember(reviewer, platformHost, member.id))?.judicialRecord;
+
+            // Full access through the tag includes reading the status, just not reviewing it
+            expect(record?.reviewDecision).toBe(JudicialRecordReviewDecision.Ok);
+            expect(record?.reviewDetails).toBeNull();
+        });
+
+        test('A review right on a role of the organization does not count', async () => {
+            const { organization, member } = await setup();
+            const role = await createOrganizationRole(organization, [
+                AccessRight.MemberViewJudicialRecord,
+                AccessRight.MemberReviewJudicialRecord,
+            ]);
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Read, roles: [role] }),
+            }).create();
+
+            const record = (await fetchMember(user, organization.getApiHost(), member.id))
+                ?.judicialRecord;
+
+            expect(record?.reviewDecision).toBe(JudicialRecordReviewDecision.Ok);
+            expect(record?.reviewDetails).toBeNull();
+        });
+
+        test('A full admin of the organization does not, because full access does not carry this right', async () => {
+            const { organization, member } = await setup();
+            const organizationAdmin = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+
+            const record = (
+                await fetchMember(organizationAdmin, organization.getApiHost(), member.id)
+            )?.judicialRecord;
+
+            // The record itself stays: without it the member view falls back to Required for an approved member
+            expect(record?.reviewDecision).toBe(JudicialRecordReviewDecision.Ok);
+            expect(record?.reviewDetails).toBeNull();
+        });
+
+        test('A reviewer of the platform who may not read the member reaches neither the record nor the member', async () => {
+            const { member } = await setup();
+            const otherTag = await new OrganizationTagFactory({}).create();
+            const reviewer = await createPlatformUser(
+                [AccessRight.MemberReviewJudicialRecord],
+                forTag(otherTag.id, []),
+            );
+
+            expect(await fetchMember(reviewer, platformHost, member.id)).toBeNull();
+        });
+
+        describe('Who may read the status', () => {
+            test('A role of an organization shows the status of its own members only', async () => {
+                const own = await setup();
+                const other = await setup();
+                const role = await createOrganizationRole(own.organization, [
+                    AccessRight.MemberViewJudicialRecord,
+                ]);
+
+                const user = await new UserFactory({
+                    organization: own.organization,
+                    permissions: Permissions.create({ level: PermissionLevel.Read, roles: [role] }),
+                }).create();
+
+                // Reads the members of the other organization through a role without the right
+                user.permissions!.organizationPermissions.set(
+                    other.organization.id,
+                    Permissions.create({ level: PermissionLevel.Read }),
+                );
+                await user.save();
+
+                const ownRecord = (
+                    await fetchMember(user, own.organization.getApiHost(), own.member.id)
+                )?.judicialRecord;
+                expect(ownRecord?.reviewDecision).toBe(JudicialRecordReviewDecision.Ok);
+
+                const otherMember = await fetchMember(
+                    user,
+                    other.organization.getApiHost(),
+                    other.member.id,
+                );
+                expect(otherMember).not.toBeNull();
+                expect(otherMember?.judicialRecord).toBeNull();
+            });
+
+            test('A role of the platform shows the status of every member the user may read', async () => {
+                const { organization, member } = await setup();
+                const user = await createPlatformUser([AccessRight.MemberViewJudicialRecord]);
+
+                for (const host of [platformHost, organization.getApiHost()]) {
+                    const record = (await fetchMember(user, host, member.id))?.judicialRecord;
+                    expect(record?.reviewDecision).toBe(JudicialRecordReviewDecision.Ok);
+
+                    // Reading the status is not reviewing it
+                    expect(record?.reviewDetails).toBeNull();
+                }
+            });
+
+            test('A role of the platform filters on the status inside an organization', async () => {
+                const { organization, member } = await setup();
+                const user = await createPlatformUser([AccessRight.MemberViewJudicialRecord]);
+                const token = await SessionService.createSession(user);
+
+                const response = await testServer.test(
+                    endpoint,
+                    Request.get({
+                        path: baseUrl,
+                        host: organization.getApiHost(),
+                        query: new LimitedFilteredRequest({
+                            filter: {
+                                id: member.id,
+                                judicialRecordStatus: { $in: Object.values(JudicialRecordStatus) },
+                            },
+                            limit: 10,
+                        }),
+                        headers: { authorization: 'Bearer ' + token.accessToken },
+                    }),
+                );
+
+                expect(response.body.results.members.map((m) => m.id)).toEqual([member.id]);
+            });
         });
     });
 });

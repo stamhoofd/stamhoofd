@@ -36,6 +36,24 @@ export enum JudicialRecordReviewDecision {
  */
 export const JUDICIAL_RECORD_MAX_COMMENT_LENGTH = 1000;
 
+/**
+ * Who gave a member's standing record its outcome.
+ *
+ * A dimension of its own rather than a field on the record: "approved by the checks" and "approved by a
+ * person" are the same `Ok` to everything that acts on the status, and the reviewer's name is behind a right
+ * that most readers of the status do not hold.
+ */
+export enum JudicialRecordReviewedBy {
+    /** The automatic checks settled it, and nobody looked. */
+    Automatic = 'Automatic',
+
+    /** A reviewer acting for an organization decided. */
+    Organization = 'Organization',
+
+    /** A reviewer acting for the platform decided. */
+    Platform = 'Platform',
+}
+
 /** Why a stored extract is no longer there. */
 export enum JudicialRecordFileRemovedReason {
     /** A reviewer decided, so the document is not needed any more. */
@@ -114,6 +132,25 @@ export class MemberJudicialRecord extends AutoEncoder {
      */
     @field({ decoder: StringDecoder, nullable: true })
     comment: string | null = null;
+
+    /**
+     * Who gave this record its outcome, as much of it as every reader of the status may know.
+     *
+     * The reviewer's name is in `reviewDetails` and only reaches the reviewers; this says whether it was the
+     * checks, the organization or the platform, which is what the rest of the block can say instead.
+     */
+    @field({ decoder: new EnumDecoder(JudicialRecordReviewedBy), nullable: true })
+    reviewedBy: JudicialRecordReviewedBy | null = null;
+
+    /**
+     * Who decided, for the reviewers allowed to see it. Null while nobody has looked, and for everyone else.
+     *
+     * Only this field is withheld, never the record: the status the rest of the view shows is derived from
+     * `reviewDecision`, so a member who is approved would otherwise read as `Required` here while the member list
+     * went on showing the truth.
+     */
+    @field({ decoder: JudicialRecordReviewDetails, nullable: true })
+    reviewDetails: JudicialRecordReviewDetails | null = null;
 }
 
 /** The stored extract, and why it is gone once it is. */

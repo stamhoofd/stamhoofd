@@ -132,12 +132,12 @@ export function getSelectablePdfData({ platform, organization, auth, groupColumn
         }), [AccessRight.MemberManageNRN]),
 
         ...(JudicialRecordHelper.asksForExtract({ platform, organization })
-            ? [new SelectablePdfData<PlatformMember>({
+            ? [returnNullIfNoAccessRight(new SelectablePdfData<PlatformMember>({
                     id: 'judicialRecordStatus',
                     enabled: false,
                     name: $t('Uittreksel uit het strafregister'),
                     getValue: (member: PlatformMember) => JudicialRecordHelper.getStatusName(member.judicialRecord.status),
-                })]
+                }), [AccessRight.MemberViewJudicialRecord])]
             : []),
 
         ...(groupColumns ?? []),

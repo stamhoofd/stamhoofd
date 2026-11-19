@@ -1,9 +1,12 @@
 import { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
-import { judicialRecordFeatureFlag, MemberResponsibility, Organization, OrganizationPrivateMetaData, Platform, PlatformConfig } from '@stamhoofd/structures';
+import { judicialRecordFeatureFlag, MemberResponsibility, Organization, OrganizationPrivateMetaData, Permissions, Platform, PlatformConfig, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { describe, expect, it } from 'vitest';
 import { getSelectableWorkbook } from './getSelectableWorkbook';
 
 describe('getSelectableWorkbook', () => {
+    // The status column asks for the right to read the status
+    const statusReader = UserWithMembers.create({ email: 'koepel@example.com', permissions: UserPermissions.create({ globalPermissions: Permissions.create({ level: PermissionLevel.Full }) }) });
     const createResponsibility = (judicialRecordMinimumAge: number | null) => MemberResponsibility.create({ name: 'Leiding', judicialRecordMinimumAge });
 
     function getColumnIds({ platformAge, organizationAge }: { platformAge?: number | null; organizationAge?: number | null }) {
@@ -19,7 +22,7 @@ describe('getSelectableWorkbook', () => {
                     privateMeta: OrganizationPrivateMetaData.create({ responsibilities: [createResponsibility(organizationAge)] }),
                 });
 
-        const workbook = getSelectableWorkbook(platform, organization, [], new ContextPermissions(null, organization, platform));
+        const workbook = getSelectableWorkbook(platform, organization, [], new ContextPermissions(statusReader, organization, platform));
 
         return workbook.sheets[0].columns.map(column => column.id);
     }
