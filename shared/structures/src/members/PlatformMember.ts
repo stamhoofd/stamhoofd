@@ -914,6 +914,7 @@ export class PlatformMember implements ObjectWithRecords {
                         (r) => r.id === record.responsibilityId,
                     )?.judicialRecordMinimumAge ?? null,
             })),
+            record: this.patchedMember.judicialRecord,
         });
     }
 
