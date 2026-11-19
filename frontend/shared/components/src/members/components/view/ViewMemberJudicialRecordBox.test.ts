@@ -1,4 +1,4 @@
-import { judicialRecordFeatureFlag, MemberDetails, MemberResponsibility, MemberResponsibilityRecord, MemberWithRegistrationsBlob, Organization, Platform, PlatformFamily, PlatformMember } from '@stamhoofd/structures';
+import { judicialRecordFeatureFlag, JudicialRecordReviewDecision, MemberDetails, MemberJudicialRecord, MemberResponsibility, MemberResponsibilityRecord, MemberWithRegistrationsBlob, Organization, Platform, PlatformFamily, PlatformMember } from '@stamhoofd/structures';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { userEvent } from 'vitest/browser';
@@ -12,9 +12,10 @@ type MemberOptions = {
     /** Null leaves the platform with a responsibility that never asks for an extract. */
     minimumAge?: number | null;
     birthDay?: Date;
+    judicialRecord?: MemberJudicialRecord | null;
 };
 
-function createMember({ minimumAge = 18, birthDay = new Date(1990, 0, 1) }: MemberOptions = {}) {
+function createMember({ minimumAge = 18, birthDay = new Date(1990, 0, 1), judicialRecord = null }: MemberOptions = {}) {
     const responsibility = MemberResponsibility.create({
         name: 'Leiding',
         judicialRecordMinimumAge: minimumAge,
@@ -35,6 +36,7 @@ function createMember({ minimumAge = 18, birthDay = new Date(1990, 0, 1) }: Memb
             birthDay,
         }),
     });
+    blob.judicialRecord = judicialRecord;
     blob.responsibilities.push(MemberResponsibilityRecord.create({
         memberId: blob.id,
         organizationId: organization.id,
@@ -130,4 +132,24 @@ test('opens the delivery flow on behalf of the member', async () => {
     expect(step.properties.onBehalfOfMember).toBe(true);
     expect(step.properties.member).toBe(member);
     expect(step.properties.stepNumber).toBe(1);
+});
+
+test('shows the comment the reviewer wrote down', () => {
+    renderBox({ judicialRecord: MemberJudicialRecord.create({
+        reviewDecision: JudicialRecordReviewDecision.ConditionallyAccepted,
+        reviewedAt: new Date(2026, 0, 15),
+        comment: 'Niet autorijden met leden.',
+    }) });
+
+    expect(document.body.textContent).toContain('Niet autorijden met leden.');
+});
+
+test('offers to upload again after a rejection for now', () => {
+    renderBox({ judicialRecord: MemberJudicialRecord.create({
+        reviewDecision: JudicialRecordReviewDecision.TemporarilyRejected,
+        reviewedAt: new Date(2026, 0, 15),
+    }) });
+
+    expect(document.body.textContent).toContain('Tijdelijk afgekeurd');
+    expect(uploadButton()?.textContent).toContain('Uploaden voor Lotte');
 });
