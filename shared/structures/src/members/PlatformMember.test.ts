@@ -1,4 +1,8 @@
 import { MembersBlob, MemberWithRegistrationsBlob } from './MemberWithRegistrationsBlob.js';
+import { MemberResponsibility } from '../MemberResponsibility.js';
+import { MemberResponsibilityRecord } from './MemberResponsibilityRecord.js';
+import { OrganizationPrivateMetaData } from '../OrganizationPrivateMetaData.js';
+import { JudicialRecordStatus } from '../helpers/JudicialRecordHelper.js';
 import { MemberPlatformMembership } from './MemberPlatformMembership.js';
 import { Platform, PlatformConfig, PlatformMembershipType } from '../Platform.js';
 import { Organization } from '../Organization.js';
@@ -631,6 +635,73 @@ describe('PlatformMember', () => {
                 [ParentType.Mother, '+32412345678'],
                 [ParentType.Stepmother, '+32412345678'],
             ]);
+        });
+    });
+
+    describe('judicialRecord', () => {
+        const platformResponsibility = MemberResponsibility.create({
+            name: 'Leader',
+            judicialRecordMinimumAge: 18,
+        });
+        const organizationResponsibility = MemberResponsibility.create({
+            name: 'Local leader',
+            judicialRecordMinimumAge: 18,
+        });
+
+        function build({
+            responsibilityIds,
+            privateMeta = true,
+        }: {
+            responsibilityIds: string[];
+            privateMeta?: boolean;
+        }) {
+            const organization = Organization.create({
+                privateMeta: privateMeta
+                    ? OrganizationPrivateMetaData.create({
+                          responsibilities: [organizationResponsibility],
+                      })
+                    : null,
+            });
+
+            const blob = MembersBlob.create({
+                organizations: [organization],
+                members: [
+                    MemberWithRegistrationsBlob.create({
+                        details: MemberDetails.create({
+                            firstName: 'Tom',
+                            birthDay: new Date(1990, 0, 1),
+                        }),
+                        responsibilities: responsibilityIds.map((responsibilityId) =>
+                            MemberResponsibilityRecord.create({
+                                responsibilityId,
+                                organizationId: organization.id,
+                                startDate: new Date(2024, 0, 1),
+                            }),
+                        ),
+                    }),
+                ],
+            });
+
+            const family = PlatformFamily.create(blob, {
+                platform: Platform.create({
+                    config: PlatformConfig.create({ responsibilities: [platformResponsibility] }),
+                }),
+            });
+
+            return family.members[0];
+        }
+
+        /**
+         * The member portal receives a member's organizations without their privateMeta, so the responsibilities
+         * an organization defines itself are unknown there. The status must not depend on them.
+         */
+        test('reads the status the way the member portal loads a member', () => {
+            expect(
+                build({
+                    responsibilityIds: [platformResponsibility.id, organizationResponsibility.id],
+                    privateMeta: false,
+                }).judicialRecord.status,
+            ).toBe(JudicialRecordStatus.Required);
         });
     });
 });
