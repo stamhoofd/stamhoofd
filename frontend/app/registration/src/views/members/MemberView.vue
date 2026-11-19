@@ -20,9 +20,11 @@
                     <ViewMemberParentsBox :member="member" />
                     <ViewMemberEmergencyContactsBox :member="member" />
                     <ViewMemberRecordCategoriesBox :member="member" />
+                    <ViewMemberJudicialRecordBox v-if="!judicialRecordAsksForAction" :member="member" />
                 </div>
 
                 <div>
+                    <ViewMemberJudicialRecordBox v-if="judicialRecordAsksForAction" :member="member" />
                     <ViewMemberActionsBox :member="member" />
                     <ViewMemberAccountsBox :member="member" />
                 </div>
@@ -36,18 +38,26 @@ import ViewMemberAccountsBox from '@stamhoofd/components/members/components/view
 import ViewMemberActionsBox from '@stamhoofd/components/members/components/view/ViewMemberActionsBox.vue';
 import ViewMemberEmergencyContactsBox from '@stamhoofd/components/members/components/view/ViewMemberEmergencyContactsBox.vue';
 import ViewMemberGeneralBox from '@stamhoofd/components/members/components/view/ViewMemberGeneralBox.vue';
+import ViewMemberJudicialRecordBox from '@stamhoofd/components/members/components/view/ViewMemberJudicialRecordBox.vue';
 import ViewMemberParentsBox from '@stamhoofd/components/members/components/view/ViewMemberParentsBox.vue';
 import ViewMemberRecordCategoriesBox from '@stamhoofd/components/members/components/view/ViewMemberRecordCategoriesBox.vue';
 import ViewMemberRegistrationsBox from '@stamhoofd/components/members/components/view/ViewMemberRegistrationsBox.vue';
 import { useEditMember } from '@stamhoofd/components/members/hooks/useEditMember.ts';
 import type { PlatformMember } from '@stamhoofd/structures';
-import { Gender } from '@stamhoofd/structures';
+import { Gender, JudicialRecordStatus } from '@stamhoofd/structures';
+import { computed } from 'vue';
 
 const props = defineProps<{
     member: PlatformMember;
 }>();
 
 const editMember = useEditMember();
+
+/** An extract the member still has to deliver is the first thing to see; any other status can wait below the rest. */
+const judicialRecordAsksForAction = computed(() => {
+    const status = props.member.judicialRecord.status;
+    return status === JudicialRecordStatus.Required || status === JudicialRecordStatus.TemporarilyRejected;
+});
 
 async function doEdit() {
     await editMember(props.member, { title: $t('%XO') });
