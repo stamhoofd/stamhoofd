@@ -15,6 +15,7 @@
             v-model="value"
             class="input"
             :placeholder="placeholder"
+            :maxlength="maxLength ?? undefined"
             autocomplete="off"
         />
 
@@ -25,6 +26,7 @@
             class="input"
             type="text"
             :placeholder="placeholder"
+            :maxlength="maxLength ?? undefined"
             autocomplete="off"
         >
     </SaveView>
@@ -45,6 +47,7 @@ const props = withDefaults(
         defaultValue?: string;
         multiline?: boolean;
         saveText?: string;
+        maxLength?: number | null;
         saveHandler: (value: string) => Promise<void> | void;
     }>(), {
         description: '',
@@ -52,6 +55,7 @@ const props = withDefaults(
         defaultValue: '',
         saveText: undefined,
         multiline: false,
+        maxLength: null,
     });
 
 const errors = useErrors();

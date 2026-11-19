@@ -12,6 +12,7 @@ import type { Platform as PlatformStruct } from '@stamhoofd/structures';
 import {
     hasJudicialRecordFeature,
     JUDICIAL_RECORD_MAX_COMMENT_LENGTH,
+    JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT,
     JudicialRecordFile,
     JudicialRecordFileRemovedReason,
     JudicialRecordHelper,
@@ -131,19 +132,28 @@ export class JudicialRecordService {
         }
 
         if (
-            request.outcome === JudicialRecordReviewDecision.ConditionallyAccepted &&
+            JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT.includes(request.outcome) &&
             comment.length === 0
         ) {
             throw new SimpleError({
                 code: 'invalid_field',
-                message: 'A conditional acceptance needs its conditions',
-                human: $t(
-                    'Schrijf op onder welke voorwaarden dit lid mag werken met minderjarigen.',
-                ),
+                message: 'This outcome needs a comment',
+                human:
+                    request.outcome === JudicialRecordReviewDecision.ConditionallyAccepted
+                        ? $t('Schrijf op welke afspraken er met dit lid gemaakt zijn.')
+                        : $t(
+                              'Schrijf op waarom dit uittreksel niet in orde is, en wat dit lid moet aanleveren.',
+                          ),
                 field: 'comment',
                 statusCode: 400,
             });
         }
+
+        // An approval or a rejection for good says all it has to say; a comment on one would be a note about the
+        // member that nobody asked for and that the member then reads about themselves.
+        const keepsComment =
+            comment.length > 0 &&
+            JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT.includes(request.outcome);
 
         const record = await this.getCurrentRecord(request.member.id);
 
@@ -166,7 +176,7 @@ export class JudicialRecordService {
             name: request.reviewer.name,
             email: request.reviewer.email,
             organizationId: request.reviewer.organizationId,
-            comment: comment.length > 0 ? comment : null,
+            comment: keepsComment ? comment : null,
         });
 
         await record.save();

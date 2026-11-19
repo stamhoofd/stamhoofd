@@ -39,6 +39,30 @@ export enum JudicialRecordReviewDecision {
  */
 export const JUDICIAL_RECORD_MAX_COMMENT_LENGTH = 1000;
 
+/**
+ * The outcomes a reviewer can pick, in the order they are offered.
+ *
+ * `UnderReview` is not among them: it is the absence of a decision, so a reviewer cannot choose it.
+ */
+export const judicialRecordReviewOutcomes: readonly JudicialRecordReviewDecision[] = [
+    JudicialRecordReviewDecision.Ok,
+    JudicialRecordReviewDecision.ConditionallyAccepted,
+    JudicialRecordReviewDecision.TemporarilyRejected,
+    JudicialRecordReviewDecision.PermanentlyRejected,
+];
+
+/**
+ * The outcomes whose comment is the decision rather than a note about it.
+ *
+ * A conditional acceptance rests on the conditions, and a rejection for now on what the member has to deliver
+ * instead, so neither says anything without one. An approval and a rejection for good carry no comment at all:
+ * what the member has to know is the status itself.
+ */
+export const JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT: readonly JudicialRecordReviewDecision[] = [
+    JudicialRecordReviewDecision.ConditionallyAccepted,
+    JudicialRecordReviewDecision.TemporarilyRejected,
+];
+
 /** Why a stored extract is no longer there. */
 export enum JudicialRecordFileRemovedReason {
     /** A reviewer decided, so the document is not needed any more. */

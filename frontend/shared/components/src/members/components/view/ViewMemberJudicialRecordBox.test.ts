@@ -153,3 +153,18 @@ test('offers to upload again after a rejection for now', () => {
     expect(document.body.textContent).toContain('Tijdelijk afgekeurd');
     expect(uploadButton()?.textContent).toContain('Uploaden voor Lotte');
 });
+
+test('names the status once, and says when it was last checked', () => {
+    renderBox({ judicialRecord: MemberJudicialRecord.create({
+        reviewDecision: JudicialRecordReviewDecision.UnderReview,
+        hasDocument: true,
+    }) });
+
+    const text = document.body.textContent ?? '';
+
+    expect(text).toContain('Wordt beoordeeld');
+    expect(text.indexOf('Wordt beoordeeld')).toBe(text.lastIndexOf('Wordt beoordeeld'));
+
+    // Nobody has checked it, so there is nothing to say about a last check
+    expect(text).not.toContain('Gecontroleerd');
+});

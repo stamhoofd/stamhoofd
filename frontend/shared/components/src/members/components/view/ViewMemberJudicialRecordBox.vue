@@ -20,6 +20,10 @@
                 <p class="style-description-small">
                     {{ judicialRecord.description }}
                 </p>
+
+                <p v-if="lastCheckedDescription" class="style-description-small">
+                    {{ lastCheckedDescription }}
+                </p>
             </STListItem>
         </STList>
 
@@ -41,6 +45,7 @@ import { usePlatform } from '#hooks/usePlatform.ts';
 import type { PlatformMember } from '@stamhoofd/structures';
 import { JudicialRecordHelper, JudicialRecordStatus } from '@stamhoofd/structures';
 import { judicialRecordDeliveryFlowFirstStep } from '#judicial-record/judicialRecordDeliveryFlow.ts';
+import { Formatter } from '@stamhoofd/utility';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { computed } from 'vue';
 
@@ -86,6 +91,12 @@ const appearance = computed((): { icon: string; color: string } => {
         case JudicialRecordStatus.NotRequired:
             return { icon: 'info', color: 'gray' };
     }
+});
+
+const lastCheckedDescription = computed(() => {
+    const reviewedAt = record.value?.reviewedAt;
+
+    return reviewedAt ? $t('Gecontroleerd op {date}', { date: Formatter.date(reviewedAt, true) }) : '';
 });
 
 /**
