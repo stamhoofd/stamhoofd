@@ -90,9 +90,6 @@ export function useRegistrationQuickActions(): QuickActions {
      * The members of this family that have to have an extract from the judicial record checked. The
      * same question the dashboard answers in their member detail, asked here for the family: a
      * responsibility they hold asks for an extract, and they are old enough for it to be required.
-     *
-     * Nothing is stored about a delivery yet, so the action stays on the portal after a member
-     * delivered one. It disappears once the status of the extract itself lands.
      */
     const membersNeedingJudicialRecord = computed(() => {
         if (!hasJudicialRecordFeature({ platform: platform.value, organization: organization.value })) {
@@ -197,11 +194,15 @@ export function useRegistrationQuickActions(): QuickActions {
                     illustration: privacyPolicySvg,
                     prefix: $t('Verplicht voor jouw functie'),
                     title: $t('Upload het uittreksel uit het strafregister van {member}', { member: member.patchedMember.firstName }),
-                    // A reviewer who refused the previous extract wrote down what is wrong with it, which the
-                    // member has to read: the general rule tells them nothing about what to do differently.
+                    // A member who is renewing is told why, because the general rule reads as a first request
+                    // and leaves them wondering what happened to the extract they already delivered. A reviewer
+                    // who refused the previous one wrote down what is wrong with it, which outranks both.
                     description: (member.judicialRecord.status === JudicialRecordStatus.TemporarilyRejected
                         ? member.patchedMember.judicialRecord?.comment
                         : null)
+                        ?? (member.judicialRecord.status === JudicialRecordStatus.Required && member.patchedMember.judicialRecord
+                            ? member.judicialRecord.description
+                            : null)
                         ?? $t('Wie met minderjarigen werkt, moet om de 3 jaar een uittreksel (model 596.2) laten controleren'),
                     // Through the route, like the payments action above, so the flow has the same
                     // url here as it does when a member arrives on it from an e-mail

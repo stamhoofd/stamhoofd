@@ -204,6 +204,126 @@ describe('JudicialRecordHelper.getForMember', () => {
             'Verplicht sinds {date}, toen {name} deze functie kreeg.',
         );
     });
+
+    test('an expired approval explains the renewal instead of the responsibility', () => {
+        const judicialRecord = JudicialRecordHelper.getForMember({
+            firstName,
+            birthDay,
+            responsibilities: [createResponsibility()],
+            record: {
+                reviewDecision: JudicialRecordReviewDecision.Ok,
+                deliveredAt: new Date(2025, 11, 20),
+                identityMatches: true,
+                hasDocument: false,
+                reviewedAt: new Date(2026, 5, 14 - 365 * JUDICIAL_RECORD_VALIDITY_YEARS),
+            },
+            atDate,
+        });
+
+        expect(judicialRecord.status).toBe(JudicialRecordStatus.Required);
+        expect(judicialRecord.description).toBe(
+            'Opnieuw verplicht sinds {date}, toen de vorige beoordeling verliep.',
+        );
+    });
+
+    test('an expired rejection is not described as an expired approval', () => {
+        const judicialRecord = JudicialRecordHelper.getForMember({
+            firstName,
+            birthDay,
+            responsibilities: [createResponsibility()],
+            record: {
+                reviewDecision: JudicialRecordReviewDecision.PermanentlyRejected,
+                deliveredAt: new Date(2025, 11, 20),
+                identityMatches: true,
+                hasDocument: false,
+                reviewedAt: new Date(2026, 5, 14 - 365 * JUDICIAL_RECORD_VALIDITY_YEARS),
+            },
+            atDate,
+        });
+
+        expect(judicialRecord.status).toBe(JudicialRecordStatus.Required);
+        expect(judicialRecord.description).toBe(
+            'Opnieuw verplicht sinds {date}, toen de vorige beoordeling verliep.',
+        );
+        expect(judicialRecord.description).not.toContain('goedkeuring');
+    });
+
+    test('a changed name explains the renewal without blaming the member', () => {
+        const judicialRecord = JudicialRecordHelper.getForMember({
+            firstName,
+            birthDay,
+            responsibilities: [createResponsibility()],
+            record: {
+                reviewDecision: JudicialRecordReviewDecision.Ok,
+                deliveredAt: new Date(2025, 11, 20),
+                identityMatches: false,
+                hasDocument: false,
+                reviewedAt: new Date(2026, 0, 1),
+            },
+            atDate,
+        });
+
+        expect(judicialRecord.status).toBe(JudicialRecordStatus.Required);
+        expect(judicialRecord.description).toBe(
+            'Opnieuw verplicht omdat de naam of geboortedatum van {name} gewijzigd is sinds het vorige uittreksel.',
+        );
+    });
+
+    test('a mismatching identity is explained before an expiry, so one record gives one answer', () => {
+        const judicialRecord = JudicialRecordHelper.getForMember({
+            firstName,
+            birthDay,
+            responsibilities: [createResponsibility()],
+            record: {
+                reviewDecision: JudicialRecordReviewDecision.Ok,
+                deliveredAt: new Date(2025, 11, 20),
+                identityMatches: false,
+                hasDocument: false,
+                reviewedAt: new Date(2026, 5, 14 - 365 * JUDICIAL_RECORD_VALIDITY_YEARS),
+            },
+            atDate,
+        });
+
+        expect(judicialRecord.description).toBe(
+            'Opnieuw verplicht omdat de naam of geboortedatum van {name} gewijzigd is sinds het vorige uittreksel.',
+        );
+    });
+
+    test('a member who no longer needs an extract is not asked to renew one', () => {
+        const judicialRecord = JudicialRecordHelper.getForMember({
+            firstName,
+            birthDay,
+            responsibilities: [createResponsibility({ minimumAge: null })],
+            record: {
+                reviewDecision: JudicialRecordReviewDecision.Ok,
+                deliveredAt: new Date(2025, 11, 20),
+                identityMatches: false,
+                hasDocument: false,
+                reviewedAt: new Date(2026, 0, 1),
+            },
+            atDate,
+        });
+
+        expect(judicialRecord.status).toBe(JudicialRecordStatus.NotRequired);
+        expect(judicialRecord.description).toBe(
+            'Geen enkele functie van {name} vraagt een uittreksel uit het strafregister.',
+        );
+    });
+
+    test('a member who never delivered keeps the responsibility description', () => {
+        const judicialRecord = JudicialRecordHelper.getForMember({
+            firstName,
+            birthDay,
+            responsibilities: [createResponsibility()],
+            record: null,
+            atDate,
+        });
+
+        expect(judicialRecord.status).toBe(JudicialRecordStatus.Required);
+        expect(judicialRecord.description).toBe(
+            'Verplicht sinds {date}, toen {name} deze functie kreeg.',
+        );
+    });
 });
 
 /**
@@ -351,6 +471,99 @@ describe('JudicialRecordHelper.getForMember names the date that fits the status'
                 'Geen enkele functie van Nora vraagt een uittreksel uit het strafregister.',
             );
         });
+    });
+
+    describe('for a member who has to deliver again', () => {
+        const deliveredAt = day(2025, 11, 20);
+
+        function getForRecord(
+            record: Partial<JudicialRecordCurrentRecord>,
+            startDate: Date = day(2024, 0, 1),
+        ) {
+            return JudicialRecordHelper.getForMember({
+                firstName,
+                birthDay,
+                responsibilities: [{ startDate, endDate: null, minimumAge: 20 }],
+                record: {
+                    reviewDecision: JudicialRecordReviewDecision.Ok,
+                    identityMatches: true,
+                    deliveredAt,
+                    reviewedAt: day(2026, 0, 15),
+                    hasDocument: false,
+                    ...record,
+                },
+                atDate,
+            });
+        }
+
+        test('a changed name asks for a new extract, whatever happened to the previous one', () => {
+            for (const record of [
+                { reviewDecision: JudicialRecordReviewDecision.Ok },
+                {
+                    reviewDecision: JudicialRecordReviewDecision.UnderReview,
+                    reviewedAt: null,
+                    hasDocument: true,
+                },
+                { reviewDecision: JudicialRecordReviewDecision.TemporarilyRejected },
+            ]) {
+                const judicialRecord = getForRecord({ ...record, identityMatches: false });
+
+                expect(judicialRecord.status).toBe(JudicialRecordStatus.Required);
+                expect(judicialRecord.description).toBe(
+                    'Opnieuw verplicht omdat de naam of geboortedatum van Nora gewijzigd is sinds het vorige uittreksel.',
+                );
+            }
+        });
+
+        test('an extract retention removed before anybody looked at it names the day it was uploaded', () => {
+            const judicialRecord = getForRecord({
+                reviewDecision: JudicialRecordReviewDecision.UnderReview,
+                reviewedAt: null,
+                hasDocument: false,
+            });
+
+            expect(judicialRecord.status).toBe(JudicialRecordStatus.Required);
+            expect(judicialRecord.description).toBe(
+                `Opnieuw verplicht omdat het uittreksel dat op ${format(deliveredAt)} geüpload werd, verwijderd is voordat het beoordeeld werd.`,
+            );
+        });
+
+        test('an expired decision names the day it stopped holding', () => {
+            const judicialRecord = getForRecord({ reviewedAt: day(2023, 0, 15) });
+
+            expect(judicialRecord.status).toBe(JudicialRecordStatus.Required);
+            expect(judicialRecord.description).toBe(
+                `Opnieuw verplicht sinds ${format(day(2026, 0, 15))}, toen de vorige beoordeling verliep.`,
+            );
+        });
+
+        test('a decision that expired before the responsibility started is not what asks for an extract', () => {
+            const startDate = day(2026, 2, 1);
+            const judicialRecord = getForRecord({ reviewedAt: day(2022, 0, 15) }, startDate);
+
+            expect(judicialRecord.status).toBe(JudicialRecordStatus.Required);
+            expect(judicialRecord.description).toBe(
+                `Verplicht sinds ${format(startDate)}, toen Nora deze functie kreeg.`,
+            );
+        });
+    });
+});
+
+describe('JudicialRecordHelper.getExpiryDate', () => {
+    test('a record nobody decided has no expiry date', () => {
+        expect(JudicialRecordHelper.getExpiryDate(null)).toBeNull();
+    });
+
+    test('the expiry date runs from the start of the review day in Belgian time', () => {
+        // Both ends are written as instants and read back in Brussels, because the window is counted in
+        // Belgian days: new Date(y, m, d) is midnight wherever the test happens to run, which is a different
+        // moment in CI than it is here.
+        const reviewedAt = new Date(Date.UTC(2026, 5, 15, 11, 45)); // 13:45 in Brussels
+        const expiryDate = JudicialRecordHelper.getExpiryDate(reviewedAt);
+
+        expect(Formatter.dateTimeIso(expiryDate!, 'Europe/Brussels')).toBe(
+            `${2026 + JUDICIAL_RECORD_VALIDITY_YEARS}-06-15 00:00:00`,
+        );
     });
 });
 
