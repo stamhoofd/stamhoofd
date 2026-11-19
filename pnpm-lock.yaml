@@ -509,6 +509,9 @@ importers:
       '@stamhoofd/common-filters':
         specifier: workspace:*
         version: link:../../../packages/common/filters
+      '@stamhoofd/certificate-revocation':
+        specifier: workspace:*
+        version: link:../../shared/certificate-revocation
       '@stamhoofd/crons':
         specifier: workspace:*
         version: link:../../shared/crons
@@ -518,6 +521,9 @@ importers:
       '@stamhoofd/excel-writer':
         specifier: workspace:*
         version: link:../../../shared/excel-writer
+      '@stamhoofd/judicial-record-check':
+        specifier: workspace:*
+        version: link:../../../shared/judicial-record-check
       '@stamhoofd/logging':
         specifier: workspace:*
         version: link:../../shared/logging
