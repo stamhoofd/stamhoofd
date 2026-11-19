@@ -168,6 +168,45 @@ describe('checkJudicialRecordContent', () => {
         test('fails when the document carries no date', () => {
             expect(check({ date: 'onbekend' }).get(JudicialRecordCheck.Age)!.isFailed).toBe(true);
         });
+
+        describe('for a reviewer', () => {
+            /** Judged long after `NOW`, when the delivery has been waiting on a reviewer. */
+            function review(daysAfterDocument: number, deliveredAt: Date) {
+                const atDate = new Date(SIGNED_AT.getTime() + daysAfterDocument * 24 * 60 * 60 * 1000);
+                const results = checkJudicialRecordContent(readJudicialRecordExtract(lines()), { ...MEMBER, review: { deliveredAt, maxAgeInDays: 90 } }, SIGNED_AT, atDate, LAID_OUT_AS_AN_EXTRACT);
+
+                return results.find(result => result.check === JudicialRecordCheck.Age)!;
+            }
+
+            test('accepts a document delivered in time that is older than the delivery limit by now', () => {
+                expect(review(60, NOW).isPassed).toBe(true);
+            });
+
+            test('refuses a document that was too old on the day it was delivered', () => {
+                const deliveredAt = new Date('2026-12-10T09:00:00.000Z');
+                const result = review(40, deliveredAt);
+
+                expect(result.isFailed).toBe(true);
+                expect(result.reason).toContain('31');
+                expect(result.reason).toContain('geüpload');
+            });
+
+            test('refuses a document delivered in time once it is older than the review limit', () => {
+                expect(review(90, NOW).isPassed).toBe(true);
+
+                const result = review(91, NOW);
+
+                expect(result.isFailed).toBe(true);
+                expect(result.reason).toContain('90');
+            });
+
+            test('refuses a delivery dated before the document was drawn up', () => {
+                const result = review(10, new Date('2026-10-20T09:00:00.000Z'));
+
+                expect(result.isFailed).toBe(true);
+                expect(result.reason).toContain('toekomst');
+            });
+        });
     });
 
     describe('empty record', () => {

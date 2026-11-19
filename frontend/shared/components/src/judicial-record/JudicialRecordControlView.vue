@@ -40,7 +40,7 @@
             </div>
 
             <div v-if="pdfData && !viewerFailed" class="container">
-                <JudicialRecordPdfPreview :data="pdfData" :file-menu-items="fileMenuItems" @error="onViewerError" />
+                <JudicialRecordPdfPreview :data="pdfData" :in-column="false" :file-menu-items="fileMenuItems" @error="onViewerError" />
             </div>
         </main>
 

@@ -13,6 +13,9 @@ export const JUDICIAL_RECORD_MAX_PDF_SIZE = 5 * 1024 * 1024;
  */
 export const JUDICIAL_RECORD_MAX_AGE_IN_DAYS = 31;
 
+/** The extract only gets a column next to the view while this much room is left for the view (see PreviewPanel). */
+export const JUDICIAL_RECORD_MIN_VIEW_WIDTH = 500;
+
 /**
  * Nothing about the dropped file is decided here, not even whether it is a pdf: that is the control
  * step's business, so whatever is wrong with a file is said in one place, next to that file.

@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="saving" :save-text="saveText" @save="save">
+    <SaveView :title="title" :loading="saving" :save-text="saveText" :save-button-class="saveButtonClass" @save="save">
         <h1>
             {{ title }}
         </h1>
@@ -15,6 +15,7 @@
             v-model="value"
             class="input"
             :placeholder="placeholder"
+            :maxlength="maxLength ?? undefined"
             autocomplete="off"
         />
 
@@ -25,6 +26,7 @@
             class="input"
             type="text"
             :placeholder="placeholder"
+            :maxlength="maxLength ?? undefined"
             autocomplete="off"
         >
     </SaveView>
@@ -45,13 +47,17 @@ const props = withDefaults(
         defaultValue?: string;
         multiline?: boolean;
         saveText?: string;
+        saveButtonClass?: string;
+        maxLength?: number | null;
         saveHandler: (value: string) => Promise<void> | void;
     }>(), {
         description: '',
         placeholder: '',
         defaultValue: '',
         saveText: undefined,
+        saveButtonClass: undefined,
         multiline: false,
+        maxLength: null,
     });
 
 const errors = useErrors();

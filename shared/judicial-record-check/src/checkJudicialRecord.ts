@@ -23,8 +23,23 @@ export interface JudicialRecordCheckRequest {
     lastName: string;
     birthDay: Date | null;
 
-    /** How many days old the document may be, counted from the day it was drawn up. */
+    /** How many days old the document may be on the day it is delivered, counted from the day it was drawn up. */
     maxAgeInDays: number;
+
+    /**
+     * Set by a reviewer looking at a stored extract. Left out on a delivery, which is judged on today alone.
+     *
+     * The age is then asked twice. On the day it was delivered, because an extract that waited for a reviewer
+     * was not out of date when the member handed it in. And on today against a wider limit, because the day
+     * of delivery is our own record and not something the document says: without it an extract of any age
+     * passes as long as it was uploaded in time.
+     */
+    review?: {
+        deliveredAt: Date;
+
+        /** How many days old the document may be on the day it is reviewed. */
+        maxAgeInDays: number;
+    };
 }
 
 export interface JudicialRecordCheckOutcome {
@@ -126,7 +141,7 @@ export function checkJudicialRecordContent(extract: JudicialRecordExtract, reque
     return [
         checkModel(extract, layout),
         checkIdentity(extract, request),
-        checkAge(extract, signedAt, request.maxAgeInDays, atDate),
+        checkAge(extract, signedAt, request, atDate),
         checkEmptyRecord(extract, signedAt, layout),
     ];
 }
@@ -181,7 +196,7 @@ function checkIdentity(extract: JudicialRecordExtract, member: Pick<JudicialReco
  * signature. Requiring them to be the same day is what lets the printed date be read as the day the
  * extract was drawn up, and what catches an older extract whose header was edited.
  */
-function checkAge(extract: JudicialRecordExtract, signedAt: Date, maxAgeInDays: number, atDate: Date): JudicialRecordCheckResult {
+function checkAge(extract: JudicialRecordExtract, signedAt: Date, { maxAgeInDays, review }: Pick<JudicialRecordCheckRequest, 'maxAgeInDays' | 'review'>, atDate: Date): JudicialRecordCheckResult {
     if (extract.documentDate === null) {
         return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Failed, $t('We vonden de datum van dit document niet terug.'));
     }
@@ -194,17 +209,31 @@ function checkAge(extract: JudicialRecordExtract, signedAt: Date, maxAgeInDays: 
     }
 
     const date = Formatter.date(extract.documentDate, true);
-    const age = ageInDays(extract.documentDate, atDate);
+    const days = maxAgeInDays.toString();
 
-    if (age < 0) {
+    if (ageInDays(extract.documentDate, review?.deliveredAt ?? atDate) < 0 || ageInDays(extract.documentDate, atDate) < 0) {
         return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Failed, $t('Dit uittreksel werd opgemaakt op {date}, een datum in de toekomst.', { date }));
     }
 
-    if (age > maxAgeInDays) {
-        return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Failed, $t('Dit uittreksel werd opgemaakt op {date} en mag niet ouder zijn dan {days} dagen.', { date, days: maxAgeInDays.toString() }));
+    if (!review) {
+        if (ageInDays(extract.documentDate, atDate) > maxAgeInDays) {
+            return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Failed, $t('Dit uittreksel werd opgemaakt op {date} en mag niet ouder zijn dan {days} dagen.', { date, days }));
+        }
+
+        return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Passed, $t('Opgemaakt op {date}, niet ouder dan {days} dagen.', { date, days }));
     }
 
-    return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Passed, $t('Opgemaakt op {date}, niet ouder dan {days} dagen.', { date, days: maxAgeInDays.toString() }));
+    if (ageInDays(extract.documentDate, review.deliveredAt) > maxAgeInDays) {
+        return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Failed, $t('Dit uittreksel werd opgemaakt op {date} en was ouder dan {days} dagen toen het op {deliveredAt} geüpload werd.', { date, days, deliveredAt: Formatter.date(review.deliveredAt, true) }));
+    }
+
+    const reviewDays = review.maxAgeInDays.toString();
+
+    if (ageInDays(extract.documentDate, atDate) > review.maxAgeInDays) {
+        return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Failed, $t('Dit uittreksel werd opgemaakt op {date} en is intussen ouder dan {days} dagen.', { date, days: reviewDays }));
+    }
+
+    return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Passed, $t('Opgemaakt op {date}: niet ouder dan {days} dagen bij het uploaden, en vandaag niet ouder dan {reviewDays} dagen.', { date, days, reviewDays }));
 }
 
 /**
