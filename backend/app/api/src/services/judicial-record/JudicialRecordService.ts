@@ -74,11 +74,18 @@ export class JudicialRecordService {
         member: Member,
         data: Uint8Array | null,
     ): Promise<JudicialRecordStatus> {
+        const identityHash = member.identityHash;
+
+        if (identityHash === null) {
+            throw new Error('Cannot store a judicial record for a member without an identity hash');
+        }
+
         await this.removeCurrentRecord(member.id);
 
         const record = new JudicialRecord();
         record.id = uuidv4();
         record.memberId = member.id;
+        record.identityHash = identityHash;
 
         if (data === null) {
             record.reviewDecision = JudicialRecordReviewDecision.Ok;
@@ -131,7 +138,7 @@ export class JudicialRecordService {
             });
         }
 
-        const record = await this.getCurrentRecord(request.member.id);
+        const record = await this.getCurrentRecord(request.member);
 
         const reference = record.file?.reference ?? null;
 
@@ -158,13 +165,18 @@ export class JudicialRecordService {
         await record.save();
     }
 
-    /** The member's record, the one a decision is recorded on. */
-    static async getCurrentRecord(memberId: string): Promise<JudicialRecord> {
-        const records = await JudicialRecord.select().where('memberId', memberId).fetch();
+    /**
+     * The member's record, the one a decision is recorded on.
+     *
+     * A record delivered under a former name or birth date is treated as never delivered, the same way the status
+     * subquery leaves it out: the extract says nothing about who the member is now.
+     */
+    static async getCurrentRecord(member: Member): Promise<JudicialRecord> {
+        const records = await JudicialRecord.select().where('memberId', member.id).fetch();
 
         const record = records[0];
 
-        if (!record) {
+        if (!record || record.identityHash !== member.identityHash) {
             throw new SimpleError({
                 code: 'judicial_record_not_found',
                 message: 'This member has no judicial record to review',
@@ -216,6 +228,7 @@ export class JudicialRecordService {
                     ? null
                     : {
                           reviewDecision: stored.reviewDecision,
+                          identityMatches: stored.identityHash === member.identityHash,
                           // A new delivery replaces the row, so the row is as old as the extract on it
                           deliveredAt: stored.createdAt,
                           reviewedAt: stored.reviewedAt,
