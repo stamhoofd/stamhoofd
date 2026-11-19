@@ -23,8 +23,14 @@ import { AuthenticatedStructures } from '../helpers/AuthenticatedStructures.js';
 import { Context } from '../helpers/Context.js';
 import { XlsxTransformerColumnHelper } from '../helpers/XlsxTransformerColumnHelper.js';
 
+/**
+ * `canViewJudicialRecordStatus` leaves the judicial record status out unless the exporter may read it. Without the
+ * right the member carries no record, so the column would still give away a status derived from the
+ * responsibilities alone.
+ */
 export const getBaseMemberColumns = (
     platform: PlatformStruct,
+    { canViewJudicialRecordStatus = false }: { canViewJudicialRecordStatus?: boolean } = {},
 ): XlsxTransformerColumn<PlatformMember>[] => [
     {
         id: 'id',
@@ -187,14 +193,18 @@ export const getBaseMemberColumns = (
             };
         },
     },
-    {
-        id: 'judicialRecordStatus',
-        name: $t(`Uittreksel uit het strafregister`),
-        width: 30,
-        getValue: (member: PlatformMember) => ({
-            value: JudicialRecordHelper.getStatusName(member.judicialRecord.status),
-        }),
-    },
+    ...(canViewJudicialRecordStatus
+        ? [
+              {
+                  id: 'judicialRecordStatus',
+                  name: $t(`Uittreksel uit het strafregister`),
+                  width: 30,
+                  getValue: (member: PlatformMember) => ({
+                      value: JudicialRecordHelper.getStatusName(member.judicialRecord.status),
+                  }),
+              },
+          ]
+        : []),
     {
         id: 'organization',
         name: $t('%wA'),
@@ -327,11 +337,12 @@ export const getBaseMemberColumns = (
 // Assign to a typed variable to assure we have correct type checking in place
 const getSheet = (
     platform: PlatformStruct,
+    options: { canViewJudicialRecordStatus: boolean },
 ): XlsxTransformerSheet<PlatformMember, PlatformMember> => ({
     id: 'members',
     name: $t('%1EH'),
     columns: [
-        ...getBaseMemberColumns(platform),
+        ...getBaseMemberColumns(platform, options),
         {
             id: 'group',
             name: $t('%wH'),
@@ -607,7 +618,11 @@ ExportToExcelEndpoint.loaders.set(ExcelExportType.Members, {
             next: result.next,
         });
     },
-    getSheets: (platform) => [getSheet(platform)],
+    getSheets: (platform) => [
+        getSheet(platform, {
+            canViewJudicialRecordStatus: Context.auth.hasJudicialRecordStatusScopeAccess(),
+        }),
+    ],
 });
 
 function formatGender(gender: Gender): string {

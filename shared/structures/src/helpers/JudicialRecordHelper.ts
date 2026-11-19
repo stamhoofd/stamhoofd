@@ -1,5 +1,8 @@
 import { Formatter } from '@stamhoofd/utility';
-import { JudicialRecordReviewDecision } from '../members/JudicialRecordReview.js';
+import {
+    JudicialRecordReviewDecision,
+    JudicialRecordReviewedBy,
+} from '../members/JudicialRecordReview.js';
 import type { Organization } from '../Organization.js';
 import type { Platform } from '../Platform.js';
 import { hasJudicialRecordFeature } from './judicialRecordFeature.js';
@@ -125,6 +128,17 @@ export class JudicialRecordHelper {
                 return $t(`Permanent afgekeurd`);
             case JudicialRecordStatus.Ok:
                 return $t(`Gecontroleerd`);
+        }
+    }
+
+    static getReviewedByName(reviewedBy: JudicialRecordReviewedBy): string {
+        switch (reviewedBy) {
+            case JudicialRecordReviewedBy.Automatic:
+                return $t(`Automatisch`);
+            case JudicialRecordReviewedBy.Organization:
+                return $t(`Door de organisatie`);
+            case JudicialRecordReviewedBy.Platform:
+                return $t(`Door de koepel`);
         }
     }
 

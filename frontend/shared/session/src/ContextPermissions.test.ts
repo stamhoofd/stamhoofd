@@ -1,7 +1,7 @@
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import { Group, GroupCategory, GroupCategorySettings, GroupSettings, GroupType, Organization, OrganizationMetaData, OrganizationRegistrationPeriod, OrganizationRegistrationPeriodSettings, PermissionsResourceKey, Permissions, Platform, RegistrationPeriod, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { Group, GroupCategory, GroupCategorySettings, GroupPrice, GroupSettings, GroupType, MemberDetails, MemberWithRegistrationsBlob, Organization, OrganizationMetaData, OrganizationRegistrationPeriod, OrganizationRegistrationPeriodSettings, OrganizationTag, PermissionRoleDetailed, PermissionsResourceKey, Permissions, Platform, PlatformFamily, PlatformMember, PlatformPrivateConfig, Registration, RegistrationPeriod, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 import { ContextPermissions } from './ContextPermissions.ts';
 
@@ -220,5 +220,91 @@ describe('ContextPermissions.canAccessSomeMembershipGroup', () => {
         }));
 
         expect(auth.canAccessSomeMembershipGroup()).toBe(false);
+    });
+});
+
+describe('ContextPermissions.hasMemberAccessRight', () => {
+    function setup({ tagGrantsRight }: { tagGrantsRight: boolean }) {
+        const platform = Platform.create({});
+        const tag = OrganizationTag.create({ name: 'Gewest Gent' });
+        platform.config.tags.push(tag);
+
+        const taggedOrganization = Organization.create({ name: 'Getagd', meta: OrganizationMetaData.create({ tags: [tag.id] }) });
+        const otherOrganization = Organization.create({ name: 'Zonder tag' });
+
+        const family = new PlatformFamily({ platform });
+        family.insertOrganization(taggedOrganization);
+        family.insertOrganization(otherOrganization);
+
+        const registeredAt = new Date(2025, 8, 1);
+        const blob = MemberWithRegistrationsBlob.create({
+            details: MemberDetails.create({ firstName: 'Lotte', lastName: 'Peeters' }),
+            registrations: [taggedOrganization, otherOrganization].map(organization => Registration.create({
+                registeredAt,
+                startDate: registeredAt,
+                organizationId: organization.id,
+                groupPrice: GroupPrice.create({}),
+                group: Group.create({ organizationId: organization.id, settings: GroupSettings.create({}), periodId: 'period' }),
+            })),
+        });
+        const member = new PlatformMember({ family, member: blob });
+        family.add(member);
+
+        const user = UserWithMembers.create({
+            email: 'gewest@example.com',
+            permissions: UserPermissions.create({
+                globalPermissions: Permissions.create({
+                    resources: new Map([[
+                        PermissionsResourceType.OrganizationTags,
+                        new Map([[tag.id, ResourcePermissions.create({
+                            level: PermissionLevel.Read,
+                            accessRights: tagGrantsRight ? [AccessRight.MemberViewJudicialRecord] : [],
+                        })]]),
+                    ]]),
+                }),
+            }),
+        });
+
+        return { platform, member, user, taggedOrganization, otherOrganization };
+    }
+
+    test('A right granted for the tag of one of the member\'s organizations counts outside that organization', () => {
+        const { platform, member, user } = setup({ tagGrantsRight: true });
+        const auth = new ContextPermissions(user, null, platform);
+
+        expect(auth.hasAccessRight(AccessRight.MemberViewJudicialRecord)).toBe(false);
+        expect(auth.hasMemberAccessRight(member, AccessRight.MemberViewJudicialRecord)).toBe(true);
+    });
+
+    test('Without the right on the tag the member is out of reach', () => {
+        const { platform, member, user } = setup({ tagGrantsRight: false });
+        const auth = new ContextPermissions(user, null, platform);
+
+        expect(auth.hasMemberAccessRight(member, AccessRight.MemberViewJudicialRecord)).toBe(false);
+    });
+
+    test('Inside an organization only that organization\'s permissions count', () => {
+        const { platform, member, user, taggedOrganization, otherOrganization } = setup({ tagGrantsRight: true });
+
+        expect(new ContextPermissions(user, taggedOrganization, platform).hasMemberAccessRight(member, AccessRight.MemberViewJudicialRecord)).toBe(true);
+        expect(new ContextPermissions(user, otherOrganization, platform).hasMemberAccessRight(member, AccessRight.MemberViewJudicialRecord)).toBe(false);
+    });
+
+    /** The lists, filters and exports of an organization ask `hasAccessRight`, so both have to agree. */
+    test('Inside an organization a right of the platform counts for every member', () => {
+        const { platform, member, otherOrganization } = setup({ tagGrantsRight: false });
+        const role = PermissionRoleDetailed.create({ name: 'Strafregister', accessRights: [AccessRight.MemberViewJudicialRecord] });
+        platform.privateConfig = PlatformPrivateConfig.create({ roles: [role] });
+
+        const user = UserWithMembers.create({
+            email: 'platform@example.com',
+            permissions: UserPermissions.create({
+                globalPermissions: Permissions.create({ level: PermissionLevel.Read, roles: [role] }),
+            }),
+        });
+        const auth = new ContextPermissions(user, otherOrganization, platform);
+
+        expect(auth.hasMemberAccessRight(member, AccessRight.MemberViewJudicialRecord)).toBe(true);
+        expect(auth.hasAccessRight(AccessRight.MemberViewJudicialRecord)).toBe(true);
     });
 });

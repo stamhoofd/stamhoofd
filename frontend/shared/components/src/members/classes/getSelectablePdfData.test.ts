@@ -1,10 +1,13 @@
 import { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
 import type { PlatformMember } from '@stamhoofd/structures';
-import { judicialRecordFeatureFlag, JudicialRecordHelper, JudicialRecordStatus, MemberDetails, MemberResponsibility, MemberResponsibilityRecord, MembersBlob, MemberWithRegistrationsBlob, Organization, OrganizationPrivateMetaData, Platform, PlatformConfig, PlatformFamily } from '@stamhoofd/structures';
+import { judicialRecordFeatureFlag, JudicialRecordHelper, JudicialRecordStatus, MemberDetails, MemberResponsibility, MemberResponsibilityRecord, MembersBlob, MemberWithRegistrationsBlob, Organization, OrganizationPrivateMetaData, Permissions, Platform, PlatformConfig, PlatformFamily, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { describe, expect, it } from 'vitest';
 import { getSelectablePdfData } from './getSelectablePdfData';
 
 describe('getSelectablePdfData', () => {
+    // The status column asks for the right to read the status
+    const statusReader = UserWithMembers.create({ email: 'koepel@example.com', permissions: UserPermissions.create({ globalPermissions: Permissions.create({ level: PermissionLevel.Full }) }) });
     const createResponsibility = (judicialRecordMinimumAge: number | null) => MemberResponsibility.create({ name: 'Leiding', judicialRecordMinimumAge });
 
     function createContext({ platformAge, organizationAge }: { platformAge?: number | null; organizationAge?: number | null }) {
@@ -20,7 +23,7 @@ describe('getSelectablePdfData', () => {
                     privateMeta: OrganizationPrivateMetaData.create({ responsibilities: [createResponsibility(organizationAge)] }),
                 });
 
-        return { platform, organization, auth: new ContextPermissions(null, organization, platform) };
+        return { platform, organization, auth: new ContextPermissions(statusReader, organization, platform) };
     }
 
     function getDataIds(options: { platformAge?: number | null; organizationAge?: number | null }) {
@@ -57,7 +60,7 @@ describe('getSelectablePdfData', () => {
             members: [memberBlob],
         }), { platform, contextOrganization: organization }).members[0];
 
-        const data = getSelectablePdfData({ platform, organization, auth: new ContextPermissions(null, organization, platform) })
+        const data = getSelectablePdfData({ platform, organization, auth: new ContextPermissions(statusReader, organization, platform) })
             .find(d => d.id === 'judicialRecordStatus');
 
         expect(data?.getValue(member)).toBe(JudicialRecordHelper.getStatusName(JudicialRecordStatus.Required));

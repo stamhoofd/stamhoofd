@@ -122,12 +122,19 @@ describe('Registrations excel export', () => {
             { platform },
         );
 
-        const columns = getSheet(platform).columns.filter(
+        const columns = getSheet(platform, { canViewJudicialRecordStatus: true }).columns.filter(
             (c) => isXlsxTransformerConcreteColumn(c) && c.id === 'member.judicialRecordStatus',
         ) as XlsxTransformerConcreteColumn<PlatformRegistration>[];
         expect(columns).toHaveLength(1);
         expect(columns[0].getValue(platformRegistration).value).toBe(
             JudicialRecordHelper.getStatusName(JudicialRecordStatus.Required),
         );
+
+        // Left out for an exporter who may not read the status
+        expect(
+            getSheet(platform, { canViewJudicialRecordStatus: false }).columns.some(
+                (c) => isXlsxTransformerConcreteColumn(c) && c.id === 'member.judicialRecordStatus',
+            ),
+        ).toBe(false);
     });
 });
