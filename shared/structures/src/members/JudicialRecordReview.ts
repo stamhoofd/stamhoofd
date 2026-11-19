@@ -109,6 +109,14 @@ export class MemberJudicialRecord extends AutoEncoder {
     @field({ decoder: new EnumDecoder(JudicialRecordReviewDecision) })
     reviewDecision: JudicialRecordReviewDecision;
 
+    /**
+     * Whether the member is still the person the extract was drawn up for.
+     *
+     * Carries the comparison rather than the hashes, so that nothing outside the backend can derive one.
+     */
+    @field({ decoder: BooleanDecoder })
+    identityMatches = true;
+
     /** When the extract was uploaded. */
     @field({ decoder: DateDecoder })
     deliveredAt = new Date();

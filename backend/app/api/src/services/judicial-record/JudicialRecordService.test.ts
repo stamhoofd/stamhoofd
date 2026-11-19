@@ -354,6 +354,7 @@ describe('JudicialRecordService.deliver', () => {
 
         expect(record?.reviewDecision).toBe(JudicialRecordReviewDecision.Ok);
         expect(record?.file).toBeNull();
+        expect(record?.identityHash).toBe(member.identityHash);
 
         // Expiry runs from this date, so an automatic approval without one would never expire
         expect(record?.reviewedAt).not.toBeNull();
@@ -416,12 +417,16 @@ describe('JudicialRecordService.deliver', () => {
         async function storeRecord(
             reviewDecision: JudicialRecordReviewDecision,
             reviewedAt: Date | null,
-            { hasDocument = reviewDecision === JudicialRecordReviewDecision.UnderReview } = {},
+            {
+                hasDocument = reviewDecision === JudicialRecordReviewDecision.UnderReview,
+                identityHash = member.identityHash!,
+            }: { hasDocument?: boolean; identityHash?: string } = {},
         ) {
             const record = new JudicialRecord();
             record.memberId = member.id;
             record.reviewDecision = reviewDecision;
             record.reviewedAt = reviewedAt;
+            record.identityHash = identityHash;
             record.file = JudicialRecordFile.create({
                 reference: hasDocument ? `judicial-records/${member.id}.pdf` : null,
             });
@@ -479,7 +484,17 @@ describe('JudicialRecordService.deliver', () => {
         });
 
         test('accepts a delivery once retention took the document of a review nobody got to', async () => {
-            await storeRecord(JudicialRecordReviewDecision.UnderReview, null, { hasDocument: false });
+            await storeRecord(JudicialRecordReviewDecision.UnderReview, null, {
+                hasDocument: false,
+            });
+
+            expect(await deliver()).toBe(JudicialRecordStatus.Ok);
+        });
+
+        test('accepts a delivery once the member is no longer the person an approval was given to', async () => {
+            await storeRecord(JudicialRecordReviewDecision.Ok, new Date(), {
+                identityHash: 'the hash of a name the member no longer has',
+            });
 
             expect(await deliver()).toBe(JudicialRecordStatus.Ok);
         });
@@ -687,5 +702,22 @@ describe('JudicialRecordService.review', () => {
         );
 
         expect(isSimpleError(error) && error.code).toBe('judicial_record_not_found');
+    });
+
+    test('treats an extract delivered under a former name as never delivered, and keeps it untouched', async () => {
+        const delivered = await deliverForReview();
+        delivered.identityHash = 'the hash of a name the member no longer has';
+        await delivered.save();
+
+        const error = await review({ outcome: JudicialRecordReviewDecision.Ok }).then(
+            () => null,
+            (error: unknown) => error,
+        );
+
+        expect(isSimpleError(error) && error.code).toBe('judicial_record_not_found');
+        expect((await currentRecord(member))?.reviewDecision).toBe(
+            JudicialRecordReviewDecision.UnderReview,
+        );
+        expect(objects.has(delivered.file!.reference!)).toBe(true);
     });
 });

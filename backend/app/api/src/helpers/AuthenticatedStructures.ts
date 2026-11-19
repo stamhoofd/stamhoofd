@@ -1014,10 +1014,13 @@ export class AuthenticatedStructures {
                 (Context.auth.isUserManager(member) ||
                     (await Context.auth.canViewJudicialRecordStatus(member)));
 
+            // identityMatches is answered here rather than in the struct: the hash is a backend concern and
+            // the frontend has no business being able to recompute one.
             blob.judicialRecord =
                 record && member && mayReadStatus
                     ? MemberJudicialRecord.create({
                           reviewDecision: record.reviewDecision,
+                          identityMatches: record.identityHash === member.identityHash,
                           // A new delivery replaces the row, so the row is as old as the extract on it
                           deliveredAt: record.createdAt,
                           reviewedAt: record.reviewedAt,
