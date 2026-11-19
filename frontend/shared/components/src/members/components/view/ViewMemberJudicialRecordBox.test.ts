@@ -6,6 +6,7 @@ import { reactive } from 'vue';
 import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
 import ViewMemberJudicialRecordBox from './ViewMemberJudicialRecordBox.vue';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 
 type MemberOptions = {
     /** Null leaves the platform with a responsibility that never asks for an extract. */
@@ -47,8 +48,9 @@ function createMember({ minimumAge = 18, birthDay = new Date(1990, 0, 1) }: Memb
     return { member: reactive(member) as unknown as PlatformMember, platform, organization };
 }
 
-function renderBox(options: MemberOptions = {}) {
+function renderBox(options: MemberOptions & { canAccessPlatformMember?: (member: PlatformMember, level: PermissionLevel) => boolean } = {}) {
     const { member, platform, organization } = createMember(options);
+    const canAccessPlatformMember = options.canAccessPlatformMember ?? (() => true);
 
     // The status is behind a right of its own; a member reads their own file without it.
     const present = vi.fn().mockResolvedValue(undefined);
@@ -59,6 +61,7 @@ function renderBox(options: MemberOptions = {}) {
             components: { STList, STListItem },
             provide: {
                 $context: {
+                    auth: { canAccessPlatformMember },
                     organization,
                     platform,
                 },
@@ -89,4 +92,42 @@ test('the block disappears when no responsibility asks for an extract', () => {
     renderBox({ minimumAge: null });
 
     expect(document.body.textContent).not.toContain('Uittreksel strafregister');
+});
+
+function uploadButton(): HTMLButtonElement | null {
+    return document.querySelector<HTMLButtonElement>('button[data-testid="judicial-record-upload"]');
+}
+
+test('offers to upload for a member whose extract is required', () => {
+    renderBox();
+
+    expect(uploadButton()?.textContent).toContain('Uploaden voor Lotte');
+});
+
+test('does not offer to upload without full access to the member', () => {
+    renderBox({ canAccessPlatformMember: (_member, level) => level !== PermissionLevel.Full });
+
+    expect(uploadButton()).toBeNull();
+});
+
+test('does not offer to upload while no extract is required', () => {
+    renderBox({ birthDay: new Date(2020, 0, 1) });
+
+    expect(uploadButton()).toBeNull();
+});
+
+test('opens the delivery flow on behalf of the member', async () => {
+    const { present, member } = renderBox();
+
+    await userEvent.click(uploadButton()!);
+
+    expect(present).toHaveBeenCalledTimes(1);
+    const options = present.mock.calls[0][0];
+    expect(options.modalDisplayStyle).toBe('popup');
+
+    const root = options.components[0].properties.root;
+    const step = await root.properties.promise();
+    expect(step.properties.onBehalfOfMember).toBe(true);
+    expect(step.properties.member).toBe(member);
+    expect(step.properties.stepNumber).toBe(1);
 });
