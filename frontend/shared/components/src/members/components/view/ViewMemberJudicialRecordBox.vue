@@ -1,5 +1,5 @@
 <template>
-    <div v-if="isConfigured" id="judicial-record" class="container">
+    <div v-if="isVisible" id="judicial-record" class="container">
         <hr>
         <h2>{{ $t('Uittreksel strafregister') }}</h2>
 
@@ -21,6 +21,10 @@
                     {{ judicialRecord.description }}
                 </p>
 
+                <p v-if="reviewedByDescription" class="style-description-small">
+                    {{ reviewedByDescription }}
+                </p>
+
                 <p v-if="canDeliver" class="style-button-bar">
                     <button class="button primary small" type="button" data-testid="judicial-record-upload" @click="startDelivery">
                         <span class="icon upload" />
@@ -38,10 +42,10 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
+import { judicialRecordDeliveryFlowFirstStep } from '#judicial-record/judicialRecordDeliveryFlow.ts';
 import type { PlatformMember } from '@stamhoofd/structures';
 import { JudicialRecordHelper, JudicialRecordStatus } from '@stamhoofd/structures';
-import { judicialRecordDeliveryFlowFirstStep } from '#judicial-record/judicialRecordDeliveryFlow.ts';
-import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { computed } from 'vue';
 
 defineOptions({
@@ -58,6 +62,15 @@ const auth = useAuth();
 const present = usePresent();
 
 const isConfigured = computed(() => JudicialRecordHelper.asksForExtract({ platform: platform.value, organization: organization.value }));
+
+/**
+ * The status is behind a right of its own, which a member does not need for their own file.
+ *
+ * The block itself is shown whatever the status is, including `Niet vereist`: a reader who may see the status
+ * has to be able to tell "nothing is required of this member" apart from "this screen is not showing it".
+ */
+const isVisible = computed(() => isConfigured.value
+    && (auth.isOwnMember(props.member) || auth.hasMemberAccessRight(props.member, AccessRight.MemberViewJudicialRecord)));
 
 const judicialRecord = computed(() => props.member.judicialRecord);
 const record = computed(() => props.member.patchedMember.judicialRecord);
@@ -78,7 +91,7 @@ const restsOnDecision = computed(() => {
 const canDeliver = computed(() => {
     return (judicialRecord.value.status === JudicialRecordStatus.Required
         || judicialRecord.value.status === JudicialRecordStatus.TemporarilyRejected)
-        && auth.canAccessPlatformMember(props.member, PermissionLevel.Full);
+        && (auth.isOwnMember(props.member) || auth.hasMemberAccessRight(props.member, AccessRight.MemberViewJudicialRecord));
 });
 
 /** One icon per status, so the block reads at a glance rather than by its words. */
@@ -98,6 +111,29 @@ const appearance = computed((): { icon: string; color: string } => {
         case JudicialRecordStatus.NotRequired:
             return { icon: 'info', color: 'gray' };
     }
+});
+
+/**
+ * Who took the decision the description is about, in the words this reader is entitled to: a reviewer reads the name,
+ * everyone else reads whether it was the checks, the organization or the platform.
+ *
+ * Only while the status rests on that decision: once it expired or the member no longer needs an extract, the
+ * description is about something else.
+ */
+const reviewedByDescription = computed(() => {
+    if (!restsOnDecision.value || !record.value) {
+        return '';
+    }
+
+    const name = record.value.reviewDetails?.name;
+
+    if (name) {
+        return $t('Door {name}', { name });
+    }
+
+    const reviewedBy = record.value.reviewedBy;
+
+    return reviewedBy === null ? '' : JudicialRecordHelper.getReviewedByName(reviewedBy);
 });
 
 /**

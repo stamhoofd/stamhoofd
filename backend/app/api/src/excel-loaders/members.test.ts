@@ -180,9 +180,11 @@ describe('Member excel export', () => {
         }
 
         function getValue(member: PlatformMember) {
-            const column = getBaseMemberColumns(platform).find(
-                (c) => 'id' in c && c.id === 'judicialRecordStatus',
-            ) as XlsxTransformerConcreteColumn<PlatformMember> | undefined;
+            const column = getBaseMemberColumns(platform, {
+                canViewJudicialRecordStatus: true,
+            }).find((c) => 'id' in c && c.id === 'judicialRecordStatus') as
+                | XlsxTransformerConcreteColumn<PlatformMember>
+                | undefined;
 
             if (!column) {
                 throw new Error('Column judicialRecordStatus not found');
@@ -211,6 +213,12 @@ describe('Member excel export', () => {
             expect(getValue(member)).toBe(
                 JudicialRecordHelper.getStatusName(JudicialRecordStatus.NotRequired),
             );
+        });
+
+        it('is left out for an exporter who may not read the status', () => {
+            const columns = getBaseMemberColumns(platform, { canViewJudicialRecordStatus: false });
+
+            expect(columns.some((c) => 'id' in c && c.id === 'judicialRecordStatus')).toBe(false);
         });
     });
 

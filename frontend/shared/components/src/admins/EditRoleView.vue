@@ -147,21 +147,27 @@
                 </STList>
             </CategorizedBox>
 
-            <CategorizedBox v-if="(app !== 'admin' || scope === 'organization') && organization?.meta.packages.useMembers" icon="privacy" :title="$t('%Z9')">
+            <CategorizedBox v-if="showOrganizationMemberData || judicialRecordAccessRights.length" icon="privacy" :title="$t('%Z9')">
                 <p>{{ $t('%ZA') }}</p>
 
                 <STList>
-                    <AccessRightPermissionRow :access-right="AccessRight.MemberReadFinancialData" :inherited-roles="inheritedRoles" :role="patched" @patch:role="addPatch" />
+                    <template v-if="showOrganizationMemberData">
+                        <AccessRightPermissionRow :access-right="AccessRight.MemberReadFinancialData" :inherited-roles="inheritedRoles" :role="patched" @patch:role="addPatch" />
 
-                    <AccessRightPermissionRow :access-right="AccessRight.MemberWriteFinancialData" :inherited-roles="inheritedRoles" :role="patched" @patch:role="addPatch" />
+                        <AccessRightPermissionRow :access-right="AccessRight.MemberWriteFinancialData" :inherited-roles="inheritedRoles" :role="patched" @patch:role="addPatch" />
 
-                    <AccessRightPermissionRow :access-right="AccessRight.MemberManageNRN" :inherited-roles="inheritedRoles" :role="patched" @patch:role="addPatch" />
+                        <AccessRightPermissionRow :access-right="AccessRight.MemberManageNRN" :inherited-roles="inheritedRoles" :role="patched" @patch:role="addPatch" />
+                    </template>
 
-                    <ResourcePermissionRow :role="patched" :resource="{id: PermissionsResourceKey.All, name: $t('%1eC'), type: PermissionsResourceType.RecordCategories }" :inherited-roles="inheritedRoles" :configurable-access-rights="[]" type="resource" @patch:role="addPatch" />
+                    <AccessRightPermissionRow v-for="accessRight in judicialRecordAccessRights" :key="accessRight" :access-right="accessRight" :inherited-roles="inheritedRoles" :role="patched" @patch:role="addPatch" />
 
-                    <ResourcePermissionRow v-for="{recordCategory, organization: recordCategoryOrganization} in recordCategories" :key="recordCategory.id" :role="patched" :inherited-roles="inheritedRoles" :resource="{id: recordCategory.id, name: recordCategory.name.toString(), type: PermissionsResourceType.RecordCategories, description: !recordCategoryOrganization ? $t('%CS') : $t('%CT') }" :configurable-access-rights="[]" type="resource" @patch:role="addPatch" />
+                    <template v-if="showOrganizationMemberData">
+                        <ResourcePermissionRow :role="patched" :resource="{id: PermissionsResourceKey.All, name: $t('%1eC'), type: PermissionsResourceType.RecordCategories }" :inherited-roles="inheritedRoles" :configurable-access-rights="[]" type="resource" @patch:role="addPatch" />
 
-                    <ResourcePermissionRow v-for="resource in getUnlistedResources(PermissionsResourceType.RecordCategories, patched, recordCategories.map(r => r.recordCategory))" :key="resource.id" :role="patched" :inherited-roles="inheritedRoles" :resource="resource" :configurable-access-rights="[]" type="resource" :unlisted="true" @patch:role="addPatch" />
+                        <ResourcePermissionRow v-for="{recordCategory, organization: recordCategoryOrganization} in recordCategories" :key="recordCategory.id" :role="patched" :inherited-roles="inheritedRoles" :resource="{id: recordCategory.id, name: recordCategory.name.toString(), type: PermissionsResourceType.RecordCategories, description: !recordCategoryOrganization ? $t('%CS') : $t('%CT') }" :configurable-access-rights="[]" type="resource" @patch:role="addPatch" />
+
+                        <ResourcePermissionRow v-for="resource in getUnlistedResources(PermissionsResourceType.RecordCategories, patched, recordCategories.map(r => r.recordCategory))" :key="resource.id" :role="patched" :inherited-roles="inheritedRoles" :resource="resource" :configurable-access-rights="[]" type="resource" :unlisted="true" @patch:role="addPatch" />
+                    </template>
                 </STList>
             </CategorizedBox>
 
@@ -263,7 +269,7 @@ import type { OrganizationRegistrationPeriod, PermissionRoleDetailed, Registrati
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import { getGroupTypeName, getPermissionLevelName, getPermissionLevelNumber, getUnlistedResources, GroupType, maximumPermissionlevel, PermissionRoleForResponsibility, PermissionsResourceKey, ResourcePermissions } from '@stamhoofd/structures';
+import { getGroupTypeName, getPermissionLevelName, getPermissionLevelNumber, getUnlistedResources, GroupType, hasJudicialRecordFeature, maximumPermissionlevel, PermissionRoleForResponsibility, PermissionsResourceKey, ResourcePermissions } from '@stamhoofd/structures';
 import { Sorter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
@@ -344,6 +350,30 @@ const organizationTagAccessRights = computed(() => {
         return [AccessRight.EventWrite, AccessRight.OrganizationFinanceDirector, AccessRight.OrganizationEventNotificationReviewer, AccessRight.PlatformCreateOrganizations];
     }
     return [AccessRight.EventWrite, AccessRight.OrganizationFinanceDirector, AccessRight.PlatformCreateOrganizations];
+});
+
+const isOrganizationRole = computed(() => app !== 'admin' || props.scope === 'organization');
+const showOrganizationMemberData = computed(() => isOrganizationRole.value && !!organization.value?.meta.packages.useMembers);
+
+/**
+ * A right of an organization role holds for the members of that organization, a right of a platform role for
+ * every member the user may read. In platform mode a review binds every organization the member is registered
+ * in, so only a platform role can grant it.
+ */
+const judicialRecordAccessRights = computed(() => {
+    if (isOrganizationRole.value) {
+        if (!showOrganizationMemberData.value || !hasJudicialRecordFeature({ platform: platform.value, organization: organization.value })) {
+            return [];
+        }
+        return STAMHOOFD.userMode === 'organization'
+            ? [AccessRight.MemberViewJudicialRecord, AccessRight.MemberReviewJudicialRecord]
+            : [AccessRight.MemberViewJudicialRecord];
+    }
+
+    if (!hasJudicialRecordFeature({ platform: platform.value })) {
+        return [];
+    }
+    return [AccessRight.MemberViewJudicialRecord, AccessRight.MemberReviewJudicialRecord];
 });
 
 /**

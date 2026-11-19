@@ -2160,7 +2160,20 @@ export class AdminPermissionChecker {
             return true;
         }
 
-        // First list all organizations this member is part of
+        return await this.hasMemberAccessRight(member, AccessRight.MemberManageNRN);
+    }
+
+    /**
+     * Whether the user holds an access right for this member, through any organization the member is part of or
+     * through the platform.
+     *
+     * An access right the platform granted for an organization tag arrives on that organization's permissions,
+     * so both have to be asked.
+     */
+    private async hasMemberAccessRight(
+        member: MemberWithUsersAndRegistrations,
+        right: AccessRight,
+    ): Promise<boolean> {
         const organizations: Organization[] = [];
 
         if (member.organizationId) {
@@ -2177,27 +2190,102 @@ export class AdminPermissionChecker {
             }
         }
 
-        // Loop all organizations.
         for (const organization of organizations) {
             const permissions = await this.getOrganizationPermissions(organization);
-            if (!permissions) {
-                continue;
-            }
 
-            if (permissions.hasAccessRight(AccessRight.MemberManageNRN)) {
+            if (permissions?.hasAccessRight(right)) {
                 return true;
             }
         }
 
-        // Platform data
-        const platformPermissions = this.platformPermissions;
-        if (platformPermissions) {
-            if (platformPermissions.hasAccessRight(AccessRight.MemberManageNRN)) {
-                return true;
-            }
+        return this.platformPermissions?.hasAccessRight(right) ?? false;
+    }
+
+    /**
+     * Whether the user may record a review decision on this member's delivered extract, and read the document
+     * and the audit trail it rests on.
+     *
+     * In platform mode only the platform grants `MemberReviewJudicialRecord` for every member it may read: a
+     * review binds every organization the member is registered in, so the right is not taken from an
+     * organization role, nor from a grant for an organization tag. In organization mode it comes from the
+     * organization's own permissions, and its full admins hold it. Deliberately not `isUserManager`, unlike
+     * every other member right: a member and their parents are the last people who should decide whether their
+     * own extract is acceptable.
+     */
+    async canReviewJudicialRecord(member: MemberWithUsersAndRegistrations): Promise<boolean> {
+        if (!this.user.permissions) {
+            return false;
         }
 
-        return false;
+        if (!(await this.canAccessMember(member, PermissionLevel.Read))) {
+            return false;
+        }
+
+        if (STAMHOOFD.userMode === 'platform') {
+            return (
+                this.platformPermissions?.hasAccessRight(AccessRight.MemberReviewJudicialRecord) ??
+                false
+            );
+        }
+
+        return await this.hasMemberAccessRight(member, AccessRight.MemberReviewJudicialRecord);
+    }
+
+    /**
+     * Whether the user may read this member's judicial record status: through the permissions of an
+     * organization the member is part of, or through a right the platform granted for every member.
+     */
+    async canViewJudicialRecordStatus(member: MemberWithUsersAndRegistrations): Promise<boolean> {
+        if (!this.user.permissions) {
+            return false;
+        }
+
+        if (!(await this.canAccessMember(member, PermissionLevel.Read))) {
+            return false;
+        }
+
+        return await this.hasMemberAccessRight(member, AccessRight.MemberViewJudicialRecord);
+    }
+
+    /**
+     * Whether the user may read the judicial record status of the members in the current scope.
+     *
+     * Lists, counts and exports ask this instead of `canViewJudicialRecordStatus`, because filtering or exporting
+     * on the status reveals it for every member in the result. Synchronous: the organization in scope is already
+     * loaded, so an export can decide its columns before it fetches anything.
+     *
+     * A right the platform granted for every member also holds inside an organization: `forOrganization` carries
+     * the platform's own rights onto the organization's permissions.
+     */
+    hasJudicialRecordStatusScopeAccess(): boolean {
+        if (!this.user.permissions) {
+            return false;
+        }
+
+        const permissions = this.organization
+            ? this.user.permissions.forOrganization(
+                  this.organization,
+                  this.platform,
+                  this.user.email,
+              )
+            : this.platformPermissions;
+
+        return permissions?.hasAccessRight(AccessRight.MemberViewJudicialRecord) ?? false;
+    }
+
+    /**
+     * Whether the user may deliver an extract for this member.
+     *
+     * The same right that reads the status, rather than the review right: delivering decides nothing, because
+     * the automatic checks settle the outcome and a document that is not a genuine extract fails them. Someone
+     * who may not read the status has no reason to hand one in either - they could not see what came of it.
+     */
+    async canDeliverJudicialRecordFor(member: MemberWithUsersAndRegistrations): Promise<boolean> {
+        if (this.isUserManager(member)) {
+            return true;
+        }
+
+        return await this.canViewJudicialRecordStatus(member);
     }
 
     private async getSingleRecord(id: string): Promise<RecordCacheEntry | null> {
