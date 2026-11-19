@@ -291,6 +291,11 @@ export class ContextPermissions {
         return true;
     }
 
+    /** Whether this member is one of the signed-in account's own, rather than one they administer. */
+    isOwnMember(member: { id: string }) {
+        return !!this.user && 'members' in this.user && this.user.members.members.some(m => m.id === member.id);
+    }
+
     canAccessPlatformMember(member: PlatformMember, permissionLevel: PermissionLevel = PermissionLevel.Read) {
         if (member.hasFullAccess || member.isNew) {
             return true;
@@ -300,7 +305,7 @@ export class ContextPermissions {
             return true;
         }
 
-        if (this.user && 'members' in this.user && this.user.members.members.some(m => m.id === member.id)) {
+        if (this.isOwnMember(member)) {
             return true;
         }
 
