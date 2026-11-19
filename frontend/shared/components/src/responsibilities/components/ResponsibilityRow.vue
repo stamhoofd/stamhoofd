@@ -40,6 +40,7 @@
         </p>
 
         <template #right>
+            <JudicialRecordIcon :minimum-age="judicialRecordMinimumAge" />
             <span class="button icon drag gray" @click.stop @contextmenu.stop />
             <span class="icon arrow-right-small gray" />
         </template>
@@ -47,16 +48,22 @@
 </template>
 
 <script lang="ts" setup>
+import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import type { MemberResponsibility } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { LoadedPermissions } from '@stamhoofd/structures';
 import { computed } from 'vue';
+import JudicialRecordIcon from './JudicialRecordIcon.vue';
 
 const props = defineProps<{
     responsibility: MemberResponsibility;
 }>();
 const platform = usePlatform();
+const organization = useOrganization();
+
+/** Only platform responsibilities ask for an extract, so an age on one the organization defined itself means nothing. */
+const judicialRecordMinimumAge = computed(() => organization.value ? null : props.responsibility.judicialRecordMinimumAge);
 
 function showContextMenu() {
     // todo

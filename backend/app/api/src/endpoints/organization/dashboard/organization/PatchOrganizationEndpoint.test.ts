@@ -350,6 +350,116 @@ describe('Endpoint.PatchOrganization', () => {
         });
     });
 
+    describe('Judicial record age of a responsibility the organization defines itself', () => {
+        const patchResponsibilities = async (
+            organization: Organization,
+            token: Token,
+            responsibilities: PatchableArrayAutoEncoder<MemberResponsibility>,
+        ) => {
+            return await patchOrganization({
+                patch: OrganizationStruct.patch({
+                    id: organization.id,
+                    privateMeta: OrganizationPrivateMetaData.patch({ responsibilities }),
+                }),
+                organization,
+                token,
+            });
+        };
+
+        const createAdmin = async (organization: Organization) => {
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            return await SessionService.createSession(user);
+        };
+
+        test('An organization cannot add a responsibility that asks for an extract', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const token = await createAdmin(organization);
+
+            const responsibilities: PatchableArrayAutoEncoder<MemberResponsibility> =
+                new PatchableArray();
+            responsibilities.addPut(
+                MemberResponsibility.create({ name: 'Leiding', judicialRecordMinimumAge: 18 }),
+            );
+
+            await expect(
+                patchResponsibilities(organization, token, responsibilities),
+            ).rejects.toThrow(STExpect.errorWithCode('invalid_field'));
+
+            const updated = await Organization.getByID(organization.id);
+            expect(updated?.privateMeta.responsibilities).toHaveLength(0);
+        });
+
+        test('An organization cannot make one of its responsibilities ask for an extract', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const responsibility = MemberResponsibility.create({ name: 'Leiding' });
+            organization.privateMeta.responsibilities = [responsibility];
+            await organization.save();
+            const token = await createAdmin(organization);
+
+            const responsibilities: PatchableArrayAutoEncoder<MemberResponsibility> =
+                new PatchableArray();
+            responsibilities.addPatch(
+                MemberResponsibility.patch({ id: responsibility.id, judicialRecordMinimumAge: 0 }),
+            );
+
+            await expect(
+                patchResponsibilities(organization, token, responsibilities),
+            ).rejects.toThrow(STExpect.errorWithCode('invalid_field'));
+
+            const updated = await Organization.getByID(organization.id);
+            expect(updated?.privateMeta.responsibilities[0].judicialRecordMinimumAge).toBeNull();
+        });
+
+        test('A platform admin cannot either', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = await SessionService.createSession(user);
+
+            const responsibilities: PatchableArrayAutoEncoder<MemberResponsibility> =
+                new PatchableArray();
+            responsibilities.addPut(
+                MemberResponsibility.create({ name: 'Leiding', judicialRecordMinimumAge: 18 }),
+            );
+
+            await expect(
+                patchResponsibilities(organization, token, responsibilities),
+            ).rejects.toThrow(STExpect.errorWithCode('invalid_field'));
+        });
+
+        test('An organization can still add and edit responsibilities that ask for no extract', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const existing = MemberResponsibility.create({ name: 'Leiding' });
+            organization.privateMeta.responsibilities = [existing];
+            await organization.save();
+            const token = await createAdmin(organization);
+
+            const added = MemberResponsibility.create({ name: 'Kookploeg' });
+            const responsibilities: PatchableArrayAutoEncoder<MemberResponsibility> =
+                new PatchableArray();
+            responsibilities.addPut(added);
+            responsibilities.addPatch(
+                MemberResponsibility.patch({
+                    id: existing.id,
+                    name: 'Hoofdleiding',
+                    judicialRecordMinimumAge: null,
+                }),
+            );
+
+            const response = await patchResponsibilities(organization, token, responsibilities);
+
+            expect(response.body.privateMeta?.responsibilities.map((r) => r.name)).toEqual([
+                'Hoofdleiding',
+                'Kookploeg',
+            ]);
+        });
+    });
+
     describe('Edit access to webshop', () => {
         describe('full access', () => {
             test('patch responsibilities, roles and inherited responsibility roles should be allowed', async () => {
