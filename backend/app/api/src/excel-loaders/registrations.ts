@@ -22,6 +22,7 @@ import { getBaseMemberColumns } from './members.js';
 // Assign to a typed variable to assure we have correct type checking in place
 export const getSheet = (
     platform: PlatformStruct,
+    { canViewJudicialRecordStatus = false }: { canViewJudicialRecordStatus?: boolean } = {},
 ): XlsxTransformerSheet<PlatformMember, PlatformRegistration> => ({
     id: 'registrations',
     name: $t('%1EI'),
@@ -337,7 +338,7 @@ export const getSheet = (
                 ];
             },
         },
-        ...getBaseMemberColumns(platform).map((column) =>
+        ...getBaseMemberColumns(platform, { canViewJudicialRecordStatus }).map((column) =>
             XlsxTransformerColumnHelper.transformColumnForProperty({
                 column,
                 key: 'member',
@@ -399,5 +400,9 @@ ExportToExcelEndpoint.loaders.set(ExcelExportType.Registrations, {
             next: result.next,
         });
     },
-    getSheets: (platform) => [getSheet(platform)],
+    getSheets: (platform) => [
+        getSheet(platform, {
+            canViewJudicialRecordStatus: Context.auth.hasJudicialRecordStatusScopeAccess(),
+        }),
+    ],
 });

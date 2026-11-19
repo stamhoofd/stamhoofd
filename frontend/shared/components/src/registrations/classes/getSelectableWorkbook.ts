@@ -156,11 +156,11 @@ export function getSelectableWorkbook(platform: Platform, organization: Organiza
             enabled: false,
         }),
         ...(JudicialRecordHelper.asksForExtract({ platform, organization })
-            ? [new SelectableColumn({
+            ? [returnNullIfNoAccessRight(new SelectableColumn({
                     id: 'member.judicialRecordStatus',
                     name: $t('Uittreksel uit het strafregister'),
                     enabled: false,
-                })]
+                }), [AccessRight.MemberViewJudicialRecord])]
             : []),
         groups.some(group => group.type === GroupType.EventRegistration && group.settings.allowRegistrationsByOrganization)
             ? new SelectableColumn({

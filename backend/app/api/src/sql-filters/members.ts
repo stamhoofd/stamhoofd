@@ -894,6 +894,7 @@ export const memberFilterCompilers = (
                 judicialRecordMinimumAges ?? new Map<string, number>(),
             ),
             type: SQLValueType.String,
+            checkPermission: throwIfNoJudicialRecordStatusAccess,
         }),
     );
 
@@ -945,6 +946,20 @@ export async function throwIfNoFinancialReadAccess() {
             code: 'permission_denied',
             message: 'No permissions to filter or sort on financial data (organization scope).',
             human: $t('%ZxQ'),
+            statusCode: 400,
+        });
+    }
+}
+
+/** Filtering on the status reveals it for every member in the result, so it asks the same right as reading it. */
+async function throwIfNoJudicialRecordStatusAccess() {
+    if (!Context.auth.hasJudicialRecordStatusScopeAccess()) {
+        throw new SimpleError({
+            code: 'permission_denied',
+            message: 'No permissions to filter on the judicial record status.',
+            human: $t(
+                'Je hebt geen toegang tot de status van het uittreksel uit het strafregister, dus je kan er niet op filteren.',
+            ),
             statusCode: 400,
         });
     }
