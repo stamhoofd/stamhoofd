@@ -7,7 +7,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { Organization, OrganizationFactory } from '@stamhoofd/models';
-import { File, Image, Option, OptionMenu, PaymentMethod, Product, ProductPrice, Resolution, RichText, STPackageBundle, WebshopLayout, WebshopOrderMode } from '@stamhoofd/structures';
+import { File, Image, Option, OptionMenu, PaymentMethod, Product, ProductPrice, Resolution, RichText, STPackageBundle, TranslatedRichText, WebshopLayout, WebshopOrderMode } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
 import { WorkerData } from '../helpers/index.js';
@@ -246,7 +246,7 @@ test.describe('Webshop product page @webshop-product-page', () => {
         await page.setViewportSize({ width: 1200, height: 844 });
         const webshop = await createWebshop([longForm()], WebshopOrderMode.Single);
         webshop.meta.layout = WebshopLayout.Split;
-        webshop.meta.description = RichText.create({ text: 'Alle info over deze actie', html: '<p>Alle info over deze actie</p>' });
+        webshop.meta.description = TranslatedRichText.create(RichText.create({ text: 'Alle info over deze actie', html: '<p>Alle info over deze actie</p>' }));
         await webshop.save();
 
         await page.goto(WorkerData.urls.webshopUri(webshop.uri));
