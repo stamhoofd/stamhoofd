@@ -147,7 +147,9 @@ export class AccessRightHelper {
                     `De beoordeling van uittreksel uit het strafregister opvolgen. Je kan uploaden voor het lid of leden contacteren die niet in orde zijn.`,
                 );
             case AccessRight.MemberReviewJudicialRecord:
-                return $t(`De uittreksels uit het strafregister beoordelen die niet blanco zijn of waarbij de automatische controle mislukt.`);
+                return $t(
+                    `De uittreksels uit het strafregister beoordelen die niet blanco zijn of waarbij de automatische controle mislukt.`,
+                );
             case AccessRight.ManageEmailTemplates:
                 return $t('%1DF');
         }
