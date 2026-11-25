@@ -219,6 +219,7 @@ export class JudicialRecordService {
                           // A new delivery replaces the row, so the row is as old as the extract on it
                           deliveredAt: stored.createdAt,
                           reviewedAt: stored.reviewedAt,
+                          hasDocument: (stored.file?.reference ?? null) !== null,
                       },
         });
 

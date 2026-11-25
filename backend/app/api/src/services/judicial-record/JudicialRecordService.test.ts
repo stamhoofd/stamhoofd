@@ -15,6 +15,7 @@ import {
     JudicialRecordCheckReport,
     JudicialRecordCheckResult,
     JudicialRecordCheckStatus,
+    JudicialRecordFile,
     JudicialRecordFileRemovedReason,
     JudicialRecordReviewDecision,
     JudicialRecordStatus,
@@ -415,11 +416,15 @@ describe('JudicialRecordService.deliver', () => {
         async function storeRecord(
             reviewDecision: JudicialRecordReviewDecision,
             reviewedAt: Date | null,
+            { hasDocument = reviewDecision === JudicialRecordReviewDecision.UnderReview } = {},
         ) {
             const record = new JudicialRecord();
             record.memberId = member.id;
             record.reviewDecision = reviewDecision;
             record.reviewedAt = reviewedAt;
+            record.file = JudicialRecordFile.create({
+                reference: hasDocument ? `judicial-records/${member.id}.pdf` : null,
+            });
             await record.save();
             return record;
         }
@@ -464,6 +469,12 @@ describe('JudicialRecordService.deliver', () => {
 
         test('accepts a delivery while the status is Required, also once an earlier decision expired', async () => {
             await storeRecord(JudicialRecordReviewDecision.Ok, new Date(2000, 0, 1));
+
+            expect(await deliver()).toBe(JudicialRecordStatus.Ok);
+        });
+
+        test('accepts a delivery once retention took the document of a review nobody got to', async () => {
+            await storeRecord(JudicialRecordReviewDecision.UnderReview, null, { hasDocument: false });
 
             expect(await deliver()).toBe(JudicialRecordStatus.Ok);
         });
