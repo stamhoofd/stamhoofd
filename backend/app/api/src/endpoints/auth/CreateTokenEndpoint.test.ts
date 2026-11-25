@@ -6,12 +6,24 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Permissions, SessionClientType, Token as TokenStruct } from '@stamhoofd/structures';
 import { SessionService } from '../../services/SessionService.js';
 
+import { TestUtils } from '@stamhoofd/test-utils';
+
 import { testServer } from '../../../tests/helpers/TestServer.js';
-import { CreateTokenEndpoint } from './CreateTokenEndpoint.js';
+import {
+    CreateTokenEndpoint,
+    passwordLoginIPLimiter,
+    passwordLoginUsernameLimiter,
+} from './CreateTokenEndpoint.js';
 
 describe('Endpoint.CreateToken', () => {
     // Test endpoint
     const endpoint = new CreateTokenEndpoint();
+
+    beforeEach(() => {
+        // Rate limiters are in-memory singletons, reset them between tests
+        passwordLoginIPLimiter.reset();
+        passwordLoginUsernameLimiter.reset();
+    });
 
     test('Can get a token via password flow', async () => {
         const organization = await new OrganizationFactory({}).create();
@@ -359,6 +371,328 @@ describe('Endpoint.CreateToken', () => {
                 code: 'invalid_refresh_token',
             });
             expect(await Token.getByAccessToken(otherSession.accessToken)).toBeDefined();
+        });
+    });
+
+    describe('rate limits', () => {
+        const password = 'test-password-1234';
+
+        function attempt(organization: Organization, username: string, ip: string) {
+            const r = Request.buildJson('POST', '/oauth/token', organization.getApiHost(), {
+                grant_type: 'password',
+                username,
+                password: 'wrong-password',
+            });
+            vi.spyOn(r, 'getIP').mockReturnValue(ip);
+            return r;
+        }
+
+        test('spraying unknown accounts from one address is blocked', async () => {
+            const organization = await new OrganizationFactory({}).create();
+
+            for (let i = 0; i < 60; i++) {
+                await expect(
+                    testServer.test(
+                        endpoint,
+                        attempt(organization, `nobody${i}@example.com`, '1.2.3.4'),
+                    ),
+                ).rejects.toMatchObject({ code: 'invalid_username_or_password' });
+            }
+
+            await expect(
+                testServer.test(endpoint, attempt(organization, 'nobody60@example.com', '1.2.3.4')),
+            ).rejects.toMatchObject({ code: 'rate_limit' });
+
+            // Another address keeps its own budget
+            await expect(
+                testServer.test(endpoint, attempt(organization, 'nobody60@example.com', '5.6.7.8')),
+            ).rejects.toMatchObject({ code: 'invalid_username_or_password' });
+        });
+
+        test('guessing the password of one account is blocked, also from another address', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({ organization, password }).create();
+
+            for (let i = 0; i < 10; i++) {
+                await expect(
+                    testServer.test(endpoint, attempt(organization, user.email, '1.2.3.4')),
+                ).rejects.toMatchObject({ code: 'invalid_username_or_password' });
+            }
+
+            await expect(
+                testServer.test(endpoint, attempt(organization, user.email, '5.6.7.8')),
+            ).rejects.toMatchObject({ code: 'rate_limit' });
+        });
+
+        test('a correct password is refused once the account is blocked', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({ organization, password }).create();
+
+            for (let i = 0; i < 10; i++) {
+                await expect(
+                    testServer.test(endpoint, attempt(organization, user.email, '1.2.3.4')),
+                ).rejects.toMatchObject({ code: 'invalid_username_or_password' });
+            }
+
+            const r = Request.buildJson('POST', '/oauth/token', organization.getApiHost(), {
+                grant_type: 'password',
+                username: user.email,
+                password,
+            });
+            await expect(testServer.test(endpoint, r)).rejects.toMatchObject({
+                code: 'rate_limit',
+            });
+        });
+
+        test('writing the username in another case does not create a new budget', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                email: 'victim@example.com',
+                password,
+            }).create();
+
+            const variants = [user.email, 'VICTIM@example.com', 'Victim@Example.com'];
+
+            for (let i = 0; i < 10; i++) {
+                await expect(
+                    testServer.test(
+                        endpoint,
+                        attempt(organization, variants[i % variants.length]!, '1.2.3.4'),
+                    ),
+                ).rejects.toMatchObject({ code: 'invalid_username_or_password' });
+            }
+
+            await expect(
+                testServer.test(endpoint, attempt(organization, 'vIcTiM@example.com', '5.6.7.8')),
+            ).rejects.toMatchObject({ code: 'rate_limit' });
+        });
+
+        test('a username in another case than the stored address can still log in', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            await new UserFactory({
+                organization,
+                email: 'victim@example.com',
+                password,
+            }).create();
+
+            const r = Request.buildJson('POST', '/oauth/token', organization.getApiHost(), {
+                grant_type: 'password',
+                username: 'Victim@Example.com',
+                password,
+            });
+            expect((await testServer.test(endpoint, r)).body).toBeInstanceOf(TokenStruct);
+        });
+
+        test('an address without an account is limited the same way, so the limit does not reveal accounts', async () => {
+            const organization = await new OrganizationFactory({}).create();
+
+            const variants = ['nobody@example.com', 'NOBODY@example.com', 'Nobody@Example.com'];
+
+            for (let i = 0; i < 10; i++) {
+                await expect(
+                    testServer.test(
+                        endpoint,
+                        attempt(organization, variants[i % variants.length]!, '1.2.3.4'),
+                    ),
+                ).rejects.toMatchObject({ code: 'invalid_username_or_password' });
+            }
+
+            await expect(
+                testServer.test(endpoint, attempt(organization, 'nObOdY@example.com', '5.6.7.8')),
+            ).rejects.toMatchObject({ code: 'rate_limit' });
+        });
+
+        test('a spelling that only MySQL matches to an account is refused, with and without an account', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            await new UserFactory({
+                organization,
+                email: 'victim@example.com',
+                password,
+            }).create();
+
+            // MySQL finds victim@example.com for each of the first group, so without the
+            // refusal each one would be a way to guess with a new budget
+            const spellings = [
+                'victím@example.com',
+                'vïctim@example.com',
+                'victim@example.com\u200B',
+                'victim@example.com ',
+                'nöbody@example.com',
+                'nobody@example.com ',
+                // Longer than users.email, and not an email address
+                'a'.repeat(250) + '@example.com',
+                'victim',
+            ];
+
+            for (let i = 0; i < 3; i++) {
+                for (const username of spellings) {
+                    const r = Request.buildJson('POST', '/oauth/token', organization.getApiHost(), {
+                        grant_type: 'password',
+                        username,
+                        // Also not with the correct password
+                        password,
+                    });
+                    vi.spyOn(r, 'getIP').mockReturnValue('1.2.3.4');
+
+                    await expect(testServer.test(endpoint, r)).rejects.toMatchObject({
+                        code: 'invalid_username_or_password',
+                    });
+                }
+            }
+
+            // Nothing was counted for the account
+            expect(passwordLoginUsernameLimiter.windows[0]!.windows.size).toBe(0);
+        });
+
+        test('a username that is not an email address is refused in platform mode', async () => {
+            TestUtils.setEnvironment('userMode', 'platform');
+            const organization = await new OrganizationFactory({}).create();
+
+            await expect(
+                testServer.test(endpoint, attempt(organization, 'victim', '1.2.3.4')),
+            ).rejects.toMatchObject({ code: 'invalid_username_or_password' });
+        });
+
+        test('an account that can sign in on every organization does not get a budget per organization', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+
+            const organization = await new OrganizationFactory({}).create();
+            const other = await new OrganizationFactory({}).create();
+
+            // A platform level account has no organization of its own, and
+            // getForAuthentication answers with it on every organization's host.
+            const user = await new UserFactory({
+                globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+                password,
+            }).create();
+            expect(user.organizationId).toBeNull();
+
+            for (let i = 0; i < 10; i++) {
+                await expect(
+                    testServer.test(
+                        endpoint,
+                        attempt(i % 2 === 0 ? organization : other, user.email, '1.2.3.4'),
+                    ),
+                ).rejects.toMatchObject({ code: 'invalid_username_or_password' });
+            }
+
+            await expect(
+                testServer.test(endpoint, attempt(organization, user.email, '5.6.7.8')),
+            ).rejects.toMatchObject({ code: 'rate_limit' });
+
+            await expect(
+                testServer.test(endpoint, attempt(other, user.email, '5.6.7.8')),
+            ).rejects.toMatchObject({ code: 'rate_limit' });
+        });
+
+        test('parallel guesses do not get past the account limit', async () => {
+            const organization = await new OrganizationFactory({}).create();
+
+            // Slow enough that all attempts are waiting on the password check at once
+            const login = vi.spyOn(User, 'login').mockImplementation(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 50));
+                return undefined;
+            });
+
+            try {
+                const results = await Promise.allSettled(
+                    Array.from({ length: 15 }, () =>
+                        testServer.test(
+                            endpoint,
+                            attempt(organization, 'victim@example.com', '1.2.3.4'),
+                        ),
+                    ),
+                );
+
+                // The password is only checked for the attempts within the limit
+                expect(login).toHaveBeenCalledTimes(10);
+                expect(
+                    results.filter(
+                        (r) =>
+                            r.status === 'rejected' &&
+                            (r.reason as { code?: string }).code === 'rate_limit',
+                    ),
+                ).toHaveLength(5);
+            } finally {
+                login.mockRestore();
+            }
+        });
+
+        test('the longer windows keep counting after a shorter window ends', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const [fiveMinutes, hour] = passwordLoginUsernameLimiter.windows;
+
+            const fail = () =>
+                testServer.test(endpoint, attempt(organization, 'nobody@example.com', '1.2.3.4'));
+
+            // 30 per hour
+            for (let i = 0; i < 30; i++) {
+                if (i % 10 === 0) {
+                    passwordLoginIPLimiter.reset();
+                    fiveMinutes!.reset();
+                }
+                await expect(fail()).rejects.toMatchObject({
+                    code: 'invalid_username_or_password',
+                });
+            }
+
+            fiveMinutes!.reset();
+            await expect(fail()).rejects.toMatchObject({ code: 'rate_limit' });
+
+            // 40 per 12 hours
+            fiveMinutes!.reset();
+            hour!.reset();
+            passwordLoginIPLimiter.reset();
+            for (let i = 0; i < 10; i++) {
+                await expect(fail()).rejects.toMatchObject({
+                    code: 'invalid_username_or_password',
+                });
+            }
+
+            fiveMinutes!.reset();
+            hour!.reset();
+            await expect(fail()).rejects.toMatchObject({ code: 'rate_limit' });
+        });
+
+        test('a successful login does not erase earlier failures', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({ organization, password }).create();
+            const fail = () =>
+                testServer.test(endpoint, attempt(organization, user.email, '1.2.3.4'));
+
+            for (let i = 0; i < 9; i++) {
+                await expect(fail()).rejects.toMatchObject({
+                    code: 'invalid_username_or_password',
+                });
+            }
+
+            const r = Request.buildJson('POST', '/oauth/token', organization.getApiHost(), {
+                grant_type: 'password',
+                username: user.email,
+                password,
+            });
+            expect((await testServer.test(endpoint, r)).body).toBeInstanceOf(TokenStruct);
+
+            await expect(fail()).rejects.toMatchObject({ code: 'invalid_username_or_password' });
+            await expect(fail()).rejects.toMatchObject({ code: 'rate_limit' });
+        });
+
+        test('a successful login does not count towards the account limit', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({ organization, password }).create();
+
+            for (let i = 0; i < 11; i++) {
+                const r = Request.buildJson('POST', '/oauth/token', organization.getApiHost(), {
+                    grant_type: 'password',
+                    username: user.email,
+                    password,
+                });
+                vi.spyOn(r, 'getIP').mockReturnValue('1.2.3.4');
+
+                const response = await testServer.test(endpoint, r);
+                expect(response.body).toBeInstanceOf(TokenStruct);
+            }
         });
     });
 });
