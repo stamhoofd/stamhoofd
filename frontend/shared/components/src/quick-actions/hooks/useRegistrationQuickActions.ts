@@ -197,7 +197,12 @@ export function useRegistrationQuickActions(): QuickActions {
                     illustration: privacyPolicySvg,
                     prefix: $t('Verplicht voor jouw functie'),
                     title: $t('Upload het uittreksel uit het strafregister van {member}', { member: member.patchedMember.firstName }),
-                    description: $t('Wie met minderjarigen werkt, moet om de 3 jaar een uittreksel (model 596.2) laten controleren'),
+                    // A reviewer who refused the previous extract wrote down what is wrong with it, which the
+                    // member has to read: the general rule tells them nothing about what to do differently.
+                    description: (member.judicialRecord.status === JudicialRecordStatus.TemporarilyRejected
+                        ? member.patchedMember.judicialRecord?.comment
+                        : null)
+                        ?? $t('Wie met minderjarigen werkt, moet om de 3 jaar een uittreksel (model 596.2) laten controleren'),
                     // Through the route, like the payments action above, so the flow has the same
                     // url here as it does when a member arrives on it from an e-mail
                     action: () => $navigate('judicialRecord', { params: { id: member.id } }),
