@@ -731,6 +731,7 @@ export class AuthenticatedStructures {
                       )
                       .fetch()
                 : [];
+
         const registrationInvitations =
             members.length > 0
                 ? await RegistrationInvitation.select()
@@ -1003,12 +1004,12 @@ export class AuthenticatedStructures {
             blob.registrationInvitations = memberRegistrationInvitations.get(blob.id) ?? [];
 
             const record = judicialRecords.find((r) => r.memberId === blob.id);
-
             blob.judicialRecord = record
                 ? MemberJudicialRecord.create({
                       reviewDecision: record.reviewDecision,
                       reviewedAt: record.reviewedAt,
                       hasDocument: (record.file?.reference ?? null) !== null,
+                      comment: record.reviewDetails?.comment ?? null,
                   })
                 : null;
         }
