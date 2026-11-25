@@ -244,14 +244,6 @@ describe('Judicial record status (structures helper vs backend SQL parity)', () 
                 },
             },
             {
-                name: 'accepted under conditions',
-                ...requiredAdult(),
-                record: {
-                    reviewDecision: JudicialRecordReviewDecision.ConditionallyAccepted,
-                    reviewedAt: justReviewed,
-                },
-            },
-            {
                 name: 'approved just inside the validity window',
                 ...requiredAdult(),
                 record: {

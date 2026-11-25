@@ -597,25 +597,11 @@ describe('JudicialRecordService.review', () => {
         expect(objects.has(reference)).toBe(false);
     });
 
-    test('lets a conditional acceptance through once its conditions are written down', async () => {
-        await deliverForReview();
-
-        await review({
-            outcome: JudicialRecordReviewDecision.ConditionallyAccepted,
-            comment: 'Nooit alleen met een groep.',
-        });
-
-        const record = await currentRecord(member);
-
-        expect(record?.reviewDecision).toBe(JudicialRecordReviewDecision.ConditionallyAccepted);
-        expect(record?.reviewDetails?.comment).toBe('Nooit alleen met een groep.');
-    });
-
-    test('refuses a conditional acceptance without conditions, and keeps the document', async () => {
+    test('refuses a rejection for now without a reason, and keeps the document', async () => {
         const delivered = await deliverForReview();
 
         const error = await review({
-            outcome: JudicialRecordReviewDecision.ConditionallyAccepted,
+            outcome: JudicialRecordReviewDecision.TemporarilyRejected,
         }).then(
             () => null,
             (error: unknown) => error,
