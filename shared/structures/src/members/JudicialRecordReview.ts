@@ -80,7 +80,13 @@ export class JudicialRecordReviewDetails extends AutoEncoder {
     comment: string | null = null;
 }
 
-/** A member's current judicial record, as much of it as deciding their status needs. */
+/**
+ * A member's current judicial record, as much of it as deciding their status needs.
+ *
+ * This is on the member blob, which a member reads about themselves as well as an administrator, so it carries
+ * nothing a member may not see. The reviewer's name and organization stay out of it; the comment does not,
+ * because it is the condition or the reason behind the decision rather than a note about the member.
+ */
 export class MemberJudicialRecord extends AutoEncoder {
     @field({ decoder: new EnumDecoder(JudicialRecordReviewDecision) })
     reviewDecision: JudicialRecordReviewDecision;
@@ -101,6 +107,16 @@ export class MemberJudicialRecord extends AutoEncoder {
      */
     @field({ decoder: BooleanDecoder })
     hasDocument = false;
+
+    /**
+     * What the reviewer wrote down, read by everyone who may read the status.
+     *
+     * Only the two outcomes that ask something of the member carry one, and on those the comment is what is being
+     * asked: a member who is told to deliver again has to read why, and the group leaders following that up have
+     * to read it too.
+     */
+    @field({ decoder: StringDecoder, nullable: true })
+    comment: string | null = null;
 }
 
 /** The stored extract, and why it is gone once it is. */
