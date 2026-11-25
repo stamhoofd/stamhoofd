@@ -500,6 +500,9 @@ importers:
       '@stamhoofd/backend-middleware':
         specifier: workspace:*
         version: link:../../shared/middleware
+      '@stamhoofd/certificate-revocation':
+        specifier: workspace:*
+        version: link:../../shared/certificate-revocation
       '@stamhoofd/common-encoding':
         specifier: workspace:*
         version: link:../../../packages/common/encoding
@@ -509,9 +512,6 @@ importers:
       '@stamhoofd/common-filters':
         specifier: workspace:*
         version: link:../../../packages/common/filters
-      '@stamhoofd/certificate-revocation':
-        specifier: workspace:*
-        version: link:../../shared/certificate-revocation
       '@stamhoofd/crons':
         specifier: workspace:*
         version: link:../../shared/crons
