@@ -1,7 +1,13 @@
 import { ObjectData } from '@stamhoofd/common-encoding';
 import { Database } from '@stamhoofd/node-database';
 import type { SQLFilterDefinitions } from '@stamhoofd/node-sql';
-import { baseSQLFilterCompilers, compileToSQLFilter, createColumnFilter, SQL, SQLValueType } from '@stamhoofd/node-sql';
+import {
+    baseSQLFilterCompilers,
+    compileToSQLFilter,
+    createColumnFilter,
+    SQL,
+    SQLValueType,
+} from '@stamhoofd/node-sql';
 import { TranslatedString, TranslatedStringDecoder } from '@stamhoofd/structures';
 import { convertEventNameToJson } from '@stamhoofd/models/migrations/1793234290-events-translatable-name.js';
 import { SQLTranslatedString } from '../helpers/SQLTranslatedString.js';
