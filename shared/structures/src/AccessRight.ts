@@ -147,7 +147,9 @@ export class AccessRightHelper {
                     `De status zien, erop zoeken en filteren, en een uittreksel aanleveren voor een lid. Het document zelf blijft onzichtbaar.`,
                 );
             case AccessRight.MemberReviewJudicialRecord:
-                return $t(`De uittreksels uit het strafregister beoordelen die niet blanco zijn of waarbij de automatische controle mislukt.`);
+                return $t(
+                    `De uittreksels uit het strafregister beoordelen die niet blanco zijn of waarbij de automatische controle mislukt.`,
+                );
             case AccessRight.ManageEmailTemplates:
                 return $t('%1DF');
         }
