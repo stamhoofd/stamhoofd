@@ -651,9 +651,11 @@ describe('PlatformMember', () => {
         function build({
             responsibilityIds,
             privateMeta = true,
+            loadOrganization = true,
         }: {
             responsibilityIds: string[];
             privateMeta?: boolean;
+            loadOrganization?: boolean;
         }) {
             const organization = Organization.create({
                 privateMeta: privateMeta
@@ -664,7 +666,7 @@ describe('PlatformMember', () => {
             });
 
             const blob = MembersBlob.create({
-                organizations: [organization],
+                organizations: loadOrganization ? [organization] : [],
                 members: [
                     MemberWithRegistrationsBlob.create({
                         details: MemberDetails.create({
@@ -702,6 +704,33 @@ describe('PlatformMember', () => {
                     privateMeta: false,
                 }).judicialRecord.status,
             ).toBe(JudicialRecordStatus.Required);
+        });
+
+        test('reads a platform responsibility without needing the organization', () => {
+            expect(
+                build({ responsibilityIds: [platformResponsibility.id], loadOrganization: false })
+                    .judicialRecord.status,
+            ).toBe(JudicialRecordStatus.Required);
+        });
+
+        test('a responsibility the organization defined itself asks for nothing, whatever age it carries', () => {
+            expect(
+                build({ responsibilityIds: [organizationResponsibility.id] }).judicialRecord.status,
+            ).toBe(JudicialRecordStatus.NotRequired);
+        });
+
+        test('a deleted responsibility asks for nothing', () => {
+            expect(build({ responsibilityIds: ['deleted'] }).judicialRecord.status).toBe(
+                JudicialRecordStatus.NotRequired,
+            );
+        });
+
+        test('getName still names a record whose organization is not loaded', () => {
+            const member = build({
+                responsibilityIds: [organizationResponsibility.id],
+                loadOrganization: false,
+            });
+            expect(() => member.patchedMember.responsibilities[0].getName(member)).not.toThrow();
         });
     });
 });
