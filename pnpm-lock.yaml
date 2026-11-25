@@ -958,6 +958,9 @@ importers:
       '@stamhoofd/common-errors':
         specifier: workspace:*
         version: link:../../../packages/common/errors
+      '@stamhoofd/signed-pdf':
+        specifier: workspace:*
+        version: link:../../../shared/signed-pdf
       asn1js:
         specifier: 4.0.0
         version: 4.0.0
