@@ -1,7 +1,19 @@
 import { JudicialRecord, MemberResponsibilityRecord, Platform } from '@stamhoofd/models';
 import type { SQLExpression, SQLWhere } from '@stamhoofd/node-sql';
-import { SQL, SQLCount, SQLDateAddYears, SQLNull, SQLScalar, SQLSubQuery, SQLWhereSign } from '@stamhoofd/node-sql';
-import { JUDICIAL_RECORD_VALIDITY_YEARS, JudicialRecordReviewDecision, JudicialRecordStatus } from '@stamhoofd/structures';
+import {
+    SQL,
+    SQLCount,
+    SQLDateAddYears,
+    SQLNull,
+    SQLScalar,
+    SQLSubQuery,
+    SQLWhereSign,
+} from '@stamhoofd/node-sql';
+import {
+    JUDICIAL_RECORD_VALIDITY_YEARS,
+    JudicialRecordReviewDecision,
+    JudicialRecordStatus,
+} from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
 /**
@@ -64,8 +76,11 @@ function reviewDecisionIs(...statuses: JudicialRecordReviewDecision[]): SQLWhere
 function decisionStillStands(now: Date): SQLWhere {
     const reviewedAt = SQL.column(JudicialRecord.table, 'reviewedAt');
 
-    return SQL.where(reviewedAt, null)
-        .or(new SQLDateAddYears(reviewedAt, new SQLScalar(JUDICIAL_RECORD_VALIDITY_YEARS)), SQLWhereSign.Greater, now);
+    return SQL.where(reviewedAt, null).or(
+        new SQLDateAddYears(reviewedAt, new SQLScalar(JUDICIAL_RECORD_VALIDITY_YEARS)),
+        SQLWhereSign.Greater,
+        now,
+    );
 }
 
 /**
@@ -83,7 +98,10 @@ function requiresExtract(minimumAges: Map<string, number>, now: Date): SQLWhere 
     // The minimum age of the responsibility this record points to
     let minimumAge: SQLExpression = new SQLNull();
     for (const [responsibilityId, age] of minimumAges) {
-        minimumAge = SQL.if(SQL.column(MemberResponsibilityRecord.table, 'responsibilityId'), responsibilityId)
+        minimumAge = SQL.if(
+            SQL.column(MemberResponsibilityRecord.table, 'responsibilityId'),
+            responsibilityId,
+        )
             .then(age)
             .else(minimumAge);
     }
@@ -91,16 +109,27 @@ function requiresExtract(minimumAges: Map<string, number>, now: Date): SQLWhere 
     const records = new SQLSubQuery(
         SQL.select(new SQLCount())
             .from(SQL.table(MemberResponsibilityRecord.table))
-            .where(SQL.column(MemberResponsibilityRecord.table, 'memberId'), SQL.column('members', 'id'))
+            .where(
+                SQL.column(MemberResponsibilityRecord.table, 'memberId'),
+                SQL.column('members', 'id'),
+            )
             // 1. the responsibility asks for an extract
-            .where(SQL.column(MemberResponsibilityRecord.table, 'responsibilityId'), [...minimumAges.keys()])
+            .where(SQL.column(MemberResponsibilityRecord.table, 'responsibilityId'), [
+                ...minimumAges.keys(),
+            ])
             // 2. the member holds it today
             .where(startDate, SQLWhereSign.LessEqual, now)
             .where(SQL.where(endDate, null).or(endDate, SQLWhereSign.Greater, now))
             // 3. and has reached its minimum age (no birth day means adult). Against today's date in Brussels,
             // the day the helper counts in: the database clock is UTC, which is still yesterday before 01:00 or
             // 02:00 here.
-            .where(SQL.where(birthDay, null).or(new SQLDateAddYears(birthDay, minimumAge), SQLWhereSign.LessEqual, Formatter.dateIso(now))),
+            .where(
+                SQL.where(birthDay, null).or(
+                    new SQLDateAddYears(birthDay, minimumAge),
+                    SQLWhereSign.LessEqual,
+                    Formatter.dateIso(now),
+                ),
+            ),
     );
 
     return SQL.where(records, SQLWhereSign.Greater, 0);
@@ -112,7 +141,10 @@ function requiresExtract(minimumAges: Map<string, number>, now: Date): SQLWhere 
  * The status is derived instead of stored, so it stays correct when the age of a responsibility changes or when a
  * member gains or loses a responsibility.
  */
-export function judicialRecordStatusExpression(minimumAges: Map<string, number>, now: Date = new Date()): SQLExpression {
+export function judicialRecordStatusExpression(
+    minimumAges: Map<string, number>,
+    now: Date = new Date(),
+): SQLExpression {
     if (minimumAges.size === 0) {
         // No responsibility asks for an extract, so no condition can match
         return new SQLScalar(fallbackStatus);
@@ -137,11 +169,15 @@ export function judicialRecordStatusExpression(minimumAges: Map<string, number>,
         ).and(required),
 
         [JudicialRecordStatus.PermanentlyRejected]: currentRecordMatches(
-            reviewDecisionIs(JudicialRecordReviewDecision.PermanentlyRejected).and(decisionStillStands(now)),
+            reviewDecisionIs(JudicialRecordReviewDecision.PermanentlyRejected).and(
+                decisionStillStands(now),
+            ),
         ).and(required),
 
         [JudicialRecordStatus.ConditionallyAccepted]: currentRecordMatches(
-            reviewDecisionIs(JudicialRecordReviewDecision.ConditionallyAccepted).and(decisionStillStands(now)),
+            reviewDecisionIs(JudicialRecordReviewDecision.ConditionallyAccepted).and(
+                decisionStillStands(now),
+            ),
         ).and(required),
 
         [JudicialRecordStatus.Ok]: currentRecordMatches(

@@ -5,8 +5,15 @@ import { Organization } from '../Organization.js';
 import { OrganizationPrivateMetaData } from '../OrganizationPrivateMetaData.js';
 import { Platform, PlatformConfig } from '../Platform.js';
 import { JudicialRecordReviewDecision } from '../members/JudicialRecordReview.js';
-import type { JudicialRecordCurrentRecord, JudicialRecordResponsibility } from './JudicialRecordHelper.js';
-import { JUDICIAL_RECORD_VALIDITY_YEARS, JudicialRecordHelper, JudicialRecordStatus } from './JudicialRecordHelper.js';
+import type {
+    JudicialRecordCurrentRecord,
+    JudicialRecordResponsibility,
+} from './JudicialRecordHelper.js';
+import {
+    JUDICIAL_RECORD_VALIDITY_YEARS,
+    JudicialRecordHelper,
+    JudicialRecordStatus,
+} from './JudicialRecordHelper.js';
 import { judicialRecordFeatureFlag } from './judicialRecordFeature.js';
 
 describe('JudicialRecordHelper.getForMember', () => {
@@ -270,7 +277,10 @@ describe('JudicialRecordHelper.getForMember names the date that fits the status'
         /** The first day the decision no longer stands. */
         const expiryDate = day(2026 + JUDICIAL_RECORD_VALIDITY_YEARS, 0, 15);
 
-        function getForRecord(reviewDecision: JudicialRecordReviewDecision, recordReviewedAt: Date | null = reviewedAt) {
+        function getForRecord(
+            reviewDecision: JudicialRecordReviewDecision,
+            recordReviewedAt: Date | null = reviewedAt,
+        ) {
             return JudicialRecordHelper.getForMember({
                 firstName,
                 birthDay,
@@ -291,28 +301,36 @@ describe('JudicialRecordHelper.getForMember names the date that fits the status'
             const judicialRecord = getForRecord(JudicialRecordReviewDecision.Ok);
 
             expect(judicialRecord.status).toBe(JudicialRecordStatus.Ok);
-            expect(judicialRecord.description).toBe(`Gecontroleerd op ${format(reviewedAt)}, geldig tot ${format(expiryDate)}.`);
+            expect(judicialRecord.description).toBe(
+                `Gecontroleerd op ${format(reviewedAt)}, geldig tot ${format(expiryDate)}.`,
+            );
         });
 
         test('a conditional acceptance reads like an approval, because the comment states the conditions', () => {
             const judicialRecord = getForRecord(JudicialRecordReviewDecision.ConditionallyAccepted);
 
             expect(judicialRecord.status).toBe(JudicialRecordStatus.ConditionallyAccepted);
-            expect(judicialRecord.description).toBe(`Gecontroleerd op ${format(reviewedAt)}, geldig tot ${format(expiryDate)}.`);
+            expect(judicialRecord.description).toBe(
+                `Gecontroleerd op ${format(reviewedAt)}, geldig tot ${format(expiryDate)}.`,
+            );
         });
 
         test('a rejection for now asks for another extract', () => {
             const judicialRecord = getForRecord(JudicialRecordReviewDecision.TemporarilyRejected);
 
             expect(judicialRecord.status).toBe(JudicialRecordStatus.TemporarilyRejected);
-            expect(judicialRecord.description).toBe(`Afgekeurd op ${format(reviewedAt)}. Nora moet een nieuw uittreksel uploaden.`);
+            expect(judicialRecord.description).toBe(
+                `Afgekeurd op ${format(reviewedAt)}. Nora moet een nieuw uittreksel uploaden.`,
+            );
         });
 
         test('a rejection for good names the day it stops standing', () => {
             const judicialRecord = getForRecord(JudicialRecordReviewDecision.PermanentlyRejected);
 
             expect(judicialRecord.status).toBe(JudicialRecordStatus.PermanentlyRejected);
-            expect(judicialRecord.description).toBe(`Afgekeurd op ${format(reviewedAt)}. Deze beslissing geldt tot ${format(expiryDate)}.`);
+            expect(judicialRecord.description).toBe(
+                `Afgekeurd op ${format(reviewedAt)}. Deze beslissing geldt tot ${format(expiryDate)}.`,
+            );
         });
 
         test('a record is not described once the member no longer needs an extract', () => {
@@ -320,12 +338,18 @@ describe('JudicialRecordHelper.getForMember names the date that fits the status'
                 firstName,
                 birthDay,
                 responsibilities: [{ ...responsibilities[0], minimumAge: null }],
-                record: { reviewDecision: JudicialRecordReviewDecision.Ok, deliveredAt, reviewedAt },
+                record: {
+                    reviewDecision: JudicialRecordReviewDecision.Ok,
+                    deliveredAt,
+                    reviewedAt,
+                },
                 atDate,
             });
 
             expect(judicialRecord.status).toBe(JudicialRecordStatus.NotRequired);
-            expect(judicialRecord.description).toBe('Geen enkele functie van Nora vraagt een uittreksel uit het strafregister.');
+            expect(judicialRecord.description).toBe(
+                'Geen enkele functie van Nora vraagt een uittreksel uit het strafregister.',
+            );
         });
     });
 });
@@ -430,11 +454,15 @@ describe('JudicialRecordHelper.asksForExtract', () => {
 describe('JudicialRecordHelper.getStoredStatus', () => {
     const atDate = new Date(2026, 5, 15);
 
-    function record(reviewDecision: JudicialRecordReviewDecision, options: { reviewedAt?: Date | null } = {}): JudicialRecordCurrentRecord {
+    function record(
+        reviewDecision: JudicialRecordReviewDecision,
+        options: { reviewedAt?: Date | null } = {},
+    ): JudicialRecordCurrentRecord {
         return {
             reviewDecision,
             deliveredAt: new Date(2025, 11, 20),
-            reviewedAt: options.reviewedAt === undefined ? new Date(2026, 0, 1) : options.reviewedAt,
+            reviewedAt:
+                options.reviewedAt === undefined ? new Date(2026, 0, 1) : options.reviewedAt,
         };
     }
 
@@ -442,9 +470,18 @@ describe('JudicialRecordHelper.getStoredStatus', () => {
     const mapping: [JudicialRecordReviewDecision, JudicialRecordStatus][] = [
         [JudicialRecordReviewDecision.UnderReview, JudicialRecordStatus.UnderReview],
         [JudicialRecordReviewDecision.Ok, JudicialRecordStatus.Ok],
-        [JudicialRecordReviewDecision.ConditionallyAccepted, JudicialRecordStatus.ConditionallyAccepted],
-        [JudicialRecordReviewDecision.TemporarilyRejected, JudicialRecordStatus.TemporarilyRejected],
-        [JudicialRecordReviewDecision.PermanentlyRejected, JudicialRecordStatus.PermanentlyRejected],
+        [
+            JudicialRecordReviewDecision.ConditionallyAccepted,
+            JudicialRecordStatus.ConditionallyAccepted,
+        ],
+        [
+            JudicialRecordReviewDecision.TemporarilyRejected,
+            JudicialRecordStatus.TemporarilyRejected,
+        ],
+        [
+            JudicialRecordReviewDecision.PermanentlyRejected,
+            JudicialRecordStatus.PermanentlyRejected,
+        ],
     ];
 
     test.each(mapping)('%s gives the member %s', (reviewDecision, expected) => {
@@ -452,7 +489,10 @@ describe('JudicialRecordHelper.getStoredStatus', () => {
     });
 
     test('a conditional acceptance permits, but is not an unconditional one', () => {
-        const status = JudicialRecordHelper.getStoredStatus(record(JudicialRecordReviewDecision.ConditionallyAccepted), atDate);
+        const status = JudicialRecordHelper.getStoredStatus(
+            record(JudicialRecordReviewDecision.ConditionallyAccepted),
+            atDate,
+        );
 
         expect(status).toBe(JudicialRecordStatus.ConditionallyAccepted);
         expect(status).not.toBe(JudicialRecordStatus.Ok);
@@ -463,14 +503,23 @@ describe('JudicialRecordHelper.getStoredStatus', () => {
         expired.setFullYear(expired.getFullYear() - JUDICIAL_RECORD_VALIDITY_YEARS);
         expired.setDate(expired.getDate() - 1);
 
-        expect(JudicialRecordHelper.getStoredStatus(record(JudicialRecordReviewDecision.Ok, { reviewedAt: expired }), atDate)).toBeNull();
+        expect(
+            JudicialRecordHelper.getStoredStatus(
+                record(JudicialRecordReviewDecision.Ok, { reviewedAt: expired }),
+                atDate,
+            ),
+        ).toBeNull();
     });
 
     test('a temporary rejection does not expire, because it already asks for a new extract', () => {
         const longAgo = new Date(2000, 0, 1);
 
-        expect(JudicialRecordHelper.getStoredStatus(record(JudicialRecordReviewDecision.TemporarilyRejected, { reviewedAt: longAgo }), atDate))
-            .toBe(JudicialRecordStatus.TemporarilyRejected);
+        expect(
+            JudicialRecordHelper.getStoredStatus(
+                record(JudicialRecordReviewDecision.TemporarilyRejected, { reviewedAt: longAgo }),
+                atDate,
+            ),
+        ).toBe(JudicialRecordStatus.TemporarilyRejected);
     });
 
     test('an unreviewed record cannot expire', () => {
@@ -478,10 +527,11 @@ describe('JudicialRecordHelper.getStoredStatus', () => {
     });
 
     test('only NotRequired, Ok and ConditionallyAccepted let a member act', () => {
-        const permitted = Object.values(JudicialRecordStatus).filter(status =>
-            status === JudicialRecordStatus.NotRequired
-            || status === JudicialRecordStatus.Ok
-            || status === JudicialRecordStatus.ConditionallyAccepted,
+        const permitted = Object.values(JudicialRecordStatus).filter(
+            (status) =>
+                status === JudicialRecordStatus.NotRequired ||
+                status === JudicialRecordStatus.Ok ||
+                status === JudicialRecordStatus.ConditionallyAccepted,
         );
 
         expect(permitted).toHaveLength(3);
