@@ -2,9 +2,10 @@ import type { DecodedRequest } from '@node/endpoints';
 import { Response } from '@node/endpoints';
 import { isSimpleError, isSimpleErrors, SimpleError } from '@common/errors';
 import { Organization, Platform, Token, User, Webshop } from '@stamhoofd/models';
-import type { LoginMethod, SessionMetaData, StartOpenIDFlowStruct } from '@stamhoofd/structures';
+import type { SessionMetaData, StartOpenIDFlowStruct } from '@stamhoofd/structures';
 import {
     getAppHost,
+    LoginMethod,
     LoginProviderType,
     OpenIDClientConfiguration,
     SessionClientType,
@@ -245,6 +246,22 @@ export class SSOService {
                 statusCode: 400,
             });
         }
+    }
+
+    /**
+     * Whether a user with this email address can log in with a password.
+     * Same rules as the password grant in CreateTokenEndpoint.
+     */
+    isPasswordLoginAllowed(email: string) {
+        if (STAMHOOFD.userMode !== 'platform') {
+            return true;
+        }
+
+        const config = this.platform.config.loginMethods.get(LoginMethod.Password);
+        if (!config) {
+            return false;
+        }
+        return config.isEnabledForEmail(email);
     }
 
     async setConfiguration(configuration: OpenIDClientConfiguration) {
@@ -757,7 +774,16 @@ export class SSOServiceWithSession {
                     user.lastName = lastName;
                 }
                 user.verified = true;
-                user.linkLoginProvider(this.service.provider, claims.sub, !!this.session.userId);
+
+                let allowAdditional = !!this.session.userId;
+                if (
+                    user.hasPasswordBasedAccount() &&
+                    !this.service.isPasswordLoginAllowed(user.email)
+                ) {
+                    // The user cannot log in with the password to link the provider in the account settings.
+                    allowAdditional = true;
+                }
+                user.linkLoginProvider(this.service.provider, claims.sub, allowAdditional);
                 await user.save();
             }
 

@@ -157,4 +157,63 @@ describe('SSO callback account scope', () => {
         expect(await Token.where({ userId: user.id })).toHaveLength(1);
         expect((await User.getByID(user.id))?.verified).toBe(true);
     });
+
+    /**
+     * An account with a password normally has to link a provider from its account
+     * settings. That is impossible once password login is disabled for its email.
+     */
+    describe('accounts with a password on a platform', () => {
+        beforeEach(() => {
+            TestUtils.setEnvironment('userMode', 'platform');
+        });
+
+        /** Creates the platform SSO service, with password login blocked for one domain. */
+        async function createPlatformService() {
+            const platform = await Platform.getForEditing();
+            platform.serverConfig.ssoConfiguration = OpenIDClientConfiguration.create({
+                issuer: 'https://platform-idp.example',
+                clientId: 'platform-client',
+                clientSecret: 'platform-secret',
+            });
+            platform.config.loginMethods.set(LoginMethod.SSO, LoginMethodConfig.create({}));
+            platform.config.loginMethods.set(
+                LoginMethod.Password,
+                LoginMethodConfig.create({ blocklist: ['sso-only.example'] }),
+            );
+            return new SSOService({ provider: LoginProviderType.SSO, platform });
+        }
+
+        it('links the provider when password login is not allowed for the email', async () => {
+            const service = await createPlatformService();
+            const user = await new UserFactory({
+                email: 'locked-out@sso-only.example',
+                password: 'testAbc123456',
+            }).create();
+
+            const redirect = await callback(service, user);
+
+            expect(redirect.searchParams.has('error')).toBe(false);
+            expect(redirect.searchParams.has('oid_rt')).toBe(true);
+            const after = await User.getByID(user.id);
+            expect(after?.meta?.loginProviderIds.get(LoginProviderType.SSO)).toBe(
+                'matching-subject',
+            );
+        });
+
+        it('does not link the provider when password login is still allowed', async () => {
+            const service = await createPlatformService();
+            const user = await new UserFactory({
+                email: 'password-user@other.example',
+                password: 'testAbc123456',
+            }).create();
+
+            const redirect = await callback(service, user);
+
+            expect(redirect.searchParams.has('error')).toBe(true);
+            expect(redirect.searchParams.has('oid_rt')).toBe(false);
+            expect(await Token.where({ userId: user.id })).toHaveLength(0);
+            const after = await User.getByID(user.id);
+            expect(after?.meta?.loginProviderIds.has(LoginProviderType.SSO) ?? false).toBe(false);
+        });
+    });
 });
