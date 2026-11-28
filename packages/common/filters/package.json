@@ -1,6 +1,11 @@
 {
     "name": "@stamhoofd/common-filters",
     "version": "2.159.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/stamhoofd/stamhoofd.git",
+        "directory": "packages/common/filters"
+    },
     "type": "module",
     "sideEffects": false,
     "exports": {

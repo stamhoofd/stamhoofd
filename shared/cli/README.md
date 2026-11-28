@@ -396,6 +396,9 @@ The CLI uses an always-on local sampler; remote export remains opt-in.
 | Checks       | `pnpm stam check typecheck`            | Run TypeScript checks across the monorepo.                                     |
 | Checks       | `pnpm stam check all`                  | Run build, lint, typecheck, unit tests, and E2E tests.                         |
 | Release      | `pnpm stam release bump-structures`    | Replace `...NextVersion` by the next structures version and bump `Version.ts`. |
+| Release      | `pnpm stam release version`            | Give every public package the next version, then commit, tag and push it.      |
+| Release      | `pnpm stam release npm`                | Rerun the Release workflow that publishes a version tag to npm.                |
+| Release      | `pnpm stam release trust`              | Configure npm trusted publishing for the public packages.                      |
 | Translations | `pnpm stam translate`                  | Show translation help; never modify files without a subcommand.                |
 | Translations | `pnpm stam translate auto`             | Replace keys, clean up translations, and machine-translate.                    |
 | Translations | `pnpm stam translate manual keys`      | Replace translation keys.                                                      |
@@ -418,6 +421,18 @@ Structures releases require a clean Git/JJ checkout on `main`, synchronized with
 `origin/main` after fetching. In JJ, use an empty working commit directly above
 `main`. The shared `inspectCheckout` and `assertReleaseTag` exports also support
 DevOps release-tag validation; tag validation does not require a particular branch.
+
+### Releases
+
+`pnpm ship` releases a new version:
+
+1. `stam release bump-structures` replaces `...NextVersion` and commits the structures version.
+2. `stam release version` asks for patch, minor or major, writes that version to the root `package.json` and to every public workspace package, commits it as `v<version>`, tags it and pushes the branch and the tag. It needs a clean Git checkout on a branch, so JJ users check out the branch with Git first.
+3. `stam release publish` creates the GitHub release and announces it in Slack.
+
+Pushing the tag starts `.github/workflows/release.yml`. It builds the packages and runs `pnpm -r publish` with npm trusted publishing, so nobody needs an npm token or one-time password, and npm adds provenance. Only the public repository publishes, from the `npm` GitHub environment. `pnpm ship:fix` reruns the workflow for the current version, which skips versions already on npm, and publishes the release notes again. `pnpm ship:private` versions and tags on the `private` remote; that tag is published once it reaches `origin`.
+
+All public packages share the root version; private packages keep their own. A test checks that every public package has the root version and a `repository` field. To add a public package, give it a `repository` field, publish it once by hand (npm only accepts a trusted publisher for an existing package), then run `pnpm stam release trust <name>`.
 
 ### Translations
 

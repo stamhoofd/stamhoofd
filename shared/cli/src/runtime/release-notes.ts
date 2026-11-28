@@ -341,12 +341,12 @@ export async function buildReleaseNotes(
     };
 }
 
-/** Reads the version that is being released. Lerna keeps this in lerna.json (fixed mode). */
+/** Reads the version that is being released. The root package.json holds the version all public packages share. */
 export async function getReleaseVersion(cwd: string): Promise<string> {
-    const raw = await readFile(join(cwd, 'lerna.json'), 'utf8');
+    const raw = await readFile(join(cwd, 'package.json'), 'utf8');
     const parsed = JSON.parse(raw) as { version?: string };
-    if (!parsed.version || parsed.version === 'independent') {
-        throw new Error('No fixed version found in lerna.json');
+    if (!parsed.version) {
+        throw new Error('No version found in the root package.json');
     }
     return parsed.version;
 }

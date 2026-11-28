@@ -1,0 +1,50 @@
+# Publishes every public workspace package to npm when `stam release version` pushes a version tag.
+# Authenticates with npm trusted publishing (OIDC), so no npm token is stored, and attaches provenance.
+# `stam release npm` reruns it for an existing tag; versions already on npm are skipped.
+
+name: Release
+
+permissions:
+    contents: read
+
+on:
+    push:
+        tags: ['v*']
+    workflow_dispatch:
+
+# Never cancel a publish halfway.
+concurrency:
+    group: release
+    cancel-in-progress: false
+
+jobs:
+    publish:
+        name: 'Publish to npm'
+        # The private repository has a copy of this workflow: only the public repository publishes, and only tags.
+        if: github.repository == 'stamhoofd/stamhoofd' && startsWith(github.ref, 'refs/tags/v')
+        runs-on: ubuntu-latest
+        # npm only accepts this workflow in this environment (stam release trust); restrict it to v* tags in GitHub.
+        environment: npm
+        permissions:
+            contents: read
+            id-token: write
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: ./.github/actions/setup
+            - name: Check that the tag matches the release version
+              env:
+                  TAG: ${{ github.ref_name }}
+              run: |
+                  version="v$(node -p "require('./package.json').version")"
+                  if [ "$version" != "$TAG" ]; then
+                    echo "::error::Tag $TAG does not match the root package.json version $version"
+                    exit 1
+                  fi
+            - name: Build
+              run: |
+                  pnpm run build:shared --output-logs=errors-only
+                  pnpm run build:backend:apps --output-logs=errors-only
+            - name: Publish
+              run: pnpm --recursive publish --access public --no-git-checks

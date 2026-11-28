@@ -1,6 +1,11 @@
 {
     "name": "@stamhoofd/node-sql",
     "version": "2.159.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/stamhoofd/stamhoofd.git",
+        "directory": "packages/node/sql"
+    },
     "type": "module",
     "main": "./dist/index.js",
     "types": "./dist-types/index.d.ts",

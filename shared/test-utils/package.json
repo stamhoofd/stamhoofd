@@ -1,6 +1,11 @@
 {
     "name": "@stamhoofd/test-utils",
     "version": "2.159.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/stamhoofd/stamhoofd.git",
+        "directory": "shared/test-utils"
+    },
     "type": "module",
     "main": "./dist/index.js",
     "module": "./dist/index.js",

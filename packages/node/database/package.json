@@ -1,6 +1,11 @@
 {
     "name": "@stamhoofd/node-database",
-    "version": "1.40.1",
+    "version": "2.159.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/stamhoofd/stamhoofd.git",
+        "directory": "packages/node/database"
+    },
     "type": "module",
     "main": "./dist/index.cjs",
     "module": "./dist/index.mjs",

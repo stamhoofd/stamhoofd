@@ -1,6 +1,11 @@
 {
     "name": "@stamhoofd/backend-middleware",
     "version": "2.159.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/stamhoofd/stamhoofd.git",
+        "directory": "backend/shared/middleware"
+    },
     "type": "module",
     "main": "./dist/index.js",
     "types": "./dist-types/index.d.ts",

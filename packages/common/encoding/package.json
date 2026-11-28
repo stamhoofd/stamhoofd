@@ -1,6 +1,11 @@
 {
     "name": "@stamhoofd/common-encoding",
-    "version": "2.26.11",
+    "version": "2.159.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/stamhoofd/stamhoofd.git",
+        "directory": "packages/common/encoding"
+    },
     "type": "module",
     "main": "./dist/index.js",
     "types": "./dist-types/index.d.ts",
