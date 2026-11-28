@@ -397,7 +397,7 @@ The CLI uses an always-on local sampler; remote export remains opt-in.
 | Checks       | `pnpm stam check all`                  | Run build, lint, typecheck, unit tests, and E2E tests.                         |
 | Release      | `pnpm stam release bump-structures`    | Replace `...NextVersion` by the next structures version and bump `Version.ts`. |
 | Release      | `pnpm stam release version`            | Give every public package the next version, then commit, tag and push it.      |
-| Release      | `pnpm stam release npm`                | Wait until the Release workflow published a version tag to npm.                |
+| Release      | `pnpm stam release npm`                | Follow (or start) the Release workflow run that publishes a tag to npm.        |
 | Release      | `pnpm stam release trust`              | Configure npm trusted publishing for the public packages.                      |
 | Translations | `pnpm stam translate`                  | Show translation help; never modify files without a subcommand.                |
 | Translations | `pnpm stam translate auto`             | Replace keys, clean up translations, and machine-translate.                    |

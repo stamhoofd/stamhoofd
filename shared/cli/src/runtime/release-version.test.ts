@@ -11,11 +11,16 @@ import {
     releaseWorkflow,
     replacePackageVersion,
 } from './release-version.js';
+import { warning } from './ux.js';
 import { detectVcs, Vcs } from './vcs.js';
 
 vi.mock('./command-runner.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('./command-runner.js')>()),
     run: vi.fn(),
+}));
+vi.mock('./ux.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('./ux.js')>()),
+    warning: vi.fn(),
 }));
 vi.mock('./vcs.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('./vcs.js')>()),
@@ -106,6 +111,8 @@ describe('releaseVersion', () => {
             'git status --porcelain': { stdout: '' },
             'git branch --show-current': { stdout: 'main\n' },
             'git rev-parse HEAD': { stdout: 'abc123\n' },
+            'git remote': { stdout: 'origin\nprivate\n' },
+            'git ls-remote --exit-code private refs/tags/v2.160.0': { status: 2 },
             'git rev-parse --quiet --verify refs/tags/v2.160.0': { status: 1 },
             'git ls-remote --exit-code origin refs/tags/v2.160.0': { status: 2 },
             'git ls-remote --exit-code origin refs/heads/main': { status: 0 },
@@ -170,37 +177,61 @@ describe('releaseVersion', () => {
     });
 
     it.each([
-        ['pending changes', { 'git status --porcelain': { stdout: ' M package.json\n' } }],
-        ['a detached HEAD', { 'git branch --show-current': { stdout: '' } }],
+        [
+            'pending changes',
+            { 'git status --porcelain': { stdout: ' M package.json\n' } },
+            'pending changes',
+        ],
+        ['a detached HEAD', { 'git branch --show-current': { stdout: '' } }, 'not on a branch'],
         [
             'a branch other than main on origin',
             { 'git branch --show-current': { stdout: 'private\n' } },
+            'Only main is released to origin',
         ],
         [
             'an existing local tag',
             { 'git rev-parse --quiet --verify refs/tags/v2.160.0': { status: 0 } },
+            'Tag v2.160.0 already exists.',
         ],
         [
             'an existing remote tag',
             { 'git ls-remote --exit-code origin refs/tags/v2.160.0': { status: 0 } },
+            'already exists on origin',
+        ],
+        [
+            'a version the private remote already released',
+            { 'git ls-remote --exit-code private refs/tags/v2.160.0': { status: 0 } },
+            'already exists on private',
         ],
         [
             'an unreachable remote',
             { 'git ls-remote --exit-code origin refs/tags/v2.160.0': { status: 128 } },
+            'Could not read origin',
         ],
         [
             'a branch behind the remote',
             { 'git merge-base --is-ancestor FETCH_HEAD HEAD': { status: 1 } },
+            'is behind or has diverged',
         ],
-    ])('refuses to release with %s', async (_reason, overrides) => {
+    ])('refuses to release with %s', async (_reason, overrides, expected) => {
         mockGit(overrides);
 
         await expect(
             releaseVersion({ cwd: root, version: '2.160.0', remote: 'origin' }),
-        ).rejects.toThrow();
+        ).rejects.toThrow(expected);
 
         expect(await rootVersion()).toBe('2.159.0');
         expect(gitWrites()).toEqual([]);
+    });
+
+    it('skips release remotes that are not configured', async () => {
+        mockGit({ 'git remote': { stdout: 'origin\n' } });
+
+        await releaseVersion({ cwd: root, version: '2.160.0', remote: 'origin' });
+
+        expect(calls(/^git ls-remote .* refs\/tags\//)).toEqual([
+            'git ls-remote --exit-code origin refs/tags/v2.160.0',
+        ]);
     });
 
     it('refuses to release from JJ', async () => {
@@ -233,17 +264,22 @@ describe('releaseVersion', () => {
         });
 
         it.each([
-            ['from main', { 'git branch --show-current': { stdout: 'main\n' } }],
+            [
+                'from main',
+                { 'git branch --show-current': { stdout: 'main\n' } },
+                'Only private is released to private',
+            ],
             [
                 'a version that origin already released',
                 { 'git ls-remote --exit-code origin refs/tags/v2.160.0': { status: 0 } },
+                'already exists on origin',
             ],
-        ])('refuses %s', async (_reason, overrides) => {
+        ])('refuses %s', async (_reason, overrides, expected) => {
             mockGit({ ...privateRemote, ...overrides });
 
             await expect(
                 releaseVersion({ cwd: root, version: '2.160.0', remote: 'private' }),
-            ).rejects.toThrow();
+            ).rejects.toThrow(expected);
             expect(gitWrites()).toEqual([]);
         });
     });
@@ -264,6 +300,24 @@ describe('releaseVersion', () => {
             'git reset --quiet abc123',
             `git checkout -- ${path.join(root, 'package.json')} ${path.join(root, 'shared/example/package.json')}`,
         ]);
+        expect(warning).toHaveBeenLastCalledWith('Undid the v2.160.0 release changes.');
+    });
+
+    it('says so when the release changes could not be undone', async () => {
+        mockGit({
+            'git push --atomic --no-verify origin refs/heads/main refs/tags/v2.160.0': {
+                fails: true,
+            },
+            'git reset --quiet abc123': { status: 1 },
+        });
+
+        await expect(
+            releaseVersion({ cwd: root, version: '2.160.0', remote: 'origin' }),
+        ).rejects.toThrow('git failed.');
+
+        expect(warning).toHaveBeenLastCalledWith(
+            expect.stringContaining('Could not undo every v2.160.0 release change'),
+        );
     });
 });
 

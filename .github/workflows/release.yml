@@ -1,6 +1,6 @@
 # Publishes every public workspace package to npm when `stam release version` pushes a version tag.
 # Authenticates with npm trusted publishing (OIDC), so no npm token is stored, and attaches provenance.
-# `stam release npm` follows a run, and `--rerun` starts it again for an existing tag; versions already on npm are skipped.
+# `stam release npm` follows (or starts) its run for a tag, and `--rerun` starts it again; versions already on npm are skipped.
 
 name: Release
 

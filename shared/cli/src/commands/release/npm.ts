@@ -11,7 +11,7 @@ import { info, success } from '../../runtime/ux.js';
 const runLookup = { attempts: 12, intervalMs: 5000 };
 
 export default class ReleaseNpm extends BaseCommand {
-    static summary = 'Wait until the Release workflow published a version tag to npm';
+    static summary = 'Follow (or start) the Release workflow run that publishes a tag to npm';
     static description =
         'Pushing a version tag to origin starts the Release workflow, which publishes the tag to npm. This command follows that run and fails when the run fails; when the tag has no run, it starts one. With --rerun it always starts a new run, for example after a failed one; versions that are already on npm are skipped. Runs as part of "pnpm ship". Needs the GitHub CLI (gh).';
     static examples = [
