@@ -30,7 +30,7 @@ describe('ReleaseVersion command', () => {
 
     function command(version: string | undefined, flags = {}) {
         const instance = Object.create(ReleaseVersion.prototype) as ReleaseVersion;
-        instance.parseWithContext = vi.fn().mockResolvedValue({
+        (instance as any).parseWithContext = vi.fn().mockResolvedValue({
             args: { version },
             flags: { 'dry-run': false, 'git-remote': 'origin', ...flags },
             context: { rootDir: '/repo', verbosity: RunVerbosity.Output },

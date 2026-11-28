@@ -23,6 +23,7 @@ jobs:
         # The private repository has a copy of this workflow: only the public repository publishes, and only tags.
         if: github.repository == 'stamhoofd/stamhoofd' && startsWith(github.ref, 'refs/tags/v')
         runs-on: ubuntu-latest
+        timeout-minutes: 30
         # npm only accepts this workflow in this environment (stam release trust); restrict it to v* tags in GitHub.
         environment: npm
         permissions:
@@ -32,7 +33,10 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
+            # Without the shared store cache, which other workflows write: this job holds the npm publish token.
             - uses: ./.github/actions/setup
+              with:
+                  cache: 'false'
             - name: Check that the tag matches the release version
               env:
                   TAG: ${{ github.ref_name }}

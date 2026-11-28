@@ -3,9 +3,16 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { run, RunVerbosity } from './command-runner.js';
 import { info, success, warning } from './ux.js';
+import { detectVcs, Vcs } from './vcs.js';
+
+/** The repository, workflow and GitHub environment that publish releases to npm (.github/workflows/release.yml). */
+export const releaseWorkflow = {
+    repository: 'stamhoofd/stamhoofd',
+    file: 'release.yml',
+    environment: 'npm',
+};
 
 export const releaseBumps = ['patch', 'minor', 'major'] as const;
-export type ReleaseBump = (typeof releaseBumps)[number];
 
 type Version = [major: number, minor: number, patch: number];
 
@@ -85,63 +92,95 @@ export type ReleaseVersionOptions = {
 /**
  * Sets `version` in the root package.json and in every public workspace package, commits that as
  * `v<version>`, tags it and pushes the branch and the tag to `remote`. The Release workflow publishes
- * the tag to npm.
+ * the tag to npm. When anything fails before the push succeeds, the commit, tag and file changes are
+ * undone, so the release can be retried.
  */
 export async function releaseVersion(options: ReleaseVersionOptions): Promise<void> {
     const { cwd, version, remote, dryRun = false, verbosity = RunVerbosity.Quiet } = options;
     const tag = `v${version}`;
-    const branch = await assertReleasableCheckout(cwd, tag, remote);
+    const { branch, head } = await assertReleasableCheckout(cwd, tag, remote);
 
     const packages = await listReleasePackages(cwd);
     const files = [cwd, ...packages.map((releasePackage) => releasePackage.path)].map((directory) =>
         path.join(directory, 'package.json'),
     );
+    const updates = await Promise.all(
+        files.map(async (file) => ({
+            file,
+            content: replacePackageVersion(await readFile(file, 'utf8'), version),
+        })),
+    );
 
     info(chalk.bold(`Releasing ${chalk.yellow(tag)} for ${packages.length} public packages\n`));
-    for (const file of files) {
-        const content = await readFile(file, 'utf8');
-        const updated = replacePackageVersion(content, version);
-        if (dryRun) {
-            warning(chalk.yellow('Dry run: ' + path.relative(cwd, file) + ' not updated.'));
-        } else {
-            await writeFile(file, updated);
-        }
-    }
-
     if (dryRun) {
+        for (const { file } of updates) {
+            warning(chalk.yellow('Dry run: ' + path.relative(cwd, file) + ' not updated.'));
+        }
         warning(chalk.yellow(`Dry run: ${tag} not committed, tagged or pushed to ${remote}.`));
         return;
     }
 
-    await run('git', ['add', '--', ...files], { cwd, verbosity });
-    await run('git', ['commit', '-m', tag], { cwd, verbosity });
-    await run('git', ['tag', '--annotate', tag, '-m', tag], { cwd, verbosity });
-    // Atomic, so a rejected branch push never leaves a published tag behind.
-    await run(
-        'git',
-        ['push', '--atomic', '--no-verify', remote, `refs/heads/${branch}`, `refs/tags/${tag}`],
-        { cwd, verbosity },
-    );
+    try {
+        for (const { file, content } of updates) {
+            await writeFile(file, content);
+        }
+        await run('git', ['add', '--', ...files], { cwd, verbosity });
+        await run('git', ['commit', '-m', tag], { cwd, verbosity });
+        await run('git', ['tag', '--annotate', tag, '-m', tag], { cwd, verbosity });
+        // Atomic, so a rejected branch push never leaves a published tag behind.
+        await run(
+            'git',
+            ['push', '--atomic', '--no-verify', remote, `refs/heads/${branch}`, `refs/tags/${tag}`],
+            { cwd, verbosity },
+        );
+    } catch (error) {
+        const undo = {
+            cwd,
+            capture: true as const,
+            allowFailure: true,
+            verbosity: RunVerbosity.Quiet,
+        };
+        await run('git', ['tag', '--delete', tag], undo);
+        await run('git', ['reset', '--quiet', head], undo);
+        await run('git', ['checkout', '--', ...files], undo);
+        warning(`Undid the ${tag} release commit and tag.`);
+        throw error;
+    }
 
     success(`Pushed ${tag} to ${remote}.`);
 }
 
-/** Requires a clean Git checkout on a branch, and a tag that does not exist yet. Returns the branch. */
-async function assertReleasableCheckout(cwd: string, tag: string, remote: string): Promise<string> {
+/**
+ * Requires a clean Git checkout on a branch that is not behind `remote`, and a tag that does not exist
+ * yet. Only main is released to origin, so a private branch never ends up on the public repository.
+ */
+async function assertReleasableCheckout(
+    cwd: string,
+    tag: string,
+    remote: string,
+): Promise<{ branch: string; head: string }> {
     const options = { cwd, capture: true as const, verbosity: RunVerbosity.Quiet };
+
+    if ((await detectVcs(cwd)) === Vcs.Jj) {
+        // JJ keeps Git on a detached HEAD and moves bookmarks itself. lerna did not support it either.
+        throw new Error(
+            'Releasing from a JJ repository is not supported yet. Release from a Git checkout; if pnpm ship already committed the structures version, undo it with jj undo first.',
+        );
+    }
 
     const { stdout: status } = await run('git', ['status', '--porcelain'], options);
     if (status.trim()) {
         throw new Error('You have pending changes. Commit them before releasing a new version.');
     }
 
-    const { stdout: branch } = await run('git', ['branch', '--show-current'], options);
-    if (!branch.trim()) {
-        // JJ keeps Git on a detached HEAD.
-        throw new Error(
-            'Git is not on a branch. Check out the branch you release from (main, or private for a private release) with Git.',
-        );
+    const branch = (await run('git', ['branch', '--show-current'], options)).stdout.trim();
+    if (!branch) {
+        throw new Error('Git is not on a branch. Check out the branch you release from.');
     }
+    if (remote === 'origin' && branch !== 'main') {
+        throw new Error(`Only main is released to origin, but you are on ${branch}.`);
+    }
+    const head = (await run('git', ['rev-parse', 'HEAD'], options)).stdout.trim();
 
     const local = await run('git', ['rev-parse', '--quiet', '--verify', `refs/tags/${tag}`], {
         ...options,
@@ -150,18 +189,38 @@ async function assertReleasableCheckout(cwd: string, tag: string, remote: string
     if (local.status === 0) {
         throw new Error(`Tag ${tag} already exists.`);
     }
-    const remoteTag = await run(
-        'git',
-        ['ls-remote', '--exit-code', '--tags', remote, `refs/tags/${tag}`],
-        { ...options, allowFailure: true },
-    );
-    if (remoteTag.status === 0) {
+    if (await remoteHasRef(cwd, remote, `refs/tags/${tag}`)) {
         throw new Error(`Tag ${tag} already exists on ${remote}.`);
     }
-    // ls-remote exits with 2 when the ref is missing; anything else means the remote was not reachable.
-    if (remoteTag.status !== 2) {
-        throw new Error(`Could not check the tags on ${remote}: ${remoteTag.stderr.trim()}`);
+
+    if (await remoteHasRef(cwd, remote, `refs/heads/${branch}`)) {
+        await run(
+            'git',
+            ['fetch', '--quiet', '--no-tags', remote, `refs/heads/${branch}`],
+            options,
+        );
+        const ancestor = await run('git', ['merge-base', '--is-ancestor', 'FETCH_HEAD', 'HEAD'], {
+            ...options,
+            allowFailure: true,
+        });
+        if (ancestor.status !== 0) {
+            throw new Error(`${branch} is behind ${remote}/${branch}. Pull before releasing.`);
+        }
     }
 
-    return branch.trim();
+    return { branch, head };
+}
+
+async function remoteHasRef(cwd: string, remote: string, ref: string): Promise<boolean> {
+    const result = await run('git', ['ls-remote', '--exit-code', remote, ref], {
+        cwd,
+        capture: true,
+        allowFailure: true,
+        verbosity: RunVerbosity.Quiet,
+    });
+    // ls-remote exits with 2 when the ref is missing; anything else means the remote was not reachable.
+    if (result.status !== 0 && result.status !== 2) {
+        throw new Error(`Could not read ${remote}: ${result.stderr.trim()}`);
+    }
+    return result.status === 0;
 }

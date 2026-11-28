@@ -3,12 +3,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { BaseCommand } from '../../base-command.js';
 import { dryRunFlag } from '../../command-flags.js';
 import { run, RunVerbosity } from '../../runtime/command-runner.js';
-import { getRepositorySlug } from '../../runtime/release-notes.js';
-import { listReleasePackages } from '../../runtime/release-version.js';
+import { listReleasePackages, releaseWorkflow } from '../../runtime/release-version.js';
 import { info, success, warning } from '../../runtime/ux.js';
-
-/** The workflow and GitHub environment that publish to npm (.github/workflows/release.yml). */
-export const releaseWorkflow = { file: 'release.yml', environment: 'npm' };
 
 const minimumNpmVersion = [11, 15, 0];
 
@@ -34,10 +30,6 @@ export default class ReleaseTrust extends BaseCommand {
     async run(): Promise<void> {
         const { argv, flags, context } = await this.parseWithContext(ReleaseTrust);
         const cwd = context.rootDir;
-        const repository = await getRepositorySlug(cwd);
-        if (!repository) {
-            throw new Error('Could not determine the GitHub repository from the origin remote.');
-        }
 
         const publicPackages = (await listReleasePackages(cwd)).map((p) => p.name);
         const requested = argv as string[];
@@ -64,7 +56,7 @@ export default class ReleaseTrust extends BaseCommand {
                 'github',
                 name,
                 '--repo',
-                repository,
+                releaseWorkflow.repository,
                 '--file',
                 releaseWorkflow.file,
                 '--env',
@@ -90,9 +82,6 @@ export default class ReleaseTrust extends BaseCommand {
         if (!flags['dry-run']) {
             success(`Configured trusted publishing for ${configured} packages.`);
         }
-        if (failed.length > 0) {
-            warning(`Failed: ${failed.join(', ')}`);
-        }
         if (missing.length > 0) {
             warning(
                 [
@@ -102,6 +91,9 @@ export default class ReleaseTrust extends BaseCommand {
                     `  pnpm ${missing.map((name) => `--filter ${name}`).join(' ')} publish --access public --no-git-checks`,
                 ].join('\n'),
             );
+        }
+        if (failed.length > 0) {
+            throw new Error(`Could not configure trusted publishing for: ${failed.join(', ')}`);
         }
     }
 }

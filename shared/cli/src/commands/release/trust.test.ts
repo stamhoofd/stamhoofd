@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { run } from '../../runtime/command-runner.js';
-import { getRepositorySlug } from '../../runtime/release-notes.js';
 import { listReleasePackages } from '../../runtime/release-version.js';
 import ReleaseTrust from './trust.js';
 
@@ -8,8 +7,10 @@ vi.mock('../../runtime/command-runner.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../runtime/command-runner.js')>()),
     run: vi.fn(),
 }));
-vi.mock('../../runtime/release-notes.js', () => ({ getRepositorySlug: vi.fn() }));
-vi.mock('../../runtime/release-version.js', () => ({ listReleasePackages: vi.fn() }));
+vi.mock('../../runtime/release-version.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../runtime/release-version.js')>()),
+    listReleasePackages: vi.fn(),
+}));
 vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn() }));
 
 describe('ReleaseTrust command', () => {
@@ -17,7 +18,6 @@ describe('ReleaseTrust command', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
-        vi.mocked(getRepositorySlug).mockResolvedValue('stamhoofd/stamhoofd');
         vi.mocked(listReleasePackages).mockResolvedValue(
             ['@stamhoofd/structures', '@stamhoofd/utility', '@stamhoofd/node-sql'].map((name) => ({
                 name,
@@ -40,7 +40,7 @@ describe('ReleaseTrust command', () => {
 
     function command(packages: string[], dryRun = false) {
         const instance = Object.create(ReleaseTrust.prototype) as ReleaseTrust;
-        instance.parseWithContext = vi.fn().mockResolvedValue({
+        (instance as any).parseWithContext = vi.fn().mockResolvedValue({
             argv: packages,
             flags: { 'dry-run': dryRun },
             context: { rootDir: '/repo' },
@@ -100,14 +100,14 @@ describe('ReleaseTrust command', () => {
         expect(trustCalls()).toEqual([]);
     });
 
-    it('continues after a package fails', async () => {
+    it('continues after a package fails, then fails', async () => {
         vi.mocked(run).mockImplementation((async (_command: string, args: string[]) => {
             if (args[0] === '--version') return { stdout: '11.15.0\n', stderr: '', status: 0 };
             if (args[2] === '@stamhoofd/structures') throw new Error('already configured');
             return undefined;
         }) as typeof run);
 
-        await command([]).run();
+        await expect(command([]).run()).rejects.toThrow('@stamhoofd/structures');
 
         expect(trustCalls()).toEqual(['@stamhoofd/structures', '@stamhoofd/utility']);
     });

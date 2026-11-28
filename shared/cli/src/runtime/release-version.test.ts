@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,12 +8,18 @@ import {
     getNextReleaseVersion,
     listReleasePackages,
     releaseVersion,
+    releaseWorkflow,
     replacePackageVersion,
 } from './release-version.js';
+import { detectVcs, Vcs } from './vcs.js';
 
 vi.mock('./command-runner.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('./command-runner.js')>()),
     run: vi.fn(),
+}));
+vi.mock('./vcs.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('./vcs.js')>()),
+    detectVcs: vi.fn(),
 }));
 
 const repositoryRoot = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -75,6 +81,7 @@ describe('releaseVersion', () => {
 
     beforeEach(async () => {
         vi.clearAllMocks();
+        vi.mocked(detectVcs).mockResolvedValue(Vcs.Git);
         root = await mkdtemp(path.join(tmpdir(), 'release-version-'));
         await mkdir(path.join(root, 'shared/example'), { recursive: true });
         for (const [directory, name] of [
@@ -92,12 +99,17 @@ describe('releaseVersion', () => {
         await rm(root, { recursive: true, force: true });
     });
 
-    function mockGit(overrides: Record<string, { stdout?: string; status?: number }> = {}) {
-        const results: Record<string, { stdout?: string; status?: number }> = {
+    type Result = { stdout?: string; status?: number; fails?: boolean };
+
+    function mockGit(overrides: Record<string, Result> = {}) {
+        const results: Record<string, Result> = {
             'git status --porcelain': { stdout: '' },
             'git branch --show-current': { stdout: 'main\n' },
+            'git rev-parse HEAD': { stdout: 'abc123\n' },
             'git rev-parse --quiet --verify refs/tags/v2.160.0': { status: 1 },
-            'git ls-remote --exit-code --tags origin refs/tags/v2.160.0': { status: 2 },
+            'git ls-remote --exit-code origin refs/tags/v2.160.0': { status: 2 },
+            'git ls-remote --exit-code origin refs/heads/main': { status: 0 },
+            'git merge-base --is-ancestor FETCH_HEAD HEAD': { status: 0 },
             'pnpm ls --recursive --depth -1 --json': {
                 stdout: JSON.stringify([
                     { name: 'stamhoofd', path: root, private: true },
@@ -109,16 +121,25 @@ describe('releaseVersion', () => {
         };
         vi.mocked(run).mockImplementation((async (command: string, args: string[]) => {
             const result = results[[command, ...args].join(' ')];
+            if (result?.fails) throw new Error(`${command} failed.`);
             if (!result) return undefined;
             return { stdout: result.stdout ?? '', stderr: '', status: result.status ?? 0 };
         }) as typeof run);
     }
 
-    function gitWrites() {
+    function calls(pattern: RegExp) {
         return vi
             .mocked(run)
             .mock.calls.map(([command, args]) => [command, ...args].join(' '))
-            .filter((line) => /^git (?:add|commit|tag|push)/.test(line));
+            .filter((line) => pattern.test(line));
+    }
+
+    async function rootVersion() {
+        return JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')).version;
+    }
+
+    function gitWrites() {
+        return calls(/^git (?:add|commit|tag|push)/);
     }
 
     it('versions the root and the public packages, then commits, tags and pushes atomically', async () => {
@@ -145,8 +166,7 @@ describe('releaseVersion', () => {
 
         await releaseVersion({ cwd: root, version: '2.160.0', remote: 'origin', dryRun: true });
 
-        const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
-        expect(manifest.version).toBe('2.159.0');
+        expect(await rootVersion()).toBe('2.159.0');
         expect(gitWrites()).toEqual([]);
     });
 
@@ -154,16 +174,24 @@ describe('releaseVersion', () => {
         ['pending changes', { 'git status --porcelain': { stdout: ' M package.json\n' } }],
         ['a detached HEAD', { 'git branch --show-current': { stdout: '' } }],
         [
+            'a branch other than main on origin',
+            { 'git branch --show-current': { stdout: 'private\n' } },
+        ],
+        [
             'an existing local tag',
             { 'git rev-parse --quiet --verify refs/tags/v2.160.0': { status: 0 } },
         ],
         [
             'an existing remote tag',
-            { 'git ls-remote --exit-code --tags origin refs/tags/v2.160.0': { status: 0 } },
+            { 'git ls-remote --exit-code origin refs/tags/v2.160.0': { status: 0 } },
         ],
         [
             'an unreachable remote',
-            { 'git ls-remote --exit-code --tags origin refs/tags/v2.160.0': { status: 128 } },
+            { 'git ls-remote --exit-code origin refs/tags/v2.160.0': { status: 128 } },
+        ],
+        [
+            'a branch behind the remote',
+            { 'git merge-base --is-ancestor FETCH_HEAD HEAD': { status: 1 } },
         ],
     ])('refuses to release with %s', async (_reason, overrides) => {
         mockGit(overrides);
@@ -172,9 +200,52 @@ describe('releaseVersion', () => {
             releaseVersion({ cwd: root, version: '2.160.0', remote: 'origin' }),
         ).rejects.toThrow();
 
-        const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
-        expect(manifest.version).toBe('2.159.0');
+        expect(await rootVersion()).toBe('2.159.0');
         expect(gitWrites()).toEqual([]);
+    });
+
+    it('refuses to release from JJ', async () => {
+        mockGit();
+        vi.mocked(detectVcs).mockResolvedValue(Vcs.Jj);
+
+        await expect(
+            releaseVersion({ cwd: root, version: '2.160.0', remote: 'origin' }),
+        ).rejects.toThrow('JJ');
+        expect(gitWrites()).toEqual([]);
+    });
+
+    it('releases another branch to another remote', async () => {
+        mockGit({
+            'git branch --show-current': { stdout: 'private\n' },
+            'git ls-remote --exit-code private refs/tags/v2.160.0': { status: 2 },
+            'git ls-remote --exit-code private refs/heads/private': { status: 2 },
+        });
+
+        await releaseVersion({ cwd: root, version: '2.160.0', remote: 'private' });
+
+        expect(calls(/^git push/)).toEqual([
+            'git push --atomic --no-verify private refs/heads/private refs/tags/v2.160.0',
+        ]);
+        // A branch that is not on the remote yet has nothing to be behind.
+        expect(calls(/^git (?:fetch|merge-base)/)).toEqual([]);
+    });
+
+    it('undoes the commit, tag and version changes when the push is rejected', async () => {
+        mockGit({
+            'git push --atomic --no-verify origin refs/heads/main refs/tags/v2.160.0': {
+                fails: true,
+            },
+        });
+
+        await expect(
+            releaseVersion({ cwd: root, version: '2.160.0', remote: 'origin' }),
+        ).rejects.toThrow('git failed.');
+
+        expect(calls(/^git (?:tag --delete|reset|checkout)/)).toEqual([
+            'git tag --delete v2.160.0',
+            'git reset --quiet abc123',
+            `git checkout -- ${path.join(root, 'package.json')} ${path.join(root, 'shared/example/package.json')}`,
+        ]);
     });
 });
 
@@ -201,7 +272,7 @@ describe('public workspace packages', () => {
                 version: root.version,
                 repository: {
                     type: 'git',
-                    url: 'git+https://github.com/stamhoofd/stamhoofd.git',
+                    url: `git+https://github.com/${releaseWorkflow.repository}.git`,
                     directory: path.relative(repositoryRoot, releasePackage.path),
                 },
             });
