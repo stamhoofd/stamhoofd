@@ -196,12 +196,12 @@ describe('releaseVersion', () => {
         [
             'an existing remote tag',
             { 'git ls-remote --exit-code origin refs/tags/v2.160.0': { status: 0 } },
-            'already exists on origin',
+            'already exists on origin. Pull the release commit first',
         ],
         [
             'a version the private remote already released',
             { 'git ls-remote --exit-code private refs/tags/v2.160.0': { status: 0 } },
-            'already exists on private',
+            'already exists on private. Publish the private release to main first',
         ],
         [
             'an unreachable remote',
@@ -271,7 +271,7 @@ describe('releaseVersion', () => {
             [
                 'a version that origin already released',
                 { 'git ls-remote --exit-code origin refs/tags/v2.160.0': { status: 0 } },
-                'already exists on origin',
+                'already exists on origin. Rebase private onto main first',
             ],
         ])('refuses %s', async (_reason, overrides, expected) => {
             mockGit({ ...privateRemote, ...overrides });

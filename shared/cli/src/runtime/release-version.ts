@@ -209,19 +209,6 @@ async function assertReleasableCheckout(
     if (local.status === 0) {
         throw new Error(`Tag ${tag} already exists.`);
     }
-    // A version released to private must not be released to origin again with other code, and vice versa.
-    const configuredRemotes = (await run('git', ['remote'], options)).stdout.split('\n');
-    const releaseRemotes = Object.keys(releaseBranches).filter((name) =>
-        configuredRemotes.includes(name),
-    );
-    for (const target of new Set([remote, ...releaseRemotes])) {
-        if (await remoteHasRef(cwd, target, `refs/tags/${tag}`)) {
-            throw new Error(
-                `Tag ${tag} already exists on ${target}. Publish that release to main first, or pass a higher version (stam release version <major.minor.patch>).`,
-            );
-        }
-    }
-
     if (await remoteHasRef(cwd, remote, `refs/heads/${branch}`)) {
         await run(
             'git',
@@ -239,7 +226,32 @@ async function assertReleasableCheckout(
         }
     }
 
+    // A version released to private must not be released to origin again with other code, and vice versa.
+    const configuredRemotes = (await run('git', ['remote'], options)).stdout.split('\n');
+    const releaseRemotes = Object.keys(releaseBranches).filter((name) =>
+        configuredRemotes.includes(name),
+    );
+    for (const target of new Set([remote, ...releaseRemotes])) {
+        if (await remoteHasRef(cwd, target, `refs/tags/${tag}`)) {
+            throw new Error(
+                `Tag ${tag} already exists on ${target}. ${existingTagHint(remote, target)}`,
+            );
+        }
+    }
+
     return { branch, head };
+}
+
+/** What to do when `target` already has the tag of a release to `remote`. */
+function existingTagHint(remote: string, target: string): string {
+    const higher = 'pass a higher version (stam release version <major.minor.patch>)';
+    if (remote === 'origin' && target === 'private') {
+        return `Publish the private release to main first (security-fix-publish), or ${higher}.`;
+    }
+    if (remote === 'private' && target === 'origin') {
+        return `Rebase private onto main first, or ${higher}.`;
+    }
+    return `Pull the release commit first, or ${higher}.`;
 }
 
 async function remoteHasRef(cwd: string, remote: string, ref: string): Promise<boolean> {
