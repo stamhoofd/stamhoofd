@@ -202,13 +202,6 @@ async function assertReleasableCheckout(
     }
     const head = (await run('git', ['rev-parse', 'HEAD'], options)).stdout.trim();
 
-    const local = await run('git', ['rev-parse', '--quiet', '--verify', `refs/tags/${tag}`], {
-        ...options,
-        allowFailure: true,
-    });
-    if (local.status === 0) {
-        throw new Error(`Tag ${tag} already exists.`);
-    }
     if (await remoteHasRef(cwd, remote, `refs/heads/${branch}`)) {
         await run(
             'git',
@@ -226,6 +219,18 @@ async function assertReleasableCheckout(
         }
     }
 
+    // After the behind check: a stale branch is the usual reason why a tag for this version already exists.
+    const higher = 'pass a higher version (stam release version <major.minor.patch>)';
+    const local = await run('git', ['rev-parse', '--quiet', '--verify', `refs/tags/${tag}`], {
+        ...options,
+        allowFailure: true,
+    });
+    if (local.status === 0) {
+        throw new Error(
+            `Tag ${tag} already exists locally. Check where it came from (git show ${tag}), delete it with git tag -d ${tag} if it is a leftover, or ${higher}.`,
+        );
+    }
+
     // A version released to private must not be released to origin again with other code, and vice versa.
     const configuredRemotes = (await run('git', ['remote'], options)).stdout.split('\n');
     const releaseRemotes = Object.keys(releaseBranches).filter((name) =>
@@ -234,7 +239,7 @@ async function assertReleasableCheckout(
     for (const target of new Set([remote, ...releaseRemotes])) {
         if (await remoteHasRef(cwd, target, `refs/tags/${tag}`)) {
             throw new Error(
-                `Tag ${tag} already exists on ${target}. ${existingTagHint(remote, target)}`,
+                `Tag ${tag} already exists on ${target}. ${existingTagHint(remote, target, branch, higher)}`,
             );
         }
     }
@@ -242,16 +247,16 @@ async function assertReleasableCheckout(
     return { branch, head };
 }
 
-/** What to do when `target` already has the tag of a release to `remote`. */
-function existingTagHint(remote: string, target: string): string {
-    const higher = 'pass a higher version (stam release version <major.minor.patch>)';
+/** What to do when `target` already has the tag of a release of `branch` to `remote`. */
+function existingTagHint(remote: string, target: string, branch: string, higher: string): string {
     if (remote === 'origin' && target === 'private') {
-        return `Publish the private release to main first (security-fix-publish), or ${higher}.`;
+        return `Publish the private release to main first (the security-fix-publish skill), or ${higher}.`;
     }
     if (remote === 'private' && target === 'origin') {
         return `Rebase private onto main first, or ${higher}.`;
     }
-    return `Pull the release commit first, or ${higher}.`;
+    // The branch is not behind the remote branch, so the tagged release commit is not on it.
+    return `It is not on ${target}/${branch}: check where it came from, or ${higher}.`;
 }
 
 async function remoteHasRef(cwd: string, remote: string, ref: string): Promise<boolean> {

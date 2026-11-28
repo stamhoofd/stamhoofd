@@ -191,12 +191,12 @@ describe('releaseVersion', () => {
         [
             'an existing local tag',
             { 'git rev-parse --quiet --verify refs/tags/v2.160.0': { status: 0 } },
-            'Tag v2.160.0 already exists.',
+            'Tag v2.160.0 already exists locally',
         ],
         [
             'an existing remote tag',
             { 'git ls-remote --exit-code origin refs/tags/v2.160.0': { status: 0 } },
-            'already exists on origin. Pull the release commit first',
+            'already exists on origin. It is not on origin/main',
         ],
         [
             'a version the private remote already released',
@@ -211,6 +211,22 @@ describe('releaseVersion', () => {
         [
             'a branch behind the remote',
             { 'git merge-base --is-ancestor FETCH_HEAD HEAD': { status: 1 } },
+            'is behind or has diverged',
+        ],
+        [
+            'a branch behind the remote that already has the tag',
+            {
+                'git merge-base --is-ancestor FETCH_HEAD HEAD': { status: 1 },
+                'git ls-remote --exit-code origin refs/tags/v2.160.0': { status: 0 },
+            },
+            'is behind or has diverged',
+        ],
+        [
+            'a branch behind the remote whose tag was fetched',
+            {
+                'git merge-base --is-ancestor FETCH_HEAD HEAD': { status: 1 },
+                'git rev-parse --quiet --verify refs/tags/v2.160.0': { status: 0 },
+            },
             'is behind or has diverged',
         ],
     ])('refuses to release with %s', async (_reason, overrides, expected) => {
