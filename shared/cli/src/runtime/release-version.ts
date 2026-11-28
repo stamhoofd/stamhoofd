@@ -220,14 +220,13 @@ async function assertReleasableCheckout(
     }
 
     // After the behind check: a stale branch is the usual reason why a tag for this version already exists.
-    const higher = 'pass a higher version (stam release version <major.minor.patch>)';
     const local = await run('git', ['rev-parse', '--quiet', '--verify', `refs/tags/${tag}`], {
         ...options,
         allowFailure: true,
     });
     if (local.status === 0) {
         throw new Error(
-            `Tag ${tag} already exists locally. Check where it came from (git show ${tag}), delete it with git tag -d ${tag} if it is a leftover, or ${higher}.`,
+            `Tag ${tag} already exists locally. Check where it came from (git show ${tag}), delete it with git tag -d ${tag} if it is a leftover, or ${higherVersionHint}.`,
         );
     }
 
@@ -239,7 +238,7 @@ async function assertReleasableCheckout(
     for (const target of new Set([remote, ...releaseRemotes])) {
         if (await remoteHasRef(cwd, target, `refs/tags/${tag}`)) {
             throw new Error(
-                `Tag ${tag} already exists on ${target}. ${existingTagHint(remote, target, branch, higher)}`,
+                `Tag ${tag} already exists on ${target}. ${existingTagHint(remote, target, branch)}`,
             );
         }
     }
@@ -247,16 +246,21 @@ async function assertReleasableCheckout(
     return { branch, head };
 }
 
+const higherVersionHint = 'pass a higher version (stam release version <major.minor.patch>)';
+
 /** What to do when `target` already has the tag of a release of `branch` to `remote`. */
-function existingTagHint(remote: string, target: string, branch: string, higher: string): string {
+function existingTagHint(remote: string, target: string, branch: string): string {
     if (remote === 'origin' && target === 'private') {
-        return `Publish the private release to main first (the security-fix-publish skill), or ${higher}.`;
+        return `Publish the private release to main first (the security-fix-publish skill), or ${higherVersionHint}.`;
     }
     if (remote === 'private' && target === 'origin') {
-        return `Rebase private onto main first, or ${higher}.`;
+        return `Rebase private onto main first, or ${higherVersionHint}.`;
     }
-    // The branch is not behind the remote branch, so the tagged release commit is not on it.
-    return `It is not on ${target}/${branch}: check where it came from, or ${higher}.`;
+    if (target === remote) {
+        // The branch is not behind the remote branch, so the tagged release commit is not on it.
+        return `It is not on ${target}/${branch}: check where it came from, or ${higherVersionHint}.`;
+    }
+    return `${target} already released this version, so ${higherVersionHint}.`;
 }
 
 async function remoteHasRef(cwd: string, remote: string, ref: string): Promise<boolean> {
