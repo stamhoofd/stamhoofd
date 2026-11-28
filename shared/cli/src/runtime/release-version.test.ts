@@ -240,6 +240,19 @@ describe('releaseVersion', () => {
         expect(gitWrites()).toEqual([]);
     });
 
+    it('refuses a custom remote when a release remote already has the version', async () => {
+        mockGit({
+            'git ls-remote --exit-code fork refs/heads/main': { status: 2 },
+            'git ls-remote --exit-code fork refs/tags/v2.160.0': { status: 2 },
+            'git ls-remote --exit-code origin refs/tags/v2.160.0': { status: 0 },
+        });
+
+        await expect(
+            releaseVersion({ cwd: root, version: '2.160.0', remote: 'fork' }),
+        ).rejects.toThrow('already exists on origin. origin already released this version');
+        expect(gitWrites()).toEqual([]);
+    });
+
     it('skips release remotes that are not configured', async () => {
         mockGit({ 'git remote': { stdout: 'origin\n' } });
 
