@@ -167,8 +167,9 @@ export async function releaseVersion(options: ReleaseVersionOptions): Promise<vo
 
 /**
  * Requires a clean Git checkout on a branch that is not behind `remote`, and a tag that does not exist
- * yet locally, on `remote` or on any configured release remote. Only main is released to origin and only private to private, so a private branch never
- * ends up on the public repository and a private release always contains the fixes.
+ * yet locally, on `remote` or on any configured release remote. Only main is released to origin and
+ * only private to private, so a private branch never ends up on the public repository and a private
+ * release always contains the fixes.
  */
 async function assertReleasableCheckout(
     cwd: string,
@@ -215,7 +216,9 @@ async function assertReleasableCheckout(
     );
     for (const target of new Set([remote, ...releaseRemotes])) {
         if (await remoteHasRef(cwd, target, `refs/tags/${tag}`)) {
-            throw new Error(`Tag ${tag} already exists on ${target}.`);
+            throw new Error(
+                `Tag ${tag} already exists on ${target}. Publish that release to main first, or pass a higher version (stam release version <major.minor.patch>).`,
+            );
         }
     }
 

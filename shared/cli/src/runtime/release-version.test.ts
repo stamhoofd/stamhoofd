@@ -247,7 +247,6 @@ describe('releaseVersion', () => {
     describe('to the private remote', () => {
         const privateRemote = {
             'git branch --show-current': { stdout: 'private\n' },
-            'git ls-remote --exit-code private refs/tags/v2.160.0': { status: 2 },
             'git ls-remote --exit-code private refs/heads/private': { status: 2 },
         };
 

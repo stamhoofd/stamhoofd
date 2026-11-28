@@ -427,7 +427,7 @@ DevOps release-tag validation; tag validation does not require a particular bran
 `pnpm ship` releases a new version:
 
 1. `stam release bump-structures` replaces `...NextVersion` and commits the structures version.
-2. `stam release version` asks for patch, minor or major, writes that version to the root `package.json` and to every public workspace package, commits it as `v<version>`, tags it and pushes the branch and the tag atomically. It needs a clean Git checkout of the branch you release (only `main` goes to `origin`) that is not behind the remote. Releasing from JJ is not supported yet.
+2. `stam release version` asks for patch, minor or major, writes that version to the root `package.json` and to every public workspace package, commits it as `v<version>`, tags it and pushes the branch and the tag atomically. It needs a clean Git checkout of the branch you release (only `main` goes to `origin`) that is not behind the remote, and a version that neither `origin` nor `private` has tagged yet. Releasing from JJ is not supported yet.
 3. `stam release npm` follows the Release workflow that the tag started, and fails when it fails.
 4. `stam release publish` creates the GitHub release and announces it in Slack.
 
