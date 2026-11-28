@@ -122,9 +122,8 @@ describe('releaseVersion', () => {
         vi.mocked(run).mockImplementation((async (command: string, args: string[]) => {
             const result = results[[command, ...args].join(' ')];
             if (result?.fails) throw new Error(`${command} failed.`);
-            if (!result) return undefined;
-            return { stdout: result.stdout ?? '', stderr: '', status: result.status ?? 0 };
-        }) as typeof run);
+            return { stdout: result?.stdout ?? '', stderr: '', status: result?.status ?? 0 };
+        }) as unknown as typeof run);
     }
 
     function calls(pattern: RegExp) {
@@ -214,20 +213,39 @@ describe('releaseVersion', () => {
         expect(gitWrites()).toEqual([]);
     });
 
-    it('releases another branch to another remote', async () => {
-        mockGit({
+    describe('to the private remote', () => {
+        const privateRemote = {
             'git branch --show-current': { stdout: 'private\n' },
             'git ls-remote --exit-code private refs/tags/v2.160.0': { status: 2 },
             'git ls-remote --exit-code private refs/heads/private': { status: 2 },
+        };
+
+        it('releases the private branch', async () => {
+            mockGit(privateRemote);
+
+            await releaseVersion({ cwd: root, version: '2.160.0', remote: 'private' });
+
+            expect(calls(/^git push/)).toEqual([
+                'git push --atomic --no-verify private refs/heads/private refs/tags/v2.160.0',
+            ]);
+            // A branch that is not on the remote yet has nothing to be behind.
+            expect(calls(/^git (?:fetch|merge-base)/)).toEqual([]);
         });
 
-        await releaseVersion({ cwd: root, version: '2.160.0', remote: 'private' });
+        it.each([
+            ['from main', { 'git branch --show-current': { stdout: 'main\n' } }],
+            [
+                'a version that origin already released',
+                { 'git ls-remote --exit-code origin refs/tags/v2.160.0': { status: 0 } },
+            ],
+        ])('refuses %s', async (_reason, overrides) => {
+            mockGit({ ...privateRemote, ...overrides });
 
-        expect(calls(/^git push/)).toEqual([
-            'git push --atomic --no-verify private refs/heads/private refs/tags/v2.160.0',
-        ]);
-        // A branch that is not on the remote yet has nothing to be behind.
-        expect(calls(/^git (?:fetch|merge-base)/)).toEqual([]);
+            await expect(
+                releaseVersion({ cwd: root, version: '2.160.0', remote: 'private' }),
+            ).rejects.toThrow();
+            expect(gitWrites()).toEqual([]);
+        });
     });
 
     it('undoes the commit, tag and version changes when the push is rejected', async () => {

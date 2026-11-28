@@ -14,6 +14,9 @@ export const releaseWorkflow = {
 
 export const releaseBumps = ['patch', 'minor', 'major'] as const;
 
+/** The branch each known remote is released from. */
+const releaseBranches: Record<string, string> = { origin: 'main', private: 'private' };
+
 type Version = [major: number, minor: number, patch: number];
 
 function parseVersion(version: string): Version {
@@ -140,10 +143,22 @@ export async function releaseVersion(options: ReleaseVersionOptions): Promise<vo
             allowFailure: true,
             verbosity: RunVerbosity.Quiet,
         };
-        await run('git', ['tag', '--delete', tag], undo);
-        await run('git', ['reset', '--quiet', head], undo);
-        await run('git', ['checkout', '--', ...files], undo);
-        warning(`Undid the ${tag} release commit and tag.`);
+        const steps = [
+            ['tag', '--delete', tag],
+            ['reset', '--quiet', head],
+            ['checkout', '--', ...files],
+        ];
+        let undone = true;
+        for (const args of steps) {
+            // The tag or commit may not exist yet, depending on which step failed.
+            const result = await run('git', args, undo);
+            undone &&= result.status === 0 || args[0] === 'tag';
+        }
+        warning(
+            undone
+                ? `Undid the ${tag} release changes.`
+                : `Could not undo every ${tag} release change: check git status and git tag before retrying.`,
+        );
         throw error;
     }
 
@@ -152,7 +167,8 @@ export async function releaseVersion(options: ReleaseVersionOptions): Promise<vo
 
 /**
  * Requires a clean Git checkout on a branch that is not behind `remote`, and a tag that does not exist
- * yet. Only main is released to origin, so a private branch never ends up on the public repository.
+ * yet anywhere. Only main is released to origin and only private to private, so a private branch never
+ * ends up on the public repository and a private release always contains the fixes.
  */
 async function assertReleasableCheckout(
     cwd: string,
@@ -177,8 +193,11 @@ async function assertReleasableCheckout(
     if (!branch) {
         throw new Error('Git is not on a branch. Check out the branch you release from.');
     }
-    if (remote === 'origin' && branch !== 'main') {
-        throw new Error(`Only main is released to origin, but you are on ${branch}.`);
+    const expectedBranch = releaseBranches[remote];
+    if (expectedBranch && branch !== expectedBranch) {
+        throw new Error(
+            `Only ${expectedBranch} is released to ${remote}, but you are on ${branch}.`,
+        );
     }
     const head = (await run('git', ['rev-parse', 'HEAD'], options)).stdout.trim();
 
@@ -189,8 +208,10 @@ async function assertReleasableCheckout(
     if (local.status === 0) {
         throw new Error(`Tag ${tag} already exists.`);
     }
-    if (await remoteHasRef(cwd, remote, `refs/tags/${tag}`)) {
-        throw new Error(`Tag ${tag} already exists on ${remote}.`);
+    for (const target of new Set([remote, 'origin'])) {
+        if (await remoteHasRef(cwd, target, `refs/tags/${tag}`)) {
+            throw new Error(`Tag ${tag} already exists on ${target}.`);
+        }
     }
 
     if (await remoteHasRef(cwd, remote, `refs/heads/${branch}`)) {
@@ -204,7 +225,9 @@ async function assertReleasableCheckout(
             allowFailure: true,
         });
         if (ancestor.status !== 0) {
-            throw new Error(`${branch} is behind ${remote}/${branch}. Pull before releasing.`);
+            throw new Error(
+                `${branch} is behind or has diverged from ${remote}/${branch}. Pull or rebase before releasing.`,
+            );
         }
     }
 

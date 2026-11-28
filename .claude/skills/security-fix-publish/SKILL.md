@@ -145,6 +145,8 @@ for T in $(awk '$1 ~ /^private\//{sub("^private/", "", $1); print $1}' "$OUT/tag
   [ "$(git merge-tree --write-tree origin/main "$T" | head -1)" = "$(git rev-parse 'origin/main^{tree}')" ] \
     || { echo "$T contains changes that are not on origin/main"; break; }
   git push origin "refs/tags/$T" || break
+  git cat-file -e "$T:.github/workflows/release.yml" \
+    || { echo "$T predates the Release workflow: publish it by hand (see below)"; break; }
   pnpm run stam release npm --tag "$T" || break
   pnpm run stam release publish --tag "$T" || break
 done
@@ -160,7 +162,8 @@ done
   nothing and `stam release npm` cannot run it. Publish such a tag by hand, once: check it out in a
   worktree, `pnpm install --frozen-lockfile && pnpm run build:shared && pnpm run build:backend:apps`,
   then `npm login` and `pnpm -r publish --access public --no-git-checks`. Ask the user to do this,
-  because it needs their npm 2FA.
+  because it needs their npm 2FA. Then run `pnpm run stam release publish --tag <tag>` for it: a rerun
+  of the loop skips the tag, because it is already on `origin`.
 - `stam release publish` creates the GitHub release on `origin` (it reads the `origin` URL) and
   announces it in Slack, like `pnpm run ship` does for public releases.
 - On any failure: stop, report which tags were done, and leave the rest. Rerunning this step skips

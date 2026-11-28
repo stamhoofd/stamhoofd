@@ -1,5 +1,5 @@
 name: 'Setup Node & pnpm'
-description: 'Set up Node.js and the pinned pnpm version with a store cache, then install dependencies.'
+description: 'Set up Node.js and the pinned pnpm version with an optional store cache, then install dependencies.'
 
 inputs:
     node-version:
