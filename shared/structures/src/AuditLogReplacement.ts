@@ -7,7 +7,7 @@ import {
     StringDecoder,
 } from '@stamhoofd/common-encoding';
 import { DataValidator } from '@stamhoofd/utility';
-import { getAuditLogWords } from './data/audit-log-words.js';
+import { getAuditLogWord } from './data/audit-log-words.js';
 
 type AuditLogEnumObject<T extends string = string> = Record<string, T>;
 type AuditLogEnumRegistration<T extends string = string> = {
@@ -111,7 +111,7 @@ export function getLegacyAuditLogEnumRegistrations(): {
  * has been rolled out everywhere.
  */
 export function getLegacyAuditLogEnumReplacement(key: string): AuditLogReplacement | null {
-    if (getAuditLogWords()[key]) {
+    if (getAuditLogWord(key)) {
         return null;
     }
 
@@ -419,7 +419,7 @@ export function getAuditLogPatchKeyName(key: string) {
         }
     }
 
-    const word = getAuditLogWords()[key];
+    const word = getAuditLogWord(key);
     if (word) {
         return word;
     }
