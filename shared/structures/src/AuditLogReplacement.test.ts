@@ -74,6 +74,10 @@ describe('AuditLogReplacement', () => {
         ).toBe('%B1');
     });
 
+    test('A key named after an Object.prototype property is not looked up as a word', () => {
+        expect(getAuditLogPatchKeyName('constructor')).toBe('constructor');
+    });
+
     test('It throws when registering duplicate audit log enums', () => {
         const enumHelpersLength = AuditLogReplacementDependencies.enumHelpers.length;
         const legacyEnumsLength = AuditLogReplacementDependencies.legacyEnums.length;
