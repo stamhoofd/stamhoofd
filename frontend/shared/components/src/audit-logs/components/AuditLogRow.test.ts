@@ -29,6 +29,9 @@ function mountRow(objectId: string | null, canFilter = true, customRenderers?: A
             customRenderers,
         },
         global: {
+            mocks: {
+                $t: (globalThis as any).$t ?? ((value: string) => value),
+            },
             stubs: {
                 STListItem: defineComponent({
                     setup(_, { slots }) {
