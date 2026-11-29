@@ -1089,7 +1089,7 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
 
         // Check all members first, so we don't delete some of them when one is not allowed
         const members: MemberWithUsersAndRegistrations[] = [];
-        for (const id of ids) {
+        for (const id of Formatter.uniqueArray(ids)) {
             const member = await Member.getByIdWithUsersAndRegistrations(id);
             if (!member || !(await Context.auth.canDeleteMember(member))) {
                 throw Context.auth.error($t('%E8'));
@@ -1097,7 +1097,6 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
             members.push(member);
         }
 
-        // Loop all members one by one
         for (const member of members) {
             await MemberUserSyncer.onDeleteMember(member);
             await User.deleteForDeletedMember(member.id);
