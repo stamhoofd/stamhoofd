@@ -56,7 +56,11 @@ describe('SSO callback account scope', () => {
      * drive the real SSO callback, including database lookup, account updates and
      * token issuance. Returns its redirect URL for success/error assertions.
      */
-    async function callback(service: SSOService, user: User, emailVerified = true) {
+    async function callback(
+        service: SSOService,
+        user: User,
+        options: { claims?: { email_verified?: boolean }; sessionUserId?: string } = {},
+    ) {
         const session = {
             expires: new Date(Date.now() + 60_000),
             code_verifier: 'test-verifier',
@@ -67,6 +71,7 @@ describe('SSO callback account scope', () => {
             providerType: LoginProviderType.SSO,
             organizationId: service.organization?.id,
             clientType: SessionClientType.Browser,
+            userId: options.sessionUserId,
         };
         SSOService.sessionStorage.set('test-session', session);
         // The OIDC client has already verified the signature, audience and nonce. The
@@ -78,7 +83,8 @@ describe('SSO callback account scope', () => {
                     sub: 'matching-subject',
                     name: 'Claimed Identity',
                     email: user.email,
-                    email_verified: emailVerified,
+                    email_verified: true,
+                    ...options.claims,
                 }),
             }),
         } as any);
@@ -238,12 +244,51 @@ describe('SSO callback account scope', () => {
                 password: 'testAbc123456',
             }).create();
 
-            const redirect = await callback(service, user, false);
+            const redirect = await callback(service, user, {
+                claims: { email_verified: false },
+            });
 
             expect(redirect.searchParams.has('error')).toBe(true);
             expect(await Token.where({ userId: user.id })).toHaveLength(0);
             const after = await User.getByID(user.id);
             expect(after?.meta?.loginProviderIds.has(LoginProviderType.SSO) ?? false).toBe(false);
+        });
+
+        it('links the provider when the provider does not send the email_verified claim', async () => {
+            const service = await createPlatformService();
+            const user = await new UserFactory({
+                email: 'no-claim@sso-only.example',
+                password: 'testAbc123456',
+            }).create();
+
+            const redirect = await callback(service, user, {
+                claims: { email_verified: undefined },
+            });
+
+            expect(redirect.searchParams.has('error')).toBe(false);
+            const after = await User.getByID(user.id);
+            expect(after?.meta?.loginProviderIds.get(LoginProviderType.SSO)).toBe(
+                'matching-subject',
+            );
+        });
+
+        it('links the provider for a signed in user when the provider did not verify the email', async () => {
+            const service = await createPlatformService();
+            const user = await new UserFactory({
+                email: 'signed-in@sso-only.example',
+                password: 'testAbc123456',
+            }).create();
+
+            const redirect = await callback(service, user, {
+                claims: { email_verified: false },
+                sessionUserId: user.id,
+            });
+
+            expect(redirect.searchParams.has('error')).toBe(false);
+            const after = await User.getByID(user.id);
+            expect(after?.meta?.loginProviderIds.get(LoginProviderType.SSO)).toBe(
+                'matching-subject',
+            );
         });
 
         it('does not link the provider when password login is still allowed', async () => {

@@ -775,18 +775,22 @@ export class SSOServiceWithSession {
                 }
                 user.verified = true;
 
-                let allowAdditional = !!this.session.userId;
-                if (
+                let allowAdditional = false;
+                if (this.session.userId) {
+                    // A signed in user links the provider from the account settings.
+                    allowAdditional = true;
+                } else if (
                     user.hasPasswordBasedAccount() &&
                     !this.service.isPasswordLoginAllowed(user.email)
                 ) {
                     // The user cannot log in with the password to link the provider in the account settings.
+                    // Providers that do not send the email_verified claim are trusted.
                     if (claims.email_verified === false) {
                         throw new SimpleError({
                             code: 'invalid_user',
                             message: 'Cannot link a password account with an unverified email',
                             human: $t(
-                                'Je e-mailadres is niet geverifieerd bij deze login methode. Verifieer het daar eerst en probeer daarna opnieuw.',
+                                'Je e-mailadres is niet geverifieerd bij deze loginmethode. Verifieer het daar eerst en probeer daarna opnieuw.',
                             ),
                             statusCode: 400,
                         });
