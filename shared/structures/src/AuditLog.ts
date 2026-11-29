@@ -680,13 +680,13 @@ function getAuditLogTypeTitleTemplate(type: AuditLogType): string {
             return $t('{{e}} heeft zich uitgeschreven voor e-mails');
 
         case AuditLogType.EmailTemplateAdded:
-            return $t('E-mailsjabloon {{e}} werd aangemaakt {{if org " voor " org}}');
+            return $t('E-mailsjabloon {{e}} werd aangemaakt{{if org " voor " org}}');
 
         case AuditLogType.EmailTemplateEdited:
-            return $t('E-mailsjabloon {{e}} werd gewijzigd {{if org " voor " org}}');
+            return $t('E-mailsjabloon {{e}} werd gewijzigd{{if org " voor " org}}');
 
         case AuditLogType.EmailTemplateDeleted:
-            return $t('E-mailsjabloon {{e}} werd verwijderd {{if org " voor " org}}');
+            return $t('E-mailsjabloon {{e}} werd verwijderd{{if org " voor " org}}');
 
         case AuditLogType.MemberSecurityCodeUsed:
             return $t('De beveiligingscode werd gebruikt om toegang te krijgen tot {{m}}');
@@ -719,22 +719,22 @@ function getAuditLogTypeDescriptionTemplate(type: AuditLogType): string | undefi
 
         case AuditLogType.EmailAddressMarkedAsSpam:
             return $t(
-                `Verzonden door {{sender}} {{if org " (" org ")"}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Volledig antwoord: ' response newline}}Soms doen mensen dit per ongeluk. Vraag hen dan de e-mail terug als 'geen spam' te markeren.`,
+                `Verzonden door {{sender}}{{if org " (" org ")"}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Volledig antwoord: ' response newline}}Soms doen mensen dit per ongeluk. Vraag hen dan de e-mail terug als 'geen spam' te markeren.`,
             );
 
         case AuditLogType.EmailAddressHardBounced:
             return $t(
-                `Verzonden door {{sender}} {{if org " (" org ")"}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Volledig antwoord: ' response newline}}De e-mailprovider gaat ervanuit dat dit een permanent probleem is, dus toekomstige e-mails zullen niet meer verzonden worden naar dit adres. Meestal komt dit voor bij een ongeldig e-mailadres.`,
+                `Verzonden door {{sender}}{{if org " (" org ")"}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Volledig antwoord: ' response newline}}De e-mailprovider gaat ervanuit dat dit een permanent probleem is, dus toekomstige e-mails zullen niet meer verzonden worden naar dit adres. Meestal komt dit voor bij een ongeldig e-mailadres.`,
             );
 
         case AuditLogType.EmailAddressSoftBounced:
             return $t(
-                `Verzonden door {{sender}} {{if org " (" org ")"}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Volledig antwoord: ' response newline}}Wellicht gaat het om een tijdelijk probleem (bv. volle inbox).`,
+                `Verzonden door {{sender}}{{if org " (" org ")"}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Volledig antwoord: ' response newline}}Wellicht gaat het om een tijdelijk probleem (bv. volle inbox).`,
             );
 
         case AuditLogType.EmailAddressFraudComplaint:
             return $t(
-                `Verzonden door {{sender}} {{if org " (" org ")"}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Volledig antwoord: ' response}}`,
+                `Verzonden door {{sender}}{{if org " (" org ")"}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Volledig antwoord: ' response}}`,
             );
     }
 }
