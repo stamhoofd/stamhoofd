@@ -1,4 +1,4 @@
-import { AuditLogType } from '@stamhoofd/structures';
+import { AuditLogType, Platform } from '@stamhoofd/structures';
 import type { AuditLogTypeContext } from '#audit-logs/auditLogTypeCategories.ts';
 import { AuditLogTypeCategory, auditLogTypeOrder, getAuditLogTypeCategory, getAuditLogTypeCategoryName } from '#audit-logs/auditLogTypeCategories.ts';
 import { describe, expect, test } from 'vitest';
@@ -6,7 +6,10 @@ import { getAuditLogUIFilterBuilders } from './filterBuilders';
 import { GroupUIFilterBuilder, GroupUIFilterMode } from './GroupUIFilter';
 import { MultipleChoiceFilterBuilder } from './MultipleChoiceUIFilter';
 
-const platformAdmin: AuditLogTypeContext = { isPlatform: true, isOrganizationLog: false };
+const platformWithEventNotifications = Platform.create({});
+const platformWithoutEventNotifications = Platform.create({});
+platformWithEventNotifications.config.featureFlags.push('event-notifications');
+const platformAdmin: AuditLogTypeContext = { isPlatform: true, isOrganizationLog: false, platform: platformWithEventNotifications };
 
 function getBuilders(options: AuditLogTypeContext = platformAdmin, packages = { members: true, webshops: true }) {
     const [root, ...categoryBuilders] = getAuditLogUIFilterBuilders({ ...options, packages });
@@ -69,7 +72,7 @@ describe('audit log type filters', () => {
             };
         };
 
-        const platformOrganization = typesOf({ isPlatform: true, isOrganizationLog: true });
+        const platformOrganization = typesOf({ isPlatform: true, isOrganizationLog: true, platform: platformWithEventNotifications });
         expect(platformOrganization.types.has(AuditLogType.MemberPlatformMembershipAdded)).toBe(true);
         expect(platformOrganization.types.has(AuditLogType.EventNotificationAdded)).toBe(true);
         expect(platformOrganization.types.has(AuditLogType.OrganizationEdited)).toBe(true);
@@ -77,14 +80,14 @@ describe('audit log type filters', () => {
         expect(platformOrganization.types.has(AuditLogType.PlatformSettingsChanged)).toBe(false);
         expect(platformOrganization.categories).not.toContain(getAuditLogTypeCategoryName(AuditLogTypeCategory.Organizations, platformAdmin));
 
-        const organization = typesOf({ isPlatform: false, isOrganizationLog: true });
+        const organization = typesOf({ isPlatform: false, isOrganizationLog: true, platform: platformWithoutEventNotifications });
         expect(organization.types.has(AuditLogType.MemberPlatformMembershipAdded)).toBe(false);
         expect(organization.types.has(AuditLogType.EventNotificationAdded)).toBe(false);
         expect(organization.types.has(AuditLogType.EventAdded)).toBe(true);
         expect(organization.types.has(AuditLogType.OrganizationEdited)).toBe(true);
         expect(organization.categories).not.toContain(getAuditLogTypeCategoryName(AuditLogTypeCategory.PlatformMemberships, platformAdmin));
 
-        const admin = typesOf({ isPlatform: false, isOrganizationLog: false });
+        const admin = typesOf({ isPlatform: false, isOrganizationLog: false, platform: platformWithoutEventNotifications });
         expect(admin.types.has(AuditLogType.OrganizationAdded)).toBe(true);
         expect(admin.types.has(AuditLogType.PlatformSettingsChanged)).toBe(false);
     });
@@ -128,7 +131,7 @@ describe('audit log type filters', () => {
             { type: AuditLogType.OrganizationDeleted, name: 'Verwijderde #lokale-groepen' },
         ]);
 
-        const organizationLog: AuditLogTypeContext = { isPlatform: false, isOrganizationLog: true };
+        const organizationLog: AuditLogTypeContext = { isPlatform: false, isOrganizationLog: true, platform: platformWithoutEventNotifications };
         expect(optionsOf(organizationLog, AuditLogTypeCategory.Organizations)).toEqual([]);
         expect(optionsOf(organizationLog, AuditLogTypeCategory.Settings)[0]).toEqual({ type: AuditLogType.OrganizationEdited, name: 'Wijzigingen aan deze #lokale-groep' });
 
@@ -137,7 +140,7 @@ describe('audit log type filters', () => {
     });
 
     test('leaves out types of packages that the organization does not use', () => {
-        const organizationLog: AuditLogTypeContext = { isPlatform: false, isOrganizationLog: true };
+        const organizationLog: AuditLogTypeContext = { isPlatform: false, isOrganizationLog: true, platform: platformWithoutEventNotifications };
         const filtersFor = (packages: { members: boolean; webshops: boolean }) => {
             const { categoryBuilders } = getBuilders(organizationLog, packages);
             return {
@@ -168,5 +171,18 @@ describe('audit log type filters', () => {
         expect(membersOnly.types.has(AuditLogType.RegistrationPeriodAdded)).toBe(true);
         expect(membersOnly.types.has(AuditLogType.MemberSecurityCodeUsed)).toBe(true);
         expect(membersOnly.types.has(AuditLogType.MemberSecurityCodeFailed)).toBe(true);
+    });
+
+    test('leaves out event notifications when the platform does not have them enabled', () => {
+        for (const isOrganizationLog of [true, false]) {
+            const context: AuditLogTypeContext = { isPlatform: true, isOrganizationLog, platform: platformWithoutEventNotifications };
+            const types = new Set(getBuilders(context).categoryBuilders.flatMap(b => b.multipleChoiceOptions.map(o => o.value)));
+
+            expect(types.has(AuditLogType.EventNotificationAdded)).toBe(false);
+            expect(types.has(AuditLogType.EventNotificationEdited)).toBe(false);
+            expect(types.has(AuditLogType.EventNotificationDeleted)).toBe(false);
+            expect(types.has(AuditLogType.EventAdded)).toBe(true);
+            expect(getAuditLogTypeCategoryName(AuditLogTypeCategory.Events, context)).toBe('Activiteiten');
+        }
     });
 });

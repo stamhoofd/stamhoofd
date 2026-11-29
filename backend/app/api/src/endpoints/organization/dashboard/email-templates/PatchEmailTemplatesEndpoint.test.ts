@@ -26,6 +26,7 @@ import { Language } from '@stamhoofd/types/Language';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { v4 as uuidv4 } from 'uuid';
 import { testServer } from '../../../../../tests/helpers/TestServer.js';
+import { initPlatformAdmin } from '../../../../../tests/init/initPlatformAdmin.js';
 import { PatchEmailTemplatesEndpoint } from './PatchEmailTemplatesEndpoint.js';
 import { SessionService } from '../../../../services/SessionService.js';
 
@@ -115,6 +116,44 @@ describe('Endpoint.PatchEmailTemplatesEndpoint', () => {
             const response = await patchEmailTemplates(body, token);
             expect(response.body).toBeDefined();
         });
+    });
+
+    test('Platform event notification templates can only be created when the platform has event notifications enabled', async () => {
+        const { adminToken } = await initPlatformAdmin();
+
+        const createBody = () => {
+            const body: PatchableArrayAutoEncoder<EmailTemplateStruct> = new PatchableArray();
+            body.addPut(
+                EmailTemplateStruct.create({
+                    id: uuidv4(),
+                    subject: 'event notification accepted',
+                    html: '<p>Accepted</p>',
+                    text: 'Accepted',
+                    type: EmailTemplateType.EventNotificationAccepted,
+                }),
+            );
+            return body;
+        };
+
+        await expect(patchEmailTemplates(createBody(), adminToken)).rejects.toThrow(
+            STExpect.simpleError({ code: 'permission_denied' }),
+        );
+
+        const platform = await Platform.getForEditing();
+        platform.config.featureFlags = [...platform.config.featureFlags, 'event-notifications'];
+        await platform.save();
+
+        try {
+            const response = await patchEmailTemplates(createBody(), adminToken);
+            expect(response.body).toHaveLength(1);
+            expect(response.body[0].type).toBe(EmailTemplateType.EventNotificationAccepted);
+        } finally {
+            const editing = await Platform.getForEditing();
+            editing.config.featureFlags = editing.config.featureFlags.filter(
+                (f) => f !== 'event-notifications',
+            );
+            await editing.save();
+        }
     });
 
     describe('Translations', () => {

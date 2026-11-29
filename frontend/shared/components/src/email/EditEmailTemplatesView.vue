@@ -102,7 +102,7 @@ import SegmentedControl from '#inputs/SegmentedControl.vue';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
-import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-navigation';
+import { usePop, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
@@ -132,7 +132,7 @@ const props = withDefaults(
 
             return [...Object.values(EmailTemplateType)].filter((type) => {
                 if (app === 'admin' || !organization.value) {
-                    return EmailTemplate.allowPlatformLevel(type);
+                    return EmailTemplate.allowPlatformLevel(type, platform.value);
                 }
                 return EmailTemplate.allowOrganizationLevel(type, organization.value, platform.value);
             });
