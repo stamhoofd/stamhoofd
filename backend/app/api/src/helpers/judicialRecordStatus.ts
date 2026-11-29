@@ -182,6 +182,61 @@ function requiresExtract(minimumAges: Map<string, number>): SQLWhere {
     return SQL.where(records, SQLWhereSign.Greater, 0);
 }
 
+/** The mirror of `judicialRecordReviewedBy`, condition by condition. */
+function reviewDetail(path: string): SQLExpression {
+    return SQL.jsonValue(SQL.column(JudicialRecord.table, 'reviewDetails'), path, 'CHAR');
+}
+
+/** The record carries a decision a person took, rather than one the checks reached on their own. */
+function decidedByPerson(): SQLWhere {
+    return SQL.where(reviewDetail('$.value.userId'), SQLWhereSign.NotEqual, null);
+}
+
+/** That person acted for the platform rather than for an organization. */
+function decidedForThePlatform(): SQLWhere {
+    return SQL.where(reviewDetail('$.value.organizationId'), null);
+}
+
+/**
+ * Who gave the member's standing record its outcome today, or null when no outcome of theirs stands.
+ *
+ * Asked of the same record and under the same conditions as the status, so the two can only disagree about a
+ * member whose record changed between the two expressions of one query.
+ */
+export function judicialRecordReviewedByExpression(
+    minimumAges: Map<string, number>,
+): SQLExpression {
+    if (minimumAges.size === 0) {
+        return new SQLNull();
+    }
+
+    // The same conditions the status map puts on each decided outcome: a temporary rejection does not expire,
+    // every other decision does, and an expired one says nothing about who checked.
+    const decided = reviewDecisionIs(JudicialRecordReviewDecision.TemporarilyRejected).or(
+        reviewDecisionIs(
+            JudicialRecordReviewDecision.Ok,
+            JudicialRecordReviewDecision.ConditionallyAccepted,
+            JudicialRecordReviewDecision.PermanentlyRejected,
+        ).and(decisionStillStands()),
+    );
+
+    const required = requiresExtract(minimumAges);
+
+    const byPerson = decided.and(decidedByPerson());
+
+    return SQL.if(currentRecordMatches(byPerson.and(decidedForThePlatform())).and(required))
+        .then(JudicialRecordReviewedBy.Platform)
+        .else(
+            SQL.if(currentRecordMatches(byPerson).and(required))
+                .then(JudicialRecordReviewedBy.Organization)
+                .else(
+                    SQL.if(currentRecordMatches(decided).and(required))
+                        .then(JudicialRecordReviewedBy.Automatic)
+                        .else(new SQLNull()),
+                ),
+        );
+}
+
 /**
  * The judicial record status of a member today, as one of the `JudicialRecordStatus` values.
  *

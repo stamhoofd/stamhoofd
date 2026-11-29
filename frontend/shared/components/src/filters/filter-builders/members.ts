@@ -12,7 +12,7 @@ import { Language } from '@stamhoofd/types/Language';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import { FilterWrapperMarker, Gender, GroupType, JudicialRecordHelper, JudicialRecordStatus, LanguageHelper, OrganizationRecordsConfiguration, UitpasSocialTariffStatus, unwrapFilter } from '@stamhoofd/structures';
+import { FilterWrapperMarker, Gender, GroupType, JudicialRecordHelper, JudicialRecordReviewedBy, JudicialRecordStatus, LanguageHelper, OrganizationRecordsConfiguration, UitpasSocialTariffStatus, unwrapFilter } from '@stamhoofd/structures';
 import type { ComputedRef, Ref } from 'vue';
 import { computed, ref } from 'vue';
 import { DateFilterBuilder } from '../DateUIFilter';
@@ -746,6 +746,17 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
                 }),
                 wrapper: {
                     judicialRecordStatus: {
+                        $in: FilterWrapperMarker,
+                    },
+                },
+            }),
+            new MultipleChoiceFilterBuilder({
+                name: $t('Laatste controle strafregister'),
+                options: Object.values(JudicialRecordReviewedBy).map((reviewedBy) => {
+                    return new MultipleChoiceUIFilterOption(JudicialRecordHelper.getReviewedByName(reviewedBy), reviewedBy);
+                }),
+                wrapper: {
+                    judicialRecordReviewedBy: {
                         $in: FilterWrapperMarker,
                     },
                 },

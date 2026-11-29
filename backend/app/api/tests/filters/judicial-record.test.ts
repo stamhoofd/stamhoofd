@@ -20,11 +20,16 @@ import {
     JudicialRecordFile,
     JudicialRecordHelper,
     JudicialRecordReviewDecision,
+    JudicialRecordReviewDetails,
+    JudicialRecordReviewedBy,
     JudicialRecordStatus,
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
-import { judicialRecordStatusExpression } from '../../src/helpers/judicialRecordStatus.js';
+import {
+    judicialRecordReviewedByExpression,
+    judicialRecordStatusExpression,
+} from '../../src/helpers/judicialRecordStatus.js';
 import { memberFilterCompilers } from '../../src/sql-filters/members.js';
 
 /**
@@ -505,6 +510,124 @@ describe('Judicial record status (structures helper vs backend SQL parity)', () 
         expect(new Set(members.map((m) => m.helperStatus))).toEqual(
             new Set(Object.values(JudicialRecordStatus)),
         );
+    });
+
+    test('the reviewedBy expression names who gave the standing outcome, and nobody otherwise', async () => {
+        const member = await new MemberFactory({
+            organization,
+            firstName: 'reviewed-by',
+            birthDay: { year: 1990, month: 3, day: 10 },
+        }).create();
+
+        await new MemberResponsibilityRecordFactory({
+            member,
+            organizationId: organization.id,
+            responsibility: withAge,
+            startDate: longAgo,
+        }).create();
+
+        const identityHash = await selectIdentityHash(member.id);
+
+        /** Writes the member's one record and answers what the expression makes of it. */
+        async function reviewedBy(options: {
+            reviewDecision: JudicialRecordReviewDecision;
+            reviewedAt: Date | null;
+            userId: string | null;
+            reviewerOrganizationId?: string | null;
+        }): Promise<string | null> {
+            for (const existing of await JudicialRecord.select()
+                .where('memberId', member.id)
+                .fetch()) {
+                await existing.delete();
+            }
+
+            const record = new JudicialRecord();
+            record.memberId = member.id;
+            record.identityHash = identityHash;
+            record.reviewDecision = options.reviewDecision;
+            record.reviewedAt = options.reviewedAt;
+            record.reviewDetails =
+                options.reviewedAt === null
+                    ? null
+                    : JudicialRecordReviewDetails.create({
+                          userId: options.userId,
+                          organizationId: options.reviewerOrganizationId ?? null,
+                      });
+            record.file = JudicialRecordFile.create({
+                reference:
+                    options.reviewDecision === JudicialRecordReviewDecision.UnderReview
+                        ? `judicial-records/${member.id}.pdf`
+                        : null,
+            });
+            await record.save();
+
+            const rows = await SQL.select(
+                new SQLSelectAs(
+                    judicialRecordReviewedByExpression(minimumAges),
+                    new SQLAlias('data__reviewedBy'),
+                ),
+            )
+                .from(SQL.table(Member.table))
+                .where(SQL.column('members', 'id'), member.id)
+                .fetch();
+
+            return rows[0]['data']['reviewedBy'] as string | null;
+        }
+
+        const yesterday = daysFromNow(-1);
+
+        expect(
+            await reviewedBy({
+                reviewDecision: JudicialRecordReviewDecision.Ok,
+                reviewedAt: yesterday,
+                userId: null,
+            }),
+        ).toBe(JudicialRecordReviewedBy.Automatic);
+
+        // A reviewer with no organization acted for the platform
+        expect(
+            await reviewedBy({
+                reviewDecision: JudicialRecordReviewDecision.Ok,
+                reviewedAt: yesterday,
+                userId: 'some-user-id',
+            }),
+        ).toBe(JudicialRecordReviewedBy.Platform);
+
+        expect(
+            await reviewedBy({
+                reviewDecision: JudicialRecordReviewDecision.Ok,
+                reviewedAt: yesterday,
+                userId: 'some-user-id',
+                reviewerOrganizationId: organization.id,
+            }),
+        ).toBe(JudicialRecordReviewedBy.Organization);
+
+        // A temporary rejection is one only a person can give, and it never lapses
+        expect(
+            await reviewedBy({
+                reviewDecision: JudicialRecordReviewDecision.TemporarilyRejected,
+                reviewedAt: yearsAgo(JUDICIAL_RECORD_VALIDITY_YEARS, -1),
+                userId: 'some-user-id',
+                reviewerOrganizationId: organization.id,
+            }),
+        ).toBe(JudicialRecordReviewedBy.Organization);
+
+        // An approval that lapsed says nothing about the member any more, so neither does who gave it
+        expect(
+            await reviewedBy({
+                reviewDecision: JudicialRecordReviewDecision.Ok,
+                reviewedAt: yearsAgo(JUDICIAL_RECORD_VALIDITY_YEARS, -1),
+                userId: 'some-user-id',
+            }),
+        ).toBeNull();
+
+        expect(
+            await reviewedBy({
+                reviewDecision: JudicialRecordReviewDecision.UnderReview,
+                reviewedAt: null,
+                userId: null,
+            }),
+        ).toBeNull();
     });
 
     test('filtering on a status returns exactly the members the helper puts in it', async () => {

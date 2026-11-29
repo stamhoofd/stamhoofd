@@ -22,7 +22,10 @@ import { baseRegistrationFilterCompilers } from './base-registration-filter-comp
 import { organizationFilterCompilers } from './organizations.js';
 import { userFilterCompilers } from './users.js';
 import { memberCachedBalanceJoinForOrganization } from '../helpers/outstandingBalanceJoin.js';
-import { judicialRecordStatusExpression } from '../helpers/judicialRecordStatus.js';
+import {
+    judicialRecordReviewedByExpression,
+    judicialRecordStatusExpression,
+} from '../helpers/judicialRecordStatus.js';
 
 const membersTable = SQL.table(Member.table);
 
@@ -894,6 +897,17 @@ export const memberFilterCompilers = (
                 judicialRecordMinimumAges ?? new Map<string, number>(),
             ),
             type: SQLValueType.String,
+        }),
+    );
+
+    filters.set(
+        'judicialRecordReviewedBy',
+        createColumnFilter({
+            expression: judicialRecordReviewedByExpression(
+                judicialRecordMinimumAges ?? new Map<string, number>(),
+            ),
+            type: SQLValueType.String,
+            nullable: true,
         }),
     );
 
