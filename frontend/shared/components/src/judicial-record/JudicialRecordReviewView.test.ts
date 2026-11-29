@@ -128,10 +128,13 @@ function waiting(options: Partial<{ reviewDecision: JudicialRecordReviewDecision
     });
 }
 
-function renderView({ member = createMember(), reviewView = waiting(), document = DOCUMENT }: {
+function renderView({ member = createMember(), reviewView = waiting(), document = DOCUMENT, ...props }: {
     member?: PlatformMember;
     reviewView?: JudicialRecordReviewViewStruct | Error;
     document?: Uint8Array | Error;
+    getPrevious?: ((current: PlatformMember) => PlatformMember | null) | null;
+    getNext?: ((current: PlatformMember) => PlatformMember | null) | null;
+    savedHandler?: ((navigate: unknown) => Promise<void>) | null;
 } = {}) {
     const request = createRequest({ reviewView, document });
     const dismiss = vi.fn().mockResolvedValue(undefined);
@@ -139,7 +142,7 @@ function renderView({ member = createMember(), reviewView = waiting(), document 
     const show = vi.fn().mockResolvedValue(undefined);
 
     const view = render(JudicialRecordReviewView, {
-        props: { member },
+        props: { member, ...props },
         attrs: { style: 'width: 600px;' },
         global: {
             provide: {
@@ -288,6 +291,83 @@ test('records nothing when the confirmation is declined', async () => {
     } finally {
         confirm.mockRestore();
     }
+});
+
+test('hands over to the caller instead of leaving, so a list can open the next member', async () => {
+    const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+    const savedHandler = vi.fn().mockResolvedValue(undefined);
+
+    try {
+        const { dismiss } = renderView({ savedHandler });
+        await waitForDecision();
+
+        pick(JudicialRecordReviewDecision.Ok);
+
+        await expect.poll(() => savedHandler).toHaveBeenCalled();
+        expect(dismiss).not.toHaveBeenCalled();
+    } finally {
+        confirm.mockRestore();
+    }
+});
+
+test('opens the next extract of the list once this one is decided', async () => {
+    const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+    const other = createMember();
+
+    try {
+        const { request, dismiss, show } = renderView({ getPrevious: () => null, getNext: () => other });
+        await waitForDecision();
+
+        pick(JudicialRecordReviewDecision.Ok);
+
+        await expect.poll(() => show).toHaveBeenCalled();
+        expect(postedBody(request)).toEqual({ reviewDecision: JudicialRecordReviewDecision.Ok, comment: null });
+        expect(show.mock.calls[0][0].components[0].properties.member).toBe(other);
+        expect(dismiss).not.toHaveBeenCalled();
+    } finally {
+        confirm.mockRestore();
+    }
+});
+
+test('shows who decided what and when for an extract that was reviewed before, with nothing left to decide', async () => {
+    const { view, request } = renderView({
+        reviewView: waiting({
+            reviewDecision: JudicialRecordReviewDecision.TemporarilyRejected,
+            comment: 'Onleesbaar.',
+            reviewedAt: new Date(2026, 0, 20, 9, 0),
+            hasDocument: false,
+        }),
+    });
+
+    const decision = view.getByTestId('judicial-record-decision');
+
+    await expect.element(decision).toHaveTextContent('Tijdelijk afgekeurd');
+    await expect.element(decision).toHaveTextContent('Onleesbaar.');
+    await expect.element(decision).toHaveTextContent('door Benjamin');
+    await expect.element(decision).toHaveTextContent('20 januari 2026');
+
+    expect(outcomeButton(JudicialRecordReviewDecision.Ok)).toBeNull();
+    expect(check).not.toHaveBeenCalled();
+    expect(request.mock.calls.some(([options]) => options.path.endsWith('/judicial-record/document'))).toBe(false);
+});
+
+test('offers the arrows only when a list says what comes before and after', async () => {
+    renderView();
+    await waitForDecision();
+
+    expect(byTestId('judicial-record-next')).toBeNull();
+    expect(byTestId('judicial-record-previous')).toBeNull();
+});
+
+test('offers the arrows when opened from a list', async () => {
+    const other = createMember();
+
+    renderView({ getPrevious: () => null, getNext: () => other });
+    await waitForDecision();
+
+    expect(byTestId('judicial-record-next')).not.toBeNull();
+    expect((byTestId('judicial-record-next') as HTMLButtonElement).disabled).toBe(false);
+    expect((byTestId('judicial-record-previous') as HTMLButtonElement).disabled).toBe(true);
 });
 
 test('says so when the document is gone, and offers nothing to decide', async () => {

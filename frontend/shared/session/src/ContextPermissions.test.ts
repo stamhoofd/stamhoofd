@@ -1,7 +1,7 @@
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import { Group, GroupCategory, GroupCategorySettings, GroupPrice, GroupSettings, GroupType, MemberDetails, MemberWithRegistrationsBlob, Organization, OrganizationMetaData, OrganizationRegistrationPeriod, OrganizationRegistrationPeriodSettings, OrganizationTag, PermissionRoleDetailed, PermissionsResourceKey, Permissions, Platform, PlatformFamily, PlatformMember, PlatformPrivateConfig, Registration, RegistrationPeriod, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { Group, GroupCategory, GroupCategorySettings, GroupPrice, GroupSettings, GroupType, MemberDetails, MemberWithRegistrationsBlob, Organization, OrganizationMetaData, OrganizationPrivateMetaData, OrganizationRegistrationPeriod, OrganizationRegistrationPeriodSettings, OrganizationTag, PermissionRoleDetailed, PermissionsResourceKey, Permissions, Platform, PlatformFamily, PlatformMember, PlatformPrivateConfig, Registration, RegistrationPeriod, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 import { ContextPermissions } from './ContextPermissions.ts';
 
@@ -306,5 +306,78 @@ describe('ContextPermissions.hasMemberAccessRight', () => {
 
         expect(auth.hasMemberAccessRight(member, AccessRight.MemberViewJudicialRecord)).toBe(true);
         expect(auth.hasAccessRight(AccessRight.MemberViewJudicialRecord)).toBe(true);
+    });
+});
+
+describe('ContextPermissions.canReviewJudicialRecords', () => {
+    /** The environment is loaded again before every test, which undoes this. */
+    function setUserMode(userMode: typeof STAMHOOFD.userMode) {
+        (STAMHOOFD as { userMode: typeof STAMHOOFD.userMode }).userMode = userMode;
+    }
+
+    /** The same role is offered by the platform and by the organization; the permissions decide which one holds. */
+    function setup(permissions: (ids: { tagId: string; organizationId: string; role: PermissionRoleDetailed }) => UserPermissions) {
+        const role = PermissionRoleDetailed.create({ name: 'Strafregister', accessRights: [AccessRight.MemberReviewJudicialRecord] });
+        const platform = Platform.create({ privateConfig: PlatformPrivateConfig.create({ roles: [role] }) });
+        const tag = OrganizationTag.create({ name: 'Gewest Gent' });
+        platform.config.tags.push(tag);
+
+        const organization = Organization.create({
+            name: 'Getagd',
+            meta: OrganizationMetaData.create({ tags: [tag.id] }),
+            privateMeta: OrganizationPrivateMetaData.create({ roles: [role] }),
+        });
+
+        const user = UserWithMembers.create({
+            email: 'beoordelaar@example.com',
+            permissions: permissions({ tagId: tag.id, organizationId: organization.id, role }),
+        });
+
+        return {
+            inOrganization: new ContextPermissions(user, organization, platform),
+            inPlatform: new ContextPermissions(user, null, platform),
+        };
+    }
+
+    const platformRole = ({ role }: { role: PermissionRoleDetailed }) => UserPermissions.create({
+        globalPermissions: Permissions.create({ level: PermissionLevel.Read, roles: [role] }),
+    });
+
+    const tagRight = ({ tagId }: { tagId: string }) => UserPermissions.create({
+        globalPermissions: Permissions.create({
+            resources: new Map([[
+                PermissionsResourceType.OrganizationTags,
+                new Map([[tagId, ResourcePermissions.create({ level: PermissionLevel.Read, accessRights: [AccessRight.MemberReviewJudicialRecord] })]]),
+            ]]),
+        }),
+    });
+
+    const organizationRole = ({ organizationId, role }: { organizationId: string; role: PermissionRoleDetailed }) => UserPermissions.create({
+        organizationPermissions: new Map([[organizationId, Permissions.create({ level: PermissionLevel.Read, roles: [role] })]]),
+    });
+
+    test('A role of the platform reviews inside an organization and on the platform', () => {
+        setUserMode('platform');
+        const { inOrganization, inPlatform } = setup(platformRole);
+
+        expect(inOrganization.canReviewJudicialRecords()).toBe(true);
+        expect(inPlatform.canReviewJudicialRecords()).toBe(true);
+    });
+
+    /** It does arrive on the organization's permissions, which is why the list cannot ask `hasAccessRight`. */
+    test('A grant for the tag of the organization does not review in platform mode', () => {
+        setUserMode('platform');
+        const { inOrganization } = setup(tagRight);
+
+        expect(inOrganization.hasAccessRight(AccessRight.MemberReviewJudicialRecord)).toBe(true);
+        expect(inOrganization.canReviewJudicialRecords()).toBe(false);
+    });
+
+    test('A role of the organization reviews in organization mode only', () => {
+        setUserMode('platform');
+        expect(setup(organizationRole).inOrganization.canReviewJudicialRecords()).toBe(false);
+
+        setUserMode('organization');
+        expect(setup(organizationRole).inOrganization.canReviewJudicialRecords()).toBe(true);
     });
 });
