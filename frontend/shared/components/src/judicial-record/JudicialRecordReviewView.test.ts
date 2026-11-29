@@ -128,17 +128,20 @@ function waiting(options: Partial<{ reviewDecision: JudicialRecordReviewDecision
     });
 }
 
-function renderView({ member = createMember(), reviewView = waiting(), document = DOCUMENT }: {
+function renderView({ member = createMember(), reviewView = waiting(), document = DOCUMENT, ...props }: {
     member?: PlatformMember;
     reviewView?: JudicialRecordReviewViewStruct | Error;
     document?: Uint8Array | Error;
+    getPrevious?: ((current: PlatformMember) => PlatformMember | null) | null;
+    getNext?: ((current: PlatformMember) => PlatformMember | null) | null;
+    savedHandler?: ((navigate: unknown) => Promise<void>) | null;
 } = {}) {
     const request = createRequest({ reviewView, document });
     const dismiss = vi.fn().mockResolvedValue(undefined);
     const present = vi.fn().mockResolvedValue(undefined);
 
     const view = render(JudicialRecordReviewView, {
-        props: { member },
+        props: { member, ...props },
         attrs: { style: 'width: 600px;' },
         global: {
             provide: {
@@ -292,6 +295,42 @@ test('records nothing when the confirmation is declined', async () => {
     } finally {
         confirm.mockRestore();
     }
+});
+
+test('hands over to the caller instead of leaving, so a list can open the next member', async () => {
+    const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+    const savedHandler = vi.fn().mockResolvedValue(undefined);
+
+    try {
+        const { dismiss } = renderView({ savedHandler });
+        await waitForDecision();
+
+        pick(JudicialRecordReviewDecision.Ok);
+
+        await expect.poll(() => savedHandler).toHaveBeenCalled();
+        expect(dismiss).not.toHaveBeenCalled();
+    } finally {
+        confirm.mockRestore();
+    }
+});
+
+test('offers the arrows only when a list says what comes before and after', async () => {
+    renderView();
+    await waitForDecision();
+
+    expect(byTestId('judicial-record-next')).toBeNull();
+    expect(byTestId('judicial-record-previous')).toBeNull();
+});
+
+test('offers the arrows when opened from a list', async () => {
+    const other = createMember();
+
+    renderView({ getPrevious: () => null, getNext: () => other });
+    await waitForDecision();
+
+    expect(byTestId('judicial-record-next')).not.toBeNull();
+    expect((byTestId('judicial-record-next') as HTMLButtonElement).disabled).toBe(false);
+    expect((byTestId('judicial-record-previous') as HTMLButtonElement).disabled).toBe(true);
 });
 
 test('says so when the document is gone, and offers nothing to decide', async () => {

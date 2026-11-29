@@ -12,6 +12,7 @@ import { TabBarItem, TabBarItemGroup } from '@stamhoofd/components/containers/Ta
 import { buildTranslatedUrl } from '@stamhoofd/components/containers/TranslatedUrl.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext';
 import { manualFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
+import { canOpenJudicialRecords, createJudicialRecordsTab } from '@stamhoofd/components/judicial-record/judicialRecordsTab.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
@@ -182,6 +183,8 @@ function getRoot() {
         }),
     });
 
+    const judicialRecordsTab = createJudicialRecordsTab();
+
     return new ComponentWithProperties(TabBarController, {
         tabs: computed(() => {
             const isPlatform = STAMHOOFD.userMode === 'platform';
@@ -224,6 +227,10 @@ function getRoot() {
             if (manualFeatureFlag('event-notifications', context.value, platform.value) && context.value.auth.hasAccessRightForSomeResourceOfType(PermissionsResourceType.OrganizationTags, AccessRight.OrganizationEventNotificationReviewer)) {
                 // Feature is still in development so not visible for everyone
                 moreTab.items.push(eventNotificationsTab);
+            }
+
+            if (canOpenJudicialRecords({ auth: context.value.auth, platform: platform.value, organization: null })) {
+                moreTab.items.push(judicialRecordsTab);
             }
 
             if (context.value.auth.hasPlatformFullAccess()) {

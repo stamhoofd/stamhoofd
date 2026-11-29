@@ -100,7 +100,7 @@ export class JudicialRecordNotificationService {
                 Replacement.create({ token: 'platformOrOrganizationName', value: senderName }),
                 Replacement.create({
                     token: 'reviewUrl',
-                    value: this.getReviewUrl(member, organization),
+                    value: this.getReviewUrl(organization),
                 }),
             ],
             type: 'transactional',
@@ -176,15 +176,20 @@ export class JudicialRecordNotificationService {
     }
 
     /**
-     * The member in the dashboard, where the extract and the decision live.
+     * The list of judicial record extracts, because a review is only started from there. On a platform only a
+     * right of the platform reviews, so the list across all organizations in the administration portal is the
+     * one the reviewer works from.
      *
      * Built from the organization rather than from the request context: the trigger is a member delivering an
      * extract, so the context belongs to that member and not to the reviewer this link is for.
      */
-    private static getReviewUrl(member: Member, organization: Organization | null): string {
-        const host = getAppHost('dashboard', organization?.getBaseStructure() ?? null, true);
+    private static getReviewUrl(organization: Organization | null): string {
+        const host =
+            STAMHOOFD.userMode === 'platform'
+                ? getAppHost('admin', null, true)
+                : getAppHost('dashboard', organization?.getBaseStructure() ?? null, true);
 
-        return 'https://' + host + '/leden/' + encodeURIComponent(member.id);
+        return 'https://' + host + '/uittreksels-strafregister';
     }
 
     /**

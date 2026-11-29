@@ -168,6 +168,19 @@ export class ContextPermissions {
         return this.platformPermissions?.hasAccessRight(right) ?? false;
     }
 
+    /**
+     * Whether the user may review judicial record extracts in the current scope. Mirrors `canReviewJudicialRecord`
+     * of the backend's AdminPermissionChecker: in platform mode a review binds every organization the member is
+     * registered in, so only a right of the platform itself counts, not one the platform granted for an
+     * organization tag.
+     */
+    canReviewJudicialRecords(): boolean {
+        if (STAMHOOFD.userMode === 'platform') {
+            return this.platformPermissions?.hasAccessRight(AccessRight.MemberReviewJudicialRecord) ?? false;
+        }
+        return this.hasAccessRight(AccessRight.MemberReviewJudicialRecord);
+    }
+
     hasResourceAccess(resourceType: PermissionsResourceType, resourceId: string, level: PermissionLevel = PermissionLevel.Read) {
         return this.permissions?.hasResourceAccess(resourceType, resourceId, level) ?? false;
     }
