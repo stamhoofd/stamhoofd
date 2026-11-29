@@ -977,8 +977,8 @@ export class AuditLog extends AutoEncoder {
     createdAt: Date;
 
     /**
-     * `newline` is a template variable instead of a `\n` escape because the translation extractor
-     * stores the literal source text of a `$t()` argument as the translation value.
+     * `$t()` literals may not contain escapes (see escaped-keys.test.ts in i18n-uuid), so templates
+     * use the `newline` variable for line breaks.
      */
     private get renderContext(): ReadonlyMap<string, any> {
         return new Map<string, any>(this.replacements).set('newline', '\n');

@@ -9,7 +9,7 @@ import {
     getAuditLogTypeName,
 } from '#/index.ts';
 
-function twoFactorLog(
+function createLog(
     type: AuditLogType,
     replacements: Record<string, AuditLogReplacement>,
 ): AuditLog {
@@ -35,7 +35,7 @@ function twoFactorLog(
 
 describe('AuditLog', () => {
     test.skip('It renders the title of a two-factor method that was added or deleted', () => {
-        const added = twoFactorLog(AuditLogType.UserTwoFactorMethodAdded, {
+        const added = createLog(AuditLogType.UserTwoFactorMethodAdded, {
             method: AuditLogReplacement.enum('MFAMethodType', MFAMethodType.TOTP)!,
             name: AuditLogReplacement.string('GSM van Jan'),
         });
@@ -43,7 +43,7 @@ describe('AuditLog', () => {
             'Authenticator-app ‘GSM van Jan’ werd toegevoegd als tweestapsverificatie van admin@example.com',
         );
 
-        const deleted = twoFactorLog(AuditLogType.UserTwoFactorMethodDeleted, {
+        const deleted = createLog(AuditLogType.UserTwoFactorMethodDeleted, {
             method: AuditLogReplacement.enum('MFAMethodType', MFAMethodType.Passkey)!,
         });
         // The name is optional: a passkey does not have to be named.
@@ -53,20 +53,28 @@ describe('AuditLog', () => {
     });
 
     test.skip('It renders the title of regenerated recovery codes', () => {
-        const log = twoFactorLog(AuditLogType.UserRecoveryCodesRegenerated, {});
+        const log = createLog(AuditLogType.UserRecoveryCodesRegenerated, {});
         expect(log.title).toBe('De herstelcodes van admin@example.com werden opnieuw gegenereerd');
     });
 
-    test('It renders the bounce description with real line breaks', () => {
-        const log = twoFactorLog(AuditLogType.EmailAddressSoftBounced, {
-            sender: AuditLogReplacement.string('info@example.com'),
-            subType: AuditLogReplacement.string('Mailbox full'),
-        });
-        const description = log.renderableDescription.map((v) => v.toString()).join('');
+    test('The newline variable renders as a line break, also as a helper argument', () => {
+        // A fixed template, because the real one becomes a translation key once keys are replaced with uuids.
+        const translate = vi
+            .spyOn(globalThis as unknown as { $t: typeof $t }, '$t')
+            .mockReturnValue(`{{sender}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Antwoord: ' response newline}}Einde`);
 
-        expect(description).toBe(
-            'Verzonden door info@example.com \nReden: Mailbox full\nWellicht gaat het om een tijdelijk probleem (bv. volle inbox).',
-        );
+        try {
+            const log = createLog(AuditLogType.EmailAddressSoftBounced, {
+                sender: AuditLogReplacement.string('info@example.com'),
+                response: AuditLogReplacement.string('550 Mailbox full'),
+            });
+            const description = log.renderableDescription.map((v) => v.toString()).join('');
+
+            expect(description).toBe('info@example.com\nAntwoord: 550 Mailbox full\nEinde');
+        }
+        finally {
+            translate.mockRestore();
+        }
     });
 
     test('Every type has a name and an icon', () => {
