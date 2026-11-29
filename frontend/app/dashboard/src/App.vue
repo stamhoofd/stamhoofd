@@ -12,6 +12,7 @@ import { TabBarItem, TabBarItemGroup } from '@stamhoofd/components/containers/Ta
 import { openNolt, useOpenPendingNoltLogin } from '@stamhoofd/components/helpers/nolt.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext';
 import { manualFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
+import { canOpenJudicialRecords, createJudicialRecordsTab } from '@stamhoofd/components/judicial-record/judicialRecordsTab.ts';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
@@ -192,6 +193,8 @@ function getRoot() {
         }),
     });
 
+    const judicialRecordsTab = createJudicialRecordsTab();
+
     const sharedMoreItems: TabBarItem[] = [];
 
     if (STAMHOOFD.CHANGELOG_URL) {
@@ -287,6 +290,10 @@ function getRoot() {
                     ...sharedMoreItems, // need to create a new array, don't pass directly!
                 ],
             });
+
+            if (canOpenJudicialRecords({ auth: context.value.auth, platform: platform.value, organization })) {
+                moreTab.items.unshift(judicialRecordsTab);
+            }
 
             if (context.value.auth.hasFullAccess()) {
                 moreTab.items.unshift(auditLogsTab);
