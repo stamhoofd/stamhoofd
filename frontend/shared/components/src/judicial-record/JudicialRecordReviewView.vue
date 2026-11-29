@@ -1,7 +1,12 @@
 <template>
     <PreviewPanel v-model:wide="previewWide" class="judicial-record-preview-panel" :min-view-width="JUDICIAL_RECORD_MIN_VIEW_WIDTH">
         <div class="st-view judicial-record-review-view">
-            <STNavigationBar :title="$t('Beoordelen')" />
+            <STNavigationBar :title="decided ? $t('Uittreksel') : $t('Beoordelen')">
+                <template #right>
+                    <button v-if="hasPrevious || hasNext" v-tooltip="$t('Vorige')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" data-testid="judicial-record-previous" @click="goBack" />
+                    <button v-if="hasNext || hasPrevious" v-tooltip="$t('Volgende')" type="button" class="button icon arrow-down" :disabled="!hasNext" data-testid="judicial-record-next" @click="goForward" />
+                </template>
+            </STNavigationBar>
 
             <main>
                 <h1>
@@ -110,6 +115,7 @@ import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-er
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '../containers/AsyncComponent';
+import { useBackForward } from '../hooks/useBackForward';
 import { checkJudicialRecord } from '@stamhoofd/judicial-record-check';
 import type { JudicialRecordCheckReport, JudicialRecordReviewView, PlatformMember } from '@stamhoofd/structures';
 import { JUDICIAL_RECORD_MAX_COMMENT_LENGTH, JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT, JudicialRecordHelper, JudicialRecordReviewDecision, judicialRecordReviewOutcomes } from '@stamhoofd/structures';
@@ -126,14 +132,28 @@ import STNavigationBar from '../navigation/STNavigationBar.vue';
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import { ContextMenuItem } from '../overlays/ContextMenu';
 import JudicialRecordCheckList from '../members/components/judicial-record/JudicialRecordCheckList.vue';
+import type { NavigationActions } from '../types/NavigationActions';
 import { useNavigationActions } from '../types/NavigationActions';
 import JudicialRecordPdfPreview from './JudicialRecordPdfPreview.vue';
 import { JUDICIAL_RECORD_MAX_AGE_IN_DAYS, JUDICIAL_RECORD_MIN_VIEW_WIDTH } from './useJudicialRecordPdfSelection';
 import { JUDICIAL_RECORD_MAX_AGE_AT_REVIEW_IN_DAYS, useJudicialRecordDocument, useJudicialRecordReviewView, useSubmitJudicialRecordReview } from './useJudicialRecordReview';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     member: PlatformMember;
-}>();
+
+    /** What to do once the decision is recorded. Defaults to the next extract of the list, or leaving the screen. */
+    savedHandler?: ((navigate: NavigationActions) => Promise<void>) | null;
+
+    /** Supplied by the list this member was opened from, so the arrows only appear when there is a list. */
+    getPrevious?: ((current: PlatformMember) => PlatformMember | null) | null;
+    getNext?: ((current: PlatformMember) => PlatformMember | null) | null;
+}>(), {
+    savedHandler: null,
+    getPrevious: null,
+    getNext: null,
+});
+
+const { hasNext, hasPrevious, goBack, goForward } = useBackForward('member', props);
 
 const navigate = useNavigationActions();
 const present = usePresent();
@@ -385,6 +405,17 @@ async function submit(outcome: JudicialRecordReviewDecision, comment: string | n
         const blob = await submitReview(props.member.id, outcome, comment);
 
         props.member.family.insertFromBlob(blob);
+
+        if (props.savedHandler) {
+            await props.savedHandler(navigate);
+            return;
+        }
+
+        // Opened from a list: on to the next extract, which is what the reviewer came to work through
+        if (hasNext.value) {
+            await goForward();
+            return;
+        }
 
         await navigate.dismiss({ force: true });
     } catch (error) {

@@ -2232,6 +2232,30 @@ export class AdminPermissionChecker {
     }
 
     /**
+     * Whether the user may review delivered extracts in the current scope, which is what lists them.
+     *
+     * The same split as `canReviewJudicialRecord`: in platform mode only a right of the platform itself counts.
+     */
+    hasJudicialRecordReviewScopeAccess(): boolean {
+        if (!this.user.permissions) {
+            return false;
+        }
+
+        if (STAMHOOFD.userMode === 'platform' || !this.organization) {
+            return (
+                this.platformPermissions?.hasAccessRight(AccessRight.MemberReviewJudicialRecord) ??
+                false
+            );
+        }
+
+        return (
+            this.user.permissions
+                .forOrganization(this.organization, this.platform, this.user.email)
+                ?.hasAccessRight(AccessRight.MemberReviewJudicialRecord) ?? false
+        );
+    }
+
+    /**
      * Whether the user may read this member's judicial record status: through the permissions of an
      * organization the member is part of, or through a right the platform granted for every member.
      */
