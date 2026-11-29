@@ -71,8 +71,7 @@ describe('AuditLog', () => {
             const description = log.renderableDescription.map((v) => v.toString()).join('');
 
             expect(description).toBe('info@example.com\nAntwoord: 550 Mailbox full\nEinde');
-        }
-        finally {
+        } finally {
             translate.mockRestore();
         }
     });
