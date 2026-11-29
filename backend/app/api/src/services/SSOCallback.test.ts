@@ -56,7 +56,7 @@ describe('SSO callback account scope', () => {
      * drive the real SSO callback, including database lookup, account updates and
      * token issuance. Returns its redirect URL for success/error assertions.
      */
-    async function callback(service: SSOService, user: User) {
+    async function callback(service: SSOService, user: User, emailVerified = true) {
         const session = {
             expires: new Date(Date.now() + 60_000),
             code_verifier: 'test-verifier',
@@ -78,7 +78,7 @@ describe('SSO callback account scope', () => {
                     sub: 'matching-subject',
                     name: 'Claimed Identity',
                     email: user.email,
-                    email_verified: true,
+                    email_verified: emailVerified,
                 }),
             }),
         } as any);
@@ -158,6 +158,22 @@ describe('SSO callback account scope', () => {
         expect((await User.getByID(user.id))?.verified).toBe(true);
     });
 
+    /** Organization mode has no setting that disables password login, so nothing changes there. */
+    it('does not link the provider to an organization account with a password', async () => {
+        const service = await createService();
+        const user = await new UserFactory({
+            organization: service.organization!,
+            password: 'testAbc123456',
+        }).create();
+
+        const redirect = await callback(service, user);
+
+        expect(redirect.searchParams.has('error')).toBe(true);
+        expect(await Token.where({ userId: user.id })).toHaveLength(0);
+        const after = await User.getByID(user.id);
+        expect(after?.meta?.loginProviderIds.has(LoginProviderType.SSO) ?? false).toBe(false);
+    });
+
     /**
      * An account with a password normally has to link a provider from its account
      * settings. That is impossible once password login is disabled for its email.
@@ -194,10 +210,40 @@ describe('SSO callback account scope', () => {
 
             expect(redirect.searchParams.has('error')).toBe(false);
             expect(redirect.searchParams.has('oid_rt')).toBe(true);
+            expect(await Token.where({ userId: user.id })).toHaveLength(1);
             const after = await User.getByID(user.id);
             expect(after?.meta?.loginProviderIds.get(LoginProviderType.SSO)).toBe(
                 'matching-subject',
             );
+        });
+
+        it('links the provider when the platform has no password login', async () => {
+            const service = await createPlatformService();
+            service.platform.config.loginMethods.delete(LoginMethod.Password);
+            const user = await new UserFactory({ password: 'testAbc123456' }).create();
+
+            const redirect = await callback(service, user);
+
+            expect(redirect.searchParams.has('error')).toBe(false);
+            const after = await User.getByID(user.id);
+            expect(after?.meta?.loginProviderIds.get(LoginProviderType.SSO)).toBe(
+                'matching-subject',
+            );
+        });
+
+        it('does not link the provider when the provider did not verify the email', async () => {
+            const service = await createPlatformService();
+            const user = await new UserFactory({
+                email: 'unverified@sso-only.example',
+                password: 'testAbc123456',
+            }).create();
+
+            const redirect = await callback(service, user, false);
+
+            expect(redirect.searchParams.has('error')).toBe(true);
+            expect(await Token.where({ userId: user.id })).toHaveLength(0);
+            const after = await User.getByID(user.id);
+            expect(after?.meta?.loginProviderIds.has(LoginProviderType.SSO) ?? false).toBe(false);
         });
 
         it('does not link the provider when password login is still allowed', async () => {

@@ -781,6 +781,16 @@ export class SSOServiceWithSession {
                     !this.service.isPasswordLoginAllowed(user.email)
                 ) {
                     // The user cannot log in with the password to link the provider in the account settings.
+                    if (claims.email_verified === false) {
+                        throw new SimpleError({
+                            code: 'invalid_user',
+                            message: 'Cannot link a password account with an unverified email',
+                            human: $t(
+                                'Je e-mailadres is niet geverifieerd bij deze login methode. Verifieer het daar eerst en probeer daarna opnieuw.',
+                            ),
+                            statusCode: 400,
+                        });
+                    }
                     allowAdditional = true;
                 }
                 user.linkLoginProvider(this.service.provider, claims.sub, allowAdditional);
