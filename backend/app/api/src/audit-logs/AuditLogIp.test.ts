@@ -58,6 +58,29 @@ describe('AuditLog.ip', () => {
         expect((await getLog(member)).ip).toBeNull();
     });
 
+    test('stores no IP address when the forwarded value is an IP address that is too long to store', async () => {
+        const member = await editMember();
+
+        // An IPv6 zone id can have any length
+        await ContextInstance.start(requestFrom('fe80::1%' + 'a'.repeat(200)), async () => {
+            await member.save();
+        });
+
+        const logs = await AuditLog.select().where('objectId', member.id).fetch();
+        expect(logs).toHaveLength(1);
+        expect(logs[0].ip).toBeNull();
+    });
+
+    test('stores an IPv4-mapped IPv6 address as its IPv4 address', async () => {
+        const member = await editMember();
+
+        await ContextInstance.start(requestFrom('::FFFF:203.0.113.7'), async () => {
+            await member.save();
+        });
+
+        expect((await getLog(member)).ip).toBe('203.0.113.7');
+    });
+
     test('does not add the IP address of a later request to an existing audit log', async () => {
         const member = await editMember();
         await member.save();

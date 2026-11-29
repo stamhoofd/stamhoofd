@@ -10,12 +10,13 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-function mountRow(objectId: string | null, canFilter = true, customRenderers?: AuditLogCustomRenderers) {
+function mountRow(objectId: string | null, canFilter = true, customRenderers?: AuditLogCustomRenderers, ip: string | null = null) {
     const openLogs = vi.fn<(objectId: string) => Promise<void>>().mockResolvedValue(undefined);
     const wrapper = mount(AuditLogRow, {
         props: {
             log: AuditLog.create({
                 objectId,
+                ip,
                 description: 'Audit entry',
                 createdAt: new Date(),
                 type: AuditLogType.Unknown,
@@ -87,6 +88,24 @@ test.each([
         await wrapper.trigger('contextmenu');
         expect(show).not.toHaveBeenCalled();
         expect(openLogs).not.toHaveBeenCalled();
+    } finally {
+        wrapper.unmount();
+    }
+});
+
+test('shows the IP address when the audit log has one', () => {
+    const { wrapper } = mountRow('selected-object', true, undefined, '203.0.113.7');
+    try {
+        expect(wrapper.text()).toContain('IP-adres: 203.0.113.7');
+    } finally {
+        wrapper.unmount();
+    }
+});
+
+test('shows no IP address when the audit log has none', () => {
+    const { wrapper } = mountRow('selected-object', true, undefined, null);
+    try {
+        expect(wrapper.text()).not.toContain('IP-adres');
     } finally {
         wrapper.unmount();
     }
