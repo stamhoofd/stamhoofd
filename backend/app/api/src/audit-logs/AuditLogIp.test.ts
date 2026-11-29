@@ -1,4 +1,4 @@
-import { Request } from '@node/endpoints';
+import { Request } from '@stamhoofd/node-endpoints';
 import type { Member } from '@stamhoofd/models';
 import { AuditLog, MemberFactory, OrganizationFactory, UserFactory } from '@stamhoofd/models';
 import { ContextInstance } from '../helpers/Context.js';
