@@ -18,8 +18,9 @@ import {
     ResourcePermissions,
     Version,
 } from '@stamhoofd/structures';
-import { TestUtils } from '@stamhoofd/test-utils';
+import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { testServer } from '../../../../../tests/helpers/TestServer.js';
+import { initPlatformAdmin } from '../../../../../tests/init/initPlatformAdmin.js';
 import { GetEmailTemplatesEndpoint } from './GetEmailTemplatesEndpoint.js';
 import { SessionService } from '../../../../services/SessionService.js';
 
@@ -153,5 +154,43 @@ describe('Endpoint.GetEmailTemplatesEndpoint', () => {
 
         expect(response.body).toBeDefined();
         expect(response.body).toHaveLength(1);
+    });
+
+    test('Platform event notification templates are only available when the platform has event notifications enabled', async () => {
+        const { adminToken } = await initPlatformAdmin();
+
+        const template = new EmailTemplate();
+        template.subject = 'event notification accepted';
+        template.type = EmailTemplateType.EventNotificationAccepted;
+        template.json = {};
+        template.html = 'html test';
+        template.text = 'text test';
+        template.organizationId = null;
+        await template.save();
+
+        await expect(
+            getEmailTemplates({
+                token: adminToken,
+                types: [EmailTemplateType.EventNotificationAccepted],
+            }),
+        ).rejects.toThrow(STExpect.simpleError({ code: 'empty_types' }));
+
+        const platform = await Platform.getForEditing();
+        platform.config.featureFlags = [...platform.config.featureFlags, 'event-notifications'];
+        await platform.save();
+
+        try {
+            const response = await getEmailTemplates({
+                token: adminToken,
+                types: [EmailTemplateType.EventNotificationAccepted],
+            });
+            expect(response.body.map((t) => t.id)).toContain(template.id);
+        } finally {
+            const editing = await Platform.getForEditing();
+            editing.config.featureFlags = editing.config.featureFlags.filter(
+                (f) => f !== 'event-notifications',
+            );
+            await editing.save();
+        }
     });
 });

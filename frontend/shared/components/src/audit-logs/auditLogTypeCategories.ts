@@ -11,7 +11,10 @@ export type AuditLogTypeContext = {
      */
     isOrganizationLog: boolean;
 
-    platform?: Platform;
+    /**
+     * Event notification types are only shown when the platform has the event-notifications feature enabled.
+     */
+    platform: Platform;
 };
 
 /**
@@ -239,8 +242,6 @@ export function getAuditLogTypeCategory(type: AuditLogType, context: AuditLogTyp
 }
 
 export function getAuditLogTypeCategoryName(category: AuditLogTypeCategory, context: AuditLogTypeContext): string {
-    const { platform } = context;
-
     switch (category) {
         case AuditLogTypeCategory.Members:
             return $t('Leden');
@@ -249,9 +250,7 @@ export function getAuditLogTypeCategoryName(category: AuditLogTypeCategory, cont
         case AuditLogTypeCategory.Groups:
             return $t('Groepen en wachtlijsten');
         case AuditLogTypeCategory.Events:
-            return context.isPlatform && platform && platform.config.featureFlags.includes('event-notifications')
-                ? $t('Activiteiten en kampmeldingen')
-                : $t('Activiteiten');
+            return context.isPlatform && context.platform.config.featureFlags.includes('event-notifications') ? $t('Activiteiten en kampmeldingen') : $t('Activiteiten');
         case AuditLogTypeCategory.Webshops:
             return $t('Webshops en bestellingen');
         case AuditLogTypeCategory.Payments:

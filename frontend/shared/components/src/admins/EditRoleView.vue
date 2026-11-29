@@ -79,11 +79,11 @@
                 <p>{{ $t('%Z4') }}</p>
 
                 <STList>
-                    <ResourcePermissionRow :role="patched" :resource="{id: PermissionsResourceKey.All, name: $t('%53'), type: PermissionsResourceType.OrganizationTags }" :inherited-roles="inheritedRoles" :configurable-access-rights="availableRolesForGroups" type="resource" @patch:role="addPatch" />
+                    <ResourcePermissionRow :role="patched" :resource="{id: PermissionsResourceKey.All, name: $t('%53'), type: PermissionsResourceType.OrganizationTags }" :inherited-roles="inheritedRoles" :configurable-access-rights="organizationTagAccessRights" type="resource" @patch:role="addPatch" />
 
-                    <ResourcePermissionRow v-for="tag in tags" :key="tag.id" :role="patched" :inherited-roles="inheritedRoles" :resource="{id: tag.id, name: tag.name, type: PermissionsResourceType.OrganizationTags }" :configurable-access-rights="availableRolesForGroups" type="resource" @patch:role="addPatch" />
+                    <ResourcePermissionRow v-for="tag in tags" :key="tag.id" :role="patched" :inherited-roles="inheritedRoles" :resource="{id: tag.id, name: tag.name, type: PermissionsResourceType.OrganizationTags }" :configurable-access-rights="organizationTagAccessRights" type="resource" @patch:role="addPatch" />
 
-                    <ResourcePermissionRow v-for="resource in getUnlistedResources(PermissionsResourceType.OrganizationTags, patched, tags)" :key="resource.id" :role="patched" :inherited-roles="inheritedRoles" :resource="resource" :configurable-access-rights="availableRolesForGroups" type="resource" :unlisted="true" @patch:role="addPatch" />
+                    <ResourcePermissionRow v-for="resource in getUnlistedResources(PermissionsResourceType.OrganizationTags, patched, tags)" :key="resource.id" :role="patched" :inherited-roles="inheritedRoles" :resource="resource" :configurable-access-rights="organizationTagAccessRights" type="resource" :unlisted="true" @patch:role="addPatch" />
                 </STList>
             </CategorizedBox>
 
@@ -337,14 +337,11 @@ const senders = computed(() => {
 
 const allRoles = computed(() => [patched.value, ...props.inheritedRoles]);
 
-const availableRolesForGroups = computed(() => {
-    const roles = [AccessRight.EventWrite, AccessRight.OrganizationFinanceDirector, AccessRight.PlatformCreateOrganizations];
-
+const organizationTagAccessRights = computed(() => {
     if (platform.value.config.featureFlags.includes('event-notifications')) {
-        roles.push(AccessRight.OrganizationEventNotificationReviewer);
+        return [AccessRight.EventWrite, AccessRight.OrganizationFinanceDirector, AccessRight.OrganizationEventNotificationReviewer, AccessRight.PlatformCreateOrganizations];
     }
-
-    return roles;
+    return [AccessRight.EventWrite, AccessRight.OrganizationFinanceDirector, AccessRight.PlatformCreateOrganizations];
 });
 
 /**

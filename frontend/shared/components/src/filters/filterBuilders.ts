@@ -678,8 +678,8 @@ export function useAuditLogUIFilterBuilders() {
     return getAuditLogUIFilterBuilders({
         isPlatform: STAMHOOFD.userMode === 'platform',
         isOrganizationLog: !!organization.value,
-        // The admin panel shows logs of all organizations
         platform: platform.value,
+        // The admin panel shows logs of all organizations
         packages: {
             members: packages?.useMembers ?? true,
             webshops: packages?.useWebshops ?? true,
@@ -730,12 +730,10 @@ function getUnavailableAuditLogTypes(context: AuditLogFilterContext): Set<AuditL
         unavailable.add(AuditLogType.EventNotificationAdded);
         unavailable.add(AuditLogType.EventNotificationEdited);
         unavailable.add(AuditLogType.EventNotificationDeleted);
-    } else {
-        if (platform && !platform.config.featureFlags.includes('event-notifications')) {
-            unavailable.add(AuditLogType.EventNotificationAdded);
-            unavailable.add(AuditLogType.EventNotificationDeleted);
-            unavailable.add(AuditLogType.EventNotificationEdited);
-        }
+    } else if (!platform.config.featureFlags.includes('event-notifications')) {
+        unavailable.add(AuditLogType.EventNotificationAdded);
+        unavailable.add(AuditLogType.EventNotificationEdited);
+        unavailable.add(AuditLogType.EventNotificationDeleted);
     }
 
     if (isOrganizationLog) {

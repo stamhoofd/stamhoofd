@@ -593,7 +593,7 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.EventNotificationRejected:
             case EmailTemplateType.EventNotificationSubmittedCopy:
             case EmailTemplateType.EventNotificationSubmittedReviewer:
-                return platform.config.featureFlags?.includes('event-notifications') ?? false;
+                return platform.config.featureFlags.includes('event-notifications');
         }
 
         return true;
