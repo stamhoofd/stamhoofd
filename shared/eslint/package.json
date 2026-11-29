@@ -1,6 +1,11 @@
 {
     "name": "eslint-plugin-stamhoofd",
     "version": "2.159.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/stamhoofd/stamhoofd.git",
+        "directory": "shared/eslint"
+    },
     "type": "module",
     "main": "./src/index.js",
     "sideEffects": false,

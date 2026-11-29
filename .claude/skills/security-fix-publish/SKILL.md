@@ -144,27 +144,32 @@ for T in $(awk '$1 ~ /^private\//{sub("^private/", "", $1); print $1}' "$OUT/tag
   git fetch --no-tags private "+refs/tags/${T}:refs/tags/${T}"   # braces: zsh reads `$T:r` as a modifier
   [ "$(git merge-tree --write-tree origin/main "$T" | head -1)" = "$(git rev-parse 'origin/main^{tree}')" ] \
     || { echo "$T contains changes that are not on origin/main"; break; }
-  git push origin "refs/tags/$T"
-  NPM_WT="$(mktemp -d)/npm-publish"
-  git worktree add --detach "$NPM_WT" "$T"
-  (cd "$NPM_WT" && pnpm install --frozen-lockfile && pnpm run build:shared) || break
-  OTP=$(op item get NPM --otp) && [ -n "$OTP" ] || { echo "no npm one-time password"; break; }
-  (cd "$NPM_WT" && pnpm exec lerna publish from-git --yes --no-private --otp "$OTP") || break
-  git worktree remove --force "$NPM_WT"
+  git push origin "refs/tags/$T" || break
+  git cat-file -e "$T:.github/workflows/release.yml" \
+    || { echo "$T predates the Release workflow: publish it by hand (see below)"; break; }
+  pnpm run stam release npm --tag "$T" || break
   pnpm run stam release publish --tag "$T" || break
 done
 ```
 
 - The `merge-tree` check must pass: pushing a tag makes all of its code public, so everything in it
   must already be on `origin/main`. If it fails, stop and ask; don't push that tag.
-- `lerna publish from-git` publishes the packages tagged on `HEAD`, so it runs in a worktree at the
-  tag. The one-time password is fetched right before it because it expires within 30 seconds; `op`
-  may ask the user to unlock 1Password. Without a password, stop and ask the user to publish.
+- Pushing the tag to `origin` starts the Release workflow (`.github/workflows/release.yml`), which
+  publishes the tag to npm with trusted publishing, without a one-time password. `stam release npm`
+  waits for that run, so the next tag is only pushed afterwards: npm `latest` follows the publish
+  order, and GitHub skips a queued run when a newer one is waiting.
+- A tag made before the Release workflow existed (lerna) has no `release.yml`, so pushing it starts
+  nothing and `stam release npm` cannot run it. Publish such a tag by hand, once: check it out in a
+  worktree, `pnpm install --frozen-lockfile && pnpm run build:shared && pnpm run build:backend:apps`,
+  then `npm login` and `pnpm -r publish --access public --no-git-checks`. Ask the user to do this,
+  because it needs their npm 2FA. Then run `pnpm run stam release publish --tag <tag>` for it: a rerun
+  of the loop skips the tag, because it is already on `origin`.
 - `stam release publish` creates the GitHub release on `origin` (it reads the `origin` URL) and
   announces it in Slack, like `pnpm run ship` does for public releases.
 - On any failure: stop, report which tags were done, and leave the rest. Rerunning this step skips
-  tags that are already on `origin`; for a tag pushed but not yet on npm or GitHub, run the two
-  publish commands for it by hand.
+  tags that are already on `origin`. For a tag pushed but not yet on npm or GitHub, run
+  `pnpm run stam release npm --rerun --tag <tag>` (reruns the Release workflow) and
+  `pnpm run stam release publish --tag <tag>` by hand.
 
 ## 7. Clean up
 

@@ -1,6 +1,11 @@
 {
     "name": "@stamhoofd/backend-i18n",
     "version": "2.159.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/stamhoofd/stamhoofd.git",
+        "directory": "backend/shared/i18n"
+    },
     "type": "module",
     "main": "./dist/index.js",
     "types": "./dist-types/index.d.ts",

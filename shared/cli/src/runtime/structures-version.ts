@@ -117,7 +117,7 @@ export async function increaseStructuresVersion(
 /**
  * Commits the bump with the detected version control system. JJ snapshots the working copy on every
  * command, so it has no `add` step. Pushing is left to the caller: `pnpm ship` pushes through
- * `lerna version` after the packages are built.
+ * `stam release version`.
  */
 async function commitVersionBump(
     cwd: string,

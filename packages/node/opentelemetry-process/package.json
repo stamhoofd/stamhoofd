@@ -1,6 +1,11 @@
 {
     "name": "@stamhoofd/node-opentelemetry-process",
-    "version": "0.1.0",
+    "version": "2.159.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/stamhoofd/stamhoofd.git",
+        "directory": "packages/node/opentelemetry-process"
+    },
     "type": "module",
     "files": [
         "dist",

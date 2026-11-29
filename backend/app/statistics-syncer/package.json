@@ -1,6 +1,11 @@
 {
     "name": "@stamhoofd/backend-statistics-syncer",
     "version": "2.159.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/stamhoofd/stamhoofd.git",
+        "directory": "backend/app/statistics-syncer"
+    },
     "type": "module",
     "main": "./dist/index.js",
     "exports": {

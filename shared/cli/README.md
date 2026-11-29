@@ -396,6 +396,9 @@ The CLI uses an always-on local sampler; remote export remains opt-in.
 | Checks       | `pnpm stam check typecheck`            | Run TypeScript checks across the monorepo.                                     |
 | Checks       | `pnpm stam check all`                  | Run build, lint, typecheck, unit tests, and E2E tests.                         |
 | Release      | `pnpm stam release bump-structures`    | Replace `...NextVersion` by the next structures version and bump `Version.ts`. |
+| Release      | `pnpm stam release version`            | Give every public package the next version, then commit, tag and push it.      |
+| Release      | `pnpm stam release npm`                | Follow (or start) the Release workflow run that publishes a tag to npm.        |
+| Release      | `pnpm stam release trust`              | Configure npm trusted publishing for the public packages.                      |
 | Translations | `pnpm stam translate`                  | Show translation help; never modify files without a subcommand.                |
 | Translations | `pnpm stam translate auto`             | Replace keys, clean up translations, and machine-translate.                    |
 | Translations | `pnpm stam translate manual keys`      | Replace translation keys.                                                      |
@@ -418,6 +421,26 @@ Structures releases require a clean Git/JJ checkout on `main`, synchronized with
 `origin/main` after fetching. In JJ, use an empty working commit directly above
 `main`. The shared `inspectCheckout` and `assertReleaseTag` exports also support
 DevOps release-tag validation; tag validation does not require a particular branch.
+
+### Releases
+
+`pnpm ship` releases a new version:
+
+1. `stam release bump-structures` replaces `...NextVersion` and commits the structures version.
+2. `stam release version` asks for patch, minor or major, writes that version to the root `package.json` and to every public workspace package, commits it as `v<version>`, tags it and pushes the branch and the tag atomically. It needs a clean Git checkout of the branch you release (only `main` goes to `origin`) that is not behind the remote, and a version that neither `origin` nor `private` has tagged yet. Releasing from JJ is not supported yet.
+3. `stam release npm` follows the Release workflow that the tag started, and fails when it fails.
+4. `stam release publish` creates the GitHub release and announces it in Slack.
+
+The Release workflow (`.github/workflows/release.yml`) builds the packages and runs `pnpm -r publish` with npm trusted publishing, so nobody needs an npm token or one-time password, and npm adds provenance. Only the public repository publishes, and only from the `npm` GitHub environment. The tag is public before the workflow builds it; when the build fails, fix it and release a patch version. `pnpm ship:fix` starts the workflow again for the current version (versions already on npm are skipped) and publishes the release notes again. `pnpm ship:private` versions and tags on the `private` remote; that tag is published once it reaches `origin`.
+
+All public packages share the root version; private packages keep their own. A test checks that every public package has the root version and a `repository` field. To add a public package, give it a `repository` field, publish it once by hand (npm only accepts a trusted publisher for a package that exists), then run `pnpm stam release trust <name>`.
+
+Setting up publishing once:
+
+1. In the GitHub repository settings, create the `npm` environment and limit its deployment branches and tags to `v*` tags. Optionally require a reviewer, or limit who can create `v*` tags with a tag ruleset: anyone who can push such a tag can publish.
+2. Publish the packages that are not on npm yet once by hand, after `npm login`. `pnpm stam release trust --dry-run` lists them with the command to run.
+3. Run `pnpm stam release trust` (npm 11.15 or later, logged in with 2FA) to let the Release workflow publish every package.
+4. Optionally set every package to "Require two-factor authentication and disallow tokens" on npmjs.com; trusted publishing keeps working.
 
 ### Translations
 
@@ -485,7 +508,7 @@ Application command construction lives in `src/runtime/dev-commands.ts` and `src
 
 `pnpm stam build` uses those same five executable app owners after the shared build. Dashboard and registration are source packages bundled by web-app. The root backend build explicitly selects API, renderer, backup, redirecter, and statistics syncer. Database migrations invoke the API and statistics-syncer owners serially.
 
-Task orchestration uses pnpm, Turbo, and `stam`. Lerna remains installed only for fixed versioning and npm publication until release tooling is migrated.
+Task orchestration uses pnpm, Turbo, and `stam`. Releases use `stam release` and the Release workflow (see [Releases](#releases)).
 
 The root and `stam check` lint and typecheck commands use Turbo to select all package scripts. Both checks prepare `build:types`, never runtime builds or frontend bundles. Declaration generation validates all compiled production packages, including packages without a separate `typecheck` script. Backend/shared `typecheck` scripts then validate tests without emitting or repeating a full production check. Frontend scripts check source directly, following source-only dependencies without bundling them. Each package owns its standard scripts; no package-specific declaration task registry is required.
 

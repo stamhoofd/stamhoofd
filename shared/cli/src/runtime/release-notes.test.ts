@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { run } from './command-runner.js';
 import type { Commit } from './release-notes.js';
@@ -6,6 +9,7 @@ import {
     collectReleaseCommits,
     getPreviousVersionTag,
     getRefDate,
+    getReleaseVersion,
     groupCommits,
     isDependencyCommit,
     parseEmojiCommit,
@@ -340,5 +344,29 @@ describe('renderReleaseNotes', () => {
     it('shows a placeholder when there are no emoji commits', () => {
         const markdown = renderReleaseNotes({ to: 'HEAD', commits: [], sections: [] });
         expect(markdown.trim()).toBe('_No notable changes._');
+    });
+});
+
+describe('getReleaseVersion', () => {
+    async function withRootPackage<T>(manifest: object, callback: (root: string) => Promise<T>) {
+        const root = await mkdtemp(path.join(tmpdir(), 'release-version-'));
+        try {
+            await writeFile(path.join(root, 'package.json'), JSON.stringify(manifest));
+            return await callback(root);
+        } finally {
+            await rm(root, { recursive: true, force: true });
+        }
+    }
+
+    it('reads the version from the root package.json', async () => {
+        await expect(
+            withRootPackage({ name: 'stamhoofd', version: '2.160.0' }, getReleaseVersion),
+        ).resolves.toBe('2.160.0');
+    });
+
+    it('fails when the root package.json has no version', async () => {
+        await expect(withRootPackage({ name: 'stamhoofd' }, getReleaseVersion)).rejects.toThrow(
+            'No version found in the root package.json',
+        );
     });
 });

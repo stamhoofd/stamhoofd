@@ -30,7 +30,7 @@ export default class ReleasePublish extends BaseCommand {
 
     static flags = {
         tag: Flags.string({
-            description: 'Tag to publish a release for. Defaults to v<lerna.json version>.',
+            description: 'Tag to publish a release for. Defaults to v<root package.json version>.',
         }),
         from: Flags.string({
             description: 'Previous tag to compare against. Defaults to the preceding version tag.',
