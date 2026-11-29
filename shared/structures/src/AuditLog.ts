@@ -658,22 +658,22 @@ function getAuditLogTypeTitleTemplate(type: AuditLogType): string {
 
         case AuditLogType.EmailAddressMarkedAsSpam:
             return $t(
-                `{{if subject 'De e-mail ‘', subject '’'}}{{unless subject 'Een e-mail'}} werd door {{e}} als spam gemarkeerd`,
+                `{{if subject 'De e-mail ‘' subject '’'}}{{unless subject 'Een e-mail'}} werd door {{e}} als spam gemarkeerd`,
             );
 
         case AuditLogType.EmailAddressFraudComplaint:
             return $t(
-                `{{if subject 'De e-mail ‘', subject '’'}}{{unless subject 'Een e-mail'}} werd door {{e}} als fraude, phishing of virus gemarkeerd`,
+                `{{if subject 'De e-mail ‘' subject '’'}}{{unless subject 'Een e-mail'}} werd door {{e}} als fraude, phishing of virus gemarkeerd`,
             );
 
         case AuditLogType.EmailAddressHardBounced:
             return $t(
-                `{{if subject 'De e-mail ‘', subject '’'}}{{unless subject 'Een e-mail'}} naar {{e}} is permanent mislukt`,
+                `{{if subject 'De e-mail ‘' subject '’'}}{{unless subject 'Een e-mail'}} naar {{e}} is permanent mislukt`,
             );
 
         case AuditLogType.EmailAddressSoftBounced:
             return $t(
-                `{{if subject 'De e-mail ‘', subject '’'}}{{unless subject 'Een e-mail'}} naar {{e}} is mislukt`,
+                `{{if subject 'De e-mail ‘' subject '’'}}{{unless subject 'Een e-mail'}} naar {{e}} is mislukt`,
             );
 
         case AuditLogType.EmailAddressUnsubscribed:
