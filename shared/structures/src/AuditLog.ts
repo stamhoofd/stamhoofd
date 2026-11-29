@@ -912,6 +912,12 @@ export class AuditLog extends AutoEncoder {
     user: NamedObject | null;
 
     /**
+     * IP address of the request that caused the action. Only set for platform admins with full access.
+     */
+    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
+    ip: string | null = null;
+
+    /**
      * The user who performed the action. Might get anonymized in case the user does not have permission to view who performed the action.
      */
     @field({ decoder: StringDecoder, nullable: true })

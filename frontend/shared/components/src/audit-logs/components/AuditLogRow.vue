@@ -25,6 +25,10 @@
 
         <p v-if="log.description && !showDescriptionInTitle" class="style-description-small pre-wrap" v-text="log.description" />
 
+        <p v-if="log.ip" class="style-description-small">
+            {{ $t('IP-adres') }}: {{ log.ip }}
+        </p>
+
         <PatchListText v-if="log.patchList" :items="log.patchList" :custom-renderers="customRenderers" />
     </STListItem>
 </template>

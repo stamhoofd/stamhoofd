@@ -5,12 +5,14 @@ import { Column, Database } from '@node/database';
 import { Request } from '@node/endpoints';
 import { SimpleError } from '@common/errors';
 import { Email, EmailMocker } from '@stamhoofd/email';
+import { AuditLog } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
 import { Version } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { sleep } from '@stamhoofd/utility';
 import * as jose from 'jose';
 import { GlobalHelper } from '../src/helpers/GlobalHelper.js';
+import { AuditLogService } from '../src/services/AuditLogService.js';
 import { BalanceItemService } from '../src/services/BalanceItemService.js';
 import { WebshopCrowdfundingService } from '../src/services/WebshopCrowdfundingService.js';
 import { PayconiqMocker } from './helpers/PayconiqMocker.js';
@@ -134,6 +136,9 @@ afterEach(async () => {
 
 TestUtils.setup();
 EmailMocker.infect();
+
+// Mirrors boot.ts
+AuditLog.requestIpResolver = () => AuditLogService.getRequestIp();
 
 // should be mocked first (before node https imports)
 PayconiqMocker.setup();

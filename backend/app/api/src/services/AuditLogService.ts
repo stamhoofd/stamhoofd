@@ -4,6 +4,8 @@ import { ArrayDecoder, EnumDecoder, MapDecoder, SymbolDecoder } from '@common/en
 import { getAuditLogEnumDecoderObject, getAuditLogEnumType } from '@stamhoofd/structures';
 import type { AuditLogSource } from '@stamhoofd/structures';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { isIP } from 'node:net';
+import { getSessionContextRequest } from '../helpers/ContextStorage.js';
 
 export type AuditLogContextSettings = {
     disable?: boolean;
@@ -68,6 +70,22 @@ export class AuditLogService {
     static getContext(): AuditLogContextSettings | null {
         const c = this.disableLocalStore.getStore();
         return c ?? null;
+    }
+
+    /**
+     * The IP address of the current request, or null outside a request.
+     * Registered as AuditLog.requestIpResolver at boot, so every new audit log stores it.
+     */
+    static getRequestIp(): string | null {
+        // A context that was not started by a real request (e.g. Context.startForUser) has no socket, and so no IP.
+        const ip = getSessionContextRequest()?.getIPs()[0];
+
+        // The X-Forwarded-For header can contain anything: only store real IP addresses.
+        if (!ip || !isIP(ip)) {
+            return null;
+        }
+
+        return ip;
     }
 
     static listening = false;

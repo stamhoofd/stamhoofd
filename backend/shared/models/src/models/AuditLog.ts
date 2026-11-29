@@ -50,6 +50,28 @@ export class AuditLog extends QueryableModel {
     userId: string | null = null;
 
     /**
+     * Returns the IP address to store on new audit logs.
+     * Set by the application, because only the application knows the current request.
+     */
+    static requestIpResolver: (() => string | null) | null = null;
+
+    /**
+     * IP address of the request that caused the action. Null when it was not caused by a request (crons, queues, migrations...).
+     * Private: only visible for platform admins with full access.
+     */
+    @column({
+        type: 'string',
+        nullable: true,
+        beforeSave(this: AuditLog, value: string | null) {
+            if (this.existsInDatabase) {
+                return value;
+            }
+            return value ?? AuditLog.requestIpResolver?.() ?? null;
+        },
+    })
+    ip: string | null = null;
+
+    /**
      * Main involved object ID - e.g. the member id.
      * Or an email address in case it is email related and we don't have a member or user id
      */
