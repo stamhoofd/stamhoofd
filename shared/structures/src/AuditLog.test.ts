@@ -62,7 +62,9 @@ describe('AuditLog', () => {
         // A fixed template, because the real one becomes a translation key once keys are replaced with uuids.
         const translate = vi
             .spyOn(globalThis as unknown as { $t: typeof $t }, '$t')
-            .mockReturnValue(`{{sender}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Antwoord: ' response newline}}Einde`);
+            .mockReturnValue(
+                `{{sender}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Antwoord: ' response newline}}Einde`,
+            );
 
         try {
             const log = createLog(AuditLogType.EmailAddressSoftBounced, {
@@ -79,7 +81,9 @@ describe('AuditLog', () => {
 
     test('Email titles render every part, with and without a subject', () => {
         // Looks up the Dutch text, so the test keeps working once the source keys are replaced with uuids.
-        const nl = JSON.parse(fs.readFileSync(new URL('../../locales/src/nl.json', import.meta.url), 'utf8')) as Record<string, string>;
+        const nl = JSON.parse(
+            fs.readFileSync(new URL('../../locales/src/nl.json', import.meta.url), 'utf8'),
+        ) as Record<string, string>;
         const translate = vi
             .spyOn(globalThis as unknown as { $t: typeof $t }, '$t')
             .mockImplementation((key: string) => nl[key] ?? key);

@@ -171,9 +171,8 @@ const auditLogWords: Record<string, () => string> = {
     linkedMember: () => $t('gekoppeld lid'),
     'permissions.organizationPermissions': () => $t('groepsrechten'),
     balanceNotificationSettings: () => $t('betaalherinneringen'),
-    'balanceNotificationSettings.organizationContactsFilter.meta.responsibilityIds.$in': () => $t(
-        'Betaalherinnering naar verenigingen: functies',
-    ),
+    'balanceNotificationSettings.organizationContactsFilter.meta.responsibilityIds.$in': () =>
+        $t('Betaalherinnering naar verenigingen: functies'),
     'reviewTimes.times': () => $t('laatst nagekeken'),
     'reviewTime.details': () => $t('algemene gegevens'),
     'reviewTime.parents': () => $t('ouders'),
