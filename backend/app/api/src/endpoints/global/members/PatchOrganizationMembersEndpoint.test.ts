@@ -6817,9 +6817,11 @@ describe('Endpoint.PatchOrganizationMembersEndpoint', () => {
             return { organization, token };
         }
 
-        async function deleteMember(member: Member, organization: Organization, token: Token) {
+        async function deleteMembers(members: Member[], organization: Organization, token: Token) {
             const arr: Body = new PatchableArray();
-            arr.addDelete(member.id);
+            for (const member of members) {
+                arr.addDelete(member.id);
+            }
 
             const request = Request.buildJson('PATCH', baseUrl, organization.getApiHost(), arr);
             request.headers.authorization = 'Bearer ' + token.accessToken;
@@ -6837,7 +6839,7 @@ describe('Endpoint.PatchOrganizationMembersEndpoint', () => {
             const groupBefore = await Group.getByID(group.id);
             expect(groupBefore?.stockReservations.length).toBe(1);
 
-            await deleteMember(member, organization, token);
+            await deleteMembers([member], organization, token);
 
             expect(await Member.getByID(member.id)).toBeUndefined();
             const groupAfter = await Group.getByID(group.id);
@@ -6861,7 +6863,7 @@ describe('Endpoint.PatchOrganizationMembersEndpoint', () => {
                 await RegistrationService.scheduleStockUpdateAsync(registration.id);
             }
 
-            await deleteMember(member, organization, token);
+            await deleteMembers([member], organization, token);
 
             expect(await Registration.getByID(registrations[0].id)).toBeUndefined();
             expect(await Registration.getByID(registrations[1].id)).toBeUndefined();
@@ -6894,7 +6896,7 @@ describe('Endpoint.PatchOrganizationMembersEndpoint', () => {
             const groupBefore = await Group.getByID(group.id);
             expect(groupBefore?.stockReservations.length).toBe(1);
 
-            await deleteMember(member, organization, token);
+            await deleteMembers([member], organization, token);
 
             const groupAfter = await Group.getByID(group.id);
             expect(groupAfter?.stockReservations).toEqual([]);
@@ -6916,12 +6918,21 @@ describe('Endpoint.PatchOrganizationMembersEndpoint', () => {
                 () => new Promise<void>((resolve) => (release = resolve)),
             );
 
-            const response = deleteMember(member, organization, token);
-            await vi.waitFor(() => expect(QueueHandler.getSize(queue)).toBe(2));
+            const response = deleteMembers([member], organization, token);
+            // Avoid an unhandled rejection if we fail before awaiting the response
+            response.catch(() => {});
 
-            // This cancels everything that is waiting in the queue
-            const stockUpdate = RegistrationService.scheduleStockUpdateAsync(registration.id);
-            release();
+            let stockUpdate: Promise<void> | undefined;
+            try {
+                await vi.waitFor(() => expect(QueueHandler.getSize(queue)).toBe(2), {
+                    timeout: 10_000,
+                });
+
+                // This cancels everything that is waiting in the queue
+                stockUpdate = RegistrationService.scheduleStockUpdateAsync(registration.id);
+            } finally {
+                release();
+            }
 
             await busy;
             await stockUpdate;
@@ -6930,6 +6941,57 @@ describe('Endpoint.PatchOrganizationMembersEndpoint', () => {
             expect(await Member.getByID(member.id)).toBeUndefined();
             const groupAfter = await Group.getByID(group.id);
             expect(groupAfter?.stockReservations).toEqual([]);
+        });
+
+        test('Deleting a member does not fail when freeing the stock fails', async () => {
+            const { organization, token } = await initOrganization();
+
+            const group = await new GroupFactory({ organization }).create();
+            const member = await new MemberFactory({ organization }).create();
+            const registration = await new RegistrationFactory({ member, group }).create();
+            await RegistrationService.scheduleStockUpdateAsync(registration.id);
+
+            const freeStock = vi
+                .spyOn(Group, 'freeStockReservations')
+                .mockRejectedValueOnce(new Error('Failed to free stock'));
+            const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+            try {
+                await deleteMembers([member], organization, token);
+                expect(freeStock).toHaveBeenCalledOnce();
+                expect(logError).toHaveBeenCalled();
+            } finally {
+                freeStock.mockRestore();
+                logError.mockRestore();
+            }
+
+            expect(await Member.getByID(member.id)).toBeUndefined();
+            expect(await Registration.getByID(registration.id)).toBeUndefined();
+        });
+
+        test('Does not delete any member when one of them cannot be deleted', async () => {
+            const { organization, token } = await initOrganization();
+
+            const group = await new GroupFactory({ organization }).create();
+            const member = await new MemberFactory({ organization }).create();
+            const registration = await new RegistrationFactory({ member, group }).create();
+            await RegistrationService.scheduleStockUpdateAsync(registration.id);
+
+            const otherOrganization = await new OrganizationFactory({}).create();
+            const otherMember = await new MemberFactory({
+                organization: otherOrganization,
+            }).create();
+
+            await expect(
+                deleteMembers([member, otherMember], organization, token),
+            ).rejects.toThrow();
+
+            expect(await Member.getByID(member.id)).toBeDefined();
+            expect(await Member.getByID(otherMember.id)).toBeDefined();
+            expect(await Registration.getByID(registration.id)).toBeDefined();
+
+            const groupAfter = await Group.getByID(group.id);
+            expect(groupAfter?.stockReservations).toHaveLength(1);
         });
     });
 });

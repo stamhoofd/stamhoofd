@@ -15,7 +15,10 @@ import {
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { SimpleError } from '@stamhoofd/common-errors';
-import type { MemberWithUsersRegistrationsAndGroups } from '@stamhoofd/models';
+import type {
+    MemberWithUsersAndRegistrations,
+    MemberWithUsersRegistrationsAndGroups,
+} from '@stamhoofd/models';
 import {
     AuditLog,
     BalanceItem,
@@ -1084,13 +1087,18 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
         const updateGroups = new Set<string>();
         const updateSteps = new Set<string>();
 
-        // Loop all members one by one
+        // Check all members first, so we don't delete some of them when one is not allowed
+        const members: MemberWithUsersAndRegistrations[] = [];
         for (const id of ids) {
             const member = await Member.getByIdWithUsersAndRegistrations(id);
             if (!member || !(await Context.auth.canDeleteMember(member))) {
                 throw Context.auth.error($t('%E8'));
             }
+            members.push(member);
+        }
 
+        // Loop all members one by one
+        for (const member of members) {
             await MemberUserSyncer.onDeleteMember(member);
             await User.deleteForDeletedMember(member.id);
             await BalanceItem.deleteForDeletedMember(member.id);
