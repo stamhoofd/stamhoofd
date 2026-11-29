@@ -14,7 +14,7 @@ import { AutoEncoder } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { logger, StyledText } from '@stamhoofd/node-logging';
 import { markAllSeedsFinished, startCrons, stopCrons, waitForCrons } from '@stamhoofd/crons';
-import { Platform } from '@stamhoofd/models';
+import { AuditLog, Platform } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
 import { resumeEmails } from './helpers/EmailResumer.js';
 import { GlobalHelper } from './helpers/GlobalHelper.js';
@@ -195,6 +195,9 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     await import('./email-recipient-loaders/discount-codes.js');
     await import('./email-recipient-loaders/payments.js');
     await import('./email-recipient-loaders/organizations.js');
+
+    // Before the first request: every audit log stores the IP address of its request
+    AuditLog.requestIpResolver = () => AuditLogService.getRequestIp();
 
     productionLog('Opening port...');
     routerServer.listen(STAMHOOFD.PORT ?? 9090);

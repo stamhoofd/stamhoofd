@@ -336,6 +336,31 @@ describe('Endpoint.SendMemberSecurityCode', () => {
         expect(log.replacements.get('recipient')?.value).toContain('parent@example.com');
     });
 
+    test('stores the IP address of the request on the audit log', async () => {
+        const { organization, token, member } = await setup();
+
+        const request = buildRequest(
+            organization.getApiHost(),
+            token,
+            SendMemberSecurityCodeRequest.create({
+                ...matchingDetails(member),
+                method: SecurityCodeSendMethod.Email,
+            }),
+        );
+        request.headers['x-forwarded-for'] = '203.0.113.7';
+        // The forwarded header is only trusted when the connection comes from our own proxy.
+        request.request = { socket: { remoteAddress: '127.0.0.1' } } as any;
+
+        await testServer.test(endpoint, request);
+
+        const log = await AuditLog.select()
+            .where('type', AuditLogType.MemberSecurityCodeRequested)
+            .where('objectId', member.id)
+            .first(true);
+
+        expect(log.ip).toBe('203.0.113.7');
+    });
+
     test('creates an audit log with the masked recipient when a security code is requested via SMS', async () => {
         initSMSApi();
         const { user, organization, token, member } = await setup();

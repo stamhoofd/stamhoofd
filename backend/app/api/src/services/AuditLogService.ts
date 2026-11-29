@@ -4,6 +4,8 @@ import { ArrayDecoder, EnumDecoder, MapDecoder, SymbolDecoder } from '@stamhoofd
 import { getAuditLogEnumDecoderObject, getAuditLogEnumType } from '@stamhoofd/structures';
 import type { AuditLogSource } from '@stamhoofd/structures';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { isIP, isIPv4 } from 'node:net';
+import { getSessionContextRequest } from '../helpers/ContextStorage.js';
 
 export type AuditLogContextSettings = {
     disable?: boolean;
@@ -68,6 +70,32 @@ export class AuditLogService {
     static getContext(): AuditLogContextSettings | null {
         const c = this.disableLocalStore.getStore();
         return c ?? null;
+    }
+
+    /**
+     * The IP address of the current request, or null outside a request.
+     * Registered as AuditLog.requestIpResolver at boot, so every new audit log stores it.
+     */
+    static getRequestIp(): string | null {
+        // A context that was not started by a real request (e.g. Context.startForUser) has no socket, and so no IP.
+        const ip = getSessionContextRequest()?.getIPs()[0];
+
+        if (!ip) {
+            return null;
+        }
+
+        // The X-Forwarded-For header can contain anything: only store real IP addresses.
+        // An IPv6 zone id can have any length, so also reject what is longer than a full IPv6 address.
+        if (ip.length > 45 || !isIP(ip)) {
+            return null;
+        }
+
+        // Store IPv4-mapped IPv6 (::ffff:1.2.3.4) as IPv4, so the same client always has the same value.
+        if (ip.toLowerCase().startsWith('::ffff:') && isIPv4(ip.slice(7))) {
+            return ip.slice(7);
+        }
+
+        return ip;
     }
 
     static listening = false;

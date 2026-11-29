@@ -1617,6 +1617,8 @@ export class AuthenticatedStructures {
         const organizations = await Organization.getByIDs(...organizationsIds);
         const platform = await PlatformModel.getSharedStruct();
 
+        const canAccessIp = Context.auth.hasPlatformFullAccess();
+
         for (const log of logs) {
             const user = log.userId ? (users.find((u) => u.id === log.userId) ?? null) : null;
             let userStruct: NamedObject | null = null;
@@ -1665,6 +1667,8 @@ export class AuthenticatedStructures {
                     ...log,
                     replacements,
                     user: userStruct,
+                    // The IP address is private: organization admins never get it, not even for their own organization.
+                    ip: canAccessIp ? log.ip : null,
                 }),
             );
         }
