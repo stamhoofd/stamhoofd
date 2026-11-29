@@ -692,7 +692,7 @@ function getAuditLogTypeTitleTemplate(type: AuditLogType): string {
             return $t('De beveiligingscode werd gebruikt om toegang te krijgen tot {{m}}');
 
         case AuditLogType.MemberSecurityCodeFailed:
-            return 'Er werd een foute beveiligingscode ingevoerd voor {{m}}';
+            return $t('Er werd een foute beveiligingscode ingevoerd voor {{m}}');
 
         case AuditLogType.MemberSecurityCodeRequested:
             return $t(
