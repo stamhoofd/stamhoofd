@@ -250,6 +250,7 @@ import { ErrorBox } from '#errors/ErrorBox.ts';
 import { useErrors } from '#errors/useErrors.ts';
 import { useAppContext } from '#context/appContext.ts';
 import { useAuth } from '#hooks/useAuth.ts';
+import { useFeatureFlag } from '#hooks/useFeatureFlag.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePatch } from '#hooks/usePatch.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
@@ -308,6 +309,7 @@ const title = computed(() => {
 const { sortedAdmins, loading, getUnloadedPermissions } = useAdmins();
 const organization = useOrganization();
 const platform = usePlatform();
+const $feature = useFeatureFlag();
 const { patched, addPatch, hasChanges, patch } = usePatch(props.role);
 const searchEventsInPeriod = useSearchEventsInPeriod();
 const webshops: Ref<WebshopPreview[]> = computed(() => organization.value?.webshops ?? []);
@@ -338,7 +340,7 @@ const senders = computed(() => {
 const allRoles = computed(() => [patched.value, ...props.inheritedRoles]);
 
 const organizationTagAccessRights = computed(() => {
-    if (platform.value.config.featureFlags.includes('event-notifications')) {
+    if ($feature('event-notifications')) {
         return [AccessRight.EventWrite, AccessRight.OrganizationFinanceDirector, AccessRight.OrganizationEventNotificationReviewer, AccessRight.PlatformCreateOrganizations];
     }
     return [AccessRight.EventWrite, AccessRight.OrganizationFinanceDirector, AccessRight.PlatformCreateOrganizations];

@@ -87,11 +87,7 @@ export class PatchEmailTemplatesEndpoint extends Endpoint<Params, Query, Body, R
 
             if (
                 organization &&
-                !EmailTemplateStruct.allowOrganizationLevel(
-                    struct.type,
-                    organization,
-                    await Platform.getShared(),
-                )
+                !EmailTemplateStruct.allowOrganizationLevel(struct.type, organization, platform)
             ) {
                 throw Context.auth.error();
             }

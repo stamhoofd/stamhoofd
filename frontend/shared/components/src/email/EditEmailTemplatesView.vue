@@ -114,8 +114,6 @@ import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
 import { usePlatform } from '#hooks/usePlatform.ts';
 
-const platform = usePlatform();
-
 const props = withDefaults(
     defineProps<{
         types?: EmailTemplateType[];
@@ -155,6 +153,7 @@ const organization = useOrganization();
 const present = usePresent();
 const pop = usePop();
 const saving = ref(false);
+const platform = usePlatform();
 
 loadTemplates().catch(console.error);
 
