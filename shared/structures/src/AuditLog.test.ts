@@ -1,3 +1,4 @@
+import fs from 'fs';
 import {
     AuditLog,
     AuditLogReplacement,
@@ -9,7 +10,7 @@ import {
     getAuditLogTypeName,
 } from '#/index.ts';
 
-function twoFactorLog(
+function createLog(
     type: AuditLogType,
     replacements: Record<string, AuditLogReplacement>,
 ): AuditLog {
@@ -35,7 +36,7 @@ function twoFactorLog(
 
 describe('AuditLog', () => {
     test.skip('It renders the title of a two-factor method that was added or deleted', () => {
-        const added = twoFactorLog(AuditLogType.UserTwoFactorMethodAdded, {
+        const added = createLog(AuditLogType.UserTwoFactorMethodAdded, {
             method: AuditLogReplacement.enum('MFAMethodType', MFAMethodType.TOTP)!,
             name: AuditLogReplacement.string('GSM van Jan'),
         });
@@ -43,7 +44,7 @@ describe('AuditLog', () => {
             'Authenticator-app ‘GSM van Jan’ werd toegevoegd als tweestapsverificatie van admin@example.com',
         );
 
-        const deleted = twoFactorLog(AuditLogType.UserTwoFactorMethodDeleted, {
+        const deleted = createLog(AuditLogType.UserTwoFactorMethodDeleted, {
             method: AuditLogReplacement.enum('MFAMethodType', MFAMethodType.Passkey)!,
         });
         // The name is optional: a passkey does not have to be named.
@@ -53,8 +54,63 @@ describe('AuditLog', () => {
     });
 
     test.skip('It renders the title of regenerated recovery codes', () => {
-        const log = twoFactorLog(AuditLogType.UserRecoveryCodesRegenerated, {});
+        const log = createLog(AuditLogType.UserRecoveryCodesRegenerated, {});
         expect(log.title).toBe('De herstelcodes van admin@example.com werden opnieuw gegenereerd');
+    });
+
+    test('The newline variable renders as a line break, also as a helper argument', () => {
+        // A fixed template, because the real one becomes a translation key once keys are replaced with uuids.
+        const translate = vi
+            .spyOn(globalThis as unknown as { $t: typeof $t }, '$t')
+            .mockReturnValue(
+                `{{sender}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Antwoord: ' response newline}}Einde`,
+            );
+
+        try {
+            const log = createLog(AuditLogType.EmailAddressSoftBounced, {
+                sender: AuditLogReplacement.string('info@example.com'),
+                response: AuditLogReplacement.string('550 Mailbox full'),
+            });
+            const description = log.renderableDescription.map((v) => v.toString()).join('');
+
+            expect(description).toBe('info@example.com\nAntwoord: 550 Mailbox full\nEinde');
+        } finally {
+            translate.mockRestore();
+        }
+    });
+
+    test('Email titles render every part, with and without a subject', () => {
+        // Looks up the Dutch text, so the test keeps working once the source keys are replaced with uuids.
+        const nl = JSON.parse(
+            fs.readFileSync(new URL('../../locales/src/nl.json', import.meta.url), 'utf8'),
+        ) as Record<string, string>;
+        const translate = vi
+            .spyOn(globalThis as unknown as { $t: typeof $t }, '$t')
+            .mockImplementation((key: string) => nl[key] ?? key);
+
+        try {
+            for (const type of [
+                AuditLogType.EmailAddressMarkedAsSpam,
+                AuditLogType.EmailAddressFraudComplaint,
+                AuditLogType.EmailAddressHardBounced,
+                AuditLogType.EmailAddressSoftBounced,
+            ]) {
+                const log = createLog(type, {
+                    subject: AuditLogReplacement.string('Nieuwsbrief'),
+                    e: AuditLogReplacement.string('jan@example.com'),
+                });
+
+                expect(log.renderableTitle, type).not.toContain(undefined);
+                expect(log.title, type).toMatch(/^De e-mail ‘Nieuwsbrief’ .*jan@example\.com/);
+
+                const withoutSubject = createLog(type, {
+                    e: AuditLogReplacement.string('jan@example.com'),
+                });
+                expect(withoutSubject.title, type).toMatch(/^Een e-mail .*jan@example\.com/);
+            }
+        } finally {
+            translate.mockRestore();
+        }
     });
 
     test('Every type has a name and an icon', () => {
