@@ -1,11 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { run } from '../../runtime/command-runner.js';
+import { execResult } from '../../runtime/process.js';
 import { listReleasePackages } from '../../runtime/release-version.js';
 import ReleaseTrust from './trust.js';
 
 vi.mock('../../runtime/command-runner.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../runtime/command-runner.js')>()),
     run: vi.fn(),
+}));
+vi.mock('../../runtime/process.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../runtime/process.js')>()),
+    execResult: vi.fn(),
 }));
 vi.mock('../../runtime/release-version.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../runtime/release-version.js')>()),
@@ -35,6 +40,7 @@ describe('ReleaseTrust command', () => {
             args[0] === '--version'
                 ? { stdout: '11.15.0\n', stderr: '', status: 0 }
                 : undefined) as typeof run);
+        vi.mocked(execResult).mockResolvedValue({ code: 0, stdout: '', stderr: '' } as any);
     });
     afterEach(() => vi.unstubAllGlobals());
 
@@ -49,17 +55,14 @@ describe('ReleaseTrust command', () => {
     }
 
     function trustCalls() {
-        return vi
-            .mocked(run)
-            .mock.calls.filter(([, args]) => args[0] === 'trust')
-            .map(([, args]) => args[2]);
+        return vi.mocked(execResult).mock.calls.map(([, args]) => args[2]);
     }
 
     it('configures every public package that exists on npm', async () => {
         await command([]).run();
 
         expect(trustCalls()).toEqual(['@stamhoofd/structures', '@stamhoofd/utility']);
-        expect(vi.mocked(run).mock.calls.find(([, args]) => args[0] === 'trust')?.[1]).toEqual([
+        expect(vi.mocked(execResult).mock.calls[0][1]).toEqual([
             'trust',
             'github',
             '@stamhoofd/structures',
@@ -91,6 +94,7 @@ describe('ReleaseTrust command', () => {
         await command([], true).run();
 
         expect(run).not.toHaveBeenCalled();
+        expect(execResult).not.toHaveBeenCalled();
     });
 
     it('requires npm 11.15 or later', async () => {
@@ -101,11 +105,11 @@ describe('ReleaseTrust command', () => {
     });
 
     it('continues after a package fails, then fails', async () => {
-        vi.mocked(run).mockImplementation((async (_command: string, args: string[]) => {
-            if (args[0] === '--version') return { stdout: '11.15.0\n', stderr: '', status: 0 };
-            if (args[2] === '@stamhoofd/structures') throw new Error('already configured');
-            return undefined;
-        }) as typeof run);
+        vi.mocked(execResult).mockImplementation((async (_command: string, args: string[]) => ({
+            code: args[2] === '@stamhoofd/structures' ? 1 : 0,
+            stdout: '',
+            stderr: '',
+        })) as typeof execResult);
 
         await expect(command([]).run()).rejects.toThrow('@stamhoofd/structures');
 

@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { BaseCommand } from '../../base-command.js';
 import { dryRunFlag } from '../../command-flags.js';
 import { run, RunVerbosity } from '../../runtime/command-runner.js';
+import { execResult } from '../../runtime/process.js';
 import { listReleasePackages, releaseWorkflow } from '../../runtime/release-version.js';
 import { info, success, warning } from '../../runtime/ux.js';
 
@@ -68,11 +69,11 @@ export default class ReleaseTrust extends BaseCommand {
                 info(`Dry run: npm ${args.join(' ')}`);
                 continue;
             }
-            try {
-                // Not captured: the first call asks for 2FA.
-                await run('npm', args, { cwd, verbosity: RunVerbosity.Output });
+            // npm asks for 2FA in the browser and waits for it, which needs the terminal itself.
+            const result = await execResult('npm', args, { cwd, inheritStdio: true });
+            if (result.code === 0) {
                 configured += 1;
-            } catch {
+            } else {
                 failed.push(name);
             }
             // npm rate limits trust calls; its documentation recommends 2 seconds between them.
