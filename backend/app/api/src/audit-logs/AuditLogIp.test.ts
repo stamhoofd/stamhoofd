@@ -51,7 +51,7 @@ describe('AuditLog.ip', () => {
     test('stores no IP address when the forwarded value is not an IP address', async () => {
         const member = await editMember();
 
-        await ContextInstance.start(requestFrom('x'.repeat(200)), async () => {
+        await ContextInstance.start(requestFrom('unknown'), async () => {
             await member.save();
         });
 
