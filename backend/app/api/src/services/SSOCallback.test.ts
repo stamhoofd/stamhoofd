@@ -251,3 +251,101 @@ describe('SSO callback email verification', () => {
         expect((await User.getByID(user.id))?.verified).toBe(true);
     });
 });
+
+/**
+ * An account with a password normally has to link a provider from its account settings.
+ * That is impossible once password login is disabled for its email, so the callback links
+ * the provider at login in that case only.
+ */
+describe('SSO callback for accounts with a password', () => {
+    afterEach(() => {
+        SSOService.sessionStorage.clear();
+        vi.restoreAllMocks();
+    });
+
+    /** Creates the platform SSO service, with password login blocked for one domain. */
+    async function createPlatformService() {
+        TestUtils.setEnvironment('userMode', 'platform');
+        const platform = await Platform.getForEditing();
+        platform.serverConfig.ssoConfiguration = OpenIDClientConfiguration.create({
+            issuer: 'https://platform-idp.example',
+            clientId: 'platform-client',
+            clientSecret: 'platform-secret',
+        });
+        platform.config.loginMethods.set(LoginMethod.SSO, LoginMethodConfig.create({}));
+        platform.config.loginMethods.set(
+            LoginMethod.Password,
+            LoginMethodConfig.create({ blocklist: ['sso-only.example'] }),
+        );
+        return new SSOService({ provider: LoginProviderType.SSO, platform });
+    }
+
+    it('links the provider when password login is not allowed for the email', async () => {
+        const service = await createPlatformService();
+        const user = await new UserFactory({
+            email: 'locked-out@sso-only.example',
+            password: 'testAbc123456',
+        }).create();
+
+        const redirect = await callback(service, user);
+
+        expect(redirect.searchParams.has('error')).toBe(false);
+        expect(redirect.searchParams.has('oid_rt')).toBe(true);
+        expect(await Token.where({ userId: user.id })).toHaveLength(1);
+        const after = await User.getByID(user.id);
+        expect(after?.meta?.loginProviderIds.get(LoginProviderType.SSO)).toBe('matching-subject');
+    });
+
+    it('links the provider when the platform has no password login', async () => {
+        const service = await createPlatformService();
+        service.platform.config.loginMethods.delete(LoginMethod.Password);
+        const user = await new UserFactory({ password: 'testAbc123456' }).create();
+
+        const redirect = await callback(service, user);
+
+        expect(redirect.searchParams.has('error')).toBe(false);
+        const after = await User.getByID(user.id);
+        expect(after?.meta?.loginProviderIds.get(LoginProviderType.SSO)).toBe('matching-subject');
+    });
+
+    it('does not link the provider when password login is still allowed', async () => {
+        const service = await createPlatformService();
+        const user = await new UserFactory({
+            email: 'password-user@other.example',
+            password: 'testAbc123456',
+        }).create();
+
+        const redirect = await callback(service, user);
+
+        expect(redirect.searchParams.has('error')).toBe(true);
+        expect(redirect.searchParams.has('oid_rt')).toBe(false);
+        expect(await Token.where({ userId: user.id })).toHaveLength(0);
+        const after = await User.getByID(user.id);
+        expect(after?.meta?.loginProviderIds.has(LoginProviderType.SSO) ?? false).toBe(false);
+    });
+
+    /** Organization mode has no setting that disables password login, so nothing changes there. */
+    it('does not link the provider to an organization account with a password', async () => {
+        TestUtils.setEnvironment('userMode', 'organization');
+        const organization = await new OrganizationFactory({}).create();
+        organization.serverMeta.ssoConfiguration = OpenIDClientConfiguration.create({
+            issuer: 'https://organization-idp.example',
+            clientId: 'organization-client',
+            clientSecret: 'organization-secret',
+        });
+        organization.meta.loginMethods.set(LoginMethod.SSO, LoginMethodConfig.create({}));
+        const service = new SSOService({
+            provider: LoginProviderType.SSO,
+            organization,
+            platform: await Platform.getForEditing(),
+        });
+        const user = await new UserFactory({ organization, password: 'testAbc123456' }).create();
+
+        const redirect = await callback(service, user);
+
+        expect(redirect.searchParams.has('error')).toBe(true);
+        expect(await Token.where({ userId: user.id })).toHaveLength(0);
+        const after = await User.getByID(user.id);
+        expect(after?.meta?.loginProviderIds.has(LoginProviderType.SSO) ?? false).toBe(false);
+    });
+});
