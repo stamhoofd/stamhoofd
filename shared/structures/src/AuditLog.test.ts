@@ -1,3 +1,4 @@
+import fs from 'fs';
 import {
     AuditLog,
     AuditLogReplacement,
@@ -71,6 +72,38 @@ describe('AuditLog', () => {
             const description = log.renderableDescription.map((v) => v.toString()).join('');
 
             expect(description).toBe('info@example.com\nAntwoord: 550 Mailbox full\nEinde');
+        } finally {
+            translate.mockRestore();
+        }
+    });
+
+    test('Email titles render every part, with and without a subject', () => {
+        // Looks up the Dutch text, so the test keeps working once the source keys are replaced with uuids.
+        const nl = JSON.parse(fs.readFileSync(new URL('../../locales/src/nl.json', import.meta.url), 'utf8')) as Record<string, string>;
+        const translate = vi
+            .spyOn(globalThis as unknown as { $t: typeof $t }, '$t')
+            .mockImplementation((key: string) => nl[key] ?? key);
+
+        try {
+            for (const type of [
+                AuditLogType.EmailAddressMarkedAsSpam,
+                AuditLogType.EmailAddressFraudComplaint,
+                AuditLogType.EmailAddressHardBounced,
+                AuditLogType.EmailAddressSoftBounced,
+            ]) {
+                const log = createLog(type, {
+                    subject: AuditLogReplacement.string('Nieuwsbrief'),
+                    e: AuditLogReplacement.string('jan@example.com'),
+                });
+
+                expect(log.renderableTitle, type).not.toContain(undefined);
+                expect(log.title, type).toMatch(/^De e-mail ‘Nieuwsbrief’ .*jan@example\.com/);
+
+                const withoutSubject = createLog(type, {
+                    e: AuditLogReplacement.string('jan@example.com'),
+                });
+                expect(withoutSubject.title, type).toMatch(/^Een e-mail .*jan@example\.com/);
+            }
         } finally {
             translate.mockRestore();
         }
