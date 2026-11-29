@@ -15,7 +15,7 @@ import {
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { SimpleError } from '@stamhoofd/common-errors';
-import type { MemberWithUsersRegistrationsAndGroups, Registration } from '@stamhoofd/models';
+import type { MemberWithUsersRegistrationsAndGroups } from '@stamhoofd/models';
 import {
     AuditLog,
     BalanceItem,
@@ -27,6 +27,7 @@ import {
     Organization,
     Platform,
     RateLimiter,
+    Registration,
     RegistrationPeriod,
     User,
 } from '@stamhoofd/models';
@@ -1094,16 +1095,16 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
             await User.deleteForDeletedMember(member.id);
             await BalanceItem.deleteForDeletedMember(member.id);
 
-            for (const registration of member.registrations) {
-                await RegistrationService.freeStockBeforeDelete(registration.id);
-            }
+            // member.registrations doesn't include registrations that only reserved a place
+            const registrations = await Registration.select().where('memberId', member.id).fetch();
 
-            await member.delete();
-
-            for (const registration of member.registrations) {
+            for (const registration of registrations) {
+                await RegistrationService.deleteForDeletedMember(registration.id);
                 updateGroups.add(registration.groupId);
                 updateSteps.add(registration.organizationId);
             }
+
+            await member.delete();
         }
 
         const groups = await Group.getByIDs(...Array.from(updateGroups));
