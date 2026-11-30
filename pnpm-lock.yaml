@@ -186,7 +186,7 @@ overrides:
   axios: 1.21.1
   cookie: 2.0.2
   node-forge: 1.4.3
-  nodemailer: 10.6.0
+  nodemailer: 10.6.1
   semver: 7.8.5
   sharp: 0.35.5
   tar: 7.5.22
@@ -592,8 +592,8 @@ importers:
         specifier: 3.7.2
         version: 3.7.2
       mailparser:
-        specifier: 3.14.5
-        version: 3.14.5
+        specifier: 3.15.0
+        version: 3.15.0
       mockdate:
         specifier: 3.0.5
         version: 3.0.5
@@ -970,8 +970,8 @@ importers:
         specifier: 3.24.6
         version: 3.24.6(@types/node@22.20.4)
       nodemailer:
-        specifier: 10.6.0
-        version: 10.6.0
+        specifier: 10.6.1
+        version: 10.6.1
       uuid:
         specifier: 14.0.3
         version: 14.0.3
@@ -11526,8 +11526,8 @@ packages:
     engines: {node: '>=18.0.0'}
     hasBin: true
 
-  mailparser@3.14.5:
-    resolution: {integrity: sha512-GVX8bONBtUW7FaakHZX2yUIxzWFAseKltj7GaoFnbwWEf8/+0a5WrjCH+WPJEyaNPFTf5tosEuKPwGkd5LpO6A==}
+  mailparser@3.15.0:
+    resolution: {integrity: sha512-vGKvLx7Hp9GEl0u+C/7V0v+ryYqwUksZSfNTvIqB8MM39AzQ5jrFgSxGXbpU9rVcDkt4hgRDVGneIme9oxLe3A==}
     engines: {node: '>=20.0.0'}
 
   make-dir@4.0.0:
@@ -11981,8 +11981,8 @@ packages:
     resolution: {integrity: sha512-7yfzccmBd5rm7pALJf709tPwLL987WvdT7LC/QK5Oxa5S2aabdBPjxRDxhWKkbfCc9/FiC82lwSc+ulGZHH44g==}
     engines: {node: '>=20'}
 
-  nodemailer@10.6.0:
-    resolution: {integrity: sha512-jWanL7D9GD3jvUDYKmoC5rWTiG8MnBgnN2yV68bgMKip1zUJhiSTyz7Eg+18y8sk5OvdVDzws5nZK5arSI4f5Q==}
+  nodemailer@10.6.1:
+    resolution: {integrity: sha512-d7kfFfS/tR4Aca+SBvRaQ+MXKNv7d2JiRe5TxaRcFT/kYMh4GGPnW9aKksTIEvyEbA7d/7HYWE4YPDEHxzJj/g==}
     engines: {node: '>=20.0.0'}
 
   nodemon@3.1.14:
@@ -24236,7 +24236,7 @@ snapshots:
       iconv-lite: 0.5.0
       jsdom: 24.1.3(supports-color@5.5.0)
       mime: 2.4.4
-      nodemailer: 10.6.0
+      nodemailer: 10.6.1
       smtp-server: 3.21.3
       socket.io: 4.8.4(supports-color@5.5.0)
       uue: 3.1.2
@@ -24247,14 +24247,14 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  mailparser@3.14.5:
+  mailparser@3.15.0:
     dependencies:
       '@zone-eu/mailsplit': 5.4.31
       he: 1.2.0
       html-to-text: 10.0.1
       libmime: 5.6.5
       linkify-it: 6.1.0
-      nodemailer: 10.6.0
+      nodemailer: 10.6.1
       punycode.js: 2.3.1
       tlds: 1.261.0
 
@@ -25091,7 +25091,7 @@ snapshots:
     dependencies:
       '@noble/hashes': 2.4.0
 
-  nodemailer@10.6.0: {}
+  nodemailer@10.6.1: {}
 
   nodemon@3.1.14:
     dependencies:
@@ -27200,7 +27200,7 @@ snapshots:
   smtp-server@3.21.3:
     dependencies:
       ipv6-normalize: 1.0.1
-      nodemailer: 10.6.0
+      nodemailer: 10.6.1
       punycode.js: 2.3.1
 
   socket.io-adapter@2.5.8(supports-color@5.5.0):
