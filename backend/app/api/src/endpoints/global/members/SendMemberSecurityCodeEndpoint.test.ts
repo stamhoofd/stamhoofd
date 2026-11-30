@@ -266,6 +266,42 @@ describe('Endpoint.SendMemberSecurityCode', () => {
             expect(lastLine(message)).toBe('@inschrijven.example.org #' + securityCode);
         });
 
+        test('ignores the default subdomain of another organization', async () => {
+            const { organization, message } = await sendWithOrigin(
+                'https://other-organization.stamhoofd.dev',
+            );
+            expect(lastLine(message)).toBe(
+                '@' + new URL(organization.registerUrl).hostname + ' #' + securityCode,
+            );
+        });
+
+        test('keeps the message within one SMS for a long organization name', async () => {
+            const mocker: SMSMocker = initSMSApi();
+            const { organization, token, member } = await setup();
+            organization.name = 'Een organisatie met een heel erg lange naam '.repeat(2);
+            await organization.save();
+
+            await testServer.test(
+                endpoint,
+                buildRequest(
+                    organization.getApiHost(),
+                    token,
+                    SendMemberSecurityCodeRequest.create({
+                        ...matchingDetails(member),
+                        method: SecurityCodeSendMethod.SMS,
+                    }),
+                ),
+            );
+
+            const message = mocker.lastMessage!.message;
+            expect(message.length).toBeLessThanOrEqual(160);
+            expect(message).not.toContain(organization.name);
+            expect(message).toContain(formattedCode);
+            expect(lastLine(message)).toBe(
+                '@' + new URL(organization.registerUrl).hostname + ' #' + securityCode,
+            );
+        });
+
         test('ignores an origin that is not one of our hosts', async () => {
             const { organization, message } = await sendWithOrigin('https://phishing.example.com');
             expect(lastLine(message)).toBe(
