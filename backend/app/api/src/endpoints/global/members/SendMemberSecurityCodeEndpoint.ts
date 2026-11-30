@@ -393,17 +393,18 @@ export class SendMemberSecurityCodeEndpoint extends Endpoint<Params, Query, Body
 
         // Domain-bound code on the last line, so browsers autofill the full code on that host only
         const domainBoundCode = '\n\n@' + oneTimeCodeHost + ' #' + code;
+        const organizationName = organization?.name ?? (await Platform.getShared()).config.name;
 
         let message =
             Context.user?.name && !Context.auth.hasSomePlatformAccess()
                 ? $t('%Zav', {
-                      organization: organization?.name ?? (await Platform.getShared()).config.name,
+                      organization: organizationName,
                       firstName: member.details.firstName,
                       securityCode: formattedCode,
                       user: Context.user.name,
                   })
                 : $t('%Zao', {
-                      organization: organization?.name ?? (await Platform.getShared()).config.name,
+                      organization: organizationName,
                       firstName: member.details.firstName,
                       securityCode: formattedCode,
                   });
@@ -412,15 +413,13 @@ export class SendMemberSecurityCodeEndpoint extends Endpoint<Params, Query, Body
             message =
                 Context.user?.firstName && !Context.auth.hasSomePlatformAccess()
                     ? $t('%Zaz', {
-                          organization:
-                              organization?.name ?? (await Platform.getShared()).config.name,
+                          organization: organizationName,
                           firstName: member.details.firstName,
                           securityCode: formattedCode,
                           user: Context.user.firstName,
                       })
                     : $t('%Zaq', {
-                          organization:
-                              organization?.name ?? (await Platform.getShared()).config.name,
+                          organization: organizationName,
                           firstName: member.details.firstName,
                           securityCode: formattedCode,
                       });
@@ -430,15 +429,13 @@ export class SendMemberSecurityCodeEndpoint extends Endpoint<Params, Query, Body
             message =
                 Context.user?.firstName && !Context.auth.hasSomePlatformAccess()
                     ? $t('%Zb2', {
-                          organization:
-                              organization?.name ?? (await Platform.getShared()).config.name,
+                          organization: organizationName,
                           firstName: member.details.firstName,
                           securityCode: formattedCode,
                           user: Context.user.firstName,
                       })
                     : $t('%Zas', {
-                          organization:
-                              organization?.name ?? (await Platform.getShared()).config.name,
+                          organization: organizationName,
                           firstName: member.details.firstName,
                           securityCode: formattedCode,
                       });
@@ -447,7 +444,7 @@ export class SendMemberSecurityCodeEndpoint extends Endpoint<Params, Query, Body
         await SMSService.send({
             to: phone,
             message: message + domainBoundCode,
-            defaultCountry: member.details.address?.country ?? organization?.address?.country,
+            defaultCountry,
         });
 
         const maskedRecipient = this.maskPhone(phone);
@@ -511,8 +508,11 @@ export class SendMemberSecurityCodeEndpoint extends Endpoint<Params, Query, Body
     ): string {
         const registrationHost = getAppHost('registration', organization).split('/')[0];
         const allowedHosts = [registrationHost, STAMHOOFD.domains.dashboard];
-        if (organization?.registerDomain) {
-            allowedHosts.push(organization.registerDomain);
+        if (organization) {
+            // The default registration subdomains keep working when an organization has a custom domain
+            for (const domain of Object.values(STAMHOOFD.domains.registration ?? {})) {
+                allowedHosts.push(organization.uri + '.' + domain);
+            }
         }
 
         const origin = request.headers.origin;

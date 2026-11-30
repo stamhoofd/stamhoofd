@@ -1,6 +1,6 @@
 import { Request } from '@stamhoofd/node-endpoints';
 import { EmailMocker } from '@stamhoofd/email';
-import type { RateLimiter, Token } from '@stamhoofd/models';
+import type { Organization, RateLimiter, Token } from '@stamhoofd/models';
 import {
     AuditLog,
     EmailTemplateFactory,
@@ -213,7 +213,10 @@ describe('Endpoint.SendMemberSecurityCode', () => {
     });
 
     describe('domain-bound code', () => {
-        async function sendWithOrigin(origin: string, options: { domain?: string } = {}) {
+        async function sendWithOrigin(
+            origin: string | ((organization: Organization) => string),
+            options: { domain?: string } = {},
+        ) {
             const mocker: SMSMocker = initSMSApi();
             const { organization, token, member } = await setup();
             if (options.domain) {
@@ -229,7 +232,7 @@ describe('Endpoint.SendMemberSecurityCode', () => {
                     method: SecurityCodeSendMethod.SMS,
                 }),
             );
-            request.headers.origin = origin;
+            request.headers.origin = typeof origin === 'string' ? origin : origin(organization);
             await testServer.test(endpoint, request);
 
             expect(mocker.sentMessages.length).toBe(1);
@@ -241,8 +244,23 @@ describe('Endpoint.SendMemberSecurityCode', () => {
             expect(lastLine(message)).toBe('@dashboard.stamhoofd.dev #' + securityCode);
         });
 
-        test('binds the code to the custom register domain of the organization', async () => {
-            const { message } = await sendWithOrigin('https://inschrijven.example.org', {
+        test('binds the code to the mobile app origin', async () => {
+            const { message } = await sendWithOrigin('capacitor://dashboard.stamhoofd.dev');
+            expect(lastLine(message)).toBe('@dashboard.stamhoofd.dev #' + securityCode);
+        });
+
+        test('binds the code to the default subdomain of an organization with a custom domain', async () => {
+            const { organization, message } = await sendWithOrigin(
+                (o) => 'https://' + o.uri + '.stamhoofd.dev',
+                { domain: 'leden.example.org' },
+            );
+            expect(lastLine(message)).toBe(
+                '@' + organization.uri + '.stamhoofd.dev #' + securityCode,
+            );
+        });
+
+        test('falls back to the custom domain of the organization', async () => {
+            const { message } = await sendWithOrigin('https://phishing.example.com', {
                 domain: 'inschrijven.example.org',
             });
             expect(lastLine(message)).toBe('@inschrijven.example.org #' + securityCode);
