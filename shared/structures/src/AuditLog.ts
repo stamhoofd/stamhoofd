@@ -955,7 +955,7 @@ export class AuditLog extends AutoEncoder {
     /**
      * IP address of the request that caused the action. Only set for platform admins with full access.
      */
-    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
+    @field({ decoder: StringDecoder, nullable: true, version: 427 })
     ip: string | null = null;
 
     /**
