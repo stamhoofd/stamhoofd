@@ -378,19 +378,7 @@ export const RegistrationService = {
      */
     async unsafeStockUpdate(updated: Registration) {
         // Start with clearing all the stock reservations we've already made
-        if (updated.stockReservations) {
-            const groupIds = Formatter.uniqueArray(
-                updated.stockReservations.flatMap((r) =>
-                    r.objectType === 'Group' ? [r.objectId] : [],
-                ),
-            );
-            for (const groupId of groupIds) {
-                const stocks = StockReservation.filter('Group', groupId, updated.stockReservations);
-
-                // Technically we don't need to await this, but okay...
-                await Group.freeStockReservations(groupId, stocks);
-            }
-        }
+        await RegistrationService.unsafeFreeGroupStockReservations(updated);
 
         if (updated.shouldIncludeStock()) {
             const groupStockReservations: StockReservation[] = [
@@ -426,6 +414,77 @@ export const RegistrationService = {
                 updated.stockReservations = [];
                 await updated.save();
             }
+        }
+    },
+
+    /**
+     * Avoid calling this method directly. This can cause race conditions.
+     * Does not clear registration.stockReservations.
+     */
+    async unsafeFreeGroupStockReservations(registration: Registration) {
+        if (registration.stockReservations) {
+            const groupIds = Formatter.uniqueArray(
+                registration.stockReservations.flatMap((r) =>
+                    r.objectType === 'Group' ? [r.objectId] : [],
+                ),
+            );
+            for (const groupId of groupIds) {
+                const stocks = StockReservation.filter(
+                    'Group',
+                    groupId,
+                    registration.stockReservations,
+                );
+
+                // Technically we don't need to await this, but okay...
+                await Group.freeStockReservations(groupId, stocks);
+            }
+        }
+    },
+
+    /**
+     * Deletes a registration of a member that is being deleted, and frees the stock it reserved.
+     *
+     * This runs in the stock queue of the registration. A stock update that runs before it is included in the freed stock,
+     * and a stock update that runs after it no longer finds the registration.
+     *
+     * Deletes with a query, just like the cascade of deleting the member: no model events or audit logs.
+     */
+    async deleteForDeletedMember(id: string): Promise<void> {
+        try {
+            await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
+                await QueueHandler.schedule(
+                    'registration-stock-update-' + id,
+                    async function (this: undefined) {
+                        const registration = await Registration.getByID(id);
+                        if (!registration) {
+                            return;
+                        }
+
+                        // Delete first: if this fails, the registration keeps its stock
+                        await Registration.delete().where('id', id);
+
+                        try {
+                            await RegistrationService.unsafeFreeGroupStockReservations(
+                                registration,
+                            );
+                        } catch (e) {
+                            // The registration is gone, so this should not block deleting the member
+                            console.error(
+                                'Failed to free the stock of deleted registration',
+                                id,
+                                e,
+                            );
+                        }
+                    },
+                );
+            });
+        } catch (e) {
+            if (!isCanceledError(e)) {
+                throw e;
+            }
+
+            // A stock update for the same registration canceled this job before it started. Try again after that update.
+            await RegistrationService.deleteForDeletedMember(id);
         }
     },
 

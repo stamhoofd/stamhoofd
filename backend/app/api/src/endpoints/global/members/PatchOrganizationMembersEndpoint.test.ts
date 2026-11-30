@@ -3,7 +3,9 @@ import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray, PatchMap } from '@stamhoofd/common-encoding';
 import type { Endpoint } from '@stamhoofd/node-endpoints';
 import { Request } from '@stamhoofd/node-endpoints';
+import type { Organization, Token } from '@stamhoofd/models';
 import {
+    Group,
     GroupFactory,
     Member,
     MemberFactory,
@@ -13,12 +15,14 @@ import {
     OrganizationFactory,
     OrganizationTagFactory,
     Platform,
+    Registration,
     RegistrationFactory,
     RegistrationPeriodFactory,
     User,
     UserFactory,
 } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
+import { QueueHandler } from '@stamhoofd/queues';
 import type { PatchAnswers } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
@@ -54,8 +58,10 @@ import {
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
 import { Language } from '@stamhoofd/types/Language';
+import { vi } from 'vitest';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { initUitpasApi } from '../../../../tests/init/index.js';
+import { RegistrationService } from '../../../services/RegistrationService.js';
 import { UniqueMemberNumberService } from '../../../services/UniqueMemberNumberService.js';
 import { PatchOrganizationMembersEndpoint } from './PatchOrganizationMembersEndpoint.js';
 import { SessionService } from '../../../services/SessionService.js';
@@ -6794,6 +6800,198 @@ describe('Endpoint.PatchOrganizationMembersEndpoint', () => {
 
                 expect((await getTypeAMemberships(member.id, typeA.id)).length).toBe(0);
             });
+        });
+    });
+
+    describe('Delete', () => {
+        async function initOrganization() {
+            TestUtils.setEnvironment('userMode', 'organization');
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                permissions: Permissions.create({
+                    level: PermissionLevel.Full,
+                }),
+                organization,
+            }).create();
+            const token = await SessionService.createSession(user);
+            return { organization, token };
+        }
+
+        async function deleteMembers(members: Member[], organization: Organization, token: Token) {
+            const arr: Body = new PatchableArray();
+            for (const member of members) {
+                arr.addDelete(member.id);
+            }
+
+            const request = Request.buildJson('PATCH', baseUrl, organization.getApiHost(), arr);
+            request.headers.authorization = 'Bearer ' + token.accessToken;
+            return await testServer.test(endpoint, request);
+        }
+
+        test('[REGRESSION] Deleting a member frees the stock reservations of its registrations', async () => {
+            const { organization, token } = await initOrganization();
+
+            const group = await new GroupFactory({ organization }).create();
+            const member = await new MemberFactory({ organization }).create();
+            const registration = await new RegistrationFactory({ member, group }).create();
+            await RegistrationService.scheduleStockUpdateAsync(registration.id);
+
+            const groupBefore = await Group.getByID(group.id);
+            expect(groupBefore?.stockReservations.length).toBe(1);
+
+            await deleteMembers([member], organization, token);
+
+            expect(await Member.getByID(member.id)).toBeUndefined();
+            const groupAfter = await Group.getByID(group.id);
+            expect(groupAfter?.stockReservations).toEqual([]);
+        });
+
+        test('Deleting a member only frees the stock of its own registrations', async () => {
+            const { organization, token } = await initOrganization();
+
+            const group = await new GroupFactory({ organization }).create();
+            const otherGroup = await new GroupFactory({ organization }).create();
+            const member = await new MemberFactory({ organization }).create();
+            const otherMember = await new MemberFactory({ organization }).create();
+
+            const registrations = [
+                await new RegistrationFactory({ member, group }).create(),
+                await new RegistrationFactory({ member, group: otherGroup }).create(),
+                await new RegistrationFactory({ member: otherMember, group }).create(),
+            ];
+            for (const registration of registrations) {
+                await RegistrationService.scheduleStockUpdateAsync(registration.id);
+            }
+
+            await deleteMembers([member], organization, token);
+
+            expect(await Registration.getByID(registrations[0].id)).toBeUndefined();
+            expect(await Registration.getByID(registrations[1].id)).toBeUndefined();
+
+            expect(await Registration.getByID(registrations[2].id)).toBeDefined();
+
+            const groupAfter = await Group.getByID(group.id);
+            expect(groupAfter?.stockReservations).toHaveLength(1);
+            expect(groupAfter?.stockReservations).toMatchObject([
+                { objectType: 'GroupPrice', amount: 1 },
+            ]);
+
+            const otherGroupAfter = await Group.getByID(otherGroup.id);
+            expect(otherGroupAfter?.stockReservations).toEqual([]);
+        });
+
+        test('Deleting a member frees the stock of a registration that is only reserved', async () => {
+            const { organization, token } = await initOrganization();
+
+            const group = await new GroupFactory({ organization }).create();
+            const member = await new MemberFactory({ organization }).create();
+
+            // Not registered yet, but keeps a place reserved (e.g. during an online payment)
+            const registration = await new RegistrationFactory({ member, group }).create();
+            registration.registeredAt = null;
+            registration.reservedUntil = new Date(Date.now() + 60 * 60 * 1000);
+            await registration.save();
+            await RegistrationService.scheduleStockUpdateAsync(registration.id);
+
+            const groupBefore = await Group.getByID(group.id);
+            expect(groupBefore?.stockReservations.length).toBe(1);
+
+            await deleteMembers([member], organization, token);
+
+            const groupAfter = await Group.getByID(group.id);
+            expect(groupAfter?.stockReservations).toEqual([]);
+        });
+
+        test('Deleting a member still frees the stock when a stock update is scheduled at the same time', async () => {
+            const { organization, token } = await initOrganization();
+
+            const group = await new GroupFactory({ organization }).create();
+            const member = await new MemberFactory({ organization }).create();
+            const registration = await new RegistrationFactory({ member, group }).create();
+            await RegistrationService.scheduleStockUpdateAsync(registration.id);
+
+            // Keep the stock queue of the registration busy, so the delete has to wait
+            const queue = 'registration-stock-update-' + registration.id;
+            let release!: () => void;
+            const busy = QueueHandler.schedule(
+                queue,
+                () => new Promise<void>((resolve) => (release = resolve)),
+            );
+
+            const response = deleteMembers([member], organization, token);
+            // Avoid an unhandled rejection if we fail before awaiting the response
+            response.catch(() => {});
+
+            let stockUpdate: Promise<void> | undefined;
+            try {
+                await vi.waitFor(() => expect(QueueHandler.getSize(queue)).toBe(2), {
+                    timeout: 10_000,
+                });
+
+                // This cancels everything that is waiting in the queue
+                stockUpdate = RegistrationService.scheduleStockUpdateAsync(registration.id);
+            } finally {
+                release();
+            }
+
+            await busy;
+            await stockUpdate;
+            await response;
+
+            expect(await Member.getByID(member.id)).toBeUndefined();
+            const groupAfter = await Group.getByID(group.id);
+            expect(groupAfter?.stockReservations).toEqual([]);
+        });
+
+        test('Deleting a member does not fail when freeing the stock fails', async () => {
+            const { organization, token } = await initOrganization();
+
+            const group = await new GroupFactory({ organization }).create();
+            const member = await new MemberFactory({ organization }).create();
+            const registration = await new RegistrationFactory({ member, group }).create();
+            await RegistrationService.scheduleStockUpdateAsync(registration.id);
+
+            const freeStock = vi
+                .spyOn(Group, 'freeStockReservations')
+                .mockRejectedValueOnce(new Error('Failed to free stock'));
+            const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+            try {
+                await deleteMembers([member], organization, token);
+                expect(freeStock).toHaveBeenCalledOnce();
+                expect(logError).toHaveBeenCalled();
+            } finally {
+                freeStock.mockRestore();
+                logError.mockRestore();
+            }
+
+            expect(await Member.getByID(member.id)).toBeUndefined();
+            expect(await Registration.getByID(registration.id)).toBeUndefined();
+        });
+
+        test('Does not delete any member when one of them cannot be deleted', async () => {
+            const { organization, token } = await initOrganization();
+
+            const group = await new GroupFactory({ organization }).create();
+            const member = await new MemberFactory({ organization }).create();
+            const registration = await new RegistrationFactory({ member, group }).create();
+            await RegistrationService.scheduleStockUpdateAsync(registration.id);
+
+            const otherOrganization = await new OrganizationFactory({}).create();
+            const otherMember = await new MemberFactory({
+                organization: otherOrganization,
+            }).create();
+
+            await expect(
+                deleteMembers([member, otherMember], organization, token),
+            ).rejects.toThrow();
+
+            expect(await Member.getByID(member.id)).toBeDefined();
+            expect(await Member.getByID(otherMember.id)).toBeDefined();
+            expect(await Registration.getByID(registration.id)).toBeDefined();
+
+            const groupAfter = await Group.getByID(group.id);
+            expect(groupAfter?.stockReservations).toHaveLength(1);
         });
     });
 });

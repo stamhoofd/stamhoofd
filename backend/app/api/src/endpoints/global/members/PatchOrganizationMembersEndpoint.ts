@@ -15,7 +15,10 @@ import {
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { SimpleError } from '@stamhoofd/common-errors';
-import type { MemberWithUsersRegistrationsAndGroups, Registration } from '@stamhoofd/models';
+import type {
+    MemberWithUsersAndRegistrations,
+    MemberWithUsersRegistrationsAndGroups,
+} from '@stamhoofd/models';
 import {
     AuditLog,
     BalanceItem,
@@ -27,6 +30,7 @@ import {
     Organization,
     Platform,
     RateLimiter,
+    Registration,
     RegistrationPeriod,
     User,
 } from '@stamhoofd/models';
@@ -1081,31 +1085,33 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
 
     static async deleteMembers(ids: string[]) {
         const updateGroups = new Set<string>();
-        const updateRegistrations = new Map<string, Registration>();
         const updateSteps = new Set<string>();
 
-        // Loop all members one by one
-        for (const id of ids) {
+        // Check all members first, so we don't delete some of them when one is not allowed
+        const members: MemberWithUsersAndRegistrations[] = [];
+        for (const id of Formatter.uniqueArray(ids)) {
             const member = await Member.getByIdWithUsersAndRegistrations(id);
             if (!member || !(await Context.auth.canDeleteMember(member))) {
                 throw Context.auth.error($t('%E8'));
             }
+            members.push(member);
+        }
 
+        for (const member of members) {
             await MemberUserSyncer.onDeleteMember(member);
             await User.deleteForDeletedMember(member.id);
             await BalanceItem.deleteForDeletedMember(member.id);
-            await member.delete();
 
-            for (const registration of member.registrations) {
-                const groupId = registration.groupId;
-                updateRegistrations.set(registration.id, registration);
-                updateGroups.add(groupId);
+            // member.registrations doesn't include registrations that only reserved a place
+            const registrations = await Registration.select().where('memberId', member.id).fetch();
+
+            for (const registration of registrations) {
+                await RegistrationService.deleteForDeletedMember(registration.id);
+                updateGroups.add(registration.groupId);
                 updateSteps.add(registration.organizationId);
             }
-        }
 
-        for (const registration of updateRegistrations.values()) {
-            RegistrationService.scheduleStockUpdate(registration.id);
+            await member.delete();
         }
 
         const groups = await Group.getByIDs(...Array.from(updateGroups));
