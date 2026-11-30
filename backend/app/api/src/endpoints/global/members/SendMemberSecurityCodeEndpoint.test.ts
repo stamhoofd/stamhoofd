@@ -43,6 +43,10 @@ const formattedCode = 'ABCD-1234-WXYZ-5678';
 const memberPhone = '+32 470 12 34 56'; // -> 32470123456
 const parentPhone = '+32 471 98 76 54'; // -> 32471987654
 
+function lastLine(message: string) {
+    return message.split('\n').at(-1);
+}
+
 function resetLimiter(limiter: RateLimiter) {
     for (const window of limiter.windows) {
         window.windows.clear();
@@ -161,6 +165,9 @@ describe('Endpoint.SendMemberSecurityCode', () => {
         expect(mocker.sentMessages.length).toBe(1);
         expect(mocker.lastMessage!.recipient).toEqual(32470123456);
         expect(mocker.lastMessage!.message).toContain(formattedCode);
+        expect(lastLine(mocker.lastMessage!.message)).toBe(
+            '@' + new URL(organization.registerUrl).hostname + ' #' + securityCode,
+        );
 
         // No emails should have been sent
         expect(await EmailMocker.transactional.getSucceededCount()).toBe(0);
@@ -200,6 +207,53 @@ describe('Endpoint.SendMemberSecurityCode', () => {
         expect(mocker.sentMessages.length).toBe(1);
         expect(mocker.lastMessage!.recipient).toEqual(32470123456);
         expect(mocker.lastMessage!.message).toContain(formattedCode);
+        expect(lastLine(mocker.lastMessage!.message)).toBe(
+            '@dashboard.stamhoofd.dev #' + securityCode,
+        );
+    });
+
+    describe('domain-bound code', () => {
+        async function sendWithOrigin(origin: string, options: { domain?: string } = {}) {
+            const mocker: SMSMocker = initSMSApi();
+            const { organization, token, member } = await setup();
+            if (options.domain) {
+                organization.registerDomain = options.domain;
+                await organization.save();
+            }
+
+            const request = buildRequest(
+                organization.getApiHost(),
+                token,
+                SendMemberSecurityCodeRequest.create({
+                    ...matchingDetails(member),
+                    method: SecurityCodeSendMethod.SMS,
+                }),
+            );
+            request.headers.origin = origin;
+            await testServer.test(endpoint, request);
+
+            expect(mocker.sentMessages.length).toBe(1);
+            return { organization, message: mocker.lastMessage!.message };
+        }
+
+        test('binds the code to the origin of the request when it is the dashboard', async () => {
+            const { message } = await sendWithOrigin('https://dashboard.stamhoofd.dev');
+            expect(lastLine(message)).toBe('@dashboard.stamhoofd.dev #' + securityCode);
+        });
+
+        test('binds the code to the custom register domain of the organization', async () => {
+            const { message } = await sendWithOrigin('https://inschrijven.example.org', {
+                domain: 'inschrijven.example.org',
+            });
+            expect(lastLine(message)).toBe('@inschrijven.example.org #' + securityCode);
+        });
+
+        test('ignores an origin that is not one of our hosts', async () => {
+            const { organization, message } = await sendWithOrigin('https://phishing.example.com');
+            expect(lastLine(message)).toBe(
+                '@' + new URL(organization.registerUrl).hostname + ' #' + securityCode,
+            );
+        });
     });
 
     test('cycles to the next phone number on retries', async () => {

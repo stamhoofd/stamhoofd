@@ -11,6 +11,7 @@ import {
     AuditLogSource,
     AuditLogType,
     EmailTemplateType,
+    getAppHost,
     Recipient,
     Replacement,
     SecurityCodeSendMethod,
@@ -184,7 +185,13 @@ export class SendMemberSecurityCodeEndpoint extends Endpoint<Params, Query, Body
 
         if (body.method === SecurityCodeSendMethod.SMS) {
             return new Response(
-                await this.sendViaSMS(member, organization, body.tryCount, body.phone),
+                await this.sendViaSMS(
+                    member,
+                    organization,
+                    body.tryCount,
+                    body.phone,
+                    this.getOneTimeCodeHost(request, organization),
+                ),
             );
         }
 
@@ -310,6 +317,7 @@ export class SendMemberSecurityCodeEndpoint extends Endpoint<Params, Query, Body
         organization: Organization | null,
         tryCount: number,
         requestedPhone: string | null,
+        oneTimeCodeHost: string,
     ): Promise<SendMemberSecurityCodeResponse> {
         // Collect candidate phone numbers, member first, then parents.
         const uniquePhones = member.details.getPhoneNumbersForVerification();
@@ -383,6 +391,9 @@ export class SendMemberSecurityCodeEndpoint extends Endpoint<Params, Query, Body
         const code = await this.ensureSecurityCode(member);
         const formattedCode = Formatter.spaceString(code, 4, '-');
 
+        // Domain-bound code on the last line, so browsers autofill the full code on that host only
+        const domainBoundCode = '\n\n@' + oneTimeCodeHost + ' #' + code;
+
         let message =
             Context.user?.name && !Context.auth.hasSomePlatformAccess()
                 ? $t('%Zav', {
@@ -397,7 +408,7 @@ export class SendMemberSecurityCodeEndpoint extends Endpoint<Params, Query, Body
                       securityCode: formattedCode,
                   });
 
-        if (message.length > 160) {
+        if (message.length + domainBoundCode.length > 160) {
             message =
                 Context.user?.firstName && !Context.auth.hasSomePlatformAccess()
                     ? $t('%Zaz', {
@@ -415,7 +426,7 @@ export class SendMemberSecurityCodeEndpoint extends Endpoint<Params, Query, Body
                       });
         }
 
-        if (message.length > 160) {
+        if (message.length + domainBoundCode.length > 160) {
             message =
                 Context.user?.firstName && !Context.auth.hasSomePlatformAccess()
                     ? $t('%Zb2', {
@@ -435,7 +446,7 @@ export class SendMemberSecurityCodeEndpoint extends Endpoint<Params, Query, Body
 
         await SMSService.send({
             to: phone,
-            message,
+            message: message + domainBoundCode,
             defaultCountry: member.details.address?.country ?? organization?.address?.country,
         });
 
@@ -487,6 +498,37 @@ export class SendMemberSecurityCodeEndpoint extends Endpoint<Params, Query, Body
             ],
         ]);
         await log.save();
+    }
+
+    /**
+     * The host the SMS code is bound to (see https://developer.apple.com/documentation/security/enabling-autofill-for-domain-bound-sms-codes).
+     * Browsers only autofill the code on that host. We use the origin of the request when it is one of our own hosts, and
+     * the registration host otherwise. Accepting any origin would let a forged origin bind the code to a phishing domain.
+     */
+    private getOneTimeCodeHost(
+        request: DecodedRequest<Params, Query, Body>,
+        organization: Organization | null,
+    ): string {
+        const registrationHost = getAppHost('registration', organization).split('/')[0];
+        const allowedHosts = [registrationHost, STAMHOOFD.domains.dashboard];
+        if (organization?.registerDomain) {
+            allowedHosts.push(organization.registerDomain);
+        }
+
+        const origin = request.headers.origin;
+        if (!origin) {
+            return registrationHost;
+        }
+
+        try {
+            const host = new URL(origin).hostname.toLowerCase();
+            if (allowedHosts.some((h) => h.toLowerCase() === host)) {
+                return host;
+            }
+        } catch (e) {
+            // Invalid origin, use the registration host
+        }
+        return registrationHost;
     }
 
     private trackMemberLimit(member: Member, method: SecurityCodeSendMethod) {
