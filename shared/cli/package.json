@@ -1,11 +1,7 @@
 {
     "name": "@stamhoofd/cli",
     "version": "2.161.0",
-    "repository": {
-        "type": "git",
-        "url": "git+https://github.com/stamhoofd/stamhoofd.git",
-        "directory": "shared/cli"
-    },
+    "private": true,
     "type": "module",
     "main": "./dist/index.js",
     "module": "./dist/index.js",

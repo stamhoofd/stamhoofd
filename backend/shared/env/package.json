@@ -32,6 +32,11 @@
     "peerDependencies": {
         "@stamhoofd/cli": "workspace:*"
     },
+    "peerDependenciesMeta": {
+        "@stamhoofd/cli": {
+            "optional": true
+        }
+    },
     "license": "UNLICENCED",
     "publishConfig": {
         "access": "public"
