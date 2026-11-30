@@ -10,6 +10,7 @@ import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { Cart, CartItem, Customer, OrderData, OrderStatus, Permissions, ResourcePermissions, UserPermissions, WebshopTicketType } from '@stamhoofd/structures';
+import { getRequestedCameraConstraints } from '../helpers/fakeCamera.js';
 import { WorkerData } from '../helpers/index.js';
 import { getTicketUrl, isTicketLookup, TicketScannerDevice, toOfflineTickets } from '../helpers/page/webshop/TicketScannerDevice.js';
 import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
@@ -119,6 +120,24 @@ test.describe('Ticket scanner @ticket-scanner @extra', () => {
     }
 
     test.describe('Scanning', () => {
+        test('Should request a high camera resolution', async ({ browser, storageState }) => {
+            const webshop = await createTicketWebshop('Resolutie');
+            const device = await TicketScannerDevice.create({ browser, storageState, organization, webshop });
+
+            await device.openScanner();
+            await device.waitUntilReady();
+
+            // Without a resolution, browsers use 640x480, which looks zoomed in and blurry on phones
+            const constraints = await getRequestedCameraConstraints(device.page);
+            expect(constraints.length).toBeGreaterThan(0);
+            for (const constraint of constraints) {
+                expect(constraint.video).toMatchObject({
+                    width: { ideal: 1920 },
+                    height: { ideal: 1080 },
+                });
+            }
+        });
+
         test('Should accept a valid ticket once and warn when it is scanned again', async ({ browser, storageState }) => {
             const webshop = await createTicketWebshop('Geldig');
             const ticket = await createTicket(webshop);

@@ -199,6 +199,20 @@ const lastUpdatedText = computed(() => {
     return $t('zojuist');
 });
 
+/**
+ * Without a resolution, browsers use 640x480: the 4:3 frame is cropped a lot to fill a phone screen (looks zoomed in) and QR codes at a distance are only a few pixels wide.
+ */
+function getCameraConstraints(deviceId: string | null): MediaStreamConstraints {
+    return {
+        video: {
+            ...(deviceId ? { deviceId } : { facingMode: 'environment' }),
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+        },
+        audio: false,
+    };
+}
+
 function switchCamera() {
     cameraIndex.value += 1;
     if (cameraIndex.value > cameras.value.length - 1) {
@@ -207,10 +221,7 @@ function switchCamera() {
     console.log(cameraIndex.value);
     // this.scanner?.setCamera(cameras.value[cameraIndex.value].id)
 
-    setStream({
-        video: { deviceId: cameras.value[cameraIndex.value].deviceId },
-        audio: false,
-    }, true).catch(console.error);
+    setStream(getCameraConstraints(cameras.value[cameraIndex.value].deviceId), true).catch(console.error);
 }
 
 function toggleFlash() {
@@ -669,16 +680,7 @@ async function startScanning() {
 
     // Get access to the camera!
     if (navigator.mediaDevices) {
-        await setStream(
-            cameras.value.length > 0
-                ? {
-                        video: { deviceId: cameras.value[cameraIndex.value].deviceId },
-                        audio: false,
-                    }
-                : {
-                        video: { facingMode: 'environment' },
-                        audio: false,
-                    });
+        await setStream(getCameraConstraints(cameras.value.length > 0 ? cameras.value[cameraIndex.value].deviceId : null));
     }
 
     /* this.scanner = new QrScanner(videoRef.value as HTMLVideoElement, (result) => {

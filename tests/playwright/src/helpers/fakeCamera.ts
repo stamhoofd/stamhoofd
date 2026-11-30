@@ -37,7 +37,11 @@ export async function installFakeCamera(page: Page) {
             requestAnimationFrame(draw);
         };
 
-        navigator.mediaDevices.getUserMedia = async () => {
+        const requestedConstraints: MediaStreamConstraints[] = [];
+        (window as any).getRequestedCameraConstraints = () => requestedConstraints;
+
+        navigator.mediaDevices.getUserMedia = async (constraints?: MediaStreamConstraints) => {
+            requestedConstraints.push(constraints ?? {});
             if (!isDrawing) {
                 isDrawing = true;
                 draw();
@@ -52,4 +56,11 @@ export async function installFakeCamera(page: Page) {
  */
 export async function showQRCodeToCamera(page: Page, value: string | null) {
     await page.evaluate(value => (window as any).showToFakeCamera(value), value);
+}
+
+/**
+ * The constraints of every getUserMedia call of the page, oldest first.
+ */
+export async function getRequestedCameraConstraints(page: Page): Promise<MediaStreamConstraints[]> {
+    return await page.evaluate(() => (window as any).getRequestedCameraConstraints());
 }
