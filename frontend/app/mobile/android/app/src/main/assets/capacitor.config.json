@@ -1,25 +1,29 @@
 {
-    "appId": "com.stamhoofd.stamhoofd",
-    "appName": "Stamhoofd",
-    "webDir": "dist",
-    "loggingBehavior": "none",
-    "plugins": {
-        "Keyboard": {
-            "resize": "none",
-            "resizeOnFullScreen": false
-        },
-        "SystemBars": {
-            "insetsHandling": "disable"
-        },
-        "PushNotifications": {
-            "presentationOptions": ["badge", "sound", "alert"]
-        },
-        "CapacitorUpdater": {
-            "autoUpdate": false
-        }
-    },
-    "server": {
-        "hostname": "stamhoofd.app",
-        "androidScheme": "https"
-    }
+	"appId": "com.stamhoofd.stamhoofd",
+	"appName": "Stamhoofd",
+	"webDir": "dist",
+	"loggingBehavior": "none",
+	"plugins": {
+		"Keyboard": {
+			"resize": "none",
+			"resizeOnFullScreen": false
+		},
+		"SystemBars": {
+			"insetsHandling": "disable"
+		},
+		"PushNotifications": {
+			"presentationOptions": [
+				"badge",
+				"sound",
+				"alert"
+			]
+		},
+		"CapacitorUpdater": {
+			"autoUpdate": false
+		}
+	},
+	"server": {
+		"hostname": "stamhoofd.app",
+		"androidScheme": "https"
+	}
 }
