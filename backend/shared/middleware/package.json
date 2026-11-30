@@ -1,6 +1,6 @@
 {
     "name": "@stamhoofd/backend-middleware",
-    "version": "2.161.0",
+    "version": "2.161.1",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/stamhoofd/stamhoofd.git",
