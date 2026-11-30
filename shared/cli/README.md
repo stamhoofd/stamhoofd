@@ -573,6 +573,7 @@ Useful environment variables:
 - `STAMHOOFD_MYSQL_INNODB_BUFFER_POOL_SIZE` tunes the MySQL container InnoDB buffer pool size (e.g. `512M`, `1G`), defaulting to `4G`.
 - `STAMHOOFD_MYSQL_INNODB_BUFFER_POOL_INSTANCES` tunes the MySQL container InnoDB buffer pool instances defaulting to `4`.
 - `STAMHOOFD_MYSQL_SORT_BUFFER_SIZE` tunes the MySQL container sort buffer size (e.g. `8M`), defaulting to `2M`.
+- `STAMHOOFD_BELCOTAX_ENVIRONMENT=acceptance` connects the development API to FOD's Belcotax acceptance environment instead of the local Keycloak realm (see Local SSO).
 - `METABASE_PORT` overrides the local Metabase host port, defaulting to `3030`.
 - `METABASE_ADMIN_EMAIL` and `METABASE_ADMIN_PASSWORD` override the Metabase admin account the CLI signs in with, for an instance that was set up by hand (see Local Metabase).
 - `PUBLIC_IP`: Publish DNS records to your computers public IP address, and make Caddy listen on 0.0.0.0 instead of localhost. Useful for testing on local devices. E.g. `PUBLIC_IP=192.168.1.7 stam services restart` `PUBLIC_IP=192.168.1.7 stam dev all`
@@ -635,6 +636,8 @@ pnpm stam sso start "https://<organization-id>.api.stamhoofd/openid/callback"
 ```
 
 The command imports a local realm with the printed client and test user.
+
+The realm also stands in for FOD Financiën when connecting to Belcotax. To use FOD's acceptance environment instead, start the API with `STAMHOOFD_BELCOTAX_ENVIRONMENT=acceptance pnpm stam dev`. It reads the client ID and private key from `op://DevOps/Belcotax acceptance/client_id` and `op://DevOps/Belcotax acceptance/private_key`, and does not start when they can't be read. FOD has to register the redirect URI of your instance (printed by `pnpm stam sso config`), and fetches the public key from the JWKS URI of staging, so the key in 1Password must be the one staging uses.
 
 `pnpm stam test e2e` starts a second Keycloak from the same `SsoService`, on its own container, port (6400) and host (`playwright-sso.stamhoofd`), with a realm that allows the `/openid/callback` of every Playwright worker. It is started and stopped by the Playwright global setup, so it never restarts the server you started for manual testing. Like the other e2e services it binds a fixed port, so only one e2e run can be up at a time.
 
