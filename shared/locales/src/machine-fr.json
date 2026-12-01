@@ -1287,14 +1287,6 @@
     "original": "Enkel {gender}",
     "translation": "Uniquement {gender}"
   },
-  "%15J": {
-    "original": "Inschrijvingen is beperkt tot {gender}",
-    "translation": "Les inscriptions sont limitées à {gender}"
-  },
-  "%15K": {
-    "original": "{firstName} is te jong. Inschrijvingen is beperkt tot leden {born-in-after-1995}",
-    "translation": "{firstName} est trop jeune. Les inscriptions sont limitées aux membres {born-in-after-1995}"
-  },
   "%15L": {
     "original": "Ongeldig tarief",
     "translation": "Tarif invalide"
@@ -22031,10 +22023,6 @@
     "original": "Sleep een afbeelding hierheen of klik om te uploaden",
     "translation": "Dépose une image ici ou clique pour télécharger"
   },
-  "%a0A": {
-    "original": "{firstName} is te oud. Inschrijvingen is beperkt tot leden {born-in-after-1995}",
-    "translation": "{firstName} est trop âgé. L'inscription est limitée aux membres {born-in-after-1995}"
-  },
   "%a0C": {
     "original": "deelnemers",
     "translation": "participants"
@@ -23970,6 +23958,18 @@
   "%a9f": {
     "original": "Je kan enkel synchroniseren vanaf een account in de groepsadministratie met de functie (Adjunct) Verantwoordelijke Groepsadministratie (VGA).",
     "translation": "Vous ne pouvez synchroniser qu’à partir d’un compte dans l’administration de groupe avec la fonction (Adjoint) Responsable Administration de Groupe (VGA)."
+  },
+  "%a9g": {
+    "original": "{firstName} is te oud. Inschrijven is beperkt tot leden {born-in-after-1995}",
+    "translation": "{firstName} est trop âgé·e. L'inscription est réservée aux membres {born-in-after-1995}."
+  },
+  "%a9h": {
+    "original": "Inschrijven is beperkt tot {gender}",
+    "translation": "L'inscription est réservée à {gender}."
+  },
+  "%a9i": {
+    "original": "{firstName} is te jong. Inschrijven is beperkt tot leden {born-in-after-1995}",
+    "translation": "{firstName} est trop jeune. L'inscription est réservée aux membres {born-in-after-1995}."
   },
   "%aA": {
     "original": "Magische tekstvervanging",

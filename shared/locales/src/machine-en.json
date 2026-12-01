@@ -1279,14 +1279,6 @@
     "original": "Enkel {gender}",
     "translation": "Only {gender}"
   },
-  "%15J": {
-    "original": "Inschrijvingen is beperkt tot {gender}",
-    "translation": "Registrations are limited to {gender}"
-  },
-  "%15K": {
-    "original": "{firstName} is te jong. Inschrijvingen is beperkt tot leden {born-in-after-1995}",
-    "translation": "{firstName} is too young. Registrations are limited to members {born-in-after-1995}"
-  },
   "%15L": {
     "original": "Ongeldig tarief",
     "translation": "Invalid tariff"
@@ -21843,10 +21835,6 @@
     "original": "Sleep een afbeelding hierheen of klik om te uploaden",
     "translation": "Drag an image here or click to upload"
   },
-  "%a0A": {
-    "original": "{firstName} is te oud. Inschrijvingen is beperkt tot leden {born-in-after-1995}",
-    "translation": "{firstName} is too old. Registrations are limited to members {born-in-after-1995}"
-  },
   "%a0C": {
     "original": "deelnemers",
     "translation": "participants"
@@ -23782,6 +23770,18 @@
   "%a9f": {
     "original": "Je kan enkel synchroniseren vanaf een account in de groepsadministratie met de functie (Adjunct) Verantwoordelijke Groepsadministratie (VGA).",
     "translation": "You can only sync from an account with the role (Deputy) Responsible Group Administrator (VGA) in the group administration."
+  },
+  "%a9g": {
+    "original": "{firstName} is te oud. Inschrijven is beperkt tot leden {born-in-after-1995}",
+    "translation": "{firstName} is too old. Registration is only possible for members {born-in-after-1995}."
+  },
+  "%a9h": {
+    "original": "Inschrijven is beperkt tot {gender}",
+    "translation": "Registration is only possible for {gender}."
+  },
+  "%a9i": {
+    "original": "{firstName} is te jong. Inschrijven is beperkt tot leden {born-in-after-1995}",
+    "translation": "{firstName} is too young. Registration is only possible for members {born-in-after-1995}."
   },
   "%aA": {
     "original": "Magische tekstvervanging",

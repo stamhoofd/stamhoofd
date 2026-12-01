@@ -1035,7 +1035,7 @@ describe('getMatchingError', () => {
 
         expect(tooYoung?.message).toBe($t('%qX'));
         expect(tooOld?.message).toBe($t('%qY'));
-        expect(tooOld?.description).toBe($t('{firstName} is te oud. Inschrijven is beperkt tot leden {born-in-after-1995}'));
+        expect(tooOld?.description).toBe($t('%a9g'));
         expect(tooOld?.description).not.toBe(tooYoung?.description);
     });
 

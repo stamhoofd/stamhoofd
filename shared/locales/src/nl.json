@@ -3944,8 +3944,6 @@
   "%15G": "vragen",
   "%15H": "categorieën",
   "%15I": "Enkel {gender}",
-  "%15J": "Inschrijvingen is beperkt tot {gender}",
-  "%15K": "{firstName} is te jong. Inschrijvingen is beperkt tot leden {born-in-after-1995}",
   "%15L": "Ongeldig tarief",
   "%15N": "Je ontvangt geen fiscale attesten. Toch een Belgische nationaliteit? <button>Klik dan hier</button>",
   "%15O": "Deze ouder kan inloggen of registreren op één van de ingevoerde e-mailadressen en krijgt dan automatisch toegang tot de gegevens van {firstName} en het ledenportaal.",
@@ -7126,7 +7124,6 @@
   "%a07": "Deelnemersgegevens",
   "%a08": "artikelen",
   "%a09": "Sleep een afbeelding hierheen of klik om te uploaden",
-  "%a0A": "{firstName} is te oud. Inschrijvingen is beperkt tot leden {born-in-after-1995}",
   "%a0C": "deelnemers",
   "%a0D": "Kies welke gegevens iemand invult bij het inschrijven.",
   "%a0E": "Jouw inschrijvingen",
@@ -7603,5 +7600,8 @@
   "%a9a": "laatst gewijzigd op",
   "%a9c": "Neemt de volledige beschikbare ruimte in",
   "%a9d": "gegevens",
-  "%a9f": "Je kan enkel synchroniseren vanaf een account in de groepsadministratie met de functie (Adjunct) Verantwoordelijke Groepsadministratie (VGA)."
+  "%a9f": "Je kan enkel synchroniseren vanaf een account in de groepsadministratie met de functie (Adjunct) Verantwoordelijke Groepsadministratie (VGA).",
+  "%a9g": "{firstName} is te oud. Inschrijven is beperkt tot leden {born-in-after-1995}",
+  "%a9h": "Inschrijven is beperkt tot {gender}",
+  "%a9i": "{firstName} is te jong. Inschrijven is beperkt tot leden {born-in-after-1995}"
 }

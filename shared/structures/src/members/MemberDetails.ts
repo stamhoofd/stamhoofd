@@ -605,7 +605,7 @@ export class MemberDetails extends AutoEncoder {
                 if (group.settings.minAge && age < group.settings.minAge) {
                     return {
                         message: $t('%qX'),
-                        description: $t('{firstName} is te jong. Inschrijven is beperkt tot leden {born-in-after-1995}', {
+                        description: $t('%a9i', {
                             firstName: this.firstName,
                             'born-in-after-1995':
                                 group.settings.getAgeGenderDescription({ includeAge: true }) ?? '',
@@ -616,7 +616,7 @@ export class MemberDetails extends AutoEncoder {
                 if (group.settings.maxAge && age > group.settings.maxAge) {
                     return {
                         message: $t('%qY'),
-                        description: $t('{firstName} is te oud. Inschrijven is beperkt tot leden {born-in-after-1995}', {
+                        description: $t('%a9g', {
                             firstName: this.firstName,
                             'born-in-after-1995':
                                 group.settings.getAgeGenderDescription({ includeAge: true }) ?? '',
@@ -636,7 +636,7 @@ export class MemberDetails extends AutoEncoder {
                 message: $t('%15I', {
                     gender: group.settings.getAgeGenderDescription({ includeGender: true })!,
                 }),
-                description: $t('Inschrijven is beperkt tot {gender}', {
+                description: $t('%a9h', {
                     gender: group.settings.getAgeGenderDescription({ includeGender: true })!,
                 }),
             };
