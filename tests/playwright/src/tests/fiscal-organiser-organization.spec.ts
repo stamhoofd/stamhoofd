@@ -39,7 +39,7 @@ async function openDocuments(page: Page, organization: Organization, path = '') 
 async function createDraft(organization: Organization, { groups = [], year = 2026 }: { groups?: Group[]; year?: number } = {}) {
     const template = await new DocumentTemplateFactory({ groups, organizationId: organization.id, type: 'fiscal', year, status: DocumentStatus.Draft }).createWithoutSave();
     const answers = template.settings.fieldAnswers;
-    for (const [id, value] of [[FiscalOrganiserField.CompanyName, 'Scouts Gent vzw'], [FiscalOrganiserField.CompanyNumber, companyNumber], ['signature.name', 'Els Wouters'], ['signature.capacity', 'Voorzitter'], [FiscalOrganiserField.ContactName, 'Els Wouters'], [FiscalOrganiserField.Phone, '0470123456'], [FiscalOrganiserField.Email, 'els@example.com']]) {
+    for (const [id, value] of [[FiscalOrganiserField.CompanyName, 'Scouts Gent vzw'], [FiscalOrganiserField.CompanyNumber, companyNumber], ['signature.name', 'Els Wouters'], ['signature.capacity', 'Voorzitter'], [FiscalOrganiserField.ContactFirstName, 'Els'], [FiscalOrganiserField.ContactLastName, 'Wouters'], [FiscalOrganiserField.Phone, '0470123456'], [FiscalOrganiserField.Email, 'els@example.com']]) {
         answers.set(id, RecordTextAnswer.create({ settings: RecordSettings.create({ id, type: RecordType.Text }), value }));
     }
     answers.set(FiscalOrganiserField.CompanyAddress, RecordAddressAnswer.create({ settings: RecordSettings.create({ id: FiscalOrganiserField.CompanyAddress, type: RecordType.Address }), address }));
