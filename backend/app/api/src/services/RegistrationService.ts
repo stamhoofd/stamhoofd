@@ -2,7 +2,7 @@ import { ManyToOneRelation } from '@stamhoofd/node-database';
 import { encodeObject } from '@stamhoofd/common-encoding';
 import {
     BalanceItem,
-    Document,
+    DocumentTemplate,
     Group,
     Member,
     Organization,
@@ -73,6 +73,7 @@ export const RegistrationService = {
         if (options?.paid && registration.trialUntil && registration.trialUntil > new Date()) {
             registration.trialUntil = new Date();
         }
+        const wasDeactivated = registration.deactivatedAt !== null;
         registration.reservedUntil = null;
         registration.registeredAt = registration.registeredAt ?? new Date();
         registration.deactivatedAt = null;
@@ -88,6 +89,10 @@ export const RegistrationService = {
             await RegistrationService.sendEmailTemplate(registration, {
                 type: EmailTemplateType.RegistrationConfirmation,
             });
+        }
+
+        if (wasDeactivated) {
+            await DocumentTemplate.restoreForRegistrations([registration]);
         }
 
         const member = await Member.getByID(registration.memberId);
@@ -360,7 +365,7 @@ export const RegistrationService = {
 
         await PlatformMembershipService.updateMembershipsForId(registration.memberId);
 
-        await Document.deleteForRegistrations([registration]);
+        await DocumentTemplate.deleteForRegistrations([registration]);
     },
 
     /**
