@@ -62,7 +62,7 @@
         "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.2/xlsx-0.20.2.tgz"
     },
     "devDependencies": {
-        "@oxc-project/runtime": "0.159.0",
+        "@oxc-project/runtime": "0.160.0",
         "@stamhoofd/types": "workspace:*",
         "@stylistic/eslint-plugin": "5.10.0",
         "@testing-library/dom": "10.4.2",
@@ -80,8 +80,8 @@
         "eslint-plugin-stamhoofd": "workspace:*",
         "maildev": "2.2.1",
         "nodemon": "3.1.14",
-        "oxfmt": "0.79.0",
-        "oxlint": "1.94.0",
+        "oxfmt": "0.80.0",
+        "oxlint": "1.95.0",
         "oxlint-plugin-stamhoofd": "workspace:*",
         "oxlint-tsgolint": "7.0.2008",
         "postcss-discard-duplicates": "8.0.4",
