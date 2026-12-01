@@ -470,6 +470,11 @@ function mergeParent(base: Parent, other: Parent, baseDetails: MemberDetails) {
     mergeEmail(base, other);
     mergePhone(base, other, baseDetails);
     mergeAddress(base, other, baseDetails);
+
+    if (other.nationalRegisterNumber) {
+        base.nationalRegisterNumber = other.nationalRegisterNumber;
+    }
+    merge(base, other, 'isMemberTaxDependent');
 }
 
 function mergeEmail(

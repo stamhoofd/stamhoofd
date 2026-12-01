@@ -6,6 +6,7 @@ import {
     EmergencyContact,
     Gender,
     MemberDetails,
+    NationalRegisterNumberOptOut,
     Parent,
     ReceivableBalanceType,
     RecordAnswer,
@@ -772,6 +773,78 @@ describe('member merge', () => {
 
             expect(m1.details.email).toBe('example@example.com');
             expect(m1.details.alternativeEmails).toEqual([]);
+        });
+
+        describe('Parent national register number and tax dependency get merged', () => {
+            function mergeParents(baseParent: Parent, otherParent: Parent) {
+                const m1 = new Member();
+                const m2 = new Member();
+                m1.details = MemberDetails.create({
+                    firstName: 'John',
+                    lastName: 'Doe',
+                    parents: [baseParent],
+                });
+                m2.details = MemberDetails.create({
+                    firstName: 'John',
+                    lastName: 'Doe',
+                    parents: [otherParent],
+                });
+
+                mergeMemberDetails(m1, m2);
+
+                expect(m1.details.parents).toHaveLength(1);
+                return m1.details.parents[0];
+            }
+
+            test('Values of other are copied to base', () => {
+                const parent = mergeParents(
+                    Parent.create({ firstName: 'Jane', lastName: 'Doe' }),
+                    Parent.create({
+                        firstName: 'Jane',
+                        lastName: 'Doe',
+                        nationalRegisterNumber: '93.10.07-123.45',
+                        isMemberTaxDependent: true,
+                    }),
+                );
+
+                expect(parent.nationalRegisterNumber).toBe('93.10.07-123.45');
+                expect(parent.isMemberTaxDependent).toBe(true);
+            });
+
+            test('Values of base are kept when other is empty', () => {
+                const parent = mergeParents(
+                    Parent.create({
+                        firstName: 'Jane',
+                        lastName: 'Doe',
+                        nationalRegisterNumber: '93.10.07-123.45',
+                        isMemberTaxDependent: false,
+                    }),
+                    Parent.create({ firstName: 'Jane', lastName: 'Doe' }),
+                );
+
+                expect(parent.nationalRegisterNumber).toBe('93.10.07-123.45');
+                expect(parent.isMemberTaxDependent).toBe(false);
+            });
+
+            test('Values of other have priority', () => {
+                const parent = mergeParents(
+                    Parent.create({
+                        firstName: 'Jane',
+                        lastName: 'Doe',
+                        nationalRegisterNumber: '93.10.07-123.45',
+                        isMemberTaxDependent: true,
+                    }),
+                    Parent.create({
+                        firstName: 'Jane',
+                        lastName: 'Doe',
+                        nationalRegisterNumber: NationalRegisterNumberOptOut,
+                        isMemberTaxDependent: false,
+                    }),
+                );
+
+                expect(parent.nationalRegisterNumber).toBe(NationalRegisterNumberOptOut);
+                expect(parent.isMemberTaxDependent).toBe(false);
+            });
         });
 
         describe('Parents have access get merged', () => {
