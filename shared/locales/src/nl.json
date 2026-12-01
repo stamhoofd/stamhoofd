@@ -7603,5 +7603,6 @@
   "%a9f": "Je kan enkel synchroniseren vanaf een account in de groepsadministratie met de functie (Adjunct) Verantwoordelijke Groepsadministratie (VGA).",
   "%a9g": "{firstName} is te oud. Inschrijven is beperkt tot leden {born-in-after-1995}",
   "%a9h": "Inschrijven is beperkt tot {gender}",
-  "%a9i": "{firstName} is te jong. Inschrijven is beperkt tot leden {born-in-after-1995}"
+  "%a9i": "{firstName} is te jong. Inschrijven is beperkt tot leden {born-in-after-1995}",
+  "%a9j": "Er schrijven momenteel veel mensen tegelijk in. Probeer het over enkele ogenblikken opnieuw."
 }

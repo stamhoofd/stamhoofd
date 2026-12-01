@@ -214,9 +214,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             throw new SimpleError({
                 code: 'too_busy',
                 message,
-                human: $t(
-                    'Er schrijven momenteel veel mensen tegelijk in. Probeer het over enkele ogenblikken opnieuw.',
-                ),
+                human: $t('%a9j'),
                 statusCode: 503,
             });
         }

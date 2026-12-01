@@ -23783,6 +23783,10 @@
     "original": "{firstName} is te jong. Inschrijven is beperkt tot leden {born-in-after-1995}",
     "translation": "{firstName} is too young. Registration is only possible for members {born-in-after-1995}."
   },
+  "%a9j": {
+    "original": "Er schrijven momenteel veel mensen tegelijk in. Probeer het over enkele ogenblikken opnieuw.",
+    "translation": "Many people are trying to register at the same time right now. Please try again in a few moments."
+  },
   "%aA": {
     "original": "Magische tekstvervanging",
     "translation": "Magic text replacement"
