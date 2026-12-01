@@ -5,6 +5,7 @@
         :title="title"
         :column-configuration-id="configurationId"
         :all-columns="allColumns"
+        :default-sort-column="emailColumn"
         :estimated-rows="estimatedRows"
         :route
     >
@@ -49,6 +50,16 @@ function formatBoolean(value: boolean) {
     return value ? $t('%wo') : $t('%18s');
 }
 
+// Sorted on email by default: unlike the name, it is indexed
+const emailColumn = new Column<ObjectType, string>({
+    id: 'email',
+    name: $t('%1FK'),
+    getValue: account => account.user.email,
+    minimumWidth: 100,
+    recommendedWidth: 250,
+    grow: true,
+});
+
 const allColumns: Column<ObjectType, any>[] = [
     new Column<ObjectType, string>({
         id: 'name',
@@ -74,14 +85,7 @@ const allColumns: Column<ObjectType, any>[] = [
                 }),
             ]),
 
-    new Column<ObjectType, string>({
-        id: 'email',
-        name: $t('%1FK'),
-        getValue: account => account.user.email,
-        minimumWidth: 100,
-        recommendedWidth: 250,
-        grow: true,
-    }),
+    emailColumn,
 
     new Column<ObjectType, boolean>({
         id: 'hasPassword',
