@@ -53,6 +53,7 @@ export async function disableAutoUpdateForFiscalDocuments(now: Date): Promise<bo
         .where('year', now.getFullYear() - 1)
         // where updates enabled
         .andWhere('updatesEnabled', true)
+        .andWhere('deletedAt', null)
         // where type is fiscal
         .andWhere(
             SQL.jsonExtract(SQL.column('privateSettings'), '$.value.templateDefinition.type'),
@@ -78,6 +79,7 @@ export async function disableAutoUpdateForOtherDocuments(now: Date) {
         .set('updatesEnabled', false)
         // where updates enabled
         .where('updatesEnabled', true)
+        .andWhere('deletedAt', null)
         // where published 90 days ago
         .andWhere('publishedAt', '>=', min)
         .andWhere('publishedAt', '<', max)
