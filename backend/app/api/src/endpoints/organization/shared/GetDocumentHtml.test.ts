@@ -126,4 +126,52 @@ describe('GetDocumentHtml renderer grants', () => {
         const response = await testServer.test(endpoint, request());
         expect(response.body.toString()).toBe('<html>Document</html>');
     });
+
+    /**
+     * The member portal hides these documents, so fetching them by an id kept from before has to fail too
+     */
+    test.each([
+        ['a deleted document', DocumentStatus.Deleted, true],
+        ['an incomplete document of a template without updates', DocumentStatus.MissingData, false],
+    ] as const)('a member cannot fetch %s', async (_, status, updatesEnabled) => {
+        const organization = await new OrganizationFactory({}).create();
+        const group = await new GroupFactory({ organization }).create();
+        const user = await new UserFactory({ organization }).create();
+        const member = await new MemberFactory({ organization, user }).create();
+        const token = await SessionService.createSession(user);
+
+        const template = await new DocumentTemplateFactory({
+            groups: [group],
+            status: DocumentStatus.Published,
+            updatesEnabled,
+        }).create();
+
+        const document = new Document();
+        document.organizationId = organization.id;
+        document.templateId = template.id;
+        document.memberId = member.id;
+        document.status = status;
+        document.data = DocumentData.create({ name: 'Test document' });
+        await document.save();
+
+        vi.spyOn(DocumentRenderService, 'getRenderedHtml').mockResolvedValue(
+            '<html>Document</html>',
+        );
+        const request = () =>
+            Request.get({
+                path: `/documents/${document.id}/html`,
+                host: organization.getApiHost(),
+                headers: { authorization: `Bearer ${token.accessToken}` },
+            });
+        const endpoint = new GetDocumentHtml();
+
+        await expect(testServer.test(endpoint, request())).rejects.toThrow();
+        expect(DocumentRenderService.getRenderedHtml).not.toHaveBeenCalled();
+
+        document.status = DocumentStatus.Published;
+        await document.save();
+
+        const response = await testServer.test(endpoint, request());
+        expect(response.body.toString()).toBe('<html>Document</html>');
+    });
 });

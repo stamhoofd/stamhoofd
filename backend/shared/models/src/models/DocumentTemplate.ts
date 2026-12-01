@@ -194,6 +194,20 @@ export class DocumentTemplate extends QueryableModel {
     }
 
     /**
+     * Members only see the documents of a published template. They see incomplete documents so they can complete
+     * their data, which is pointless once the template no longer updates its documents.
+     */
+    isDocumentVisibleToMembers(document: Document) {
+        if (this.status !== DocumentStatus.Published) {
+            return false;
+        }
+        if (document.status === DocumentStatus.MissingData) {
+            return this.updatesEnabled;
+        }
+        return document.status === DocumentStatus.Published;
+    }
+
+    /**
      * Still do an update when answers are locked
      */
     async updateAnswers(document: Document) {
