@@ -1,4 +1,9 @@
-import { BelcotaxApiLog, BelcotaxApiLogAction } from '@stamhoofd/models';
+import {
+    BelcotaxApiLog,
+    BelcotaxApiLogAction,
+    BelcotaxOidcLogin,
+    UserFactory,
+} from '@stamhoofd/models';
 import { deleteOldBelcotaxApiLogs } from './delete-old-belcotax-api-logs.js';
 
 describe('Cron.deleteOldBelcotaxApiLogs', () => {
@@ -26,5 +31,33 @@ describe('Cron.deleteOldBelcotaxApiLogs', () => {
 
         expect(await BelcotaxApiLog.getByID(old.id)).toBeUndefined();
         expect(await BelcotaxApiLog.getByID(recent.id)).toBeDefined();
+    });
+
+    async function createLogin(expiresAt: Date) {
+        const user = await new UserFactory({}).create();
+        const login = new BelcotaxOidcLogin();
+        login.state = crypto.randomUUID();
+        login.nonce = 'nonce';
+        login.codeVerifier = 'verifier';
+        login.companyNumber = '0662348959';
+        login.userId = user.id;
+        login.redirectUri = 'https://' + STAMHOOFD.domains.dashboard;
+        login.spaState = 'spa-state-1234567890';
+        login.expiresAt = expiresAt;
+        await login.save();
+        return login;
+    }
+
+    test('deletes logins at FOD that never came back', async () => {
+        // Another day than the other test: the cron runs once a day
+        const now = new Date(2027, 2, 11, 4, 30);
+        const expired = await createLogin(new Date(2027, 2, 11, 4, 0));
+        const pending = await createLogin(new Date(2027, 2, 11, 4, 40));
+
+        vi.useFakeTimers({ now, toFake: ['Date'] });
+        await deleteOldBelcotaxApiLogs();
+
+        expect(await BelcotaxOidcLogin.getByID(expired.id)).toBeUndefined();
+        expect(await BelcotaxOidcLogin.getByID(pending.id)).toBeDefined();
     });
 });
