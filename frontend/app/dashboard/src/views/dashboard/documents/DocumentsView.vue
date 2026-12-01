@@ -37,6 +37,7 @@ import { useDocumentsObjectFetcher } from '@stamhoofd/components/fetchers/useDoc
 import { computed } from 'vue';
 import { documentListRow } from './documentListRow';
 import { DocumentActionBuilder } from './DocumentActionBuilder';
+import { getBelcotaxWarnings } from './getBelcotaxWarnings';
 import { getBelcotaxKey, hasDocumentNumbers } from './hasDocumentNumbers';
 
 const props = defineProps<{
@@ -131,7 +132,10 @@ const allColumns: Column<Document, any>[] = [
         name: $t('%1UL'),
         allowSorting: false,
         getValue: (document) => {
-            return [...document.data.fieldAnswers.values()].flatMap(answer => answer.getWarnings());
+            return [
+                ...[...document.data.fieldAnswers.values()].flatMap(answer => answer.getWarnings()),
+                ...getBelcotaxWarnings(props.template, document),
+            ];
         },
         format: (warnings) => {
             if (warnings.length === 1) {
