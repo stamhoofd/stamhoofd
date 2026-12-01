@@ -374,27 +374,48 @@ export const RegistrationService = {
     },
 
     /**
+     * The stock a registration uses in its group, when it uses stock
+     */
+    getGroupStockReservations(registration: Registration): StockReservation[] {
+        return [
+            StockReservation.create({
+                objectId: registration.groupPrice.id,
+                objectType: 'GroupPrice',
+                amount: 1,
+            }),
+            ...registration.options.map((o) => {
+                return StockReservation.create({
+                    objectId: o.option.id,
+                    objectType: 'GroupOption',
+                    amount: o.amount,
+                });
+            }),
+        ];
+    },
+
+    /**
+     * The stock reservations stored in a registration that uses stock: its group, with the stock it uses there
+     */
+    getStockReservations(registration: Registration): StockReservation[] {
+        return [
+            StockReservation.create({
+                objectId: registration.groupId,
+                objectType: 'Group',
+                amount: 1,
+                children: RegistrationService.getGroupStockReservations(registration),
+            }),
+        ];
+    },
+
+    /**
      * Avoid calling this method directly. This can cause race conditions.
      */
     async unsafeStockUpdate(updated: Registration) {
         const includeStock = updated.shouldIncludeStock();
 
         // Group level stock reservations (stored in the group)
-        const groupStockReservations: StockReservation[] = includeStock
-            ? [
-                  StockReservation.create({
-                      objectId: updated.groupPrice.id,
-                      objectType: 'GroupPrice',
-                      amount: 1,
-                  }),
-                  ...updated.options.map((o) => {
-                      return StockReservation.create({
-                          objectId: o.option.id,
-                          objectType: 'GroupOption',
-                          amount: o.amount,
-                      });
-                  }),
-              ]
+        const groupStockReservations = includeStock
+            ? RegistrationService.getGroupStockReservations(updated)
             : [];
 
         // Replace the reservations we've already made. Each group is updated at once: freeing first
@@ -413,15 +434,7 @@ export const RegistrationService = {
         }
 
         if (includeStock) {
-            updated.stockReservations = [
-                // Global level stock reservations (stored in each group)
-                StockReservation.create({
-                    objectId: updated.groupId,
-                    objectType: 'Group',
-                    amount: 1,
-                    children: groupStockReservations,
-                }),
-            ];
+            updated.stockReservations = RegistrationService.getStockReservations(updated);
             await updated.save();
         } else {
             if (updated.stockReservations.length) {

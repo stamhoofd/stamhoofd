@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { ManyToOneRelation } from '@stamhoofd/node-database';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
@@ -23,6 +24,8 @@ import {
 import { QueueHandler } from '@stamhoofd/queues';
 import type {
     BalanceItem as BalanceItemStruct,
+    Group as GroupStruct,
+    Organization as OrganizationStruct,
     PlatformMember,
     RegisterCheckout,
     RegisterItem,
@@ -38,6 +41,7 @@ import {
     PlatformFamily,
     ReceivableBalanceType,
     RegisterResponse,
+    StockReservation,
     TranslatedString,
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
@@ -83,22 +87,43 @@ type CheckoutContext = {
     whoWillPayNow: 'member' | 'organization' | 'nobody';
 };
 
+type Deactivation = { registration: Registration; cancellationFeePercentage: number };
+
+type WaitingReservation = {
+    request: DecodedRequest<Params, Query, Body>;
+    prepared: PreparedCheckout;
+    queuedAt: number;
+    /**
+     * Runs a function in the context of this checkout's request (user, audit log context...)
+     */
+    runInContext: <R>(fn: () => R) => R;
+    resolve: (reserved: ReservedCheckout) => void;
+    reject: (error: unknown) => void;
+};
+
 /**
- * What the second phase of a checkout continues with after the first phase reserved the stock.
+ * A validated checkout of which nothing was saved yet.
  */
-type ReservedCheckout = {
+type PreparedCheckout = {
+    body: IDRegisterCheckout;
     checkout: RegisterCheckout;
     members: MemberWithUsersRegistrationsAndGroups[];
+    platformMembers: PlatformMember[];
     accessibleMemberIds: Set<string>;
     groups: Group[];
+    organizationStruct: OrganizationStruct;
+    memberBalanceItemsStructs: BalanceItemStruct[];
     payRegistrations: { registration: RegistrationWithMemberAndGroup; item: RegisterItem }[];
-    deactivatedRegistrations: Registration[];
+    deactivations: Deactivation[];
     balanceItemsModels: BalanceItem[];
     payingOrganization: Organization | null;
-    /**
-     * Released when the checkout is finished
-     */
-    lockedKeys: string[];
+};
+
+/**
+ * What the last phase of a checkout continues with after the stock was reserved.
+ */
+type ReservedCheckout = PreparedCheckout & {
+    deactivatedRegistrations: Registration[];
 };
 
 function hasStockLimit(group: Group) {
@@ -116,10 +141,22 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
     bodyDecoder = IDRegisterCheckout as Decoder<IDRegisterCheckout>;
 
     /**
-     * Members and balance items of checkouts that left the queue and are still being finished. Like the
-     * queue itself, this only protects checkouts handled by the same process.
+     * Members, balance items and registrations of checkouts that are still running. Like the queue,
+     * this only protects checkouts handled by the same process.
      */
     static readonly lockedKeys = new Set<string>();
+
+    /**
+     * Per organization, the checkouts that wait for the next batch in the queue
+     */
+    static readonly waitingReservations = new Map<string, WaitingReservation[]>();
+
+    /**
+     * Keeps the work of one batch short, so it doesn't block other requests for long
+     */
+    static get maxBatchSize() {
+        return 100;
+    }
 
     protected doesMatch(request: Request): [true, Params] | [false] {
         if (request.method !== 'POST') {
@@ -215,79 +252,94 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             }
         }
 
-        // Update balances before we start. Checkouts that are still running for the same members are
-        // refused below, so this doesn't need to wait in the queue.
+        // Update balances before we start
         await BalanceItemService.flushCaches(organization.id);
 
-        const queuedAt = Date.now();
-
-        // Checkouts of the same organization reserve their stock one at a time, so the stock a cart is
-        // validated against already includes the registrations and reservations made just before it
-        const reserved = await QueueHandler.schedule(
-            'register-members-' + organization.id,
-            async () => {
-                this.throwIfQueuedCheckoutIsStale(request, queuedAt);
-                return await this.reserve(request, { organization, user, whoWillPayNow });
-            },
-        );
-
-        // The reservations hold the stock, so the slow part (balance items and the payment provider)
-        // can run outside the queue
+        const context = { organization, user, whoWillPayNow };
+        const lockedKeys: string[] = [];
         try {
-            return await this.finish(request, { organization, user, whoWillPayNow }, reserved);
+            this.lock(this.getRequestLockKeys(organization, request.body), lockedKeys);
+            const prepared = await this.prepare(request, context, lockedKeys);
+
+            // Administrators of the organization can exceed the stock, so it is not validated for them
+            const validatesStock =
+                !prepared.checkout.isAdminFromSameOrganization &&
+                prepared.groups.some(hasStockLimit);
+
+            let reserved: ReservedCheckout;
+            if (validatesStock) {
+                reserved = await this.reserveInQueue(organization, request, prepared);
+            } else {
+                this.throwIfCheckoutIsStale(request, { queuedAt: null });
+                reserved = await this.reserve(prepared, prepared.groups);
+            }
+
+            // The reservations hold the stock, so the slow part (balance items and the payment provider)
+            // can run outside the queue
+            return await this.finish(request, context, reserved);
         } finally {
-            for (const key of reserved.lockedKeys) {
+            for (const key of lockedKeys) {
                 RegisterMembersEndpoint.lockedKeys.delete(key);
             }
         }
     }
 
     /**
-     * Keys are scoped to the organization, because only checkouts of the same organization share the
-     * queue that checks and adds them.
+     * The members, balance items and deleted or replaced registrations in the request. They are locked
+     * before anything is loaded, so their data can't change while the checkout runs.
      */
-    private getLockKeys(
-        organization: Organization,
-        members: MemberWithUsersRegistrationsAndGroups[],
-        balanceItems: BalanceItem[],
-    ) {
+    private getRequestLockKeys(organization: Organization, body: IDRegisterCheckout) {
         return [
-            ...members.map((m) => organization.id + '/member-' + m.id),
-            ...balanceItems.map((b) => organization.id + '/balance-item-' + b.id),
+            ...body.memberIds.map((id) => organization.id + '/member-' + id),
+            ...body.cart.balanceItems.map((b) => organization.id + '/balance-item-' + b.item.id),
+            ...[
+                ...body.cart.deleteRegistrations.map((d) => d.registrationId),
+                ...body.cart.items.flatMap((i) => i.replaceRegistrationIds),
+            ].map((id) => organization.id + '/registration-' + id),
         ];
     }
 
     /**
-     * Throws when another checkout that is still creating its payment involves the same members or
-     * balance items: it would be validated before the other one is activated or its payment is pending,
-     * so the same member could be registered twice or the same balance item paid twice.
+     * Locks keys until the checkout is finished, and adds them to `held` so they are released.
+     * Another checkout for the same members, balance items or registrations would be validated
+     * before this one is activated or its payment is pending, so the same member could be registered
+     * twice or the same balance item paid twice.
      */
-    private assertNotLocked(keys: string[]) {
-        if (keys.some((key) => RegisterMembersEndpoint.lockedKeys.has(key))) {
+    private lock(keys: string[], held: string[]) {
+        const newKeys = Formatter.uniqueArray(keys).filter((key) => !held.includes(key));
+
+        // Checking and adding happens synchronously, so two checkouts can't both pass
+        if (newKeys.some((key) => RegisterMembersEndpoint.lockedKeys.has(key))) {
             throw new SimpleError({
                 code: 'checkout_in_progress',
-                message: 'Another checkout for the same members or balance items is in progress',
+                message:
+                    'Another checkout for the same members, balance items or registrations is in progress',
                 human: $t(
                     'Er wordt al een andere inschrijving of betaling verwerkt. Probeer het over enkele ogenblikken opnieuw.',
                 ),
                 statusCode: 409,
             });
         }
+        for (const key of newKeys) {
+            RegisterMembersEndpoint.lockedKeys.add(key);
+            held.push(key);
+        }
     }
 
     /**
-     * When the connection is gone, nobody receives the response: the checkout would still reserve
-     * stock and create a payment. A checkout that waited too long might not finish before the
-     * connection times out either.
+     * Called right before anything is saved. When the connection is gone, nobody receives the
+     * response: the checkout would still reserve stock and create a payment. A checkout that waited
+     * too long in the queue might not finish before the connection times out either. The time spent
+     * before the queue is not limited: that only depends on the size of the checkout itself.
      */
-    private throwIfQueuedCheckoutIsStale(
+    private throwIfCheckoutIsStale(
         request: DecodedRequest<Params, Query, Body>,
-        queuedAt: number,
+        { queuedAt }: { queuedAt: number | null },
     ) {
         let message: string | null = null;
         if (request.request.request?.socket.destroyed) {
-            message = 'Connection closed while waiting in the queue';
-        } else if (Date.now() - queuedAt > maxQueueWaitTime) {
+            message = 'Connection closed before the checkout was saved';
+        } else if (queuedAt !== null && Date.now() - queuedAt > maxQueueWaitTime) {
             message = 'Checkout waited too long in the queue';
         }
 
@@ -301,15 +353,61 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
         }
     }
 
+    private async loadBalanceItems(organization: Organization, body: IDRegisterCheckout) {
+        const balanceItemIds = body.cart.balanceItems.map((i) => i.item.id);
+        if (balanceItemIds.length === 0) {
+            return [];
+        }
+        const balanceItems = await BalanceItem.where({
+            id: { sign: 'IN', value: balanceItemIds },
+            organizationId: organization.id,
+        });
+        if (balanceItems.length !== balanceItemIds.length) {
+            throw new SimpleError({
+                code: 'invalid_data',
+                message: $t('%vg'),
+            });
+        }
+        return balanceItems;
+    }
+
     /**
-     * Validates the checkout against the current stock and saves the registrations with a reservation
-     * (and deactivates deleted registrations), so the next checkout is validated against it.
-     * Runs in the checkout queue of the organization: keep this as short as possible.
+     * Only allow balance items of the user, the user's members or the paying organization
+     * (members of balance items are access checked separately when registering as an organization)
      */
-    private async reserve(
+    private assertBalanceItemsAllowed(
+        body: IDRegisterCheckout,
+        user: User,
+        members: MemberWithUsersRegistrationsAndGroups[],
+        balanceItems: BalanceItem[],
+    ) {
+        const userMemberIds = new Set(members.map((m) => m.id));
+        for (const balanceItem of balanceItems) {
+            const allowed = body.asOrganizationId
+                ? balanceItem.memberId !== null ||
+                  balanceItem.payingOrganizationId === body.asOrganizationId
+                : (balanceItem.memberId !== null && userMemberIds.has(balanceItem.memberId)) ||
+                  balanceItem.userId === user.id;
+
+            if (!allowed) {
+                throw new SimpleError({
+                    code: 'invalid_data',
+                    message: $t('%vg'),
+                });
+            }
+        }
+    }
+
+    /**
+     * Loads, authorizes and validates the checkout, and builds the registrations without saving
+     * anything yet. Runs outside the queue: a cart that doesn't fit the stock is refused without
+     * waiting for other checkouts.
+     */
+    private async prepare(
         request: DecodedRequest<Params, Query, Body>,
         { organization, user, whoWillPayNow }: CheckoutContext,
-    ): Promise<ReservedCheckout> {
+        lockedKeys: string[],
+    ): Promise<PreparedCheckout> {
         const deleteRegistrationIds = request.body.cart.deleteRegistrations.map(
             (i) => i.registrationId,
         );
@@ -320,23 +418,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
         ).filter((r) => r.organizationId === organization.id);
 
         // Validate balance items (can only happen serverside)
-        const balanceItemIds = request.body.cart.balanceItems.map((i) => i.item.id);
-        console.log('cart ids', balanceItemIds);
-        let memberBalanceItemsStructs: BalanceItemStruct[] = [];
-        let balanceItemsModels: BalanceItem[] = [];
-        if (balanceItemIds.length > 0) {
-            balanceItemsModels = await BalanceItem.where({
-                id: { sign: 'IN', value: balanceItemIds },
-                organizationId: organization.id,
-            });
-            if (balanceItemsModels.length !== balanceItemIds.length) {
-                throw new SimpleError({
-                    code: 'invalid_data',
-                    message: $t('%vg'),
-                });
-            }
-            memberBalanceItemsStructs = balanceItemsModels.map((i) => i.getStructure());
-        }
+        let balanceItemsModels = await this.loadBalanceItems(organization, request.body);
 
         let members: MemberWithUsersRegistrationsAndGroups[] = [];
         if (request.body.asOrganizationId) {
@@ -351,23 +433,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             members = await Member.getMembersWithRegistrationForUser(user);
         }
 
-        // Only allow balance items of the user, the user's members or the paying organization
-        // (members of balance items are access checked below when registering as an organization)
-        const userMemberIds = new Set(members.map((m) => m.id));
-        for (const balanceItem of balanceItemsModels) {
-            const allowed = request.body.asOrganizationId
-                ? balanceItem.memberId !== null ||
-                  balanceItem.payingOrganizationId === request.body.asOrganizationId
-                : (balanceItem.memberId !== null && userMemberIds.has(balanceItem.memberId)) ||
-                  balanceItem.userId === user.id;
-
-            if (!allowed) {
-                throw new SimpleError({
-                    code: 'invalid_data',
-                    message: $t('%vg'),
-                });
-            }
-        }
+        this.assertBalanceItemsAllowed(request.body, user, members, balanceItemsModels);
         const groupIds = request.body.groupIds;
         const groups = await Group.getByIDs(...groupIds);
 
@@ -488,8 +554,26 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             platformMembers.push(...family.members);
         }
 
-        const lockedKeys = this.getLockKeys(organization, members, balanceItemsModels);
-        this.assertNotLocked(lockedKeys);
+        // Also lock the other members we loaded, such as family members used for bundle discounts.
+        // They were loaded before they were locked, so their discounts could miss a checkout that
+        // finished in between. Note: two checkouts for different members of the same family can
+        // refuse each other this way, and then both have to try again.
+        this.lock(
+            [
+                ...members.map((m) => m.id),
+                // Balance items of the user can belong to a member that is not linked to the user
+                ...balanceItemsModels.flatMap((b) => (b.memberId ? [b.memberId] : [])),
+            ].map((id) => organization.id + '/member-' + id),
+            lockedKeys,
+        );
+
+        // A checkout that deleted a registration of these members in the meantime could have canceled
+        // the balance items we loaded before locking the members. It finished by now, so reload them.
+        if (balanceItemsModels.length) {
+            balanceItemsModels = await this.loadBalanceItems(organization, request.body);
+            this.assertBalanceItemsAllowed(request.body, user, members, balanceItemsModels);
+        }
+        const memberBalanceItemsStructs = balanceItemsModels.map((i) => i.getStructure());
 
         const checkout = request.body.hydrate({
             members: platformMembers,
@@ -509,7 +593,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             registration: RegistrationWithMemberAndGroup;
             item: RegisterItem;
         }[] = [];
-        const deactivatedRegistrations: Registration[] = [];
+        const deactivations: Deactivation[] = [];
 
         if (checkout.cart.isEmpty) {
             throw new SimpleError({
@@ -799,28 +883,63 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
                 });
             }
 
+            deactivations.push({ registration: existingRegistration, cancellationFeePercentage });
+        }
+
+        return {
+            body: request.body,
+            checkout,
+            members,
+            platformMembers,
+            accessibleMemberIds,
+            groups,
+            organizationStruct,
+            memberBalanceItemsStructs,
+            payRegistrations,
+            deactivations,
+            balanceItemsModels,
+            payingOrganization,
+        };
+    }
+
+    /**
+     * Saves the registrations of a prepared checkout with a reservation and deactivates the deleted
+     * registrations. For groups with limited stock this runs in the checkout queue of the
+     * organization: keep this as short as possible.
+     */
+    private async reserve(
+        prepared: PreparedCheckout,
+        currentGroups: Group[],
+        reservedInGroups: Registration[] = [],
+    ): Promise<ReservedCheckout> {
+        const { members, payRegistrations, deactivations } = prepared;
+        const groups = [...currentGroups];
+        const registrations = payRegistrations.map((p) => p.registration);
+        const deactivatedRegistrations: Registration[] = [];
+
+        for (const { registration, cancellationFeePercentage } of deactivations) {
             // We can alter right away since whoWillPayNow is nobody, and shouldMarkValid will always be true
             // Find all balance items of this registration and set them to Canceled
             if (cancellationFeePercentage !== 100_00) {
                 // Only cancel balances if we don't charge 100% cancellation fee
                 // Also - this avoid creating a new cancellation fee balance item together with canceling the registration balance item, which is more complicated
-                await BalanceItem.deleteForDeletedRegistration(existingRegistration.id, {
+                await BalanceItem.deleteForDeletedRegistration(registration.id, {
                     cancellationFeePercentage,
                 });
             }
 
             // Clear the registration
-            let group = groups.find((g) => g.id === existingRegistration.groupId);
+            let group = groups.find((g) => g.id === registration.groupId);
             if (!group) {
-                group = await Group.getByID(existingRegistration.groupId);
+                group = await Group.getByID(registration.groupId);
                 if (group) {
                     groups.push(group);
                 }
             }
-            const member = members.find((m) => m.id === existingRegistration.memberId);
+            const member = members.find((m) => m.id === registration.memberId);
 
-            await RegistrationService.deactivate(existingRegistration, group, member);
-            deactivatedRegistrations.push(existingRegistration);
+            await RegistrationService.deactivate(registration, group, member);
+            deactivatedRegistrations.push(registration);
         }
 
         try {
@@ -832,6 +951,11 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
                     group && hasStockLimit(group)
                         ? new Date(new Date().getTime() + 1000 * 60 * 30)
                         : null;
+                if (reservedInGroups.includes(registration)) {
+                    // Its stock was already added to the group
+                    registration.stockReservations =
+                        RegistrationService.getStockReservations(registration);
+                }
                 await registration.save();
             }
 
@@ -839,28 +963,235 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             // scheduled while deactivating are asynchronous and would land too late.
             // Note: a failing stock update is only logged, it does not end up in the catch below.
             for (const registration of [...registrations, ...deactivatedRegistrations]) {
-                await RegistrationService.scheduleStockUpdateAsync(registration.id);
+                if (!reservedInGroups.includes(registration)) {
+                    await RegistrationService.scheduleStockUpdateAsync(registration.id);
+                }
             }
         } catch (e) {
             await this.freeReservationsAfterError(registrations);
             throw e;
         }
 
-        for (const key of lockedKeys) {
-            RegisterMembersEndpoint.lockedKeys.add(key);
+        return { ...prepared, groups, deactivatedRegistrations };
+    }
+
+    /**
+     * Checkouts of the same organization reserve their stock in the queue, so the stock a cart is
+     * validated against includes the reservations made just before it. Checkouts that wait for the
+     * queue at the same time are reserved together in one batch.
+     */
+    private async reserveInQueue(
+        organization: Organization,
+        request: DecodedRequest<Params, Query, Body>,
+        prepared: PreparedCheckout,
+    ) {
+        return await new Promise<ReservedCheckout>((resolve, reject) => {
+            const waiting: WaitingReservation = {
+                request,
+                prepared,
+                queuedAt: Date.now(),
+                runInContext: AsyncLocalStorage.snapshot(),
+                resolve,
+                reject,
+            };
+
+            const batch = RegisterMembersEndpoint.waitingReservations.get(organization.id);
+            if (batch && batch.length < RegisterMembersEndpoint.maxBatchSize) {
+                // The batch did not start yet
+                batch.push(waiting);
+                return;
+            }
+
+            const newBatch = [waiting];
+            // Set before scheduling: the queue can run the batch right away, and the batch removes it again
+            RegisterMembersEndpoint.waitingReservations.set(organization.id, newBatch);
+
+            QueueHandler.schedule('register-members-' + organization.id, async () => {
+                // Checkouts from now on are reserved in a next batch
+                if (RegisterMembersEndpoint.waitingReservations.get(organization.id) === newBatch) {
+                    RegisterMembersEndpoint.waitingReservations.delete(organization.id);
+                }
+                await this.reserveBatch(newBatch);
+            }).catch((e) => {
+                // Only when the batch was canceled before it started: reserveBatch handles its own errors
+                if (RegisterMembersEndpoint.waitingReservations.get(organization.id) === newBatch) {
+                    RegisterMembersEndpoint.waitingReservations.delete(organization.id);
+                }
+                for (const w of newBatch) {
+                    w.reject(e);
+                }
+            });
+        });
+    }
+
+    /**
+     * Validates the checkouts of a batch one by one against the stock, including the stock reserved
+     * by the checkouts before them in the batch, and then saves them all at the same time.
+     */
+    private async reserveBatch(batch: WaitingReservation[]) {
+        const active: WaitingReservation[] = [];
+        for (const waiting of batch) {
+            try {
+                this.throwIfCheckoutIsStale(waiting.request, { queuedAt: waiting.queuedAt });
+                active.push(waiting);
+            } catch (e) {
+                waiting.reject(e);
+            }
+        }
+        if (active.length === 0) {
+            return;
         }
 
-        return {
-            checkout,
-            members,
-            accessibleMemberIds,
+        let groups: Group[];
+        let groupStructs: GroupStruct[];
+        try {
+            groups = await Group.getByIDs(
+                ...Formatter.uniqueArray(active.flatMap((w) => w.prepared.groups.map((g) => g.id))),
+            );
+            groupStructs = await AuthenticatedStructures.groups(groups);
+        } catch (e) {
+            for (const waiting of active) {
+                waiting.reject(e);
+            }
+            return;
+        }
+
+        const accepted: WaitingReservation[] = [];
+        for (const waiting of active) {
+            try {
+                this.validateCurrentStock(waiting.prepared, groupStructs);
+            } catch (e) {
+                waiting.reject(e);
+                continue;
+            }
+
+            // The next checkouts in this batch are validated against the stock this one reserves
+            for (const { registration } of waiting.prepared.payRegistrations) {
+                const group = groupStructs.find((g) => g.id === registration.groupId);
+                if (group) {
+                    group.stockReservations = StockReservation.added(
+                        group.stockReservations,
+                        RegistrationService.getGroupStockReservations(registration),
+                    );
+                }
+            }
+            accepted.push(waiting);
+        }
+
+        // Reserve the stock of all new registrations with one update per group, before saving them.
+        // Updating the group for each registration separately is too slow when many people register.
+        // Note: if the process crashes before the registrations are saved, this stock stays used.
+        const stockRegistrations = new Map<WaitingReservation, Registration[]>();
+        const groupReservations = new Map<string, StockReservation[]>();
+        for (const waiting of accepted) {
+            const registrations = waiting.prepared.payRegistrations
+                .map((p) => p.registration)
+                .filter(
+                    (r) =>
+                        !r.existsInDatabase &&
+                        groups.some((g) => g.id === r.groupId && hasStockLimit(g)),
+                );
+            stockRegistrations.set(waiting, registrations);
+            for (const registration of registrations) {
+                groupReservations.set(
+                    registration.groupId,
+                    StockReservation.added(
+                        groupReservations.get(registration.groupId) ?? [],
+                        RegistrationService.getGroupStockReservations(registration),
+                    ),
+                );
+            }
+        }
+
+        const updatedGroupIds: string[] = [];
+        try {
+            for (const [groupId, add] of groupReservations) {
+                await Group.updateStockReservations(groupId, { free: [], add });
+                updatedGroupIds.push(groupId);
+            }
+        } catch (e) {
+            await this.freeGroupStockAfterError(
+                updatedGroupIds.map((id) => [id, groupReservations.get(id) ?? []]),
+            );
+            for (const waiting of accepted) {
+                waiting.reject(e);
+            }
+            return;
+        }
+
+        // The request context of a checkout doesn't know it runs in the queue. Keep that, so scheduling
+        // on this queue again from here is detected instead of waiting for itself.
+        const queues = QueueHandler.asyncLocalStorage.getStore() ?? [];
+
+        // The stock was validated for all of them together, so they can be saved at the same time
+        await Promise.all(
+            accepted.map(async (waiting) => {
+                const registrations = stockRegistrations.get(waiting) ?? [];
+                try {
+                    const ids = waiting.prepared.groups.map((g) => g.id);
+                    waiting.resolve(
+                        await waiting.runInContext(() =>
+                            QueueHandler.asyncLocalStorage.run(queues, () =>
+                                this.reserve(
+                                    waiting.prepared,
+                                    groups.filter((g) => ids.includes(g.id)),
+                                    registrations,
+                                ),
+                            ),
+                        ),
+                    );
+                } catch (e) {
+                    // Saved registrations are freed by reserve(), the stock of the others is still in the group
+                    await this.freeGroupStockAfterError(
+                        registrations
+                            .filter((r) => !r.existsInDatabase)
+                            .map((r) => [
+                                r.groupId,
+                                RegistrationService.getGroupStockReservations(r),
+                            ]),
+                    );
+                    waiting.reject(e);
+                }
+            }),
+        );
+    }
+
+    private async freeGroupStockAfterError(reservations: [string, StockReservation[]][]) {
+        for (const [groupId, stock] of reservations) {
+            try {
+                await Group.freeStockReservations(groupId, stock);
+            } catch (e) {
+                console.error('Failed to free the stock of a failed checkout', groupId, e);
+            }
+        }
+    }
+
+    /**
+     * Validates the cart again against the current stock of the groups. The checkout was validated
+     * before entering the queue, but the checkouts before it may have used the last spots.
+     */
+    private validateCurrentStock(prepared: PreparedCheckout, groups: GroupStruct[]) {
+        const { platformMembers, organizationStruct, memberBalanceItemsStructs } = prepared;
+        // A clone, because hydrating reuses objects of the body that the prepared checkout uses
+        const checkout = prepared.body.clone().hydrate({
+            members: platformMembers,
             groups,
-            payRegistrations,
-            deactivatedRegistrations,
-            balanceItemsModels,
-            payingOrganization,
-            lockedKeys,
-        };
+            organizations: [organizationStruct],
+        });
+
+        // The cart's pending stock is read through the family's checkout
+        for (const member of platformMembers) {
+            member.family.checkout = checkout;
+        }
+        checkout.setDefaultOrganization(organizationStruct);
+
+        try {
+            checkout.validate({ memberBalanceItems: memberBalanceItemsStructs });
+        } finally {
+            for (const member of platformMembers) {
+                member.family.checkout = prepared.checkout;
+            }
+        }
     }
 
     /**
@@ -893,7 +1224,12 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             throw e;
         }
 
-        await this.updateOccupancy(groups, changedRegistrations);
+        try {
+            await this.updateOccupancy(groups, changedRegistrations);
+        } catch (e) {
+            // The occupancy is only informative: the checkout itself succeeded
+            console.error('Failed to update the occupancy after a checkout', e);
+        }
 
         // Flush caches so data is up to date in response
         await BalanceItemService.flushCaches(context.organization.id);
