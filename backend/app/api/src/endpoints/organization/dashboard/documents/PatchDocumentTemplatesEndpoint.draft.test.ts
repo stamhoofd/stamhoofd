@@ -15,6 +15,8 @@ import {
 import { QueueHandler } from '@stamhoofd/queues';
 import {
     Address,
+    MemberDetails,
+    Parent,
     DocumentStatus,
     DocumentTemplatePrivate,
     Permissions,
@@ -46,7 +48,24 @@ describe('Endpoint.PatchDocumentTemplatesEndpoint.draft', () => {
 
         organization = await new OrganizationFactory({}).create();
         const group = await new GroupFactory({ organization }).create();
-        member = await new MemberFactory({ organization }).create();
+        // From 2026 a certificate is only complete with what Belcotax needs, such as the name and address of the debtor
+        const address = Address.create({
+            street: 'Kerkstraat',
+            number: '2',
+            postalCode: '9000',
+            city: 'Gent',
+            country: Country.Belgium,
+        });
+        member = await new MemberFactory({
+            organization,
+            details: MemberDetails.create({
+                firstName: 'Noah',
+                lastName: 'Claes',
+                birthDay: new Date(2018, 4, 5),
+                address,
+                parents: [Parent.create({ firstName: 'An', lastName: 'Claes', address })],
+            }),
+        }).create();
         const registration = await new RegistrationFactory({ member, group }).create();
         await new BalanceItemFactory({
             organizationId: organization.id,
@@ -69,6 +88,28 @@ describe('Endpoint.PatchDocumentTemplatesEndpoint.draft', () => {
             type: 'fiscal',
             status: DocumentStatus.Draft,
         }).createWithoutSave();
+        template.privateSettings.templateDefinition.documentFieldCategories.push(
+            RecordCategory.create({
+                id: 'debtor',
+                records: [
+                    RecordSettings.create({
+                        id: 'debtor.firstName',
+                        type: RecordType.Text,
+                        required: true,
+                    }),
+                    RecordSettings.create({
+                        id: 'debtor.lastName',
+                        type: RecordType.Text,
+                        required: true,
+                    }),
+                    RecordSettings.create({
+                        id: 'debtor.address',
+                        type: RecordType.Address,
+                        required: true,
+                    }),
+                ],
+            }),
+        );
         template.privateSettings.templateDefinition.fieldCategories.push(
             RecordCategory.create({
                 id: 'organization',
