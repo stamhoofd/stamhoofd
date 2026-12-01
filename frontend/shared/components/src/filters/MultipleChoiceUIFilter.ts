@@ -151,7 +151,7 @@ export class MultipleChoiceFilterBuilder implements UIFilterBuilder<MultipleChoi
 
         if (Array.isArray(response)) {
             // Check if all the options are valid
-            const options = this.multipleChoiceOptions.filter(o => !!response.find(q => isEqualFilter(o.value, q)));
+            const options = this.multipleChoiceOptions.filter(o => response.some(q => isEqualFilter(o.value, q)));
 
             if (options.length === response.length) {
                 const uiFilter = new MultipleChoiceUIFilter({
