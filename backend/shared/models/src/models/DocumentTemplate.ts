@@ -1077,7 +1077,7 @@ export class DocumentTemplate extends QueryableModel {
     }
 
     /**
-     * Called when registrations are deactivated. A template without automatic changes keeps its documents.
+     * Called when registrations are deactivated. A deleted template or one without automatic changes keeps its documents.
      */
     static async deleteForRegistrations(registrations: Registration[]) {
         if (registrations.length === 0) {
@@ -1096,7 +1096,7 @@ export class DocumentTemplate extends QueryableModel {
         );
         for (const document of documents) {
             const template = templates.find((t) => t.id === document.templateId);
-            if (!template || !template.updatesEnabled) {
+            if (!template || !template.updatesEnabled || template.deletedAt) {
                 continue;
             }
             await template.deleteDocument(document);
