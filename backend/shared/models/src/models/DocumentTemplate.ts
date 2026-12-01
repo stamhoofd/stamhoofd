@@ -332,9 +332,8 @@ export class DocumentTemplate extends QueryableModel {
             debtors?: DocumentDebtor[];
             split?: DocumentSplit;
         } = {},
-    ): Promise<{ fieldAnswers: Map<string, RecordAnswer>; missingData: boolean }> {
+    ): Promise<Map<string, RecordAnswer>> {
         const fieldAnswers = new Map<string, RecordAnswer>();
-        let missingData = false;
 
         const group =
             'group' in registration
@@ -717,11 +716,6 @@ export class DocumentTemplate extends QueryableModel {
                 }
             }
 
-            if (!found && field.required) {
-                missingData = true;
-                console.log('Missing data because of required not found field');
-            }
-
             if (!found) {
                 // Add placeholder (so we have proper warnings)
                 const clone = RecordAnswerDecoder.getClassForType(field.type).create({
@@ -763,14 +757,7 @@ export class DocumentTemplate extends QueryableModel {
             fieldAnswers.set(answer.settings.id, answer);
         }
 
-        if (!missingData && !this.areAnswersComplete(fieldAnswers)) {
-            missingData = true;
-        }
-
-        return {
-            fieldAnswers,
-            missingData,
-        };
+        return fieldAnswers;
     }
 
     async updateForRegistrations(registrations: RegistrationWithMember[]): Promise<Document[]> {
@@ -837,10 +824,7 @@ export class DocumentTemplate extends QueryableModel {
 
         const balance = await BalanceItem.getForRegistration(registration.id, this.organizationId);
         const debtors = await this.getDebtors(registration, balance.items);
-        const { fieldAnswers, missingData } = await this.buildAnswers(registration, {
-            balance,
-            debtors,
-        });
+        const fieldAnswers = await this.buildAnswers(registration, { balance, debtors });
 
         if (!this.checkAnswersIncluded(registration, fieldAnswers)) {
             for (const document of existingDocuments) {
@@ -914,7 +898,6 @@ export class DocumentTemplate extends QueryableModel {
         return [
             await this.createDocument(registration, {
                 fieldAnswers,
-                missingData,
                 description,
                 parentId: null,
             }),
@@ -953,10 +936,7 @@ export class DocumentTemplate extends QueryableModel {
 
         for (const [index, debtor] of debtors.entries()) {
             const split: DocumentSplit = { debtor, count: debtors.length, index };
-            const { fieldAnswers, missingData } = await this.buildAnswers(registration, {
-                balance,
-                split,
-            });
+            const fieldAnswers = await this.buildAnswers(registration, { balance, split });
             const splitDescription = `${description} (${debtor.debtor.name})`;
 
             const document =
@@ -966,7 +946,6 @@ export class DocumentTemplate extends QueryableModel {
                 documents.push(
                     await this.createDocument(registration, {
                         fieldAnswers,
-                        missingData,
                         description: splitDescription,
                         parentId: debtor.debtor.id,
                     }),
@@ -1025,12 +1004,10 @@ export class DocumentTemplate extends QueryableModel {
         registration: RegistrationWithMember,
         {
             fieldAnswers,
-            missingData,
             description,
             parentId,
         }: {
             fieldAnswers: Map<string, RecordAnswer>;
-            missingData: boolean;
             description: string;
             parentId: string | null;
         },
@@ -1038,7 +1015,9 @@ export class DocumentTemplate extends QueryableModel {
         const document = new Document();
         document.organizationId = this.organizationId;
         document.templateId = this.id;
-        document.status = missingData ? DocumentStatus.MissingData : this.status;
+        document.status = this.areAnswersComplete(fieldAnswers)
+            ? this.status
+            : DocumentStatus.MissingData;
         document.data = DocumentData.create({
             name: this.settings.name,
             description,
@@ -1371,7 +1350,7 @@ export class DocumentTemplate extends QueryableModel {
                 ? { debtor: debtors[index], count: debtors.length, index }
                 : undefined;
 
-        const { fieldAnswers } = await this.buildAnswers(registration, { balance, debtors, split });
+        const fieldAnswers = await this.buildAnswers(registration, { balance, debtors, split });
         await this.updateDocumentWithAnswers(document, fieldAnswers);
     }
 }
