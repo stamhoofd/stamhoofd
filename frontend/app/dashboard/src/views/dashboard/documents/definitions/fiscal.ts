@@ -327,13 +327,19 @@ export function getFiscalDefinition(year: number): DocumentTemplateDefinition {
 /**
  * The contact fields the editor asks as required, see getFiscalDefinition
  */
-export const fiscalRequiredContactFields: string[] = [FiscalOrganiserField.ContactName, FiscalOrganiserField.Email];
+export const fiscalRequiredContactFields: string[] = [FiscalOrganiserField.ContactFirstName, FiscalOrganiserField.ContactLastName, FiscalOrganiserField.Email];
 
 function fiscalContactRecords() {
     return [
         RecordSettings.create({
-            id: FiscalOrganiserField.ContactName,
-            name: TranslatedString.create($t('%y6')),
+            id: FiscalOrganiserField.ContactFirstName,
+            name: TranslatedString.create($t('%1MT')),
+            required: false,
+            type: RecordType.Text,
+        }),
+        RecordSettings.create({
+            id: FiscalOrganiserField.ContactLastName,
+            name: TranslatedString.create($t('%1MU')),
             required: false,
             type: RecordType.Text,
         }),
