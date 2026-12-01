@@ -17,6 +17,7 @@ export class DocumentRenderService {
      */
     static buildDocumentContext(
         document: Document,
+        template: DocumentTemplate,
         organization: Organization,
         platform: PlatformStruct,
     ) {
@@ -26,13 +27,7 @@ export class DocumentRenderService {
             name: document.data.name,
             number: document.number,
             created_at: document.createdAt,
-            organization: {
-                name: organization.name,
-                companyName: organization.meta.companies[0]?.name || organization.name,
-                companyNumber: organization.meta.companies[0]?.companyNumber || null,
-                address: organization.address,
-                companyAddress: organization.meta.companies[0]?.address ?? organization.address,
-            },
+            organization: this.buildOrganizationContext(template, organization),
         };
         const platformLogo =
             platform.config.logoDocuments ??
@@ -58,8 +53,31 @@ export class DocumentRenderService {
             data['logo'] = logo.encode({ version: Version }) ?? null;
         }
 
+        // A document only gets the template-wide answers when it is built, so it can miss answers added later on
+        this.assignFieldAnswers(data, template.settings.fieldAnswers.values());
         this.assignFieldAnswers(data, document.data.fieldAnswers.values());
         return data;
+    }
+
+    /**
+     * The organiser of a fiscal certificate only comes from the answers of its template: a later change to the
+     * organization settings must not change certificates that were issued. Locked (v1) templates and other types
+     * still fall back to the organization settings.
+     */
+    private static buildOrganizationContext(
+        template: DocumentTemplate,
+        organization: Organization,
+    ): Record<string, any> {
+        if (template.privateSettings.templateDefinition.type === 'fiscal' && !template.isLocked) {
+            return {};
+        }
+        return {
+            name: organization.name,
+            companyName: organization.meta.companies[0]?.name || organization.name,
+            companyNumber: organization.meta.companies[0]?.companyNumber || null,
+            address: organization.address,
+            companyAddress: organization.meta.companies[0]?.address ?? organization.address,
+        };
     }
 
     /**
@@ -121,14 +139,10 @@ export class DocumentRenderService {
         const data: Record<string, any> = {
             id: template.id,
             created_at: template.createdAt,
-            documents: documents.map((d) => this.buildDocumentContext(d, organization, platform)),
-            organization: {
-                name: organization.name,
-                companyName: organization.meta.companies[0]?.name || organization.name,
-                companyNumber: organization.meta.companies[0]?.companyNumber || null,
-                address: organization.address,
-                companyAddress: organization.meta.companies[0]?.address ?? organization.address,
-            },
+            documents: documents.map((d) =>
+                this.buildDocumentContext(d, template, organization, platform),
+            ),
+            organization: this.buildOrganizationContext(template, organization),
         };
 
         this.assignFieldAnswers(data, template.settings.fieldAnswers.values());
@@ -148,18 +162,18 @@ export class DocumentRenderService {
             return null;
         }
 
-        return await this.getRenderedHtmlForTemplate(document, organization, template.html);
+        return await this.getRenderedHtmlForTemplate(document, organization, template);
     }
 
     private static async getRenderedHtmlForTemplate(
         document: Document,
         organization: Organization,
-        htmlTemplate: string,
+        template: DocumentTemplate,
     ): Promise<string | null> {
         try {
             const platform = await Platform.getSharedStruct();
-            const context = this.buildDocumentContext(document, organization, platform);
-            const renderedHtml = await render(htmlTemplate, context);
+            const context = this.buildDocumentContext(document, template, organization, platform);
+            const renderedHtml = await render(template.html, context);
             return renderedHtml;
         } catch (e) {
             console.error('Failed to render document html', e);

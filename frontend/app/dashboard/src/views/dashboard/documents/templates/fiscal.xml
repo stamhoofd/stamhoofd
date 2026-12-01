@@ -7,10 +7,10 @@
 		<v0011_aanmaakdatum>{{ formatDate (now) format="DD-MM-YYYY" }}</v0011_aanmaakdatum>
 
         <!-- de naam van de afzender -->
-		<v0014_naam>{{organization.name}}</v0014_naam>
-		<v0015_adres>{{organization.address.street}} {{organization.address.number}}</v0015_adres>
-		<v0016_postcode>{{filterString organization.address.postalCode}}</v0016_postcode>
-		<v0017_gemeente>{{organization.address.city}}</v0017_gemeente>
+		<v0014_naam>{{organization.companyName}}</v0014_naam>
+		<v0015_adres>{{organization.companyAddress.street}} {{organization.companyAddress.number}}</v0015_adres>
+		<v0016_postcode>{{filterString organization.companyAddress.postalCode}}</v0016_postcode>
+		<v0017_gemeente>{{organization.companyAddress.city}}</v0017_gemeente>
 		<v0018_telefoonnummer>{{filterString organization.phone type="phone"}}</v0018_telefoonnummer> <!-- ook verplicht -->
 
         <!-- de naam van de contactpersoon bij de afzender -->
@@ -26,10 +26,10 @@
 			<Aangifte>
 				<a1002_inkomstenjaar>{{ year documents.0.registration.startDate }}</a1002_inkomstenjaar>
 				<a1005_registratienummer>{{filterString organization.companyNumber type="companyNumber"}}</a1005_registratienummer>
-				<a1011_naamnl1>{{organization.name}}</a1011_naamnl1>
-				<a1013_adresnl>{{organization.address.street}} {{organization.address.number}}</a1013_adresnl>
-				<a1014_postcodebelgisch>{{organization.address.postalCode}}</a1014_postcodebelgisch>
-				<a1015_gemeente>{{organization.address.city}}</a1015_gemeente>
+				<a1011_naamnl1>{{organization.companyName}}</a1011_naamnl1>
+				<a1013_adresnl>{{organization.companyAddress.street}} {{organization.companyAddress.number}}</a1013_adresnl>
+				<a1014_postcodebelgisch>{{organization.companyAddress.postalCode}}</a1014_postcodebelgisch>
+				<a1015_gemeente>{{organization.companyAddress.city}}</a1015_gemeente>
 				<a1016_landwoonplaats>0</a1016_landwoonplaats>
 				<a1020_taalcode>1</a1020_taalcode>
                 <Opgaven>

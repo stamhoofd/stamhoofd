@@ -37,7 +37,12 @@
                 <h2>{{ category.name }}</h2>
                 <p v-if="category.description" class="style-description pre-wrap" v-text="category.description" />
 
-                <RecordAnswerInput v-for="record of category.filterRecords(patchedDocument).filter(record => isDocumentFieldEditable(record))" :key="record.id" :record="record" :answers="recordAnswers" :validator="errors.validator" :mark-reviewed="true" @patch="patchAnswers" />
+                <template v-for="record of category.filterRecords(patchedDocument).filter(record => isDocumentFieldEditable(record))" :key="record.id">
+                    <RecordAnswerInput :record="getEditorRecord(record)" :answers="recordAnswers" :validator="errors.validator" :mark-reviewed="true" :disabled="isFieldLocked(record)" @patch="patchAnswers" />
+                    <p v-if="isFieldLocked(record)" class="style-description-small">
+                        {{ $t('Het ondernemingsnummer kan je enkel wijzigen zolang de fiscale attesten een klad zijn.') }}
+                    </p>
+                </template>
             </div>
 
             <div v-for="category of documentFieldCategories" :key="category.id" class="container">
@@ -158,14 +163,14 @@ import type { NavigationActions } from '@stamhoofd/components/types/NavigationAc
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import type { DocumentTemplateGroup, PatchAnswers, RecordAnswer } from '@stamhoofd/structures';
-import { CountFilteredRequest, DocumentPrivateSettings, DocumentSettings, DocumentTemplateDefinition, DocumentTemplatePrivate, RecordAddressAnswer, RecordAnswerDecoder, RecordCategory, RecordChoice, RecordChooseOneAnswer, RecordSettings, RecordTextAnswer, RecordType, TranslatedString } from '@stamhoofd/structures';
+import { CountFilteredRequest, DocumentPrivateSettings, DocumentSettings, DocumentStatus, DocumentTemplateDefinition, DocumentTemplatePrivate, FiscalOrganiser, FiscalOrganiserField, RecordAddressAnswer, RecordAnswerDecoder, RecordCategory, RecordChoice, RecordChooseOneAnswer, RecordSettings, RecordTextAnswer, RecordType, TranslatedString, Version } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { FiscalDocumentYearHelper, Formatter, StringCompare } from '@stamhoofd/utility';
 import { computed, onMounted, ref, watch } from 'vue';
 
 import NumberInputBox from '@stamhoofd/components/inputs/NumberInputBox.vue';
 
-import { fiscal } from './definitions/fiscal';
+import { fiscal, fiscalRequiredContactFields, getFiscalDefinition } from './definitions/fiscal';
 import { participation } from './definitions/participation';
 import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 
@@ -217,7 +222,14 @@ function calculateHasBeenExported() {
 
 const hasBeenExported = calculateHasBeenExported();
 
+const isFiscal = computed(() => patchedDocument.value.privateSettings.templateDefinition.type === fiscal.type);
+
 function isDocumentFieldEditable(field: RecordSettings) {
+    if (isFiscal.value && field.id.startsWith('organization.')) {
+        // The template is the only source of the organiser of its certificates
+        return true;
+    }
+
     if (hasBeenExported) {
         // When the document has been exported, prevent changing duplicate export fields and organization details
         for (const f of patchedDocument.value.privateSettings.templateDefinition.exportFieldCategories.flatMap(c => c.getAllRecords())) {
@@ -233,6 +245,43 @@ function isDocumentFieldEditable(field: RecordSettings) {
 
     const supportedFields = getDefaultSupportedIds();
     return !supportedFields.includes(field.id);
+}
+
+/**
+ * The certificates that were issued already carry the company number
+ */
+function isFieldLocked(field: RecordSettings) {
+    return isFiscal.value && field.id === FiscalOrganiserField.CompanyNumber && props.document.status === DocumentStatus.Published;
+}
+
+/**
+ * The contact person does not make the certificates incomplete, but the editor asks it as required
+ */
+function createEditorRecord(record: RecordSettings) {
+    if (isFiscal.value && fiscalRequiredContactFields.includes(record.id) && !record.required) {
+        return record.patch({ required: true });
+    }
+    return record;
+}
+
+/**
+ * RecordAnswerInput stores the record it gets on its answer, which renders the inputs again: a new record on every
+ * render would be stored again, without end
+ */
+const editorRecords = new Map<string, RecordSettings>();
+
+function getEditorRecord(record: RecordSettings) {
+    const editorRecord = createEditorRecord(record);
+    if (editorRecord === record) {
+        return record;
+    }
+    const key = JSON.stringify(editorRecord.encode({ version: Version }));
+    const existing = editorRecords.get(key);
+    if (existing) {
+        return existing;
+    }
+    editorRecords.set(key, editorRecord);
+    return editorRecord;
 }
 
 const requestOwner = useRequestOwner();
@@ -431,6 +480,21 @@ watch(() => [year.value, editingType.value] as [number, string | null], async ([
     } else {
         errors.errorBox = null;
     }
+});
+
+// The questions of a fiscal template depend on its year, see getFiscalDefinition
+watch(() => fiscalDocumentYearHelper.isXmlExportSupported(year.value), () => {
+    if (!isFiscal.value) {
+        return;
+    }
+    const definition = getFiscalDefinition(year.value).clone();
+    definition.xmlExport = patchedDocument.value.privateSettings.templateDefinition.xmlExport;
+    addPatch({
+        privateSettings: DocumentPrivateSettings.patch({
+            templateDefinition: definition,
+        }),
+    });
+    autoLink();
 });
 
 const maxAge = computed({
@@ -689,6 +753,27 @@ function getAutoLinkingSuggestions(id: string) {
     return map.get(id) ?? [id];
 }
 
+/**
+ * Fields the organization can edit are only prefilled while they are empty, so the editor never overwrites an answer
+ */
+function shouldPrefill(field: RecordSettings, linkedInside: Set<string>) {
+    if (!isDocumentFieldEditable(field)) {
+        return true;
+    }
+    if (linkedInside.has(field.id)) {
+        return true;
+    }
+    if (isFieldLocked(field)) {
+        return false;
+    }
+    const existing = recordAnswers.value.get(field.id);
+    if (!existing) {
+        return true;
+    }
+    // An empty organiser field is prefilled again, an answer that is filled in is never overwritten
+    return isFiscal.value && field.id.startsWith('organization.') && existing.isEmpty;
+}
+
 function getLinkedFields(linkedField: RecordSettings) {
     return patchedDocument.value.settings.linkedFields.get(linkedField.id) ?? [];
 }
@@ -699,10 +784,8 @@ function autoLink() {
     const allowedIds = new Set<string>();
     for (const field of patchedDocument.value.privateSettings.templateDefinition.fieldCategories.flatMap(c => c.getAllRecords())) {
         allowedIds.add(field.id);
-        if (isDocumentFieldEditable(field)) {
-            if (recordAnswers.value.has(field.id) && !linkedInside.has(field.id)) {
-                continue;
-            }
+        if (!shouldPrefill(field, linkedInside)) {
+            continue;
         }
         const d = globalData.get(field.id);
         if (d && d instanceof RecordAnswerDecoder.getClassForType(field.type)) {
@@ -716,10 +799,8 @@ function autoLink() {
 
     for (const field of patchedDocument.value.privateSettings.templateDefinition.exportFieldCategories.flatMap(c => c.getAllRecords())) {
         allowedIds.add(field.id);
-        if (isDocumentFieldEditable(field)) {
-            if (recordAnswers.value.has(field.id) && !linkedInside.has(field.id)) {
-                continue;
-            }
+        if (!shouldPrefill(field, linkedInside)) {
+            continue;
         }
         const d = globalData.get(field.id);
         if (d && d instanceof RecordAnswerDecoder.getClassForType(field.type)) {
@@ -884,7 +965,7 @@ const availableTypes = computed(() => {
         return [
             {
                 value: fiscal.type,
-                definition: fiscal,
+                definition: getFiscalDefinition(year.value),
             },
             {
                 value: participation.type,
@@ -956,6 +1037,14 @@ async function validate() {
     const yearError = await validateYearAsync();
     if (yearError) {
         errors.addError(yearError);
+    }
+
+    if (isFiscal.value) {
+        try {
+            FiscalOrganiser.validateAddress(patchedDocument.value.settings.fieldAnswers);
+        } catch (e) {
+            errors.addError(e as SimpleError);
+        }
     }
 
     if (patchedDocument.value.settings.name.length === 0) {
