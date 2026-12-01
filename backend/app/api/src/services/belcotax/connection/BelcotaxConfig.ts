@@ -136,6 +136,13 @@ export class BelcotaxConfig {
         this.discovered.clear();
     }
 
+    /**
+     * The mock of the Belcotax API is only registered for the local environment, outside production
+     */
+    static get servesMockApi() {
+        return this.isLocal && STAMHOOFD.environment !== 'production';
+    }
+
     static get apiUrl(): string {
         if (STAMHOOFD.BELCOTAX_API_URL) {
             return STAMHOOFD.BELCOTAX_API_URL;
