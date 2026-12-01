@@ -16,20 +16,32 @@
                 </I18nComponent>
             </p>
 
-            <p v-if="isLocked" class="info-box">
-                {{ $t('%1Uc') }}
+            <p v-if="isDeleted" class="error-box" :class="{'with-button': canRestore}">
+                {{ $t('Verwijderd. Leden zien deze documenten niet meer en ze worden niet meer automatisch gewijzigd.') }}
+                <template v-if="hasOtherFiscalTemplate">
+                    {{ $t('Je kan dit document niet terugzetten omdat er al een ander fiscaal attest voor {year} is.', {year: template.year.toString()}) }}
+                </template>
+                <button v-if="canRestore" class="button text" type="button" :disabled="restoring" @click="restoreTemplate">
+                    {{ $t('Terugzetten') }}
+                </button>
             </p>
 
-            <p v-if="isDraft" class="warning-box">
-                {{ $t('%KX') }}
-            </p>
-            <p v-else class="success-box">
-                {{ $t('%KY') }}
-            </p>
+            <template v-else>
+                <p v-if="isLocked" class="info-box">
+                    {{ $t('%1Uc') }}
+                </p>
 
-            <p v-if="!isLocked && !isDraft && template.updatesEnabled" class="warning-box">
-                {{ $t('%KZ') }}
-            </p>
+                <p v-if="isDraft" class="warning-box">
+                    {{ $t('%KX') }}
+                </p>
+                <p v-else class="success-box">
+                    {{ $t('%KY') }}
+                </p>
+
+                <p v-if="!isLocked && !isDraft && template.updatesEnabled" class="warning-box">
+                    {{ $t('%KZ') }}
+                </p>
+            </template>
 
             <STList class="illustration-list">
                 <STListItem :selectable="true" class="left-center" @click="$navigate(Routes.Documents)">
@@ -47,7 +59,7 @@
                     </template>
                 </STListItem>
 
-                <STListItem v-if="(isDraft || template.updatesEnabled) && !isLocked" :selectable="true" class="left-center" @click="$navigate(Routes.Settings)">
+                <STListItem v-if="(isDraft || template.updatesEnabled) && !isLocked && !isDeleted" :selectable="true" class="left-center" @click="$navigate(Routes.Settings)">
                     <template #left>
                         <img src="@stamhoofd/assets/images/illustrations/edit-data.svg">
                     </template>
@@ -63,7 +75,7 @@
                 </STListItem>
             </STList>
 
-            <template v-if="canAlterUpdates && !isLocked">
+            <template v-if="canAlterUpdates && !isLocked && !isDeleted">
                 <hr>
                 <h2>{{ $t('%Kc') }}</h2>
                 <p>{{ $t('%4C') }}</p>
@@ -73,7 +85,7 @@
                 </Checkbox>
             </template>
 
-            <ActionButtonsBox :title="$t('%16X')" :actions="documentTemplateActions" />
+            <ActionButtonsBox v-if="!isDeleted" :title="$t('%16X')" :actions="documentTemplateActions" />
         </main>
     </div>
 </template>
@@ -97,9 +109,9 @@ import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
 
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import type { PatchAnswers, RecordAnswer } from '@stamhoofd/structures';
-import { DocumentPrivateSettings, DocumentSettings, DocumentStatus, DocumentTemplateGroup, DocumentTemplatePrivate, RecordCheckboxAnswer, RecordType } from '@stamhoofd/structures';
+import { CountFilteredRequest, CountResponse, DocumentPrivateSettings, DocumentSettings, DocumentStatus, DocumentTemplateGroup, DocumentTemplatePrivate, RecordCheckboxAnswer, RecordType } from '@stamhoofd/structures';
 import { FiscalDocumentYearHelper, Formatter } from '@stamhoofd/utility';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import I18nComponent from '@stamhoofd/frontend-i18n/I18nComponent';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
@@ -151,6 +163,62 @@ defineRoutes([
 
 const isDraft = computed(() => props.template.status === DocumentStatus.Draft);
 const isLocked = computed(() => props.template.isLocked);
+const isDeleted = computed(() => props.template.deletedAt !== null);
+
+const restoring = ref(false);
+
+/**
+ * Only one fiscal certificate per year is allowed, and a deleted one frees its year. Null while checking.
+ */
+const hasOtherFiscalTemplate = ref<boolean | null>(null);
+const canRestore = computed(() => isDeleted.value && hasOtherFiscalTemplate.value === false);
+
+watch(isDeleted, async (deleted) => {
+    if (!deleted) {
+        return;
+    }
+    if (props.template.privateSettings.templateDefinition.type !== 'fiscal') {
+        hasOtherFiscalTemplate.value = false;
+        return;
+    }
+    hasOtherFiscalTemplate.value = null;
+    try {
+        const response = await context.value.authenticatedServer.request({
+            method: 'GET',
+            path: '/organization/document-templates/count',
+            query: new CountFilteredRequest({
+                filter: {
+                    id: { $neq: props.template.id },
+                    year: props.template.year,
+                    type: 'fiscal',
+                    deletedAt: null,
+                },
+            }),
+            decoder: CountResponse as Decoder<CountResponse>,
+            shouldRetry: false,
+            owner: requestOwner,
+        });
+        hasOtherFiscalTemplate.value = response.data.count > 0;
+    } catch (e) {
+        Toast.fromError(e).show();
+    }
+}, { immediate: true });
+
+async function restoreTemplate() {
+    if (restoring.value) {
+        return;
+    }
+
+    if (!(await CenteredMessage.confirm($t('Dit document terugzetten?'), $t('Terugzetten'), $t('Het document wordt opnieuw gepubliceerd en automatisch bijgewerkt. Leden kunnen de documenten weer bekijken.')))) {
+        return;
+    }
+
+    restoring.value = true;
+    await patchTemplate(DocumentTemplatePrivate.patch({
+        deletedAt: null,
+    }));
+    restoring.value = false;
+}
 
 async function publishTemplate() {
     if (publishing.value) {
@@ -255,12 +323,18 @@ async function deleteTemplate() {
         return;
     }
 
-    if (!(await CenteredMessage.confirm({
-        title: $t('%Zmn', { name: props.template.settings.name }),
-        confirmText: $t('Verwijderen'),
-        description: $t('Verwijder nooit officiële documenten!'),
-        availabilityDelay: 2_000,
-    }))) {
+    if (!(await CenteredMessage.confirm(isDraft.value
+        ? {
+                title: $t('%Zmn', { name: props.template.settings.name }),
+                confirmText: $t('Verwijderen'),
+                description: $t('Verwijder nooit officiële documenten!'),
+                availabilityDelay: 2_000,
+            }
+        : {
+                title: $t('‘{name}’ verwijderen?', { name: props.template.settings.name }),
+                confirmText: $t('Verwijderen'),
+                description: $t('Leden zien de documenten niet meer en ze worden niet meer automatisch gewijzigd. Je kan het document later terugzetten.'),
+            }))) {
         return;
     }
     deleting.value = true;
@@ -434,11 +508,12 @@ const documentTemplateActions = computed<ActionButton[]>(() => [
     },
     {
         name: $t('%Ki'),
-        description: $t('%Kj'),
+        description: isDraft.value ? $t('%Kj') : $t('Leden zien de documenten niet meer. Je kan het document later terugzetten.'),
         icon: 'file-pdf',
         iconClass: 'error',
         asideIcon: 'trash stroke small',
-        enabled: isDraft.value || isLocked.value,
+        // A published template without automatic changes may already be used officially
+        enabled: isDraft.value || props.template.updatesEnabled,
         action: deleteTemplate,
     },
 ]);

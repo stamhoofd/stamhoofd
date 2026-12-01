@@ -47,7 +47,8 @@
                             {{ $t('%1JJ') }} {{ Formatter.date(template.createdAt) }}
                         </p>
                         <template #right>
-                            <span v-if="template.status === 'Draft'" class="style-tag">{{ $t('%Kn') }}</span>
+                            <span v-if="template.deletedAt" class="style-tag error">{{ $t('Verwijderd') }}</span>
+                            <span v-else-if="template.status === 'Draft'" class="style-tag">{{ $t('%Kn') }}</span>
                             <span class="icon arrow-right-small gray" />
                         </template>
                     </STListItem>
@@ -79,7 +80,7 @@ import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { DocumentTemplatePrivate, isEmptyFilter, LimitedFilteredRequest } from '@stamhoofd/structures';
 import { FiscalDocumentYearHelper, Formatter } from '@stamhoofd/utility';
 
-import { useDocumentTemplateUIFilterBuilders } from '@stamhoofd/components/filters/filter-builders/document-templates.ts';
+import { notDeletedDocumentTemplatesFilter, useDocumentTemplateUIFilterBuilders } from '@stamhoofd/components/filters/filter-builders/document-templates.ts';
 import type { Ref } from 'vue';
 import { computed, ref, watch, watchEffect } from 'vue';
 
@@ -190,7 +191,7 @@ const yearLabels = tabItems.map((y) => {
 );
 
 const filterBuilders = useDocumentTemplateUIFilterBuilders();
-const selectedUIFilter = ref(null) as Ref<null | UIFilter>;
+const selectedUIFilter = ref(filterBuilders[0].fromFilter(notDeletedDocumentTemplatesFilter)) as Ref<null | UIFilter>;
 
 watchEffect(() => {
     fetcher.setSearchQuery(searchQuery.value);
