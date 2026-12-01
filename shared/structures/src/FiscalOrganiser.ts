@@ -12,7 +12,12 @@ export const FiscalOrganiserField = {
     CompanyName: 'organization.companyName',
     CompanyNumber: 'organization.companyNumber',
     CompanyAddress: 'organization.companyAddress',
+    /**
+     * The single name field of the contact person, which the XML export of income years before 2026 still asks for
+     */
     ContactName: 'organization.contactName',
+    ContactFirstName: 'organization.contactFirstName',
+    ContactLastName: 'organization.contactLastName',
     Email: 'organization.email',
     Phone: 'organization.phone',
 } as const;
@@ -135,13 +140,23 @@ export class FiscalOrganiser {
      */
     static validateContact(answers: Map<string, RecordAnswer>) {
         const errors = new SimpleErrors();
-        if (!getText(answers, FiscalOrganiserField.ContactName)) {
+        if (!getText(answers, FiscalOrganiserField.ContactFirstName)) {
             errors.addError(
                 new SimpleError({
                     code: 'invalid_field',
-                    message: 'The name of the contact person is required',
-                    human: $t('Vul de naam van de contactpersoon voor Belcotax in.'),
-                    field: FiscalOrganiserField.ContactName,
+                    message: 'The first name of the contact person is required',
+                    human: $t('Vul de voornaam van de contactpersoon voor Belcotax in.'),
+                    field: FiscalOrganiserField.ContactFirstName,
+                }),
+            );
+        }
+        if (!getText(answers, FiscalOrganiserField.ContactLastName)) {
+            errors.addError(
+                new SimpleError({
+                    code: 'invalid_field',
+                    message: 'The last name of the contact person is required',
+                    human: $t('Vul de achternaam van de contactpersoon voor Belcotax in.'),
+                    field: FiscalOrganiserField.ContactLastName,
                 }),
             );
         }

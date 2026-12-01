@@ -214,9 +214,11 @@ describe('Endpoint.PatchDocumentTemplatesEndpoint.fiscalOrganiser', () => {
                 answers: organiser,
             });
 
-            await patchAnswer(template, textAnswer(FiscalOrganiserField.ContactName, 'John Doe'));
+            await patchAnswer(template, textAnswer(FiscalOrganiserField.ContactFirstName, 'John'));
 
-            expect(await reloadAnswer(template, FiscalOrganiserField.ContactName)).toBe('John Doe');
+            expect(await reloadAnswer(template, FiscalOrganiserField.ContactFirstName)).toBe(
+                'John',
+            );
         });
 
         test('can change its company number on a draft template', async () => {
@@ -299,7 +301,8 @@ describe('Endpoint.PatchDocumentTemplatesEndpoint.fiscalOrganiser', () => {
                 status: DocumentStatus.Draft,
                 year: 2026,
                 answers: [
-                    textAnswer(FiscalOrganiserField.ContactName, 'Jane Doe'),
+                    textAnswer(FiscalOrganiserField.ContactFirstName, 'Jane'),
+                    textAnswer(FiscalOrganiserField.ContactLastName, 'Doe'),
                     textAnswer(FiscalOrganiserField.Email, 'jane@example.com'),
                 ],
             });
@@ -317,12 +320,18 @@ describe('Endpoint.PatchDocumentTemplatesEndpoint.fiscalOrganiser', () => {
             patch(template, DocumentTemplatePrivate.patch({ status: DocumentStatus.Published }));
 
         const contact = [
-            textAnswer(FiscalOrganiserField.ContactName, 'Jane Doe'),
+            textAnswer(FiscalOrganiserField.ContactFirstName, 'Jane'),
+            textAnswer(FiscalOrganiserField.ContactLastName, 'Doe'),
             textAnswer(FiscalOrganiserField.Email, 'jane@example.com'),
         ];
 
         test('is required to publish', async () => {
-            for (const answers of [[], [contact[0]], [contact[1]]]) {
+            // Each time one of the first name, last name and email address is missing
+            const incomplete = [[], ...contact.map((_, i) => contact.filter((__, j) => j !== i))];
+            // The single name field of older years does not count
+            incomplete.push([textAnswer(FiscalOrganiserField.ContactName, 'Jane Doe'), contact[2]]);
+
+            for (const answers of incomplete) {
                 const template = await createTemplate({
                     status: DocumentStatus.Draft,
                     year: 2026,

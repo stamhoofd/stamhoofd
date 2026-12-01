@@ -911,12 +911,17 @@ function getDefaultGlobalData(): Map<string, RecordAnswer> {
     // Older years ask the contact person in the XML export. The organization settings have no contact person: the
     // administrator who sets up the certificates is the best guess.
     const asksContact = !fiscalDocumentYearHelper.isXmlExportSupported(year.value);
-    const contactName = asksContact ? (user.value?.name ?? '') : '';
-    if (contactName) {
-        b.set(FiscalOrganiserField.ContactName, RecordTextAnswer.create({
-            settings: RecordSettings.create({}), // settings will be overwritten
-            value: contactName,
-        }));
+    const contactNames: [string, string | null | undefined][] = [
+        [FiscalOrganiserField.ContactFirstName, user.value?.firstName],
+        [FiscalOrganiserField.ContactLastName, user.value?.lastName],
+    ];
+    for (const [id, value] of contactNames) {
+        if (asksContact && value) {
+            b.set(id, RecordTextAnswer.create({
+                settings: RecordSettings.create({}), // settings will be overwritten
+                value,
+            }));
+        }
     }
     const email = asksContact ? (organization.value.meta.companies[0]?.administrationEmail || user.value?.email || '') : '';
     if (email) {
