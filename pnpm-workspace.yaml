@@ -32,6 +32,9 @@ optimisticRepeatInstall: false
 disallowWorkspaceCycles: true
 linkWorkspacePackages: true
 minimumReleaseAge: 10080
+# Security fixes released within minimumReleaseAge.
+minimumReleaseAgeExclude:
+    - cross-spawn@7.1.2
 strictDepBuilds: true
 allowBuilds:
     protobufjs@7.6.6: false
@@ -74,7 +77,7 @@ overrides:
     'editorconfig>minimatch': '11.0.1'
     'eslint>minimatch': '11.0.1'
     'nodemon>minimatch': '11.0.1'
-    '@vercel/nft>glob': '14.0.2'
-    'archiver-utils>glob': '14.0.2'
-    'js-beautify>glob': '14.0.2'
-    'rimraf>glob': '14.0.2'
+    '@vercel/nft>glob': '14.0.6'
+    'archiver-utils>glob': '14.0.6'
+    'js-beautify>glob': '14.0.6'
+    'rimraf>glob': '14.0.6'
