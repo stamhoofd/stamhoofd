@@ -7,7 +7,7 @@
     ],
     "main": "./dist/index.js",
     "types": "./dist-types/index.d.ts",
-    "version": "2.161.2",
+    "version": "2.161.3",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/stamhoofd/stamhoofd.git",
