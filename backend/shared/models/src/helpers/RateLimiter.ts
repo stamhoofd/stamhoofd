@@ -77,6 +77,7 @@ export class RateLimitWindow {
                     { retryAfter },
                 ),
                 statusCode: 429,
+                meta: { retryAfter },
             });
         }
     }

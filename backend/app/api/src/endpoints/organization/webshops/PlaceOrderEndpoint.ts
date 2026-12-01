@@ -1,7 +1,7 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
 import { I18n } from '@stamhoofd/backend-i18n';
 import { Email } from '@stamhoofd/email';
 import {
@@ -72,6 +72,46 @@ export const demoOrderLimiter = new RateLimiter({
 });
 
 /**
+ * Stops scripts that place the same order many times in a row. Orders created by admins
+ * in the dashboard use another endpoint and are not limited.
+ *
+ * The key is the email address as sent, before validation. A script that sends a different
+ * email address every time is not stopped, also not when the webshop discards the address.
+ */
+export const customerOrderLimiter = new RateLimiter({
+    limits: [
+        {
+            limit: 50,
+            duration: 60 * 60 * 1000,
+        },
+    ],
+});
+
+function trackCustomerOrder(webshopId: string, request: DecodedRequest<Params, Query, Body>) {
+    // A signed in user's email address replaces the one in the order, so count that one
+    const email = (Context.user?.email ?? request.body.customer.email).trim().toLowerCase();
+    const customerKey = email ? 'email:' + email : 'ip:' + request.request.getIP();
+
+    try {
+        customerOrderLimiter.track(webshopId + '/' + customerKey);
+    } catch (e) {
+        if (!isSimpleError(e) || e.code !== 'rate_limit') {
+            throw e;
+        }
+        const retryAfter = (e.meta as { retryAfter?: number } | undefined)?.retryAfter ?? 60;
+        throw new SimpleError({
+            code: 'too_many_orders',
+            message: 'Too many orders placed by the same customer',
+            human: $t(
+                'Je hebt het maximum aantal bestellingen bereikt. Probeer het over {minutes} min. opnieuw. Ben je beheerder en wil je veel bestellingen ingeven? Doe dat dan via het beheerdersportaal.',
+                { minutes: Math.max(1, Math.ceil(retryAfter / 60)).toString() },
+            ),
+            statusCode: 429,
+        });
+    }
+}
+
+/**
  * Allow to add, patch and delete multiple members simultaneously, which is needed in order to sync relational data that is saved encrypted in multiple members (e.g. parents)
  */
 export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
@@ -92,6 +132,10 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
 
     async handle(request: DecodedRequest<Params, Query, Body>) {
         const organization = await Context.setOrganizationScope();
+
+        // Before the stock queue, so rejected requests don't delay other customers
+        await Context.optionalAuthenticate();
+        trackCustomerOrder(request.params.id, request);
 
         // Read + validate + update stock in one go, to prevent race conditions
         const { webshop, order } = await QueueHandler.schedule(
@@ -114,7 +158,7 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                     Webshop.organization,
                     organization,
                 );
-                await WebshopAuthHelper.optionalAuthenticateForWebshop(webshop);
+                WebshopAuthHelper.assertAuthenticatedForWebshop(webshop);
 
                 // For non paid organizations, the limit is 10
                 if (!organization.meta.packages.isPaid && STAMHOOFD.environment !== 'test') {

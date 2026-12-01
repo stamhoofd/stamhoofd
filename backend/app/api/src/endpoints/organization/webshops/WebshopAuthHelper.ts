@@ -7,7 +7,13 @@ import { Context } from '../../../helpers/Context.js';
 export class WebshopAuthHelper {
     static async optionalAuthenticateForWebshop(webshop: Webshop) {
         await Context.optionalAuthenticate();
+        this.assertAuthenticatedForWebshop(webshop);
+    }
 
+    /**
+     * For callers that already ran `Context.optionalAuthenticate()`
+     */
+    static assertAuthenticatedForWebshop(webshop: Webshop) {
         if (webshop.meta.authType === WebshopAuthType.Required && !Context.user) {
             throw new SimpleError({
                 code: 'not_authenticated',

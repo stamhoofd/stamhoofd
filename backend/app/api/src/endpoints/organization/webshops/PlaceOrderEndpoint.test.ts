@@ -65,7 +65,7 @@ import { StripeMocker } from '../../../../tests/helpers/StripeMocker.js';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { PatchWebshopOrdersEndpoint } from '../dashboard/webshops/PatchWebshopOrdersEndpoint.js';
 import { GetOrderEndpoint } from './GetOrderEndpoint.js';
-import { PlaceOrderEndpoint } from './PlaceOrderEndpoint.js';
+import { customerOrderLimiter, PlaceOrderEndpoint } from './PlaceOrderEndpoint.js';
 
 const address = Address.create({
     street: 'Demostraat',
@@ -1506,6 +1506,93 @@ describe('Endpoint.PlaceOrderEndpoint', () => {
             );
             await expect(testServer.test(endpoint, missingEmail)).rejects.toThrow(
                 STExpect.errorWithCode('invalid_email'),
+            );
+        });
+    });
+
+    describe('Customer order limit', () => {
+        function buildOrderRequest(email: string) {
+            return Request.buildJson(
+                'POST',
+                `/webshop/${webshop.id}/order`,
+                organization.getApiHost(),
+                OrderData.create({
+                    paymentMethod: PaymentMethod.Unknown,
+                    checkoutMethod: onSiteMethod,
+                    timeSlot: slot4,
+                    cart: Cart.create({
+                        items: [
+                            CartItem.create({
+                                product,
+                                productPrice: freeProductPrice,
+                                amount: 1,
+                            }),
+                        ],
+                    }),
+                    customer: Customer.create({
+                        firstName: 'John',
+                        lastName: 'Doe',
+                        email,
+                        phone: customer.phone,
+                    }),
+                }),
+            );
+        }
+
+        /**
+         * Counts 49 earlier orders, so the next real order is the 50th
+         */
+        function fillLimit(customerKey: string) {
+            for (let i = 0; i < 49; i++) {
+                customerOrderLimiter.track(webshop.id + '/' + customerKey);
+            }
+        }
+
+        test('Rejects the 51st order of the same email address within an hour', async () => {
+            fillLimit('email:john@example.com');
+            await testServer.test(endpoint, buildOrderRequest('john@example.com'));
+
+            // The email address is normalized, so changing the case does not get around the limit
+            await expect(
+                testServer.test(endpoint, buildOrderRequest(' John@Example.com ')),
+            ).rejects.toThrow(STExpect.errorWithCode('too_many_orders'));
+
+            const orders = await Order.where({ webshopId: webshop.id });
+            expect(orders).toHaveLength(1);
+
+            // Other customers can still order
+            await testServer.test(endpoint, buildOrderRequest('jane@example.com'));
+        });
+
+        test('Counts the account email address of a signed in user', async () => {
+            const user = await new UserFactory({ organization }).create();
+            const token = await SessionService.createSession(user);
+            fillLimit('email:' + user.email.toLowerCase());
+
+            const first = buildOrderRequest('first@example.com');
+            first.headers.authorization = 'Bearer ' + token.accessToken;
+            await testServer.test(endpoint, first);
+
+            const second = buildOrderRequest('second@example.com');
+            second.headers.authorization = 'Bearer ' + token.accessToken;
+            await expect(testServer.test(endpoint, second)).rejects.toThrow(
+                STExpect.errorWithCode('too_many_orders'),
+            );
+        });
+
+        test('Counts the IP address when there is no email address', async () => {
+            webshop.meta.customerSettings.email = CustomerFieldRequirement.Optional;
+            await webshop.save();
+            fillLimit('ip:192.0.2.1');
+
+            const first = buildOrderRequest('');
+            vi.spyOn(first, 'getIP').mockReturnValue('192.0.2.1');
+            await testServer.test(endpoint, first);
+
+            const second = buildOrderRequest('');
+            vi.spyOn(second, 'getIP').mockReturnValue('192.0.2.1');
+            await expect(testServer.test(endpoint, second)).rejects.toThrow(
+                STExpect.errorWithCode('too_many_orders'),
             );
         });
     });

@@ -88,4 +88,18 @@ describe('RateLimitWindow category limits', () => {
         limiter.track('key');
         expect(() => limiter.track('key')).toThrow();
     });
+
+    test('exposes the seconds until the window resets on the error', () => {
+        vi.useFakeTimers();
+        const window = new RateLimitWindow({ limit: 1, duration: 60_000 });
+        window.track('key');
+        vi.advanceTimersByTime(20_000);
+        let error: unknown;
+        try {
+            window.track('key');
+        } catch (e) {
+            error = e;
+        }
+        expect(error).toMatchObject({ code: 'rate_limit', meta: { retryAfter: 40 } });
+    });
 });
