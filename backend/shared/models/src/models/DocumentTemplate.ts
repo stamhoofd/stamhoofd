@@ -831,7 +831,7 @@ export class DocumentTemplate extends QueryableModel {
         if (!this.checkRegistrationIncluded(registration)) {
             // Fast fail without building answers
             for (const document of existingDocuments) {
-                await document.delete();
+                await this.deleteDocument(document);
             }
             return [];
         }
@@ -842,7 +842,7 @@ export class DocumentTemplate extends QueryableModel {
 
         if (!this.checkAnswersIncluded(registration, fieldAnswers)) {
             for (const document of existingDocuments) {
-                await document.delete();
+                await this.deleteDocument(document);
             }
             return [];
         }
@@ -884,7 +884,7 @@ export class DocumentTemplate extends QueryableModel {
                 document.status !== DocumentStatus.Deleted &&
                 document !== keep
             ) {
-                await this.removeDocument(document);
+                await this.deleteDocument(document);
                 continue;
             }
             documents.push(document);
@@ -983,7 +983,7 @@ export class DocumentTemplate extends QueryableModel {
         }
 
         for (const document of unmatched) {
-            await this.removeDocument(document);
+            await this.deleteDocument(document);
         }
 
         // Documents created by hand keep the answers of an unsplit certificate, their own edits win because they are reviewed
@@ -1045,20 +1045,82 @@ export class DocumentTemplate extends QueryableModel {
     }
 
     /**
-     * Same rule as buildAll: a document that already received a number stays visible as deleted
+     * The only way a document of this template is removed. Once the template is published, its documents
+     * can have been sent or downloaded, so they are kept with status Deleted instead.
      */
-    private async removeDocument(document: Document) {
-        if (document.isLocked) {
+    async deleteDocument(document: Document) {
+        if (this.isLocked || document.isLocked) {
             return;
         }
 
-        if (document.number === null) {
+        if (this.status === DocumentStatus.Draft) {
             await document.delete();
+            return;
+        }
+
+        if (document.status === DocumentStatus.Deleted) {
             return;
         }
 
         document.status = DocumentStatus.Deleted;
         await document.save();
+    }
+
+    /**
+     * Called when registrations are deactivated. A template without automatic changes keeps its documents.
+     */
+    static async deleteForRegistrations(registrations: Registration[]) {
+        if (registrations.length === 0) {
+            return;
+        }
+
+        const documents = await Document.where({
+            registrationId: { sign: 'IN', value: registrations.map((r) => r.id) },
+        });
+        if (documents.length === 0) {
+            return;
+        }
+
+        const templates = await DocumentTemplate.getByIDs(
+            ...new Set(documents.map((d) => d.templateId)),
+        );
+        for (const document of documents) {
+            const template = templates.find((t) => t.id === document.templateId);
+            if (!template || !template.updatesEnabled) {
+                continue;
+            }
+            await template.deleteDocument(document);
+        }
+    }
+
+    /**
+     * Called when deactivated registrations become active again: their deleted documents are issued again
+     * instead of creating new ones. Rebuilding the documents afterwards sets their final status.
+     */
+    static async restoreForRegistrations(registrations: Registration[]) {
+        if (registrations.length === 0) {
+            return;
+        }
+
+        const documents = await Document.where({
+            registrationId: { sign: 'IN', value: registrations.map((r) => r.id) },
+            status: DocumentStatus.Deleted,
+        });
+        if (documents.length === 0) {
+            return;
+        }
+
+        const templates = await DocumentTemplate.getByIDs(
+            ...new Set(documents.map((d) => d.templateId)),
+        );
+        for (const document of documents) {
+            const template = templates.find((t) => t.id === document.templateId);
+            if (!template || !template.updatesEnabled || template.isLocked || document.isLocked) {
+                continue;
+            }
+            document.status = template.status;
+            await document.save();
+        }
     }
 
     checkRegistrationIncluded(registration: Registration) {
@@ -1208,22 +1270,13 @@ export class DocumentTemplate extends QueryableModel {
             console.log('Built all documents for template', this.id, documentSet.size);
             abort.throwIfAborted();
 
-            // Delete documents that no longer match and don't have a number yet
+            // Documents without a matching registration, also when the group or member was deleted
             const documents = await Document.where({ templateId: this.id });
             for (const document of documents) {
                 abort.throwIfAborted();
 
-                if (document.isLocked) {
-                    continue;
-                }
-
                 if (!documentSet.has(document.id)) {
-                    if (document.number === null) {
-                        await document.delete();
-                    } else {
-                        document.status = DocumentStatus.Deleted;
-                        await document.save();
-                    }
+                    await this.deleteDocument(document);
                 }
             }
 
