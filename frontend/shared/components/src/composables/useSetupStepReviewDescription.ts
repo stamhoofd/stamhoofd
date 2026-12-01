@@ -8,9 +8,9 @@ export function useSetupStepReviewDescription(): { getDescription: (review: Setu
             const userName = review.userName;
 
             if (short) {
-                return $t('Nagekeken op {date}', { date: reviewedAtString });
+                return $t('%a6U', { date: reviewedAtString });
             }
-            return $t('Gemarkeerd als nagekeken op {date} door {userName}', { date: reviewedAtString, userName });
+            return $t('%a7m', { date: reviewedAtString, userName });
         }
 
         return textIfNotReviewed;

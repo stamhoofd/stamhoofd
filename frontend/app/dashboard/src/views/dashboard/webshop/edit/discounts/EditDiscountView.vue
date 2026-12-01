@@ -290,7 +290,7 @@ async function save() {
 async function deleteMe() {
     if (!await CenteredMessage.confirm({
         title: $t('%ZnS'),
-        confirmText: $t('Verwijderen'),
+        confirmText: $t('%CJ'),
         description: $t('%ZmP'),
         availabilityDelay: 2_000,
     })) {
@@ -307,7 +307,7 @@ async function shouldNavigateAway() {
     if (!hasChanges.value) {
         return true;
     }
-    return await CenteredMessage.confirm($t('Ben je zeker dat je wilt sluiten zonder op te slaan?'), $t('Niet opslaan'));
+    return await CenteredMessage.confirm($t('%A0'), $t('%4X'));
 }
 
 defineExpose({

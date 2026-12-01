@@ -308,7 +308,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                                 throw new SimpleError({
                                     code: 'invalid_field',
                                     message: $t(
-                                        'De API-key voor Payconiq is niet geldig. Kijk eens na of je wel de juiste key hebt ingevuld.',
+                                        '%a6S',
                                     ),
                                     field: 'payconiqAccounts',
                                 });
@@ -366,7 +366,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                             throw new SimpleError({
                                 code: 'invalid_field',
                                 message: $t(
-                                    'De key of secret voor Buckaroo is niet geldig. Kijk eens na of je wel de juiste key hebt ingevuld.',
+                                    '%a4o',
                                 ),
                                 field: 'buckarooSettings',
                             });
@@ -390,7 +390,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                             throw new SimpleError({
                                 code: 'invalid_field',
                                 message: $t(
-                                    'Het Stripe account dat je hebt gekozen bestaat niet (meer)',
+                                    '%a2Q',
                                 ),
                                 field: 'registrationPaymentConfiguration.stripeAccountId',
                             });
@@ -441,7 +441,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                             throw new SimpleError({
                                 code: 'invalid_field',
                                 message: $t(
-                                    'Je kan Payconiq niet activeren omdat je geen Payconiq API Key hebt ingesteld. Schakel Payconiq uit voor je verder gaat.',
+                                    '%a4i',
                                 ),
                                 field: 'paymentMethods',
                             });
@@ -483,7 +483,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                             throw new SimpleError({
                                 code: 'invalid_field',
                                 message: $t(
-                                    'Je kan {paymentMethod} niet activeren omdat je daarvoor nog niet aangesloten bent bij een betaalpartner. Schakel {paymentMethod} uit voor je verder gaat.',
+                                    '%a5B',
                                     {
                                         paymentMethod: PaymentMethodHelper.getName(
                                             organization.meta.paymentMethods[i],

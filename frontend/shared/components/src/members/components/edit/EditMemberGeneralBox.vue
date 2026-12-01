@@ -48,8 +48,8 @@
                     </RadioGroup>
                 </STInputBox>
 
-                <STInputBox v-if="canEditMemberNumber" error-fields="details.memberNumber" :error-box="errors.errorBox" :title="$t('Lidnummer')">
-                    <input v-model.trim="memberNumber" class="input" data-testid="member-number-input" type="text" autocomplete="off" :placeholder="$t('Geen lidnummer')">
+                <STInputBox v-if="canEditMemberNumber" error-fields="details.memberNumber" :error-box="errors.errorBox" :title="$t('%19j')">
+                    <input v-model.trim="memberNumber" class="input" data-testid="member-number-input" type="text" autocomplete="off" :placeholder="$t('%a34')">
                 </STInputBox>
 
                 <template v-if="!member.isNew">

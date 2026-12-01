@@ -62,15 +62,15 @@ const navigationActions = useNavigationActions();
 
 const title = computed(() => {
     if (checkoutMethod.value.type === CheckoutMethodType.Takeout) {
-        return $t('Kies je afhaaltijdstip');
+        return $t('%a7l');
     }
     if (checkoutMethod.value.type === CheckoutMethodType.Delivery) {
-        return $t('Kies je leveringstijdstip');
+        return $t('%a4r');
     }
     if (checkoutMethod.value.type === CheckoutMethodType.OnSite) {
-        return $t('Kies wanneer je komt');
+        return $t('%a1x');
     }
-    return $t('Kies je tijdstip');
+    return $t('%a6h');
 });
 
 const checkoutMethod = computed(() => checkoutManager.checkout.checkoutMethod!);

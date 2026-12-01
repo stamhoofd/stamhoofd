@@ -105,7 +105,7 @@ function duplicate() {
 async function doDelete() {
     if (!(await CenteredMessage.confirm({
         title: props.product.name ? $t('%Zn2', { name: props.product.name }) : $t('Dit artikel verwijderen?'),
-        confirmText: $t('Verwijderen'),
+        confirmText: $t('%CJ'),
         description: $t('%Zm6'),
         availabilityDelay: 2_000,
     }))) {
@@ -132,7 +132,7 @@ function showContextMenu(event: MouseEvent) {
     const menu = new ContextMenu([
         [
             new ContextMenuItem({
-                name: $t('Verplaats omhoog'),
+                name: $t('%11f'),
                 icon: 'arrow-up',
                 action: () => {
                     moveUp();
@@ -140,7 +140,7 @@ function showContextMenu(event: MouseEvent) {
                 },
             }),
             new ContextMenuItem({
-                name: $t('Verplaats omlaag'),
+                name: $t('%11g'),
                 icon: 'arrow-down',
                 action: () => {
                     moveDown();
@@ -150,7 +150,7 @@ function showContextMenu(event: MouseEvent) {
         ],
         [
             new ContextMenuItem({
-                name: $t('Dupliceren'),
+                name: $t('%KK'),
                 icon: 'copy',
                 action: () => {
                     duplicate();
@@ -160,7 +160,7 @@ function showContextMenu(event: MouseEvent) {
             ...(props.category && props.webshop.categories.length >= 2
                 ? [
                         new ContextMenuItem({
-                            name: $t('Verplaatsen naar'),
+                            name: $t('%HB'),
                             childMenu: new ContextMenu([
                                 props.webshop.categories.flatMap((c) => {
                                     if (!props.category || c.id === props.category.id) {
@@ -196,7 +196,7 @@ function showContextMenu(event: MouseEvent) {
         ],
         [
             new ContextMenuItem({
-                name: $t('Verwijderen'),
+                name: $t('%CJ'),
                 destructive: true,
                 icon: 'trash',
                 action: () => {

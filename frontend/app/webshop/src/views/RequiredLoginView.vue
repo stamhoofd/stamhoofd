@@ -108,7 +108,7 @@ useMetaInfo({
         {
             id: 'description',
             name: 'description',
-            content: $t('Log in om door te gaan'),
+            content: $t('%a0S'),
         },
         {
             id: 'og:site_name',

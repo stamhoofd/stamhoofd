@@ -86,7 +86,7 @@ export async function checkPermissionsFor(
     const neededPermissions = [
         {
             permission: 'PASSES_READ',
-            human: $t('Basis UiTPAS informatie ophalen met UiTPAS nummer'),
+            human: $t('%a5X'),
         },
     ];
     if (organizationId) {
@@ -94,15 +94,15 @@ export async function checkPermissionsFor(
             ...[
                 {
                     permission: 'TARIFFS_READ',
-                    human: $t('Tarieven opvragen'),
+                    human: $t('%a6K'),
                 },
                 {
                     permission: 'TICKETSALES_REGISTER',
-                    human: $t('Ticketsales registreren'),
+                    human: $t('%a2c'),
                 },
                 {
                     permission: 'TICKETSALES_SEARCH',
-                    human: $t('Ticketsales zoeken'),
+                    human: $t('%a7c'),
                 },
             ],
         );

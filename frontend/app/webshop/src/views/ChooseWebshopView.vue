@@ -74,7 +74,7 @@ useMetaInfo({
         {
             id: 'description',
             name: 'description',
-            content: $t('Kies een webshop om door te gaan'),
+            content: $t('%a4a'),
         },
         {
             id: 'og:site_name',

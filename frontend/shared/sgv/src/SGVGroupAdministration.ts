@@ -72,7 +72,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
                 throw new SimpleError({
                     code: '',
                     message: $t(
-                        'We konden jouw scoutsgroep niet vinden in dit groepsadministratie account. Controleer het adres en de naam die je in Stamhoofd hebt ingesteld en zorg dat deze overeen komt met de naam in de groepsadministratie.',
+                        '%a4R',
                     ),
                 });
             }
@@ -98,7 +98,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
                 throw new SimpleError({
                     code: '',
                     message: $t(
-                        'We vonden meerdere scoutsgroepen die verbonden zijn met dit groepsadministratie account én waarmee de naam of adres overeenkomt met die van jouw groep in Stamhoofd. Daardoor konden we niet automatisch de juiste groep selecteren. Neem contact op via hallo@stamhoofd.be om dit op te lossen.',
+                        '%a2T',
                     ),
                 });
             }
@@ -110,7 +110,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
                 throw new SimpleError({
                     code: 'missing_group_number',
                     message: $t(
-                        'We konden het groepsnummer niet achterhalen van jouw scoutsgroep. Mogelijks is er een tijdelijk probleem met de connectie met de groepsadministratie. Herlaad eventueel de pagina. Neem contact op met hallo@stamhoofd.be als het probleem blijft aanhouden.',
+                        '%a7D',
                     ),
                 });
             }
@@ -135,7 +135,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
                     throw new SimpleError({
                         code: 'wrong_group_number',
                         message: $t(
-                            'Het groepsnummer dat we hebben gevonden in de groepsadministratie van dit S&GV account komt niet overeen met het groepsnummer van de scoutsgroep waarmee Stamhoofd het laatst heeft gesynchroniseerd. Kijk na of je wel bent ingelogd op het juiste account in de groepsadministratie en probeer opnieuw. Welke van de twee groepsnummers is juist? Laatst gebruikt: {lastUsedGroupNumber} of groepsnummer huidige account: {currentGroupNumber}? Geef het door aan hallo@stamhoofd.be om het te corrigeren.',
+                            '%a9K',
                             {
                                 lastUsedGroupNumber: externalGroupNumber ?? '',
                                 currentGroupNumber: this.groupNumber,
@@ -245,7 +245,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
             throw new SimpleError({
                 code: 'permission_denied',
                 message: $t(
-                    'Je kan enkel synchroniseren vanaf een account in de groepsadministratie met de functie (Adjunct) Verantwoordelijke Groepsadministratie (VGA).',
+                    '%a9f',
                 ),
             });
         }
@@ -323,7 +323,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
             this.leden = await this.downloadWithCurrentFilter();
         } catch (e) {
             console.error(e);
-            new Toast($t('Leden ophalen mislukt'), 'error red').show();
+            new Toast($t('%a4b'), 'error red').show();
             throw e;
         }
     }
@@ -457,7 +457,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
                             reject(
                                 new SimpleError({
                                     code: '',
-                                    message: $t('Synchronisatie geannuleerd'),
+                                    message: $t('%a3k'),
                                 }),
                             );
                         },
@@ -500,7 +500,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
         // Determine the missing members by checking the matches
         const oldMembers: SGVLid[] = [];
         const toast = new Toast(
-            $t('Controleren op gestopte leden...'),
+            $t('%a71'),
             'spinner',
         )
             .setHide(null)
@@ -542,7 +542,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
                             reject(
                                 new SimpleError({
                                     code: '',
-                                    message: $t('Synchronisatie geannuleerd'),
+                                    message: $t('%a3k'),
                                 }),
                             );
                         },
@@ -702,7 +702,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
 
     private get unknownErrorMessage(): string {
         return $t(
-            'De groepsadministratie van Scouts en Gidsen Vlaanderen gaf een foutmelding. Kijk ook even na of er geen rare of foutieve gegevens staan ingesteld bij dit lid in Stamhoofd of in de groepsadministratie zelf (bv. onbestaand adres, dubbele ouders, fout geschreven straatnaam, ontbrekende spatie in straat, ...). Zoek het adres van het lid (en ouders) op in Google Maps en corrigeer indien nodig. Pas de gegevens aan in Stamhoofd en probeer opnieuw te synchroniseren. Vind je de oorzaak niet? Mogelijks zit er een fout in de groepsadministratie, neem dan contact met ons op via hallo@stamhoofd.be.',
+            '%a2R',
         );
     }
 
@@ -724,7 +724,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
                 throw new SimpleError({
                     code: 'sgv_timeout',
                     message: $t(
-                        'De groepsadministratie van Scouts en Gidsen Vlaanderen reageerde niet binnen 30 seconden. Mogelijks is Scouts en Gidsen Vlaanderen even onbereikbaar of heb je een onstabiele internetverbinding. Probeer het later opnieuw.',
+                        '%a8t',
                     ),
                 });
             }
@@ -800,7 +800,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
             return error;
         }
         if (error === null || typeof error !== 'object') {
-            return $t('Er is een onbekende fout opgetreden');
+            return $t('%a1r');
         }
 
         if (error instanceof SGVMemberError) {
@@ -809,7 +809,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
 
         if (Request.isNetworkError(error)) {
             return $t(
-                'De groepsadministratie reageerde niet. Kijk ook even na of er geen rare of foute gegevens staan ingesteld bij dit lid in Stamhoofd of in de groepsadministratie zelf (bv. onbestaand adres, dubbele ouders, lege velden...). Pas de gegevens aan en probeer daarna opnieuw te synchroniseren. Vind je de oorzaak niet? Mogelijks zit er een fout in de groepsadministratie, neem dan contact met ons op via hallo@stamhoofd.be.',
+                '%a5m',
             );
         }
         if (!isSimpleError(error) && !isSimpleErrors(error)) {
@@ -824,7 +824,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
 
                 return error.message;
             }
-            return $t('Er is een onleesbare fout opgetreden');
+            return $t('%a97');
         }
         return error.message;
     }
@@ -860,7 +860,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
                 throw new SimpleError({
                     code: '',
                     message: $t(
-                        'Je moet minstens één adres toevoegen bij dit lid. Voeg een adres toe in Stamhoofd en probeer daarna opnieuw te synchroniseren.',
+                        '%a6Y',
                     ),
                 });
             }
@@ -933,7 +933,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
             throw new SimpleError({
                 code: '',
                 message: $t(
-                    'Je moet minstens één adres toevoegen bij dit lid. Voeg een adres toe in Stamhoofd en probeer daarna opnieuw te synchroniseren.',
+                    '%a6Y',
                 ),
             });
         }

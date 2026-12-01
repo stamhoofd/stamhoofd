@@ -15,7 +15,7 @@
             {{
                 description ??
                     $t(
-                        "Configureer wie deze loginmethode mag gebruiken en hoe deze wordt weergegeven.",
+                        "%a3J",
                     )
             }}
         </p>
@@ -49,7 +49,7 @@
                         <p class="style-description-small">
                             {{
                                 $t(
-                                    "De volledige naam wordt gebruikt op plaatsen waar er voldoende ruimte is, bijvoorbeeld in accountinstellingen.",
+                                    "%a6I",
                                 )
                             }}
                         </p>
@@ -72,7 +72,7 @@
                         <p class="style-description-small">
                             {{
                                 $t(
-                                    "De korte naam wordt gebruikt in compacte overzichten of wanneer de loginmethode kort benoemd moet worden.",
+                                    "%a6x",
                                 )
                             }}
                         </p>
@@ -97,7 +97,7 @@
                         <p class="style-description-small">
                             {{
                                 $t(
-                                    "Deze tekst verschijnt op de knop waarmee bezoekers zich via deze loginmethode aanmelden.",
+                                    "%a6V",
                                 )
                             }}
                         </p>
@@ -198,7 +198,7 @@
                     <p>
                         {{
                             $t(
-                                "Je kan lokaal snel een testprovider starten met Stamhoofd CLI. Het onderstaand commando zal de nodige gegevens printen om hierboven in te vullen. De redirect URI is al de standaardwaarde die je aan het commando moet meegeven.",
+                                "%a3b",
                             )
                         }}
                     </p>

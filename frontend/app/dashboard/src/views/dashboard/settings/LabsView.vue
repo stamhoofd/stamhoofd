@@ -187,10 +187,10 @@
                     <Checkbox :model-value="getFeatureFlag('edit-member-number')" @update:model-value="setFeatureFlag('edit-member-number', !!$event)" />
                 </template>
                 <h3 class="style-title-list">
-                    {{ $t('Lidnummers manueel aanpassen') }}
+                    {{ $t('%a8U') }}
                 </h3>
                 <p class="style-description-small">
-                    {{ $t('Beheerders kunnen het lidnummer van een lid instellen of wijzigen, ook als het lid nog geen lidnummer heeft.') }}
+                    {{ $t('%a8P') }}
                 </p>
             </STListItem>
         </STList>
@@ -578,7 +578,7 @@ async function shouldNavigateAway() {
     if (!hasChanges.value) {
         return true;
     }
-    return await CenteredMessage.confirm($t('Ben je zeker dat je wilt sluiten zonder op te slaan?'), $t('Niet opslaan'));
+    return await CenteredMessage.confirm($t('%A0'), $t('%4X'));
 }
 
 function downloadSettings() {

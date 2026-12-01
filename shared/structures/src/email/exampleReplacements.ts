@@ -88,7 +88,7 @@ function getReplacements() {
         }),
         newEmail: Replacement.create({
             token: 'newEmail',
-            value: $t('nieuw@voorbeeld.com'),
+            value: $t('%a31'),
         }),
         fromAddress: Replacement.create({
             token: 'fromAddress',

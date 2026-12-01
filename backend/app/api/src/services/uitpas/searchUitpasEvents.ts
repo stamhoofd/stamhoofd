@@ -107,7 +107,7 @@ export async function searchUitpasEvents(
             code: 'uitpas_unreachable_searching_events',
             message: 'Network issue when searching for UiTPAS events',
             human: $t(
-                'We konden UiTPAS niet bereiken om UiTPAS-evenementen op te zoeken. Probeer het later opnieuw.',
+                '%a95',
             ),
         });
     });
@@ -125,7 +125,7 @@ export async function searchUitpasEvents(
             code: 'invalid_json_searching_uitpas_events',
             message: 'Invalid json when searching for UiTPAS events',
             human: $t(
-                'Er is een fout opgetreden bij het communiceren met UiTPAS. Probeer het later opnieuw.',
+                '%18A',
             ),
         });
     });

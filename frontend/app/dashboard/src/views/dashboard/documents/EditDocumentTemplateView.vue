@@ -298,14 +298,14 @@ const editingType = computed({
                 loadHtml(value).catch((e) => {
                     console.error(e);
 
-                    new Toast($t('Er ging iets mis bij het laden van dit document type. Controleer jouw internetverbinding en probeer de pagina opnieuw te laden.'), 'error red').setHide(null).show();
+                    new Toast($t('%a7J'), 'error red').setHide(null).show();
                 });
 
                 if (definition.xmlExportDescription) {
                     loadXML(value).catch((e) => {
                         console.error(e);
 
-                        new Toast($t('Er ging iets mis bij het laden van dit document type. Controleer jouw internetverbinding en probeer de pagina opnieuw te laden.'), 'error red').setHide(null).show();
+                        new Toast($t('%a7J'), 'error red').setHide(null).show();
                     });
                 }
             }
@@ -505,13 +505,13 @@ function getLinkedFieldsChoices(field: RecordSettings) {
     if (field.type === RecordType.Price) {
         choices.push({
             value: 'registration.price',
-            label: $t('Te betalen bedrag'),
-            categories: [$t('Inschrijving')],
+            label: $t('%a69'),
+            categories: [$t('%lc')],
         });
         choices.push({
             value: 'registration.pricePaid',
-            label: $t('Betaald bedrag'),
-            categories: [$t('Inschrijving')],
+            label: $t('%Ml'),
+            categories: [$t('%lc')],
         });
     }
 
@@ -519,40 +519,40 @@ function getLinkedFieldsChoices(field: RecordSettings) {
     if (field.type === RecordType.Text) {
         choices.push({
             value: 'member.firstName',
-            label: $t('Voornaam'),
-            categories: [$t('Lid')],
+            label: $t('%1MT'),
+            categories: [$t('%1PM')],
         });
         choices.push({
             value: 'member.lastName',
-            label: $t('Achternaam'),
-            categories: [$t('Lid')],
+            label: $t('%1MU'),
+            categories: [$t('%1PM')],
         });
         choices.push({
             value: 'member.nationalRegisterNumber',
-            label: $t('Rijksregisternummer'),
-            categories: [$t('Lid')],
+            label: $t('%wK'),
+            categories: [$t('%1PM')],
         });
     }
     if (field.type === RecordType.Address) {
         choices.push({
             value: 'member.address',
-            label: $t('Adres'),
-            categories: [$t('Lid')],
+            label: $t('%Cn'),
+            categories: [$t('%1PM')],
         });
     }
     if (field.type === RecordType.Date) {
         choices.push({
             value: 'member.birthDay',
-            label: $t('Geboortedatum'),
-            categories: [$t('Lid')],
+            label: $t('%17w'),
+            categories: [$t('%1PM')],
         });
     }
 
     if (field.type === RecordType.Email) {
         choices.push({
             value: 'member.email',
-            label: $t('E-mailadres'),
-            categories: [$t('Lid')],
+            label: $t('%1FK'),
+            categories: [$t('%1PM')],
         });
     }
 
@@ -560,66 +560,66 @@ function getLinkedFieldsChoices(field: RecordSettings) {
     if (field.type === RecordType.Text) {
         choices.push({
             value: 'parents[0].firstName',
-            label: $t('Voornaam'),
-            categories: [$t('Ouder 1')],
+            label: $t('%1MT'),
+            categories: [$t('%qf')],
         });
         choices.push({
             value: 'parents[0].lastName',
-            label: $t('Achternaam'),
-            categories: [$t('Ouder 1')],
+            label: $t('%1MU'),
+            categories: [$t('%qf')],
         });
         choices.push({
             value: 'parents[0].nationalRegisterNumber',
-            label: $t('Rijksregisternummer'),
-            categories: [$t('Ouder 1')],
+            label: $t('%wK'),
+            categories: [$t('%qf')],
         });
     }
     if (field.type === RecordType.Address) {
         choices.push({
             value: 'parents[0].address',
-            label: $t('Adres'),
-            categories: [$t('Ouder 1')],
+            label: $t('%Cn'),
+            categories: [$t('%qf')],
         });
     }
     if (field.type === RecordType.Email) {
         choices.push({
             value: 'parents[0].email',
-            label: $t('E-mailadres'),
-            categories: [$t('Ouder 1')],
+            label: $t('%1FK'),
+            categories: [$t('%qf')],
         });
     }
 
     if (field.type === RecordType.Text) {
         choices.push({
             value: 'parents[1].firstName',
-            label: $t('Voornaam'),
-            categories: [$t('Ouder 2')],
+            label: $t('%1MT'),
+            categories: [$t('%qg')],
         });
         choices.push({
             value: 'parents[1].lastName',
-            label: $t('Achternaam'),
-            categories: [$t('Ouder 2')],
+            label: $t('%1MU'),
+            categories: [$t('%qg')],
         });
         choices.push({
             value: 'parents[1].nationalRegisterNumber',
-            label: $t('Rijksregisternummer'),
-            categories: [$t('Ouder 2')],
+            label: $t('%wK'),
+            categories: [$t('%qg')],
         });
     }
 
     if (field.type === RecordType.Address) {
         choices.push({
             value: 'parents[1].address',
-            label: $t('Adres'),
-            categories: [$t('Ouder 2')],
+            label: $t('%Cn'),
+            categories: [$t('%qg')],
         });
     }
 
     if (field.type === RecordType.Email) {
         choices.push({
             value: 'parents[1].email',
-            label: $t('E-mailadres'),
-            categories: [$t('Ouder 2')],
+            label: $t('%1FK'),
+            categories: [$t('%qg')],
         });
     }
 
@@ -791,7 +791,7 @@ function autoLink() {
     }
 }
 
-const title = props.isNew ? $t('Nieuw document') : $t('Document bewerken');
+const title = props.isNew ? $t('%a1M') : $t('%a4H');
 
 const name = computed({
     get: () => patchedDocument.value.settings.name,
@@ -834,8 +834,8 @@ function getDefaultGlobalData(): Map<string, RecordAnswer> {
             settings: RecordSettings.create({}), // settings will be overwritten
             selectedChoice: RecordChoice.create({
                 id: 'authorities',
-                name: TranslatedString.create($t('Gemeenten, gemeenschappen of gewesten')),
-                description: TranslatedString.create($t('is vergund, erkend, gesubsidieerd of gecontroleerd door de lokale openbare besturen of openbare besturen van de gemeenschappen of gewesten')),
+                name: TranslatedString.create($t('%xg')),
+                description: TranslatedString.create($t('%xh')),
             }),
         }));
     }
@@ -909,7 +909,7 @@ async function shouldNavigateAway() {
     if (!hasChanges.value) {
         return true;
     }
-    return await CenteredMessage.confirm($t('Ben je zeker dat je wilt sluiten zonder op te slaan?'), $t('Niet opslaan'));
+    return await CenteredMessage.confirm($t('%A0'), $t('%4X'));
 }
 
 async function addGroup() {
@@ -962,7 +962,7 @@ async function validate() {
         errors.addError(new SimpleError({
             code: 'invalid_field',
             field: 'name',
-            message: $t('Vul een naam in voor het document'),
+            message: $t('%a2A'),
         }));
     }
 
@@ -1037,14 +1037,14 @@ async function changedFile(event: InputEvent & { target: HTMLInputElement & { fi
     }
 
     if (event.target.files.length > 1) {
-        const error = $t('Je kan maar één HTML-bestand toevoegen.');
+        const error = $t('%a0y');
         Toast.error(error).setHide(20 * 1000).show();
         return;
     }
 
     for (const file of event.target.files as FileList) {
         if (file.size > 1 * 1024 * 1024) {
-            const error = $t('HTML-bestanden groter dan 1MB kunnen niet worden gebruikt.');
+            const error = $t('%a5F');
             Toast.error(error).setHide(20 * 1000).show();
             continue;
         }
@@ -1054,7 +1054,7 @@ async function changedFile(event: InputEvent & { target: HTMLInputElement & { fi
             html: htmlContents,
         });
 
-        Toast.success($t('HTML-bestand succesvol geüpload')).setHide(10 * 1000).show();
+        Toast.success($t('%a6Q')).setHide(10 * 1000).show();
     }
 
     // Clear selection

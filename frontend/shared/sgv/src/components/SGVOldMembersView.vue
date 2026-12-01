@@ -15,14 +15,14 @@
             <p>
                 {{
                     $t(
-                        "Er staan leden in de groepsadministratie die nog niet in Stamhoofd staan. Je kan deze schrappen of behouden.",
+                        "%a44",
                     )
                 }}
             </p>
             <p class="info-box">
                 {{
                     $t(
-                        "Gestopte leiding of vrijwilligers moet je zelf schrappen. Stamhoofd doet dit niet automatisch.",
+                        "%a49",
                     )
                 }}
             </p>

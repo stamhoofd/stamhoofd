@@ -704,7 +704,7 @@ export class SSOServiceWithSession {
                     code: 'invalid_user',
                     message: 'Email address not verified by the identity provider',
                     human: $t(
-                        'Je e-mailadres is niet bevestigd bij je loginprovider. Bevestig het daar en probeer daarna opnieuw.',
+                        '%a5Y',
                     ),
                     statusCode: 403,
                 });

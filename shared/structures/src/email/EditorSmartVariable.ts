@@ -117,7 +117,7 @@ export class EditorSmartVariable extends AutoEncoder {
             }),
             EditorSmartVariable.create({
                 id: 'newEmail',
-                name: $t('Nieuw e-mailadres'),
+                name: $t('%a6M'),
             }),
             EditorSmartVariable.create({
                 id: 'fromAddress',

@@ -70,7 +70,7 @@ function showContextMenu(event: MouseEvent) {
     const menu = new ContextMenu([
         [
             new ContextMenuItem({
-                name: $t('Verplaats omhoog'),
+                name: $t('%11f'),
                 icon: 'arrow-up',
                 action: () => {
                     moveUp();
@@ -78,7 +78,7 @@ function showContextMenu(event: MouseEvent) {
                 },
             }),
             new ContextMenuItem({
-                name: $t('Verplaats omlaag'),
+                name: $t('%11g'),
                 icon: 'arrow-down',
                 action: () => {
                     moveDown();
@@ -88,7 +88,7 @@ function showContextMenu(event: MouseEvent) {
         ],
         [
             new ContextMenuItem({
-                name: $t('Verwijderen'),
+                name: $t('%CJ'),
                 destructive: true,
                 icon: 'trash',
                 action: () => {

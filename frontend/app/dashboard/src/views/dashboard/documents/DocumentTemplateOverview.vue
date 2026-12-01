@@ -157,7 +157,7 @@ async function publishTemplate() {
         return;
     }
 
-    if (!(await CenteredMessage.confirm($t('Ben je zeker dat je alle documenten wilt publiceren?'), $t('Publiceren'), $t('Je kan de documenten hierna niet meer bewerken, en ze zijn zichtbaar voor alle leden.')))) {
+    if (!(await CenteredMessage.confirm($t('%a3W'), $t('%1Fe'), $t('%a3F')))) {
         return;
     }
     await changeStatus(DocumentStatus.Published);
@@ -168,7 +168,7 @@ async function draftTemplate() {
         return;
     }
 
-    if (!(await CenteredMessage.confirm($t('Ben je zeker dat je alle documenten weer wilt verbergen?'), $t('Verbergen'), $t('Leden zullen de documenten opeens niet meer kunnen bekijken.')))) {
+    if (!(await CenteredMessage.confirm($t('%a8a'), $t('%1Ys'), $t('%a4n')))) {
         return;
     }
     await changeStatus(DocumentStatus.Draft);
@@ -268,8 +268,8 @@ async function deleteTemplate() {
 
     if (!(await CenteredMessage.confirm({
         title: $t('%Zmn', { name: props.template.settings.name }),
-        confirmText: $t('Verwijderen'),
-        description: $t('Verwijder nooit officiële documenten!'),
+        confirmText: $t('%CJ'),
+        description: $t('%a2Z'),
         availabilityDelay: 2_000,
     }))) {
         return;
@@ -377,14 +377,14 @@ async function downloadXml() {
         if (!Request.isAbortError(e as Error)) {
             Toast.fromError(e).show();
         } else {
-            new Toast($t('Downloaden geannuleerd'), 'info').show();
+            new Toast($t('%12x'), 'info').show();
         }
     }
 }
 
 function gotoRecordCategory(index: number) {
     if (index >= props.template.privateSettings.templateDefinition.exportFieldCategories.length) {
-        const pendingToast = new Toast($t('Aanmaken...'), 'spinner').setProgress(0).setHide(null).show();
+        const pendingToast = new Toast($t('%a8d'), 'spinner').setProgress(0).setHide(null).show();
         downloadXml().catch(console.error).finally(() => {
             pendingToast.hide();
         });

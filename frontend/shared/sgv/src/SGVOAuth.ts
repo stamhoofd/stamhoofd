@@ -153,7 +153,7 @@ export class SGVOAuth {
                 code: 'sgv_logged_out',
                 message: 'SGV token missing',
                 human: $t(
-                    'Je bent uitgelogd bij de groepsadministratie. Log opnieuw in en probeer opnieuw.',
+                    '%a3K',
                 ),
             });
         }
@@ -194,7 +194,7 @@ export class SGVOAuth {
                 code: 'sgv_refresh_failed',
                 message: 'SGV token refresh failed',
                 human: $t(
-                    'Je bent uitgelogd bij de groepsadministratie. Log opnieuw in en probeer opnieuw.',
+                    '%a3K',
                 ),
             });
         }

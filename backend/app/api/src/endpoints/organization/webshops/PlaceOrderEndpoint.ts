@@ -103,7 +103,7 @@ function trackCustomerOrder(webshopId: string, request: DecodedRequest<Params, Q
             code: 'too_many_orders',
             message: 'Too many orders placed by the same customer',
             human: $t(
-                'Je hebt het maximum aantal bestellingen bereikt. Probeer het over {minutes} min. opnieuw. Ben je beheerder en wil je veel bestellingen ingeven? Doe dat dan via het beheerdersportaal.',
+                '%a7b',
                 { minutes: Math.max(1, Math.ceil(retryAfter / 60)).toString() },
             ),
             statusCode: 429,

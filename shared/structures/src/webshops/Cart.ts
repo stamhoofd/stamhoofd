@@ -237,7 +237,7 @@ export class Cart extends AutoEncoder {
                     throw new SimpleError({
                         code: 'duplicate_cart_item',
                         message: 'Duplicate cart item id',
-                        human: $t('Dit artikel stond dubbel in je winkelmandje.'),
+                        human: $t('%a3V'),
                     });
                 }
 

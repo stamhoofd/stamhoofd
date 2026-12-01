@@ -1073,7 +1073,7 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
             throw new SimpleError({
                 code: 'invalid_amount',
                 message: 'The amount of a cart item should be at least 1',
-                human: $t('Het aantal van {product} moet minstens 1 zijn.', {
+                human: $t('%a2F', {
                     product: this.product.name,
                 }),
                 field: 'amount',

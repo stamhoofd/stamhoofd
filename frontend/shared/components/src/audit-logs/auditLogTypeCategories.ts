@@ -244,33 +244,33 @@ export function getAuditLogTypeCategory(type: AuditLogType, context: AuditLogTyp
 export function getAuditLogTypeCategoryName(category: AuditLogTypeCategory, context: AuditLogTypeContext): string {
     switch (category) {
         case AuditLogTypeCategory.Members:
-            return $t('Leden');
+            return $t('%1EH');
         case AuditLogTypeCategory.Registrations:
-            return $t('Inschrijvingen en uitnodigingen');
+            return $t('%a5L');
         case AuditLogTypeCategory.Groups:
-            return $t('Groepen en wachtlijsten');
+            return $t('%a1w');
         case AuditLogTypeCategory.Events:
-            return context.isPlatform && context.platform.config.featureFlags.includes('event-notifications') ? $t('Activiteiten en kampmeldingen') : $t('Activiteiten');
+            return context.isPlatform && context.platform.config.featureFlags.includes('event-notifications') ? $t('%a3n') : $t('%uB');
         case AuditLogTypeCategory.Webshops:
-            return $t('Webshops en bestellingen');
+            return $t('%a14');
         case AuditLogTypeCategory.Payments:
-            return $t('Betalingen en openstaande bedragen');
+            return $t('%a4W');
         case AuditLogTypeCategory.Emails:
-            return $t('E-mails');
+            return $t('%HM');
         case AuditLogTypeCategory.Users:
-            return $t('Accounts en beveiliging');
+            return $t('%a54');
         case AuditLogTypeCategory.Responsibilities:
-            return $t('Functies');
+            return $t('%7D');
         case AuditLogTypeCategory.PlatformMemberships:
-            return $t('Aansluitingen');
+            return $t('%1Nt');
         case AuditLogTypeCategory.Documents:
-            return $t('Documenten');
+            return $t('%tw');
         case AuditLogTypeCategory.Organizations:
-            return $t('#Lokale-groepen');
+            return $t('%a7y');
         case AuditLogTypeCategory.Settings:
-            return $t('Instellingen en werkjaren');
+            return $t('%a3s');
         case AuditLogTypeCategory.Other:
-            return $t('Overige');
+            return $t('%mV');
     }
 }
 
@@ -279,7 +279,7 @@ export function getAuditLogTypeCategoryName(category: AuditLogTypeCategory, cont
  */
 export function getAuditLogTypeFilterName(type: AuditLogType, context: AuditLogTypeContext): string {
     if (type === AuditLogType.OrganizationEdited && context.isOrganizationLog) {
-        return $t('Wijzigingen aan deze #lokale-groep');
+        return $t('%a7q');
     }
     return getAuditLogTypeName(type);
 }

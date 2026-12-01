@@ -42,7 +42,7 @@ export class PassholderEndpoints {
                     code: 'uitpas_timeout',
                     message: 'Timeout when retrieving pass by UiTPAS number',
                     human: $t(
-                        'We konden UiTPAS niet bereiken om jouw UiTPAS-nummer te valideren. Probeer het later opnieuw.',
+                        '%1Iz',
                     ),
                 });
             }
@@ -51,7 +51,7 @@ export class PassholderEndpoints {
                 code: 'uitpas_unreachable_retrieving_pass_by_uitpas_number',
                 message: 'Network issue when retrieving pass by UiTPAS number',
                 human: $t(
-                    'We konden UiTPAS niet bereiken om jouw UiTPAS-nummer te valideren. Probeer het later opnieuw.',
+                    '%1Iz',
                 ),
             });
         }

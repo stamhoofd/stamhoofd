@@ -1008,7 +1008,7 @@ function getInsertMenu(row: SeatingPlanRow, seatIndex: number) {
     return new ContextMenu([
         [
             new ContextMenuItem({
-                name: $t('Zetel'),
+                name: $t('%nH'),
                 icon: 'seat',
                 action: () => {
                     if (seatIndex >= 0) {
@@ -1028,7 +1028,7 @@ function getInsertMenu(row: SeatingPlanRow, seatIndex: number) {
                 },
             }),
             new ContextMenuItem({
-                name: $t('Gang'),
+                name: $t('%UU'),
                 childMenu: new ContextMenu([
                     [
                         new ContextMenuItem({
@@ -1087,8 +1087,8 @@ function getInsertMenu(row: SeatingPlanRow, seatIndex: number) {
                             },
                         }),
                         new ContextMenuItem({
-                            name: $t('Automatisch'),
-                            description: $t('Neemt de volledige beschikbare ruimte in'),
+                            name: $t('%RW'),
+                            description: $t('%a9c'),
                             action: () => {
                                 if (seatIndex >= 0) {
                                     row.seats.splice(seatIndex, 0, SeatingPlanSeat.create({
@@ -1131,7 +1131,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
                 childMenu: new ContextMenu([
                     [
                         new ContextMenuItem({
-                            name: $t('Dupliceren'),
+                            name: $t('%KK'),
                             icon: 'copy',
                             action: () => {
                                 const clonedRow = row.clone();
@@ -1149,7 +1149,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
                         }),
 
                         new ContextMenuItem({
-                            name: $t('Verplaats naar boven'),
+                            name: $t('%10o'),
                             icon: 'arrow-up',
                             disabled: clonedSeatingPlanSection.value.rows.indexOf(row) <= 0,
                             action: () => {
@@ -1163,7 +1163,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
                             },
                         }),
                         new ContextMenuItem({
-                            name: $t('Verplaats naar beneden'),
+                            name: $t('%10p'),
                             icon: 'arrow-down',
                             disabled: clonedSeatingPlanSection.value.rows.indexOf(row) >= clonedSeatingPlanSection.value.rows.length - 1,
                             action: () => {
@@ -1177,7 +1177,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
                             },
                         }),
                         new ContextMenuItem({
-                            name: $t('Verwijderen'),
+                            name: $t('%CJ'),
                             destructive: true,
                             icon: 'trash',
                             action: () => {
@@ -1204,11 +1204,11 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
         }
         items.push([
             new ContextMenuItem({
-                name: $t('Zetel verplaatsen'),
+                name: $t('%a1z'),
                 childMenu: new ContextMenu([
                     [
                         new ContextMenuItem({
-                            name: $t('Links'),
+                            name: $t('%a7e'),
                             icon: 'arrow-left',
                             disabled: row.seats.indexOf(seat) <= 0,
                             action: () => {
@@ -1222,7 +1222,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
                             },
                         }),
                         new ContextMenuItem({
-                            name: $t('Rechts'),
+                            name: $t('%a0Z'),
                             icon: 'arrow-right',
                             disabled: row.seats.indexOf(seat) >= row.seats.length - 1,
                             action: () => {
@@ -1239,16 +1239,16 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
                 ]),
             }),
             new ContextMenuItem({
-                name: $t('Invoegen'),
+                name: $t('%a19'),
                 icon: 'add',
                 childMenu: new ContextMenu([
                     [
                         new ContextMenuItem({
-                            name: $t('Links'),
+                            name: $t('%a7e'),
                             childMenu: getInsertMenu(row, row.seats.indexOf(seat)),
                         }),
                         new ContextMenuItem({
-                            name: $t('Rechts'),
+                            name: $t('%a0Z'),
                             childMenu: getInsertMenu(row, row.seats.indexOf(seat) + 1),
                         }),
                     ],
@@ -1260,7 +1260,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
     // Multi seat items
     items.push([
         new ContextMenuItem({
-            name: $t('Breedte'),
+            name: $t('%Hg'),
             childMenu: new ContextMenu([
                 [
                     new ContextMenuItem({
@@ -1310,8 +1310,8 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
                 ],
                 [
                     new ContextMenuItem({
-                        name: $t('Automatisch'),
-                        description: $t('Groei automatisch om de volledige rij te vullen'),
+                        name: $t('%RW'),
+                        description: $t('%a8Q'),
                         action: () => {
                             for (const seat of selectedSeats.value) {
                                 seat.blockWidth = 2;
@@ -1325,11 +1325,11 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
             ]),
         }),
         new ContextMenuItem({
-            name: $t('Type'),
+            name: $t('%1LP'),
             childMenu: new ContextMenu([
                 [
                     new ContextMenuItem({
-                        name: $t('Zetel'),
+                        name: $t('%nH'),
                         selected: !!selectedSeats.value.find(seat => seat.type === SeatType.Seat),
                         action: () => {
                             for (const seat of selectedSeats.value) {
@@ -1340,7 +1340,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
                         },
                     }),
                     new ContextMenuItem({
-                        name: $t('Gang'),
+                        name: $t('%UU'),
                         selected: !!selectedSeats.value.find(seat => seat.type === SeatType.Space),
                         action: () => {
                             for (const seat of selectedSeats.value) {
@@ -1354,11 +1354,11 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
             ]),
         }),
         new ContextMenuItem({
-            name: $t('Markeringen'),
+            name: $t('%a4P'),
             childMenu: new ContextMenu([
                 [
                     new ContextMenuItem({
-                        name: $t('Mindervalide plaats'),
+                        name: $t('%a8l'),
                         icon: 'disabled-person',
                         selected: !!selectedSeats.value.find(seat => seat.markings.includes(SeatMarkings.DisabledPerson)),
                         action: () => {
@@ -1384,7 +1384,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
         }),
         ...((props.seatingPlan.categories.length > 1)
             ? [new ContextMenuItem({
-                    name: $t('Categorie'),
+                    name: $t('%M2'),
                     childMenu: new ContextMenu([
                         props.seatingPlan.categories.map((category) => {
                             let allMatching = true;
@@ -1414,7 +1414,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
                 })]
             : []),
         new ContextMenuItem({
-            name: $t('Zetel verwijderen'),
+            name: $t('%a94'),
             icon: 'trash',
             destructive: true,
             action: () => {

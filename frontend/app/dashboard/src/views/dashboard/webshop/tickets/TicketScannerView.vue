@@ -177,26 +177,26 @@ const lastUpdatedText = computed(() => {
 
     if (days > 0) {
         if (days === 1) {
-            return $t('één dag geleden');
+            return $t('%tk');
         }
-        return $t('{days} dagen geleden', { days: days.toString() });
+        return $t('%tl', { days: days.toString() });
     }
 
     if (hours > 0) {
         if (hours === 1) {
-            return $t('één uur geleden');
+            return $t('%tm');
         }
-        return $t('{hours} uur geleden', { hours: hours.toString() });
+        return $t('%tn', { hours: hours.toString() });
     }
 
     if (minutes > 0) {
         if (minutes === 1) {
-            return $t('één minuut geleden');
+            return $t('%to');
         }
-        return $t('{minutes} minuten geleden', { minutes: minutes.toString() });
+        return $t('%tp', { minutes: minutes.toString() });
     }
 
-    return $t('zojuist');
+    return $t('%ts');
 });
 
 function switchCamera() {
@@ -585,13 +585,13 @@ function validTicket(ticket: TicketPrivate, order: PrivateOrder) {
 }
 
 function canceledTicket() {
-    new Toast($t('Oeps! Dit ticket werd geannuleerd of verwijderd en is dus niet geldig.'), 'error red').show();
+    new Toast($t('%a8Z'), 'error red').show();
     AppManager.shared.hapticError();
 }
 
 function disabledTicket(product: Product, scannedAt: Date | null) {
     // TODO: show invalid ticket
-    new Toast(scannedAt ? $t('Dit is een ticket voor: {product}, en werd bovendien al eens gescand.', { product: product.name }) : $t('Dit is een ticket voor: {product}', { product: product.name }), 'error red').show();
+    new Toast(scannedAt ? $t('%a6q', { product: product.name }) : $t('Dit is een ticket voor: {product}', { product: product.name }), 'error red').show();
     AppManager.shared.hapticError();
 }
 
@@ -624,7 +624,7 @@ async function startScanning() {
             await AppManager.shared.QRScanner.startScanning();
         } catch (e: any) {
             if (e.message && typeof e.message === 'string' && e.message.includes('Permission')) {
-                new Toast($t('Geen toegang tot jouw camera. Ga naar de instellingen app om terug toegang te geven.'), 'error red').show();
+                new Toast($t('%a1Y'), 'error red').show();
                 return;
             }
             Toast.fromError(e).show();

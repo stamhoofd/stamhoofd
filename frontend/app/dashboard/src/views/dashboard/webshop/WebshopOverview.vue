@@ -632,7 +632,7 @@ defineRoute({
     present: 'popup',
     component: async () => (await import('@stamhoofd/components/admins/EditResourceRolesView.vue')).default,
     defaultProperties: () => ({
-        description: $t('Kies hier welke beheerdersrollen deze webshop kunnen bekijken, bewerken of beheren.'),
+        description: $t('%a2H'),
         resource: {
             id: props.preview.id,
             name: props.preview.meta.name,
@@ -732,7 +732,7 @@ defineRoute({
                     }
                 } catch (e) {
                     console.error(e);
-                    new Toast($t('Er ging iets mis bij het overnemen van de e-mails in de nieuwe webshop'), 'warning').show();
+                    new Toast($t('%a6L'), 'warning').show();
                 }
             },
         };
@@ -772,7 +772,7 @@ const hasSeating = computed(() => webshopManager.value.preview.meta.seatingPlans
 
 function openPackages() {
     if (!auth.hasAccessRight(AccessRight.OrganizationFinanceDirector)) {
-        new CenteredMessage($t('Enkel voor hoofdbeheerders'), $t('Het aanpassen van pakketten is enkel beschikbaar voor hoofdbeheerders. Vraag hen om de verlenging in orde te brengen.')).addCloseButton().show();
+        new CenteredMessage($t('%1YB'), $t('%1ct')).addCloseButton().show();
         return;
     }
 
@@ -804,7 +804,7 @@ const canCreateWebshops = computed(() => context.value.organizationAuth.hasAcces
 
 function duplicateWebshop() {
     if (!canCreateWebshops.value) {
-        new Toast($t('Je hebt geen toegang om nieuwe webshops te maken. Vraag toegang aan een hoofdbeheerder van je vereniging.')).show();
+        new Toast($t('%a0f')).show();
         return;
     }
 
@@ -813,11 +813,11 @@ function duplicateWebshop() {
 
 async function closeWebshop() {
     if (isArchive.value) {
-        if (!await CenteredMessage.confirm($t('Ben je zeker dat je de webshop wilt terugzetten?'), $t('Ja, terugzetten'), $t('Je kan daarna de webshop eventueel terug openen.'))) {
+        if (!await CenteredMessage.confirm($t('%a5A'), $t('%a80'), $t('%a26'))) {
             return;
         }
     } else {
-        if (!await CenteredMessage.confirm($t("Ben je zeker dat je de webshop '{name}' wilt sluiten?", { name: webshopManager.value.preview.meta.name }), $t('Ja, sluiten'), $t('Er kunnen daarna geen nieuwe bestellingen worden gemaakt. Je kan de webshop later terug openen.'))) {
+        if (!await CenteredMessage.confirm($t("%a1l", { name: webshopManager.value.preview.meta.name }), $t('%1YT'), $t('%a0L'))) {
             return;
         }
     }
@@ -830,14 +830,14 @@ async function closeWebshop() {
                 }),
             }),
         );
-        new Toast($t('De webshop is gesloten'), 'success green').show();
+        new Toast($t('%a2n'), 'success green').show();
     } catch (e) {
         Toast.fromError(e).show();
     }
 }
 
 async function openWebshop() {
-    if (!await CenteredMessage.confirm($t('Ben je zeker dat je de webshop terug wilt openen?'), $t('Ja, openen'))) {
+    if (!await CenteredMessage.confirm($t('%a0d'), $t('%1d7'))) {
         return;
     }
 
@@ -850,14 +850,14 @@ async function openWebshop() {
                 }),
             }),
         );
-        new Toast($t('De webshop is terug open'), 'success green').show();
+        new Toast($t('%a9R'), 'success green').show();
     } catch (e) {
         Toast.fromError(e).show();
     }
 }
 
 async function archiveWebshop() {
-    if (!await CenteredMessage.confirm($t('Ben je zeker dat je de webshop wilt archiveren?'), $t('Ja, archiveren'), $t('De gegevens van de webshop blijven daarna nog bereikbaar, maar de webshop wordt niet meer zo prominent in het menu weergegeven.'))) {
+    if (!await CenteredMessage.confirm($t('%a1n'), $t('%a5T'), $t('%a7M'))) {
         return;
     }
 
@@ -869,7 +869,7 @@ async function archiveWebshop() {
                 }),
             }),
         );
-        new Toast($t('De webshop is gearchiveerd'), 'success green').show();
+        new Toast($t('%a58'), 'success green').show();
     } catch (e) {
         Toast.fromError(e).show();
     }
@@ -877,9 +877,9 @@ async function archiveWebshop() {
 
 async function deleteWebshop() {
     if (!await CenteredMessage.confirm({
-        title: $t("'{name}' verwijderen?", { name: webshopManager.value.preview.meta.name }),
-        confirmText: $t('Ja, verwijderen'),
-        description: $t('Alle bijhorende bestellingen worden ook definitief verwijderd. Je kan dit niet ongedaan maken.'),
+        title: $t("%a0t", { name: webshopManager.value.preview.meta.name }),
+        confirmText: $t('%55'),
+        description: $t('%a1J'),
         availabilityDelay: 2_000,
     })) {
         return;
@@ -891,7 +891,7 @@ async function deleteWebshop() {
             path: '/webshop/' + webshopManager.value.preview.id,
             shouldRetry: false,
         });
-        new Toast($t('Webshop verwijderd'), 'success green').show();
+        new Toast($t('%a7C'), 'success green').show();
 
         if (organization.value) {
             organization.value.webshops = organization.value.webshops.filter(w => w.id !== webshopManager.value.preview.id);
@@ -935,8 +935,8 @@ const todoList = computed(() => {
     list.push({
         icon: webshopManager.value.preview.meta.ticketType === WebshopTicketType.Tickets ? 'ticket' : 'box',
         subIcon: 'add',
-        title: webshopManager.value.preview.meta.ticketType === WebshopTicketType.Tickets ? $t('Voeg tickets toe aan je webshop') : $t('Voeg artikels toe aan je webshop'),
-        description: webshopManager.value.preview.meta.ticketType === WebshopTicketType.Tickets ? $t('Geef al dan niet de keuze uit verschillende tickets, of voeg gewoon één ticket toe.') : $t('Geef al dan niet de keuze uit verschillende artikels of voeg gewoon één artikel toe.'),
+        title: webshopManager.value.preview.meta.ticketType === WebshopTicketType.Tickets ? $t('%a91') : $t('%a1C'),
+        description: webshopManager.value.preview.meta.ticketType === WebshopTicketType.Tickets ? $t('%a3I') : $t('%1Oq'),
         action: () => $navigate(Routes.EditProducts),
         done: !!webshop.value?.products && webshop.value.products.length > 0,
     });
@@ -944,8 +944,8 @@ const todoList = computed(() => {
     if (webshopManager.value.preview.meta.type === WebshopType.Performance) {
         list.push({
             icon: 'seat',
-            title: $t('Koppel een zaalplan'),
-            description: $t('Lees de gids door hoe je een zaalplan instelt.'),
+            title: $t('%a2l'),
+            description: $t('%a6k'),
             action: () => openSeatDocs(),
             done: !!webshop.value?.products && webshop.value.products.some(p => p.seatingPlanId !== null),
         });
@@ -955,8 +955,8 @@ const todoList = computed(() => {
         list.push({
             icon: 'location',
             subIcon: 'add',
-            title: $t('Stel afhaal of leveringsmethodes in'),
-            description: $t('Stel in hoe, waar en wanneer bestellers hun bestelling kunnen afhalen of geleverd krijgen.'),
+            title: $t('%a25'),
+            description: $t('%a0h'),
             action: () => $navigate(Routes.EditCheckoutMethods),
             done: webshopManager.value.preview.meta.checkoutMethods.length > 0,
         });
@@ -965,8 +965,8 @@ const todoList = computed(() => {
     if (webshopManager.value.preview.meta.type === WebshopType.TakeawayAndDelivery) {
         list.push({
             icon: 'image',
-            title: $t('Stel een omslagfoto, logo, kleur en beschrijving in'),
-            description: $t('Maak je webshop helemaal professioneel door deze in te stellen.'),
+            title: $t('%a4Q'),
+            description: $t('%a37'),
             action: () => $navigate(Routes.EditPage),
             done: webshopManager.value.preview.meta.description.text.length > 0
                 || !!webshopManager.value.preview.meta.useLogo
@@ -987,7 +987,7 @@ const todoList = computed(() => {
 
     list.push({
         icon: 'bank',
-        title: $t('Stel online betalingen in'),
+        title: $t('%a55'),
         description: organization.value.address?.country === Country.Netherlands ? $t('%1We') : $t('%1YS'),
         action: () => $navigate(Routes.EditPaymentMethods),
         done: webshopManager.value.preview.meta.paymentConfiguration.paymentMethods.includes(PaymentMethod.CreditCard)
@@ -1000,8 +1000,8 @@ const todoList = computed(() => {
     if (webshopManager.value.preview.meta.status !== WebshopStatus.Open) {
         list.push({
             icon: 'clock',
-            title: $t('Open je webshop als je er klaar voor bent'),
-            description: $t('Je kan je webshop openen op een bepaald tijdstip, of manueel via de knop onderaan.'),
+            title: $t('%a8N'),
+            description: $t('%a8i'),
             action: () => $navigate(Routes.EditGeneral),
             done: false,
         });
@@ -1010,8 +1010,8 @@ const todoList = computed(() => {
     if (organization.value.meta.packages.isWebshopsTrial) {
         list.push({
             icon: 'power',
-            title: $t('Activeer Stamhoofd als je wilt beginnen verkopen'),
-            description: $t('Beëindig je proefperiode en ga van start'),
+            title: $t('%a5k'),
+            description: $t('%a6J'),
             action: () => openPackages(),
             done: false,
         });

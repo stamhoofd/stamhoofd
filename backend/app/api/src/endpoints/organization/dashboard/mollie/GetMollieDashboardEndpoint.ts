@@ -40,7 +40,7 @@ export class GetMollieDashboardEndpoint extends Endpoint<Params, Query, Body, Re
             throw new SimpleError({
                 code: 'not_yet_linked',
                 message: $t(
-                    'Mollie is nog niet gekoppeld. Koppel Mollie eerst voor je de gegevens aanvult',
+                    '%a5C',
                 ),
             });
         }
@@ -62,7 +62,7 @@ export class GetMollieDashboardEndpoint extends Endpoint<Params, Query, Body, Re
             throw new SimpleError({
                 code: 'not_yet_linked',
                 message: $t(
-                    'Mollie is nog niet gekoppeld. Koppel Mollie eerst voor je de gegevens aanvult',
+                    '%a5C',
                 ),
             });
         }

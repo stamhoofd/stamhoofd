@@ -21875,33 +21875,1837 @@
     "original": "Gegevens van de besteller",
     "translation": "Data of the orderer"
   },
+  "%a0J": {
+    "original": "standaard ingeschakeld",
+    "translation": "default enabled"
+  },
+  "%a0K": {
+    "original": "Wijzigingen aan accounts",
+    "translation": "Account changes"
+  },
+  "%a0L": {
+    "original": "Er kunnen daarna geen nieuwe bestellingen worden gemaakt. Je kan de webshop later terug openen.",
+    "translation": "No new orders can be placed after this. You can reopen the webshop later."
+  },
+  "%a0M": {
+    "original": "{{capitalizeFirstLetter p}} werd gewijzigd",
+    "translation": "{{capitalizeFirstLetter p}} has been changed"
+  },
+  "%a0N": {
+    "original": "Verwijderde groepen",
+    "translation": "Deleted groups"
+  },
+  "%a0O": {
+    "original": "De webshop {{w}}{{if org \" (\" org \")\"}} werd gewijzigd",
+    "translation": "The webshop {{w}}{{if org \" (\" org \")\"}} has been updated"
+  },
+  "%a0P": {
+    "original": "rijksregisternummers beheren",
+    "translation": "manage national register numbers"
+  },
+  "%a0Q": {
+    "original": "Mislukte pogingen met beveiligingscodes",
+    "translation": "Failed attempts using security codes"
+  },
+  "%a0R": {
+    "original": "E-mailadressen die zich hebben uitgeschreven",
+    "translation": "Emails that have unsubscribed"
+  },
+  "%a0S": {
+    "original": "Log in om door te gaan",
+    "translation": "Log in to continue"
+  },
+  "%a0U": {
+    "original": "{{m}} werd uitgeschreven voor {{g}}{{if org \" (\" org \")\"}}",
+    "translation": "{{m}} was unsubscribed from {{g}}{{if org \" (\" org \")\"}}"
+  },
+  "%a0V": {
+    "original": "soort activiteit",
+    "translation": "type of activity"
+  },
+  "%a0W": {
+    "original": "soms ingeschakeld en soms verplicht",
+    "translation": "sometimes enabled, sometimes required"
+  },
+  "%a0X": {
+    "original": "Betaalherinnering naar verenigingen: functies",
+    "translation": "Payment reminder to associations: roles"
+  },
+  "%a0Y": {
+    "original": "Gescande tickets",
+    "translation": "Scanned tickets"
+  },
+  "%a0Z": {
+    "original": "Rechts",
+    "translation": "Right"
+  },
+  "%a0a": {
+    "original": "Wijzigingen aan bestellingen",
+    "translation": "Order changes"
+  },
+  "%a0b": {
+    "original": "Er is iets misgelopen bij het downloaden van het zaalplan. Probeer om alles eerst op te slaan en daarna de pagina te herladen. Als het probleem zich blijft voordoen, neem dan contact met ons op.",
+    "translation": "Something went wrong while downloading the room plan. Please save your progress first and then refresh the page. If the issue persists, please contact us."
+  },
+  "%a0c": {
+    "original": "tekstveld",
+    "translation": "text field"
+  },
+  "%a0d": {
+    "original": "Ben je zeker dat je de webshop terug wilt openen?",
+    "translation": "Are you sure you want to reopen the webshop?"
+  },
+  "%a0e": {
+    "original": "Verwijderde betalingen",
+    "translation": "Deleted payments"
+  },
+  "%a0f": {
+    "original": "Je hebt geen toegang om nieuwe webshops te maken. Vraag toegang aan een hoofdbeheerder van je vereniging.",
+    "translation": "You do not have access to create new webshops. Ask an association administrator for access."
+  },
+  "%a0g": {
+    "original": "E-mailadressen die hard gebounced zijn",
+    "translation": "Emails that have hard bounced"
+  },
+  "%a0h": {
+    "original": "Stel in hoe, waar en wanneer bestellers hun bestelling kunnen afhalen of geleverd krijgen.",
+    "translation": "Set up how, where, and when customers can collect or receive their orders."
+  },
+  "%a0i": {
+    "original": "Aansluiting {{pm}} werd gewijzigd bij {{m}}{{if org \" via \" org}}",
+    "translation": "Affiliation {{pm}} was changed for {{m}}{{if org \" via \" org}}"
+  },
+  "%a0k": {
+    "original": "toegangsniveau",
+    "translation": "access level"
+  },
+  "%a0l": {
+    "original": "gekoppeld lid",
+    "translation": "connected member"
+  },
+  "%a0m": {
+    "original": "standaard leeftijdsgroep",
+    "translation": "default age group"
+  },
+  "%a0n": {
+    "original": "De kampmelding {{n}}{{if org \" (\" org \")\"}} werd verwijderd",
+    "translation": "The camp notification {{n}}{{if org \" (\" org \")\"}} was deleted"
+  },
+  "%a0q": {
+    "original": "ouder",
+    "translation": "parent"
+  },
+  "%a0r": {
+    "original": "functie",
+    "translation": "role"
+  },
+  "%a0s": {
+    "original": "Aansluiting {{pm}} werd verwijderd bij {{m}}{{if org \" via \" org}}",
+    "translation": "Affiliation {{pm}} was deleted for {{m}}{{if org \" via \" org}}"
+  },
+  "%a0t": {
+    "original": "'{name}' verwijderen?",
+    "translation": "Delete '{name}'?"
+  },
+  "%a0u": {
+    "original": "soorten activiteiten",
+    "translation": "types of activities"
+  },
+  "%a0x": {
+    "original": "Stripe account {{a}}{{if org \" (\" org \")\"}} gewijzigd",
+    "translation": "Stripe account {{a}}{{if org \" (\" org \")\"}} updated"
+  },
+  "%a0y": {
+    "original": "Je kan maar één HTML-bestand toevoegen.",
+    "translation": "You can add only one HTML file."
+  },
+  "%a0z": {
+    "original": "tickets scannen",
+    "translation": "scan tickets"
+  },
   "%a1": {
     "original": "Vul een URL in",
     "translation": "Enter a URL"
+  },
+  "%a10": {
+    "original": "De wachtlijst {{g}}{{if org \" (\" org \")\"}} werd aangemaakt",
+    "translation": "The waiting list {{g}}{{if org \" (\" org \")\"}} has been created"
+  },
+  "%a11": {
+    "original": "Jouw Mollie account blijft behouden en kan je later terug koppelen als je dat wilt.",
+    "translation": "Your Mollie account remains active and you can reconnect it later if you wish."
+  },
+  "%a12": {
+    "original": "Afgelopen jaar",
+    "translation": "Last year"
+  },
+  "%a13": {
+    "original": "wachtlijst",
+    "translation": "waiting list"
+  },
+  "%a14": {
+    "original": "Webshops en bestellingen",
+    "translation": "Webshops and orders"
+  },
+  "%a15": {
+    "original": "Verwijderde documenten",
+    "translation": "Deleted documents"
+  },
+  "%a18": {
+    "original": "{{m}} werd aangemaakt",
+    "translation": "{{m}} has been created"
+  },
+  "%a19": {
+    "original": "Invoegen",
+    "translation": "Insert"
+  },
+  "%a1B": {
+    "original": "Verwijderde E-mailsjablonen",
+    "translation": "Deleted email templates"
+  },
+  "%a1C": {
+    "original": "Voeg artikels toe aan je webshop",
+    "translation": "Add items to your webshop"
+  },
+  "%a1D": {
+    "original": "De gegevens van {{m}} werden gewijzigd",
+    "translation": "The data for {{m}} has been updated"
+  },
+  "%a1E": {
+    "original": "Stripe account verwijderd",
+    "translation": "Stripe account deleted"
+  },
+  "%a1G": {
+    "original": "Bestelling {number}",
+    "translation": "Order {number}"
+  },
+  "%a1H": {
+    "original": "De groep {{g}}{{if org \" (\" org \")\"}} werd gewijzigd",
+    "translation": "The group {{g}}{{if org \" (\" org \")\"}} has been updated"
+  },
+  "%a1J": {
+    "original": "Alle bijhorende bestellingen worden ook definitief verwijderd. Je kan dit niet ongedaan maken.",
+    "translation": "All related orders will also be permanently deleted. This action cannot be undone."
+  },
+  "%a1K": {
+    "original": "Verwijderde webshops",
+    "translation": "Deleted webshops"
+  },
+  "%a1L": {
+    "original": "Keuzemenu gekopieërd. Gebruik CMD+V om dit keuzemenu ergens anders te plakken",
+    "translation": "Menu copied. Use CMD+V to paste this menu elsewhere."
+  },
+  "%a1M": {
+    "original": "Nieuw document",
+    "translation": "New document"
+  },
+  "%a1P": {
+    "original": "aan",
+    "translation": "on"
+  },
+  "%a1Q": {
+    "original": "Je hebt geen toegangsrechten om de financiële status van dit lid aan te passen",
+    "translation": "You do not have rights to update this member's financial status."
+  },
+  "%a1R": {
+    "original": "E-mailadressen die een fraudeklacht hebben ingediend",
+    "translation": "Emails that submitted a fraud complaint"
+  },
+  "%a1T": {
+    "original": "De synchronisatie is niet volledig gelukt. Kijk de foutmeldingen hieronder na.",
+    "translation": "The synchronization did not fully complete. Check the errors below."
+  },
+  "%a1W": {
+    "original": "Onbekende actie",
+    "translation": "Unknown action"
+  },
+  "%a1X": {
+    "original": "Wijzigingen aan wachtlijsten",
+    "translation": "Waiting list changes"
+  },
+  "%a1Y": {
+    "original": "Geen toegang tot jouw camera. Ga naar de instellingen app om terug toegang te geven.",
+    "translation": "No access to your camera. Go to the settings app to allow access again."
+  },
+  "%a1Z": {
+    "original": "lidnummer",
+    "translation": "member number"
+  },
+  "%a1a": {
+    "original": "Document {{d}}{{if org \" (\" org \")\"}} werd gewijzigd",
+    "translation": "Document {{d}}{{if org \" (\" org \")\"}} has been updated"
+  },
+  "%a1b": {
+    "original": "Je kan jouw API-key hierna nooit meer bekijken.",
+    "translation": "You will never be able to view your API key again after this."
+  },
+  "%a1c": {
+    "original": "vierkant logo",
+    "translation": "square logo"
+  },
+  "%a1e": {
+    "original": "Deze plaats is gereserveerd, maar de bestelling is nog niet bevestigd. Dit kan voorkomen als de besteller nog aan het afrekenen is.",
+    "translation": "This spot is reserved, but the order has not yet been confirmed. This usually means the customer is still checking out."
+  },
+  "%a1f": {
+    "original": "We konden UiTPAS niet bereiken om jouw kansentarief op te zoeken. Probeer het later opnieuw.",
+    "translation": "We couldn't reach UiTPAS to check your discount rate. Please try again later."
+  },
+  "%a1g": {
+    "original": "Ben je zeker dat je Mollie wilt loskoppelen?",
+    "translation": "Are you sure you want to disconnect Mollie?"
+  },
+  "%a1h": {
+    "original": "financiële gegevens bewerken",
+    "translation": "edit financial data"
+  },
+  "%a1i": {
+    "original": "Nieuwe documenten",
+    "translation": "New documents"
+  },
+  "%a1j": {
+    "original": "aantal verkocht",
+    "translation": "amount sold"
+  },
+  "%a1k": {
+    "original": "Wijzigingen aan berichten",
+    "translation": "Changes to messages"
+  },
+  "%a1l": {
+    "original": "Ben je zeker dat je de webshop '{name}' wilt sluiten?",
+    "translation": "Are you sure you want to close the webshop '{name}'?"
+  },
+  "%a1m": {
+    "original": "betaalinstellingen voor inschrijvingen",
+    "translation": "payment settings for registrations"
+  },
+  "%a1n": {
+    "original": "Ben je zeker dat je de webshop wilt archiveren?",
+    "translation": "Are you sure you want to archive the webshop?"
+  },
+  "%a1o": {
+    "original": "Document {{d}}{{if org \" (\" org \")\"}} werd verwijderd",
+    "translation": "Document {{d}}{{if org \" (\" org \")\"}} was deleted"
+  },
+  "%a1p": {
+    "original": "overschrijvingen beheren",
+    "translation": "manage transfers"
+  },
+  "%a1r": {
+    "original": "Er is een onbekende fout opgetreden",
+    "translation": "An unknown error occurred"
+  },
+  "%a1s": {
+    "original": "Deze e-mail wordt naar het oude e-mailadres gestuurd nadat iemand het e-mailadres van zijn account gewijzigd heeft.",
+    "translation": "This email will be sent to the old email address after someone has changed their account's email address."
+  },
+  "%a1t": {
+    "original": "logo op documenten",
+    "translation": "logo on documents"
+  },
+  "%a1u": {
+    "original": "alternatief e-mailadres",
+    "translation": "alternative email address"
+  },
+  "%a1v": {
+    "original": "{name} (kopie)",
+    "translation": "{name} (copy)"
+  },
+  "%a1w": {
+    "original": "Groepen en wachtlijsten",
+    "translation": "Groups and waiting lists"
+  },
+  "%a1x": {
+    "original": "Kies wanneer je komt",
+    "translation": "Select when you will attend"
+  },
+  "%a1y": {
+    "original": "nog niet in de groepsadministratie van Scouts en Gidsen Vlaanderen. Deze leden zijn mogelijk niet verzekerd.",
+    "translation": "not yet in the group administration of Scouts en Gidsen Vlaanderen. These members may not be insured."
+  },
+  "%a1z": {
+    "original": "Zetel verplaatsen",
+    "translation": "Move headquarters"
+  },
+  "%a20": {
+    "original": "Vul een code in",
+    "translation": "Enter a code"
+  },
+  "%a21": {
+    "original": "Nieuwe leden",
+    "translation": "New members"
+  },
+  "%a23": {
+    "original": "standaard e-mailadres",
+    "translation": "default email address"
+  },
+  "%a24": {
+    "original": "prijzen",
+    "translation": "prices"
+  },
+  "%a25": {
+    "original": "Stel afhaal of leveringsmethodes in",
+    "translation": "Set up pickup or delivery methods"
+  },
+  "%a26": {
+    "original": "Je kan daarna de webshop eventueel terug openen.",
+    "translation": "You can reopen the webshop later if needed."
+  },
+  "%a27": {
+    "original": "De groep {{g}}{{if org \" (\" org \")\"}} werd aangemaakt",
+    "translation": "The group {{g}}{{if org \" (\" org \")\"}} was created"
+  },
+  "%a28": {
+    "original": "soms ingeschakeld en verplicht",
+    "translation": "sometimes enabled and required"
+  },
+  "%a29": {
+    "original": "altijd ingeschakeld en verplicht",
+    "translation": "always enabled and required"
+  },
+  "%a2A": {
+    "original": "Vul een naam in voor het document",
+    "translation": "Enter a name for the document"
+  },
+  "%a2B": {
+    "original": "Zaalplan aanpassen",
+    "translation": "Edit room layout"
+  },
+  "%a2D": {
+    "original": "voornaam",
+    "translation": "first name"
+  },
+  "%a2F": {
+    "original": "Het aantal van {product} moet minstens 1 zijn.",
+    "translation": "The amount of {product} must be at least 1."
+  },
+  "%a2G": {
+    "original": "rechten",
+    "translation": "rights"
+  },
+  "%a2H": {
+    "original": "Kies hier welke beheerdersrollen deze webshop kunnen bekijken, bewerken of beheren.",
+    "translation": "Select which administrator roles can view, edit, or manage this webshop."
+  },
+  "%a2I": {
+    "original": "betaalherinneringen",
+    "translation": "payment reminders"
+  },
+  "%a2J": {
+    "original": "locatie",
+    "translation": "location"
+  },
+  "%a2L": {
+    "original": "activiteiten bewerken",
+    "translation": "edit activities"
+  },
+  "%a2M": {
+    "original": "IBAN",
+    "translation": "IBAN"
+  },
+  "%a2N": {
+    "original": "Nieuwe uitnodigingen",
+    "translation": "New invitations"
+  },
+  "%a2O": {
+    "original": "Verwijderde uitnodigingen",
+    "translation": "Deleted invitations"
+  },
+  "%a2P": {
+    "original": "Verwijderde leden",
+    "translation": "Deleted members"
+  },
+  "%a2Q": {
+    "original": "Het Stripe account dat je hebt gekozen bestaat niet (meer)",
+    "translation": "The Stripe account you selected does not exist (anymore)"
+  },
+  "%a2R": {
+    "original": "De groepsadministratie van Scouts en Gidsen Vlaanderen gaf een foutmelding. Kijk ook even na of er geen rare of foutieve gegevens staan ingesteld bij dit lid in Stamhoofd of in de groepsadministratie zelf (bv. onbestaand adres, dubbele ouders, fout geschreven straatnaam, ontbrekende spatie in straat, ...). Zoek het adres van het lid (en ouders) op in Google Maps en corrigeer indien nodig. Pas de gegevens aan in Stamhoofd en probeer opnieuw te synchroniseren. Vind je de oorzaak niet? Mogelijks zit er een fout in de groepsadministratie, neem dan contact met ons op via hallo@stamhoofd.be.",
+    "translation": "The group administration of Scouts en Gidsen Vlaanderen reported an error. Please also check if this member has any strange or incorrect data in Stamhoofd or the group administration (e.g. non-existent address, duplicate parents, misspelled street names, missing space in street, etc.). Look up the address of the member (and parents) on Google Maps and correct if necessary. Update the data in Stamhoofd and try to sync again. Can't find the cause? There may be an error in the group administration, contact us at hallo@stamhoofd.be."
+  },
+  "%a2T": {
+    "original": "We vonden meerdere scoutsgroepen die verbonden zijn met dit groepsadministratie account én waarmee de naam of adres overeenkomt met die van jouw groep in Stamhoofd. Daardoor konden we niet automatisch de juiste groep selecteren. Neem contact op via hallo@stamhoofd.be om dit op te lossen.",
+    "translation": "We found several scout groups connected to this group administration account and with matching names or addresses as your group in Stamhoofd. As a result, we could not automatically select the right group. Contact us at hallo@stamhoofd.be to resolve this."
+  },
+  "%a2V": {
+    "original": "betaald op",
+    "translation": "paid on"
+  },
+  "%a2W": {
+    "original": "Er werd een foute beveiligingscode ingevoerd voor {{m}}",
+    "translation": "An incorrect security code was entered for {{m}}"
+  },
+  "%a2X": {
+    "original": "Bericht {{e}} werd succesvol gepubliceerd",
+    "translation": "Message {{e}} was published successfully"
+  },
+  "%a2Z": {
+    "original": "Verwijder nooit officiële documenten!",
+    "translation": "Never delete official documents!"
+  },
+  "%a2b": {
+    "original": "Succesvol verzonden e-mails",
+    "translation": "Successfully sent emails"
+  },
+  "%a2c": {
+    "original": "Ticketsales registreren",
+    "translation": "Register ticket sales"
+  },
+  "%a2d": {
+    "original": "Nieuwe wachtlijsten",
+    "translation": "New waiting lists"
+  },
+  "%a2e": {
+    "original": "Nieuwe toegekende functies",
+    "translation": "New assigned roles"
+  },
+  "%a2h": {
+    "original": "We konden UiTPAS niet bereiken om het kansentarief op te zoeken. Probeer het later opnieuw.",
+    "translation": "We were unable to reach UiTPAS to check the discounted rate. Please try again later."
+  },
+  "%a2i": {
+    "original": "Omzet",
+    "translation": "Revenue"
+  },
+  "%a2j": {
+    "original": "Vink de rijen uit als het om verschillende personen gaat",
+    "translation": "Uncheck the rows if these are different people"
+  },
+  "%a2k": {
+    "original": "regio",
+    "translation": "region"
+  },
+  "%a2l": {
+    "original": "Koppel een zaalplan",
+    "translation": "Link a room layout"
+  },
+  "%a2m": {
+    "original": "Foto's",
+    "translation": "Photos"
+  },
+  "%a2n": {
+    "original": "De webshop is gesloten",
+    "translation": "The webshop is closed"
+  },
+  "%a2o": {
+    "original": "Openstaand bedrag {{b}} van {{payer}} werd verwijderd",
+    "translation": "Open amount {{b}} from {{payer}} was deleted"
+  },
+  "%a2r": {
+    "original": "Wijzigingen aan openstaande bedragen",
+    "translation": "Changes to open amounts"
+  },
+  "%a2s": {
+    "original": "achternaam",
+    "translation": "last name"
+  },
+  "%a2t": {
+    "original": "Afgelopen maand",
+    "translation": "Last month"
+  },
+  "%a2u": {
+    "original": "toestemming gegevensverwerking",
+    "translation": "consent for data processing"
+  },
+  "%a2v": {
+    "original": "tonen in ledenportaal",
+    "translation": "show in member portal"
+  },
+  "%a2y": {
+    "original": "einddatum",
+    "translation": "end date"
+  },
+  "%a2z": {
+    "original": "Voeg minstens één korting toe",
+    "translation": "Add at least one discount"
+  },
+  "%a30": {
+    "original": "bedrag",
+    "translation": "amount"
+  },
+  "%a31": {
+    "original": "nieuw@voorbeeld.com",
+    "translation": "new@example.com"
+  },
+  "%a32": {
+    "original": "overschrijvingsinstellingen",
+    "translation": "bank transfer settings"
+  },
+  "%a33": {
+    "original": "nagekeken door",
+    "translation": "checked by"
+  },
+  "%a34": {
+    "original": "Geen lidnummer",
+    "translation": "No member number"
+  },
+  "%a35": {
+    "original": "Selecteer een artikel",
+    "translation": "Select an item"
+  },
+  "%a37": {
+    "original": "Maak je webshop helemaal professioneel door deze in te stellen.",
+    "translation": "Make your webshop fully professional by configuring it."
+  },
+  "%a38": {
+    "original": "bundelkortingen",
+    "translation": "bundle discounts"
+  },
+  "%a3B": {
+    "original": "Er is nog geen bestelling gekoppeld aan deze plaats.",
+    "translation": "No order has been linked to this location yet."
+  },
+  "%a3C": {
+    "original": "toegang tot volledige boekhouding",
+    "translation": "access to full accounting"
+  },
+  "%a3D": {
+    "original": "externe beheerdersrollen",
+    "translation": "external administrator roles"
+  },
+  "%a3E": {
+    "original": "noodcontactpersoon",
+    "translation": "emergency contact person"
+  },
+  "%a3F": {
+    "original": "Je kan de documenten hierna niet meer bewerken, en ze zijn zichtbaar voor alle leden.",
+    "translation": "You will not be able to edit the documents afterwards, and they will be visible to all members."
+  },
+  "%a3G": {
+    "original": "aansluitingen en verzekeringen",
+    "translation": "affiliations and insurances"
+  },
+  "%a3H": {
+    "original": "aansluitingstype",
+    "translation": "affiliation type"
+  },
+  "%a3I": {
+    "original": "Geef al dan niet de keuze uit verschillende tickets, of voeg gewoon één ticket toe.",
+    "translation": "Provide a choice between different tickets, or simply add one ticket."
+  },
+  "%a3J": {
+    "original": "Configureer wie deze loginmethode mag gebruiken en hoe deze wordt weergegeven.",
+    "translation": "Configure who can use this login method and how it is displayed."
+  },
+  "%a3K": {
+    "original": "Je bent uitgelogd bij de groepsadministratie. Log opnieuw in en probeer opnieuw.",
+    "translation": "You have been logged out of the group administration. Please log in again and try again."
+  },
+  "%a3M": {
+    "original": "standaard",
+    "translation": "default"
+  },
+  "%a3O": {
+    "original": "antwoorden",
+    "translation": "answers"
+  },
+  "%a3P": {
+    "original": "Stripe account {{a}}{{if org \" (\" org \")\"}} verwijderd",
+    "translation": "Stripe account {{a}}{{if org \" (\" org \")\"}} deleted"
+  },
+  "%a3Q": {
+    "original": "gemeente",
+    "translation": "municipality"
+  },
+  "%a3R": {
+    "original": "winkelmandje",
+    "translation": "shopping cart"
+  },
+  "%a3S": {
+    "original": "De wachtlijst {{g}}{{if org \" (\" org \")\"}} werd gewijzigd",
+    "translation": "The waiting list {{g}}{{if org \" (\" org \")\"}} has been updated"
+  },
+  "%a3T": {
+    "original": "Openstaand bedrag {{b}} van {{payer}} werd gewijzigd",
+    "translation": "Open amount {{b}} from {{payer}} has been changed"
+  },
+  "%a3V": {
+    "original": "Dit artikel stond dubbel in je winkelmandje.",
+    "translation": "This item was duplicated in your shopping cart."
+  },
+  "%a3W": {
+    "original": "Ben je zeker dat je alle documenten wilt publiceren?",
+    "translation": "Are you sure you want to publish all documents?"
+  },
+  "%a3Y": {
+    "original": "omschrijving",
+    "translation": "description"
+  },
+  "%a3a": {
+    "original": "tekst",
+    "translation": "text"
+  },
+  "%a3b": {
+    "original": "Je kan lokaal snel een testprovider starten met Stamhoofd CLI. Het onderstaand commando zal de nodige gegevens printen om hierboven in te vullen. De redirect URI is al de standaardwaarde die je aan het commando moet meegeven.",
+    "translation": "You can quickly start a local test provider with Stamhoofd CLI. The command below will print the necessary data to fill in above. The redirect URI is already the default value you need to supply to the command."
+  },
+  "%a3d": {
+    "original": "Openstaand bedrag {{b}} van {{payer}} werd aangemaakt",
+    "translation": "Open amount {{b}} from {{payer}} has been created"
+  },
+  "%a3f": {
+    "original": "nagekeken op",
+    "translation": "checked on"
+  },
+  "%a3g": {
+    "original": "{{capitalizeFirstLetter o}} werd gewijzigd ({{w}})",
+    "translation": "{{capitalizeFirstLetter o}} has been changed ({{w}})"
+  },
+  "%a3i": {
+    "original": "uitpasnummer",
+    "translation": "uitpas number"
+  },
+  "%a3k": {
+    "original": "Synchronisatie geannuleerd",
+    "translation": "Synchronization cancelled"
+  },
+  "%a3l": {
+    "original": "titel",
+    "translation": "title"
+  },
+  "%a3n": {
+    "original": "Activiteiten en kampmeldingen",
+    "translation": "Activities and camp notifications"
+  },
+  "%a3o": {
+    "original": "verplicht",
+    "translation": "required"
+  },
+  "%a3p": {
+    "original": "Nieuwe betalingen",
+    "translation": "New payments"
+  },
+  "%a3q": {
+    "original": "Verwijderde verenigingen",
+    "translation": "Deleted associations"
+  },
+  "%a3r": {
+    "original": "groep",
+    "translation": "group"
+  },
+  "%a3s": {
+    "original": "Instellingen en werkjaren",
+    "translation": "Settings and work years"
+  },
+  "%a3t": {
+    "original": "Artikel(s)",
+    "translation": "Item(s)"
+  },
+  "%a3u": {
+    "original": "automatisch wijzigen",
+    "translation": "change automatically"
+  },
+  "%a3v": {
+    "original": "uit",
+    "translation": "off"
+  },
+  "%a3w": {
+    "original": "vergrendeld",
+    "translation": "locked"
+  },
+  "%a3x": {
+    "original": "groepsrechten",
+    "translation": "group rights"
+  },
+  "%a3z": {
+    "original": "horizontaal logo",
+    "translation": "horizontal logo"
   },
   "%a4": {
     "original": "Kiezen",
     "translation": "Choose"
   },
+  "%a40": {
+    "original": "ingebouwde functies",
+    "translation": "built-in roles"
+  },
+  "%a41": {
+    "original": "Gebruik van beveiligingscodes",
+    "translation": "Use of security codes"
+  },
+  "%a43": {
+    "original": "gegevens van de besteller",
+    "translation": "data of the buyer"
+  },
+  "%a44": {
+    "original": "Er staan leden in de groepsadministratie die nog niet in Stamhoofd staan. Je kan deze schrappen of behouden.",
+    "translation": "There are members in the group administration who are not yet in Stamhoofd. You can remove or keep them."
+  },
+  "%a45": {
+    "original": "Je hebt geen enkel artikel in jouw webshop met type 'Personen'. Het maximum aantal voor personen werkt dan niet. Voeg eerst een product toe aan je webshop met type 'Personen'.",
+    "translation": "You do not have any item in your webshop of type 'Persons'. The maximum amount for persons will not work. First add a product of type 'Persons' to your webshop."
+  },
+  "%a48": {
+    "original": "Je hebt geen toegangsrechten om de prijs van een inschrijving te bepalen",
+    "translation": "You do not have permission to set the price for a registration"
+  },
+  "%a49": {
+    "original": "Gestopte leiding of vrijwilligers moet je zelf schrappen. Stamhoofd doet dit niet automatisch.",
+    "translation": "Leaders or volunteers who have stopped must be deleted by you. Stamhoofd does not do this automatically."
+  },
+  "%a4A": {
+    "original": "Meldingen naar e-mailadres",
+    "translation": "Notifications to email address"
+  },
+  "%a4B": {
+    "original": "{{capitalizeFirstLetter p}} werd verwijderd",
+    "translation": "{{capitalizeFirstLetter p}} has been deleted"
+  },
+  "%a4C": {
+    "original": "verlaagd tarief",
+    "translation": "reduced tarriff"
+  },
+  "%a4D": {
+    "original": "Verwijderde accounts",
+    "translation": "Deleted accounts"
+  },
+  "%a4F": {
+    "original": "IP-adres",
+    "translation": "IP address"
+  },
+  "%a4G": {
+    "original": "Keuzemenu gekopieërd. Gebruik CTRL+V om dit keuzemenu ergens anders te plakken",
+    "translation": "Choice menu copied. Use CTRL+V to paste this menu elsewhere"
+  },
+  "%a4H": {
+    "original": "Document bewerken",
+    "translation": "Edit document"
+  },
+  "%a4I": {
+    "original": "Gewijzigd e-mailadres van een account",
+    "translation": "Changed email address of an account"
+  },
+  "%a4J": {
+    "original": "{{e}} heeft zich uitgeschreven voor e-mails",
+    "translation": "{{e}} has unsubscribed from emails"
+  },
+  "%a4K": {
+    "original": "Podium",
+    "translation": "Stage"
+  },
+  "%a4L": {
+    "original": "Dit zaalplan wordt nog gebruikt door een ander ticket in deze webshop. Verwijder het eerst daar.",
+    "translation": "This seating plan is still being used by another ticket in this webshop. Remove it there first."
+  },
+  "%a4M": {
+    "original": "Selecteer één of meerdere artikels",
+    "translation": "Select one or more items"
+  },
+  "%a4N": {
+    "original": "postcode",
+    "translation": "postal code"
+  },
+  "%a4O": {
+    "original": "Wijzigingen aan platforminstellingen",
+    "translation": "Changes to platform settings"
+  },
+  "%a4P": {
+    "original": "Markeringen",
+    "translation": "Tags"
+  },
+  "%a4Q": {
+    "original": "Stel een omslagfoto, logo, kleur en beschrijving in",
+    "translation": "Set a cover photo, logo, color and description"
+  },
+  "%a4R": {
+    "original": "We konden jouw scoutsgroep niet vinden in dit groepsadministratie account. Controleer het adres en de naam die je in Stamhoofd hebt ingesteld en zorg dat deze overeen komt met de naam in de groepsadministratie.",
+    "translation": "We couldn't find your scout group in this group administration account. Please check the address and name set in Stamhoofd and make sure it matches the name in the group administration."
+  },
+  "%a4U": {
+    "original": "Wijzigingen aan werkjaren",
+    "translation": "Changes to work years"
+  },
+  "%a4W": {
+    "original": "Betalingen en openstaande bedragen",
+    "translation": "Payments and outstanding amounts"
+  },
+  "%a4Y": {
+    "original": "groepen aanmaken",
+    "translation": "create groups"
+  },
+  "%a4Z": {
+    "original": "financiële gegevens lezen",
+    "translation": "read financial data"
+  },
+  "%a4a": {
+    "original": "Kies een webshop om door te gaan",
+    "translation": "Choose a webshop to continue"
+  },
+  "%a4b": {
+    "original": "Leden ophalen mislukt",
+    "translation": "Failed to retrieve members"
+  },
+  "%a4c": {
+    "original": "werkjaren",
+    "translation": "work years"
+  },
+  "%a4d": {
+    "original": "{{m}} werd verwijderd",
+    "translation": "{{m}} was deleted"
+  },
+  "%a4e": {
+    "original": "{{capitalizeFirstLetter o}} werd verwijderd ({{w}})",
+    "translation": "{{capitalizeFirstLetter o}} was deleted ({{w}})"
+  },
+  "%a4f": {
+    "original": "Wijzigingen aan aansluitingen",
+    "translation": "Changes to affiliations"
+  },
+  "%a4i": {
+    "original": "Je kan Payconiq niet activeren omdat je geen Payconiq API Key hebt ingesteld. Schakel Payconiq uit voor je verder gaat.",
+    "translation": "You cannot activate Payconiq because you did not set a Payconiq API Key. Please disable Payconiq before continuing."
+  },
+  "%a4k": {
+    "original": "Bericht {{e}} werd verwijderd",
+    "translation": "Message {{e}} was deleted"
+  },
+  "%a4m": {
+    "original": "Je hebt al een Stripe account gekoppeld",
+    "translation": "You already have a Stripe account connected"
+  },
+  "%a4n": {
+    "original": "Leden zullen de documenten opeens niet meer kunnen bekijken.",
+    "translation": "Members will suddenly no longer be able to view the documents."
+  },
+  "%a4o": {
+    "original": "De key of secret voor Buckaroo is niet geldig. Kijk eens na of je wel de juiste key hebt ingevuld.",
+    "translation": "The key or secret for Buckaroo is not valid. Please check if you entered the correct key."
+  },
+  "%a4p": {
+    "original": "Nieuwe accounts",
+    "translation": "New accounts"
+  },
+  "%a4q": {
+    "original": "Je kan het hoofdaccount van het platform niet verwijderen.",
+    "translation": "You cannot delete the main account of the platform."
+  },
+  "%a4r": {
+    "original": "Kies je leveringstijdstip",
+    "translation": "Choose your delivery time"
+  },
+  "%a4s": {
+    "original": "Oeps! Te veel aanvragen. Om spam te vermijden is jouw aanvraag tijdelijk geblokkeerd. Probeer het over {retryAfter} seconden opnieuw.",
+    "translation": "Oops! Too many requests. To prevent spam, your request has been temporarily blocked. Please try again in {retryAfter} seconds."
+  },
+  "%a4t": {
+    "original": "nummer",
+    "translation": "number"
+  },
+  "%a4v": {
+    "original": "locatie verplicht",
+    "translation": "location required"
+  },
+  "%a4w": {
+    "original": "Wijzigingen aan verenigingen",
+    "translation": "Changes to associations"
+  },
+  "%a4x": {
+    "original": "administratiekost",
+    "translation": "administration fee"
+  },
+  "%a4z": {
+    "original": "vlagmoment",
+    "translation": "flag ceremony"
+  },
   "%a5": {
     "original": "Jouw gegevens en inschrijvingen",
     "translation": "Your data and registrations"
+  },
+  "%a50": {
+    "original": "naam op bankkaart",
+    "translation": "name on bank card"
+  },
+  "%a52": {
+    "original": "Heb je jouw key opgeslagen?",
+    "translation": "Did you save your key?"
+  },
+  "%a53": {
+    "original": "Er ontbreekt een adres bij één van de ouders",
+    "translation": "An address is missing for one of the parents"
+  },
+  "%a54": {
+    "original": "Accounts en beveiliging",
+    "translation": "Accounts and security"
+  },
+  "%a55": {
+    "original": "Stel online betalingen in",
+    "translation": "Set up online payments"
+  },
+  "%a58": {
+    "original": "De webshop is gearchiveerd",
+    "translation": "The webshop has been archived"
+  },
+  "%a59": {
+    "original": "Nieuwe activiteiten",
+    "translation": "New activities"
+  },
+  "%a5A": {
+    "original": "Ben je zeker dat je de webshop wilt terugzetten?",
+    "translation": "Are you sure you want to restore the webshop?"
+  },
+  "%a5B": {
+    "original": "Je kan {paymentMethod} niet activeren omdat je daarvoor nog niet aangesloten bent bij een betaalpartner. Schakel {paymentMethod} uit voor je verder gaat.",
+    "translation": "You cannot activate {paymentMethod} because you are not yet affiliated with a payment partner. Please disable {paymentMethod} before continuing."
+  },
+  "%a5C": {
+    "original": "Mollie is nog niet gekoppeld. Koppel Mollie eerst voor je de gegevens aanvult",
+    "translation": "Mollie is not yet connected. Please connect Mollie before adding the data"
+  },
+  "%a5D": {
+    "original": "De naam van de zaal moet minstens 2 karakters lang zijn",
+    "translation": "The name of the room must be at least 2 characters long"
+  },
+  "%a5F": {
+    "original": "HTML-bestanden groter dan 1MB kunnen niet worden gebruikt.",
+    "translation": "HTML files larger than 1MB cannot be used."
+  },
+  "%a5G": {
+    "original": "fiscaal ten laste",
+    "translation": "tax dependent"
+  },
+  "%a5J": {
+    "original": "startdatum",
+    "translation": "start date"
+  },
+  "%a5L": {
+    "original": "Inschrijvingen en uitnodigingen",
+    "translation": "Registrations and invitations"
+  },
+  "%a5M": {
+    "original": "Afgelopen 6 maanden",
+    "translation": "Past 6 months"
+  },
+  "%a5N": {
+    "original": "Verwijderde activiteiten",
+    "translation": "Deleted activities"
+  },
+  "%a5O": {
+    "original": "Een geboortedatum is noodzakelijk voor de groepsadministratie",
+    "translation": "A birth date is required for the group administration"
+  },
+  "%a5Q": {
+    "original": "Uitschrijvingen",
+    "translation": "Unregistrations"
+  },
+  "%a5R": {
+    "original": "Ongeldige bestelling",
+    "translation": "Invalid order"
+  },
+  "%a5S": {
+    "original": "Verwijderde werkjaren",
+    "translation": "Deleted work years"
+  },
+  "%a5T": {
+    "original": "Ja, archiveren",
+    "translation": "Yes, archive"
+  },
+  "%a5U": {
+    "original": "alternatieve e-mailadressen",
+    "translation": "alternative email addresses"
+  },
+  "%a5V": {
+    "original": "bestelde artikels",
+    "translation": "ordered items"
+  },
+  "%a5W": {
+    "original": "werkjaar",
+    "translation": "work year"
+  },
+  "%a5X": {
+    "original": "Basis UiTPAS informatie ophalen met UiTPAS nummer",
+    "translation": "Retrieve basic UiTPAS information using UiTPAS number"
+  },
+  "%a5Y": {
+    "original": "Je e-mailadres is niet bevestigd bij je loginprovider. Bevestig het daar en probeer daarna opnieuw.",
+    "translation": "Your email address is not confirmed with your login provider. Please confirm it there and try again."
+  },
+  "%a5Z": {
+    "original": "Wijzigingen aan activiteiten",
+    "translation": "Changes to activities"
+  },
+  "%a5b": {
+    "original": "financiële ondersteuning",
+    "translation": "financial support"
+  },
+  "%a5c": {
+    "original": "betaalinstelling",
+    "translation": "payment institution"
+  },
+  "%a5d": {
+    "original": "wachtwoord",
+    "translation": "password"
+  },
+  "%a5e": {
+    "original": "De bestelling die je opvraagt bestaat niet (meer)",
+    "translation": "The order you're requesting does not exist (anymore)"
+  },
+  "%a5g": {
+    "original": "De groep {{g}}{{if org \" (\" org \")\"}} werd verwijderd",
+    "translation": "The group {{g}}{{if org \" (\" org \")\"}} was deleted"
+  },
+  "%a5h": {
+    "original": "totaalprijs",
+    "translation": "total price"
+  },
+  "%a5i": {
+    "original": "standaard prijs",
+    "translation": "default price"
+  },
+  "%a5j": {
+    "original": "Het opgegeven UiTPAS-nummer heeft geen actief kansentarief. Neem contact op met de UiTPAS-organisatie voor meer informatie.",
+    "translation": "The provided UiTPAS number does not have an active discount rate. Please contact the UiTPAS organization for more information."
+  },
+  "%a5k": {
+    "original": "Activeer Stamhoofd als je wilt beginnen verkopen",
+    "translation": "Activate Stamhoofd to start selling"
+  },
+  "%a5l": {
+    "original": "De wachtlijst {{g}}{{if org \" (\" org \")\"}} werd verwijderd",
+    "translation": "The waiting list {{g}}{{if org \" (\" org \")\"}} was deleted"
+  },
+  "%a5m": {
+    "original": "De groepsadministratie reageerde niet. Kijk ook even na of er geen rare of foute gegevens staan ingesteld bij dit lid in Stamhoofd of in de groepsadministratie zelf (bv. onbestaand adres, dubbele ouders, lege velden...). Pas de gegevens aan en probeer daarna opnieuw te synchroniseren. Vind je de oorzaak niet? Mogelijks zit er een fout in de groepsadministratie, neem dan contact met ons op via hallo@stamhoofd.be.",
+    "translation": "The group administration did not respond. Please also double-check that there are no strange or incorrect data set for this member in Stamhoofd or in the group administration itself (e.g. invalid address, duplicate parents, empty fields, ...). Adjust the data and try synchronizing again. Still can't find the cause? There may be an error in the group administration; if so, contact us at hallo@stamhoofd.be."
+  },
+  "%a5o": {
+    "original": "Account {{u}} werd gewijzigd",
+    "translation": "Account {{u}} was changed"
+  },
+  "%a5p": {
+    "original": "algemene gegevens",
+    "translation": "general data"
+  },
+  "%a5q": {
+    "original": "toegangsrecht",
+    "translation": "access right"
+  },
+  "%a5r": {
+    "original": "huisnummer",
+    "translation": "house number"
+  },
+  "%a5s": {
+    "original": "Je hebt geen toegangsrechten om het UiTPAS-nummer van dit lid aan te passen",
+    "translation": "You do not have the access rights to change this member's UiTPAS number"
+  },
+  "%a5t": {
+    "original": "We zijn niet helemaal zeker dat deze leden uit Stamhoofd in de groepsadministratie op dezelfde persoon duiden. Kan je dit manueel verifiëren?",
+    "translation": "We're not completely sure that these members in Stamhoofd refer to the same person in the group administration. Can you verify this manually?"
+  },
+  "%a5u": {
+    "original": "prijs",
+    "translation": "price"
+  },
+  "%a5v": {
+    "original": "keuzes",
+    "translation": "choices"
+  },
+  "%a5y": {
+    "original": "externe beheerdersrol",
+    "translation": "external administrator role"
   },
   "%a6": {
     "original": "Portaal voor beroepskrachten",
     "translation": "Portal for professionals"
   },
+  "%a60": {
+    "original": "Ben je helemaal zeker?",
+    "translation": "Are you absolutely sure?"
+  },
+  "%a61": {
+    "original": "Aantal bestellingen",
+    "translation": "Number of orders"
+  },
+  "%a64": {
+    "original": "ingebouwde gegevens",
+    "translation": "built-in data"
+  },
+  "%a65": {
+    "original": "Je hebt geen toegangsrechten om het rijksregisternummer van een ouder aan te passen",
+    "translation": "You do not have the access rights to change a parent's national register number"
+  },
+  "%a66": {
+    "original": "Niet gesynchroniseerd: proefperiode",
+    "translation": "Not synchronized: trial period"
+  },
+  "%a67": {
+    "original": "Bericht {{e}} werd gewijzigd",
+    "translation": "Message {{e}} was changed"
+  },
+  "%a68": {
+    "original": "betaalmethode",
+    "translation": "payment method"
+  },
+  "%a69": {
+    "original": "Te betalen bedrag",
+    "translation": "Total amount to be paid"
+  },
+  "%a6A": {
+    "original": "De beveiligingscode werd gebruikt om toegang te krijgen tot {{m}}",
+    "translation": "The security code was used to access {{m}}"
+  },
+  "%a6B": {
+    "original": "De naam van een zone moet uniek zijn",
+    "translation": "Zone names must be unique"
+  },
+  "%a6C": {
+    "original": "De kampmelding {{n}}{{if org \" (\" org \")\"}} werd gewijzigd",
+    "translation": "The camp notification {{n}}{{if org \" (\" org \")\"}} has been changed"
+  },
+  "%a6E": {
+    "original": "Wijzigingen aan gegevens van leden",
+    "translation": "Changes to member data"
+  },
+  "%a6F": {
+    "original": "Vul een locatienaam in",
+    "translation": "Please enter a location name"
+  },
+  "%a6I": {
+    "original": "De volledige naam wordt gebruikt op plaatsen waar er voldoende ruimte is, bijvoorbeeld in accountinstellingen.",
+    "translation": "The full name is used in places where there is enough space, such as in the account settings."
+  },
+  "%a6J": {
+    "original": "Beëindig je proefperiode en ga van start",
+    "translation": "End your trial period and get started"
+  },
+  "%a6K": {
+    "original": "Tarieven opvragen",
+    "translation": "Request rates"
+  },
+  "%a6L": {
+    "original": "Er ging iets mis bij het overnemen van de e-mails in de nieuwe webshop",
+    "translation": "Something went wrong while copying the emails into the new webshop"
+  },
+  "%a6M": {
+    "original": "Nieuw e-mailadres",
+    "translation": "New email address"
+  },
+  "%a6N": {
+    "original": "inhoud",
+    "translation": "content"
+  },
+  "%a6P": {
+    "original": "aantal groepen",
+    "translation": "number of groups"
+  },
+  "%a6Q": {
+    "original": "HTML-bestand succesvol geüpload",
+    "translation": "HTML file uploaded successfully"
+  },
+  "%a6R": {
+    "original": "Klopt niet!",
+    "translation": "Incorrect!"
+  },
+  "%a6S": {
+    "original": "De API-key voor Payconiq is niet geldig. Kijk eens na of je wel de juiste key hebt ingevuld.",
+    "translation": "The API key for Payconiq is invalid. Please check that you have entered the correct key."
+  },
+  "%a6U": {
+    "original": "Nagekeken op {date}",
+    "translation": "Checked on {date}"
+  },
+  "%a6V": {
+    "original": "Deze tekst verschijnt op de knop waarmee bezoekers zich via deze loginmethode aanmelden.",
+    "translation": "This text appears on the button that visitors use to log in with this login method."
+  },
+  "%a6W": {
+    "original": "Gepubliceerde berichten",
+    "translation": "Published messages"
+  },
+  "%a6Y": {
+    "original": "Je moet minstens één adres toevoegen bij dit lid. Voeg een adres toe in Stamhoofd en probeer daarna opnieuw te synchroniseren.",
+    "translation": "You must add at least one address for this member. Add an address in Stamhoofd and try synchronizing again."
+  },
+  "%a6Z": {
+    "original": "recht",
+    "translation": "right"
+  },
+  "%a6c": {
+    "original": "Wijzigingen aan webshops",
+    "translation": "Changes to webshops"
+  },
+  "%a6d": {
+    "original": "persoonsgegevens",
+    "translation": "personal data"
+  },
+  "%a6e": {
+    "original": "Nieuwe kampmeldingen",
+    "translation": "New camp notifications"
+  },
+  "%a6f": {
+    "original": "huisstijlkleur",
+    "translation": "house style color"
+  },
+  "%a6g": {
+    "original": "Je hebt geen rechten om de rechten van deze API-user te wijzigen",
+    "translation": "You do not have the rights to change the rights of this API user"
+  },
+  "%a6h": {
+    "original": "Kies je tijdstip",
+    "translation": "Choose your time slot"
+  },
+  "%a6k": {
+    "original": "Lees de gids door hoe je een zaalplan instelt.",
+    "translation": "Read the guide on how to configure a room plan."
+  },
+  "%a6l": {
+    "original": "Verwijderde bestellingen",
+    "translation": "Deleted orders"
+  },
+  "%a6n": {
+    "original": "Deze leden zijn nog in hun proefperiode en worden pas naar de groepsadministratie overgezet bij een synchronisatie na het einde van hun proefperiode.",
+    "translation": "These members are still in their trial period and will only be transferred to the group administration after a synchronization following the end of that period."
+  },
+  "%a6p": {
+    "original": "Ben je zeker dat je dit scherm wilt sluiten?",
+    "translation": "Are you sure you want to close this screen?"
+  },
+  "%a6q": {
+    "original": "Dit is een ticket voor: {product}, en werd bovendien al eens gescand.",
+    "translation": "This is a ticket for: {product}, and it has already been scanned before."
+  },
+  "%a6r": {
+    "original": "besteller",
+    "translation": "orderer"
+  },
+  "%a6s": {
+    "original": "Het werkjaar {{p}} werd gewijzigd",
+    "translation": "The work year {{p}} was changed"
+  },
+  "%a6t": {
+    "original": "Bestelling {webshop}",
+    "translation": "Order {webshop}"
+  },
+  "%a6u": {
+    "original": "Nieuwe zaalplan maken",
+    "translation": "Create new room plan"
+  },
+  "%a6v": {
+    "original": "besteld artikel",
+    "translation": "ordered item"
+  },
+  "%a6x": {
+    "original": "De korte naam wordt gebruikt in compacte overzichten of wanneer de loginmethode kort benoemd moet worden.",
+    "translation": "The short name is used in compact overviews or when the login method must be mentioned briefly."
+  },
   "%a7": {
     "original": "Gekopieerd naar klembord",
     "translation": "Copied to clipboard"
+  },
+  "%a70": {
+    "original": "voorraad",
+    "translation": "stock"
+  },
+  "%a71": {
+    "original": "Controleren op gestopte leden...",
+    "translation": "Checking for stopped members..."
+  },
+  "%a72": {
+    "original": "minimum aantal",
+    "translation": "minimum amount"
+  },
+  "%a75": {
+    "original": "{{capitalizeFirstLetter p}} werd aangemaakt",
+    "translation": "{{capitalizeFirstLetter p}} was created"
+  },
+  "%a76": {
+    "original": "{{m}} werd uitgenodigd voor {{g}}{{if org \" (\" org \")\"}}",
+    "translation": "{{m}} was invited for {{g}}{{if org \" (\" org \")\"}}"
+  },
+  "%a7A": {
+    "original": "We kunnen geen lid toevoegen zonder functie. Stamhoofd kan niet weten welke functies dit lid moet krijgen. Lees de documentatie na.",
+    "translation": "We can't add a member without a role. Stamhoofd cannot tell which roles this member should receive. Please read the documentation."
+  },
+  "%a7B": {
+    "original": "Nieuwe openstaande bedragen",
+    "translation": "New open amounts"
+  },
+  "%a7C": {
+    "original": "Webshop verwijderd",
+    "translation": "Webshop deleted"
+  },
+  "%a7D": {
+    "original": "We konden het groepsnummer niet achterhalen van jouw scoutsgroep. Mogelijks is er een tijdelijk probleem met de connectie met de groepsadministratie. Herlaad eventueel de pagina. Neem contact op met hallo@stamhoofd.be als het probleem blijft aanhouden.",
+    "translation": "We were unable to retrieve the group number of your scout group. There may be a temporary issue connecting to the group administration. Try reloading the page. If the problem persists, please contact hallo@stamhoofd.be."
+  },
+  "%a7E": {
+    "original": "Kijk zelf ook nog snel alles na in de groepsadministratie.",
+    "translation": "Quickly check everything yourself in the group administration."
+  },
+  "%a7F": {
+    "original": "notities",
+    "translation": "notes"
+  },
+  "%a7H": {
+    "original": "{{m}} werd ingeschreven voor {{g}}{{if org \" (\" org \")\"}}",
+    "translation": "{{m}} was registered for {{g}}{{if org \" (\" org \")\"}}"
+  },
+  "%a7I": {
+    "original": "We konden UiTPAS niet bereiken om de ticket verkoop te registreren bij UiTPAS. Probeer het later opnieuw.",
+    "translation": "We couldn't reach UiTPAS to register the ticket sale with UiTPAS. Please try again later."
+  },
+  "%a7J": {
+    "original": "Er ging iets mis bij het laden van dit document type. Controleer jouw internetverbinding en probeer de pagina opnieuw te laden.",
+    "translation": "Something went wrong loading this document type. Check your internet connection and try reloading the page."
+  },
+  "%a7K": {
+    "original": "De webshop {{w}}{{if org \" (\" org \")\"}} werd aangemaakt",
+    "translation": "The webshop {{w}}{{if org \" (\" org \")\"}} has been created"
+  },
+  "%a7L": {
+    "original": "Gescande vouchers",
+    "translation": "Scanned vouchers"
+  },
+  "%a7M": {
+    "original": "De gegevens van de webshop blijven daarna nog bereikbaar, maar de webshop wordt niet meer zo prominent in het menu weergegeven.",
+    "translation": "The webshop's data will remain accessible, but the shop will no longer appear as prominently in the menu."
+  },
+  "%a7N": {
+    "original": "soms ingeschakeld en optioneel",
+    "translation": "sometimes enabled and optional"
+  },
+  "%a7O": {
+    "original": "Wijzigingen aan kampmeldingen",
+    "translation": "Changes to camp notifications"
+  },
+  "%a7P": {
+    "original": "De einddatum en tijdstip die je hebt ingevuld ligt voor de startdatum en tijdstip",
+    "translation": "The end date and time you entered is before the start date and time"
+  },
+  "%a7R": {
+    "original": "E-mailadressen die soft gebounced zijn",
+    "translation": "Email addresses that have soft bounced"
+  },
+  "%a7S": {
+    "original": "Stripe account gewijzigd",
+    "translation": "Stripe account changed"
+  },
+  "%a7T": {
+    "original": "Verwijder en behoud artikels",
+    "translation": "Delete and keep items"
+  },
+  "%a7U": {
+    "original": "keuze",
+    "translation": "choice"
+  },
+  "%a7V": {
+    "original": "Verwijderde aansluitingen",
+    "translation": "Deleted affiliations"
+  },
+  "%a7X": {
+    "original": "meerdere stuks",
+    "translation": "multiple pieces"
+  },
+  "%a7Y": {
+    "original": "{{capitalizeFirstLetter o}} werd geplaatst (voor {{w}})",
+    "translation": "{{capitalizeFirstLetter o}} was placed (for {{w}})"
+  },
+  "%a7a": {
+    "original": "Bekijk mijn bestelling bij {webshop} via deze link.",
+    "translation": "View my order at {webshop} through this link."
+  },
+  "%a7b": {
+    "original": "Je hebt het maximum aantal bestellingen bereikt. Probeer het over {minutes} min. opnieuw. Ben je beheerder en wil je veel bestellingen ingeven? Doe dat dan via het beheerdersportaal.",
+    "translation": "You have reached the maximum number of orders. Please try again in {minutes} min. Are you an administrator and want to add many orders? Please do this via the administrator portal."
+  },
+  "%a7c": {
+    "original": "Ticketsales zoeken",
+    "translation": "Search Ticketsales"
+  },
+  "%a7d": {
+    "original": "Verwijderde berichten",
+    "translation": "Deleted messages"
+  },
+  "%a7e": {
+    "original": "Links",
+    "translation": "Links"
+  },
+  "%a7f": {
+    "original": "E-mailadressen gemarkeerd als spam",
+    "translation": "Email addresses marked as spam"
+  },
+  "%a7g": {
+    "original": "Het werkjaar {{p}} werd aangemaakt",
+    "translation": "The work year {{p}} has been created"
+  },
+  "%a7h": {
+    "original": "Je hebt geen toegangsrechten om het openstaande saldo van dit lid aan te passen",
+    "translation": "You do not have access rights to adjust the open balance of this member"
+  },
+  "%a7i": {
+    "original": "Je hebt geen toegangsrechten om het rijksregisternummer van dit lid aan te passen",
+    "translation": "You do not have access rights to adjust the national registry number of this member"
+  },
+  "%a7k": {
+    "original": "Mollie wordt momenteel niet ondersteund. Probeer later opnieuw.",
+    "translation": "Mollie is currently not supported. Please try again later."
+  },
+  "%a7l": {
+    "original": "Kies je afhaaltijdstip",
+    "translation": "Select your pickup time"
+  },
+  "%a7m": {
+    "original": "Gemarkeerd als nagekeken op {date} door {userName}",
+    "translation": "Marked as checked on {date} by {userName}"
+  },
+  "%a7n": {
+    "original": "e-mailadres geverifieerd",
+    "translation": "email address verified"
+  },
+  "%a7o": {
+    "original": "Aansluiting {{pm}} werd toegevoegd bij {{m}}{{if org \" via \" org}}",
+    "translation": "Affiliation {{pm}} has been added for {{m}}{{if org \" via \" org}}"
+  },
+  "%a7q": {
+    "original": "Wijzigingen aan deze vereniging",
+    "translation": "Changes to this association"
+  },
+  "%a7s": {
+    "original": "naamloos",
+    "translation": "untitled"
+  },
+  "%a7t": {
+    "original": "Kies een organisator",
+    "translation": "Select an organizer"
+  },
+  "%a7u": {
+    "original": "inschrijvingen door groep toelaten",
+    "translation": "allow registrations by group"
+  },
+  "%a7v": {
+    "original": "Wijzigingen aan groepen",
+    "translation": "Changes to groups"
+  },
+  "%a7w": {
+    "original": "aankruisvakje",
+    "translation": "checkbox"
+  },
+  "%a7y": {
+    "original": "Verenigingen",
+    "translation": "Associations"
+  },
+  "%a7z": {
+    "original": "Je hebt geen toegangsrechten om het betaalde bedrag van een inschrijving te bepalen",
+    "translation": "You do not have access rights to set the paid amount for a registration"
   },
   "%a8": {
     "original": "Link verwijderen",
     "translation": "Remove link"
   },
+  "%a80": {
+    "original": "Ja, terugzetten",
+    "translation": "Yes, restore"
+  },
+  "%a81": {
+    "original": "Nieuwe groepen",
+    "translation": "New groups"
+  },
+  "%a82": {
+    "original": "Account {{u}} werd verwijderd",
+    "translation": "Account {{u}} has been deleted"
+  },
+  "%a85": {
+    "original": "Ja, opgeslagen",
+    "translation": "Yes, saved"
+  },
+  "%a86": {
+    "original": "De activiteit {{e}}{{if org \" (\" org \")\"}} werd verwijderd",
+    "translation": "The activity {{e}}{{if org \" (\" org \")\"}} was deleted"
+  },
+  "%a87": {
+    "original": "De naam van een zone mag niet leeg zijn",
+    "translation": "The name of a zone cannot be empty"
+  },
+  "%a88": {
+    "original": "lokaal",
+    "translation": "local"
+  },
+  "%a89": {
+    "original": "Nieuwe werkjaren",
+    "translation": "New work years"
+  },
+  "%a8A": {
+    "original": "altijd ingeschakeld en soms verplicht",
+    "translation": "always enabled and sometimes required"
+  },
+  "%a8D": {
+    "original": "betaalmethoden",
+    "translation": "payment methods"
+  },
+  "%a8E": {
+    "original": "Dit lid heeft geen geboortedatum ingesteld. Vul dit eerst aan.",
+    "translation": "This member does not have a birth date set. Please complete this first."
+  },
+  "%a8H": {
+    "original": "straat",
+    "translation": "street"
+  },
+  "%a8J": {
+    "original": "toegang tot",
+    "translation": "access to"
+  },
+  "%a8L": {
+    "original": "Deze leiding schreef ook in via Stamhoofd. Stamhoofd zet hun gegevens over naar de groepsadministratie, maar je moet zelf nog de juiste functies toekennen in de groepsadministratie.",
+    "translation": "These leaders also registered via Stamhoofd. Stamhoofd transfers their data to the group administration, but you must assign the correct roles yourself in the group administration."
+  },
+  "%a8N": {
+    "original": "Open je webshop als je er klaar voor bent",
+    "translation": "Open your webshop when you're ready"
+  },
+  "%a8O": {
+    "original": "beveiligingscode",
+    "translation": "security code"
+  },
+  "%a8P": {
+    "original": "Beheerders kunnen het lidnummer van een lid instellen of wijzigen, ook als het lid nog geen lidnummer heeft.",
+    "translation": "Administrators can set or change a member's member number, even if the member does not yet have a member number."
+  },
+  "%a8Q": {
+    "original": "Groei automatisch om de volledige rij te vullen",
+    "translation": "Grow automatically to fill the entire row"
+  },
+  "%a8T": {
+    "original": "Het werkjaar {{p}} werd verwijderd",
+    "translation": "The work year {{p}} has been removed"
+  },
+  "%a8U": {
+    "original": "Lidnummers manueel aanpassen",
+    "translation": "Edit member numbers manually"
+  },
+  "%a8V": {
+    "original": "UiTPAS kansentarief",
+    "translation": "UiTPAS special rate"
+  },
+  "%a8W": {
+    "original": "Verwijderde kampmeldingen",
+    "translation": "Deleted camp notifications"
+  },
+  "%a8Y": {
+    "original": "stappen",
+    "translation": "steps"
+  },
+  "%a8Z": {
+    "original": "Oeps! Dit ticket werd geannuleerd of verwijderd en is dus niet geldig.",
+    "translation": "Oops! This ticket has been cancelled or deleted and is therefore not valid."
+  },
+  "%a8a": {
+    "original": "Ben je zeker dat je alle documenten weer wilt verbergen?",
+    "translation": "Are you sure you want to hide all documents again?"
+  },
+  "%a8b": {
+    "original": "Nieuwe verenigingen",
+    "translation": "New associations"
+  },
+  "%a8c": {
+    "original": "keuzemenu's",
+    "translation": "dropdown menus"
+  },
+  "%a8d": {
+    "original": "Aanmaken...",
+    "translation": "Create..."
+  },
+  "%a8f": {
+    "original": "De uitnodiging van {{m}} voor {{g}}{{if org \" (\" org \")\"}} werd verwijderd",
+    "translation": "The invitation from {{m}} for {{g}}{{if org \" (\" org \")\"}} has been deleted"
+  },
+  "%a8g": {
+    "original": "geen Belgische nationaliteit",
+    "translation": "no Belgian nationality"
+  },
+  "%a8h": {
+    "original": "Account {{u}} werd aangemaakt",
+    "translation": "Account {{u}} has been created"
+  },
+  "%a8i": {
+    "original": "Je kan je webshop openen op een bepaald tijdstip, of manueel via de knop onderaan.",
+    "translation": "You can open your webshop at a scheduled time, or manually using the button at the bottom."
+  },
+  "%a8j": {
+    "original": "Wijzigingen aan toegekende functies",
+    "translation": "Changes to assigned roles"
+  },
+  "%a8l": {
+    "original": "Mindervalide plaats",
+    "translation": "Accessible seat"
+  },
+  "%a8m": {
+    "original": "gegeven",
+    "translation": "data"
+  },
+  "%a8n": {
+    "original": "Kies een artikel",
+    "translation": "Select an item"
+  },
+  "%a8o": {
+    "original": "De webshop {{w}}{{if org \" (\" org \")\"}} werd verwijderd",
+    "translation": "The webshop {{w}}{{if org \" (\" org \")\"}} has been deleted"
+  },
+  "%a8q": {
+    "original": "Afgelopen 3 maanden",
+    "translation": "Past 3 months"
+  },
+  "%a8r": {
+    "original": "De kampmelding {{n}}{{if org \" (\" org \")\"}} werd aangemaakt",
+    "translation": "The camp notification {{n}}{{if org \" (\" org \")\"}} has been created"
+  },
+  "%a8s": {
+    "original": "Verwijderde openstaande bedragen",
+    "translation": "Deleted open amounts"
+  },
+  "%a8t": {
+    "original": "De groepsadministratie van Scouts en Gidsen Vlaanderen reageerde niet binnen 30 seconden. Mogelijks is Scouts en Gidsen Vlaanderen even onbereikbaar of heb je een onstabiele internetverbinding. Probeer het later opnieuw.",
+    "translation": "The group administration of Scouts and Guides Flanders did not respond within 30 seconds. Scouts and Guides Flanders may be temporarily unavailable, or your internet connection may be unstable. Please try again later."
+  },
+  "%a8v": {
+    "original": "We konden UiTPAS niet bereiken om UiTPAS-organisaties op te zoeken. Probeer het later opnieuw.",
+    "translation": "We could not reach UiTPAS to look up UiTPAS organizations. Please try again later."
+  },
+  "%a8w": {
+    "original": "Verwijderde wachtlijsten",
+    "translation": "Deleted waiting lists"
+  },
+  "%a8x": {
+    "original": "Nieuwe bestellingen",
+    "translation": "New orders"
+  },
+  "%a8y": {
+    "original": "standaard leeftijdsgroepen",
+    "translation": "default age groups"
+  },
+  "%a8z": {
+    "original": "Deze leiding staat in de groepsadministratie, maar niet in Stamhoofd. Hun gegevens worden niet aangepast door Stamhoofd. Kijk de gegevens en functies na in de groepsadministratie zelf.",
+    "translation": "This leader is listed in the group administration, but not in Stamhoofd. Their data is not managed by Stamhoofd. Please check the data and roles directly in the group administration."
+  },
   "%a9": {
     "original": "Toon/verberg tekst opties",
     "translation": "Show/hide text options"
+  },
+  "%a90": {
+    "original": "antwoord",
+    "translation": "answer"
+  },
+  "%a91": {
+    "original": "Voeg tickets toe aan je webshop",
+    "translation": "Add tickets to your webshop"
+  },
+  "%a93": {
+    "original": "keuzemenu",
+    "translation": "dropdown menu"
+  },
+  "%a94": {
+    "original": "Zetel verwijderen",
+    "translation": "Delete seat"
+  },
+  "%a95": {
+    "original": "We konden UiTPAS niet bereiken om UiTPAS-evenementen op te zoeken. Probeer het later opnieuw.",
+    "translation": "We could not reach UiTPAS to look up UiTPAS events. Please try again later."
+  },
+  "%a96": {
+    "original": "Stripe account {{a}}{{if org \" (\" org \")\"}} aangemaakt",
+    "translation": "Stripe account {{a}}{{if org \" (\" org \")\"}} created"
+  },
+  "%a97": {
+    "original": "Er is een onleesbare fout opgetreden",
+    "translation": "An unreadable error occurred"
+  },
+  "%a99": {
+    "original": "E-mail gestart met verzenden",
+    "translation": "Email started sending"
+  },
+  "%a9A": {
+    "original": "Stripe account aangemaakt",
+    "translation": "Stripe account created"
+  },
+  "%a9B": {
+    "original": "laatst nagekeken",
+    "translation": "last checked"
+  },
+  "%a9C": {
+    "original": "Nieuwe webshops",
+    "translation": "New webshops"
+  },
+  "%a9D": {
+    "original": "De platforminstellingen werden gewijzigd",
+    "translation": "The platform settings have been changed"
+  },
+  "%a9E": {
+    "original": "Aangevraagde beveiligingscodes",
+    "translation": "Requested security codes"
+  },
+  "%a9F": {
+    "original": "{member}: functie verwijderd {functie}",
+    "translation": "{member}: role deleted {functie}"
+  },
+  "%a9G": {
+    "original": "land",
+    "translation": "country"
+  },
+  "%a9K": {
+    "original": "Het groepsnummer dat we hebben gevonden in de groepsadministratie van dit S&GV account komt niet overeen met het groepsnummer van de scoutsgroep waarmee Stamhoofd het laatst heeft gesynchroniseerd. Kijk na of je wel bent ingelogd op het juiste account in de groepsadministratie en probeer opnieuw. Welke van de twee groepsnummers is juist? Laatst gebruikt: {lastUsedGroupNumber} of groepsnummer huidige account: {currentGroupNumber}? Geef het door aan hallo@stamhoofd.be om het te corrigeren.",
+    "translation": "The group number we found in the group administration for this S&GV account does not match the group number of the scout group Stamhoofd last synchronized with. Please check whether you are logged into the correct account in the group administration and try again. Which of the two group numbers is correct? Last used: {lastUsedGroupNumber} or current account group number: {currentGroupNumber}? Please inform hallo@stamhoofd.be to correct this."
+  },
+  "%a9M": {
+    "original": "GSM-nummer vragen",
+    "translation": "Request mobile number"
+  },
+  "%a9N": {
+    "original": "Wijzigingen aan e-mailsjablonen",
+    "translation": "Changes to email templates"
+  },
+  "%a9O": {
+    "original": "Nieuw e-mailsjabloon",
+    "translation": "New email template"
+  },
+  "%a9P": {
+    "original": "Document {{d}}{{if org \" (\" org \")\"}} werd aangemaakt",
+    "translation": "Document {{d}}{{if org \" (\" org \")\"}} has been created"
+  },
+  "%a9Q": {
+    "original": "Er ging iets fout. We konden geen functie in de groepsadministratie vinden voor {code}",
+    "translation": "Something went wrong. We could not find a role in the group administration for {code}"
+  },
+  "%a9R": {
+    "original": "De webshop is terug open",
+    "translation": "The webshop is open again"
+  },
+  "%a9S": {
+    "original": "altijd ingeschakeld en optioneel",
+    "translation": "always enabled and optional"
+  },
+  "%a9T": {
+    "original": "De activiteit {{e}}{{if org \" (\" org \")\"}} werd gewijzigd",
+    "translation": "The activity {{e}}{{if org \" (\" org \")\"}} has been changed"
+  },
+  "%a9W": {
+    "original": "De activiteit {{e}}{{if org \" (\" org \")\"}} werd aangemaakt",
+    "translation": "The activity {{e}}{{if org \" (\" org \")\"}} has been created"
+  },
+  "%a9X": {
+    "original": "Wijzigingen aan betalingen",
+    "translation": "Changes to payments"
+  },
+  "%a9Y": {
+    "original": "Wijzigingen aan documenten",
+    "translation": "Changes to documents"
+  },
+  "%a9Z": {
+    "original": "type lokaal",
+    "translation": "type of premises"
+  },
+  "%a9a": {
+    "original": "laatst gewijzigd op",
+    "translation": "last changed on"
+  },
+  "%a9c": {
+    "original": "Neemt de volledige beschikbare ruimte in",
+    "translation": "Takes up all available space"
+  },
+  "%a9d": {
+    "original": "gegevens",
+    "translation": "data"
+  },
+  "%a9f": {
+    "original": "Je kan enkel synchroniseren vanaf een account in de groepsadministratie met de functie (Adjunct) Verantwoordelijke Groepsadministratie (VGA).",
+    "translation": "You can only sync from an account with the role (Deputy) Responsible Group Administrator (VGA) in the group administration."
   },
   "%aA": {
     "original": "Magische tekstvervanging",

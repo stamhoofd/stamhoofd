@@ -67,7 +67,7 @@ export async function searchUitpasOrganizers(
             code: 'uitpas_unreachable_searching_organizers',
             message: 'Network issue when searching for UiTPAS organizers',
             human: $t(
-                'We konden UiTPAS niet bereiken om UiTPAS-organisaties op te zoeken. Probeer het later opnieuw.',
+                '%a8v',
             ),
         });
     });
@@ -85,7 +85,7 @@ export async function searchUitpasOrganizers(
             code: 'invalid_json_searching_uitpas_organizers',
             message: 'Invalid json when searching for UiTPAS organizers',
             human: $t(
-                'Er is een fout opgetreden bij het communiceren met UiTPAS. Probeer het later opnieuw.',
+                '%18A',
             ),
         });
     });

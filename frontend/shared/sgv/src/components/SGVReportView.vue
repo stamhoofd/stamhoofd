@@ -12,10 +12,10 @@
                 {{
                     report.errors.length === 0
                         ? $t(
-                            "Kijk zelf ook nog snel alles na in de groepsadministratie.",
+                            "%a7E",
                         )
                         : $t(
-                            "De synchronisatie is niet volledig gelukt. Kijk de foutmeldingen hieronder na.",
+                            "%a1T",
                         )
                 }}
             </p>
@@ -68,8 +68,8 @@
             />
 
             <ReportList
-                :title="$t('Niet gesynchroniseerd: proefperiode')"
-                :description="$t('Deze leden zijn nog in hun proefperiode en worden pas naar de groepsadministratie overgezet bij een synchronisatie na het einde van hun proefperiode.')"
+                :title="$t('%a66')"
+                :description="$t('%a6n')"
                 :items="report.trial.map((x) => x.details.name)"
             />
 
@@ -79,7 +79,7 @@
                 <p>
                     {{
                         $t(
-                            "Deze leiding schreef ook in via Stamhoofd. Stamhoofd zet hun gegevens over naar de groepsadministratie, maar je moet zelf nog de juiste functies toekennen in de groepsadministratie.",
+                            "%a8L",
                         )
                     }}
                 </p>
@@ -103,7 +103,7 @@
                 <p>
                     {{
                         $t(
-                            "Deze leiding staat in de groepsadministratie, maar niet in Stamhoofd. Hun gegevens worden niet aangepast door Stamhoofd. Kijk de gegevens en functies na in de groepsadministratie zelf.",
+                            "%a8z",
                         )
                     }}
                 </p>

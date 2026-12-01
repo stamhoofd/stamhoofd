@@ -156,91 +156,91 @@ export enum AuditLogType {
 export function getAuditLogTypeName(type: AuditLogType): string {
     switch (type) {
         case AuditLogType.MemberEdited:
-            return $t('Wijzigingen aan gegevens van leden');
+            return $t('%a6E');
         case AuditLogType.MemberAdded:
-            return $t('Nieuwe leden');
+            return $t('%a21');
         case AuditLogType.MemberDeleted:
-            return $t('Verwijderde leden');
+            return $t('%a2P');
         case AuditLogType.MemberRegistered:
-            return $t('Inschrijvingen');
+            return $t('%1EI');
         case AuditLogType.MemberUnregistered:
-            return $t('Uitschrijvingen');
+            return $t('%a5Q');
         case AuditLogType.Unknown:
-            return $t('Onbekende actie');
+            return $t('%a1W');
         case AuditLogType.PlatformSettingsChanged:
-            return $t('Wijzigingen aan platforminstellingen');
+            return $t('%a4O');
         case AuditLogType.OrganizationEdited:
-            return $t('Wijzigingen aan #lokale-groepen');
+            return $t('%a4w');
         case AuditLogType.OrganizationAdded:
-            return $t('Nieuwe #lokale-groepen');
+            return $t('%a8b');
         case AuditLogType.OrganizationDeleted:
-            return $t('Verwijderde #lokale-groepen');
+            return $t('%a3q');
         case AuditLogType.EventEdited:
-            return $t('Wijzigingen aan activiteiten');
+            return $t('%a5Z');
         case AuditLogType.EventAdded:
-            return $t('Nieuwe activiteiten');
+            return $t('%a59');
         case AuditLogType.EventDeleted:
-            return $t('Verwijderde activiteiten');
+            return $t('%a5N');
         case AuditLogType.GroupEdited:
-            return $t('Wijzigingen aan groepen');
+            return $t('%a7v');
         case AuditLogType.GroupAdded:
-            return $t('Nieuwe groepen');
+            return $t('%a81');
         case AuditLogType.GroupDeleted:
-            return $t('Verwijderde groepen');
+            return $t('%a0N');
         case AuditLogType.WaitingListEdited:
-            return $t('Wijzigingen aan wachtlijsten');
+            return $t('%a1X');
         case AuditLogType.WaitingListAdded:
-            return $t('Nieuwe wachtlijsten');
+            return $t('%a2d');
         case AuditLogType.WaitingListDeleted:
-            return $t('Verwijderde wachtlijsten');
+            return $t('%a8w');
         case AuditLogType.RegistrationPeriodEdited:
-            return $t('Wijzigingen aan werkjaren');
+            return $t('%a4U');
         case AuditLogType.RegistrationPeriodAdded:
-            return $t('Nieuwe werkjaren');
+            return $t('%a89');
         case AuditLogType.RegistrationPeriodDeleted:
-            return $t('Verwijderde werkjaren');
+            return $t('%a5S');
         case AuditLogType.StripeAccountAdded:
-            return $t('Stripe account aangemaakt');
+            return $t('%a9A');
         case AuditLogType.StripeAccountDeleted:
-            return $t('Stripe account verwijderd');
+            return $t('%a1E');
         case AuditLogType.StripeAccountEdited:
-            return $t('Stripe account gewijzigd');
+            return $t('%a7S');
         case AuditLogType.WebshopEdited:
-            return $t('Wijzigingen aan webshops');
+            return $t('%a6c');
         case AuditLogType.WebshopAdded:
-            return $t('Nieuwe webshops');
+            return $t('%a9C');
         case AuditLogType.WebshopDeleted:
-            return $t('Verwijderde webshops');
+            return $t('%a1K');
         case AuditLogType.OrderAdded:
-            return $t('Nieuwe bestellingen');
+            return $t('%a8x');
         case AuditLogType.OrderEdited:
-            return $t('Wijzigingen aan bestellingen');
+            return $t('%a0a');
         case AuditLogType.OrderDeleted:
-            return $t('Verwijderde bestellingen');
+            return $t('%a6l');
         case AuditLogType.PaymentAdded:
-            return $t('Nieuwe betalingen');
+            return $t('%a3p');
         case AuditLogType.PaymentEdited:
-            return $t('Wijzigingen aan betalingen');
+            return $t('%a9X');
         case AuditLogType.PaymentDeleted:
-            return $t('Verwijderde betalingen');
+            return $t('%a0e');
         case AuditLogType.BalanceItemAdded:
-            return $t('Nieuwe openstaande bedragen');
+            return $t('%a7B');
         case AuditLogType.BalanceItemEdited:
-            return $t('Wijzigingen aan openstaande bedragen');
+            return $t('%a2r');
         case AuditLogType.BalanceItemDeleted:
-            return $t('Verwijderde openstaande bedragen');
+            return $t('%a8s');
         case AuditLogType.DocumentTemplateAdded:
-            return $t('Nieuwe documenten');
+            return $t('%a1i');
         case AuditLogType.DocumentTemplateEdited:
-            return $t('Wijzigingen aan documenten');
+            return $t('%a9Y');
         case AuditLogType.DocumentTemplateDeleted:
-            return $t('Verwijderde documenten');
+            return $t('%a15');
         case AuditLogType.UserAdded:
-            return $t('Nieuwe accounts');
+            return $t('%a4p');
         case AuditLogType.UserEdited:
-            return $t('Wijzigingen aan accounts');
+            return $t('%a0K');
         case AuditLogType.UserDeleted:
-            return $t('Verwijderde accounts');
+            return $t('%a4D');
 
         case AuditLogType.UserTwoFactorMethodAdded:
             return $t('%ZhN');
@@ -253,68 +253,68 @@ export function getAuditLogTypeName(type: AuditLogType): string {
             return $t('%Zn3');
 
         case AuditLogType.MemberResponsibilityRecordAdded:
-            return $t('Nieuwe toegekende functies');
+            return $t('%a2e');
         case AuditLogType.MemberResponsibilityRecordEdited:
-            return $t('Wijzigingen aan toegekende functies');
+            return $t('%a8j');
         case AuditLogType.MemberResponsibilityRecordDeleted:
-            return $t('Verwijderde functies');
+            return $t('%8u');
 
         case AuditLogType.MemberPlatformMembershipAdded:
-            return $t('Nieuwe aansluitingen');
+            return $t('%Gf');
         case AuditLogType.MemberPlatformMembershipEdited:
-            return $t('Wijzigingen aan aansluitingen');
+            return $t('%a4f');
         case AuditLogType.MemberPlatformMembershipDeleted:
-            return $t('Verwijderde aansluitingen');
+            return $t('%a7V');
 
         case AuditLogType.EmailSent:
-            return $t('Succesvol verzonden e-mails');
+            return $t('%a2b');
         case AuditLogType.EmailSending:
-            return $t('E-mail gestart met verzenden');
+            return $t('%a99');
         case AuditLogType.EmailPublished:
-            return $t('Gepubliceerde berichten');
+            return $t('%a6W');
         case AuditLogType.EmailEdited:
-            return $t('Wijzigingen aan berichten');
+            return $t('%a1k');
         case AuditLogType.EmailDeleted:
-            return $t('Verwijderde berichten');
+            return $t('%a7d');
 
         case AuditLogType.EmailAddressMarkedAsSpam:
-            return $t('E-mailadressen gemarkeerd als spam');
+            return $t('%a7f');
         case AuditLogType.EmailAddressHardBounced:
-            return $t('E-mailadressen die hard gebounced zijn');
+            return $t('%a0g');
         case AuditLogType.EmailAddressSoftBounced:
-            return $t('E-mailadressen die soft gebounced zijn');
+            return $t('%a7R');
         case AuditLogType.EmailAddressUnsubscribed:
-            return $t('E-mailadressen die zich hebben uitgeschreven');
+            return $t('%a0R');
 
         case AuditLogType.EmailTemplateAdded:
-            return $t('Nieuw e-mailsjabloon');
+            return $t('%a9O');
         case AuditLogType.EmailTemplateEdited:
-            return $t('Wijzigingen aan e-mailsjablonen');
+            return $t('%a9N');
         case AuditLogType.EmailTemplateDeleted:
-            return $t('Verwijderde E-mailsjablonen');
+            return $t('%a1B');
 
         case AuditLogType.EmailAddressFraudComplaint:
-            return $t('E-mailadressen die een fraudeklacht hebben ingediend');
+            return $t('%a1R');
 
         case AuditLogType.MemberSecurityCodeUsed:
-            return $t('Gebruik van beveiligingscodes');
+            return $t('%a41');
 
         case AuditLogType.MemberSecurityCodeFailed:
-            return $t('Mislukte pogingen met beveiligingscodes');
+            return $t('%a0Q');
 
         case AuditLogType.MemberSecurityCodeRequested:
-            return $t('Aangevraagde beveiligingscodes');
+            return $t('%a9E');
 
         case AuditLogType.RegistrationInvitationAdded:
-            return $t('Nieuwe uitnodigingen');
+            return $t('%a2N');
         case AuditLogType.RegistrationInvitationDeleted:
-            return $t('Verwijderde uitnodigingen');
+            return $t('%a2O');
         case AuditLogType.EventNotificationAdded:
-            return $t('Nieuwe kampmeldingen');
+            return $t('%a6e');
         case AuditLogType.EventNotificationEdited:
-            return $t('Wijzigingen aan kampmeldingen');
+            return $t('%a7O');
         case AuditLogType.EventNotificationDeleted:
-            return $t('Verwijderde kampmeldingen');
+            return $t('%a8W');
     }
 }
 
@@ -497,23 +497,23 @@ export function getAuditLogTypeIcon(type: AuditLogType): [icon: string, subIcon?
 function getAuditLogTypeTitleTemplate(type: AuditLogType): string {
     switch (type) {
         case AuditLogType.MemberAdded:
-            return $t('{{m}} werd aangemaakt');
+            return $t('%a18');
         case AuditLogType.MemberDeleted:
-            return $t('{{m}} werd verwijderd');
+            return $t('%a4d');
         case AuditLogType.MemberEdited:
-            return $t('De gegevens van {{m}} werden gewijzigd');
+            return $t('%a1D');
         case AuditLogType.MemberRegistered:
-            return $t('{{m}} werd ingeschreven voor {{g}}{{if org " (" org ")"}}');
+            return $t('%a7H');
         case AuditLogType.MemberUnregistered:
-            return $t('{{m}} werd uitgeschreven voor {{g}}{{if org " (" org ")"}}');
+            return $t('%a0U');
         case AuditLogType.Unknown:
-            return $t('Onbekende actie');
+            return $t('%a1W');
         case AuditLogType.PlatformSettingsChanged:
-            return $t('De platforminstellingen werden gewijzigd');
+            return $t('%a9D');
 
         case AuditLogType.OrganizationEdited:
             return $t(
-                `{{if org 'De instellingen van ' org ' werden gewijzigd'}}{{unless org 'De instellingen werden gewijzigd'}}`,
+                `%a2q`,
             );
 
         case AuditLogType.OrganizationAdded:
@@ -523,89 +523,89 @@ function getAuditLogTypeTitleTemplate(type: AuditLogType): string {
             return $t('%1Mr');
 
         case AuditLogType.EventEdited:
-            return $t('De activiteit {{e}}{{if org " (" org ")"}} werd gewijzigd');
+            return $t('%a9T');
 
         case AuditLogType.EventAdded:
-            return $t('De activiteit {{e}}{{if org " (" org ")"}} werd aangemaakt');
+            return $t('%a9W');
 
         case AuditLogType.EventDeleted:
-            return $t('De activiteit {{e}}{{if org " (" org ")"}} werd verwijderd');
+            return $t('%a86');
 
         case AuditLogType.GroupEdited:
-            return $t('De groep {{g}}{{if org " (" org ")"}} werd gewijzigd');
+            return $t('%a1H');
 
         case AuditLogType.GroupAdded:
-            return $t('De groep {{g}}{{if org " (" org ")"}} werd aangemaakt');
+            return $t('%a27');
 
         case AuditLogType.GroupDeleted:
-            return $t('De groep {{g}}{{if org " (" org ")"}} werd verwijderd');
+            return $t('%a5g');
 
         case AuditLogType.WaitingListEdited:
-            return $t('De wachtlijst {{g}}{{if org " (" org ")"}} werd gewijzigd');
+            return $t('%a3S');
 
         case AuditLogType.WaitingListAdded:
-            return $t('De wachtlijst {{g}}{{if org " (" org ")"}} werd aangemaakt');
+            return $t('%a10');
 
         case AuditLogType.WaitingListDeleted:
-            return $t('De wachtlijst {{g}}{{if org " (" org ")"}} werd verwijderd');
+            return $t('%a5l');
 
         case AuditLogType.RegistrationPeriodEdited:
-            return $t('Het werkjaar {{p}} werd gewijzigd');
+            return $t('%a6s');
 
         case AuditLogType.RegistrationPeriodAdded:
-            return $t('Het werkjaar {{p}} werd aangemaakt');
+            return $t('%a7g');
 
         case AuditLogType.RegistrationPeriodDeleted:
-            return $t('Het werkjaar {{p}} werd verwijderd');
+            return $t('%a8T');
 
         case AuditLogType.StripeAccountAdded:
-            return $t('Stripe account {{a}}{{if org " (" org ")"}} aangemaakt');
+            return $t('%a96');
         case AuditLogType.StripeAccountDeleted:
-            return $t('Stripe account {{a}}{{if org " (" org ")"}} verwijderd');
+            return $t('%a3P');
         case AuditLogType.StripeAccountEdited:
-            return $t('Stripe account {{a}}{{if org " (" org ")"}} gewijzigd');
+            return $t('%a0x');
 
         case AuditLogType.WebshopEdited:
-            return $t('De webshop {{w}}{{if org " (" org ")"}} werd gewijzigd');
+            return $t('%a0O');
         case AuditLogType.WebshopAdded:
-            return $t('De webshop {{w}}{{if org " (" org ")"}} werd aangemaakt');
+            return $t('%a7K');
         case AuditLogType.WebshopDeleted:
-            return $t('De webshop {{w}}{{if org " (" org ")"}} werd verwijderd');
+            return $t('%a8o');
 
         case AuditLogType.OrderAdded:
-            return $t('{{capitalizeFirstLetter o}} werd geplaatst (voor {{w}})');
+            return $t('%a7Y');
         case AuditLogType.OrderEdited:
-            return $t('{{capitalizeFirstLetter o}} werd gewijzigd ({{w}})');
+            return $t('%a3g');
         case AuditLogType.OrderDeleted:
-            return $t('{{capitalizeFirstLetter o}} werd verwijderd ({{w}})');
+            return $t('%a4e');
 
         case AuditLogType.PaymentAdded:
-            return $t('{{capitalizeFirstLetter p}} werd aangemaakt');
+            return $t('%a75');
         case AuditLogType.PaymentEdited:
-            return $t('{{capitalizeFirstLetter p}} werd gewijzigd');
+            return $t('%a0M');
         case AuditLogType.PaymentDeleted:
-            return $t('{{capitalizeFirstLetter p}} werd verwijderd');
+            return $t('%a4B');
 
         case AuditLogType.BalanceItemAdded:
-            return $t('Openstaand bedrag {{b}} van {{payer}} werd aangemaakt');
+            return $t('%a3d');
         case AuditLogType.BalanceItemEdited:
-            return $t('Openstaand bedrag {{b}} van {{payer}} werd gewijzigd');
+            return $t('%a3T');
         case AuditLogType.BalanceItemDeleted:
-            return $t('Openstaand bedrag {{b}} van {{payer}} werd verwijderd');
+            return $t('%a2o');
 
         case AuditLogType.DocumentTemplateAdded:
-            return $t('Document {{d}}{{if org " (" org ")"}} werd aangemaakt');
+            return $t('%a9P');
         case AuditLogType.DocumentTemplateEdited:
-            return $t('Document {{d}}{{if org " (" org ")"}} werd gewijzigd');
+            return $t('%a1a');
         case AuditLogType.DocumentTemplateDeleted:
-            return $t('Document {{d}}{{if org " (" org ")"}} werd verwijderd');
+            return $t('%a1o');
 
         case AuditLogType.UserAdded:
-            return $t('Account {{u}} werd aangemaakt');
+            return $t('%a8h');
         case AuditLogType.UserEdited:
-            return $t('Account {{u}} werd gewijzigd');
+            return $t('%a5o');
         case AuditLogType.UserDeleted:
-            return $t('Account {{u}} werd verwijderd');
+            return $t('%a82');
 
         case AuditLogType.UserTwoFactorMethodAdded:
             return $t('%Zhy');
@@ -619,96 +619,96 @@ function getAuditLogTypeTitleTemplate(type: AuditLogType): string {
 
         case AuditLogType.MemberResponsibilityRecordAdded:
             return $t(
-                'Functie {{r}}{{if g " van " g}}{{if org " (" org ")"}} werd toegekend aan {{m}}',
+                '%a84',
             );
         case AuditLogType.MemberResponsibilityRecordEdited:
             return $t(
-                'Functie {{r}}{{if g " van " g}}{{if org " (" org ")"}} werd gewijzigd bij {{m}}',
+                '%a6m',
             );
         case AuditLogType.MemberResponsibilityRecordDeleted:
             return $t(
-                'Functie {{r}}{{if g " van " g}}{{if org " (" org ")"}} werd verwijderd van {{m}}',
+                '%a39',
             );
 
         case AuditLogType.MemberPlatformMembershipAdded:
-            return $t('Aansluiting {{pm}} werd toegevoegd bij {{m}}{{if org " via " org}}');
+            return $t('%a7o');
         case AuditLogType.MemberPlatformMembershipEdited:
-            return $t('Aansluiting {{pm}} werd gewijzigd bij {{m}}{{if org " via " org}}');
+            return $t('%a0i');
         case AuditLogType.MemberPlatformMembershipDeleted:
-            return $t('Aansluiting {{pm}} werd verwijderd bij {{m}}{{if org " via " org}}');
+            return $t('%a0s');
 
         case AuditLogType.EmailSent:
             return $t(
-                `E-mail {{e}} werd succesvol verzonden aan {{c}} {{ plural c 'ontvanger' 'ontvangers' }}`,
+                `%a4X`,
             );
 
         case AuditLogType.EmailPublished:
-            return $t('Bericht {{e}} werd succesvol gepubliceerd');
+            return $t('%a2X');
 
         case AuditLogType.EmailEdited:
-            return $t('Bericht {{e}} werd gewijzigd');
+            return $t('%a67');
 
         case AuditLogType.EmailDeleted:
-            return $t('Bericht {{e}} werd verwijderd');
+            return $t('%a4k');
 
         case AuditLogType.EmailSending:
             return $t(
-                `E-mail {{e}} werd ingepland om te verzenden aan {{c}} {{ plural c 'ontvanger' 'ontvangers' }}`,
+                `%a5E`,
             );
 
         case AuditLogType.EmailAddressMarkedAsSpam:
             return $t(
-                `{{if subject 'De e-mail ‘' subject '’'}}{{unless subject 'Een e-mail'}} werd door {{e}} als spam gemarkeerd`,
+                `%a2C`,
             );
 
         case AuditLogType.EmailAddressFraudComplaint:
             return $t(
-                `{{if subject 'De e-mail ‘' subject '’'}}{{unless subject 'Een e-mail'}} werd door {{e}} als fraude, phishing of virus gemarkeerd`,
+                `%a1F`,
             );
 
         case AuditLogType.EmailAddressHardBounced:
             return $t(
-                `{{if subject 'De e-mail ‘' subject '’'}}{{unless subject 'Een e-mail'}} naar {{e}} is permanent mislukt`,
+                `%a2w`,
             );
 
         case AuditLogType.EmailAddressSoftBounced:
             return $t(
-                `{{if subject 'De e-mail ‘' subject '’'}}{{unless subject 'Een e-mail'}} naar {{e}} is mislukt`,
+                `%a2f`,
             );
 
         case AuditLogType.EmailAddressUnsubscribed:
-            return $t('{{e}} heeft zich uitgeschreven voor e-mails');
+            return $t('%a4J');
 
         case AuditLogType.EmailTemplateAdded:
-            return $t('E-mailsjabloon {{e}} werd aangemaakt{{if org " voor " org}}');
+            return $t('%a8u');
 
         case AuditLogType.EmailTemplateEdited:
-            return $t('E-mailsjabloon {{e}} werd gewijzigd{{if org " voor " org}}');
+            return $t('%a3N');
 
         case AuditLogType.EmailTemplateDeleted:
-            return $t('E-mailsjabloon {{e}} werd verwijderd{{if org " voor " org}}');
+            return $t('%a1q');
 
         case AuditLogType.MemberSecurityCodeUsed:
-            return $t('De beveiligingscode werd gebruikt om toegang te krijgen tot {{m}}');
+            return $t('%a6A');
 
         case AuditLogType.MemberSecurityCodeFailed:
-            return $t('Er werd een foute beveiligingscode ingevoerd voor {{m}}');
+            return $t('%a2W');
 
         case AuditLogType.MemberSecurityCodeRequested:
             return $t(
-                `De beveiligingscode van {{m}} werd opgevraagd{{if method ' via ' method}}{{if recipient ' naar ' recipient}}`,
+                `%a8S`,
             );
 
         case AuditLogType.RegistrationInvitationAdded:
-            return $t('{{m}} werd uitgenodigd voor {{g}}{{if org " (" org ")"}}');
+            return $t('%a76');
         case AuditLogType.RegistrationInvitationDeleted:
-            return $t('De uitnodiging van {{m}} voor {{g}}{{if org " (" org ")"}} werd verwijderd');
+            return $t('%a8f');
         case AuditLogType.EventNotificationAdded:
-            return $t('De kampmelding {{n}}{{if org " (" org ")"}} werd aangemaakt');
+            return $t('%a8r');
         case AuditLogType.EventNotificationEdited:
-            return $t('De kampmelding {{n}}{{if org " (" org ")"}} werd gewijzigd');
+            return $t('%a6C');
         case AuditLogType.EventNotificationDeleted:
-            return $t('De kampmelding {{n}}{{if org " (" org ")"}} werd verwijderd');
+            return $t('%a0n');
     }
 }
 
@@ -719,22 +719,22 @@ function getAuditLogTypeDescriptionTemplate(type: AuditLogType): string | undefi
 
         case AuditLogType.EmailAddressMarkedAsSpam:
             return $t(
-                `Verzonden door {{sender}}{{if org " (" org ")"}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Volledig antwoord: ' response newline}}Soms doen mensen dit per ongeluk. Vraag hen dan de e-mail terug als 'geen spam' te markeren.`,
+                `%a2p`,
             );
 
         case AuditLogType.EmailAddressHardBounced:
             return $t(
-                `Verzonden door {{sender}}{{if org " (" org ")"}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Volledig antwoord: ' response newline}}De e-mailprovider gaat ervanuit dat dit een permanent probleem is, dus toekomstige e-mails zullen niet meer verzonden worden naar dit adres. Meestal komt dit voor bij een ongeldig e-mailadres.`,
+                `%a9I`,
             );
 
         case AuditLogType.EmailAddressSoftBounced:
             return $t(
-                `Verzonden door {{sender}}{{if org " (" org ")"}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Volledig antwoord: ' response newline}}Wellicht gaat het om een tijdelijk probleem (bv. volle inbox).`,
+                `%a51`,
             );
 
         case AuditLogType.EmailAddressFraudComplaint:
             return $t(
-                `Verzonden door {{sender}}{{if org " (" org ")"}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Volledig antwoord: ' response}}`,
+                `%a83`,
             );
     }
 }

@@ -16,7 +16,7 @@ async function cancelTicketSale(access_token: string, ticketSaleId: string) {
             code: 'uitpas_unreachable_registering_ticket_sales',
             message: 'Network issue when registering UiTPAS ticket sales',
             human: $t(
-                'We konden UiTPAS niet bereiken om de ticket verkoop te registreren bij UiTPAS. Probeer het later opnieuw.',
+                '%a7I',
             ),
         });
     });

@@ -418,7 +418,7 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.VerifyEmailWithoutCode:
                 return $t('%po');
             case EmailTemplateType.EmailChangedNotification:
-                return $t('Gewijzigd e-mailadres van een account');
+                return $t('%a4I');
             case EmailTemplateType.AdminInvitation:
                 return $t('%pp');
             case EmailTemplateType.AdminInvitationNewUser:
@@ -723,7 +723,7 @@ export class EmailTemplate extends AutoEncoder {
                 return $t('%qC');
             case EmailTemplateType.EmailChangedNotification:
                 return $t(
-                    'Deze e-mail wordt naar het oude e-mailadres gestuurd nadat iemand het e-mailadres van zijn account gewijzigd heeft.',
+                    '%a1s',
                 );
             case EmailTemplateType.AdminInvitation:
                 return $t('%qD');

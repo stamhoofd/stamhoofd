@@ -138,7 +138,7 @@ export function getSGVSyncWarning(
             )
             + ' '
             + $t(
-                'nog niet in de groepsadministratie van Scouts en Gidsen Vlaanderen. Deze leden zijn mogelijk niet verzekerd.',
+                '%a1y',
             ),
         );
     }

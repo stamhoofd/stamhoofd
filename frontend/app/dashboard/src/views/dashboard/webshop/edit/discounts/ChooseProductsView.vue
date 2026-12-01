@@ -47,7 +47,7 @@ const props = withDefaults(defineProps<{
     selectedProductIds: () => [],
 });
 
-const title = $t('Selecteer één of meerdere artikels');
+const title = $t('%a4M');
 const editableSelectedProductIds = ref([...props.selectedProductIds]);
 
 function getCategoryProducts(category: Category) {

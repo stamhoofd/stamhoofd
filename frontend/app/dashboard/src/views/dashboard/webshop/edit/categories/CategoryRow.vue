@@ -57,10 +57,10 @@ function moveDown() {
 }
 
 async function onDelete(keepArticles = false) {
-    const name = props.category.name || $t('Naamloos');
+    const name = props.category.name || $t('%CL');
     if (!(await CenteredMessage.confirm({
         title: keepArticles ? $t('%Zm4', { name }) : $t('‘{name}’ en artikels verwijderen?', { name }),
-        confirmText: $t('Verwijderen'),
+        confirmText: $t('%CJ'),
         description: $t('%Zm5'),
         availabilityDelay: 2_000,
     }))) {
@@ -82,7 +82,7 @@ function showContextMenu(event: TouchEvent | MouseEvent | undefined) {
     const menu = new ContextMenu([
         [
             new ContextMenuItem({
-                name: $t('Verplaats omhoog'),
+                name: $t('%11f'),
                 icon: 'arrow-up',
                 action: () => {
                     moveUp();
@@ -90,7 +90,7 @@ function showContextMenu(event: TouchEvent | MouseEvent | undefined) {
                 },
             }),
             new ContextMenuItem({
-                name: $t('Verplaats omlaag'),
+                name: $t('%11g'),
                 icon: 'arrow-down',
                 action: () => {
                     moveDown();
@@ -102,7 +102,7 @@ function showContextMenu(event: TouchEvent | MouseEvent | undefined) {
             ...(props.webshop.categories.length === 1
                 ? [
                         new ContextMenuItem({
-                            name: $t('Verwijder en behoud artikels'),
+                            name: $t('%a7T'),
                             action: () => {
                                 onDelete(true).catch(console.error);
                                 return true;
@@ -111,7 +111,7 @@ function showContextMenu(event: TouchEvent | MouseEvent | undefined) {
                     ]
                 : []),
             new ContextMenuItem({
-                name: $t('Verwijderen'),
+                name: $t('%CJ'),
                 destructive: true,
                 icon: 'trash',
                 action: () => {

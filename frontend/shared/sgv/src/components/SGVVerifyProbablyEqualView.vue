@@ -10,14 +10,14 @@
             <h1>
                 {{
                     $t(
-                        "Vink de rijen uit als het om verschillende personen gaat",
+                        "%a2j",
                     )
                 }}
             </h1>
             <p>
                 {{
                     $t(
-                        "We zijn niet helemaal zeker dat deze leden uit Stamhoofd in de groepsadministratie op dezelfde persoon duiden. Kan je dit manueel verifiëren?",
+                        "%a5t",
                     )
                 }}
             </p>

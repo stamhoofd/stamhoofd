@@ -95,7 +95,7 @@ async function getSocialTariffForUitpasNumber(
             code: 'uitpas_unreachable_getting_static_uitpas_social_tariff',
             message: 'Network issue when getting static UiTPAS social tariff',
             human: $t(
-                'We konden UiTPAS niet bereiken om jouw kansentarief op te zoeken. Probeer het later opnieuw.',
+                '%a1f',
             ),
         });
     });
@@ -142,7 +142,7 @@ async function getSocialTariffForUitpasNumber(
             code: 'invalid_json_getting_static_uitpas_social_tariff',
             message: 'Invalid json when getting static UiTPAS social tariff',
             human: $t(
-                'Er is een fout opgetreden bij het communiceren met UiTPAS. Probeer het later opnieuw.',
+                '%18A',
             ),
         });
     });

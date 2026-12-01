@@ -2902,7 +2902,7 @@ export class AdminPermissionChecker {
                     throw new SimpleError({
                         code: 'permission_denied',
                         message: $t(
-                            'Je hebt geen toegangsrechten om de financiële status van dit lid aan te passen',
+                            '%a1Q',
                         ),
                         statusCode: 400,
                     });
@@ -2914,7 +2914,7 @@ export class AdminPermissionChecker {
                     throw new SimpleError({
                         code: 'permission_denied',
                         message: $t(
-                            'Je hebt geen toegangsrechten om het UiTPAS-nummer van dit lid aan te passen',
+                            '%a5s',
                         ),
                         statusCode: 400,
                     });
@@ -2925,7 +2925,7 @@ export class AdminPermissionChecker {
                 throw new SimpleError({
                     code: 'permission_denied',
                     message: $t(
-                        'Je hebt geen toegangsrechten om het openstaande saldo van dit lid aan te passen',
+                        '%a7h',
                     ),
                     statusCode: 400,
                 });
@@ -2936,7 +2936,7 @@ export class AdminPermissionChecker {
                     throw new SimpleError({
                         code: 'permission_denied',
                         message: $t(
-                            'Je hebt geen toegangsrechten om de prijs van een inschrijving te bepalen',
+                            '%a48',
                         ),
                         statusCode: 400,
                     });
@@ -2946,7 +2946,7 @@ export class AdminPermissionChecker {
                     throw new SimpleError({
                         code: 'permission_denied',
                         message: $t(
-                            'Je hebt geen toegangsrechten om het betaalde bedrag van een inschrijving te bepalen',
+                            '%a7z',
                         ),
                         statusCode: 400,
                     });
@@ -2959,7 +2959,7 @@ export class AdminPermissionChecker {
                 throw new SimpleError({
                     code: 'permission_denied',
                     message: $t(
-                        'Je hebt geen toegangsrechten om het rijksregisternummer van dit lid aan te passen',
+                        '%a7i',
                     ),
                     statusCode: 400,
                 });
@@ -2970,7 +2970,7 @@ export class AdminPermissionChecker {
                     throw new SimpleError({
                         code: 'permission_denied',
                         message: $t(
-                            'Je hebt geen toegangsrechten om het rijksregisternummer van een ouder aan te passen',
+                            '%a65',
                         ),
                         statusCode: 400,
                     });

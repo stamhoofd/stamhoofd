@@ -200,7 +200,7 @@ async function shouldNavigateAway() {
     if (message.value.length === 0) {
         return true;
     }
-    return await CenteredMessage.confirm($t('Ben je zeker dat je dit scherm wilt sluiten?'), $t('Sluiten'));
+    return await CenteredMessage.confirm($t('%a6p'), $t('%9b'));
 }
 
 defineExpose({

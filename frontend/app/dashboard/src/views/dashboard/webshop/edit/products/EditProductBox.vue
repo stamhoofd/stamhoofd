@@ -251,7 +251,7 @@
         <template v-if="images.length > 0">
             <hr>
             <h2 class="style-with-button">
-                <div>{{ $t("Foto's") }}</div>
+                <div>{{ $t("%a2m") }}</div>
                 <div>
                     <button type="button" class="button text only-icon-smartphone" @click="images = []">
                         <span class="icon trash" />
@@ -606,7 +606,7 @@ async function onPaste(event: Event) {
                     p.optionMenus.addPut(decoded.data);
                     addProductPatch(p);
 
-                    new Toast($t('%ZyV', { name: decoded.data.name || $t('Naamloos') }), 'copy').show();
+                    new Toast($t('%ZyV', { name: decoded.data.name || $t('%CL') }), 'copy').show();
 
                     event.preventDefault();
                 }
@@ -926,9 +926,9 @@ const newImage = computed({
 
 function addOptionMenu() {
     const optionMenu = OptionMenu.create({
-        name: $t('Naamloos'),
+        name: $t('%CL'),
     });
-    optionMenu.options[0].name = $t('Naamloos');
+    optionMenu.options[0].name = $t('%CL');
 
     const p = Product.patch({ id: props.product.id });
     p.optionMenus.addPut(optionMenu);
@@ -995,7 +995,7 @@ async function addProductPrice(enableUitpasSocialTariff: boolean = false) {
         }
         const onFixed = async (navigationActions?: NavigationActions) => {
             price.uitpasBaseProductPriceId = productPricesAvailableForUitpasBaseProductPrice.value[0].id;
-            price.name = $t('UiTPAS kansentarief');
+            price.name = $t('%a8V');
             const p = Product.patch({ id: props.product.id });
             p.prices.addPut(price);
             if (navigationActions) {

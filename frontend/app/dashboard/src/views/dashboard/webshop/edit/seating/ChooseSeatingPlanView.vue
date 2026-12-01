@@ -169,7 +169,7 @@ async function deleteSeatingPlan(id: string) {
             continue;
         }
         if (product.seatingPlanId === id) {
-            new Toast($t('Dit zaalplan wordt nog gebruikt door een ander ticket in deze webshop. Verwijder het eerst daar.'), 'error red').show();
+            new Toast($t('%a4L'), 'error red').show();
             return;
         }
     }
@@ -178,7 +178,7 @@ async function deleteSeatingPlan(id: string) {
 
     if (!await CenteredMessage.confirm({
         title: planName ? $t('%Zn2', { name: planName }) : $t('Dit zaalplan verwijderen?'),
-        confirmText: $t('Ja, verwijderen'),
+        confirmText: $t('%55'),
         description: $t('%ZnO'),
         availabilityDelay: 2_000,
     })) {
@@ -188,8 +188,8 @@ async function deleteSeatingPlan(id: string) {
     await sleep(1000);
 
     if (!await CenteredMessage.confirm({
-        title: $t('Ben je helemaal zeker?'),
-        confirmText: $t('Ja, verwijderen'),
+        title: $t('%a60'),
+        confirmText: $t('%55'),
         description: $t('%ZnO'),
         availabilityDelay: 2_000,
     })) {
@@ -259,7 +259,7 @@ async function shouldNavigateAway() {
     if (!hasChanges.value) {
         return true;
     }
-    return await CenteredMessage.confirm($t('Ben je zeker dat je wilt sluiten zonder op te slaan?'), $t('Niet opslaan'));
+    return await CenteredMessage.confirm($t('%A0'), $t('%4X'));
 }
 
 function addSeatingPlan() {
@@ -268,7 +268,7 @@ function addSeatingPlan() {
         categories: [
             SeatingPlanCategory.create({
                 id: '0',
-                name: $t('Standaard'),
+                name: $t('%v6'),
                 price: 0,
             }),
         ],
@@ -302,7 +302,7 @@ function addSeatingPlan() {
                     SeatingPlanRow.create({
                         seats: [
                             SeatingPlanSeat.create({
-                                label: $t('Podium'),
+                                label: $t('%a4K'),
                                 grow: 1,
                                 type: SeatType.Space,
                             }),

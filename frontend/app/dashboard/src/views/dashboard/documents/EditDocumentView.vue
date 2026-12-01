@@ -70,7 +70,7 @@ function markReviewed() {
     }
 }
 
-const title = props.isNew ? $t('Nieuw document') : $t('Document bewerken');
+const title = props.isNew ? $t('%a1M') : $t('%a4H');
 const description = computed({
     get: () => patchedDocument.value.data.description,
     set: (value) => {
@@ -95,7 +95,7 @@ async function shouldNavigateAway() {
     if (!hasChanges.value) {
         return true;
     }
-    return await CenteredMessage.confirm($t('Ben je zeker dat je wilt sluiten zonder op te slaan?'), $t('Niet opslaan'));
+    return await CenteredMessage.confirm($t('%A0'), $t('%4X'));
 }
 
 async function validate() {

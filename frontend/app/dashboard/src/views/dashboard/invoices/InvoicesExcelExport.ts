@@ -166,7 +166,7 @@ export class InvoicesExcelExport {
         if (covered === invoice.totalPaymentsAmount) {
             return '✓';
         }
-        return onlyRecentIncomplete ? $t('Nog niet (volledig) uitbetaald') : $t('Klopt niet!');
+        return onlyRecentIncomplete ? $t('%Zk0') : $t('%a6R');
     }
 
     private static getCoveredAmount(payment: PaymentGeneral): number {
