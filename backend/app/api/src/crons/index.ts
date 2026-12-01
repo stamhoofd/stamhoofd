@@ -6,7 +6,7 @@
  * - registerCron — genuinely global: not attributable to a tenant
  *
  * The global ones are amazon-ses (bounces, complaints and replies arrive for every tenant at once),
- * clearExcelCache, mollie-refunds and mollie-chargebacks.
+ * clearExcelCache, mollie-refunds, mollie-chargebacks and delete-old-belcotax-api-logs (the log has no tenant).
  */
 import './amazon-ses.js';
 import './clearExcelCache.js';
@@ -23,6 +23,7 @@ import './clear-old-audit-log-ips.js';
 import './terminate-inactive-organizations.js';
 import './replay-deletion-log.js';
 import './delete-unused-uploaded-files.js';
+import './delete-old-belcotax-api-logs.js';
 import './mollie-chargebacks.js';
 import './mollie-refunds.js';
 import './fake-settlements.js';
