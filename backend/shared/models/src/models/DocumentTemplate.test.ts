@@ -355,6 +355,7 @@ describe('Model.DocumentTemplate fiscal certificates Belcotax would refuse', () 
         {
             // A valid number, but the one of the debtor: only Belcotax refuses it
             nationalRegisterNumber = debtorNationalRegisterNumber,
+            companyNumber = '0123456749',
         } = {},
     ) {
         const organization = await new OrganizationFactory({}).create();
@@ -371,7 +372,7 @@ describe('Model.DocumentTemplate fiscal certificates Belcotax would refuse', () 
                     id: FiscalOrganiserField.CompanyNumber,
                     type: RecordType.Text,
                 }),
-                value: '0123456749',
+                value: companyNumber,
             }),
         );
         // Named like in the fiscal definition, so the field itself refuses a wrong check digit
@@ -470,6 +471,16 @@ describe('Model.DocumentTemplate fiscal certificates Belcotax would refuse', () 
         const fixed = await getDocument(template);
         expect(fixed.status).toBe(DocumentStatus.Draft);
         expect(BelcotaxDocument.getIssues(fixed.data.fieldAnswers)).toEqual([]);
+    });
+
+    // Members cannot fix these, publishing the template asks for them instead
+    it('do not depend on the organiser, contact person or certifier', async () => {
+        const { template } = await createCertificate(2026, {
+            nationalRegisterNumber: '18050512372',
+            companyNumber: '12345',
+        });
+
+        expect((await getDocument(template)).status).toBe(DocumentStatus.Draft);
     });
 
     it('are not checked before 2026, where the XML file is downloaded', async () => {
