@@ -19,6 +19,7 @@ import typescript from './configs/typescript.js';
 import asyncComponentWithProperties from './rules/async-component-with-properties.js';
 import asyncRouteComponents from './rules/async-route-components.js';
 import hrOnOwnLine from './rules/hr-on-own-line.js';
+import noMultilineT from './rules/no-multiline-t.js';
 import noPackageSelfImport from './rules/no-package-self-import.js';
 import noTRouteUrl from './rules/no-t-route-url.js';
 import preferDefineRoute from './rules/prefer-define-route.js';
@@ -29,6 +30,7 @@ const rules = {
     'async-component-with-properties': asyncComponentWithProperties,
     'async-route-components': asyncRouteComponents,
     'hr-on-own-line': hrOnOwnLine,
+    'no-multiline-t': noMultilineT,
     'no-package-self-import': noPackageSelfImport,
     'no-t-route-url': noTRouteUrl,
     'prefer-define-route': preferDefineRoute,
@@ -127,6 +129,14 @@ const baseRules = [
             // Conflicts with indent on TypeScript unions: eslint-stylistic/eslint-stylistic#676.
             '@stylistic/indent-binary-ops': 'off',
             '@stylistic/quotes': ['warn', 'single', { allowTemplateLiterals: 'avoidEscape', avoidEscape: true }],
+        },
+    },
+    {
+        plugins: {
+            stamhoofd: stamhoofdPlugin,
+        },
+        rules: {
+            'stamhoofd/no-multiline-t': 'warn',
         },
     },
     {
