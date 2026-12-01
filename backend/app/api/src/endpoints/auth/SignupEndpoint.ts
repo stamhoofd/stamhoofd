@@ -90,6 +90,9 @@ export class SignupEndpoint extends Endpoint<Params, Query, Body, ResponseBody> 
                 // Don't send the code
                 sendCode = false;
 
+                // Hash and discard, so this branch costs the same as the branches that store the hash
+                await User.hash(request.body.password);
+
                 // We don't await this block to avoid user enumeration attack using request response time
                 (async () => {
                     // Send an e-mail to say you already have an account + follow password forgot flow
