@@ -3,7 +3,8 @@ import { DocumentData, DocumentStatus, Document as DocumentStruct } from '@stamh
 import { v4 as uuidv4 } from 'uuid';
 
 import { SimpleError } from '@stamhoofd/common-errors';
-import { QueryableModel } from '@stamhoofd/node-sql';
+import type { SQLWhere } from '@stamhoofd/node-sql';
+import { QueryableModel, SQL } from '@stamhoofd/node-sql';
 
 export class Document extends QueryableModel {
     static table = 'documents';
@@ -59,6 +60,19 @@ export class Document extends QueryableModel {
     @column({ type: 'json', decoder: DocumentData })
     data = DocumentData.create({});
 
+    /**
+     * Hash of the fiche Belcotax accepted for this document, null when Belcotax has none (never sent, or cancelled)
+     */
+    @column({ type: 'string', nullable: true })
+    belcotaxHash: string | null = null;
+
+    /**
+     * Hash of the fiche Belcotax should have, null when it should have none. Only set for fiscal templates that are
+     * sent to the Belcotax API, and kept up to date by the API on every change of the document or its template.
+     */
+    @column({ type: 'string', nullable: true })
+    belcotaxExpectedHash: string | null = null;
+
     @column({ type: 'datetime' })
     createdAt: Date = new Date();
 
@@ -85,6 +99,25 @@ export class Document extends QueryableModel {
         }
 
         return super.save(options);
+    }
+
+    /**
+     * Null when Belcotax has nothing and should have nothing for this document
+     */
+    get isBelcotaxUpToDate(): boolean | null {
+        if (this.belcotaxHash === null && this.belcotaxExpectedHash === null) {
+            return null;
+        }
+        return this.belcotaxHash === this.belcotaxExpectedHash;
+    }
+
+    /**
+     * Documents whose fiche in Belcotax differs from what it should be: `NOT (belcotaxExpectedHash <=> belcotaxHash)`
+     */
+    static whereBelcotaxPending(): SQLWhere {
+        return SQL.where(SQL.column('belcotaxExpectedHash'), '!=', SQL.column('belcotaxHash'))
+            .or(SQL.where('belcotaxExpectedHash', null).and('belcotaxHash', '!=', null))
+            .or(SQL.where('belcotaxExpectedHash', '!=', null).and('belcotaxHash', null));
     }
 
     getStructure() {

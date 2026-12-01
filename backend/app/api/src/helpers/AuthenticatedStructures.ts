@@ -34,6 +34,7 @@ import {
     ImpersonatedBy,
     OrganizationPrivateMetaData,
 } from '@stamhoofd/structures';
+import { BelcotaxFeatureFlag } from '@stamhoofd/structures/belcotax/BelcotaxConnection.js';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
     Payment as PaymentStruct,
@@ -1265,9 +1266,13 @@ export class AuthenticatedStructures {
             }
         }
 
+        const showBelcotax =
+            documents.length > 0 && (await Context.checkFeatureFlag(BelcotaxFeatureFlag));
+
         for (const document of documents) {
             const struct = DocumentStruct.create({
                 ...document,
+                belcotaxUpToDate: showBelcotax ? document.isBelcotaxUpToDate : null,
             });
 
             result.push(struct);

@@ -378,6 +378,13 @@ export class Document extends AutoEncoder implements ObjectWithRecords {
     @field({ decoder: StringDecoder })
     templateId: string;
 
+    /**
+     * Whether Belcotax has the fiche of this document as it should be. Null when the document is not sent to the
+     * Belcotax API: the feature is off, the template is no fiscal template of 2026 or later, or it is a draft.
+     */
+    @field({ decoder: BooleanDecoder, nullable: true, ...NextVersion })
+    belcotaxUpToDate: boolean | null = null;
+
     isRecordEnabled(_record: RecordSettings): boolean {
         return true;
     }

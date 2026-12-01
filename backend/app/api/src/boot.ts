@@ -27,6 +27,7 @@ import { AuditLogService } from './services/AuditLogService.js';
 import { BalanceItemService } from './services/BalanceItemService.js';
 import { BelcotaxConfig } from './services/belcotax/connection/BelcotaxConfig.js';
 import { BootChecksService } from './services/BootChecksService.js';
+import { BelcotaxDocumentStateService } from './services/belcotax/BelcotaxDocumentStateService.js';
 import { DocumentService } from './services/DocumentService.js';
 import { FileSignService } from './services/FileSignService.js';
 import { PlatformMembershipService } from './services/PlatformMembershipService.js';
@@ -349,6 +350,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
 
     PlatformMembershipService.listen();
     DocumentService.listen();
+    BelcotaxDocumentStateService.listen();
     SetupStepUpdater.listen();
     UitpasService.listen();
 
