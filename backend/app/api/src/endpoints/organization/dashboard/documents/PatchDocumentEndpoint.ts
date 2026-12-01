@@ -79,6 +79,10 @@ export class PatchDocumentEndpoint extends Endpoint<Params, Query, Body, Respons
                 continue;
             }
 
+            if (patch.status && document.status === DocumentStatus.Deleted) {
+                await this.checkRestorable(document);
+            }
+
             if (patch.status && document.status !== DocumentStatus.MissingData) {
                 document.status = patch.status;
             }
@@ -159,6 +163,35 @@ export class PatchDocumentEndpoint extends Endpoint<Params, Query, Body, Respons
         }
 
         return new Response(updatedDocuments);
+    }
+
+    /**
+     * A registration that matches again after a deletion gets a new document. Restoring the deleted one
+     * next to it would give the registration two active documents (for example two numbered certificates).
+     */
+    private async checkRestorable(document: Document) {
+        if (!document.registrationId) {
+            return;
+        }
+        const others = await Document.where(
+            {
+                templateId: document.templateId,
+                registrationId: document.registrationId,
+                status: { sign: '!=', value: DocumentStatus.Deleted },
+                id: { sign: '!=', value: document.id },
+            },
+            { limit: 1 },
+        );
+        if (others.length > 0) {
+            throw new SimpleError({
+                code: 'document_replaced',
+                message: 'This registration already has another document for the same template',
+                human: $t(
+                    'Dit document kan niet teruggezet worden omdat er voor deze inschrijving intussen al een nieuw document werd aangemaakt.',
+                ),
+                field: 'status',
+            });
+        }
     }
 
     private async getTemplate(document: Document) {

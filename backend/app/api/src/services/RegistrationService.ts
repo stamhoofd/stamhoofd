@@ -73,7 +73,6 @@ export const RegistrationService = {
         if (options?.paid && registration.trialUntil && registration.trialUntil > new Date()) {
             registration.trialUntil = new Date();
         }
-        const wasDeactivated = registration.deactivatedAt !== null;
         registration.reservedUntil = null;
         registration.registeredAt = registration.registeredAt ?? new Date();
         registration.deactivatedAt = null;
@@ -89,10 +88,6 @@ export const RegistrationService = {
             await RegistrationService.sendEmailTemplate(registration, {
                 type: EmailTemplateType.RegistrationConfirmation,
             });
-        }
-
-        if (wasDeactivated) {
-            await DocumentTemplate.restoreForRegistrations([registration]);
         }
 
         const member = await Member.getByID(registration.memberId);
