@@ -4,6 +4,7 @@ import { QueueHandler } from '@stamhoofd/queues';
 import type { MemberDetails, Parent, RecordAnswer } from '@stamhoofd/structures';
 import {
     BalanceItemStatus,
+    BelcotaxDocument,
     DocumentData,
     DocumentPrivateSettings,
     DocumentSettings,
@@ -21,7 +22,7 @@ import {
     RecordTextAnswer,
     RecordType,
 } from '@stamhoofd/structures';
-import { countDays, Formatter, Sorter } from '@stamhoofd/utility';
+import { countDays, FiscalDocumentYearHelper, Formatter, Sorter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 
 import { QueryableModel } from '@stamhoofd/node-sql';
@@ -1357,6 +1358,15 @@ export class DocumentTemplate extends QueryableModel {
             try {
                 FiscalOrganiser.validateAddress(answers);
             } catch (e) {
+                return false;
+            }
+
+            // Certificates from 2026 are sent to the Belcotax API: a certificate Belcotax would refuse has to be
+            // completed now, not only when it is sent. The template-wide answers are checked when it is published.
+            if (
+                !new FiscalDocumentYearHelper().isXmlExportSupported(this.year) &&
+                BelcotaxDocument.getIssues(answers).length > 0
+            ) {
                 return false;
             }
         }
