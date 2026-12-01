@@ -86,6 +86,8 @@ import { Sorter } from '@stamhoofd/utility';
 import { SQL } from '@stamhoofd/node-sql';
 import { Formatter } from '@stamhoofd/utility';
 import { getCensoredPatchList } from '../audit-logs/censoredPatchItems.js';
+import { BelcotaxDocumentStateService } from '../services/belcotax/BelcotaxDocumentStateService.js';
+import { isBelcotaxEnabled } from '../services/belcotax/isBelcotaxEnabled.js';
 import { judicialRecordReviewedBy } from './judicialRecordStatus.js';
 import { Context } from './Context.js';
 import { fillRecipientReplacements } from './EmailBuilder.js';
@@ -1431,9 +1433,15 @@ export class AuthenticatedStructures {
             }
         }
 
+        const belcotaxUpToDate =
+            documents.length > 0 && (await isBelcotaxEnabled(Context.organization ?? null))
+                ? await BelcotaxDocumentStateService.getUpToDate(documents)
+                : new Map<string, boolean | null>();
+
         for (const document of documents) {
             const struct = DocumentStruct.create({
                 ...document,
+                belcotaxUpToDate: belcotaxUpToDate.get(document.id) ?? null,
             });
 
             result.push(struct);
