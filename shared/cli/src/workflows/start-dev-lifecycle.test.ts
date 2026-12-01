@@ -59,6 +59,7 @@ vi.mock('../services/manager.js', () => ({
 vi.mock('../services/shared-services.js', () => ({
     sharedServicesRunning: vi.fn(async () => true),
 }));
+vi.mock('../config/belcotax-config.js', () => ({ buildBelcotaxEnvironment: async () => ({}) }));
 vi.mock('../services/stripe.js', () => ({ startStripe: vi.fn(), stopStripe: vi.fn() }));
 vi.mock('./setup-machine.js', () => ({
     checkSetup: async () => ({}),
