@@ -377,28 +377,42 @@ export const RegistrationService = {
      * Avoid calling this method directly. This can cause race conditions.
      */
     async unsafeStockUpdate(updated: Registration) {
-        // Start with clearing all the stock reservations we've already made
-        await RegistrationService.unsafeFreeGroupStockReservations(updated);
+        const includeStock = updated.shouldIncludeStock();
 
-        if (updated.shouldIncludeStock()) {
-            const groupStockReservations: StockReservation[] = [
-                // Group level stock reservations (stored in the group)
-                StockReservation.create({
-                    objectId: updated.groupPrice.id,
-                    objectType: 'GroupPrice',
-                    amount: 1,
-                }),
-                ...updated.options.map((o) => {
-                    return StockReservation.create({
-                        objectId: o.option.id,
-                        objectType: 'GroupOption',
-                        amount: o.amount,
-                    });
-                }),
-            ];
+        // Group level stock reservations (stored in the group)
+        const groupStockReservations: StockReservation[] = includeStock
+            ? [
+                  StockReservation.create({
+                      objectId: updated.groupPrice.id,
+                      objectType: 'GroupPrice',
+                      amount: 1,
+                  }),
+                  ...updated.options.map((o) => {
+                      return StockReservation.create({
+                          objectId: o.option.id,
+                          objectType: 'GroupOption',
+                          amount: o.amount,
+                      });
+                  }),
+              ]
+            : [];
 
-            await Group.applyStockReservations(updated.groupId, groupStockReservations);
+        // Replace the reservations we've already made. Each group is updated at once: freeing first
+        // and adding again in a second update would briefly show too much stock to other checkouts.
+        const groupIds = Formatter.uniqueArray([
+            ...updated.stockReservations.flatMap((r) =>
+                r.objectType === 'Group' ? [r.objectId] : [],
+            ),
+            ...(includeStock ? [updated.groupId] : []),
+        ]);
+        for (const groupId of groupIds) {
+            await Group.updateStockReservations(groupId, {
+                free: StockReservation.filter('Group', groupId, updated.stockReservations),
+                add: groupId === updated.groupId ? groupStockReservations : [],
+            });
+        }
 
+        if (includeStock) {
             updated.stockReservations = [
                 // Global level stock reservations (stored in each group)
                 StockReservation.create({

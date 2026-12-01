@@ -1,5 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 import { PatchMap } from '@stamhoofd/common-encoding';
+import { SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/node-endpoints';
 import { EmailMocker } from '@stamhoofd/email';
 import type {
@@ -69,6 +70,7 @@ import { initAdmin, initPermissionRole, initUitpasApi } from '../../../../tests/
 import { initPayconiq } from '../../../../tests/init/initPayconiq.js';
 import { BalanceItemService } from '../../../services/BalanceItemService.js';
 import { GroupService } from '../../../services/GroupService.js';
+import { PaymentService } from '../../../services/PaymentService.js';
 import { RegisterMembersEndpoint } from './RegisterMembersEndpoint.js';
 import { SessionService } from '../../../services/SessionService.js';
 
@@ -2293,6 +2295,51 @@ describe('Endpoint.RegisterMembers', () => {
             );
         });
 
+        test('Paying member balances as organization is refused before registrations are saved', async () => {
+            const { member, user, organization, group, groupPrice, token } = await initData();
+
+            const balanceItem = await new BalanceItemFactory({
+                organizationId: organization.id,
+                memberId: member.id,
+                userId: user.id,
+                payingOrganizationId: organization.id,
+                type: BalanceItemType.Registration,
+                amount: 10,
+                unitPrice: 200,
+            }).create();
+
+            const body = IDRegisterCheckout.create({
+                cart: IDRegisterCart.create({
+                    items: [
+                        IDRegisterItem.create({
+                            id: uuidv4(),
+                            groupPrice,
+                            organizationId: organization.id,
+                            groupId: group.id,
+                            memberId: member.id,
+                        }),
+                    ],
+                    balanceItems: [
+                        BalanceItemCartItem.create({
+                            item: balanceItem.getStructure(),
+                            price: 2000,
+                        }),
+                    ],
+                }),
+                paymentMethod: PaymentMethod.PointOfSale,
+                totalPrice: 2000,
+                asOrganizationId: organization.id,
+            });
+
+            await expect(post(body, organization, token)).rejects.toThrow(
+                STExpect.errorWithCode('cannot_pay_balance_items'),
+            );
+
+            await QueueHandler.awaitAll();
+            expect(await Registration.where({ groupId: group.id })).toHaveLength(0);
+            expect(await BalanceItem.where({ memberId: member.id })).toHaveLength(1);
+        });
+
         /**
          * Case: you have write permission - but no access to financial data.
          */
@@ -4155,6 +4202,436 @@ describe('Endpoint.RegisterMembers', () => {
             expect(
                 StockReservation.getAmount('GroupOption', option.id, group.stockReservations),
             ).toBe(1);
+        });
+
+        test('A checkout frees its reserved spot when creating the payment fails', async () => {
+            const { organization } = await initOrganization();
+            await initPayconiq({ organization });
+            const group = await new GroupFactory({
+                organization,
+                price: 1500,
+                maxMembers: 1,
+            }).create();
+            const [first, second] = await initUsers({ organization, amount: 2 });
+
+            vitest
+                .spyOn(PaymentService, 'createPayment')
+                .mockRejectedValueOnce(
+                    new SimpleError({ code: 'payment_failed', message: 'Payment failed' }),
+                );
+            await expect(
+                post(
+                    buildBody({
+                        organization,
+                        group,
+                        member: first.member,
+                        paymentMethod: PaymentMethod.Payconiq,
+                    }),
+                    organization,
+                    first.token,
+                ),
+            ).rejects.toThrow(STExpect.errorWithCode('payment_failed'));
+
+            // The spot is available right away, not only when the reservation expires
+            const response = await post(
+                buildBody({
+                    organization,
+                    group,
+                    member: second.member,
+                    paymentMethod: PaymentMethod.Payconiq,
+                }),
+                organization,
+                second.token,
+            );
+            expect(response.body.paymentUrl).toMatch(/payconiq-checkout\.test/);
+
+            await QueueHandler.awaitAll();
+            const reserved = await Registration.where({
+                groupId: group.id,
+                reservedUntil: { sign: '>', value: new Date() },
+            });
+            expect(reserved.map((r) => r.memberId)).toEqual([second.member.id]);
+
+            await group.refresh();
+            expect(group.settings.reservedMembers).toBe(1);
+        });
+
+        test('A checkout keeps its reservation when it fails after the payment was created', async () => {
+            const { organization } = await initOrganization();
+            await initPayconiq({ organization });
+            const group = await new GroupFactory({
+                organization,
+                price: 1500,
+                maxMembers: 1,
+            }).create();
+            const [first] = await initUsers({ organization, amount: 1 });
+
+            // Fail on the first balance update after the payment was created
+            const createPayment = PaymentService.createPayment.bind(PaymentService);
+            let paymentCreated = false;
+            vitest.spyOn(PaymentService, 'createPayment').mockImplementation(async (...args) => {
+                const result = await createPayment(...args);
+                paymentCreated = true;
+                return result;
+            });
+            const updatePaidAndPending =
+                BalanceItemService.updatePaidAndPending.bind(BalanceItemService);
+            vitest
+                .spyOn(BalanceItemService, 'updatePaidAndPending')
+                .mockImplementation(async (items) => {
+                    await updatePaidAndPending(items);
+                    if (paymentCreated) {
+                        throw new SimpleError({ code: 'failed_later', message: 'Failed later' });
+                    }
+                });
+
+            await expect(
+                post(
+                    buildBody({
+                        organization,
+                        group,
+                        member: first.member,
+                        paymentMethod: PaymentMethod.Payconiq,
+                    }),
+                    organization,
+                    first.token,
+                ),
+            ).rejects.toThrow(STExpect.errorWithCode('failed_later'));
+
+            // The payment can still succeed, so the spot stays reserved for it
+            await QueueHandler.awaitAll();
+            const registrations = await Registration.where({ groupId: group.id });
+            expect(registrations).toHaveLength(1);
+            expect(registrations[0].reservedUntil).not.toBeNull();
+
+            await group.refresh();
+            expect(StockReservation.getAmount('GroupPrice', null, group.stockReservations)).toBe(1);
+        });
+
+        test('A checkout frees the reservations it already saved when reserving fails', async () => {
+            const { organization, member, otherMembers, token } = await initData({
+                otherMemberAmount: 1,
+            });
+            const group = await new GroupFactory({
+                organization,
+                price: 0,
+                maxMembers: 5,
+            }).create();
+            const body = buildBody({
+                organization,
+                group,
+                member,
+                paymentMethod: PaymentMethod.PointOfSale,
+            });
+            body.cart.items.push(
+                IDRegisterItem.create({
+                    id: uuidv4(),
+                    groupPrice: group.settings.prices[0],
+                    organizationId: organization.id,
+                    groupId: group.id,
+                    memberId: otherMembers[0].id,
+                }),
+            );
+
+            // Saving the second reservation fails
+            const save = Registration.prototype.save;
+            let reservations = 0;
+            vitest.spyOn(Registration.prototype, 'save').mockImplementation(async function (
+                this: Registration,
+            ) {
+                if (this.reservedUntil !== null && ++reservations === 2) {
+                    throw new SimpleError({ code: 'save_failed', message: 'Save failed' });
+                }
+                return await save.call(this);
+            });
+
+            await expect(post(body, organization, token)).rejects.toThrow(
+                STExpect.errorWithCode('save_failed'),
+            );
+
+            await QueueHandler.awaitAll();
+            const registrations = await Registration.where({ groupId: group.id });
+            expect(registrations).toHaveLength(1);
+            expect(registrations[0].reservedUntil).toBeNull();
+
+            await group.refresh();
+            expect(StockReservation.getAmount('GroupPrice', null, group.stockReservations)).toBe(0);
+        });
+
+        /**
+         * Lets the first call to createPayment wait until the returned release function is called.
+         */
+        function holdFirstPayment() {
+            const createPayment = PaymentService.createPayment.bind(PaymentService);
+            let startedPayment!: () => void;
+            const started = new Promise<void>((resolve) => {
+                startedPayment = resolve;
+            });
+            let release!: () => void;
+            const released = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+            vitest
+                .spyOn(PaymentService, 'createPayment')
+                .mockImplementationOnce(async (...args) => {
+                    startedPayment();
+                    await released;
+                    return await createPayment(...args);
+                });
+            return { started, release };
+        }
+
+        /**
+         * Fails with a clear error instead of a test timeout when a request is waiting for another one.
+         */
+        async function withinSeconds<T>(promise: Promise<T>, seconds = 3): Promise<T> {
+            let timeout: NodeJS.Timeout | undefined;
+            try {
+                return await Promise.race([
+                    promise,
+                    new Promise<never>((_, reject) => {
+                        timeout = setTimeout(
+                            () => reject(new Error('Request did not finish in time')),
+                            seconds * 1000,
+                        );
+                    }),
+                ]);
+            } finally {
+                clearTimeout(timeout);
+            }
+        }
+
+        test('A checkout that is creating its payment does not hold up the next checkout', async () => {
+            const { organization } = await initOrganization();
+            await initPayconiq({ organization });
+            const group = await new GroupFactory({
+                organization,
+                price: 1500,
+                maxMembers: 2,
+            }).create();
+            const [first, second, third] = await initUsers({ organization, amount: 3 });
+            const checkout = (user: {
+                member: MemberWithUsersRegistrationsAndGroups;
+                token: Token;
+            }) =>
+                post(
+                    buildBody({
+                        organization,
+                        group,
+                        member: user.member,
+                        paymentMethod: PaymentMethod.Payconiq,
+                    }),
+                    organization,
+                    user.token,
+                );
+
+            const payment = holdFirstPayment();
+            const firstResponse = checkout(first);
+            await payment.started;
+
+            try {
+                const response = await withinSeconds(checkout(second));
+                expect(response.body.paymentUrl).toMatch(/payconiq-checkout\.test/);
+
+                // The first checkout is still creating its payment, but its reservation already holds a spot
+                await expect(withinSeconds(checkout(third))).rejects.toThrow(
+                    STExpect.errorWithCode('maximum_reached'),
+                );
+            } finally {
+                payment.release();
+            }
+
+            const { body } = await firstResponse;
+            expect(body.paymentUrl).toMatch(/payconiq-checkout\.test/);
+        });
+
+        test('A second checkout for the same member is refused while the first one is finishing', async () => {
+            const { organization, member, token } = await initData();
+            // No limits, so no reservation protects against registering the member twice
+            const group = await new GroupFactory({ organization, price: 0 }).create();
+            const body = buildBody({
+                organization,
+                group,
+                member,
+                paymentMethod: PaymentMethod.PointOfSale,
+            });
+
+            const payment = holdFirstPayment();
+            const firstResponse = post(body, organization, token);
+            await payment.started;
+
+            try {
+                await expect(withinSeconds(post(body, organization, token))).rejects.toThrow(
+                    STExpect.errorWithCode('checkout_in_progress'),
+                );
+            } finally {
+                payment.release();
+            }
+            await firstResponse;
+
+            await QueueHandler.awaitAll();
+            const registrations = await Registration.where({ groupId: group.id });
+            expect(registrations).toHaveLength(1);
+            expect(registrations[0].registeredAt).not.toBeNull();
+        });
+
+        test('The same balance item cannot be paid by two checkouts at the same time', async () => {
+            const { organization } = await initOrganization();
+            await initPayconiq({ organization });
+
+            // Without members, only the balance item itself is shared by both checkouts
+            const user = await new UserFactory({ organization }).create();
+            const token = await SessionService.createSession(user);
+            const balanceItem = await new BalanceItemFactory({
+                organizationId: organization.id,
+                userId: user.id,
+                type: BalanceItemType.Registration,
+                amount: 1,
+                unitPrice: 2000,
+            }).create();
+            const body = IDRegisterCheckout.create({
+                cart: IDRegisterCart.create({
+                    balanceItems: [
+                        BalanceItemCartItem.create({
+                            item: balanceItem.getStructure(),
+                            price: 2000,
+                        }),
+                    ],
+                }),
+                paymentMethod: PaymentMethod.Payconiq,
+                redirectUrl: new URL('https://www.example.com'),
+                cancelUrl: new URL('https://www.example.com'),
+                totalPrice: 2000,
+            });
+
+            const payment = holdFirstPayment();
+            const firstResponse = post(body, organization, token);
+            await payment.started;
+
+            try {
+                await expect(withinSeconds(post(body, organization, token))).rejects.toThrow(
+                    STExpect.errorWithCode('checkout_in_progress'),
+                );
+            } finally {
+                payment.release();
+            }
+            await firstResponse;
+
+            await balanceItem.refresh();
+            expect(balanceItem.pricePending).toBe(2000);
+        });
+
+        test('Activating a reserved registration never lowers the used stock in between', async () => {
+            const { organization } = await initOrganization();
+            const group = await new GroupFactory({
+                organization,
+                price: 0,
+                maxMembers: 2,
+            }).create();
+            const [first] = await initUsers({ organization, amount: 1 });
+
+            // Another checkout could read the group at any of these saves
+            const usedStock: number[] = [];
+            const save = Group.prototype.save;
+            vitest.spyOn(Group.prototype, 'save').mockImplementation(async function (this: Group) {
+                if (this.id === group.id) {
+                    usedStock.push(
+                        StockReservation.getAmount('GroupPrice', null, this.stockReservations),
+                    );
+                }
+                return await save.call(this);
+            });
+
+            await post(
+                buildBody({
+                    organization,
+                    group,
+                    member: first.member,
+                    paymentMethod: PaymentMethod.PointOfSale,
+                }),
+                organization,
+                first.token,
+            );
+            await QueueHandler.awaitAll();
+
+            const registrations = await Registration.where({ groupId: group.id });
+            expect(registrations).toHaveLength(1);
+            expect(registrations[0].registeredAt).not.toBeNull();
+
+            // Reserved in the queue, then activated outside of it
+            expect(usedStock[0]).toBe(1);
+            expect(usedStock).not.toContain(0);
+
+            await group.refresh();
+            expect(StockReservation.getAmount('GroupPrice', null, group.stockReservations)).toBe(1);
+        });
+
+        test('A registration by an administrator is reserved and then activated', async () => {
+            const { organization, member, group, groupPrice, token } = await initData({
+                permissionLevel: PermissionLevel.Full,
+                linkMembersToUser: false,
+            });
+            const body = buildBody({
+                organization,
+                group,
+                member,
+                paymentMethod: PaymentMethod.PointOfSale,
+                groupPrice,
+            });
+            body.asOrganizationId = organization.id;
+
+            const response = await post(body, organization, token);
+            expect(response.body.registrations).toHaveLength(1);
+            expect(response.body.registrations[0].registeredAt).not.toBeNull();
+            expect(response.body.registrations[0].reservedUntil).toBeNull();
+
+            await QueueHandler.awaitAll();
+            await group.refresh();
+            expect(
+                StockReservation.getAmount('GroupPrice', groupPrice.id, group.stockReservations),
+            ).toBe(1);
+            expect(group.settings.registeredMembers).toBe(1);
+            expect(group.settings.reservedMembers).toBe(0);
+        });
+
+        test('A registration by an administrator frees its reserved stock when it fails', async () => {
+            const { organization, member, group, groupPrice, token } = await initData({
+                permissionLevel: PermissionLevel.Full,
+                linkMembersToUser: false,
+            });
+            const body = buildBody({
+                organization,
+                group,
+                member,
+                paymentMethod: PaymentMethod.PointOfSale,
+                groupPrice,
+            });
+            body.asOrganizationId = organization.id;
+
+            vitest
+                .spyOn(BalanceItemService, 'markPaid')
+                .mockRejectedValueOnce(
+                    new SimpleError({ code: 'mark_paid_failed', message: 'Failed' }),
+                );
+            await expect(post(body, organization, token)).rejects.toThrow(
+                STExpect.errorWithCode('mark_paid_failed'),
+            );
+
+            await QueueHandler.awaitAll();
+            const registrations = await Registration.where({ groupId: group.id });
+            expect(registrations).toHaveLength(1);
+            expect(registrations[0].registeredAt).toBeNull();
+            expect(registrations[0].reservedUntil).toBeNull();
+
+            await group.refresh();
+            expect(
+                StockReservation.getAmount('GroupPrice', groupPrice.id, group.stockReservations),
+            ).toBe(0);
+            expect(group.settings.reservedMembers).toBe(0);
+
+            // The failed checkout no longer blocks the member
+            const response = await post(body, organization, token);
+            expect(response.body.registrations[0].registeredAt).not.toBeNull();
         });
 
         test('A pending online payment does not reserve a spot in a group without limits', async () => {

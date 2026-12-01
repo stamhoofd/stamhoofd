@@ -17,6 +17,7 @@ describe('Group occupancy', () => {
 
     afterEach(() => {
         vitest.useRealTimers();
+        vitest.restoreAllMocks();
     });
 
     test.each([
@@ -184,6 +185,49 @@ describe('Group occupancy', () => {
         const stored = await Group.getByID(group.id);
         expect(stored?.settings.registeredMembers).toBe(1);
         expect(stored?.settings.reservedMembers).toBe(0);
+    });
+
+    test('overlapping updates of the same group never save an older count over a newer one', async () => {
+        const group = await new GroupFactory({}).create();
+        const member = await new MemberFactory({}).create();
+        await new RegistrationFactory({ group, member }).create();
+
+        // A stale count, so both updates save a change
+        group.settings.registeredMembers = 10;
+        await group.save();
+
+        // Hold the first update after it counted the registrations
+        const refreshOccupancy = GroupService.refreshOccupancy.bind(GroupService);
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        let countedFirst!: () => void;
+        const firstCounted = new Promise<void>((resolve) => {
+            countedFirst = resolve;
+        });
+        vitest.spyOn(GroupService, 'refreshOccupancy').mockImplementationOnce(async (g: Group) => {
+            await refreshOccupancy(g);
+            countedFirst();
+            await released;
+        });
+
+        const first = GroupService.updateOccupancy(group.id);
+        await firstCounted;
+
+        await new RegistrationFactory({
+            group,
+            member: await new MemberFactory({}).create(),
+        }).create();
+        const second = GroupService.updateOccupancy(group.id);
+
+        // Without serialization the second update saves its newer count before the first one continues
+        await Promise.race([second, new Promise((resolve) => setTimeout(resolve, 500))]);
+        release();
+        await Promise.all([first, second]);
+
+        const stored = await Group.getByID(group.id);
+        expect(stored?.settings.registeredMembers).toBe(2);
     });
 
     test('does not fail for a missing group', async () => {

@@ -1,5 +1,6 @@
 import { Database } from '@stamhoofd/node-database';
 import { Group, Registration } from '@stamhoofd/models';
+import { QueueHandler } from '@stamhoofd/queues';
 
 async function getRegistrationCount(where: string, params: (string | Date)[]) {
     const query = `select count(*) as c from \`${Registration.table}\` where ${where}`;
@@ -30,13 +31,16 @@ export const GroupService = {
 
     /**
      * Loads a group and persists its refreshed occupancy, if it exists.
+     * Calls for the same group run one at a time, so they never save an older count over a newer one.
      */
     async updateOccupancy(groupId: string) {
-        const group = await Group.getByID(groupId);
-        if (group) {
-            await GroupService.refreshOccupancy(group);
-            await group.save();
-        }
-        return group;
+        return await QueueHandler.schedule('group-occupancy-' + groupId, async () => {
+            const group = await Group.getByID(groupId);
+            if (group) {
+                await GroupService.refreshOccupancy(group);
+                await group.save();
+            }
+            return group;
+        });
     },
 };

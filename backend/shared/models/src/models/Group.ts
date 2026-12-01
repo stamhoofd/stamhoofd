@@ -243,10 +243,13 @@ export class Group extends QueryableModel {
         }
     }
 
-    static async applyStockReservations(
+    /**
+     * Frees and adds stock reservations in a single update, so a checkout that reads the group in
+     * between never sees too much remaining stock.
+     */
+    static async updateStockReservations(
         groupId: string,
-        addStockReservations: StockReservation[],
-        free = false,
+        { free, add }: { free: StockReservation[]; add: StockReservation[] },
     ) {
         await QueueHandler.schedule('group-stock-update-' + groupId, async () => {
             const updatedGroup = await Group.getByID(groupId);
@@ -254,22 +257,15 @@ export class Group extends QueryableModel {
                 throw new Error('Expected group');
             }
 
-            if (!free) {
-                updatedGroup.stockReservations = StockReservation.added(
-                    updatedGroup.stockReservations,
-                    addStockReservations,
-                );
-            } else {
-                updatedGroup.stockReservations = StockReservation.removed(
-                    updatedGroup.stockReservations,
-                    addStockReservations,
-                );
-            }
+            updatedGroup.stockReservations = StockReservation.added(
+                StockReservation.removed(updatedGroup.stockReservations, free),
+                add,
+            );
             await updatedGroup.save();
         });
     }
 
     static async freeStockReservations(groupId: string, reservations: StockReservation[]) {
-        return await this.applyStockReservations(groupId, reservations, true);
+        return await this.updateStockReservations(groupId, { free: reservations, add: [] });
     }
 }
