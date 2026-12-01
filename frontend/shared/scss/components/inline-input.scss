@@ -9,10 +9,21 @@
     color: inherit;
 
     > .content {
+        position: relative;
         display: inline-flex;
         align-items: baseline;
         max-width: 100%;
-        border-bottom: $border-width solid $color-border-shade;
+
+        // The line sits a bit above the bottom of the box, closer to the baseline of
+        // the value than a border-bottom would put it
+        &::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 2px;
+            border-bottom: $border-width solid $color-border-shade;
+        }
     }
 
     @media (hover: hover) {
@@ -21,7 +32,7 @@
         &:hover {
             color: $color-primary-gray-light;
 
-            > .content {
+            > .content::after {
                 border-bottom-color: $color-primary-gray-light;
             }
         }
@@ -30,7 +41,7 @@
     &:focus-within {
         color: $color-primary;
 
-        > .content {
+        > .content::after {
             border-bottom-color: $color-primary;
         }
     }
@@ -38,7 +49,7 @@
     &.error {
         color: $color-error;
 
-        > .content {
+        > .content::after {
             border-bottom-color: $color-error-border-shade;
         }
     }
@@ -47,7 +58,7 @@
         color: $color-gray-1;
         cursor: not-allowed;
 
-        > .content {
+        > .content::after {
             border-bottom-color: $color-border;
         }
     }
