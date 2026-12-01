@@ -1,3 +1,4 @@
+import type { IncomingMessage } from 'node:http';
 import { PatchMap } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/node-endpoints';
 import { EmailMocker } from '@stamhoofd/email';
@@ -17,6 +18,7 @@ import {
     MemberFactory,
     OrganizationFactory,
     OrganizationRegistrationPeriodFactory,
+    Payment,
     Registration,
     RegistrationFactory,
     RegistrationPeriodFactory,
@@ -4425,6 +4427,121 @@ describe('Endpoint.RegisterMembers', () => {
             expect(
                 StockReservation.getAmount('GroupPrice', limitedPrice.id, group.stockReservations),
             ).toBe(limitedPrice.stock);
+        });
+
+        describe('Checkouts waiting in the queue', () => {
+            let unblockQueue: (() => void) | null = null;
+
+            afterEach(() => {
+                // Unblock the queue when a test failed before releasing it
+                unblockQueue?.();
+                unblockQueue = null;
+            });
+
+            /**
+             * Keeps the checkout queue of the organization busy, and starts a checkout that has to wait behind it.
+             */
+            async function startQueuedCheckout({
+                socket,
+            }: { socket?: { destroyed: boolean } } = {}) {
+                const { organization } = await initOrganization();
+                await initPayconiq({ organization });
+                const group = await new GroupFactory({
+                    organization,
+                    price: 1500,
+                    maxMembers: 10,
+                }).create();
+                const [{ member, token }] = await initUsers({ organization, amount: 1 });
+
+                const queue = 'register-members-' + organization.id;
+                const released = new Promise<void>((resolve) => {
+                    unblockQueue = resolve;
+                });
+                const blocker = QueueHandler.schedule(queue, () => released);
+
+                const request = Request.buildJson(
+                    'POST',
+                    baseUrl,
+                    organization.getApiHost(),
+                    buildBody({
+                        organization,
+                        group,
+                        member,
+                        paymentMethod: PaymentMethod.Payconiq,
+                    }),
+                );
+                request.headers.authorization = 'Bearer ' + token.accessToken;
+                if (socket) {
+                    request.request = { socket } as IncomingMessage;
+                }
+                const response = testServer.test(endpoint, request);
+                await vitest.waitFor(() => expect(QueueHandler.getSize(queue)).toBe(2));
+
+                return {
+                    organization,
+                    group,
+                    member,
+                    response,
+                    releaseQueue: async () => {
+                        unblockQueue?.();
+                        await blocker;
+                    },
+                };
+            }
+
+            async function expectNothingCreated({
+                organization,
+                group,
+                member,
+            }: {
+                organization: Organization;
+                group: Group;
+                member: MemberWithUsersRegistrationsAndGroups;
+            }) {
+                await QueueHandler.awaitAll();
+                expect(await Registration.where({ groupId: group.id })).toHaveLength(0);
+                expect(await BalanceItem.where({ memberId: member.id })).toHaveLength(0);
+                expect(await Payment.where({ organizationId: organization.id })).toHaveLength(0);
+
+                await group.refresh();
+                expect(group.settings.reservedMembers).toBe(0);
+            }
+
+            test('A checkout is refused when the connection closed while it was waiting', async () => {
+                const socket = { destroyed: false };
+                const { organization, group, member, response, releaseQueue } =
+                    await startQueuedCheckout({ socket });
+
+                // The client gave up, or the server timed out the connection
+                socket.destroyed = true;
+                await releaseQueue();
+
+                await expect(response).rejects.toThrow(STExpect.errorWithCode('too_busy'));
+                await expectNothingCreated({ organization, group, member });
+            });
+
+            test('A checkout is refused when it waited too long in the queue', async () => {
+                const { organization, group, member, response, releaseQueue } =
+                    await startQueuedCheckout();
+
+                const now = Date.now.bind(Date);
+                vitest.spyOn(Date, 'now').mockImplementation(() => now() + 35_000);
+                await releaseQueue();
+
+                await expect(response).rejects.toThrow(STExpect.errorWithCode('too_busy'));
+                await expectNothingCreated({ organization, group, member });
+            });
+
+            test('A checkout that waited briefly in the queue is handled normally', async () => {
+                const socket = { destroyed: false };
+                const { response, releaseQueue } = await startQueuedCheckout({ socket });
+
+                await releaseQueue();
+
+                const { body } = await response;
+                expect(body.paymentUrl).toMatch(/payconiq-checkout\.test/);
+                expect(body.registrations).toHaveLength(1);
+            });
         });
     });
 });
