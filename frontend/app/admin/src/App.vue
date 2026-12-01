@@ -154,6 +154,16 @@ function getRoot() {
         }),
     });
 
+    const accountsTab = new TabBarItem({
+        id: 'accounts',
+        icon: 'user',
+        name: $t('%1MN'),
+        url: buildTranslatedUrl({ nl: 'accounts', fr: 'comptes', en: 'accounts' }),
+        component: new ComponentWithProperties(SplitViewController, {
+            root: AsyncComponent(() => import('./views/accounts/UserAccountsTableView.vue'), {}),
+        }),
+    });
+
     const settingsTab = new TabBarItem({
         id: 'settings',
         icon: 'settings',
@@ -214,6 +224,10 @@ function getRoot() {
             if (manualFeatureFlag('event-notifications', context.value, platform.value) && context.value.auth.hasAccessRightForSomeResourceOfType(PermissionsResourceType.OrganizationTags, AccessRight.OrganizationEventNotificationReviewer)) {
                 // Feature is still in development so not visible for everyone
                 moreTab.items.push(eventNotificationsTab);
+            }
+
+            if (context.value.auth.hasPlatformFullAccess()) {
+                moreTab.items.push(accountsTab);
             }
 
             if (moreTab.items.length > 0) {

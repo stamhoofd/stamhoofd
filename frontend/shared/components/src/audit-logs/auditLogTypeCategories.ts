@@ -108,6 +108,7 @@ export const auditLogTypeOrder: AuditLogType[] = [
     AuditLogType.UserTwoFactorMethodAdded,
     AuditLogType.UserTwoFactorMethodDeleted,
     AuditLogType.UserRecoveryCodesRegenerated,
+    AuditLogType.UserTwoFactorReset,
     AuditLogType.MemberSecurityCodeRequested,
     AuditLogType.MemberSecurityCodeUsed,
     AuditLogType.MemberSecurityCodeFailed,
@@ -198,6 +199,7 @@ export function getAuditLogTypeCategory(type: AuditLogType, context: AuditLogTyp
         case AuditLogType.UserTwoFactorMethodAdded:
         case AuditLogType.UserTwoFactorMethodDeleted:
         case AuditLogType.UserRecoveryCodesRegenerated:
+        case AuditLogType.UserTwoFactorReset:
         case AuditLogType.UserImpersonated:
         case AuditLogType.MemberSecurityCodeUsed:
         case AuditLogType.MemberSecurityCodeFailed:

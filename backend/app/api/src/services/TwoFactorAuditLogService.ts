@@ -9,7 +9,8 @@ import {
 } from '@stamhoofd/structures';
 
 /**
- * Records the changes a user makes to their own two-factor authentication.
+ * Records the changes to the two-factor authentication of a user: by the user itself, or by
+ * an administrator who resets it.
  *
  * These are security-relevant events that are not visible anywhere else: the credentials
  * themselves are not audit-logged models, and an attacker who took over a session would
@@ -33,18 +34,26 @@ export class TwoFactorAuditLogService {
         await this.save(AuditLogType.UserRecoveryCodesRegenerated, user, null, '');
     }
 
+    /**
+     * An administrator removed every two-factor method of the user.
+     */
+    static async logResetByAdministrator(user: User, administrator: User) {
+        await this.save(AuditLogType.UserTwoFactorReset, user, null, '', administrator);
+    }
+
     private static async save(
         type: AuditLogType,
         user: User,
         method: MFAMethodType | null,
         name: string,
+        actor: User = user,
     ) {
         const log = new AuditLog();
         log.type = type;
         log.source = AuditLogSource.User;
 
-        // A user changes their own factors, so the account is both the actor and the subject.
-        log.userId = user.id;
+        // A user normally changes their own factors: the account is both the actor and the subject.
+        log.userId = actor.id;
         log.objectId = user.id;
 
         // Deliberately the organization of the account itself, not the one the request was

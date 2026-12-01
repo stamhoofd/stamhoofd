@@ -90,6 +90,14 @@ function getReplacements() {
             token: 'newEmail',
             value: $t('%a31'),
         }),
+        adminName: Replacement.create({
+            token: 'adminName',
+            value: $t('%13g'),
+        }),
+        accountEmail: Replacement.create({
+            token: 'accountEmail',
+            value: $t('%13a'),
+        }),
         fromAddress: Replacement.create({
             token: 'fromAddress',
             value: $t('%13b'),
