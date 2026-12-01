@@ -14,7 +14,7 @@
         <main>
             <img src="@stamhoofd/assets/images/illustrations/email.svg" class="email-illustration">
 
-            <h1 class="larger">
+            <h1 class="style-navigation-title">
                 {{ $t('%ZS') }}
             </h1>
             <div><STErrorsDefault :error-box="errorBox" /></div>
@@ -208,6 +208,10 @@ async function presentMFAFlow(result: { mfaChallenge?: MFAChallengeResponse; mfa
 <style lang="scss">
 .verify-email-view {
     text-align: center;
+
+    h1 {
+        padding-bottom: 20px;
+    }
 
     .code-input-container {
         padding-bottom: 12px;

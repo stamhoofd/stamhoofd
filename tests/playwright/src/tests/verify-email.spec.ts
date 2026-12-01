@@ -73,6 +73,24 @@ async function expectVerifyEmailViewWithToken(page: Page, token: string) {
     await expect(page.locator('[data-token="' + token + '"]')).toBeVisible();
 }
 
+/**
+ * The title follows an illustration, so it does not receive the default first-child title styles.
+ */
+async function expectVerifyEmailLayout(page: Page) {
+    const view = page.locator(VERIFY_EMAIL_VIEW);
+    const title = view.locator('main h1');
+    const codeInput = view.locator('.code-input-container');
+
+    const fontSize = await title.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    expect(fontSize).toBeGreaterThanOrEqual(24);
+
+    const titleBox = await title.boundingBox();
+    const codeInputBox = await codeInput.boundingBox();
+    expect(titleBox).not.toBeNull();
+    expect(codeInputBox).not.toBeNull();
+    expect(codeInputBox!.y - (titleBox!.y + titleBox!.height)).toBeGreaterThanOrEqual(10);
+}
+
 async function checkScopedTo({ page, organization }: { page: Page; organization: Organization | null }) {
     await expect(page.locator('[data-organization-scope="' + (organization?.id ?? null) + '"]')).toBeVisible();
 }
@@ -475,6 +493,7 @@ function defineCommonScenarios(getContext: () => EnvContext) {
 
         await expectVerifyEmailView(page);
         await expectVerifyEmailViewWithToken(page, token);
+        await expectVerifyEmailLayout(page);
 
         await checkScopedTo({ page, organization: ctx.scope });
         await expectVerifyEmailUrl(page, { uriOrganization: ctx.uriOrganization, token, email });
