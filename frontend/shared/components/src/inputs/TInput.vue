@@ -13,6 +13,7 @@
                 :autofocus="autofocus && index === 0 ? true: undefined"
                 @update:model-value="setForLanguage($event, language)"
                 @blur="dropEmptyLanguage(language)"
+                @change="dropEmptyLanguage(language)"
             />
         </div>
 
@@ -78,7 +79,7 @@ function setForLanguage(val: string, lang: Language | null) {
         return;
     }
 
-    // An emptied language is only dropped on blur, so its field stays while retyping
+    // An emptied language is only dropped once the field is left, so it stays while retyping
     editedLanguages.add(lang);
     value.value = value.value.patch({
         [lang]: val,
