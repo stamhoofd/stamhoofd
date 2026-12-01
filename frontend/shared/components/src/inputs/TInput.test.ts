@@ -6,7 +6,7 @@ import { userEvent } from 'vitest/browser';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import type { Component } from 'vue';
-import { reactive } from 'vue';
+import { defineComponent, h, reactive } from 'vue';
 
 import { EditorContext } from './hooks/useEditorContext';
 import STInputBox from './STInputBox.vue';
@@ -159,3 +159,48 @@ for (const [name, component] of [['TInput', TInput], ['TTextarea', TTextarea]] a
         expect(languageLabels()).toEqual(['NL']);
     });
 }
+
+/**
+ * SaveView wraps its content in a form with submit buttons, so Enter in a field submits
+ * without that field losing focus.
+ */
+const SubmitOnEnterForm = defineComponent({
+    props: {
+        title: { type: String, required: true },
+        modelValue: { type: TranslatedString, required: true },
+    },
+    emits: ['update:modelValue', 'submit'],
+    setup(props, { emit }) {
+        return () => h('form', {
+            novalidate: true,
+            onSubmit: (event: Event) => {
+                event.preventDefault();
+                emit('submit');
+            },
+        }, [
+            h(TInput, {
+                'title': props.title,
+                'modelValue': props.modelValue,
+                'onUpdate:modelValue': (value: TranslatedString) => emit('update:modelValue', value),
+            }),
+            h('button', { type: 'submit' }),
+        ]);
+    },
+});
+
+test('TInput drops a cleared language before Enter submits the surrounding form', async () => {
+    const result = renderInput(SubmitOnEnterForm, new TranslatedString({
+        [Language.Dutch]: 'Hallo',
+        [Language.English]: 'Hello',
+    }));
+
+    await vi.waitFor(() => expect(fields().map(f => f.value)).toEqual(['Hallo', 'Hello']));
+    await userEvent.fill(fields()[1], '');
+    await result.rerender({ modelValue: lastModelValue(result) });
+
+    fields()[1].focus();
+    await userEvent.keyboard('{Enter}');
+
+    await vi.waitFor(() => expect(result.emitted('submit')).toHaveLength(1));
+    expect(lastModelValue(result)?.languages).toEqual([Language.Dutch]);
+});
