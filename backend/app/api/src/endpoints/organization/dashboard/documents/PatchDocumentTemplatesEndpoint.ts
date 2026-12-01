@@ -336,7 +336,7 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
                 code: 'missing_fiscal_contact',
                 message: 'A fiscal template needs a contact person before it can be published',
                 human: $t(
-                    'Vul eerst de naam en het e-mailadres van de contactpersoon voor Belcotax in bij de instellingen van de fiscale attesten. Daarna kan je de attesten publiceren.',
+                    'Vul eerst de voornaam, achternaam en het e-mailadres van de contactpersoon voor Belcotax in bij de instellingen van de fiscale attesten. Daarna kan je de attesten publiceren.',
                 ),
             });
         }
