@@ -41,7 +41,7 @@ describe('Model.DocumentTemplate', () => {
             RecordCategory.create({ records: [requiredUnknown] }),
         );
 
-        const { fieldAnswers, missingData } = await template.buildAnswers(registration, {
+        const fieldAnswers = await template.buildAnswers(registration, {
             balance: { items: [], payments: [], balanceItemPayments: [] },
         });
 
@@ -52,7 +52,7 @@ describe('Model.DocumentTemplate', () => {
         expect(fieldAnswers.get('member.firstName')?.settings.id).toBe('member.firstName');
         expect(fieldAnswers.get('registration.priceOriginal')?.objectValue).toBe(0);
         expect(fieldAnswers.get('unknown')?.isEmpty).toBe(true);
-        expect(missingData).toBe(true);
+        expect(template.areAnswersComplete(fieldAnswers)).toBe(false);
     });
 
     // Same shape as the certifier of the fiscal template, which is only asked for some types of certification
@@ -98,7 +98,7 @@ describe('Model.DocumentTemplate', () => {
                     selectedChoice: RecordChoice.create({ id: certificationType }),
                 }),
             );
-            const { fieldAnswers } = await template.buildAnswers(registration, {
+            const fieldAnswers = await template.buildAnswers(registration, {
                 balance: { items: [], payments: [], balanceItemPayments: [] },
             });
             return template.areAnswersComplete(fieldAnswers);
