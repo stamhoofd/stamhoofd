@@ -1,0 +1,86 @@
+import {
+    Group,
+    GroupFactory,
+    MemberFactory,
+    Registration,
+    RegistrationFactory,
+} from '@stamhoofd/models';
+import { StockReservation } from '@stamhoofd/structures';
+import { RegistrationService } from './RegistrationService.js';
+
+describe('RegistrationService reservations', () => {
+    async function initReservation({
+        active,
+        reservedUntil,
+    }: {
+        active: boolean;
+        reservedUntil: Date;
+    }) {
+        const group = await new GroupFactory({}).create();
+        const member = await new MemberFactory({}).create();
+        const registration = await new RegistrationFactory({ member, group }).create();
+        if (!active) {
+            registration.registeredAt = null;
+        }
+        registration.reservedUntil = reservedUntil;
+        await registration.save();
+        await RegistrationService.scheduleStockUpdateAsync(registration.id);
+        return { group, registration };
+    }
+
+    async function usedStock(group: Group) {
+        await group.refresh();
+        return StockReservation.getAmount('GroupPrice', null, group.stockReservations);
+    }
+
+    test('frees the stock of an expired reservation and updates the occupancy', async () => {
+        const { group, registration } = await initReservation({
+            active: false,
+            reservedUntil: new Date(Date.now() + 60_000),
+        });
+        expect(await usedStock(group)).toBe(1);
+
+        // The reservation expires, and the occupancy still counts it
+        registration.reservedUntil = new Date(Date.now() - 1000);
+        await registration.save();
+        group.settings.reservedMembers = 1;
+        await group.save();
+
+        await RegistrationService.freeExpiredReservations();
+
+        await registration.refresh();
+        expect(registration.reservedUntil).toBeNull();
+        expect(await usedStock(group)).toBe(0);
+        expect(group.settings.reservedMembers).toBe(0);
+    });
+
+    test('keeps the stock of an active registration with an expired reservation', async () => {
+        const { group, registration } = await initReservation({
+            active: true,
+            reservedUntil: new Date(Date.now() - 1000),
+        });
+        expect(await usedStock(group)).toBe(1);
+
+        await RegistrationService.freeExpiredReservations();
+
+        // The reservation is cleared, so it isn't picked up again
+        await registration.refresh();
+        expect(registration.reservedUntil).toBeNull();
+        expect(await usedStock(group)).toBe(1);
+    });
+
+    test('does not free a reservation that was made again after it expired', async () => {
+        const { group, registration } = await initReservation({
+            active: false,
+            reservedUntil: new Date(Date.now() + 60_000),
+        });
+
+        await RegistrationService.freeReservation(registration.id, {
+            expiredBefore: new Date(),
+        });
+
+        const stored = await Registration.getByID(registration.id);
+        expect(stored?.reservedUntil).not.toBeNull();
+        expect(await usedStock(group)).toBe(1);
+    });
+});

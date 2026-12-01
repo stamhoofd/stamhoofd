@@ -4413,6 +4413,66 @@ describe('Endpoint.RegisterMembers', () => {
             expect(group.settings.reservedMembers).toBe(1);
         });
 
+        test('A failed checkout keeps its reservation when freeing the stock fails, so it expires later', async () => {
+            const { organization } = await initOrganization();
+            await initPayconiq({ organization });
+            const group = await new GroupFactory({
+                organization,
+                price: 1500,
+                maxMembers: 1,
+            }).create();
+            const [first] = await initUsers({ organization, amount: 1 });
+
+            let paymentFailed = false;
+            vitest.spyOn(PaymentService, 'createPayment').mockImplementationOnce(() => {
+                paymentFailed = true;
+                return Promise.reject(
+                    new SimpleError({ code: 'payment_failed', message: 'Payment failed' }),
+                );
+            });
+            const updateStockReservations = Group.updateStockReservations.bind(Group);
+            vitest
+                .spyOn(Group, 'updateStockReservations')
+                .mockImplementation(async (groupId, changes) => {
+                    if (paymentFailed) {
+                        throw new Error('Database unavailable');
+                    }
+                    return await updateStockReservations(groupId, changes);
+                });
+
+            await expect(
+                post(
+                    buildBody({
+                        organization,
+                        group,
+                        member: first.member,
+                        paymentMethod: PaymentMethod.Payconiq,
+                    }),
+                    organization,
+                    first.token,
+                ),
+            ).rejects.toThrow(STExpect.errorWithCode('payment_failed'));
+
+            // The stock is still used, so the registration still has to hold the reservation
+            await QueueHandler.awaitAll();
+            const [registration] = await Registration.where({ groupId: group.id });
+            expect(registration.reservedUntil).not.toBeNull();
+            await group.refresh();
+            expect(StockReservation.getAmount('GroupPrice', null, group.stockReservations)).toBe(1);
+
+            // When the reservation expires, its stock is freed
+            vitest.restoreAllMocks();
+            registration.reservedUntil = new Date(Date.now() - 1000);
+            await registration.save();
+            await RegistrationService.freeExpiredReservations();
+
+            await registration.refresh();
+            expect(registration.reservedUntil).toBeNull();
+            await group.refresh();
+            expect(StockReservation.getAmount('GroupPrice', null, group.stockReservations)).toBe(0);
+            expect(group.settings.reservedMembers).toBe(0);
+        });
+
         test('A checkout keeps its reservation when it fails after the payment was created', async () => {
             const { organization } = await initOrganization();
             await initPayconiq({ organization });

@@ -61,6 +61,7 @@ import { Language } from '@stamhoofd/types/Language';
 import { vi } from 'vitest';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { initUitpasApi } from '../../../../tests/init/index.js';
+import { GroupService } from '../../../services/GroupService.js';
 import { RegistrationService } from '../../../services/RegistrationService.js';
 import { UniqueMemberNumberService } from '../../../services/UniqueMemberNumberService.js';
 import { PatchOrganizationMembersEndpoint } from './PatchOrganizationMembersEndpoint.js';
@@ -6835,15 +6836,18 @@ describe('Endpoint.PatchOrganizationMembersEndpoint', () => {
             const member = await new MemberFactory({ organization }).create();
             const registration = await new RegistrationFactory({ member, group }).create();
             await RegistrationService.scheduleStockUpdateAsync(registration.id);
+            await GroupService.updateOccupancy(group.id);
 
             const groupBefore = await Group.getByID(group.id);
             expect(groupBefore?.stockReservations.length).toBe(1);
+            expect(groupBefore?.settings.registeredMembers).toBe(1);
 
             await deleteMembers([member], organization, token);
 
             expect(await Member.getByID(member.id)).toBeUndefined();
             const groupAfter = await Group.getByID(group.id);
             expect(groupAfter?.stockReservations).toEqual([]);
+            expect(groupAfter?.settings.registeredMembers).toBe(0);
         });
 
         test('Deleting a member only frees the stock of its own registrations', async () => {

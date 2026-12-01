@@ -1114,12 +1114,9 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
             await member.delete();
         }
 
-        const groups = await Group.getByIDs(...Array.from(updateGroups));
-
         // Loop all groups and update occupancy if needed
-        for (const group of groups) {
-            await GroupService.refreshOccupancy(group);
-            await group.save();
+        for (const groupId of updateGroups) {
+            await GroupService.updateOccupancy(groupId);
         }
 
         const organizations = await Organization.getByIDs(...Array.from(updateSteps));

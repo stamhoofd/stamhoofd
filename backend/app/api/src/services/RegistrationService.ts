@@ -515,6 +515,74 @@ export const RegistrationService = {
         }
     },
 
+    /**
+     * Clears the reservation of a registration, and frees its stock when it is not active. The stock is
+     * freed first: if that fails, the registration keeps its reservation, so freeing it is tried again
+     * when the reservation expires (see freeExpiredReservations).
+     */
+    async freeReservation(
+        id: string,
+        { expiredBefore }: { expiredBefore?: Date } = {},
+    ): Promise<void> {
+        try {
+            await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
+                await QueueHandler.schedule(
+                    'registration-stock-update-' + id,
+                    async function (this: undefined) {
+                        const registration = await Registration.getByID(id);
+                        if (!registration || registration.reservedUntil === null) {
+                            return;
+                        }
+                        if (expiredBefore && registration.reservedUntil >= expiredBefore) {
+                            // Reserved again in the meantime
+                            return;
+                        }
+
+                        registration.reservedUntil = null;
+
+                        // Frees the stock in the groups (an active registration keeps it), and saves
+                        // the registration when its stock changed
+                        await RegistrationService.unsafeStockUpdate(registration);
+                        await registration.save();
+                    },
+                );
+            });
+        } catch (e) {
+            if (!isCanceledError(e)) {
+                throw e;
+            }
+
+            // A stock update for the same registration canceled this job before it started. Try again after that update.
+            await RegistrationService.freeReservation(id, { expiredBefore });
+        }
+    },
+
+    /**
+     * Frees the stock of reservations that expired, e.g. because the payment was never completed. A
+     * reservation that can't be freed stays expired, so it is tried again the next time.
+     */
+    async freeExpiredReservations() {
+        const now = new Date();
+        const registrations = await Registration.select()
+            .where('reservedUntil', '<', now)
+            .limit(200)
+            .fetch();
+
+        const groupIds = new Set<string>();
+        for (const registration of registrations) {
+            try {
+                await RegistrationService.freeReservation(registration.id, { expiredBefore: now });
+                groupIds.add(registration.groupId);
+            } catch (e) {
+                console.error('Failed to free an expired reservation', registration.id, e);
+            }
+        }
+
+        for (const groupId of groupIds) {
+            await GroupService.updateOccupancy(groupId);
+        }
+    },
+
     async scheduleStockUpdateAsync(id: string) {
         QueueHandler.cancel('registration-stock-update-' + id);
 

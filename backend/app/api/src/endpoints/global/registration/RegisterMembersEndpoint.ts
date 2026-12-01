@@ -126,6 +126,12 @@ type ReservedCheckout = PreparedCheckout & {
     deactivatedRegistrations: Registration[];
 };
 
+function createRegistrationMemberRelation() {
+    const relation = new ManyToOneRelation(Member, 'member');
+    relation.foreignKey = 'memberId';
+    return relation;
+}
+
 function hasStockLimit(group: Group) {
     return (
         group.settings.maxMembers !== null ||
@@ -638,8 +644,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             });
         }
 
-        const registrationMemberRelation = new ManyToOneRelation(Member, 'member');
-        registrationMemberRelation.foreignKey = 'memberId';
+        const registrationMemberRelation = createRegistrationMemberRelation();
 
         for (const item of checkout.cart.items) {
             const member = members.find((m) => m.id == item.memberId);
@@ -1234,12 +1239,36 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
         // Flush caches so data is up to date in response
         await BalanceItemService.flushCaches(context.organization.id);
 
-        // We'll need to update the returned registrations as their values will have changed by marking the registration as valid
-        await Registration.refreshAll(registrations);
-
         // Force reload registrations and group data
         Member.unloadRegistrations(members);
         await Member.loadRegistrations(members, true);
+
+        // The members' registrations only include registered ones (e.g. activated by this checkout).
+        // Reload the others (e.g. waiting for a payment) separately, so each one is loaded once.
+        const memberRegistrations = members.flatMap((m) => m.registrations);
+        const reloadedRegistrations = new Map<string, Registration>(
+            memberRegistrations.map((r) => [r.id, r]),
+        );
+        const missingIds = registrations
+            .map((r) => r.id)
+            .filter((id) => !reloadedRegistrations.has(id));
+        if (missingIds.length) {
+            for (const registration of await Registration.getByIDs(...missingIds)) {
+                reloadedRegistrations.set(registration.id, registration);
+            }
+        }
+
+        // Use the groups that were reloaded together with the members' registrations, which include the new occupancy
+        const reloadedGroups = new Map(memberRegistrations.map((r) => [r.groupId, r.group]));
+        const memberRelation = createRegistrationMemberRelation();
+        const responseRegistrations = registrations.map((registration) =>
+            (reloadedRegistrations.get(registration.id) ?? registration)
+                .setRelation(memberRelation, registration.member)
+                .setRelation(
+                    Registration.group,
+                    reloadedGroups.get(registration.groupId) ?? registration.group,
+                ),
+        );
 
         return new Response(
             RegisterResponse.create({
@@ -1249,7 +1278,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
                 members: await AuthenticatedStructures.membersBlob(
                     members.filter((m) => accessibleMemberIds.has(m.id)),
                 ),
-                registrations: registrations.map((r) =>
+                registrations: responseRegistrations.map((r) =>
                     Member.getRegistrationWithTinyMemberStructure(r),
                 ),
                 paymentUrl: result.paymentUrl,
@@ -1283,16 +1312,16 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             .whereNot('pricePending', 0)
             .fetch();
 
-        for (const registration of await Registration.getByIDs(...ids)) {
-            const isActive =
-                registration.registeredAt !== null && registration.deactivatedAt === null;
-            const isPending = pendingBalanceItems.some((b) => b.registrationId === registration.id);
-            if (registration.reservedUntil === null || isActive || isPending) {
+        for (const id of ids) {
+            if (pendingBalanceItems.some((b) => b.registrationId === id)) {
                 continue;
             }
-            registration.reservedUntil = null;
-            await registration.save();
-            await RegistrationService.scheduleStockUpdateAsync(registration.id);
+            try {
+                await RegistrationService.freeReservation(id);
+            } catch (e) {
+                // It keeps its reservation, which is freed when it expires
+                console.error('Failed to free the reservation of a failed checkout', id, e);
+            }
         }
     }
 
