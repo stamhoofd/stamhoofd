@@ -1507,9 +1507,93 @@
     "original": "Enkel een platformbeheerder kan de naam van een groep aanpassen",
     "translation": "Only a platform administrator can edit a group's name"
   },
+  "%a0X": {
+    "original": "Betaalherinnering naar groepen: functies",
+    "translation": "Payment reminder to groups: roles"
+  },
+  "%a0f": {
+    "original": "Je hebt geen toegang om nieuwe webshops te maken. Vraag toegang aan een hoofdbeheerder van je groep.",
+    "translation": "You don't have access to create new webshops. Please request access from your group's main administrator."
+  },
+  "%a2R": {
+    "original": "De groepsadministratie van Scouts en Gidsen Vlaanderen gaf een foutmelding. Kijk ook even na of er geen rare of foutieve gegevens staan ingesteld bij dit lid in Ravot of in de groepsadministratie zelf (bv. onbestaand adres, dubbele ouders, fout geschreven straatnaam, ontbrekende spatie in straat, ...). Zoek het adres van het lid (en ouders) op in Google Maps en corrigeer indien nodig. Pas de gegevens aan in Ravot en probeer opnieuw te synchroniseren. Vind je de oorzaak niet? Mogelijks zit er een fout in de groepsadministratie, neem dan contact met ons op via hallo@stamhoofd.be.",
+    "translation": "The group administration of Scouts en Gidsen Vlaanderen reported an error. Please also check if this member has any strange or incorrect data in Ravot or in the group administration itself (e.g. non-existent address, duplicate parents, misspelled street name, missing space in the street name, etc.). Look up the member's (and parents') address on Google Maps and make corrections if needed. Update the data in Ravot and try to synchronize again. Can’t find the cause? There may be an error in the group administration, contact us at hallo@stamhoofd.be."
+  },
+  "%a2T": {
+    "original": "We vonden meerdere scoutsgroepen die verbonden zijn met dit groepsadministratie account én waarmee de naam of adres overeenkomt met die van jouw groep in Ravot. Daardoor konden we niet automatisch de juiste groep selecteren. Neem contact op via hallo@stamhoofd.be om dit op te lossen.",
+    "translation": "We found several scout groups connected to this group administration account with the same name or address as your group in Ravot. Because of this, we couldn’t automatically select the correct group. Contact us at hallo@stamhoofd.be to resolve this."
+  },
+  "%a3b": {
+    "original": "Je kan lokaal snel een testprovider starten met Ravot CLI. Het onderstaand commando zal de nodige gegevens printen om hierboven in te vullen. De redirect URI is al de standaardwaarde die je aan het commando moet meegeven.",
+    "translation": "You can quickly start a local test provider with Ravot CLI. The command below will print the necessary data to fill in above. The redirect URI is already the default value you need to give to the command."
+  },
+  "%a3q": {
+    "original": "Verwijderde lokale groepen",
+    "translation": "Deleted local groups"
+  },
+  "%a44": {
+    "original": "Er staan leden in de groepsadministratie die nog niet in Ravot staan. Je kan deze schrappen of behouden.",
+    "translation": "There are members in the group administration who are not yet in Ravot. You can remove or keep them."
+  },
+  "%a49": {
+    "original": "Gestopte leiding of vrijwilligers moet je zelf schrappen. Ravot doet dit niet automatisch.",
+    "translation": "Leaders or volunteers who have stopped must be deleted by you. Ravot does not do this automatically."
+  },
+  "%a4R": {
+    "original": "We konden jouw scoutsgroep niet vinden in dit groepsadministratie account. Controleer het adres en de naam die je in Ravot hebt ingesteld en zorg dat deze overeen komt met de naam in de groepsadministratie.",
+    "translation": "We couldn't find your scout group in this group administration account. Please check the address and name you have set in Ravot and make sure it matches the name in the group administration."
+  },
+  "%a4w": {
+    "original": "Wijzigingen aan lokale groepen",
+    "translation": "Changes to local groups"
+  },
+  "%a5k": {
+    "original": "Activeer Ravot als je wilt beginnen verkopen",
+    "translation": "Activate Ravot to start selling"
+  },
+  "%a5m": {
+    "original": "De groepsadministratie reageerde niet. Kijk ook even na of er geen rare of foute gegevens staan ingesteld bij dit lid in Ravot of in de groepsadministratie zelf (bv. onbestaand adres, dubbele ouders, lege velden...). Pas de gegevens aan en probeer daarna opnieuw te synchroniseren. Vind je de oorzaak niet? Mogelijks zit er een fout in de groepsadministratie, neem dan contact met ons op via hallo@stamhoofd.be.",
+    "translation": "The group administration did not respond. Please also double-check that there are no strange or incorrect data set for this member in Ravot or in the group administration itself (e.g. invalid address, duplicate parents, empty fields, ...). Adjust the data and try synchronizing again. Still can't find the cause? There may be an error in the group administration; if so, contact us at hallo@stamhoofd.be."
+  },
+  "%a5t": {
+    "original": "We zijn niet helemaal zeker dat deze leden uit Ravot in de groepsadministratie op dezelfde persoon duiden. Kan je dit manueel verifiëren?",
+    "translation": "We're not completely sure that these members in Ravot refer to the same person in the group administration. Can you verify this manually?"
+  },
   "%a6": {
     "original": "Portaal voor beroepsmedewerkers",
     "translation": "Portal for staff members"
+  },
+  "%a6Y": {
+    "original": "Je moet minstens één adres toevoegen bij dit lid. Voeg een adres toe in Ravot en probeer daarna opnieuw te synchroniseren.",
+    "translation": "You must add at least one address for this member. Add an address in Ravot and try synchronizing again."
+  },
+  "%a7A": {
+    "original": "We kunnen geen lid toevoegen zonder functie. Ravot kan niet weten welke functies dit lid moet krijgen. Lees de documentatie na.",
+    "translation": "We can't add a member without a role. Ravot cannot tell which roles this member should receive. Please read the documentation."
+  },
+  "%a7q": {
+    "original": "Wijzigingen aan deze lokale groep",
+    "translation": "Changes to this local group"
+  },
+  "%a7y": {
+    "original": "Lokale groepen",
+    "translation": "Local groups"
+  },
+  "%a8L": {
+    "original": "Deze leiding schreef ook in via Ravot. Ravot zet hun gegevens over naar de groepsadministratie, maar je moet zelf nog de juiste functies toekennen in de groepsadministratie.",
+    "translation": "These leaders also registered via Ravot. Ravot transfers their data to the group administration, but you must assign the correct roles yourself in the group administration."
+  },
+  "%a8b": {
+    "original": "Nieuwe lokale groepen",
+    "translation": "New local groups"
+  },
+  "%a8z": {
+    "original": "Deze leiding staat in de groepsadministratie, maar niet in Ravot. Hun gegevens worden niet aangepast door Ravot. Kijk de gegevens en functies na in de groepsadministratie zelf.",
+    "translation": "This leader is listed in the group administration, but not in Ravot. Their data is not managed by Ravot. Please check the data and roles directly in the group administration."
+  },
+  "%a9K": {
+    "original": "Het groepsnummer dat we hebben gevonden in de groepsadministratie van dit S&GV account komt niet overeen met het groepsnummer van de scoutsgroep waarmee Ravot het laatst heeft gesynchroniseerd. Kijk na of je wel bent ingelogd op het juiste account in de groepsadministratie en probeer opnieuw. Welke van de twee groepsnummers is juist? Laatst gebruikt: {lastUsedGroupNumber} of groepsnummer huidige account: {currentGroupNumber}? Geef het door aan hallo@stamhoofd.be om het te corrigeren.",
+    "translation": "The group number we found in the group administration for this S&GV account does not match the group number of the scout group Ravot last synchronized with. Please check if you are logged into the correct account in the group administration and try again. Which of the two group numbers is correct? Last used: {lastUsedGroupNumber} or current account group number: {currentGroupNumber}? Please inform hallo@stamhoofd.be to correct this."
   },
   "%ad": {
     "original": "Een hoofdbeheerder van jouw groep moet eerst een afzender toevoegen die je kan gebruiken voor je een bericht kan versturen.",

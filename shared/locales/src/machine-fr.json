@@ -22263,6 +22263,10 @@
     "original": "Stripe account verwijderd",
     "translation": "Compte Stripe supprimé"
   },
+  "%a1F": {
+    "original": "{{if subject 'De e-mail ‘' subject '’'}}{{unless subject 'Een e-mail'}} werd door {{e}} als fraude, phishing of virus gemarkeerd",
+    "translation": "{{if subject 'L’e-mail « ' subject ' »'}}{{unless subject 'Un e-mail'}} a été signalé par {{e}} comme fraude, tentative d’hameçonnage ou virus"
+  },
   "%a1G": {
     "original": "Bestelling {number}",
     "translation": "Commande {number}"
@@ -22379,6 +22383,10 @@
     "original": "overschrijvingen beheren",
     "translation": "gérer les virements"
   },
+  "%a1q": {
+    "original": "E-mailsjabloon {{e}} werd verwijderd{{if org \" voor \" org}}",
+    "translation": "Le modèle d'e-mail {{e}} a été supprimé{{if org \" pour \" org}}"
+  },
   "%a1r": {
     "original": "Er is een onbekende fout opgetreden",
     "translation": "Une erreur inconnue s'est produite"
@@ -22458,6 +22466,10 @@
   "%a2B": {
     "original": "Zaalplan aanpassen",
     "translation": "Adapter le plan de salle"
+  },
+  "%a2C": {
+    "original": "{{if subject 'De e-mail ‘' subject '’'}}{{unless subject 'Een e-mail'}} werd door {{e}} als spam gemarkeerd",
+    "translation": "{{if subject 'L’e-mail « ' subject ' »'}}{{unless subject 'Un e-mail'}} a été marqué comme indésirable par {{e}}"
   },
   "%a2D": {
     "original": "voornaam",
@@ -22547,6 +22559,10 @@
     "original": "Nieuwe toegekende functies",
     "translation": "Nouvelles fonctions attribuées"
   },
+  "%a2f": {
+    "original": "{{if subject 'De e-mail ‘' subject '’'}}{{unless subject 'Een e-mail'}} naar {{e}} is mislukt",
+    "translation": "{{if subject 'L’e-mail « ' subject ' »'}}{{unless subject 'Un e-mail'}} vers {{e}} n'a pas pu être envoyé"
+  },
   "%a2h": {
     "original": "We konden UiTPAS niet bereiken om het kansentarief op te zoeken. Probeer het later opnieuw.",
     "translation": "Nous n’avons pas pu joindre UiTPAS pour rechercher le tarif réduit. Veuillez réessayer plus tard."
@@ -22579,6 +22595,14 @@
     "original": "Openstaand bedrag {{b}} van {{payer}} werd verwijderd",
     "translation": "Le montant en attente {{b}} de {{payer}} a été supprimé"
   },
+  "%a2p": {
+    "original": "Verzonden door {{sender}}{{if org \" (\" org \")\"}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Volledig antwoord: ' response newline}}Soms doen mensen dit per ongeluk. Vraag hen dan de e-mail terug als 'geen spam' te markeren.",
+    "translation": "Envoyé par {{sender}}{{if org \" (\" org \")\"}}{{newline}}{{if subType 'Raison : ' subType newline}}{{if response 'Réponse complète : ' response newline}}Il arrive que des personnes fassent ceci par erreur. Demandez-leur alors de marquer le mail comme 'pas indésirable'."
+  },
+  "%a2q": {
+    "original": "{{if org 'De instellingen van ' org ' werden gewijzigd'}}{{unless org 'De instellingen werden gewijzigd'}}",
+    "translation": "{{if org 'Les paramètres de ' org ' ont été modifiés'}}{{unless org 'Les paramètres ont été modifiés'}}"
+  },
   "%a2r": {
     "original": "Wijzigingen aan openstaande bedragen",
     "translation": "Modifications aux soldes ouverts"
@@ -22598,6 +22622,10 @@
   "%a2v": {
     "original": "tonen in ledenportaal",
     "translation": "afficher dans le portail des membres"
+  },
+  "%a2w": {
+    "original": "{{if subject 'De e-mail ‘' subject '’'}}{{unless subject 'Een e-mail'}} naar {{e}} is permanent mislukt",
+    "translation": "{{if subject 'L’e-mail « ' subject ' »'}}{{unless subject 'Un e-mail'}} à destination de {{e}} a définitivement échoué"
   },
   "%a2y": {
     "original": "einddatum",
@@ -22638,6 +22666,10 @@
   "%a38": {
     "original": "bundelkortingen",
     "translation": "réductions pour plusieurs inscriptions"
+  },
+  "%a39": {
+    "original": "Functie {{r}}{{if g \" van \" g}}{{if org \" (\" org \")\"}} werd verwijderd van {{m}}",
+    "translation": "La fonction {{r}}{{if g \" de \" g}}{{if org \" (\" org \")\"}} a été retirée à {{m}}"
   },
   "%a3B": {
     "original": "Er is nog geen bestelling gekoppeld aan deze plaats.",
@@ -22682,6 +22714,10 @@
   "%a3M": {
     "original": "standaard",
     "translation": "par défaut"
+  },
+  "%a3N": {
+    "original": "E-mailsjabloon {{e}} werd gewijzigd{{if org \" voor \" org}}",
+    "translation": "Le modèle d'e-mail {{e}} a été modifié{{if org \" pour \" org}}"
   },
   "%a3O": {
     "original": "antwoorden",
@@ -22907,6 +22943,10 @@
     "original": "Betalingen en openstaande bedragen",
     "translation": "Paiements et montants en attente"
   },
+  "%a4X": {
+    "original": "E-mail {{e}} werd succesvol verzonden aan {{c}} {{ plural c 'ontvanger' 'ontvangers' }}",
+    "translation": "L'e-mail {{e}} a été envoyé avec succès à {{c}} {{ plural c 'destinataire' 'destinataires' }}"
+  },
   "%a4Y": {
     "original": "groepen aanmaken",
     "translation": "créer des groupes"
@@ -23003,6 +23043,10 @@
     "original": "naam op bankkaart",
     "translation": "nom sur la carte bancaire"
   },
+  "%a51": {
+    "original": "Verzonden door {{sender}}{{if org \" (\" org \")\"}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Volledig antwoord: ' response newline}}Wellicht gaat het om een tijdelijk probleem (bv. volle inbox).",
+    "translation": "Envoyé par {{sender}}{{if org \" (\" org \")\"}}{{newline}}{{if subType 'Raison : ' subType newline}}{{if response 'Réponse complète : ' response newline}}Il s’agit probablement d’un problème temporaire (par exemple : boîte de réception pleine)."
+  },
   "%a52": {
     "original": "Heb je jouw key opgeslagen?",
     "translation": "Avez-vous sauvegardé votre clé ?"
@@ -23042,6 +23086,10 @@
   "%a5D": {
     "original": "De naam van de zaal moet minstens 2 karakters lang zijn",
     "translation": "Le nom de la salle doit comporter au moins 2 caractères."
+  },
+  "%a5E": {
+    "original": "E-mail {{e}} werd ingepland om te verzenden aan {{c}} {{ plural c 'ontvanger' 'ontvangers' }}",
+    "translation": "L'e-mail {{e}} a été planifié pour être envoyé à {{c}} {{ plural c 'destinataire' 'destinataires' }}"
   },
   "%a5F": {
     "original": "HTML-bestanden groter dan 1MB kunnen niet worden gebruikt.",
@@ -23339,6 +23387,10 @@
     "original": "Verwijderde bestellingen",
     "translation": "Commandes supprimées"
   },
+  "%a6m": {
+    "original": "Functie {{r}}{{if g \" van \" g}}{{if org \" (\" org \")\"}} werd gewijzigd bij {{m}}",
+    "translation": "La fonction {{r}}{{if g \" de \" g}}{{if org \" (\" org \")\"}} a été modifiée chez {{m}}"
+  },
   "%a6n": {
     "original": "Deze leden zijn nog in hun proefperiode en worden pas naar de groepsadministratie overgezet bij een synchronisatie na het einde van hun proefperiode.",
     "translation": "Ces membres sont encore en période d'essai et ne seront transférés vers l'administration de groupe qu'après une synchronisation à la fin de leur période d'essai."
@@ -23547,6 +23599,10 @@
     "original": "Wijzigingen aan deze vereniging",
     "translation": "Modifications à cette association"
   },
+  "%a7r": {
+    "original": "{member}: functie toegekend {functie}",
+    "translation": "{member} : fonction attribuée {functie}"
+  },
   "%a7s": {
     "original": "naamloos",
     "translation": "sans nom"
@@ -23590,6 +23646,14 @@
   "%a82": {
     "original": "Account {{u}} werd verwijderd",
     "translation": "Le compte {{u}} a été supprimé"
+  },
+  "%a83": {
+    "original": "Verzonden door {{sender}}{{if org \" (\" org \")\"}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Volledig antwoord: ' response}}",
+    "translation": "Envoyé par {{sender}}{{if org \" (\" org \")\"}}{{newline}}{{if subType 'Raison : ' subType newline}}{{if response 'Réponse complète : ' response}}"
+  },
+  "%a84": {
+    "original": "Functie {{r}}{{if g \" van \" g}}{{if org \" (\" org \")\"}} werd toegekend aan {{m}}",
+    "translation": "La fonction {{r}}{{if g \" de \" g}}{{if org \" (\" org \")\"}} a été attribuée à {{m}}"
   },
   "%a85": {
     "original": "Ja, opgeslagen",
@@ -23650,6 +23714,10 @@
   "%a8Q": {
     "original": "Groei automatisch om de volledige rij te vullen",
     "translation": "Agrandir automatiquement pour remplir toute la rangée"
+  },
+  "%a8S": {
+    "original": "De beveiligingscode van {{m}} werd opgevraagd{{if method ' via ' method}}{{if recipient ' naar ' recipient}}",
+    "translation": "Le code de sécurité de {{m}} a été demandé{{if method ' via ' method}}{{if recipient ' vers ' recipient}}"
   },
   "%a8T": {
     "original": "Het werkjaar {{p}} werd verwijderd",
@@ -23743,6 +23811,10 @@
     "original": "De groepsadministratie van Scouts en Gidsen Vlaanderen reageerde niet binnen 30 seconden. Mogelijks is Scouts en Gidsen Vlaanderen even onbereikbaar of heb je een onstabiele internetverbinding. Probeer het later opnieuw.",
     "translation": "L'administration de groupe des Scouts et Guides de Flandre n'a pas répondu dans les 30 secondes. Il se peut que Scouts et Guides de Flandre soit temporairement indisponible ou que votre connexion internet soit instable. Veuillez réessayer plus tard."
   },
+  "%a8u": {
+    "original": "E-mailsjabloon {{e}} werd aangemaakt{{if org \" voor \" org}}",
+    "translation": "Le modèle d'e-mail {{e}} a été créé{{if org \" pour \" org}}"
+  },
   "%a8v": {
     "original": "We konden UiTPAS niet bereiken om UiTPAS-organisaties op te zoeken. Probeer het later opnieuw.",
     "translation": "Nous n'avons pas pu joindre UiTPAS pour rechercher des organisations UiTPAS. Veuillez réessayer plus tard."
@@ -23826,6 +23898,10 @@
   "%a9G": {
     "original": "land",
     "translation": "pays"
+  },
+  "%a9I": {
+    "original": "Verzonden door {{sender}}{{if org \" (\" org \")\"}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Volledig antwoord: ' response newline}}De e-mailprovider gaat ervanuit dat dit een permanent probleem is, dus toekomstige e-mails zullen niet meer verzonden worden naar dit adres. Meestal komt dit voor bij een ongeldig e-mailadres.",
+    "translation": "Envoyé par {{sender}}{{if org \" (\" org \")\"}}{{newline}}{{if subType 'Raison : ' subType newline}}{{if response 'Réponse complète : ' response newline}}Le fournisseur de messagerie considère qu'il s'agit d'un problème permanent, donc les prochains e-mails ne seront plus envoyés à cette adresse. Cela arrive généralement si l'adresse e-mail est incorrecte."
   },
   "%a9K": {
     "original": "Het groepsnummer dat we hebben gevonden in de groepsadministratie van dit S&GV account komt niet overeen met het groepsnummer van de scoutsgroep waarmee Stamhoofd het laatst heeft gesynchroniseerd. Kijk na of je wel bent ingelogd op het juiste account in de groepsadministratie en probeer opnieuw. Welke van de twee groepsnummers is juist? Laatst gebruikt: {lastUsedGroupNumber} of groepsnummer huidige account: {currentGroupNumber}? Geef het door aan hallo@stamhoofd.be om het te corrigeren.",

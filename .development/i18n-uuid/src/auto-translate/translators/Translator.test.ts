@@ -52,3 +52,34 @@ it('translates variant maps using each variant as the original batch value', asy
     expect(result).toBeInstanceOf(Map);
     expect(result.get('greeting')).toContain('Dag');
 });
+
+it('accepts translated string literals inside template helpers', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(promptLogger, 'error').mockImplementation(() => {});
+    const translator = createTranslator();
+    const validate = (original: string, translation: string) => translator['validateTranslation'](original, translation);
+
+    expect(validate(
+        `{{if subject 'De e-mail ‘' subject '’'}}{{unless subject 'Een e-mail'}} naar {{e}} is mislukt`,
+        `{{if subject 'The email "' subject '"'}}{{unless subject 'An email'}} to {{e}} failed to deliver`,
+    )).toBe(true);
+    expect(validate(
+        'E-mailsjabloon {{e}} werd verwijderd{{if org " voor " org}}',
+        `Email template {{e}} was deleted{{if org ' for ' org}}`,
+    )).toBe(true);
+    expect(validate(
+        `E-mail {{e}} werd verzonden aan {{c}} {{ plural c 'ontvanger' 'ontvangers' }}`,
+        `Email {{e}} was sent to {{c}} {{plural c 'recipient' 'recipients'}}`,
+    )).toBe(true);
+});
+
+it('rejects changed variables or helpers inside template helpers', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(promptLogger, 'error').mockImplementation(() => {});
+    const translator = createTranslator();
+    const validate = (original: string, translation: string) => translator['validateTranslation'](original, translation);
+
+    expect(validate('Verwijderd{{if org " voor " org}}', `Deleted{{if group ' for ' group}}`)).toBe(false);
+    expect(validate('Verwijderd{{if org " voor " org}}', `Deleted{{unless org ' for ' org}}`)).toBe(false);
+    expect(validate('Verwijderd{{if org " voor " org}}', `Deleted{{if org ' for '}}`)).toBe(false);
+});

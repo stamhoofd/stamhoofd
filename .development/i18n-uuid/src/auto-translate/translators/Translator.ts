@@ -10,6 +10,18 @@ import { promptLogger } from '../PromptLogger.js';
 import type { TranslationManager } from '../TranslationManager.js';
 import type { AfterBatchTranslatedCallback, ITranslator } from './ITranslator.js';
 
+/**
+ * Quoted strings inside `{{...}}` are helper literals that should be translated
+ * (e.g. `{{if org " voor " org}}`), so only the helper names and variables are compared.
+ */
+function normalizeTemplateExpressions(text: string): string {
+    const quoted = /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g;
+    return text.replace(/\{\{((?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|[^}'"])*)\}\}/g, (_, expression: string) => {
+        const words = expression.replace(quoted, ' "" ').trim().split(/\s+/);
+        return `{{${words.join(' ')}}}`;
+    });
+}
+
 export abstract class Translator implements ITranslator {
     // Max amount of characters in a batch
     protected abstract readonly maxBatchLength: number;
@@ -502,8 +514,8 @@ ${error}`;
         }
 
         const regex = /\{((?:.|[\r\n])*?)\}/g;
-        const originalMatches = original.matchAll(regex);
-        const translationMatches = translation.matchAll(regex);
+        const originalMatches = normalizeTemplateExpressions(original).matchAll(regex);
+        const translationMatches = normalizeTemplateExpressions(translation).matchAll(regex);
         const originalArguments = [...originalMatches].map(match => match[1]);
         const translationArguments = [...translationMatches].map(
             match => match[1],

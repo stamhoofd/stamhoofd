@@ -22075,6 +22075,10 @@
     "original": "Stripe account verwijderd",
     "translation": "Stripe account deleted"
   },
+  "%a1F": {
+    "original": "{{if subject 'De e-mail ‘' subject '’'}}{{unless subject 'Een e-mail'}} werd door {{e}} als fraude, phishing of virus gemarkeerd",
+    "translation": "{{if subject 'The email ‘' subject '’'}}{{unless subject 'An email'}} was marked as fraud, phishing or virus by {{e}}"
+  },
   "%a1G": {
     "original": "Bestelling {number}",
     "translation": "Order {number}"
@@ -22191,6 +22195,10 @@
     "original": "overschrijvingen beheren",
     "translation": "manage transfers"
   },
+  "%a1q": {
+    "original": "E-mailsjabloon {{e}} werd verwijderd{{if org \" voor \" org}}",
+    "translation": "Email template {{e}} was deleted{{if org ' for ' org}}"
+  },
   "%a1r": {
     "original": "Er is een onbekende fout opgetreden",
     "translation": "An unknown error occurred"
@@ -22270,6 +22278,10 @@
   "%a2B": {
     "original": "Zaalplan aanpassen",
     "translation": "Edit room layout"
+  },
+  "%a2C": {
+    "original": "{{if subject 'De e-mail ‘' subject '’'}}{{unless subject 'Een e-mail'}} werd door {{e}} als spam gemarkeerd",
+    "translation": "{{if subject 'The email ‘' subject '’'}}{{unless subject 'An email'}} was marked as spam by {{e}}"
   },
   "%a2D": {
     "original": "voornaam",
@@ -22359,6 +22371,10 @@
     "original": "Nieuwe toegekende functies",
     "translation": "New assigned roles"
   },
+  "%a2f": {
+    "original": "{{if subject 'De e-mail ‘' subject '’'}}{{unless subject 'Een e-mail'}} naar {{e}} is mislukt",
+    "translation": "{{if subject 'The email ‘' subject '’'}}{{unless subject 'An email'}} to {{e}} failed to deliver"
+  },
   "%a2h": {
     "original": "We konden UiTPAS niet bereiken om het kansentarief op te zoeken. Probeer het later opnieuw.",
     "translation": "We were unable to reach UiTPAS to check the discounted rate. Please try again later."
@@ -22391,6 +22407,14 @@
     "original": "Openstaand bedrag {{b}} van {{payer}} werd verwijderd",
     "translation": "Open amount {{b}} from {{payer}} was deleted"
   },
+  "%a2p": {
+    "original": "Verzonden door {{sender}}{{if org \" (\" org \")\"}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Volledig antwoord: ' response newline}}Soms doen mensen dit per ongeluk. Vraag hen dan de e-mail terug als 'geen spam' te markeren.",
+    "translation": "Sent by {{sender}}{{if org ' (' org ')'}}{{newline}}{{if subType 'Reason: ' subType newline}}{{if response 'Full response: ' response newline}}Sometimes this happens by accident. In that case, ask them to mark the email as 'not spam'."
+  },
+  "%a2q": {
+    "original": "{{if org 'De instellingen van ' org ' werden gewijzigd'}}{{unless org 'De instellingen werden gewijzigd'}}",
+    "translation": "{{if org 'The settings of ' org ' were changed'}}{{unless org 'The settings were changed'}}"
+  },
   "%a2r": {
     "original": "Wijzigingen aan openstaande bedragen",
     "translation": "Changes to open amounts"
@@ -22410,6 +22434,10 @@
   "%a2v": {
     "original": "tonen in ledenportaal",
     "translation": "show in member portal"
+  },
+  "%a2w": {
+    "original": "{{if subject 'De e-mail ‘' subject '’'}}{{unless subject 'Een e-mail'}} naar {{e}} is permanent mislukt",
+    "translation": "{{if subject 'The email ‘' subject '’'}}{{unless subject 'An email'}} to {{e}} has permanently failed"
   },
   "%a2y": {
     "original": "einddatum",
@@ -22450,6 +22478,10 @@
   "%a38": {
     "original": "bundelkortingen",
     "translation": "bundle discounts"
+  },
+  "%a39": {
+    "original": "Functie {{r}}{{if g \" van \" g}}{{if org \" (\" org \")\"}} werd verwijderd van {{m}}",
+    "translation": "Role {{r}}{{if g ' of ' g}}{{if org ' (' org ')'}} was removed from {{m}}"
   },
   "%a3B": {
     "original": "Er is nog geen bestelling gekoppeld aan deze plaats.",
@@ -22494,6 +22526,10 @@
   "%a3M": {
     "original": "standaard",
     "translation": "default"
+  },
+  "%a3N": {
+    "original": "E-mailsjabloon {{e}} werd gewijzigd{{if org \" voor \" org}}",
+    "translation": "Email template {{e}} was edited{{if org ' for ' org}}"
   },
   "%a3O": {
     "original": "antwoorden",
@@ -22719,6 +22755,10 @@
     "original": "Betalingen en openstaande bedragen",
     "translation": "Payments and outstanding amounts"
   },
+  "%a4X": {
+    "original": "E-mail {{e}} werd succesvol verzonden aan {{c}} {{ plural c 'ontvanger' 'ontvangers' }}",
+    "translation": "Email {{e}} was successfully sent to {{c}} {{ plural c 'recipient' 'recipients' }}"
+  },
   "%a4Y": {
     "original": "groepen aanmaken",
     "translation": "create groups"
@@ -22815,6 +22855,10 @@
     "original": "naam op bankkaart",
     "translation": "name on bank card"
   },
+  "%a51": {
+    "original": "Verzonden door {{sender}}{{if org \" (\" org \")\"}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Volledig antwoord: ' response newline}}Wellicht gaat het om een tijdelijk probleem (bv. volle inbox).",
+    "translation": "Sent by {{sender}}{{if org ' (' org ')'}}{{newline}}{{if subType 'Reason: ' subType newline}}{{if response 'Full response: ' response newline}}This may be a temporary issue (e.g., a full inbox)."
+  },
   "%a52": {
     "original": "Heb je jouw key opgeslagen?",
     "translation": "Did you save your key?"
@@ -22854,6 +22898,10 @@
   "%a5D": {
     "original": "De naam van de zaal moet minstens 2 karakters lang zijn",
     "translation": "The name of the room must be at least 2 characters long"
+  },
+  "%a5E": {
+    "original": "E-mail {{e}} werd ingepland om te verzenden aan {{c}} {{ plural c 'ontvanger' 'ontvangers' }}",
+    "translation": "Email {{e}} is scheduled to be sent to {{c}} {{ plural c 'recipient' 'recipients' }}"
   },
   "%a5F": {
     "original": "HTML-bestanden groter dan 1MB kunnen niet worden gebruikt.",
@@ -23151,6 +23199,10 @@
     "original": "Verwijderde bestellingen",
     "translation": "Deleted orders"
   },
+  "%a6m": {
+    "original": "Functie {{r}}{{if g \" van \" g}}{{if org \" (\" org \")\"}} werd gewijzigd bij {{m}}",
+    "translation": "Role {{r}}{{if g ' of ' g}}{{if org ' (' org ')'}} was updated for {{m}}"
+  },
   "%a6n": {
     "original": "Deze leden zijn nog in hun proefperiode en worden pas naar de groepsadministratie overgezet bij een synchronisatie na het einde van hun proefperiode.",
     "translation": "These members are still in their trial period and will only be transferred to the group administration after a synchronization following the end of that period."
@@ -23359,6 +23411,10 @@
     "original": "Wijzigingen aan deze vereniging",
     "translation": "Changes to this association"
   },
+  "%a7r": {
+    "original": "{member}: functie toegekend {functie}",
+    "translation": "{member}: role assigned {functie}"
+  },
   "%a7s": {
     "original": "naamloos",
     "translation": "untitled"
@@ -23402,6 +23458,14 @@
   "%a82": {
     "original": "Account {{u}} werd verwijderd",
     "translation": "Account {{u}} has been deleted"
+  },
+  "%a83": {
+    "original": "Verzonden door {{sender}}{{if org \" (\" org \")\"}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Volledig antwoord: ' response}}",
+    "translation": "Sent by {{sender}}{{if org ' (' org ')'}}{{newline}}{{if subType 'Reason: ' subType newline}}{{if response 'Full response: ' response}}"
+  },
+  "%a84": {
+    "original": "Functie {{r}}{{if g \" van \" g}}{{if org \" (\" org \")\"}} werd toegekend aan {{m}}",
+    "translation": "Role {{r}}{{if g ' of ' g}}{{if org ' (' org ')'}} was assigned to {{m}}"
   },
   "%a85": {
     "original": "Ja, opgeslagen",
@@ -23462,6 +23526,10 @@
   "%a8Q": {
     "original": "Groei automatisch om de volledige rij te vullen",
     "translation": "Grow automatically to fill the entire row"
+  },
+  "%a8S": {
+    "original": "De beveiligingscode van {{m}} werd opgevraagd{{if method ' via ' method}}{{if recipient ' naar ' recipient}}",
+    "translation": "{{m}}'s security code was requested{{if method ' via ' method}}{{if recipient ' to ' recipient}}"
   },
   "%a8T": {
     "original": "Het werkjaar {{p}} werd verwijderd",
@@ -23555,6 +23623,10 @@
     "original": "De groepsadministratie van Scouts en Gidsen Vlaanderen reageerde niet binnen 30 seconden. Mogelijks is Scouts en Gidsen Vlaanderen even onbereikbaar of heb je een onstabiele internetverbinding. Probeer het later opnieuw.",
     "translation": "The group administration of Scouts and Guides Flanders did not respond within 30 seconds. Scouts and Guides Flanders may be temporarily unavailable, or your internet connection may be unstable. Please try again later."
   },
+  "%a8u": {
+    "original": "E-mailsjabloon {{e}} werd aangemaakt{{if org \" voor \" org}}",
+    "translation": "Email template {{e}} was created{{if org ' for ' org}}"
+  },
   "%a8v": {
     "original": "We konden UiTPAS niet bereiken om UiTPAS-organisaties op te zoeken. Probeer het later opnieuw.",
     "translation": "We could not reach UiTPAS to look up UiTPAS organizations. Please try again later."
@@ -23638,6 +23710,10 @@
   "%a9G": {
     "original": "land",
     "translation": "country"
+  },
+  "%a9I": {
+    "original": "Verzonden door {{sender}}{{if org \" (\" org \")\"}}{{newline}}{{if subType 'Reden: ' subType newline}}{{if response 'Volledig antwoord: ' response newline}}De e-mailprovider gaat ervanuit dat dit een permanent probleem is, dus toekomstige e-mails zullen niet meer verzonden worden naar dit adres. Meestal komt dit voor bij een ongeldig e-mailadres.",
+    "translation": "Sent by {{sender}}{{if org ' (' org ')'}}{{newline}}{{if subType 'Reason: ' subType newline}}{{if response 'Full response: ' response newline}}The email provider indicates that this is a permanent issue, so future emails will not be sent to this address. This typically happens if the email address is invalid."
   },
   "%a9K": {
     "original": "Het groepsnummer dat we hebben gevonden in de groepsadministratie van dit S&GV account komt niet overeen met het groepsnummer van de scoutsgroep waarmee Stamhoofd het laatst heeft gesynchroniseerd. Kijk na of je wel bent ingelogd op het juiste account in de groepsadministratie en probeer opnieuw. Welke van de twee groepsnummers is juist? Laatst gebruikt: {lastUsedGroupNumber} of groepsnummer huidige account: {currentGroupNumber}? Geef het door aan hallo@stamhoofd.be om het te corrigeren.",
