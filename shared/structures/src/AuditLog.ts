@@ -107,6 +107,11 @@ export enum AuditLogType {
     UserTwoFactorMethodDeleted = 'UserTwoFactorMethodDeleted',
     UserRecoveryCodesRegenerated = 'UserRecoveryCodesRegenerated',
 
+    /**
+     * An administrator removed all the two-factor methods of another user
+     */
+    UserTwoFactorReset = 'UserTwoFactorReset',
+
     // Impersonation
     UserImpersonated = 'UserImpersonated',
 
@@ -248,6 +253,8 @@ export function getAuditLogTypeName(type: AuditLogType): string {
             return $t('%Zhl');
         case AuditLogType.UserRecoveryCodesRegenerated:
             return $t('%ZgW');
+        case AuditLogType.UserTwoFactorReset:
+            return $t('Gewiste tweestapsverificatie');
 
         case AuditLogType.UserImpersonated:
             return $t('%Zn3');
@@ -425,6 +432,8 @@ export function getAuditLogTypeIcon(type: AuditLogType): [icon: string, subIcon?
             return ['key', 'trash red stroke'];
         case AuditLogType.UserRecoveryCodesRegenerated:
             return ['recovery-keys', 'sync stroke'];
+        case AuditLogType.UserTwoFactorReset:
+            return ['key', 'trash red stroke'];
 
         case AuditLogType.UserImpersonated:
             return ['user', 'eye'];
@@ -611,6 +620,8 @@ function getAuditLogTypeTitleTemplate(type: AuditLogType): string {
             return $t('%Zhb');
         case AuditLogType.UserRecoveryCodesRegenerated:
             return $t('%ZgU');
+        case AuditLogType.UserTwoFactorReset:
+            return $t('De tweestapsverificatie van {{u}} werd volledig gewist door een beheerder');
 
         case AuditLogType.UserImpersonated:
             return $t('%Zms');
@@ -784,6 +795,7 @@ export function getAuditLogTypeReplacements(type: AuditLogType): string[] {
         case AuditLogType.UserEdited:
         case AuditLogType.UserDeleted:
         case AuditLogType.UserRecoveryCodesRegenerated:
+        case AuditLogType.UserTwoFactorReset:
             return ['u'];
 
         case AuditLogType.UserTwoFactorMethodAdded:

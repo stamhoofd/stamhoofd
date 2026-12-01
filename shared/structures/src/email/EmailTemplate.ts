@@ -114,6 +114,17 @@ export enum EmailTemplateType {
      */
     EmailChangedNotification = 'EmailChangedNotification',
 
+    /**
+     * E-mail sent to a user when an administrator removed all their two-factor methods.
+     */
+    TwoFactorResetNotification = 'TwoFactorResetNotification',
+
+    /**
+     * E-mail sent to the other full platform administrators when an administrator removed all the
+     * two-factor methods of a user, so this cannot happen unnoticed.
+     */
+    TwoFactorResetAdminNotification = 'TwoFactorResetAdminNotification',
+
     AdminInvitation = 'AdminInvitation',
     AdminInvitationNewUser = 'AdminInvitationNewUser',
 
@@ -419,6 +430,10 @@ export class EmailTemplate extends AutoEncoder {
                 return $t('%po');
             case EmailTemplateType.EmailChangedNotification:
                 return $t('%a4I');
+            case EmailTemplateType.TwoFactorResetNotification:
+                return $t('Tweestapsverificatie gewist door een beheerder');
+            case EmailTemplateType.TwoFactorResetAdminNotification:
+                return $t('Tweestapsverificatie gewist: melding aan hoofdbeheerders');
             case EmailTemplateType.AdminInvitation:
                 return $t('%pp');
             case EmailTemplateType.AdminInvitationNewUser:
@@ -535,6 +550,8 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.VerifyEmail:
             case EmailTemplateType.VerifyEmailWithoutCode:
             case EmailTemplateType.EmailChangedNotification:
+            case EmailTemplateType.TwoFactorResetNotification:
+            case EmailTemplateType.TwoFactorResetAdminNotification:
             case EmailTemplateType.MemberSecurityCode:
                 return $t('%pw');
 
@@ -723,6 +740,14 @@ export class EmailTemplate extends AutoEncoder {
                 return $t('%qC');
             case EmailTemplateType.EmailChangedNotification:
                 return $t('%a1s');
+            case EmailTemplateType.TwoFactorResetNotification:
+                return $t(
+                    'Deze e-mail wordt verzonden naar een gebruiker als een beheerder alle methodes voor tweestapsverificatie van het account heeft gewist.',
+                );
+            case EmailTemplateType.TwoFactorResetAdminNotification:
+                return $t(
+                    'Deze e-mail wordt verzonden naar alle andere hoofdbeheerders als een beheerder de tweestapsverificatie van een account heeft gewist.',
+                );
             case EmailTemplateType.AdminInvitation:
                 return $t('%qD');
             case EmailTemplateType.AdminInvitationNewUser:
@@ -944,6 +969,14 @@ export class EmailTemplate extends AutoEncoder {
 
         if (type === EmailTemplateType.EmailChangedNotification) {
             return [...ExampleReplacements.default, ExampleReplacements.all.newEmail];
+        }
+
+        if (type === EmailTemplateType.TwoFactorResetAdminNotification) {
+            return [
+                ...ExampleReplacements.default,
+                ExampleReplacements.all.adminName,
+                ExampleReplacements.all.accountEmail,
+            ];
         }
 
         if (type === EmailTemplateType.MemberSecurityCode) {
