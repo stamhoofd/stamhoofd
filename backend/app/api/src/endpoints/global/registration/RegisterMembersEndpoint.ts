@@ -68,6 +68,12 @@ export const demoLimiter = new RateLimiter({
     ],
 });
 
+/**
+ * The HTTP server closes a connection after 61 seconds without activity (see boot.ts). A checkout
+ * that waited this long still has enough time to finish under a high load.
+ */
+const maxQueueWaitTime = 30_000;
+
 export type RegistrationWithMemberAndGroup = Registration & { member: Member } & { group: Group };
 
 function hasStockLimit(group: Group) {
@@ -178,11 +184,42 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             }
         }
 
+        const queuedAt = Date.now();
+
         // Checkouts of the same organization are handled one at a time, so the stock a cart is
         // validated against already includes the registrations and reservations made just before it
         return await QueueHandler.schedule('register-members-' + organization.id, async () => {
+            this.throwIfQueuedCheckoutIsStale(request, queuedAt);
             return await this.register(request, { organization, user, whoWillPayNow });
         });
+    }
+
+    /**
+     * When the connection is gone, nobody receives the response: the checkout would still reserve
+     * stock and create a payment. A checkout that waited too long might not finish before the
+     * connection times out either.
+     */
+    private throwIfQueuedCheckoutIsStale(
+        request: DecodedRequest<Params, Query, Body>,
+        queuedAt: number,
+    ) {
+        let message: string | null = null;
+        if (request.request.request?.socket.destroyed) {
+            message = 'Connection closed while waiting in the queue';
+        } else if (Date.now() - queuedAt > maxQueueWaitTime) {
+            message = 'Checkout waited too long in the queue';
+        }
+
+        if (message) {
+            throw new SimpleError({
+                code: 'too_busy',
+                message,
+                human: $t(
+                    'Er schrijven momenteel veel mensen tegelijk in. Probeer het over enkele ogenblikken opnieuw.',
+                ),
+                statusCode: 503,
+            });
+        }
     }
 
     private async register(

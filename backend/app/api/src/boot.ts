@@ -232,6 +232,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
 
     if (routerServer.server) {
         // Default timeout is a bit too short
+        // RegisterMembersEndpoint refuses queued checkouts in time to answer before this timeout
         routerServer.server.timeout = 61000;
     }
 
