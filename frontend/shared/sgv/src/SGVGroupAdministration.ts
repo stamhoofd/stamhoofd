@@ -71,9 +71,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
             if (groups.length === 0) {
                 throw new SimpleError({
                     code: '',
-                    message: $t(
-                        '%a4R',
-                    ),
+                    message: $t('%a4R'),
                 });
             }
             if (groups.length > 1) {
@@ -97,9 +95,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
                 // not fixed? throw
                 throw new SimpleError({
                     code: '',
-                    message: $t(
-                        '%a2T',
-                    ),
+                    message: $t('%a2T'),
                 });
             }
 
@@ -109,9 +105,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
             if (!this.groupNumber) {
                 throw new SimpleError({
                     code: 'missing_group_number',
-                    message: $t(
-                        '%a7D',
-                    ),
+                    message: $t('%a7D'),
                 });
             }
 
@@ -134,8 +128,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
                 if (externalGroupNumber !== this.groupNumber) {
                     throw new SimpleError({
                         code: 'wrong_group_number',
-                        message: $t(
-                            '%a9K',
+                        message: $t('%a9K',
                             {
                                 lastUsedGroupNumber: externalGroupNumber ?? '',
                                 currentGroupNumber: this.groupNumber,
@@ -244,9 +237,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
         ) {
             throw new SimpleError({
                 code: 'permission_denied',
-                message: $t(
-                    '%a9f',
-                ),
+                message: $t('%a9f'),
             });
         }
         await this.getFuncties();
@@ -701,9 +692,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
     }
 
     private get unknownErrorMessage(): string {
-        return $t(
-            '%a2R',
-        );
+        return $t('%a2R');
     }
 
     async tryRequest<T>(
@@ -723,9 +712,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
 
                 throw new SimpleError({
                     code: 'sgv_timeout',
-                    message: $t(
-                        '%a8t',
-                    ),
+                    message: $t('%a8t'),
                 });
             }
 
@@ -808,9 +795,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
         }
 
         if (Request.isNetworkError(error)) {
-            return $t(
-                '%a5m',
-            );
+            return $t('%a5m');
         }
         if (!isSimpleError(error) && !isSimpleErrors(error)) {
             if ('message' in error && typeof error.message === 'string') {
@@ -859,9 +844,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
             if (patch.adressen && patch.adressen.length === 0) {
                 throw new SimpleError({
                     code: '',
-                    message: $t(
-                        '%a6Y',
-                    ),
+                    message: $t('%a6Y'),
                 });
             }
 
@@ -932,9 +915,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
         if (!post.adressen || post.adressen.length === 0) {
             throw new SimpleError({
                 code: '',
-                message: $t(
-                    '%a6Y',
-                ),
+                message: $t('%a6Y'),
             });
         }
 

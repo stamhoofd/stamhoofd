@@ -817,7 +817,7 @@ async function closeWebshop() {
             return;
         }
     } else {
-        if (!await CenteredMessage.confirm($t("%a1l", { name: webshopManager.value.preview.meta.name }), $t('%1YT'), $t('%a0L'))) {
+        if (!await CenteredMessage.confirm($t('%a1l', { name: webshopManager.value.preview.meta.name }), $t('%1YT'), $t('%a0L'))) {
             return;
         }
     }
@@ -877,7 +877,7 @@ async function archiveWebshop() {
 
 async function deleteWebshop() {
     if (!await CenteredMessage.confirm({
-        title: $t("%a0t", { name: webshopManager.value.preview.meta.name }),
+        title: $t('%a0t', { name: webshopManager.value.preview.meta.name }),
         confirmText: $t('%55'),
         description: $t('%a1J'),
         availabilityDelay: 2_000,

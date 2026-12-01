@@ -126,14 +126,14 @@ describe('audit log type filters', () => {
         };
 
         expect(optionsOf(platformAdmin, AuditLogTypeCategory.Organizations)).toEqual([
-            { type: AuditLogType.OrganizationAdded, name: 'Nieuwe #lokale-groepen' },
-            { type: AuditLogType.OrganizationEdited, name: 'Wijzigingen aan #lokale-groepen' },
-            { type: AuditLogType.OrganizationDeleted, name: 'Verwijderde #lokale-groepen' },
+            { type: AuditLogType.OrganizationAdded, name: 'Nieuwe lokale groepen' },
+            { type: AuditLogType.OrganizationEdited, name: 'Wijzigingen aan lokale groepen' },
+            { type: AuditLogType.OrganizationDeleted, name: 'Verwijderde lokale groepen' },
         ]);
 
         const organizationLog: AuditLogTypeContext = { isPlatform: false, isOrganizationLog: true, platform: platformWithoutEventNotifications };
         expect(optionsOf(organizationLog, AuditLogTypeCategory.Organizations)).toEqual([]);
-        expect(optionsOf(organizationLog, AuditLogTypeCategory.Settings)[0]).toEqual({ type: AuditLogType.OrganizationEdited, name: 'Wijzigingen aan deze #lokale-groep' });
+        expect(optionsOf(organizationLog, AuditLogTypeCategory.Settings)[0]).toEqual({ type: AuditLogType.OrganizationEdited, name: 'Wijzigingen aan deze lokale groep' });
 
         expect(getAuditLogTypeCategoryName(AuditLogTypeCategory.Events, platformAdmin)).toBe('Activiteiten en kampmeldingen');
         expect(getAuditLogTypeCategoryName(AuditLogTypeCategory.Events, organizationLog)).toBe('Activiteiten');

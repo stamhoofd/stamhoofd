@@ -137,9 +137,7 @@ export function getSGVSyncWarning(
                 ),
             )
             + ' '
-            + $t(
-                '%a1y',
-            ),
+            + $t('%a1y'),
         );
     }
     if (counts[SGVSyncStatus.Outdated] > 0) {

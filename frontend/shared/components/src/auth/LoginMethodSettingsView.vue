@@ -14,9 +14,7 @@
         <p>
             {{
                 description ??
-                    $t(
-                        "%a3J",
-                    )
+                    $t("%a3J")
             }}
         </p>
 
@@ -48,9 +46,7 @@
                         </STInputBox>
                         <p class="style-description-small">
                             {{
-                                $t(
-                                    "%a6I",
-                                )
+                                $t("%a6I")
                             }}
                         </p>
                     </div>
@@ -71,9 +67,7 @@
                         </STInputBox>
                         <p class="style-description-small">
                             {{
-                                $t(
-                                    "%a6x",
-                                )
+                                $t("%a6x")
                             }}
                         </p>
                     </div>
@@ -96,9 +90,7 @@
                         </STInputBox>
                         <p class="style-description-small">
                             {{
-                                $t(
-                                    "%a6V",
-                                )
+                                $t("%a6V")
                             }}
                         </p>
                     </div>
@@ -197,9 +189,7 @@
                 <div v-if="isDevelopment" class="info-box openid-dev-info">
                     <p>
                         {{
-                            $t(
-                                "%a3b",
-                            )
+                            $t("%a3b")
                         }}
                     </p>
                     <STInputBox class="max" :title="$t('%1c8')">

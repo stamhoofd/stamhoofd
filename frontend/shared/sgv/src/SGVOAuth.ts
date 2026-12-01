@@ -152,9 +152,7 @@ export class SGVOAuth {
             throw new SimpleError({
                 code: 'sgv_logged_out',
                 message: 'SGV token missing',
-                human: $t(
-                    '%a3K',
-                ),
+                human: $t('%a3K'),
             });
         }
 
@@ -193,9 +191,7 @@ export class SGVOAuth {
             throw new SimpleError({
                 code: 'sgv_refresh_failed',
                 message: 'SGV token refresh failed',
-                human: $t(
-                    '%a3K',
-                ),
+                human: $t('%a3K'),
             });
         }
     }

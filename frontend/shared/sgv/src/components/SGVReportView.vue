@@ -11,12 +11,8 @@
             <p :class="report.errors.length === 0 ? 'info-box' : 'error-box'">
                 {{
                     report.errors.length === 0
-                        ? $t(
-                            "%a7E",
-                        )
-                        : $t(
-                            "%a1T",
-                        )
+                        ? $t("%a7E")
+                        : $t("%a1T")
                 }}
             </p>
 
@@ -78,9 +74,7 @@
                 <h2>{{ $t("%1W6") }}</h2>
                 <p>
                     {{
-                        $t(
-                            "%a8L",
-                        )
+                        $t("%a8L")
                     }}
                 </p>
                 <ReportList
@@ -102,9 +96,7 @@
                 <h2>{{ $t("%1YV") }}</h2>
                 <p>
                     {{
-                        $t(
-                            "%a8z",
-                        )
+                        $t("%a8z")
                     }}
                 </p>
                 <ReportList

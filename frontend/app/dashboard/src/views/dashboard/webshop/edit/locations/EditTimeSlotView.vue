@@ -107,7 +107,7 @@ async function save() {
             throw new SimpleError({
                 code: 'invalid_field',
                 field: 'maxPersons',
-                message: $t("%a45"),
+                message: $t('%a45'),
             });
         }
     } catch (e) {
