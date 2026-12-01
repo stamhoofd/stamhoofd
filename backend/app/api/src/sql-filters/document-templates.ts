@@ -52,6 +52,14 @@ export const documentTemplateFilterCompilers: SQLFilterDefinitions = new Map([
         }),
     ],
     [
+        'deletedAt',
+        createColumnFilter({
+            expression: SQL.column('deletedAt'),
+            type: SQLValueType.Datetime,
+            nullable: true,
+        }),
+    ],
+    [
         'status',
         createColumnFilter({
             expression: SQL.column('status'),

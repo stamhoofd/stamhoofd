@@ -91,6 +91,23 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
             }
 
             let shouldCheckIfAlreadyHasFiscalDocument = false;
+            const isRestoring = template.deletedAt !== null;
+
+            if (isRestoring) {
+                if (patch.deletedAt !== null) {
+                    throw new SimpleError({
+                        code: 'document_template_deleted',
+                        message: 'Document template is deleted',
+                        human: $t(
+                            'Dit document is verwijderd. Zet het eerst terug om het te wijzigen.',
+                        ),
+                    });
+                }
+
+                template.deletedAt = null;
+                template.status = DocumentStatus.Published;
+                template.updatesEnabled = true;
+            }
 
             if (patch.isLocked !== undefined) {
                 template.isLocked = patch.isLocked;
@@ -146,11 +163,12 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
                 template.year = patch.year;
             }
 
-            if (shouldCheckIfAlreadyHasFiscalDocument) {
+            if (shouldCheckIfAlreadyHasFiscalDocument || isRestoring) {
                 await this.throwErrorIfAddMoreThanOneFiscalDocumentInYear(template);
             }
 
-            await template.save();
+            // Deleting a locked template is allowed, so restoring it has to be as well
+            await template.save({ forceSave: isRestoring });
 
             if (patch.isLocked !== undefined) {
                 await Document.update()
@@ -179,7 +197,29 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
                 });
             }
 
-            await template.delete();
+            if (template.deletedAt) {
+                continue;
+            }
+
+            if (template.status === DocumentStatus.Draft) {
+                await template.delete();
+                continue;
+            }
+
+            if (!template.updatesEnabled) {
+                throw new SimpleError({
+                    code: 'document_template_not_deletable',
+                    message:
+                        'A published document template without automatic changes cannot be deleted',
+                    human: $t(
+                        'Je kan dit document niet verwijderen omdat het gepubliceerd is en automatische wijzigingen uitgeschakeld zijn. Het kan officieel gebruikt zijn.',
+                    ),
+                });
+            }
+
+            // Members may already have downloaded these documents, so they are kept and the template can be restored
+            template.deletedAt = new Date();
+            await template.save({ forceSave: true });
         }
 
         return new Response(updatedTemplates);
@@ -196,6 +236,7 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
             .from(SQL.table(DocumentTemplate.table))
             .where(SQL.column('organizationId'), template.organizationId)
             .where(SQL.column('year'), template.year)
+            .where(SQL.column('deletedAt'), null)
             .where(
                 SQL.jsonExtract(SQL.column('privateSettings'), '$.value.templateDefinition.type'),
                 'fiscal',
