@@ -9,7 +9,13 @@ import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Document, DocumentTemplate } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { DocumentStatus, DocumentTemplatePrivate } from '@stamhoofd/structures';
+import {
+    DocumentStatus,
+    DocumentTemplatePrivate,
+    FiscalOrganiser,
+    FiscalOrganiserField,
+} from '@stamhoofd/structures';
+import { FiscalDocumentYearHelper } from '@stamhoofd/utility';
 
 import { SQL, SQLWhereSign } from '@stamhoofd/node-sql';
 import { Context } from '../../../../helpers/Context.js';
@@ -71,6 +77,7 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
             template.organizationId = organization.id;
 
             await this.throwErrorIfAddMoreThanOneFiscalDocumentInYear(template);
+            this.throwErrorIfPublishingWithoutFiscalContact(template, DocumentStatus.Draft);
 
             await template.save();
 
@@ -91,6 +98,11 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
             }
 
             let shouldCheckIfAlreadyHasFiscalDocument = false;
+            const previousStatus = template.status;
+            const previousCompanyNumber = FiscalOrganiser.getCompanyNumber(
+                template.settings.fieldAnswers,
+            );
+
             const isRestoring = template.deletedAt !== null;
 
             if (isRestoring) {
@@ -167,6 +179,24 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
                 await this.throwErrorIfAddMoreThanOneFiscalDocumentInYear(template);
             }
 
+            if (
+                previousStatus === DocumentStatus.Published &&
+                template.privateSettings.templateDefinition.type === 'fiscal' &&
+                FiscalOrganiser.getCompanyNumber(template.settings.fieldAnswers) !==
+                    previousCompanyNumber
+            ) {
+                // The certificates that were issued already carry this company number
+                throw new SimpleError({
+                    code: 'company_number_locked',
+                    message: 'The company number of a published fiscal template cannot change',
+                    human: $t(
+                        'Het ondernemingsnummer kan je enkel wijzigen zolang de fiscale attesten een klad zijn.',
+                    ),
+                    field: FiscalOrganiserField.CompanyNumber,
+                });
+            }
+            this.throwErrorIfPublishingWithoutFiscalContact(template, previousStatus);
+
             // Deleting a locked template is allowed, so restoring it has to be as well
             await template.save({ forceSave: isRestoring });
 
@@ -223,6 +253,36 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
         }
 
         return new Response(updatedTemplates);
+    }
+
+    /**
+     * Belcotax needs a contact person from income year 2026 onwards. It is not part of the certificates, so it does
+     * not make them incomplete: publishing is the last moment to ask for it.
+     */
+    private throwErrorIfPublishingWithoutFiscalContact(
+        template: DocumentTemplate,
+        previousStatus: DocumentStatus,
+    ) {
+        if (
+            template.status !== DocumentStatus.Published ||
+            previousStatus === DocumentStatus.Published ||
+            template.privateSettings.templateDefinition.type !== 'fiscal' ||
+            new FiscalDocumentYearHelper().isXmlExportSupported(template.year)
+        ) {
+            return;
+        }
+
+        try {
+            FiscalOrganiser.validateContact(template.settings.fieldAnswers);
+        } catch (e) {
+            throw new SimpleError({
+                code: 'missing_fiscal_contact',
+                message: 'A fiscal template needs a contact person before it can be published',
+                human: $t(
+                    'Vul eerst de naam en het e-mailadres van de contactpersoon voor Belcotax in bij de instellingen van de fiscale attesten. Daarna kan je de attesten publiceren.',
+                ),
+            });
+        }
     }
 
     private async throwErrorIfAddMoreThanOneFiscalDocumentInYear(
