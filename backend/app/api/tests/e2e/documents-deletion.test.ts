@@ -143,6 +143,20 @@ describe('E2E.DocumentsDeletion', () => {
         expect(after?.registrationId).toBe(registration.id);
     });
 
+    test('Deregistering does not change the document of a deleted template', async () => {
+        const { registration, template, document } = await init({
+            status: DocumentStatus.Published,
+        });
+        template.deletedAt = new Date();
+        await template.save();
+
+        await RegistrationService.deactivate(registration);
+
+        const after = await Document.getByID(document.id);
+        expect(after?.status).toBe(DocumentStatus.Published);
+        expect(after?.registrationId).toBe(registration.id);
+    });
+
     /**
      * The deleted document is left alone and the registration gets a new one next to it
      */
