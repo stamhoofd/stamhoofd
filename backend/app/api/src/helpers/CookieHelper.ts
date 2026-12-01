@@ -36,7 +36,13 @@ export class CookieHelper {
         response: Response<any>,
         name: string,
         value: string,
-        options?: { httpOnly?: boolean; secure?: boolean; expires?: Date },
+        options?: {
+            httpOnly?: boolean;
+            secure?: boolean;
+            expires?: Date;
+            path?: string;
+            sameSite?: 'lax' | 'strict' | 'none';
+        },
     ) {
         const cookies = cookie.stringifySetCookie({ name, value, ...options });
         let currentCookies = response.headers['set-cookie'];

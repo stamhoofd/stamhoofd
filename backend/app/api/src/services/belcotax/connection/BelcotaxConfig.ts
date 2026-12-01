@@ -144,6 +144,13 @@ export class BelcotaxConfig {
     }
 
     /**
+     * Same host as the redirect URI, which has to receive the cookie of the login
+     */
+    static get startUri() {
+        return this.redirectUri + '/start';
+    }
+
+    /**
      * Has to be registered at FOD together with the redirect URI
      */
     static get ourJwksUri() {

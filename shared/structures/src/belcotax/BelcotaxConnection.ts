@@ -7,7 +7,18 @@ import {
 } from '@stamhoofd/common-encoding';
 import { v4 as uuidv4 } from 'uuid';
 
+import type { Company } from '../Company.js';
+import { BelcotaxFormat } from './BelcotaxFormat.js';
+
 export const BelcotaxFeatureFlag = 'belcotax-api';
+
+/**
+ * The 10-digit KBO number FOD Financiën identifies a company by, or null when the company has no
+ * valid one
+ */
+export function getBelcotaxCompanyNumber(company: Pick<Company, 'companyNumber'>): string | null {
+    return BelcotaxFormat.normalizeCompanyNumber(company.companyNumber);
+}
 
 /**
  * Consent of a company (KBO number) for submitting to the Belcotax API of FOD Financiën on its
