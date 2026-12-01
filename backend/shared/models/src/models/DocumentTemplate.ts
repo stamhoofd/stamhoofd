@@ -596,15 +596,13 @@ export class DocumentTemplate extends QueryableModel {
             (c) => c.getAllRecords(),
         );
 
+        let debtorNeedsNationalRegisterNumber = false;
         if (this.hasDebtorFields()) {
             const documentDebtor = split
                 ? split.debtor
                 : (options.debtors ?? (await this.getDebtors(registration, balanceItems)))[0];
             const debtor = documentDebtor?.debtor;
-
-            if (documentDebtor?.missingData) {
-                missingData = true;
-            }
+            debtorNeedsNationalRegisterNumber = documentDebtor?.missingData ?? false;
 
             defaultData.set(
                 'debtor.firstName',
@@ -729,6 +727,15 @@ export class DocumentTemplate extends QueryableModel {
                     settings: field,
                 });
                 fieldAnswers.set(field.id, clone);
+            }
+        }
+
+        // The family chose this parent, so the certificate cannot be issued without their number, although the field
+        // is optional when we pick the debtor ourselves
+        if (debtorNeedsNationalRegisterNumber) {
+            const answer = fieldAnswers.get('debtor.nationalRegisterNumber');
+            if (answer) {
+                answer.settings = answer.settings.patch({ required: true });
             }
         }
 
@@ -1292,8 +1299,11 @@ export class DocumentTemplate extends QueryableModel {
             if (!answer) {
                 return false;
             }
-            // Update settings
-            answer.settings = field;
+            // Only an answer that is stricter than its field keeps its own settings, see the debtor in buildAnswers
+            answer.settings =
+                answer.settings.required && !field.required
+                    ? field.patch({ required: true })
+                    : field;
             try {
                 answer.validate();
             } catch (e) {
