@@ -157,21 +157,10 @@ async function publishTemplate() {
         return;
     }
 
-    if (!(await CenteredMessage.confirm($t('%a3W'), $t('%1Fe'), $t('%a3F')))) {
+    if (!(await CenteredMessage.confirm($t('%a3W'), $t('%1Fe'), $t('Je kan de documenten hierna niet meer bewerken of terug naar klad zetten, en ze zijn zichtbaar voor alle leden.')))) {
         return;
     }
     await changeStatus(DocumentStatus.Published);
-}
-
-async function draftTemplate() {
-    if (publishing.value) {
-        return;
-    }
-
-    if (!(await CenteredMessage.confirm($t('%a8a'), $t('%1Ys'), $t('%a4n')))) {
-        return;
-    }
-    await changeStatus(DocumentStatus.Draft);
 }
 
 const settingUpdatesEnabled = ref(false);
@@ -442,14 +431,6 @@ const documentTemplateActions = computed<ActionButton[]>(() => [
         asideIcon: 'success small',
         enabled: isDraft.value && !isLocked.value,
         action: publishTemplate,
-    },
-    {
-        name: $t('%Kg'),
-        description: $t('%Kh'),
-        icon: 'file-pdf',
-        asideIcon: 'undo stroke small',
-        enabled: !isDraft.value && !isLocked.value,
-        action: draftTemplate,
     },
     {
         name: $t('%Ki'),
