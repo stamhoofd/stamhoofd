@@ -34,6 +34,7 @@ import {
     ImpersonatedBy,
     OrganizationPrivateMetaData,
 } from '@stamhoofd/structures';
+import { BelcotaxFeatureFlag } from '@stamhoofd/structures/belcotax/BelcotaxConnection.js';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
     Payment as PaymentStruct,
@@ -79,6 +80,7 @@ import { Sorter } from '@stamhoofd/utility';
 
 import { SQL } from '@stamhoofd/node-sql';
 import { Formatter } from '@stamhoofd/utility';
+import { BelcotaxDocumentStateService } from '../services/belcotax/BelcotaxDocumentStateService.js';
 import { Context } from './Context.js';
 import { fillRecipientReplacements } from './EmailBuilder.js';
 import { TwoFactorHelper } from './TwoFactorHelper.js';
@@ -1265,9 +1267,15 @@ export class AuthenticatedStructures {
             }
         }
 
+        const belcotaxUpToDate =
+            documents.length > 0 && (await Context.checkFeatureFlag(BelcotaxFeatureFlag))
+                ? await BelcotaxDocumentStateService.getUpToDate(documents)
+                : new Map<string, boolean | null>();
+
         for (const document of documents) {
             const struct = DocumentStruct.create({
                 ...document,
+                belcotaxUpToDate: belcotaxUpToDate.get(document.id) ?? null,
             });
 
             result.push(struct);
