@@ -19,6 +19,8 @@ import {
     FiscalOrganiserField,
     Permissions,
     RecordAddressAnswer,
+    RecordChoice,
+    RecordChooseOneAnswer,
     RecordSettings,
     RecordTextAnswer,
     RecordType,
@@ -57,6 +59,19 @@ function addressAnswer(street: string) {
 }
 
 const companyNumber = textAnswer(FiscalOrganiserField.CompanyNumber, '0123456749');
+
+function certificationType(id: string) {
+    return RecordChooseOneAnswer.create({
+        settings: RecordSettings.create({ id: 'certification.type', type: RecordType.ChooseOne }),
+        selectedChoice: RecordChoice.create({ id }),
+    });
+}
+
+const organiser = [
+    textAnswer(FiscalOrganiserField.CompanyName, 'Jeugdhuis De Kelder vzw'),
+    textAnswer(FiscalOrganiserField.CompanyNumber, '0123456749'),
+    certificationType('exception'),
+];
 
 describe('Endpoint.PatchDocumentTemplatesEndpoint.fiscalOrganiser', () => {
     let organization: Organization;
@@ -301,6 +316,9 @@ describe('Endpoint.PatchDocumentTemplatesEndpoint.fiscalOrganiser', () => {
                 status: DocumentStatus.Draft,
                 year: 2026,
                 answers: [
+                    textAnswer(FiscalOrganiserField.CompanyName, 'Jeugdhuis De Kelder'),
+                    addressAnswer('Kerkstraat'),
+                    certificationType('exception'),
                     textAnswer(FiscalOrganiserField.ContactFirstName, 'Jane'),
                     textAnswer(FiscalOrganiserField.ContactLastName, 'Doe'),
                     textAnswer(FiscalOrganiserField.Email, 'jane@example.com'),
@@ -315,7 +333,7 @@ describe('Endpoint.PatchDocumentTemplatesEndpoint.fiscalOrganiser', () => {
         });
     });
 
-    describe('the contact person from income year 2026', () => {
+    describe('the contact person, organiser and certifier from income year 2026', () => {
         const publish = (template: DocumentTemplate) =>
             patch(template, DocumentTemplatePrivate.patch({ status: DocumentStatus.Published }));
 
@@ -335,11 +353,11 @@ describe('Endpoint.PatchDocumentTemplatesEndpoint.fiscalOrganiser', () => {
                 const template = await createTemplate({
                     status: DocumentStatus.Draft,
                     year: 2026,
-                    answers,
+                    answers: [...organiser, ...answers],
                 });
 
                 await expect(publish(template)).rejects.toThrow(
-                    STExpect.errorWithCode('missing_fiscal_contact'),
+                    STExpect.errorWithCode('incomplete_fiscal_template'),
                 );
                 expect((await DocumentTemplate.getByID(template.id))!.status).toBe(
                     DocumentStatus.Draft,
@@ -351,7 +369,7 @@ describe('Endpoint.PatchDocumentTemplatesEndpoint.fiscalOrganiser', () => {
             const template = await createTemplate({
                 status: DocumentStatus.Draft,
                 year: 2026,
-                answers: contact,
+                answers: [...organiser, ...contact],
             });
 
             await publish(template);
@@ -372,6 +390,31 @@ describe('Endpoint.PatchDocumentTemplatesEndpoint.fiscalOrganiser', () => {
 
             expect((await DocumentTemplate.getByID(template.id))!.status).toBe(
                 DocumentStatus.Published,
+            );
+        });
+
+        test('blocks publishing together with the organiser and certifier, with what to fill in', async () => {
+            const template = await createTemplate({
+                status: DocumentStatus.Draft,
+                year: 2026,
+                answers: [
+                    ...contact,
+                    textAnswer(FiscalOrganiserField.CompanyNumber, '12345'),
+                    certificationType('authorities'),
+                ],
+            });
+
+            const error = await publish(template).catch((e: unknown) => e);
+
+            expect(error).toMatchObject({ code: 'incomplete_fiscal_template' });
+            const human = (error as { human: string }).human;
+            expect(human).toContain('Vul de naam van de organisator in');
+            expect(human).toContain('Het ondernemingsnummer van de organisator klopt niet');
+            expect(human).toContain(
+                'Vul de naam in van de instantie die de opvang erkent of controleert',
+            );
+            expect((await DocumentTemplate.getByID(template.id))!.status).toBe(
+                DocumentStatus.Draft,
             );
         });
     });
