@@ -20,6 +20,7 @@ import { FiscalDocumentYearHelper } from '@stamhoofd/utility';
 import { SQL, SQLWhereSign } from '@stamhoofd/node-sql';
 import { Context } from '../../../../helpers/Context.js';
 import { DocumentTemplateAutomaticUpdates } from '../../../../helpers/DocumentTemplateAutomaticUpdates.js';
+import { BelcotaxJsonlService } from '../../../../services/belcotax/BelcotaxJsonlService.js';
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -79,7 +80,7 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
 
             await this.throwErrorIfAddMoreThanOneFiscalDocumentInYear(template);
             this.throwErrorIfMissingFiscalCompanyNumber(template, DocumentStatus.Draft);
-            this.throwErrorIfPublishingWithoutFiscalContact(template, DocumentStatus.Draft);
+            this.throwErrorIfPublishingIncompleteFiscalTemplate(template, DocumentStatus.Draft);
 
             await template.save();
 
@@ -245,7 +246,7 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
             if (!isRestoring) {
                 this.throwErrorIfMissingFiscalCompanyNumber(template, previousStatus);
             }
-            this.throwErrorIfPublishingWithoutFiscalContact(template, previousStatus);
+            this.throwErrorIfPublishingIncompleteFiscalTemplate(template, previousStatus);
 
             // Deleting a locked template is allowed, so restoring it has to be as well
             await template.save({ forceSave: isRestoring });
@@ -313,10 +314,11 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
     }
 
     /**
-     * Belcotax needs a contact person from income year 2026 onwards. It is not part of the certificates, so it does
-     * not make them incomplete: publishing is the last moment to ask for it.
+     * From income year 2026 the certificates are sent to the Belcotax API. The organiser, contact person and certifier
+     * are answers of the template that members cannot fix, so they do not make the certificates incomplete:
+     * publishing is the last moment to ask for them.
      */
-    private throwErrorIfPublishingWithoutFiscalContact(
+    private throwErrorIfPublishingIncompleteFiscalTemplate(
         template: DocumentTemplate,
         previousStatus: DocumentStatus,
     ) {
@@ -329,17 +331,25 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
             return;
         }
 
-        try {
-            FiscalOrganiser.validateContact(template.settings.fieldAnswers);
-        } catch (e) {
-            throw new SimpleError({
-                code: 'missing_fiscal_contact',
-                message: 'A fiscal template needs a contact person before it can be published',
-                human: $t(
-                    'Vul eerst de voornaam, achternaam en het e-mailadres van de contactpersoon voor Belcotax in bij de instellingen van de fiscale attesten. Daarna kan je de attesten publiceren.',
-                ),
-            });
+        const issues = BelcotaxJsonlService.getTemplateIssues({
+            id: template.id,
+            year: template.year,
+            fieldAnswers: template.settings.fieldAnswers,
+        });
+        if (issues.length === 0) {
+            return;
         }
+        throw new SimpleError({
+            code: 'incomplete_fiscal_template',
+            message:
+                'A fiscal template needs complete organiser, contact and certifier data before it can be published',
+            human:
+                $t(
+                    'De fiscale attesten kunnen nog niet gepubliceerd worden. Vul eerst de instellingen van de fiscale attesten aan:',
+                ) +
+                ' ' +
+                issues.map((issue) => issue.message).join(' '),
+        });
     }
 
     private async throwErrorIfAddMoreThanOneFiscalDocumentInYear(
