@@ -820,13 +820,19 @@ export class DocumentTemplate extends QueryableModel {
             });
         }
 
-        existingDocuments =
+        // A deleted document stays deleted: when the registration matches again, it gets a new document
+        existingDocuments = (
             existingDocuments !== undefined
                 ? existingDocuments
                 : await Document.where(
-                      { templateId: this.id, registrationId: registration.id },
+                      {
+                          templateId: this.id,
+                          registrationId: registration.id,
+                          status: { sign: '!=', value: DocumentStatus.Deleted },
+                      },
                       { limit: 5 },
-                  );
+                  )
+        ).filter((d) => d.status !== DocumentStatus.Deleted);
 
         if (!this.checkRegistrationIncluded(registration)) {
             // Fast fail without building answers
@@ -853,11 +859,8 @@ export class DocumentTemplate extends QueryableModel {
                 : await Group.getByID(registration.groupId);
         const description = `${registration.member.details.name}, ${group ? group.settings.name.toString() : ''}${group && group.settings.period && group.type === GroupType.Membership ? ' ' + group.settings.period?.nameShort : ''}`;
 
-        const activeDocuments = existingDocuments.filter(
-            (d) => d.status !== DocumentStatus.Deleted,
-        );
-        const manualDocuments = activeDocuments.filter((d) => d.parentId === null);
-        const splitDocuments = activeDocuments.filter((d) => d.parentId !== null);
+        const manualDocuments = existingDocuments.filter((d) => d.parentId === null);
+        const splitDocuments = existingDocuments.filter((d) => d.parentId !== null);
 
         // Multiple documents without a parent were split by hand (duplicated in the dashboard): never touch those
         if (debtors.length >= 2 && manualDocuments.length < 2) {
@@ -879,11 +882,7 @@ export class DocumentTemplate extends QueryableModel {
                 : null;
         const documents: Document[] = [];
         for (const document of existingDocuments) {
-            if (
-                document.parentId !== null &&
-                document.status !== DocumentStatus.Deleted &&
-                document !== keep
-            ) {
+            if (document.parentId !== null && document !== keep) {
                 await this.deleteDocument(document);
                 continue;
             }
@@ -1090,36 +1089,6 @@ export class DocumentTemplate extends QueryableModel {
                 continue;
             }
             await template.deleteDocument(document);
-        }
-    }
-
-    /**
-     * Called when deactivated registrations become active again: their deleted documents are issued again
-     * instead of creating new ones. Rebuilding the documents afterwards sets their final status.
-     */
-    static async restoreForRegistrations(registrations: Registration[]) {
-        if (registrations.length === 0) {
-            return;
-        }
-
-        const documents = await Document.where({
-            registrationId: { sign: 'IN', value: registrations.map((r) => r.id) },
-            status: DocumentStatus.Deleted,
-        });
-        if (documents.length === 0) {
-            return;
-        }
-
-        const templates = await DocumentTemplate.getByIDs(
-            ...new Set(documents.map((d) => d.templateId)),
-        );
-        for (const document of documents) {
-            const template = templates.find((t) => t.id === document.templateId);
-            if (!template || !template.updatesEnabled || template.isLocked || document.isLocked) {
-                continue;
-            }
-            document.status = template.status;
-            await document.save();
         }
     }
 
