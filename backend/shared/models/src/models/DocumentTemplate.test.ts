@@ -4,7 +4,10 @@ import {
     MemberDetails,
     NationalRegisterNumberOptOut,
     Parent,
+    PropertyFilter,
     RecordCategory,
+    RecordChoice,
+    RecordChooseOneAnswer,
     RecordSettings,
     RecordType,
     TranslatedString,
@@ -50,6 +53,59 @@ describe('Model.DocumentTemplate', () => {
         expect(fieldAnswers.get('registration.priceOriginal')?.objectValue).toBe(0);
         expect(fieldAnswers.get('unknown')?.isEmpty).toBe(true);
         expect(missingData).toBe(true);
+    });
+
+    // Same shape as the certifier of the fiscal template, which is only asked for some types of certification
+    it('only checks the template fields that the template shows for its own answers', async () => {
+        const group = new Group();
+        group.id = 'group';
+        group.organizationId = 'organization';
+        group.settings = GroupSettings.create({ name: TranslatedString.create('Camp') });
+        const member = new Member();
+        member.details = MemberDetails.create({ firstName: 'Jane', lastName: 'Doe' });
+        const registration = Object.assign(new Registration(), {
+            member,
+            group,
+            groupId: group.id,
+        });
+        const template = await new DocumentTemplateFactory({ groups: [group] }).createWithoutSave();
+        const type = RecordSettings.create({
+            id: 'certification.type',
+            type: RecordType.ChooseOne,
+            required: true,
+        });
+        template.privateSettings.templateDefinition.fieldCategories.push(
+            RecordCategory.create({ records: [type] }),
+            RecordCategory.create({
+                records: [
+                    RecordSettings.create({
+                        id: 'certification.name',
+                        type: RecordType.Text,
+                        required: true,
+                    }),
+                ],
+                filter: new PropertyFilter(
+                    { fieldAnswers: { 'certification.type': { $in: ['authorities'] } } },
+                    null,
+                ),
+            }),
+        );
+        const isCompleteFor = async (certificationType: string) => {
+            template.settings.fieldAnswers.set(
+                type.id,
+                RecordChooseOneAnswer.create({
+                    settings: type,
+                    selectedChoice: RecordChoice.create({ id: certificationType }),
+                }),
+            );
+            const { fieldAnswers } = await template.buildAnswers(registration, {
+                balance: { items: [], payments: [], balanceItemPayments: [] },
+            });
+            return template.areAnswersComplete(fieldAnswers);
+        };
+
+        expect(await isCompleteFor('exception')).toBe(true);
+        expect(await isCompleteFor('authorities')).toBe(false);
     });
 
     it('PublishedAt should be set if status is published and publishedAt is null', async () => {
