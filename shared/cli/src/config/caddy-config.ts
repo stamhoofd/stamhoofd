@@ -234,6 +234,7 @@ type CaddyConfig = {
             servers: {
                 stamhoofd: {
                     listen: string[];
+                    protocols: string[];
                     routes: CaddyRoute[];
                     automatic_https?: { disable_redirects: boolean };
                 };
@@ -501,6 +502,11 @@ export async function buildCaddyConfig(
                                   listenPort(options.httpsPort ?? caddyHttpsPort),
                                   listenPort(options.httpPort ?? caddyHttpPort),
                               ],
+
+                        // HTTP/3 buys nothing against a local proxy, and the Alt-Svc offer for it
+                        // points at a UDP port neither run mode publishes. A browser that takes the
+                        // offer then talks QUIC into a void.
+                        protocols: ['h1', 'h2'],
                         routes,
                         automatic_https:
                             options.setup || options.disableRedirects

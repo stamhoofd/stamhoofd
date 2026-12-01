@@ -207,6 +207,13 @@ describe('Caddy config', () => {
         );
     });
 
+    it('serves HTTP/1.1 and HTTP/2 only, so nothing advertises an unpublished HTTP/3 port', async () => {
+        const config = await writeCaddyConfig(context(rootDir));
+        const caddyConfig = JSON.parse(await fs.readFile(config, 'utf8'));
+
+        expect(caddyConfig.apps.http.servers.stamhoofd.protocols).toEqual(['h1', 'h2']);
+    });
+
     it('can bind the admin API to the container interface', async () => {
         const config = await writeCaddyConfig(context(rootDir), { adminListenHost: '0.0.0.0' });
         const caddyConfig = JSON.parse(await fs.readFile(config, 'utf8'));
