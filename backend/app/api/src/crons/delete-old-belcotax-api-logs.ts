@@ -1,5 +1,5 @@
 import { registerCron } from '@stamhoofd/crons';
-import { BelcotaxApiLog } from '@stamhoofd/models';
+import { BelcotaxApiLog, BelcotaxOidcLogin } from '@stamhoofd/models';
 
 let lastRunDate: number | null = null;
 
@@ -25,6 +25,9 @@ export async function deleteOldBelcotaxApiLogs() {
     before.setFullYear(before.getFullYear() - 1);
 
     await BelcotaxApiLog.delete().where('createdAt', '<', before);
+
+    // A login that was abandoned at FOD never reaches the callback that would remove it
+    await BelcotaxOidcLogin.deleteExpired();
 
     lastRunDate = now.getDate();
 }
