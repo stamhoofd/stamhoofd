@@ -13,6 +13,7 @@
                     :model-value="getForLanguage(language)"
                     @update:model-value="setForLanguage($event, language)"
                     @blur="dropEmptyLanguage(language)"
+                    @change="dropEmptyLanguage(language)"
                 />
                 <span v-if="language">
                     {{ language.toUpperCase() }}
@@ -81,7 +82,7 @@ function setForLanguage(val: string, lang: Language | null) {
         return;
     }
 
-    // An emptied language is only dropped on blur, so its field stays while retyping
+    // An emptied language is only dropped once the field is left, so it stays while retyping
     editedLanguages.add(lang);
     value.value = value.value.patch({
         [lang]: val,
