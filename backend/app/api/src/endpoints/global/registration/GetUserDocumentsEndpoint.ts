@@ -35,7 +35,11 @@ export class GetUserDocumentsEndpoint extends Endpoint<Params, Query, Body, Resp
 
         const members = await Member.getMembersForUser(Context.impersonatedUserOrUser);
         let templates = organization
-            ? await DocumentTemplate.where({ status: 'Published', organizationId: organization.id })
+            ? await DocumentTemplate.where({
+                  status: 'Published',
+                  organizationId: organization.id,
+                  deletedAt: null,
+              })
             : null;
         const memberIds = members.map((m) => m.id);
         const templateIds = templates ? templates.map((t) => t.id) : null;

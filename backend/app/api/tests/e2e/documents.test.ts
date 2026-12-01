@@ -516,4 +516,74 @@ describe('E2E.Documents', () => {
         await post(checkout2, organization, adminToken);
         await assertNoDocument(registration);
     });
+
+    /**
+     * A deleted template keeps its documents as they were when it was deleted
+     */
+    test('Registration changes do not change the documents of a deleted template', async () => {
+        const { organization, group, group2, token, member, documentTemplate } = await initData({
+            paidOnly: false,
+        });
+
+        const checkout1 = IDRegisterCheckout.create({
+            cart: IDRegisterCart.create({
+                items: [
+                    IDRegisterItem.create({
+                        groupPrice: group.settings.prices[0],
+                        groupId: group.id,
+                        organizationId: organization.id,
+                        memberId: member.id,
+                    }),
+                ],
+            }),
+            paymentMethod: PaymentMethod.PointOfSale,
+            totalPrice: 25_0000,
+        });
+
+        const response = await post(checkout1, organization, token);
+        const registration = response.body.registrations[0];
+        const document = await assertDocument({
+            registration,
+            organization,
+            member,
+            group,
+            price: 25_0000,
+            pricePaid: 0,
+        });
+
+        documentTemplate.deletedAt = new Date();
+        await documentTemplate.save();
+
+        await patchOrganizationMember({
+            organization,
+            patch: MemberWithRegistrationsBlob.patch({
+                id: member.id,
+                details: MemberDetails.patch({
+                    firstName: 'Renamed',
+                }),
+            }),
+        });
+        await registrationUpdateQueue.flushAndWait();
+
+        const kept = await Document.getByID(document.id);
+        expect(kept?.data.description).toBe(document.data.description);
+        expect(kept?.updatedAt).toEqual(document.updatedAt);
+
+        const checkout2 = IDRegisterCheckout.create({
+            cart: IDRegisterCart.create({
+                items: [
+                    IDRegisterItem.create({
+                        groupPrice: group2.settings.prices[0],
+                        groupId: group2.id,
+                        organizationId: organization.id,
+                        memberId: member.id,
+                    }),
+                ],
+            }),
+            paymentMethod: PaymentMethod.PointOfSale,
+            totalPrice: 15_0000,
+        });
+        const response2 = await post(checkout2, organization, token);
+        await assertNoDocument(response2.body.registrations[0]);
+    });
 });
