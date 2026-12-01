@@ -43,7 +43,6 @@ import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import {
-    DocumentStatus,
     EmailTemplate as EmailTemplateStruct,
     EventPeriodHelper,
     EventPermissionChecker,
@@ -1187,7 +1186,7 @@ export class AdminPermissionChecker {
             if (members.find((m) => m.id == document.memberId)) {
                 // Hide draft documents for members
                 const template = await DocumentTemplate.getByID(document.templateId);
-                return template?.status === DocumentStatus.Published;
+                return template?.isDocumentVisibleToMembers(document) ?? false;
             }
         }
 
