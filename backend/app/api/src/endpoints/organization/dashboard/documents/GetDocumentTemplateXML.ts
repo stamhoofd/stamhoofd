@@ -64,9 +64,7 @@ export class GetDocumentTemplateXMLEndpoint extends Endpoint<Params, Query, Body
         if (!xml) {
             throw new SimpleError({
                 code: 'failed_generating',
-                message: $t(
-                    '%FV',
-                ),
+                message: $t('%FV'),
             });
         }
 

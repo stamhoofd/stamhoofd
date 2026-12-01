@@ -307,9 +307,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                             if (!payment) {
                                 throw new SimpleError({
                                     code: 'invalid_field',
-                                    message: $t(
-                                        '%a6S',
-                                    ),
+                                    message: $t('%a6S'),
                                     field: 'payconiqAccounts',
                                 });
                             }
@@ -365,9 +363,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                         if (!(await buckaroo.createTest())) {
                             throw new SimpleError({
                                 code: 'invalid_field',
-                                message: $t(
-                                    '%a4o',
-                                ),
+                                message: $t('%a4o'),
                                 field: 'buckarooSettings',
                             });
                         }
@@ -389,9 +385,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                         if (!account || account.organizationId !== organization.id) {
                             throw new SimpleError({
                                 code: 'invalid_field',
-                                message: $t(
-                                    '%a2Q',
-                                ),
+                                message: $t('%a2Q'),
                                 field: 'registrationPaymentConfiguration.stripeAccountId',
                             });
                         }
@@ -440,9 +434,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                         if (i !== -1) {
                             throw new SimpleError({
                                 code: 'invalid_field',
-                                message: $t(
-                                    '%a4i',
-                                ),
+                                message: $t('%a4i'),
                                 field: 'paymentMethods',
                             });
                         }
@@ -482,14 +474,11 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                         if (i !== -1) {
                             throw new SimpleError({
                                 code: 'invalid_field',
-                                message: $t(
-                                    '%a5B',
-                                    {
-                                        paymentMethod: PaymentMethodHelper.getName(
-                                            organization.meta.paymentMethods[i],
-                                        ),
-                                    },
-                                ),
+                                message: $t('%a5B', {
+                                    paymentMethod: PaymentMethodHelper.getName(
+                                        organization.meta.paymentMethods[i],
+                                    ),
+                                }),
                                 field: 'paymentMethods',
                             });
                         }

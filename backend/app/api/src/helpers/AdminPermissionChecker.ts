@@ -2901,9 +2901,7 @@ export class AdminPermissionChecker {
                 } else {
                     throw new SimpleError({
                         code: 'permission_denied',
-                        message: $t(
-                            '%a1Q',
-                        ),
+                        message: $t('%a1Q'),
                         statusCode: 400,
                     });
                 }
@@ -2913,9 +2911,7 @@ export class AdminPermissionChecker {
                 if (data.details.uitpasNumberDetails) {
                     throw new SimpleError({
                         code: 'permission_denied',
-                        message: $t(
-                            '%a5s',
-                        ),
+                        message: $t('%a5s'),
                         statusCode: 400,
                     });
                 }
@@ -2924,9 +2920,7 @@ export class AdminPermissionChecker {
             if (data.outstandingBalance) {
                 throw new SimpleError({
                     code: 'permission_denied',
-                    message: $t(
-                        '%a7h',
-                    ),
+                    message: $t('%a7h'),
                     statusCode: 400,
                 });
             }
@@ -2935,9 +2929,7 @@ export class AdminPermissionChecker {
                 if (registration.price) {
                     throw new SimpleError({
                         code: 'permission_denied',
-                        message: $t(
-                            '%a48',
-                        ),
+                        message: $t('%a48'),
                         statusCode: 400,
                     });
                 }
@@ -2945,9 +2937,7 @@ export class AdminPermissionChecker {
                 if (registration.pricePaid) {
                     throw new SimpleError({
                         code: 'permission_denied',
-                        message: $t(
-                            '%a7z',
-                        ),
+                        message: $t('%a7z'),
                         statusCode: 400,
                     });
                 }
@@ -2958,9 +2948,7 @@ export class AdminPermissionChecker {
             if (data.details.nationalRegisterNumber) {
                 throw new SimpleError({
                     code: 'permission_denied',
-                    message: $t(
-                        '%a7i',
-                    ),
+                    message: $t('%a7i'),
                     statusCode: 400,
                 });
             }
@@ -2969,9 +2957,7 @@ export class AdminPermissionChecker {
                 if (parent.nationalRegisterNumber) {
                     throw new SimpleError({
                         code: 'permission_denied',
-                        message: $t(
-                            '%a65',
-                        ),
+                        message: $t('%a65'),
                         statusCode: 400,
                     });
                 }

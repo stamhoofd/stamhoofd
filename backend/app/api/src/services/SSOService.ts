@@ -703,9 +703,7 @@ export class SSOServiceWithSession {
                 throw new SimpleError({
                     code: 'invalid_user',
                     message: 'Email address not verified by the identity provider',
-                    human: $t(
-                        '%a5Y',
-                    ),
+                    human: $t('%a5Y'),
                     statusCode: 403,
                 });
             }

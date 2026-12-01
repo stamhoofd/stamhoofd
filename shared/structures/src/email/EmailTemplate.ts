@@ -722,9 +722,7 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.VerifyEmailWithoutCode:
                 return $t('%qC');
             case EmailTemplateType.EmailChangedNotification:
-                return $t(
-                    '%a1s',
-                );
+                return $t('%a1s');
             case EmailTemplateType.AdminInvitation:
                 return $t('%qD');
             case EmailTemplateType.AdminInvitationNewUser:

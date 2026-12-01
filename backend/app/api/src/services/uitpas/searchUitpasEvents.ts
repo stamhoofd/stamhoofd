@@ -106,9 +106,7 @@ export async function searchUitpasEvents(
         throw new SimpleError({
             code: 'uitpas_unreachable_searching_events',
             message: 'Network issue when searching for UiTPAS events',
-            human: $t(
-                '%a95',
-            ),
+            human: $t('%a95'),
         });
     });
     if (!response.ok) {
@@ -124,9 +122,7 @@ export async function searchUitpasEvents(
         throw new SimpleError({
             code: 'invalid_json_searching_uitpas_events',
             message: 'Invalid json when searching for UiTPAS events',
-            human: $t(
-                '%18A',
-            ),
+            human: $t('%18A'),
         });
     });
 

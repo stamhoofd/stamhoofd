@@ -8,9 +8,7 @@ export function throwIfInvalidUitpasNumber(uitpasNumber: string) {
             statusCode: 400,
             code: 'invalid_uitpas_number',
             message: `Invalid UiTPAS number: ${uitpasNumber}`,
-            human: $t(
-                '%1DX',
-            ),
+            human: $t('%1DX'),
         });
     }
 }
@@ -34,9 +32,7 @@ export async function checkUitpasNumbers(access_token: string, uitpasNumbers: st
                 throw new SimpleError({
                     code: 'non_active_social_tariff',
                     message: `UiTPAS social tariff is not ACTIVE but ${result.socialTariff.status}`,
-                    human: $t(
-                        '%a5j',
-                    ),
+                    human: $t('%a5j'),
                 });
             }
         } catch (e) {

@@ -512,9 +512,7 @@ function getAuditLogTypeTitleTemplate(type: AuditLogType): string {
             return $t('%a9D');
 
         case AuditLogType.OrganizationEdited:
-            return $t(
-                `%a2q`,
-            );
+            return $t(`%a2q`);
 
         case AuditLogType.OrganizationAdded:
             return $t('%1Mq');
@@ -618,17 +616,11 @@ function getAuditLogTypeTitleTemplate(type: AuditLogType): string {
             return $t('%Zms');
 
         case AuditLogType.MemberResponsibilityRecordAdded:
-            return $t(
-                '%a84',
-            );
+            return $t('%a84');
         case AuditLogType.MemberResponsibilityRecordEdited:
-            return $t(
-                '%a6m',
-            );
+            return $t('%a6m');
         case AuditLogType.MemberResponsibilityRecordDeleted:
-            return $t(
-                '%a39',
-            );
+            return $t('%a39');
 
         case AuditLogType.MemberPlatformMembershipAdded:
             return $t('%a7o');
@@ -638,9 +630,7 @@ function getAuditLogTypeTitleTemplate(type: AuditLogType): string {
             return $t('%a0s');
 
         case AuditLogType.EmailSent:
-            return $t(
-                `%a4X`,
-            );
+            return $t(`%a4X`);
 
         case AuditLogType.EmailPublished:
             return $t('%a2X');
@@ -652,29 +642,19 @@ function getAuditLogTypeTitleTemplate(type: AuditLogType): string {
             return $t('%a4k');
 
         case AuditLogType.EmailSending:
-            return $t(
-                `%a5E`,
-            );
+            return $t(`%a5E`);
 
         case AuditLogType.EmailAddressMarkedAsSpam:
-            return $t(
-                `%a2C`,
-            );
+            return $t(`%a2C`);
 
         case AuditLogType.EmailAddressFraudComplaint:
-            return $t(
-                `%a1F`,
-            );
+            return $t(`%a1F`);
 
         case AuditLogType.EmailAddressHardBounced:
-            return $t(
-                `%a2w`,
-            );
+            return $t(`%a2w`);
 
         case AuditLogType.EmailAddressSoftBounced:
-            return $t(
-                `%a2f`,
-            );
+            return $t(`%a2f`);
 
         case AuditLogType.EmailAddressUnsubscribed:
             return $t('%a4J');
@@ -695,9 +675,7 @@ function getAuditLogTypeTitleTemplate(type: AuditLogType): string {
             return $t('%a2W');
 
         case AuditLogType.MemberSecurityCodeRequested:
-            return $t(
-                `%a8S`,
-            );
+            return $t(`%a8S`);
 
         case AuditLogType.RegistrationInvitationAdded:
             return $t('%a76');
@@ -718,24 +696,16 @@ function getAuditLogTypeDescriptionTemplate(type: AuditLogType): string | undefi
             return '{{html}}';
 
         case AuditLogType.EmailAddressMarkedAsSpam:
-            return $t(
-                `%a2p`,
-            );
+            return $t(`%a2p`);
 
         case AuditLogType.EmailAddressHardBounced:
-            return $t(
-                `%a9I`,
-            );
+            return $t(`%a9I`);
 
         case AuditLogType.EmailAddressSoftBounced:
-            return $t(
-                `%a51`,
-            );
+            return $t(`%a51`);
 
         case AuditLogType.EmailAddressFraudComplaint:
-            return $t(
-                `%a83`,
-            );
+            return $t(`%a83`);
     }
 }
 

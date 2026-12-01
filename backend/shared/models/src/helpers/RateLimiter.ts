@@ -72,10 +72,7 @@ export class RateLimitWindow {
             throw new SimpleError({
                 code: 'rate_limit',
                 message: `Rate limit exceeded (${count} ${amount > 1 ? '(' + amount + ' added)' : ''} requests in ${Math.round(this.age / 1000)}s). Retry after ${retryAfter}s. Check your code and try to reduce the number of (parallel) requests you make. Add waiting periods if needed. Limit ${limit} ${category ?? ''}`,
-                human: $t(
-                    '%a4s',
-                    { retryAfter },
-                ),
+                human: $t('%a4s', { retryAfter }),
                 statusCode: 429,
                 meta: { retryAfter },
             });

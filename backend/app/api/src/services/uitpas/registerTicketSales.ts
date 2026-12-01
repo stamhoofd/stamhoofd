@@ -100,9 +100,7 @@ export async function registerTicketSales(
         throw new SimpleError({
             code: 'uitpas_unreachable_registering_ticket_sales',
             message: 'Network issue when registering UiTPAS ticket sales',
-            human: $t(
-                '%a7I',
-            ),
+            human: $t('%a7I'),
         });
     });
     if (!response.ok) {

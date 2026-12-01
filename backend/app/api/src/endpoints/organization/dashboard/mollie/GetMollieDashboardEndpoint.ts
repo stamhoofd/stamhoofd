@@ -39,9 +39,7 @@ export class GetMollieDashboardEndpoint extends Endpoint<Params, Query, Body, Re
         if (!mollie) {
             throw new SimpleError({
                 code: 'not_yet_linked',
-                message: $t(
-                    '%a5C',
-                ),
+                message: $t('%a5C'),
             });
         }
 
@@ -61,9 +59,7 @@ export class GetMollieDashboardEndpoint extends Endpoint<Params, Query, Body, Re
             await mollie.delete();
             throw new SimpleError({
                 code: 'not_yet_linked',
-                message: $t(
-                    '%a5C',
-                ),
+                message: $t('%a5C'),
             });
         }
     }

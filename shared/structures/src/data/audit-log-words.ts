@@ -113,7 +113,7 @@ const auditLogWords: Record<string, () => string> = {
     defaultEnabled: () => $t('%a0J'),
     paymentMethodSettings: () => $t('%nJ'),
     paymentMethodSetting: () => $t('%a5c'),
-    optionMenus: () => $t("%a8c"),
+    optionMenus: () => $t('%a8c'),
     optionMenu: () => $t('%a93'),
     options: () => $t('%a5v'),
     option: () => $t('%a7U'),

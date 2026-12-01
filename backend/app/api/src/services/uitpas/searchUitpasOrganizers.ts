@@ -66,9 +66,7 @@ export async function searchUitpasOrganizers(
         throw new SimpleError({
             code: 'uitpas_unreachable_searching_organizers',
             message: 'Network issue when searching for UiTPAS organizers',
-            human: $t(
-                '%a8v',
-            ),
+            human: $t('%a8v'),
         });
     });
     if (!response.ok) {
@@ -84,9 +82,7 @@ export async function searchUitpasOrganizers(
         throw new SimpleError({
             code: 'invalid_json_searching_uitpas_organizers',
             message: 'Invalid json when searching for UiTPAS organizers',
-            human: $t(
-                '%18A',
-            ),
+            human: $t('%18A'),
         });
     });
 

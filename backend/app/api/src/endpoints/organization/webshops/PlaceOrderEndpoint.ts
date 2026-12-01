@@ -102,10 +102,7 @@ function trackCustomerOrder(webshopId: string, request: DecodedRequest<Params, Q
         throw new SimpleError({
             code: 'too_many_orders',
             message: 'Too many orders placed by the same customer',
-            human: $t(
-                '%a7b',
-                { minutes: Math.max(1, Math.ceil(retryAfter / 60)).toString() },
-            ),
+            human: $t('%a7b', { minutes: Math.max(1, Math.ceil(retryAfter / 60)).toString() }),
             statusCode: 429,
         });
     }

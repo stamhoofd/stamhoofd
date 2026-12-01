@@ -41,18 +41,14 @@ export class PassholderEndpoints {
                     statusCode: 408,
                     code: 'uitpas_timeout',
                     message: 'Timeout when retrieving pass by UiTPAS number',
-                    human: $t(
-                        '%1Iz',
-                    ),
+                    human: $t('%1Iz'),
                 });
             }
 
             throw new SimpleError({
                 code: 'uitpas_unreachable_retrieving_pass_by_uitpas_number',
                 message: 'Network issue when retrieving pass by UiTPAS number',
-                human: $t(
-                    '%1Iz',
-                ),
+                human: $t('%1Iz'),
             });
         }
 

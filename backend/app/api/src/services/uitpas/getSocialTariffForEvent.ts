@@ -62,9 +62,7 @@ export async function getSocialTariffForEvent(
         throw new SimpleError({
             code: 'uitpas_unreachable_getting_static_uitpas_social_tariff',
             message: 'Network issue when getting static UiTPAS social tariff',
-            human: $t(
-                '%a2h',
-            ),
+            human: $t('%a2h'),
         });
     });
     if (!response.ok) {
@@ -79,9 +77,7 @@ export async function getSocialTariffForEvent(
         throw new SimpleError({
             code: 'invalid_json_getting_static_uitpas_social_tariff',
             message: 'Invalid json when getting static UiTPAS social tariff',
-            human: $t(
-                '%18A',
-            ),
+            human: $t('%18A'),
         });
     });
 
