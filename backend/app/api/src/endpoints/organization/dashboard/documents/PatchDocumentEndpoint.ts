@@ -70,11 +70,16 @@ export class PatchDocumentEndpoint extends Endpoint<Params, Query, Body, Respons
                 document.data.patchOrPut(patch.data);
             }
 
-            if (
-                patch.status &&
-                (document.status !== DocumentStatus.MissingData ||
-                    patch.status === DocumentStatus.Deleted)
-            ) {
+            if (patch.status === DocumentStatus.Deleted) {
+                const template = await this.getTemplate(document);
+                await template.deleteDocument(document);
+                if (document.existsInDatabase) {
+                    updatedDocuments.push(document.getStructure());
+                }
+                continue;
+            }
+
+            if (patch.status && document.status !== DocumentStatus.MissingData) {
                 document.status = patch.status;
             }
 
@@ -82,15 +87,7 @@ export class PatchDocumentEndpoint extends Endpoint<Params, Query, Body, Respons
                 document.status === DocumentStatus.Draft ||
                 document.status === DocumentStatus.Published
             ) {
-                const template = await DocumentTemplate.getByID(document.templateId);
-                if (!template) {
-                    throw new SimpleError({
-                        code: 'not_found',
-                        message: 'Document not found',
-                        human: $t('%EL'),
-                    });
-                }
-
+                const template = await this.getTemplate(document);
                 document.status = template.status;
             }
 
@@ -162,5 +159,17 @@ export class PatchDocumentEndpoint extends Endpoint<Params, Query, Body, Respons
         }
 
         return new Response(updatedDocuments);
+    }
+
+    private async getTemplate(document: Document) {
+        const template = await DocumentTemplate.getByID(document.templateId);
+        if (!template) {
+            throw new SimpleError({
+                code: 'not_found',
+                message: 'Document not found',
+                human: $t('%EL'),
+            });
+        }
+        return template;
     }
 }
