@@ -34,13 +34,13 @@ export class VersionMiddleware implements RequestMiddleware, ResponseMiddleware 
             version = request.getVersion();
         } catch (e) {
             if ((isSimpleError(e) || isSimpleErrors(e)) && e.hasCode('missing_version')) {
-                // Allow missing version on /openid/ path, and on the JWKS URL that is registered
-                // at FOD Financiën
+                // Allow missing version on /openid/ path, and on the URLs of the Belcotax
+                // connection that are registered at FOD Financiën
                 if (
                     STAMHOOFD.environment === 'development' ||
                     STAMHOOFD.environment === 'test' ||
                     request.url.startsWith('/openid/') ||
-                    request.url.replace(/\/$/, '') === '/belcotax/jwks'
+                    ['/oauth/belcotax', '/belcotax/jwks'].includes(request.url.replace(/\/$/, ''))
                 ) {
                     request.version = this.latestVersions.web;
                     return;
