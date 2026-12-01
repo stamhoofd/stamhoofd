@@ -1,4 +1,5 @@
-import { DocumentTemplateDefinition, PropertyFilter, RecordCategory, RecordChoice, RecordSettings, RecordType, RecordWarning, RecordWarningType, ResolutionFit, ResolutionRequest, TranslatedString } from '@stamhoofd/structures';
+import { DocumentTemplateDefinition, FiscalOrganiserField, PropertyFilter, RecordCategory, RecordChoice, RecordSettings, RecordType, RecordWarning, RecordWarningType, ResolutionFit, ResolutionRequest, TranslatedString } from '@stamhoofd/structures';
+import { FiscalDocumentYearHelper } from '@stamhoofd/utility';
 
 export const fiscal = DocumentTemplateDefinition.create({
     type: 'fiscal',
@@ -285,3 +286,55 @@ export const fiscal = DocumentTemplateDefinition.create({
     ],
     xmlExportDescription: $t('%yA'),
 });
+
+/**
+ * From income year 2026 onwards there is no XML export: the contact person for Belcotax is asked together with the
+ * organiser when the certificates are set up, so no problem only shows up when they are sent.
+ *
+ * The contact fields are not required in the definition, because a missing contact person must not make the
+ * certificates incomplete for members. The editor asks them as required and the API refuses to publish without them.
+ */
+export function getFiscalDefinition(year: number): DocumentTemplateDefinition {
+    if (new FiscalDocumentYearHelper().isXmlExportSupported(year)) {
+        return fiscal;
+    }
+
+    const definition = fiscal.clone();
+    definition.fieldCategories.splice(1, 0, RecordCategory.create({
+        id: 'contact',
+        name: TranslatedString.create($t('Contactpersoon voor Belcotax')),
+        description: TranslatedString.create($t('Bij vragen over de fiscale attesten neemt de FOD Financiën contact op met deze persoon.')),
+        records: fiscalContactRecords(),
+    }));
+    definition.exportFieldCategories = definition.exportFieldCategories.filter(c => c.id !== 'additional-belcotax');
+    return definition;
+}
+
+/**
+ * The contact fields the editor asks as required, see getFiscalDefinition
+ */
+export const fiscalRequiredContactFields: string[] = [FiscalOrganiserField.ContactName, FiscalOrganiserField.Email];
+
+function fiscalContactRecords() {
+    return [
+        RecordSettings.create({
+            id: FiscalOrganiserField.ContactName,
+            name: TranslatedString.create($t('%y6')),
+            required: false,
+            type: RecordType.Text,
+        }),
+        RecordSettings.create({
+            id: FiscalOrganiserField.Email,
+            name: TranslatedString.create($t('%1FK')),
+            required: false,
+            type: RecordType.Email,
+            description: TranslatedString.create($t('%y7')),
+        }),
+        RecordSettings.create({
+            id: FiscalOrganiserField.Phone,
+            name: TranslatedString.create($t('%wD')),
+            required: false,
+            type: RecordType.Phone,
+        }),
+    ];
+}
