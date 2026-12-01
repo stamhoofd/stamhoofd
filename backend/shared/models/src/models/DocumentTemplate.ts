@@ -13,6 +13,7 @@ import {
     NationalRegisterNumberOptOut,
     RecordAddressAnswer,
     RecordAnswerDecoder,
+    RecordCategory,
     RecordDateAnswer,
     RecordPriceAnswer,
     RecordSettings,
@@ -762,23 +763,8 @@ export class DocumentTemplate extends QueryableModel {
             fieldAnswers.set(answer.settings.id, answer);
         }
 
-        // Verify answers
-        if (!missingData) {
-            for (const answer of fieldAnswers.values()) {
-                try {
-                    answer.validate();
-                } catch (e) {
-                    missingData = true;
-
-                    console.log(
-                        'Missing data because of validation error',
-                        e,
-                        answer,
-                        answer.settings,
-                    );
-                    break;
-                }
-            }
+        if (!missingData && !this.areAnswersComplete(fieldAnswers)) {
+            missingData = true;
         }
 
         return {
@@ -1291,6 +1277,11 @@ export class DocumentTemplate extends QueryableModel {
         return lastNumber + 1;
     }
 
+    /**
+     * Checks the fields of the document and the template-wide fields against the template definition. The template
+     * stores some answers with the settings of another field with the same id: the company number is optional for the
+     * certificate, but required in the Belcotax export.
+     */
     areAnswersComplete(answers: Map<string, RecordAnswer>) {
         for (const field of this.privateSettings.templateDefinition.documentFieldCategories.flatMap(
             (c) => c.getAllRecords(),
@@ -1308,6 +1299,29 @@ export class DocumentTemplate extends QueryableModel {
                 answer.validate();
             } catch (e) {
                 // Invalid
+                return false;
+            }
+        }
+
+        const templateFields = RecordCategory.flattenCategories(
+            this.privateSettings.templateDefinition.fieldCategories,
+            this.getPrivateStructure(),
+        ).flatMap((c) => c.getAllRecords());
+
+        for (const field of templateFields) {
+            const answer = answers.get(field.id);
+            if (!answer) {
+                if (field.required) {
+                    return false;
+                }
+                continue;
+            }
+            // The same answer instances are stored in the template settings, which should keep their own settings
+            const copy = answer.clone();
+            copy.settings = field;
+            try {
+                copy.validate();
+            } catch (e) {
                 return false;
             }
         }
