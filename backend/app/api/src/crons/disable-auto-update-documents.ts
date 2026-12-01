@@ -1,6 +1,7 @@
 import { registerTenantCron } from './helpers/registerTenantCron.js';
 import { DocumentTemplate } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
+import { DocumentTemplateAutomaticUpdates } from '../helpers/DocumentTemplateAutomaticUpdates.js';
 
 let lastRunDate: number | null = null;
 
@@ -40,17 +41,16 @@ async function disableAutoUpdateDocuments() {
  * @returns if query was run
  */
 export async function disableAutoUpdateForFiscalDocuments(now: Date): Promise<boolean> {
-    // only run on 1st of march
-    const isFirstOfMarch = now.getMonth() === 2 && now.getDate() === 1;
-    if (!isFirstOfMarch) {
+    const year = now.getFullYear() - 1;
+    const end = DocumentTemplateAutomaticUpdates.getFiscalEnd(year);
+    if (now.getMonth() !== end.getMonth() || now.getDate() !== end.getDate()) {
         return false;
     }
 
     // set updates enabled to false
     await SQL.update(DocumentTemplate.table)
         .set('updatesEnabled', false)
-        // where previous year
-        .where('year', now.getFullYear() - 1)
+        .where('year', year)
         // where updates enabled
         .andWhere('updatesEnabled', true)
         // where type is fiscal
@@ -67,11 +67,10 @@ export async function disableAutoUpdateForFiscalDocuments(now: Date): Promise<bo
  * Disable auto-update for documents, other then fiscal, that have been published 90 days ago.
  */
 export async function disableAutoUpdateForOtherDocuments(now: Date) {
-    const min = new Date(now);
-    min.setDate(min.getDate() - 90);
+    const max = DocumentTemplateAutomaticUpdates.getPublishedBefore(now);
 
-    const max = new Date(now);
-    max.setDate(max.getDate() - 89);
+    const min = new Date(max);
+    min.setDate(min.getDate() - 1);
 
     // set updates enabled to false
     await SQL.update(DocumentTemplate.table)

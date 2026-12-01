@@ -451,6 +451,14 @@ export const organizationFilterCompilers: SQLFilterDefinitions = new Map([
                             nullable: false,
                         }),
                     ],
+                    [
+                        'deletedAt',
+                        createColumnFilter({
+                            expression: SQL.column('document_templates', 'deletedAt'),
+                            type: SQLValueType.Datetime,
+                            nullable: true,
+                        }),
+                    ],
                 ]),
             ),
         ),

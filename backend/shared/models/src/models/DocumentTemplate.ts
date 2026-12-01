@@ -175,6 +175,13 @@ export class DocumentTemplate extends QueryableModel {
     })
     updatedAt: Date;
 
+    /**
+     * Set when a published template that still updates its documents is deleted. Its documents are kept as they
+     * are, but members no longer see them and nothing rebuilds them.
+     */
+    @column({ type: 'datetime', nullable: true })
+    deletedAt: Date | null = null;
+
     override save(
         options?: Parameters<QueryableModel['save']>[0] & { forceSave?: boolean },
     ): Promise<boolean> {
