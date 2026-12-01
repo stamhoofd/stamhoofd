@@ -201,11 +201,11 @@ export class DocumentTemplate extends QueryableModel {
     }
 
     /**
-     * Members only see the documents of a published template. They see incomplete documents so they can complete
+     * Members only see the documents of a published template that is not deleted. They see incomplete documents so they can complete
      * their data, which is pointless once the template no longer updates its documents.
      */
     isDocumentVisibleToMembers(document: Document) {
-        if (this.status !== DocumentStatus.Published) {
+        if (this.status !== DocumentStatus.Published || this.deletedAt) {
             return false;
         }
         if (document.status === DocumentStatus.MissingData) {
@@ -827,6 +827,10 @@ export class DocumentTemplate extends QueryableModel {
             });
         }
 
+        if (this.deletedAt) {
+            return existingDocuments ?? [];
+        }
+
         // A deleted document stays deleted: when the registration matches again, it gets a new document
         existingDocuments = (
             existingDocuments !== undefined
@@ -1182,7 +1186,7 @@ export class DocumentTemplate extends QueryableModel {
     async buildAll({ generateNumbers = false } = {}) {
         QueueHandler.abort('documents-build-all/' + this.id);
         return await QueueHandler.schedule('documents-build-all/' + this.id, async ({ abort }) => {
-            if (this.isLocked) {
+            if (this.isLocked || this.deletedAt) {
                 return await Document.where({ templateId: this.id });
             }
 
