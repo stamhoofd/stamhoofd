@@ -1,5 +1,5 @@
 import { Model } from '@stamhoofd/node-database';
-import { Document, DocumentTemplate } from '@stamhoofd/models';
+import { BelcotaxConnection, Document, DocumentTemplate } from '@stamhoofd/models';
 import { DocumentStatus } from '@stamhoofd/structures';
 import { BelcotaxTemplateStatus } from '@stamhoofd/structures/belcotax/BelcotaxTemplateStatus.js';
 
@@ -108,11 +108,11 @@ export class BelcotaxDocumentStateService {
                 .where('templateId', template.id)
                 .andWhere(Document.whereBelcotaxPending());
 
+        const connection = await BelcotaxConnection.getForTemplate(template);
         return BelcotaxTemplateStatus.create({
             pendingCount: await pending().count(),
             problemCount: await pending().andWhere('status', DocumentStatus.MissingData).count(),
-            // Filled in once templates are linked to their connection
-            connectionProblem: null,
+            connectionProblem: !connection || connection.hasAuthProblem,
         });
     }
 

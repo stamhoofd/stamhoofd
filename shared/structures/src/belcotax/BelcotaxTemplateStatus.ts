@@ -17,7 +17,7 @@ export class BelcotaxTemplateStatus extends AutoEncoder {
     problemCount = 0;
 
     /**
-     * Whether the connection that sends this template is missing or expired. Null when it is not known.
+     * Whether the connection that sends this template is missing or expired
      */
     @field({ decoder: BooleanDecoder, nullable: true })
     connectionProblem: boolean | null = null;

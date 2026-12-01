@@ -1,8 +1,14 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 import { column } from '@stamhoofd/node-database';
 import { QueryableModel } from '@stamhoofd/node-sql';
-import { BelcotaxConnection as BelcotaxConnectionStruct } from '@stamhoofd/structures/belcotax/BelcotaxConnection.js';
+import { FiscalOrganiser } from '@stamhoofd/structures';
+import {
+    BelcotaxConnection as BelcotaxConnectionStruct,
+    getBelcotaxCompanyNumber,
+} from '@stamhoofd/structures/belcotax/BelcotaxConnection.js';
 import { v4 as uuidv4 } from 'uuid';
+
+import type { DocumentTemplate } from './DocumentTemplate.js';
 
 /**
  * Consent of a company (KBO number) to let us call the Belcotax API on its behalf.
@@ -83,6 +89,22 @@ export class BelcotaxConnection extends QueryableModel {
         return await BelcotaxConnection.select()
             .where('organizationId', organizationId)
             .andWhere('companyNumber', companyNumber)
+            .first(false);
+    }
+
+    /**
+     * The organization sends the certificates of a template with the company number of its organiser. Without company
+     * number, the platform sends them.
+     */
+    static async getForTemplate(template: DocumentTemplate) {
+        const given = FiscalOrganiser.getCompanyNumber(template.settings.fieldAnswers);
+        if (given) {
+            const companyNumber = getBelcotaxCompanyNumber({ companyNumber: given });
+            return companyNumber ? await this.getFor(template.organizationId, companyNumber) : null;
+        }
+        return await BelcotaxConnection.select()
+            .where('organizationId', null)
+            .orderBy('createdAt')
             .first(false);
     }
 

@@ -116,6 +116,10 @@ export class BelcotaxJsonlService {
         return FICHE_86_VERSIONS.has(year);
     }
 
+    static get supportedYears(): number[] {
+        return [...FICHE_86_VERSIONS.keys()];
+    }
+
     /**
      * The problems in the template-wide answers, without building any document
      */
