@@ -34,10 +34,10 @@
             </STList>
         </STInputBox>
         <STInputBox v-else-if="answer.settings.type === RecordType.Text" :title="label.toString()" error-fields="input" :error-box="errors.errorBox">
-            <input v-model="textValue" :placeholder="inputPlaceholder.toString()" class="input">
+            <input v-model="textValue" :placeholder="inputPlaceholder.toString()" class="input" :disabled="disabled">
         </STInputBox>
         <STInputBox v-else-if="answer.settings.type === RecordType.Textarea" :title="label.toString()" class="max" error-fields="input" :error-box="errors.errorBox">
-            <textarea v-model="textValue" :placeholder="inputPlaceholder.toString()" class="input" />
+            <textarea v-model="textValue" :placeholder="inputPlaceholder.toString()" class="input" :disabled="disabled" />
         </STInputBox>
         <AddressInput v-else-if="answer.settings.type === RecordType.Address" v-model="addressValue" :title="label.toString()" :required="required" :validator="errors.validator" :nullable="true" />
         <PhoneInput v-else-if="answer.settings.type === RecordType.Phone" v-model="textValue" :placeholder="inputPlaceholder.toString()" :title="label.toString()" :required="required" :validator="errors.validator" :nullable="true" />
@@ -100,9 +100,14 @@ const props = withDefaults(defineProps<{
     validator: Validator;
     allOptional?: boolean;
     markReviewed?: boolean;
+    /**
+     * Only supported for text answers
+     */
+    disabled?: boolean;
 }>(), {
     markReviewed: false,
     allOptional: false,
+    disabled: false,
 });
 const linkText = useLinkableText();
 const emit = defineEmits<{
