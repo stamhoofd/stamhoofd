@@ -15,6 +15,8 @@ import { OrganizationRecordsConfiguration } from './OrganizationRecordsConfigura
 import { RecordCategory } from './records/RecordCategory.js';
 import { TranslatedString } from '../TranslatedString.js';
 import { PlatformFamily, PlatformMember } from './PlatformMember.js';
+import { Parent } from './Parent.js';
+import { ParentType } from './ParentType.js';
 
 describe('PlatformMember', () => {
     describe('getContinuousMembershipStatus', () => {
@@ -573,6 +575,62 @@ describe('PlatformMember', () => {
             expect(family.members[0].getPrimaryOrganization({ periodId: current.id })?.uri).toBe(
                 'A',
             );
+        });
+    });
+
+    describe('PlatformFamily.patchParent', () => {
+        function createFamily(types: [ParentType, ParentType]) {
+            const parent = Parent.create({
+                firstName: 'Linda',
+                lastName: 'Doe',
+            });
+
+            const blob = MembersBlob.create({
+                members: types.map((type, index) => {
+                    const memberParent = parent.clone();
+                    memberParent.type = type;
+                    return MemberWithRegistrationsBlob.create({
+                        details: MemberDetails.create({
+                            firstName: `Member ${index}`,
+                            parents: [memberParent],
+                        }),
+                    });
+                }),
+            });
+            const family = PlatformFamily.create(blob, { platform: Platform.create({}) });
+            return { family, parent };
+        }
+
+        function getParents(family: PlatformFamily) {
+            return family.members.map((m) => m.patchedMember.details.parents[0]);
+        }
+
+        test('changes the type for every member when it is the same for all members', () => {
+            const { family, parent } = createFamily([ParentType.Mother, ParentType.Mother]);
+            expect(family.getSharedParentType(parent.id)).toBe(ParentType.Mother);
+
+            family.patchParent(
+                Parent.patch({ id: parent.id, type: ParentType.Stepmother, phone: '+32412345678' }),
+            );
+
+            expect(getParents(family).map((p) => [p.type, p.phone])).toEqual([
+                [ParentType.Stepmother, '+32412345678'],
+                [ParentType.Stepmother, '+32412345678'],
+            ]);
+        });
+
+        test('keeps the type of each member when it differs between members', () => {
+            const { family, parent } = createFamily([ParentType.Mother, ParentType.Stepmother]);
+            expect(family.getSharedParentType(parent.id)).toBeNull();
+
+            family.patchParent(
+                Parent.patch({ id: parent.id, type: ParentType.Father, phone: '+32412345678' }),
+            );
+
+            expect(getParents(family).map((p) => [p.type, p.phone])).toEqual([
+                [ParentType.Mother, '+32412345678'],
+                [ParentType.Stepmother, '+32412345678'],
+            ]);
         });
     });
 });

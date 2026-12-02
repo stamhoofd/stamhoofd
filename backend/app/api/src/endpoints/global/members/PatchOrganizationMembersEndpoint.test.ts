@@ -4096,6 +4096,79 @@ describe('Endpoint.PatchOrganizationMembersEndpoint', () => {
             expect(member3.details.parents).toEqual([expectedParent()]);
         });
 
+        test("Updating the parent type for one member doesn't change it for the whole family", async () => {
+            const user = await new UserFactory({}).create();
+
+            const parent1 = Parent.create({
+                firstName: 'Linda',
+                lastName: 'Doe',
+                email: 'linda@example.com',
+                type: ParentType.Mother,
+                updatedAt: new Date(0),
+            });
+
+            const member1 = await new MemberFactory({
+                user,
+                details: MemberDetails.create({
+                    firstName: 'John',
+                    lastName: 'Doe',
+                    parents: [parent1],
+                }),
+            }).create();
+
+            const member2 = await new MemberFactory({
+                user,
+                details: MemberDetails.create({
+                    firstName: 'Jane',
+                    lastName: 'Doe',
+                    parents: [parent1],
+                }),
+            }).create();
+
+            const admin = await new UserFactory({
+                globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = await SessionService.createSession(admin);
+
+            const arr: Body = new PatchableArray();
+            const d = new Date();
+            const parentsPatch = new PatchableArray() as PatchableArrayAutoEncoder<Parent>;
+            parentsPatch.addPatch(
+                Parent.patch({
+                    id: parent1.id,
+                    updatedAt: d,
+                    type: ParentType.Stepmother,
+                    phone: '+32412345678',
+                }),
+            );
+
+            arr.addPatch(
+                MemberWithRegistrationsBlob.patch({
+                    id: member1.id,
+                    details: MemberDetails.patch({
+                        parents: parentsPatch,
+                    }),
+                }),
+            );
+
+            const request = Request.buildJson('PATCH', baseUrl, undefined, arr);
+            request.headers.authorization = 'Bearer ' + token.accessToken;
+            const response = await testServer.test(endpoint, request);
+            expect(response.status).toBe(200);
+
+            await member1.refresh();
+            await member2.refresh();
+
+            expect(member1.details.parents).toHaveLength(1);
+            expect(member2.details.parents).toHaveLength(1);
+            expect(member1.details.parents[0].type).toBe(ParentType.Stepmother);
+            expect(member2.details.parents[0].type).toBe(ParentType.Mother);
+
+            // Other changes are still shared with the family
+            expect(member1.details.parents[0].phone).toBe('+32412345678');
+            expect(member2.details.parents[0].phone).toBe('+32412345678');
+        });
+
         // Choosing a debtor unmarks the other parents of that member with an explicit false
         test('Marking one parent as debtor and the other as not, leaves the tax dependency of a sibling untouched', async () => {
             const user = await new UserFactory({}).create();

@@ -1265,11 +1265,14 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
                     const arr = new PatchableArray() as PatchableArrayAutoEncoder<Parent>;
                     parentPatch.id = parentMergeMap.get(parentPatch.id) ?? parentPatch.id;
 
+                    let memberPatch = parentPatch;
                     if (m.id !== member.id) {
-                        // We want to ignore isMemberTaxDependent on familyMembers
-                        parentPatch.isMemberTaxDependent = undefined;
+                        // The parent type and tax dependency are not shared with other family members
+                        memberPatch = parentPatch.clone();
+                        memberPatch.type = undefined;
+                        memberPatch.isMemberTaxDependent = undefined;
                     }
-                    arr.addPatch(parentPatch);
+                    arr.addPatch(memberPatch);
                     m.details = m.details.patch({
                         parents: arr,
                     });

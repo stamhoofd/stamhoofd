@@ -4,6 +4,7 @@ import { Group } from '../Group.js';
 import { GroupSettings } from '../GroupSettings.js';
 import { MemberDetails } from './MemberDetails.js';
 import { Parent } from './Parent.js';
+import { ParentType } from './ParentType.js';
 import {
     UitpasNumberDetails,
     UitpasSocialTariff,
@@ -283,6 +284,74 @@ describe('Correctly merge multiple details together', () => {
             expect(member1.parents[0]).toStrictEqual(member3.parents[0]);
             expect(member1.parents[0]).toStrictEqual(member4.parents[0]);
             expect(member1.parents[0]).toStrictEqual(member5.parents[0]);
+        });
+    });
+
+    describe('parent type', () => {
+        test('keeps the parent type of each family member', () => {
+            const parent = Parent.create({
+                firstName: 'Gekke',
+                lastName: 'Test',
+                type: ParentType.Mother,
+                updatedAt: new Date(1000),
+                createdAt: new Date(500),
+            });
+
+            const stepParent = parent.clone();
+            stepParent.type = ParentType.Stepmother;
+            stepParent.updatedAt = new Date(2000);
+
+            const member1 = MemberDetails.create({
+                firstName: 'Member 1',
+                parents: [parent],
+            });
+
+            const member2 = MemberDetails.create({
+                firstName: 'Member 2',
+                parents: [stepParent],
+            });
+
+            MemberDetails.mergeParents([member1, member2]);
+
+            expect(member1.parents[0].type).toBe(ParentType.Mother);
+            expect(member2.parents[0].type).toBe(ParentType.Stepmother);
+        });
+
+        test('keeps the parent type of each family member when other data changes', () => {
+            const parent1 = Parent.create({
+                firstName: 'Gekke',
+                lastName: 'Test',
+                type: ParentType.Mother,
+                email: 'old@example.com',
+                updatedAt: new Date(1000),
+                createdAt: new Date(500),
+            });
+
+            const parent2 = Parent.create({
+                firstName: 'Gekke',
+                lastName: 'Test',
+                type: ParentType.Stepmother,
+                email: 'new@example.com',
+                updatedAt: new Date(2000),
+                createdAt: new Date(1500),
+            });
+
+            const member1 = MemberDetails.create({
+                firstName: 'Member 1',
+                parents: [parent1],
+            });
+
+            const member2 = MemberDetails.create({
+                firstName: 'Member 2',
+                parents: [parent2],
+            });
+
+            MemberDetails.mergeParents([member1, member2]);
+
+            expect(member1.parents[0].email).toBe('new@example.com');
+            expect(member2.parents[0].email).toBe('new@example.com');
+            expect(member1.parents[0].type).toBe(ParentType.Mother);
+            expect(member2.parents[0].type).toBe(ParentType.Stepmother);
         });
     });
 

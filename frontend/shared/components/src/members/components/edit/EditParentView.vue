@@ -7,13 +7,16 @@
         <STErrorsDefault :error-box="errors.errorBox" />
         <div class="split-inputs">
             <div>
-                <STInputBox error-fields="type" :error-box="errors.errorBox" :title="$t(`%vC`)">
-                    <Dropdown v-model="type">
+                <STInputBox v-if="canEditType" error-fields="type" :error-box="errors.errorBox" :title="$t(`%vC`)">
+                    <Dropdown v-model="type" data-testid="parent-type-input">
                         <option v-for="t in parentTypes" :key="t" :value="t">
                             {{ formatParentType(t) }}
                         </option>
                     </Dropdown>
                 </STInputBox>
+                <p v-else class="style-description-small" data-testid="parent-type-differs">
+                    {{ $t('De titel verschilt per lid. Je kan die wijzigen bij de gegevens van elk lid.') }}
+                </p>
 
                 <STInputBox error-fields="firstName,lastName" :error-box="errors.errorBox" :title="$t(`%1Os`)">
                     <div class="input-group">
@@ -132,6 +135,9 @@ const title = computed(() => !props.isNew ? `${patched.value.firstName || $t('%1
 const navigate = useNavigationActions();
 
 const canEditEmails = useCanEditEmails(props.member, props.parent);
+
+// The type is stored per member: without a member, it can only be changed for the whole family when it is the same for every member
+const canEditType = !!props.member || props.isNew || family.getSharedParentType(props.parent.id) !== null;
 
 const relatedMembers = computed(() => {
     const base = family.getMembersForParent(props.parent);
