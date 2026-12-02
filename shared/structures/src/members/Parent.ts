@@ -19,6 +19,9 @@ export class Parent extends AutoEncoder {
     @field({ decoder: StringDecoder, defaultValue: () => uuidv4() })
     id: string;
 
+    /**
+     * Stored per member: not synchronised with the same parent of other family members.
+     */
     @field({
         decoder: new EnumDecoder(ParentType),
         defaultValue: () => ParentType.Mother,
@@ -42,6 +45,9 @@ export class Parent extends AutoEncoder {
     })
     nationalRegisterNumber: string | typeof NationalRegisterNumberOptOut | null;
 
+    /**
+     * Stored per member: not synchronised with the same parent of other family members.
+     */
     @field({ decoder: BooleanDecoder, version: 420, nullable: true })
     isMemberTaxDependent: boolean | null;
 
