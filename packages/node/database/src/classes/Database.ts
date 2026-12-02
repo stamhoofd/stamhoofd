@@ -47,6 +47,11 @@ export class DatabaseInstance {
         return DatabaseInstance.instanceStorage.getStore() ?? DatabaseInstance.default;
     }
 
+    /// MySQL rolled back the whole transaction the query was part of.
+    static isDeadlockError(error: unknown): boolean {
+        return (error as { code?: string } | undefined)?.code === 'ER_LOCK_DEADLOCK';
+    }
+
     /// The instance built from the environment variables. Only created once something uses it, so a
     /// service that talks to another database doesn't need a default one configured.
     static get default(): DatabaseInstance {

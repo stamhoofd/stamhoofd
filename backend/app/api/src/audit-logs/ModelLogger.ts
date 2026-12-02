@@ -1,5 +1,5 @@
 import type { ModelEvent } from '@stamhoofd/node-database';
-import { Model } from '@stamhoofd/node-database';
+import { Database, DatabaseInstance, Model } from '@stamhoofd/node-database';
 import { AuditLog } from '@stamhoofd/models';
 import { ObjectDiffer } from '@stamhoofd/object-differ';
 import type { AuditLogType } from '@stamhoofd/structures';
@@ -318,6 +318,14 @@ export class ModelLogger<ModelType extends typeof Model, M extends InstanceType<
             });
             return saved;
         } catch (e) {
+            // MySQL rolled back the whole transaction the change is part of: without the error, the
+            // rest of it would run without a transaction, and its writes would be saved one by one
+            if (
+                Database.instance.getTransactionConnection() &&
+                DatabaseInstance.isDeadlockError(e)
+            ) {
+                throw e;
+            }
             console.error('Failed to save log', e, log);
         }
         return false;

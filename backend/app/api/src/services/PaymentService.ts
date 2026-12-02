@@ -64,20 +64,7 @@ type LoadedBalanceItemPayment = BalanceItemPayment & { balanceItem: BalanceItem;
 export class PaymentService {
     static async updateReversedPaymentsFor(payment: Payment) {
         if (payment.reversingPaymentId) {
-            const reversingPaymentId = payment.reversingPaymentId;
-
-            // Refunds of the same payment can be handled at the same time: one after another, the
-            // last update counts all of them
-            await QueueHandler.schedule(
-                'payment-refunded-amount/' + reversingPaymentId,
-                async () => {
-                    // Update refund amount of that payment
-                    const reversingPayment = await Payment.getByID(reversingPaymentId);
-                    if (reversingPayment) {
-                        await reversingPayment.updateRefundedAmount();
-                    }
-                },
-            );
+            await Payment.updateRefundedAmount(payment.reversingPaymentId);
         }
     }
 
