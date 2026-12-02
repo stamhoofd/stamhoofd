@@ -9,6 +9,8 @@ import {
     PaymentType,
 } from '@stamhoofd/structures';
 import { Sorter } from '@stamhoofd/utility';
+import { QueueHandler } from '@stamhoofd/queues';
+import { BalanceItemService } from './BalanceItemService.js';
 
 type BalanceItemWithRemaining = {
     balanceItem: BalanceItem;
@@ -33,21 +35,43 @@ export const PaymentReallocationService = {
             .update();
     },
 
-    async reallocate(
-        organizationId: string,
-        objectId: string,
-        type: ReceivableBalanceType,
-        updatePaidAndPending: (items: BalanceItem[]) => Promise<void>,
-    ) {
+    async reallocate(organizationId: string, objectId: string, type: ReceivableBalanceType) {
         if (STAMHOOFD.environment === 'production') {
             // Disabled on production for now
             // until this has been tested more
             return;
         }
 
-        let balanceItems = (
-            await CachedBalance.balanceForObjects(organizationId, [objectId], type)
-        ).filter((b) => b.isAfterDueDate);
+        // Reallocation moves balance item payments between the balance items of the object and
+        // changes their paid amounts, so it takes the same locks as payment changes. The throttled
+        // balance queues can start it from inside a locked payment change: leave that context,
+        // otherwise its locks would count as already held.
+        await QueueHandler.asyncLocalStorage.exit(async () => {
+            const ids = (
+                await CachedBalance.balanceForObjects(organizationId, [objectId], type)
+            ).map((b) => b.id);
+
+            await BalanceItemService.runLocked(ids, async () => {
+                await this.reallocateLocked(organizationId, objectId, type, new Set(ids));
+            });
+        });
+    },
+
+    /**
+     * Balance items that were added after locking are left for the next reallocation.
+     */
+    async reallocateLocked(
+        organizationId: string,
+        objectId: string,
+        type: ReceivableBalanceType,
+        lockedIds: Set<string>,
+    ) {
+        const loadBalanceItems = async () =>
+            (await CachedBalance.balanceForObjects(organizationId, [objectId], type)).filter(
+                (b) => b.isAfterDueDate && lockedIds.has(b.id),
+            );
+
+        let balanceItems = await loadBalanceItems();
 
         const didMerge: BalanceItem[] = [];
 
@@ -86,12 +110,10 @@ export const PaymentReallocationService = {
 
         if (didMerge.length) {
             // Update outstanding
-            await updatePaidAndPending(didMerge);
+            await BalanceItemService.updatePaidAndPending(didMerge);
 
             // Reload balance items
-            balanceItems = (
-                await CachedBalance.balanceForObjects(organizationId, [objectId], type)
-            ).filter((b) => b.isAfterDueDate);
+            balanceItems = await loadBalanceItems();
         }
 
         // The algorithm:
@@ -378,7 +400,7 @@ export const PaymentReallocationService = {
         }
 
         // Update outstanding
-        await updatePaidAndPending([
+        await BalanceItemService.updatePaidAndPending([
             ...negativeItems
                 .filter((n) => n.remaining !== n.balanceItem.priceOpen)
                 .map((n) => n.balanceItem),

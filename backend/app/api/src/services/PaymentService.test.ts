@@ -2,6 +2,7 @@ import type { BalanceItem, Organization } from '@stamhoofd/models';
 import {
     BalanceItemFactory,
     BalanceItemPayment,
+    MemberFactory,
     OrderFactory,
     OrganizationFactory,
     Payment,
@@ -134,6 +135,127 @@ describe('PaymentService.handlePaymentStatusUpdate', () => {
         effects.release();
         await Promise.all([firstPayment, secondPayment]);
         expect(effects.started).toEqual([first.id, second.id]);
+    });
+
+    test('A payment for an order and a registration does not wait forever on payments for each of them', async () => {
+        const orderItem = await createBalanceItem((await createOrder()).id);
+        const registrationItem = await createBalanceItem();
+        const effects = holdEffects([]);
+
+        const payments = [
+            await createPayment([orderItem, registrationItem]),
+            await createPayment([orderItem]),
+            await createPayment([registrationItem]),
+        ];
+        const finished = await Promise.race([
+            Promise.all(payments.map((p) => markPaid(p))).then(() => true),
+            sleep(2000).then(() => false),
+        ]);
+
+        expect(finished).toBe(true);
+        expect(effects.started).toHaveLength(4);
+    });
+
+    describe('Finishes when the balance updates afterwards reallocate its balance items', () => {
+        async function createMemberPayment() {
+            const member = await new MemberFactory({ organization }).create();
+            const balanceItem = await new BalanceItemFactory({
+                organizationId: organization.id,
+                memberId: member.id,
+                amount: 1,
+                // Still partly open after the payment, so the reallocation of the member includes it
+                unitPrice: 20_00,
+            }).create();
+            return await createPayment([balanceItem]);
+        }
+
+        async function finishes(change: Promise<void>) {
+            return await Promise.race([change.then(() => true), sleep(5000).then(() => false)]);
+        }
+
+        test.each([
+            [[PaymentStatus.Succeeded]],
+            [[PaymentStatus.Succeeded, PaymentStatus.Pending]],
+            [[PaymentStatus.Failed]],
+            [[PaymentStatus.Failed, PaymentStatus.Pending]],
+        ])('Status changes %j', async (statuses) => {
+            const payment = await createMemberPayment();
+
+            for (const status of statuses) {
+                expect(
+                    await finishes(
+                        PaymentService.handlePaymentStatusUpdate(payment, organization, status),
+                    ),
+                ).toBe(true);
+            }
+        });
+
+        test('Created', async () => {
+            const payment = await createMemberPayment();
+
+            expect(await finishes(PaymentService.handlePaymentCreated(payment, organization))).toBe(
+                true,
+            );
+        });
+    });
+
+    test('Uses the balance items of the payment at the time it gets the lock', async () => {
+        const first = await createBalanceItem();
+        const second = await createBalanceItem();
+        const payment = await createPayment([first]);
+        const effects = holdEffects([]);
+
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => (release = resolve));
+        const holding = BalanceItemService.runLocked([first.id], () => released);
+
+        const runLocked = vi.spyOn(BalanceItemService, 'runLocked');
+        const paid = markPaid(payment);
+        try {
+            await vi.waitFor(() =>
+                expect(runLocked).toHaveBeenCalledWith([first.id], expect.anything()),
+            );
+
+            // E.g. a reallocation moves the payment to another balance item
+            await BalanceItemPayment.update()
+                .set('balanceItemId', second.id)
+                .where('paymentId', payment.id)
+                .update();
+        } finally {
+            release();
+        }
+        await Promise.all([holding, paid]);
+
+        expect(runLocked).toHaveBeenLastCalledWith([first.id, second.id], expect.anything());
+        expect(effects.started).toEqual([second.id]);
+    });
+
+    test('Does not lock again when the balance item payments moved to a balance item that is locked', async () => {
+        const first = await createBalanceItem();
+        const second = await createBalanceItem();
+        const payment = await createPayment([first, second]);
+        const effects = holdEffects([]);
+
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => (release = resolve));
+        const holding = BalanceItemService.runLocked([second.id], () => released);
+
+        const runLocked = vi.spyOn(BalanceItemService, 'runLocked');
+        const paid = markPaid(payment);
+        try {
+            await vi.waitFor(() => expect(runLocked).toHaveBeenCalled());
+
+            await BalanceItemPayment.update()
+                .set('balanceItemId', first.id)
+                .where('paymentId', payment.id)
+                .update();
+        } finally {
+            release();
+        }
+        await Promise.all([holding, paid]);
+
+        expect(runLocked).toHaveBeenCalledTimes(1);
+        expect(effects.started).toEqual([first.id, first.id]);
     });
 
     test('The refunded amount includes every refund when refunds are handled at the same time', async () => {

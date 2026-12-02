@@ -40,7 +40,6 @@ const memberUpdateQueue = new GroupedThrottledQueue(
                 organizationId,
                 memberId,
                 ReceivableBalanceType.member,
-                (items) => BalanceItemService.updatePaidAndPending(items),
             );
         }
 
@@ -64,7 +63,6 @@ const userUpdateQueue = new GroupedThrottledQueue(
                 organizationId,
                 userId,
                 ReceivableBalanceType.user,
-                (items) => BalanceItemService.updatePaidAndPending(items),
             );
         }
     },
@@ -80,7 +78,6 @@ const organizationUpdateQueue = new GroupedThrottledQueue(
                 organizationId,
                 payingOrganizationId,
                 ReceivableBalanceType.organization,
-                (items) => BalanceItemService.updatePaidAndPending(items),
             );
         }
 
@@ -198,6 +195,7 @@ export class BalanceItemService {
      * Make sure all the pending changes for cached balances are run
      */
     static async flushCaches(organizationId: string) {
+        this.assertNotLocked();
         await memberUpdateQueue.flushGroupAndWait(organizationId);
         await userUpdateQueue.flushGroupAndWait(organizationId);
         await organizationUpdateQueue.flushGroupAndWait(organizationId);
@@ -206,6 +204,7 @@ export class BalanceItemService {
     }
 
     static async flushAll() {
+        this.assertNotLocked();
         await memberUpdateQueue.flushAndWait();
         await userUpdateQueue.flushAndWait();
         await organizationUpdateQueue.flushAndWait();
@@ -256,6 +255,17 @@ export class BalanceItemService {
     }
 
     /**
+     * The balance updates run reallocation, which takes the locks of runLocked: waiting for them
+     * while holding one of those locks never ends.
+     */
+    private static assertNotLocked() {
+        const queues = QueueHandler.asyncLocalStorage.getStore() ?? [];
+        if (queues.some((queue) => queue.startsWith('balance-item-update/'))) {
+            throw new Error('Waiting for balance updates while holding a balance item lock');
+        }
+    }
+
+    /**
      * Runs the handler with the given balance items, while no other payment change or balance item
      * edit runs for the same balance items, or for other balance items of the same orders.
      *
@@ -267,6 +277,9 @@ export class BalanceItemService {
      * Balance items are always locked before orders and organizations, both in sorted order, so two
      * calls can't wait on each other. The locks only work within one process, until DEV-71 replaces
      * them with database row locks.
+     *
+     * Never wait for the balance updates (flushCaches, flushAll) inside the handler: the reallocation
+     * they run takes these locks too.
      */
     static async runLocked<T>(
         balanceItemIds: string[],

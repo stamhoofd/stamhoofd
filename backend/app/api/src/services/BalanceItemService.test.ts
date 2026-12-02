@@ -65,6 +65,16 @@ describe('BalanceItemService.runLocked', () => {
         expect(await BalanceItemService.runLocked(ids, async () => 'done')).toBe('done');
     });
 
+    test('Refuses to wait for balance updates while holding a lock, instead of never finishing', async () => {
+        const balanceItem = await createBalanceItem();
+
+        await expect(
+            BalanceItemService.runLocked([balanceItem.id], () =>
+                BalanceItemService.flushCaches(balanceItem.organizationId),
+            ),
+        ).rejects.toThrow('while holding a balance item lock');
+    });
+
     test('Rejects with the error of the handler, and releases the locks', async () => {
         const balanceItem = await createBalanceItem();
         const error = new Error('Handler failed');

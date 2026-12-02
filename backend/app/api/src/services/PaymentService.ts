@@ -82,6 +82,11 @@ export class PaymentService {
     /**
      * Runs the handler with the balance item payments of the payment, while their balance items are
      * locked (see BalanceItemService.runLocked).
+     *
+     * The balance items to lock are only known after loading the balance item payments, so they are
+     * loaded again after locking. If a reallocation moved them to other balance items in the
+     * meantime, those are locked too. Reallocation takes the same locks, so nothing moves them while
+     * the handler runs.
      */
     private static async withLockedBalanceItemPayments(
         payment: Payment,
@@ -92,12 +97,26 @@ export class PaymentService {
             })[],
         ) => Promise<void>,
     ) {
-        const unloaded = (await BalanceItemPayment.where({ paymentId: payment.id })).map((r) =>
-            r.setRelation(BalanceItemPayment.payment, payment),
-        );
-        await BalanceItemService.runLocked(
-            unloaded.map((p) => p.balanceItemId),
-            async (balanceItems) => {
+        const loadBalanceItemPayments = async () =>
+            (await BalanceItemPayment.where({ paymentId: payment.id })).map((r) =>
+                r.setRelation(BalanceItemPayment.payment, payment),
+            );
+
+        let lockedIds = (await loadBalanceItemPayments()).map((p) => p.balanceItemId);
+        // Ends: the balance item payments only move between the balance items of one member, user
+        // or organization, and every attempt locks at least one more of them
+        for (;;) {
+            const done = await BalanceItemService.runLocked(lockedIds, async (balanceItems) => {
+                const unloaded = await loadBalanceItemPayments();
+                const locked = new Set(lockedIds);
+                if (unloaded.some((p) => !locked.has(p.balanceItemId))) {
+                    lockedIds = Formatter.uniqueArray([
+                        ...lockedIds,
+                        ...unloaded.map((p) => p.balanceItemId),
+                    ]);
+                    return false;
+                }
+
                 const balanceItemPayments = unloaded.map((balanceItemPayment) => {
                     const balanceItem = balanceItems.find(
                         (b) => b.id === balanceItemPayment.balanceItemId,
@@ -111,8 +130,12 @@ export class PaymentService {
                     );
                 });
                 await handler(balanceItemPayments);
-            },
-        );
+                return true;
+            });
+            if (done) {
+                return;
+            }
+        }
     }
 
     static async handlePaymentStatusUpdate(
@@ -175,12 +198,13 @@ export class PaymentService {
                                 balanceItemPayments.map((p) => p.balanceItem),
                             );
 
-                            // Flush caches so data is up to date in response
-                            await BalanceItemService.flushCaches(organization.id);
-
                             await this.updateReversedPaymentsFor(payment);
                         },
                     );
+
+                    // Flush caches so data is up to date in response. Only after releasing the locks:
+                    // reallocation (part of the cache updates) takes them too
+                    await BalanceItemService.flushCaches(organization.id);
 
                     if (
                         payment.price >= 100_00 &&
@@ -246,12 +270,13 @@ export class PaymentService {
                                 balanceItemPayments.map((p) => p.balanceItem),
                             );
 
-                            // Flush caches so data is up to date in response
-                            await BalanceItemService.flushCaches(organization.id);
-
                             await this.updateReversedPaymentsFor(payment);
                         },
                     );
+
+                    // Flush caches so data is up to date in response. Only after releasing the locks:
+                    // reallocation (part of the cache updates) takes them too
+                    await BalanceItemService.flushCaches(organization.id);
                 }
 
                 // Moved to failed
@@ -276,12 +301,13 @@ export class PaymentService {
                                 balanceItemPayments.map((p) => p.balanceItem),
                             );
 
-                            // Flush caches so data is up to date in response
-                            await BalanceItemService.flushCaches(organization.id);
-
                             await this.updateReversedPaymentsFor(payment);
                         },
                     );
+
+                    // Flush caches so data is up to date in response. Only after releasing the locks:
+                    // reallocation (part of the cache updates) takes them too
+                    await BalanceItemService.flushCaches(organization.id);
 
                     if (payment.type === PaymentType.Payment) {
                         await this.handlePaymentFailed(payment, organization);
@@ -310,12 +336,13 @@ export class PaymentService {
                                 balanceItemPayments.map((p) => p.balanceItem),
                             );
 
-                            // Flush caches so data is up to date in response
-                            await BalanceItemService.flushCaches(organization.id);
-
                             await this.updateReversedPaymentsFor(payment);
                         },
                     );
+
+                    // Flush caches so data is up to date in response. Only after releasing the locks:
+                    // reallocation (part of the cache updates) takes them too
+                    await BalanceItemService.flushCaches(organization.id);
                 }
             },
         );
@@ -342,11 +369,12 @@ export class PaymentService {
                         balanceItemPayments.map((p) => p.balanceItem),
                     );
 
-                    // Flush caches so data is up to date in response
-                    await BalanceItemService.flushCaches(organization.id);
-
                     await this.updateReversedPaymentsFor(payment);
                 });
+
+                // Flush caches so data is up to date in response. Only after releasing the locks:
+                // reallocation (part of the cache updates) takes them too
+                await BalanceItemService.flushCaches(organization.id);
             },
         );
     }
