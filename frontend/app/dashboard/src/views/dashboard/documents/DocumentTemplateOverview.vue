@@ -43,6 +43,8 @@
                 </p>
             </template>
 
+            <BelcotaxStatusBox :template="template" />
+
             <STList class="illustration-list">
                 <STListItem :selectable="true" class="left-center" @click="$navigate(Routes.Documents)">
                     <template #left>
@@ -118,6 +120,7 @@ import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 
+import BelcotaxStatusBox from './BelcotaxStatusBox.vue';
 import { fiscal } from './definitions/fiscal';
 import { participation } from './definitions/participation.ts';
 
