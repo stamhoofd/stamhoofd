@@ -29,8 +29,8 @@ import { Column } from '@stamhoofd/components/tables/classes/Column.ts';
 import { useTableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher.ts';
 import ModernTableView from '@stamhoofd/components/tables/ModernTableView.vue';
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
-import type { Document, DocumentTemplatePrivate, RecordWarning, StamhoofdFilter } from '@stamhoofd/structures';
-import { baseInMemoryFilterCompilers, compileToInMemoryFilter, createInMemoryFilterCompiler, DocumentStatus, DocumentStatusHelper, RecordWarningType, SortItemDirection } from '@stamhoofd/structures';
+import type { Document, DocumentTemplatePrivate, StamhoofdFilter } from '@stamhoofd/structures';
+import { baseInMemoryFilterCompilers, compileToInMemoryFilter, createInMemoryFilterCompiler, DocumentStatus, DocumentStatusHelper, RecordWarning, RecordWarningType, SortItemDirection, TranslatedString } from '@stamhoofd/structures';
 import { Formatter, Sorter } from '@stamhoofd/utility';
 
 import { useDocumentsObjectFetcher } from '@stamhoofd/components/fetchers/useDocumentsObjectFetcher.ts';
@@ -40,9 +40,15 @@ import { DocumentActionBuilder } from './DocumentActionBuilder';
 import { getBelcotaxWarnings } from './getBelcotaxWarnings';
 import { getBelcotaxKey, hasDocumentNumbers } from './hasDocumentNumbers';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     template: DocumentTemplatePrivate;
-}>();
+    /**
+     * Replaces the default filter, e.g. to only show the incomplete documents
+     */
+    filter?: StamhoofdFilter | null;
+}>(), {
+    filter: null,
+});
 
 const title = $t('%tw');
 const configurationId = 'documents';
@@ -65,7 +71,7 @@ const filterCompilers = new Map([
 ]);
 
 // Documents of a published template are never removed, so deleted ones are only shown when asked for
-const defaultFilter: StamhoofdFilter = {
+const defaultFilter: StamhoofdFilter = props.filter ?? {
     status: {
         $in: Object.values(DocumentStatus).filter(status => status !== DocumentStatus.Deleted),
     },
@@ -135,6 +141,9 @@ const allColumns: Column<Document, any>[] = [
             return [
                 ...[...document.data.fieldAnswers.values()].flatMap(answer => answer.getWarnings()),
                 ...getBelcotaxWarnings(props.template, document),
+                ...(document.belcotaxRefused
+                    ? [RecordWarning.create({ id: 'belcotax.refused', text: TranslatedString.create($t('Belcotax weigerde dit attest.')), type: RecordWarningType.Error })]
+                    : []),
             ];
         },
         format: (warnings) => {
