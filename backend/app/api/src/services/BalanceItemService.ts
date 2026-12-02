@@ -374,7 +374,8 @@ export class BalanceItemService {
                 shouldMarkUpdated = false;
                 await OrderService.markPaid(order, payment, organization, webshop);
 
-                // Save number in balance description (saved below)
+                // Save number in balance description. Not saved here: both paths below save the
+                // balance item anyway, which saves a query per paid order
                 if (order.number !== null && webshop) {
                     balanceItem.name = order.generateBalanceDescription(webshop);
                 }
@@ -382,6 +383,7 @@ export class BalanceItemService {
         }
 
         if (balanceItem.paidAt) {
+            // Saves the name set above: this path doesn't reach the save at the end
             await balanceItem.save();
 
             // Already ran side effects
