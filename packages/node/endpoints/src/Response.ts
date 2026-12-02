@@ -1,6 +1,6 @@
-import { Encodeable } from '@stamhoofd/common-encoding';
-import http from 'http';
-import { Readable } from 'node:stream';
+import type { Encodeable } from '@stamhoofd/common-encoding';
+import type http from 'http';
+import type { Readable } from 'node:stream';
 
 /** Structures (including arrays), raw text/bytes/streams, or undefined for an empty body. */
 export type SupportedResponseBodyTypes =

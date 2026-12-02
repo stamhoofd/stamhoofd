@@ -1,6 +1,7 @@
-import { EncodableObject, EncodeMedium, encodeObject } from '@stamhoofd/common-encoding';
+import type { EncodableObject} from '@stamhoofd/common-encoding';
+import { EncodeMedium, encodeObject } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
-import http from 'http';
+import type http from 'http';
 import urlParser from 'url';
 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE' | 'OPTIONS';

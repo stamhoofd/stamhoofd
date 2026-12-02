@@ -200,7 +200,7 @@ export class AddressValidatorStatic {
             }
         } catch (e) {
             console.error(e.response.data);
-            throw new Error('Failed to fetch streets');
+            throw new Error('Failed to fetch streets', { cause: e });
         }
 
         return streetNames;

@@ -1,9 +1,9 @@
 import { EncodeMedium } from '@stamhoofd/common-encoding';
-import http from 'http';
+import type http from 'http';
 
 import { isReadableStream } from './isReadableStream.js';
-import { Request } from './Request.js';
-import { Response, SupportedResponseBodyTypes } from './Response.js';
+import type { Request } from './Request.js';
+import type { Response, SupportedResponseBodyTypes } from './Response.js';
 
 export class EncodedResponse {
     status = 200;

@@ -364,7 +364,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
                 message:
                     'Another checkout for the same members, balance items or registrations is in progress',
                 human: $t(
-                    'Er wordt al een andere inschrijving of betaling verwerkt. Probeer het over enkele ogenblikken opnieuw.',
+                    '%aA6',
                 ),
                 statusCode: 409,
             });

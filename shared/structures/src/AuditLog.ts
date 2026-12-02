@@ -254,7 +254,7 @@ export function getAuditLogTypeName(type: AuditLogType): string {
         case AuditLogType.UserRecoveryCodesRegenerated:
             return $t('%ZgW');
         case AuditLogType.UserTwoFactorReset:
-            return $t('Gewiste tweestapsverificatie');
+            return $t('%a9s');
 
         case AuditLogType.UserImpersonated:
             return $t('%Zn3');
@@ -621,7 +621,7 @@ function getAuditLogTypeTitleTemplate(type: AuditLogType): string {
         case AuditLogType.UserRecoveryCodesRegenerated:
             return $t('%ZgU');
         case AuditLogType.UserTwoFactorReset:
-            return $t('De tweestapsverificatie van {{u}} werd volledig gewist door een beheerder');
+            return $t('%aA5');
 
         case AuditLogType.UserImpersonated:
             return $t('%Zms');

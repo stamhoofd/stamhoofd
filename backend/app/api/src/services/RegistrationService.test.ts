@@ -1,5 +1,6 @@
+import type {
+    Group} from '@stamhoofd/models';
 import {
-    Group,
     GroupFactory,
     MemberFactory,
     Registration,

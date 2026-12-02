@@ -1,6 +1,6 @@
-import { DecodedRequest } from './DecodedRequest.js';
-import { Endpoint } from './Endpoint.js';
-import { Request } from './Request.js';
+import type { DecodedRequest } from './DecodedRequest.js';
+import type { Endpoint } from './Endpoint.js';
+import type { Request } from './Request.js';
 
 export interface RequestMiddleware {
     /**

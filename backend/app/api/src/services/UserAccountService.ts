@@ -110,7 +110,7 @@ export class UserAccountService {
             throw new SimpleError({
                 code: 'no_two_factor',
                 message: 'This user has no two-factor methods',
-                human: $t('Dit account heeft geen tweestapsverificatie ingesteld'),
+                human: $t('%a9w'),
             });
         }
 
@@ -160,7 +160,7 @@ export class UserAccountService {
             throw new SimpleError({
                 code: 'not_found',
                 message: 'User not found',
-                human: $t('Dit account bestaat niet (meer)'),
+                human: $t('%aAD'),
                 statusCode: 404,
             });
         }

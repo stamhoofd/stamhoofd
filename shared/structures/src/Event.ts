@@ -12,7 +12,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Address } from './addresses/Address.js';
 import { Image } from './files/Image.js';
 import { Group } from './Group.js';
-import { Platform } from './Platform.js';
+import type { Platform } from './Platform.js';
 import { RichText } from './RichText.js';
 
 export class EventLocation extends AutoEncoder {

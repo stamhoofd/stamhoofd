@@ -3,14 +3,8 @@ import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import type { CliContext } from '../context/create-context.js';
 import { sharedDir } from '../runtime/manifest-store.js';
-import {
-    statusCell,
-    step,
-    table,
-    Table,
-    type TableCellInput,
-    type TableRow,
-} from '../runtime/ux.js';
+import { statusCell, step, table, Table } from '../runtime/ux.js';
+import type { TableCellInput, TableRow } from '../runtime/ux.js';
 import { CliStatus } from '../runtime/status.js';
 import { ContainerStoppedError } from './docker-service.js';
 import type { ServiceDefinition, ServiceStartResult, ServiceStatus } from './service.js';

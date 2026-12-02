@@ -1,10 +1,10 @@
 import { promises as fs } from 'fs';
-import http from 'http';
+import type http from 'http';
 
 import { Response } from './Response.js';
 import { Endpoint } from './Endpoint.js';
-import { Request } from './Request.js';
-import { DecodedRequest } from './DecodedRequest.js';
+import type { Request } from './Request.js';
+import type { DecodedRequest } from './DecodedRequest.js';
 
 async function directoryExists(filePath): Promise<boolean> {
     try {

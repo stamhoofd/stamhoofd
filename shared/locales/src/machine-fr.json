@@ -23975,9 +23975,169 @@
     "original": "Er schrijven momenteel veel mensen tegelijk in. Probeer het over enkele ogenblikken opnieuw.",
     "translation": "De nombreuses personnes s'inscrivent en même temps en ce moment. Veuillez réessayer dans quelques instants."
   },
+  "%a9k": {
+    "original": "Nog geen account aangemaakt",
+    "translation": "Aucun compte n'a encore été créé"
+  },
+  "%a9l": {
+    "original": "Rechten in het administratieportaal",
+    "translation": "Droits dans le portail d'administration"
+  },
+  "%a9m": {
+    "original": "Geen accounts gevonden",
+    "translation": "Aucun compte trouvé"
+  },
+  "%a9n": {
+    "original": "Rechten bij een vereniging",
+    "translation": "Droits au sein d'une association"
+  },
+  "%a9o": {
+    "original": "Laatst actief",
+    "translation": "Dernière activité"
+  },
+  "%a9p": {
+    "original": "Het account en alle koppelingen worden definitief verwijderd. Leden, inschrijvingen en bestellingen blijven bestaan. Je kan dit niet ongedaan maken.",
+    "translation": "Le compte et tous les liens seront définitivement supprimés. Les membres, inscriptions et commandes resteront. Cette action est irréversible."
+  },
+  "%a9q": {
+    "original": "Bekijk het platform zoals deze gebruiker het ziet. Je krijgt een link die je in een privévenster opent.",
+    "translation": "Consultez la plateforme comme cet utilisateur la voit. Un lien vous sera transmis à ouvrir dans une fenêtre privée."
+  },
+  "%a9r": {
+    "original": "De titel verschilt per lid. Je kan die wijzigen bij de gegevens van elk lid.",
+    "translation": "Le titre varie selon le membre. Vous pouvez le modifier dans les informations de chaque membre."
+  },
+  "%a9s": {
+    "original": "Gewiste tweestapsverificatie",
+    "translation": "Double authentification supprimée"
+  },
+  "%a9t": {
+    "original": "Tweestapsverificatie gewist: melding aan hoofdbeheerders",
+    "translation": "Double authentification supprimée : notification aux administrateurs principaux"
+  },
+  "%a9u": {
+    "original": "Deze e-mail wordt verzonden naar alle andere hoofdbeheerders als een beheerder de tweestapsverificatie van een account heeft gewist.",
+    "translation": "Cet e-mail est envoyé à tous les autres administrateurs principaux lorsqu'un gestionnaire a supprimé la double authentification d'un compte."
+  },
+  "%a9v": {
+    "original": "Ben je zeker dat je de identiteit van deze persoon hebt gecontroleerd als deze vroeg om de tweestapsverificatie te verwijderen? Zonder tweestapsverificatie volstaat het wachtwoord om toegang te krijgen tot dit account.",
+    "translation": "Avez-vous bien vérifié l'identité de cette personne avant de supprimer la double authentification à sa demande ? Sans double authentification, le mot de passe suffit pour accéder à ce compte."
+  },
+  "%a9w": {
+    "original": "Dit account heeft geen tweestapsverificatie ingesteld",
+    "translation": "Ce compte n’a pas activé la double authentification"
+  },
+  "%a9x": {
+    "original": "Je hebt geen rechten om een wachtlijst toe te voegen. Als je verdergaat, krijgt de nieuwe activiteit geen wachtlijst.",
+    "translation": "Vous n’avez pas les droits pour ajouter une liste d'attente. Si vous continuez, la nouvelle activité n’aura pas de liste d’attente."
+  },
+  "%a9y": {
+    "original": "Je kan je eigen tweestapsverificatie hier niet wissen. Beheer die via de instellingen van je account.",
+    "translation": "Vous ne pouvez pas supprimer ici votre propre double authentification. Gérez-la dans les paramètres de votre compte."
+  },
+  "%a9z": {
+    "original": "Verwijder alle methodes en herstelcodes als deze persoon er geen toegang meer toe heeft.",
+    "translation": "Supprimez toutes les méthodes et codes de récupération si cette personne n'y a plus accès."
+  },
   "%aA": {
     "original": "Magische tekstvervanging",
     "translation": "Remplacement de texte magique"
+  },
+  "%aA0": {
+    "original": "Deze e-mail wordt verzonden naar een gebruiker als een beheerder alle methodes voor tweestapsverificatie van het account heeft gewist.",
+    "translation": "Cet e-mail est envoyé à un utilisateur lorsqu'un gestionnaire a supprimé toutes les méthodes de double authentification de son compte."
+  },
+  "%aA1": {
+    "original": "Tweestapsverificatie gewist door een beheerder",
+    "translation": "Double authentification supprimée par un gestionnaire"
+  },
+  "%aA2": {
+    "original": "Tweestapsverificatie wissen",
+    "translation": "Supprimer la double authentification"
+  },
+  "%aA3": {
+    "original": "Alle methodes (authenticator-apps, passkeys en herstelcodes) worden verwijderd en deze persoon wordt overal afgemeld. De gebruiker en alle andere hoofdbeheerders krijgen hiervan een e-mail.",
+    "translation": "Toutes les méthodes (applications d’authentification, passkeys et codes de récupération) seront supprimées et cette personne sera déconnectée partout. L'utilisateur et tous les autres administrateurs principaux recevront un e-mail à ce sujet."
+  },
+  "%aA4": {
+    "original": "De tweestapsverificatie is gewist",
+    "translation": "La double authentification a été supprimée"
+  },
+  "%aA5": {
+    "original": "De tweestapsverificatie van {{u}} werd volledig gewist door een beheerder",
+    "translation": "La double authentification de {{u}} a été entièrement supprimée par un gestionnaire"
+  },
+  "%aA6": {
+    "original": "Er wordt al een andere inschrijving of betaling verwerkt. Probeer het over enkele ogenblikken opnieuw.",
+    "translation": "Une autre inscription ou un paiement est déjà en cours de traitement. Veuillez réessayer dans un instant."
+  },
+  "%aA7": {
+    "original": "Aanmelden via SSO",
+    "translation": "Se connecter via SSO"
+  },
+  "%aA8": {
+    "original": "Heb je de identiteit van deze persoon gecontroleerd?",
+    "translation": "Avez-vous vérifié l'identité de cette personne ?"
+  },
+  "%aA9": {
+    "original": "Verdergaan zonder wachtlijst",
+    "translation": "Continuer sans liste d’attente"
+  },
+  "%aAA": {
+    "original": "Aanmelden via",
+    "translation": "Se connecter via"
+  },
+  "%aAB": {
+    "original": "Nationale functies",
+    "translation": "Fonctions nationales"
+  },
+  "%aAC": {
+    "original": "Tweestapsverificatie van {name} wissen?",
+    "translation": "Supprimer la double authentification de {name} ?"
+  },
+  "%aAD": {
+    "original": "Dit account bestaat niet (meer)",
+    "translation": "Ce compte n'existe plus"
+  },
+  "%aAE": {
+    "original": "Nog niet geverifieerd",
+    "translation": "Pas encore vérifié"
+  },
+  "%aAF": {
+    "original": "Naam van de beheerder",
+    "translation": "Nom de l'administrateur"
+  },
+  "%aAG": {
+    "original": "E-mailadres van het account",
+    "translation": "Adresse e-mail du compte"
+  },
+  "%aAH": {
+    "original": "Let op: dit account of de gekoppelde leden hebben nog een openstaand bedrag van {price}.",
+    "translation": "Attention : ce compte ou les membres liés ont encore un montant en attente de {price}."
+  },
+  "%aAI": {
+    "original": "Verwijder het account en alle koppelingen. Leden en bestellingen blijven bestaan.",
+    "translation": "Supprimer le compte et tous les liens. Les membres et commandes resteront."
+  },
+  "%aAJ": {
+    "original": "Wachtlijst wordt niet gekopieerd",
+    "translation": "La liste d’attente ne sera pas copiée"
+  },
+  "%aAK": {
+    "original": "Rechten bij",
+    "translation": "Droits pour"
+  },
+  "%aAL": {
+    "original": "Er ging iets mis bij het overnemen van de e-mails voor de nieuwe activiteit",
+    "translation": "Une erreur s'est produite lors de la récupération des e-mails pour la nouvelle activité"
+  },
+  "%aAM": {
+    "original": "De wachtlijst kon niet gekopieerd worden.",
+    "translation": "La liste d’attente n’a pas pu être copiée."
+  },
+  "%aAN": {
+    "original": "Het account is verwijderd",
+    "translation": "Le compte a été supprimé"
   },
   "%aB": {
     "original": "Horizontale lijn",

@@ -121,11 +121,11 @@ export class EditorSmartVariable extends AutoEncoder {
             }),
             EditorSmartVariable.create({
                 id: 'adminName',
-                name: $t('Naam van de beheerder'),
+                name: $t('%aAF'),
             }),
             EditorSmartVariable.create({
                 id: 'accountEmail',
-                name: $t('E-mailadres van het account'),
+                name: $t('%aAG'),
             }),
             EditorSmartVariable.create({
                 id: 'fromAddress',

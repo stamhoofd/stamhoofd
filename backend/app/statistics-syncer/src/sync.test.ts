@@ -1,7 +1,7 @@
-import type { Organization, Registration, RegistrationPeriod } from '@stamhoofd/models';
+import type { Organization, Registration, RegistrationPeriod ,
+    Member} from '@stamhoofd/models';
 import {
     GroupFactory,
-    Member,
     MemberFactory,
     MemberPlatformMembership,
     OrganizationFactory,

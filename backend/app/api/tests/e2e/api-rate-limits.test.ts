@@ -85,7 +85,7 @@ describe('E2E.APIRateLimits', () => {
                         'The endpoint rejected at call ' +
                             i +
                             ' with error message ' +
-                            error?.message,
+                            error?.message, { cause: e },
                     );
                 }
             } else {
@@ -121,7 +121,7 @@ describe('E2E.APIRateLimits', () => {
                         'The endpoint rejected at call ' +
                             i +
                             ' with error message ' +
-                            error?.message,
+                            error?.message, { cause: e },
                     );
                 }
             } else {
@@ -157,7 +157,7 @@ describe('E2E.APIRateLimits', () => {
                         'The endpoint rejected at call ' +
                             i +
                             ' with error message ' +
-                            error?.message,
+                            error?.message, { cause: e },
                     );
                 }
             } else {
@@ -193,7 +193,7 @@ describe('E2E.APIRateLimits', () => {
                         'The endpoint rejected at call ' +
                             i +
                             ' with error message ' +
-                            error?.message,
+                            error?.message, { cause: e },
                     );
                 }
             } else {

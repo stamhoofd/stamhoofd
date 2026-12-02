@@ -290,7 +290,7 @@ export class InvoicePdfService {
             }
         } catch (err) {
             if (err instanceof DOMException && err.name === 'AbortError') {
-                throw new Error('Request timed out after 10s');
+                throw new Error('Request timed out after 10s', { cause: err });
             }
             console.error(err);
         } finally {

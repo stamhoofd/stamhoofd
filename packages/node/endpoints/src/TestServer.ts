@@ -1,11 +1,11 @@
-import { Encodeable } from '@stamhoofd/common-encoding';
+import type { Encodeable } from '@stamhoofd/common-encoding';
 
 import { EncodedResponse } from './EncodedResponse.js';
-import { Endpoint } from './Endpoint.js';
-import { Request } from './Request.js';
-import { RequestMiddleware } from './RequestMiddleware.js';
-import { Response } from './Response.js';
-import { ResponseMiddleware } from './ResponseMiddleware.js';
+import type { Endpoint } from './Endpoint.js';
+import type { Request } from './Request.js';
+import type { RequestMiddleware } from './RequestMiddleware.js';
+import type { Response } from './Response.js';
+import type { ResponseMiddleware } from './ResponseMiddleware.js';
 
 /**
  * Adds request middeware functionality to tests

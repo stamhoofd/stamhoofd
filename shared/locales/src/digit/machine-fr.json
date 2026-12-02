@@ -1763,6 +1763,10 @@
     "original": "Het groepsnummer dat we hebben gevonden in de groepsadministratie van dit S&GV account komt niet overeen met het groepsnummer van de scoutsgroep waarmee Ravot het laatst heeft gesynchroniseerd. Kijk na of je wel bent ingelogd op het juiste account in de groepsadministratie en probeer opnieuw. Welke van de twee groepsnummers is juist? Laatst gebruikt: {lastUsedGroupNumber} of groepsnummer huidige account: {currentGroupNumber}? Geef het door aan hallo@stamhoofd.be om het te corrigeren.",
     "translation": "Le numéro de groupe que nous avons trouvé dans l’administration de groupe de ce compte S&GV ne correspond pas au numéro de groupe du groupe scout avec lequel Ravot a synchronisé la dernière fois. Vérifiez que vous êtes bien connecté avec le bon compte dans l’administration de groupe et réessayez. Quel est le bon numéro de groupe ? Dernière utilisation : {lastUsedGroupNumber} ou numéro de groupe du compte actuel : {currentGroupNumber} ? Signalez-le à hallo@stamhoofd.be pour qu’on puisse corriger."
   },
+  "%a9n": {
+    "original": "Rechten bij een groep",
+    "translation": "Droits au sein d'un groupe"
+  },
   "%ad": {
     "original": "Een hoofdbeheerder van jouw groep moet eerst een afzender toevoegen die je kan gebruiken voor je een bericht kan versturen.",
     "translation": "Un administrateur principal de votre groupe doit d'abord ajouter un expéditeur que vous pouvez utiliser avant d'envoyer un message."

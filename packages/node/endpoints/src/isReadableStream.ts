@@ -1,4 +1,4 @@
-import { Readable } from 'node:stream';
+import type { Readable } from 'node:stream';
 
 export function isReadableStream(val: unknown): val is Readable {
     return (

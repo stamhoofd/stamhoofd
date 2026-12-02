@@ -15,7 +15,7 @@
                     </Dropdown>
                 </STInputBox>
                 <p v-else class="style-description-small" data-testid="parent-type-differs">
-                    {{ $t('De titel verschilt per lid. Je kan die wijzigen bij de gegevens van elk lid.') }}
+                    {{ $t('%a9r') }}
                 </p>
 
                 <STInputBox error-fields="firstName,lastName" :error-box="errors.errorBox" :title="$t(`%1Os`)">

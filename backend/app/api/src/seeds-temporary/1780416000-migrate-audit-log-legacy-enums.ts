@@ -1,7 +1,8 @@
 import { Migration } from '@stamhoofd/node-database';
 import { AuditLog } from '@stamhoofd/models';
+import type {
+    AuditLogReplacement} from '@stamhoofd/structures';
 import {
-    AuditLogReplacement,
     AuditLogReplacementType,
     getLegacyAuditLogEnumReplacement,
 } from '@stamhoofd/structures';

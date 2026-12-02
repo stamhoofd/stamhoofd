@@ -2,12 +2,12 @@
 import { isSimpleError, isSimpleErrors, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 
 import { RequestBag } from './RequestBag.js';
-import { RequestMiddleware } from './RequestMiddleware.js';
-import { Server } from './Server.js';
+import type { RequestMiddleware } from './RequestMiddleware.js';
+import type { Server } from './Server.js';
 
 // We still support an older version of simple-encoding, so we stub EncodeMedium here
 import * as simpleEncoding from '@stamhoofd/common-encoding';
-import { type EncodableObject, type Decoder } from '@stamhoofd/common-encoding';
+import type { EncodableObject, Decoder } from '@stamhoofd/common-encoding';
 
 let EncodeMedium: typeof simpleEncoding.EncodeMedium;
 

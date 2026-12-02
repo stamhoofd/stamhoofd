@@ -1,8 +1,9 @@
-import { Decoder, EncodeMedium, ObjectData } from '@stamhoofd/common-encoding';
-import http from 'http';
+import type { Decoder} from '@stamhoofd/common-encoding';
+import { EncodeMedium, ObjectData } from '@stamhoofd/common-encoding';
+import type http from 'http';
 import { parse } from 'querystring';
 
-import { HttpMethod, Request } from './Request.js';
+import type { HttpMethod, Request } from './Request.js';
 import { SimpleError } from '@stamhoofd/common-errors';
 
 export class DecodedRequest<Params, Query, Body> {

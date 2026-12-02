@@ -1,5 +1,6 @@
-import { Request, RequestInitializer, RequestResult } from './Request.js';
-import { RequestMiddleware } from './RequestMiddleware.js';
+import type { RequestInitializer, RequestResult } from './Request.js';
+import { Request } from './Request.js';
+import type { RequestMiddleware } from './RequestMiddleware.js';
 
 /** API host and middleware configuration; each built request copies the current middleware list. */
 export class Server {

@@ -952,9 +952,9 @@ async function duplicateEvent() {
     let copyWaitingList = true;
     if (props.event.group?.waitingList && !canCreateWaitingList()) {
         if (!await CenteredMessage.confirm({
-            title: $t('Wachtlijst wordt niet gekopieerd'),
-            description: $t('Je hebt geen rechten om een wachtlijst toe te voegen. Als je verdergaat, krijgt de nieuwe activiteit geen wachtlijst.'),
-            confirmText: $t('Verdergaan zonder wachtlijst'),
+            title: $t('%aAJ'),
+            description: $t('%a9x'),
+            confirmText: $t('%aA9'),
             cancelText: $t('%1Lh'),
         })) {
             return;
@@ -1149,7 +1149,7 @@ async function duplicateEvent() {
             } catch (e) {
                 console.error(e);
                 await resetWaitingListType(event, event.group);
-                new Toast($t('De wachtlijst kon niet gekopieerd worden.'), 'warning').show();
+                new Toast($t('%aAM'), 'warning').show();
             }
         }
 
@@ -1183,7 +1183,7 @@ async function duplicateEvent() {
             }
         } catch (e) {
             console.error(e);
-            new Toast($t('Er ging iets mis bij het overnemen van de e-mails voor de nieuwe activiteit'), 'warning').show();
+            new Toast($t('%aAL'), 'warning').show();
         }
 
         return true;

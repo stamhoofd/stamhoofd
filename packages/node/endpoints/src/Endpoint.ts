@@ -1,11 +1,11 @@
-import { Decoder, Encodeable } from '@stamhoofd/common-encoding';
-import http from 'http';
-import { Readable } from 'node:stream';
+import type { Decoder, Encodeable } from '@stamhoofd/common-encoding';
+import type http from 'http';
+import type { Readable } from 'node:stream';
 
 import { DecodedRequest } from './DecodedRequest.js';
 import { EncodedResponse } from './EncodedResponse.js';
-import { Request } from './Request.js';
-import { Response } from './Response.js';
+import type { Request } from './Request.js';
+import type { Response } from './Response.js';
 
 /** A route with independently typed URL parameters, query, request body and response body. */
 export abstract class Endpoint<

@@ -26,13 +26,13 @@ export function useGetUserAccountUIFilterBuilders() {
             }),
 
             simpleBooleanFilterFactory({
-                name: $t('Rechten bij een vereniging'),
+                name: $t('%a9n'),
                 optionNames,
                 filterIfTrue: { hasOrganizationPermissions: true },
             }),
 
             simpleBooleanFilterFactory({
-                name: $t('Rechten in het administratieportaal'),
+                name: $t('%a9l'),
                 optionNames,
                 filterIfTrue: { hasPlatformPermissions: true },
             }),
@@ -41,7 +41,7 @@ export function useGetUserAccountUIFilterBuilders() {
         if (STAMHOOFD.userMode === 'platform') {
             builders.push(
                 simpleBooleanFilterFactory({
-                    name: $t('Nationale functies'),
+                    name: $t('%aAB'),
                     optionNames,
                     filterIfTrue: { hasPlatformResponsibilities: true },
                 }),

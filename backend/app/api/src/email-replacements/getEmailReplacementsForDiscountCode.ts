@@ -1,4 +1,5 @@
-import { Organization, Webshop, WebshopDiscountCode } from '@stamhoofd/models';
+import type { WebshopDiscountCode } from '@stamhoofd/models';
+import { Organization, Webshop } from '@stamhoofd/models';
 import { Replacement, Webshop as WebshopStruct } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 

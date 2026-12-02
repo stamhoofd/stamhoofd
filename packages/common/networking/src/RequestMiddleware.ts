@@ -1,6 +1,6 @@
-import { SimpleErrors } from '@stamhoofd/common-errors';
+import type { SimpleErrors } from '@stamhoofd/common-errors';
 
-import { Request } from './Request.js';
+import type { Request } from './Request.js';
 
 /**
  * Extend requests without a built-in backoff or authentication policy.

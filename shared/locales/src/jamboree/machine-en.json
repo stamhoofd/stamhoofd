@@ -1959,6 +1959,10 @@
     "original": "Het eenheidsnummer dat we hebben gevonden in de groepsadministratie van dit S&GV account komt niet overeen met het eenheidsnummer van de scoutsgroep waarmee Jamboree het laatst heeft gesynchroniseerd. Kijk na of je wel bent ingelogd op het juiste account in de groepsadministratie en probeer opnieuw. Welke van de twee eenheidsnummers is juist? Laatst gebruikt: {lastUsedGroupNumber} of eenheidsnummer huidige account: {currentGroupNumber}? Geef het door aan hallo@stamhoofd.be om het te corrigeren.",
     "translation": "The unit number we found in the group administration for this S&GV account does not match the unit number of the scout group Jamboree last synchronized with. Please check whether you are logged into the correct account in the group administration and try again. Which of the two unit numbers is correct? Last used: {lastUsedGroupNumber} or current account unit number: {currentGroupNumber}? Please inform hallo@stamhoofd.be to correct this."
   },
+  "%a9n": {
+    "original": "Rechten bij een eenheid",
+    "translation": "Permissions within a unit"
+  },
   "%ad": {
     "original": "Een hoofdbeheerder van jouw eenheid moet eerst een afzender toevoegen die je kan gebruiken voor je een bericht kan versturen.",
     "translation": "A main administrator of your unit must first add a sender that you can use before you can send a message."

@@ -10,7 +10,7 @@
         :route
     >
         <template #empty>
-            {{ $t('Geen accounts gevonden') }}
+            {{ $t('%a9m') }}
         </template>
     </ModernTableView>
 </template>
@@ -101,7 +101,7 @@ const allColumns: Column<ObjectType, any>[] = [
 
     new Column<ObjectType, string[]>({
         id: 'loginProviders',
-        name: $t('Aanmelden via SSO'),
+        name: $t('%aA7'),
         getValue: account => getLoginMethodNames(account, platform.value, { includePassword: false }),
         format: names => names.length ? names.join(', ') : $t('%18s'),
         getStyle: names => names.length ? '' : 'gray',
@@ -125,7 +125,7 @@ const allColumns: Column<ObjectType, any>[] = [
 
     new Column<ObjectType, string[]>({
         id: 'permissionOrganizations',
-        name: $t('Rechten bij'),
+        name: $t('%aAK'),
         getValue: account => account.permissionOrganizations.map(o => o.name),
         format: names => names.length ? names.join(', ') : $t('%1FW'),
         getStyle: names => names.length ? '' : 'gray',
@@ -137,7 +137,7 @@ const allColumns: Column<ObjectType, any>[] = [
 
     new Column<ObjectType, Date | null>({
         id: 'lastActiveAt',
-        name: $t('Laatst actief'),
+        name: $t('%a9o'),
         getValue: account => account.user.lastActiveAt,
         format: (date, width) => date === null ? $t('%1Io') : (width < 200 ? Formatter.dateNumber(date, true) : Formatter.date(date, true)),
         getStyle: date => date === null ? 'gray' : '',

@@ -431,9 +431,9 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.EmailChangedNotification:
                 return $t('%a4I');
             case EmailTemplateType.TwoFactorResetNotification:
-                return $t('Tweestapsverificatie gewist door een beheerder');
+                return $t('%aA1');
             case EmailTemplateType.TwoFactorResetAdminNotification:
-                return $t('Tweestapsverificatie gewist: melding aan hoofdbeheerders');
+                return $t('%a9t');
             case EmailTemplateType.AdminInvitation:
                 return $t('%pp');
             case EmailTemplateType.AdminInvitationNewUser:
@@ -742,11 +742,11 @@ export class EmailTemplate extends AutoEncoder {
                 return $t('%a1s');
             case EmailTemplateType.TwoFactorResetNotification:
                 return $t(
-                    'Deze e-mail wordt verzonden naar een gebruiker als een beheerder alle methodes voor tweestapsverificatie van het account heeft gewist.',
+                    '%aA0',
                 );
             case EmailTemplateType.TwoFactorResetAdminNotification:
                 return $t(
-                    'Deze e-mail wordt verzonden naar alle andere hoofdbeheerders als een beheerder de tweestapsverificatie van een account heeft gewist.',
+                    '%a9u',
                 );
             case EmailTemplateType.AdminInvitation:
                 return $t('%qD');

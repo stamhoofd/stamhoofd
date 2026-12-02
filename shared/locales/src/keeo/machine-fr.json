@@ -1967,6 +1967,10 @@
     "original": "Het eenheidsnummer dat we hebben gevonden in de groepsadministratie van dit S&GV account komt niet overeen met het eenheidsnummer van de scoutsgroep waarmee Keeo het laatst heeft gesynchroniseerd. Kijk na of je wel bent ingelogd op het juiste account in de groepsadministratie en probeer opnieuw. Welke van de twee eenheidsnummers is juist? Laatst gebruikt: {lastUsedGroupNumber} of eenheidsnummer huidige account: {currentGroupNumber}? Geef het door aan hallo@stamhoofd.be om het te corrigeren.",
     "translation": "Le numéro d'unité que nous avons trouvé dans l’administration de groupe de ce compte S&GV ne correspond pas au numéro d'unité du groupe scout avec lequel Keeo a synchronisé la dernière fois. Vérifiez que vous êtes bien connecté avec le bon compte dans l’administration de groupe et réessayez. Quel est le bon numéro d'unité ? Dernière utilisation : {lastUsedGroupNumber} ou numéro d'unité du compte actuel : {currentGroupNumber} ? Signalez-le à hallo@stamhoofd.be pour qu’on puisse corriger."
   },
+  "%a9n": {
+    "original": "Rechten bij een eenheid",
+    "translation": "Droits au sein d'une unité"
+  },
   "%ad": {
     "original": "Een hoofdbeheerder van jouw eenheid moet eerst een afzender toevoegen die je kan gebruiken voor je een bericht kan versturen.",
     "translation": "Un administrateur principal de votre unité doit d'abord ajouter un expéditeur que vous pourrez utiliser pour envoyer un message."

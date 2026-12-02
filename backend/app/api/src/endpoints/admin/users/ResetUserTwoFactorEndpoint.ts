@@ -42,7 +42,7 @@ export class ResetUserTwoFactorEndpoint extends Endpoint<Params, Query, Body, Re
                 code: 'permission_denied',
                 message: 'You cannot reset your own two-factor authentication here',
                 human: $t(
-                    'Je kan je eigen tweestapsverificatie hier niet wissen. Beheer die via de instellingen van je account.',
+                    '%a9y',
                 ),
             });
         }

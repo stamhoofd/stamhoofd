@@ -1595,6 +1595,10 @@
     "original": "Het groepsnummer dat we hebben gevonden in de groepsadministratie van dit S&GV account komt niet overeen met het groepsnummer van de scoutsgroep waarmee Ravot het laatst heeft gesynchroniseerd. Kijk na of je wel bent ingelogd op het juiste account in de groepsadministratie en probeer opnieuw. Welke van de twee groepsnummers is juist? Laatst gebruikt: {lastUsedGroupNumber} of groepsnummer huidige account: {currentGroupNumber}? Geef het door aan hallo@stamhoofd.be om het te corrigeren.",
     "translation": "The group number we found in the group administration for this S&GV account does not match the group number of the scout group Ravot last synchronized with. Please check if you are logged into the correct account in the group administration and try again. Which of the two group numbers is correct? Last used: {lastUsedGroupNumber} or current account group number: {currentGroupNumber}? Please inform hallo@stamhoofd.be to correct this."
   },
+  "%a9n": {
+    "original": "Rechten bij een groep",
+    "translation": "Rights within a group"
+  },
   "%ad": {
     "original": "Een hoofdbeheerder van jouw groep moet eerst een afzender toevoegen die je kan gebruiken voor je een bericht kan versturen.",
     "translation": "A main administrator from your group needs to add a sender before you can send a message."

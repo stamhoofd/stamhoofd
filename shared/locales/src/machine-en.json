@@ -23787,9 +23787,169 @@
     "original": "Er schrijven momenteel veel mensen tegelijk in. Probeer het over enkele ogenblikken opnieuw.",
     "translation": "Many people are trying to register at the same time right now. Please try again in a few moments."
   },
+  "%a9k": {
+    "original": "Nog geen account aangemaakt",
+    "translation": "No account created yet"
+  },
+  "%a9l": {
+    "original": "Rechten in het administratieportaal",
+    "translation": "Permissions in the administration portal"
+  },
+  "%a9m": {
+    "original": "Geen accounts gevonden",
+    "translation": "No accounts found"
+  },
+  "%a9n": {
+    "original": "Rechten bij een vereniging",
+    "translation": "Permissions within an association"
+  },
+  "%a9o": {
+    "original": "Laatst actief",
+    "translation": "Last active"
+  },
+  "%a9p": {
+    "original": "Het account en alle koppelingen worden definitief verwijderd. Leden, inschrijvingen en bestellingen blijven bestaan. Je kan dit niet ongedaan maken.",
+    "translation": "The account and all connections will be permanently deleted. Members, registrations, and orders will remain. This action cannot be undone."
+  },
+  "%a9q": {
+    "original": "Bekijk het platform zoals deze gebruiker het ziet. Je krijgt een link die je in een privévenster opent.",
+    "translation": "View the platform as this user sees it. You will get a link to open in a private window."
+  },
+  "%a9r": {
+    "original": "De titel verschilt per lid. Je kan die wijzigen bij de gegevens van elk lid.",
+    "translation": "The title is different for each member. You can change it under each member's data."
+  },
+  "%a9s": {
+    "original": "Gewiste tweestapsverificatie",
+    "translation": "Deleted two-factor authentication"
+  },
+  "%a9t": {
+    "original": "Tweestapsverificatie gewist: melding aan hoofdbeheerders",
+    "translation": "Two-factor authentication deleted: notification to main administrators"
+  },
+  "%a9u": {
+    "original": "Deze e-mail wordt verzonden naar alle andere hoofdbeheerders als een beheerder de tweestapsverificatie van een account heeft gewist.",
+    "translation": "This email is sent to all other main administrators when an administrator has deleted a two-factor authentication method for an account."
+  },
+  "%a9v": {
+    "original": "Ben je zeker dat je de identiteit van deze persoon hebt gecontroleerd als deze vroeg om de tweestapsverificatie te verwijderen? Zonder tweestapsverificatie volstaat het wachtwoord om toegang te krijgen tot dit account.",
+    "translation": "Are you sure you have confirmed this person's identity before removing the two-factor authentication? Without two-factor authentication, only a password is required to access this account."
+  },
+  "%a9w": {
+    "original": "Dit account heeft geen tweestapsverificatie ingesteld",
+    "translation": "This account has no two-factor authentication set up"
+  },
+  "%a9x": {
+    "original": "Je hebt geen rechten om een wachtlijst toe te voegen. Als je verdergaat, krijgt de nieuwe activiteit geen wachtlijst.",
+    "translation": "You do not have permission to add a waiting list. If you continue, the new activity will not have a waiting list."
+  },
+  "%a9y": {
+    "original": "Je kan je eigen tweestapsverificatie hier niet wissen. Beheer die via de instellingen van je account.",
+    "translation": "You cannot delete your own two-factor authentication here. Manage it via your account settings."
+  },
+  "%a9z": {
+    "original": "Verwijder alle methodes en herstelcodes als deze persoon er geen toegang meer toe heeft.",
+    "translation": "Remove all methods and recovery codes if this person no longer has access to them."
+  },
   "%aA": {
     "original": "Magische tekstvervanging",
     "translation": "Magic text replacement"
+  },
+  "%aA0": {
+    "original": "Deze e-mail wordt verzonden naar een gebruiker als een beheerder alle methodes voor tweestapsverificatie van het account heeft gewist.",
+    "translation": "This email is sent to a user when an administrator has deleted all two-factor authentication methods for the account."
+  },
+  "%aA1": {
+    "original": "Tweestapsverificatie gewist door een beheerder",
+    "translation": "Two-factor authentication deleted by an administrator"
+  },
+  "%aA2": {
+    "original": "Tweestapsverificatie wissen",
+    "translation": "Delete two-factor authentication"
+  },
+  "%aA3": {
+    "original": "Alle methodes (authenticator-apps, passkeys en herstelcodes) worden verwijderd en deze persoon wordt overal afgemeld. De gebruiker en alle andere hoofdbeheerders krijgen hiervan een e-mail.",
+    "translation": "All methods (authenticator apps, passkeys, and recovery codes) will be deleted and this person will be signed out everywhere. Both the user and all main administrators will receive an email notification."
+  },
+  "%aA4": {
+    "original": "De tweestapsverificatie is gewist",
+    "translation": "Two-factor authentication has been deleted"
+  },
+  "%aA5": {
+    "original": "De tweestapsverificatie van {{u}} werd volledig gewist door een beheerder",
+    "translation": "The two-factor authentication for {{u}} was fully deleted by an administrator"
+  },
+  "%aA6": {
+    "original": "Er wordt al een andere inschrijving of betaling verwerkt. Probeer het over enkele ogenblikken opnieuw.",
+    "translation": "Another registration or payment is currently being processed. Please try again in a few moments."
+  },
+  "%aA7": {
+    "original": "Aanmelden via SSO",
+    "translation": "Sign in using SSO"
+  },
+  "%aA8": {
+    "original": "Heb je de identiteit van deze persoon gecontroleerd?",
+    "translation": "Have you confirmed this person's identity?"
+  },
+  "%aA9": {
+    "original": "Verdergaan zonder wachtlijst",
+    "translation": "Continue without a waiting list"
+  },
+  "%aAA": {
+    "original": "Aanmelden via",
+    "translation": "Sign in with"
+  },
+  "%aAB": {
+    "original": "Nationale functies",
+    "translation": "National roles"
+  },
+  "%aAC": {
+    "original": "Tweestapsverificatie van {name} wissen?",
+    "translation": "Delete two-factor authentication for {name}?"
+  },
+  "%aAD": {
+    "original": "Dit account bestaat niet (meer)",
+    "translation": "This account does not (no longer) exist"
+  },
+  "%aAE": {
+    "original": "Nog niet geverifieerd",
+    "translation": "Not verified yet"
+  },
+  "%aAF": {
+    "original": "Naam van de beheerder",
+    "translation": "Administrator's name"
+  },
+  "%aAG": {
+    "original": "E-mailadres van het account",
+    "translation": "Email address of the account"
+  },
+  "%aAH": {
+    "original": "Let op: dit account of de gekoppelde leden hebben nog een openstaand bedrag van {price}.",
+    "translation": "Note: this account or the linked members still have an open amount of {price}."
+  },
+  "%aAI": {
+    "original": "Verwijder het account en alle koppelingen. Leden en bestellingen blijven bestaan.",
+    "translation": "Delete the account and all connections. Members and orders will remain."
+  },
+  "%aAJ": {
+    "original": "Wachtlijst wordt niet gekopieerd",
+    "translation": "Waiting list will not be copied"
+  },
+  "%aAK": {
+    "original": "Rechten bij",
+    "translation": "Permissions with"
+  },
+  "%aAL": {
+    "original": "Er ging iets mis bij het overnemen van de e-mails voor de nieuwe activiteit",
+    "translation": "Something went wrong while transferring the emails for the new activity"
+  },
+  "%aAM": {
+    "original": "De wachtlijst kon niet gekopieerd worden.",
+    "translation": "The waiting list could not be copied."
+  },
+  "%aAN": {
+    "original": "Het account is verwijderd",
+    "translation": "The account has been deleted"
   },
   "%aB": {
     "original": "Horizontale lijn",

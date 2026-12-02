@@ -1,5 +1,5 @@
-import { Request } from '../Request.js';
-import { DecodedRequest } from '../DecodedRequest.js';
+import type { Request } from '../Request.js';
+import type { DecodedRequest } from '../DecodedRequest.js';
 import { Response } from '../Response.js';
 import { Endpoint } from '../Endpoint.js';
 

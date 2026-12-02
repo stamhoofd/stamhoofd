@@ -1,10 +1,11 @@
 import { column } from '@stamhoofd/node-database';
 import { QueryableModel } from '@stamhoofd/node-sql';
+import type {
+    SessionOS} from '@stamhoofd/structures';
 import {
     SessionClientType,
     SessionDeviceType,
-    SessionLoginMethod,
-    SessionOS,
+    SessionLoginMethod
 } from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';
 

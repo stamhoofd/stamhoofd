@@ -21,7 +21,7 @@
                         {{ user.email }}
                     </p>
                     <p v-if="user.hasAccount && !user.verified" class="style-description-small">
-                        {{ $t('Nog niet geverifieerd') }}
+                        {{ $t('%aAE') }}
                     </p>
                 </STListItem>
 
@@ -36,10 +36,10 @@
 
                 <STListItem>
                     <h3 class="style-definition-label">
-                        {{ $t('Aanmelden via') }}
+                        {{ $t('%aAA') }}
                     </h3>
                     <p class="style-definition-text" :class="{placeholder: loginMethodNames.length === 0}">
-                        {{ loginMethodNames.length ? loginMethodNames.join(', ') : $t('Nog geen account aangemaakt') }}
+                        {{ loginMethodNames.length ? loginMethodNames.join(', ') : $t('%a9k') }}
                     </p>
                 </STListItem>
 
@@ -58,7 +58,7 @@
 
                 <STListItem>
                     <h3 class="style-definition-label">
-                        {{ $t('Laatst actief') }}
+                        {{ $t('%a9o') }}
                     </h3>
                     <p class="style-definition-text">
                         {{ user.lastActiveAt ? formatDateTime(user.lastActiveAt) : $t('%1Io') }}
@@ -242,7 +242,7 @@ const permissionRows = computed(() => {
 const actions = computed<ActionButton[]>(() => [
     {
         name: $t('%ZnL'),
-        description: $t('Bekijk het platform zoals deze gebruiker het ziet. Je krijgt een link die je in een privévenster opent.'),
+        description: $t('%a9q'),
         icon: 'eye',
         asideIcon: 'key tiny stroke',
         testId: 'impersonate-account',
@@ -250,8 +250,8 @@ const actions = computed<ActionButton[]>(() => [
         action: () => impersonate(user.value),
     },
     {
-        name: $t('Tweestapsverificatie wissen'),
-        description: $t('Verwijder alle methodes en herstelcodes als deze persoon er geen toegang meer toe heeft.'),
+        name: $t('%aA2'),
+        description: $t('%a9z'),
         icon: 'key',
         iconClass: 'error',
         listItemClass: 'theme-error',
@@ -261,7 +261,7 @@ const actions = computed<ActionButton[]>(() => [
     },
     {
         name: $t('%jp'),
-        description: $t('Verwijder het account en alle koppelingen. Leden en bestellingen blijven bestaan.'),
+        description: $t('%aAI'),
         icon: 'trash',
         iconClass: 'error',
         listItemClass: 'theme-error',
@@ -290,8 +290,8 @@ async function resetTwoFactor() {
     }
 
     if (!await CenteredMessage.confirm({
-        title: $t('Tweestapsverificatie van {name} wissen?', { name: title.value }),
-        description: $t('Alle methodes (authenticator-apps, passkeys en herstelcodes) worden verwijderd en deze persoon wordt overal afgemeld. De gebruiker en alle andere hoofdbeheerders krijgen hiervan een e-mail.'),
+        title: $t('%aAC', { name: title.value }),
+        description: $t('%aA3'),
         confirmText: $t('%fE'),
         availabilityDelay: 2_000,
     })) {
@@ -299,8 +299,8 @@ async function resetTwoFactor() {
     }
 
     if (!await CenteredMessage.confirm({
-        title: $t('Heb je de identiteit van deze persoon gecontroleerd?'),
-        description: $t('Ben je zeker dat je de identiteit van deze persoon hebt gecontroleerd als deze vroeg om de tweestapsverificatie te verwijderen? Zonder tweestapsverificatie volstaat het wachtwoord om toegang te krijgen tot dit account.'),
+        title: $t('%aA8'),
+        description: $t('%a9v'),
         confirmText: $t('%C3'),
         availabilityDelay: 2_000,
     })) {
@@ -319,7 +319,7 @@ async function resetTwoFactor() {
         }));
 
         props.userAccount.deepSet(response.data);
-        Toast.success($t('De tweestapsverificatie is gewist')).show();
+        Toast.success($t('%aA4')).show();
     } catch (e) {
         Toast.fromError(e).show();
     }
@@ -333,12 +333,12 @@ async function deleteAccount() {
     }
 
     const warning = props.userAccount.outstandingBalance > 0
-        ? $t('Let op: dit account of de gekoppelde leden hebben nog een openstaand bedrag van {price}.', { price: Formatter.price(props.userAccount.outstandingBalance) }) + ' '
+        ? $t('%aAH', { price: Formatter.price(props.userAccount.outstandingBalance) }) + ' '
         : '';
 
     if (!await CenteredMessage.confirm({
         title: $t('%Zn2', { name: title.value }),
-        description: warning + $t('Het account en alle koppelingen worden definitief verwijderd. Leden, inschrijvingen en bestellingen blijven bestaan. Je kan dit niet ongedaan maken.'),
+        description: warning + $t('%a9p'),
         confirmText: $t('%55'),
         availabilityDelay: 2_000,
     })) {
@@ -356,7 +356,7 @@ async function deleteAccount() {
         }));
 
         GlobalEventBus.sendEvent('user-accounts-deleted', [props.userAccount]).catch(console.error);
-        Toast.success($t('Het account is verwijderd')).show();
+        Toast.success($t('%aAN')).show();
         await pop({ force: true });
     } catch (e) {
         Toast.fromError(e).show();
