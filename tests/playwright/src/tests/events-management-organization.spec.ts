@@ -8,19 +8,32 @@ import type { Page } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { Organization, User } from '@stamhoofd/models';
 import {
+    EmailTemplate,
+    EmailTemplateFactory,
+    Event,
     EventFactory,
+    Group,
     GroupFactory,
     OrganizationFactory,
+    OrganizationRegistrationPeriodFactory,
     RegistrationPeriodFactory,
     Token,
     UserFactory,
 } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
+    EmailTemplateType,
     EventMeta,
     GroupType,
+    NamedObject,
+    PermissionRole,
+    PermissionRoleDetailed,
     Permissions,
+    ResourcePermissions,
+    WaitingListType,
 } from '@stamhoofd/structures';
+import { AccessRight } from '@stamhoofd/types/AccessRight';
+import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { DashboardTab, WorkerData } from '../helpers/index.js';
 import type { Pages } from '../helpers/index.js';
@@ -390,4 +403,272 @@ test.describe('Duplicate event', () => {
         await expect(eventRow(page, scenario.eventName)).toHaveCount(1);
         await expect(eventRow(page, duplicateName)).toHaveCount(0);
     });
+
+    type WaitingListScenario = {
+        organization: Organization;
+        organizationUri: string;
+        email: string;
+        waitingList: Group;
+        group: Group;
+        event: Event;
+    };
+
+    /**
+     * An event with a registration group that sends everyone to its waiting list. With `admin: 'leader'`,
+     * the user can only manage one group and its events, so it cannot add waiting lists.
+     */
+    async function seedWaitingListScenario(options: { seedId: string; admin: 'full' | 'leader'; waitingListType?: WaitingListType }): Promise<WaitingListScenario> {
+        TestUtils.setPermanentEnvironment('userMode', 'platform');
+
+        const runId = `${WorkerData.id}-${options.seedId}-${Date.now()}`;
+        const organizationUri = `duplicate-event-organization-${runId}`;
+        const email = `duplicate-event-${runId}@test.be`;
+        const DAY = 24 * 60 * 60 * 1000;
+
+        const period = await new RegistrationPeriodFactory({
+            startDate: new Date(Date.now() - 30 * DAY),
+            endDate: new Date(Date.now() + 90 * DAY),
+        }).create();
+
+        const organization: Organization = await new OrganizationFactory({
+            name: `Duplicate Event Organization ${runId}`,
+            uri: organizationUri,
+            period,
+        }).create();
+
+        const organizationPeriod = await new OrganizationRegistrationPeriodFactory({
+            period,
+            organization,
+        }).create();
+
+        let permissions = Permissions.create({ level: PermissionLevel.Full });
+        let eventGroups: NamedObject[] | null = null;
+
+        if (options.admin === 'leader') {
+            const kapoenen = await new GroupFactory({ organization, period }).create();
+            organizationPeriod.settings.rootCategory?.groupIds.push(kapoenen.id);
+            await organizationPeriod.save();
+
+            const leaderRole = PermissionRoleDetailed.create({
+                name: 'Leiding',
+                resources: new Map([[PermissionsResourceType.Groups, new Map([[
+                    kapoenen.id,
+                    ResourcePermissions.create({ level: PermissionLevel.Full, accessRights: [AccessRight.EventWrite] }),
+                ]])]]),
+            });
+            organization.privateMeta.roles = [leaderRole];
+            await organization.save();
+
+            permissions = Permissions.create({
+                roles: [PermissionRole.create({ id: leaderRole.id, name: leaderRole.name })],
+            });
+
+            // Admins without full access can only manage events that are limited to groups they manage
+            eventGroups = [NamedObject.create({ id: kapoenen.id, name: kapoenen.settings.name.toString() })];
+        }
+
+        const user: User = await new UserFactory({
+            firstName: 'John',
+            lastName: 'Doe',
+            email,
+            password,
+            organization,
+            globalPermissions: options.admin === 'full' ? Permissions.create({ level: PermissionLevel.Full }) : undefined,
+            permissions,
+        }).create();
+        await SessionService.createSession(user);
+
+        const waitingList = await new GroupFactory({
+            organization,
+            period,
+            type: GroupType.WaitingList,
+        }).create();
+
+        const group = await new GroupFactory({
+            organization,
+            period,
+            type: GroupType.EventRegistration,
+            waitingListId: waitingList.id,
+        }).create();
+        group.settings.waitingListType = options.waitingListType ?? WaitingListType.All;
+        await group.save();
+
+        const startDate = new Date(Date.now() + 7 * DAY);
+        startDate.setHours(10, 0, 0, 0);
+        const endDate = new Date(startDate);
+        endDate.setHours(12, 0, 0, 0);
+
+        const event = await new EventFactory({
+            organization,
+            name: `Waiting list event ${runId}`,
+            startDate,
+            endDate,
+            meta: EventMeta.create({ visible: true, minAge: 7, maxAge: 10, groups: eventGroups }),
+            group,
+        }).create();
+
+        return { organization, organizationUri, email, waitingList, group, event };
+    }
+
+    async function openEvent(page: Page, pages: Pages, scenario: WaitingListScenario) {
+        await pages.dashboard.login({ organizationUri: scenario.organizationUri, email: scenario.email, password });
+        await pages.dashboard.openTab(DashboardTab.Events);
+        await expect(page.locator('#settings-view')).toBeVisible();
+        await eventRow(page, scenario.event.name).click();
+    }
+
+    /**
+     * Saves the open duplicate form and returns the duplicated event with its registration group.
+     */
+    async function saveDuplicate(page: Page, scenario: WaitingListScenario) {
+        const popup = page.locator('div.popup.focused').last();
+        await expect(popup.getByTestId('save-view')).toBeVisible();
+
+        const duplicateName = `${scenario.event.name} copy`;
+        await popup.locator('input[placeholder="Naam"]').first().fill(duplicateName);
+        await popup.getByTestId('save-button').click();
+        await expect(page.locator('.st-view:visible h1').filter({ hasText: duplicateName }).first()).toBeVisible();
+
+        const duplicateEvent = await Event.select().where('name', duplicateName).first(true);
+        const duplicateGroup = (await Group.getByID(duplicateEvent.groupId!))!;
+        return { duplicateEvent, duplicateGroup };
+    }
+
+    test('duplicating an event with a waiting list gives the duplicate its own waiting list', async ({
+        page,
+        pages,
+    }) => {
+        const scenario = await seedWaitingListScenario({ seedId: 'duplicate-waiting-list', admin: 'full' });
+        const { organization, waitingList, group } = scenario;
+
+        // Restrictions that do not match the event, so the test can tell whether the copy got the restrictions of its own event
+        const originalWaitingList = (await Group.getByID(waitingList.id))!;
+        originalWaitingList.settings.minAge = 15;
+        originalWaitingList.settings.maxAge = 18;
+        await originalWaitingList.save();
+
+        await new EmailTemplateFactory({
+            organization,
+            groupId: waitingList.id,
+            type: EmailTemplateType.RegistrationConfirmation,
+            subject: 'Waiting list confirmation',
+        }).create();
+
+        await openEvent(page, pages, scenario);
+        await page.locator('.st-list-item:visible').filter({ hasText: 'Activiteit dupliceren' }).click();
+        const { duplicateEvent, duplicateGroup } = await saveDuplicate(page, scenario);
+
+        expect(duplicateGroup.waitingListId).not.toBeNull();
+        expect(duplicateGroup.waitingListId).not.toBe(waitingList.id);
+        expect(duplicateGroup.settings.waitingListType).toBe(WaitingListType.All);
+
+        // The new waiting list follows the duplicated event, the original one stays with the original event
+        const duplicateWaitingList = (await Group.getByID(duplicateGroup.waitingListId!))!;
+        expect(duplicateWaitingList.type).toBe(GroupType.WaitingList);
+        expect(duplicateWaitingList.eventId).toBe(duplicateEvent.id);
+        expect(duplicateWaitingList.settings.minAge).toBe(7);
+        expect(duplicateWaitingList.settings.maxAge).toBe(10);
+
+        expect((await Group.getByID(group.id))!.waitingListId).toBe(waitingList.id);
+        const originalAfter = (await Group.getByID(waitingList.id))!;
+        expect(originalAfter.eventId).toBe(scenario.event.id);
+        expect(originalAfter.settings.minAge).toBe(15);
+        expect(originalAfter.settings.maxAge).toBe(18);
+
+        const copiedTemplates = await EmailTemplate.select().where('groupId', duplicateWaitingList.id).fetch();
+        expect(copiedTemplates.map(t => t.subject)).toEqual(['Waiting list confirmation']);
+    });
+
+    test('duplicating an event removes the copied waiting list again when linking it fails', async ({
+        page,
+        pages,
+    }) => {
+        const scenario = await seedWaitingListScenario({ seedId: 'duplicate-waiting-list-fails', admin: 'full' });
+        const { organization, waitingList } = scenario;
+
+        // Let the backend create the waiting list copy, but link it to a group that does not exist, so linking fails
+        let failedLinking = false;
+        await page.route('**/organization/registration-periods**', async (route) => {
+            const body = route.request().postData();
+            if (route.request().method() !== 'PATCH' || failedLinking || !body) {
+                await route.continue();
+                return;
+            }
+            failedLinking = true;
+
+            const replaceLinkedGroupId = (value: unknown) => {
+                if (!value || typeof value !== 'object') {
+                    return;
+                }
+                const object = value as Record<string, unknown>;
+                if (object.waitingList && typeof object.id === 'string') {
+                    object.id = crypto.randomUUID();
+                }
+                Object.values(object).forEach(replaceLinkedGroupId);
+            };
+            const patched: unknown = JSON.parse(body);
+            replaceLinkedGroupId(patched);
+            await route.continue({ postData: JSON.stringify(patched) });
+        });
+
+        await openEvent(page, pages, scenario);
+        await page.locator('.st-list-item:visible').filter({ hasText: 'Activiteit dupliceren' }).click();
+        const { duplicateGroup } = await saveDuplicate(page, scenario);
+
+        await expect(page.getByText('De wachtlijst kon niet gekopieerd worden.').first()).toBeVisible();
+        expect(failedLinking).toBe(true);
+
+        // The toast appears after the waiting list type is reset, so read the group again
+        const duplicateGroupAfter = (await Group.getByID(duplicateGroup.id))!;
+        expect(duplicateGroupAfter.waitingListId).toBeNull();
+        expect(duplicateGroupAfter.settings.waitingListType).toBe(WaitingListType.None);
+
+        // The copy was created and removed again: only the original waiting list is left
+        const waitingLists = await Group.select()
+            .where('organizationId', organization.id)
+            .where('type', GroupType.WaitingList)
+            .fetch();
+        expect(waitingLists.filter(w => w.deletedAt === null).map(w => w.id)).toEqual([waitingList.id]);
+        expect(waitingLists.filter(w => w.deletedAt !== null)).toHaveLength(1);
+    });
+
+    // 'All' would send everyone to a waiting list that does not exist; without a waiting list
+    // 'ExistingMembersFirst' still means that only existing members can register
+    for (const { waitingListType, expectedType } of [
+        { waitingListType: WaitingListType.All, expectedType: WaitingListType.None },
+        { waitingListType: WaitingListType.ExistingMembersFirst, expectedType: WaitingListType.ExistingMembersFirst },
+    ]) {
+        test(`duplicating an event with a waiting list without rights to add waiting lists asks to continue without one (${waitingListType})`, async ({
+            page,
+            pages,
+        }) => {
+            const scenario = await seedWaitingListScenario({
+                seedId: `duplicate-no-waiting-list-rights-${waitingListType.toLowerCase()}`,
+                admin: 'leader',
+                waitingListType,
+            });
+
+            await openEvent(page, pages, scenario);
+
+            const duplicateButton = page.locator('.st-list-item:visible').filter({ hasText: 'Activiteit dupliceren' });
+            const dialog = page.getByTestId('centered-message');
+
+            // Cancelling stops the duplication
+            await duplicateButton.click();
+            await expect(dialog).toContainText('Wachtlijst wordt niet gekopieerd');
+            await page.getByTestId('centered-message-button').filter({ hasText: 'Annuleren' }).click();
+            await expect(dialog).toHaveCount(0);
+            await expect(page.locator('div.popup.focused')).toHaveCount(0);
+
+            // Continuing duplicates the event without a waiting list
+            await duplicateButton.click();
+            await expect(dialog).toContainText('Wachtlijst wordt niet gekopieerd');
+            await page.getByTestId('centered-message-button').filter({ hasText: 'Verdergaan zonder wachtlijst' }).click();
+
+            const { duplicateGroup } = await saveDuplicate(page, scenario);
+            expect(duplicateGroup.waitingListId).toBeNull();
+            expect(duplicateGroup.settings.waitingListType).toBe(expectedType);
+            expect((await Group.getByID(scenario.group.id))!.waitingListId).toBe(scenario.waitingList.id);
+        });
+    }
 });
