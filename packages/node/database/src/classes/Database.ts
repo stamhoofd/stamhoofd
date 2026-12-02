@@ -25,13 +25,24 @@ export type PoolOptions = {
     cert?: string;
 };
 
+type Transaction = {
+    connection: mysql.PoolConnection;
+    /// Open until the transaction method returned or threw: queries from then on don't belong to it
+    /// commitFailed: the commit threw, so it is unknown whether it committed (e.g. a lost connection)
+    state: 'open' | 'committing' | 'committed' | 'commitFailed' | 'rollingBack' | 'rolledBack';
+    /// Whether the warning about a query after the end was logged already
+    warned: boolean;
+    afterCommit: (() => Promise<void>)[];
+};
+
 /// Database is a wrapper arround mysql, because we want to use promises + types
 export class DatabaseInstance {
     pool: mysql.Pool;
     debug = false;
 
-    /// Holds the connection of the transaction that is currently running for the active async context (if any).
-    private transactionStorage = new AsyncLocalStorage<mysql.PoolConnection>();
+    /// Holds the transaction that is currently running for the active async context (if any). Work that
+    /// was started inside it without being awaited keeps it after it ended, so it tracks its state.
+    private transactionStorage = new AsyncLocalStorage<Transaction>();
 
     /// Holds the instance that replaces the default one for the active async context (if any).
     private static instanceStorage = new AsyncLocalStorage<DatabaseInstance>();
@@ -149,35 +160,144 @@ export class DatabaseInstance {
     }
 
     /// Returns the connection of the transaction that is running in the current async context, if any.
+    ///
+    /// Work that was started inside a transaction without being awaited (a timer, a promise that
+    /// isn't awaited) still has that transaction in its context after it ended. Its connection is
+    /// back in the pool by then, maybe used by another request. After a commit, such work gets no
+    /// connection here and runs on its own one; while committing or rolling back, and after a
+    /// rollback, its queries throw. Start that work with outsideTransaction() instead.
     getTransactionConnection(): mysql.PoolConnection | undefined {
-        return this.transactionStorage.getStore();
+        const transaction = this.transactionStorage.getStore();
+        if (!transaction) {
+            return undefined;
+        }
+        if (transaction.state !== 'open' && transaction.state !== 'committed') {
+            // Part of the work of a transaction that rolled back, or that might not commit: saving
+            // it on its own could keep half of that work
+            throw new Error(
+                'A query or transaction started while its transaction was committing or rolling back, or after it failed. Start work that is not awaited inside a transaction with Database.instance.outsideTransaction().',
+            );
+        }
+        if (transaction.state !== 'open') {
+            if (!transaction.warned) {
+                transaction.warned = true;
+                console.warn(
+                    'A query or transaction started after its transaction ended, so it runs outside of it. Start work that is not awaited inside a transaction with Database.instance.outsideTransaction().',
+                    new Error().stack,
+                );
+            }
+            return undefined;
+        }
+        return transaction.connection;
+    }
+
+    /// Whether queries of the current async context run in a transaction (see getTransactionConnection).
+    isInTransaction(): boolean {
+        return this.transactionStorage.getStore()?.state === 'open';
+    }
+
+    /// Runs the handler outside the transaction of the current async context, together with all work
+    /// it starts. Use this for work that is started inside a transaction but not awaited by it.
+    outsideTransaction<T>(handler: () => T): T {
+        return this.transactionStorage.exit(handler);
+    }
+
+    /// Runs the handler once the transaction of the current async context committed, outside of that
+    /// transaction, in the async context of this call. When the transaction rolls back, the handler
+    /// never runs. Without a transaction, it runs right away and its error is thrown here.
+    async afterCommit(handler: () => Promise<void>): Promise<void> {
+        const transaction = this.transactionStorage.getStore();
+        if (!transaction || transaction.state === 'committed') {
+            await this.outsideTransaction(handler);
+            return;
+        }
+        if (
+            transaction.state === 'rollingBack' ||
+            transaction.state === 'rolledBack' ||
+            transaction.state === 'commitFailed'
+        ) {
+            return;
+        }
+
+        // Runs in the async context of this call (e.g. who made the change), minus the transaction
+        const snapshot = AsyncLocalStorage.snapshot();
+        transaction.afterCommit.push(() => snapshot(() => this.outsideTransaction(handler)));
     }
 
     /// Runs the provided method inside a database transaction. Every query that runs inside the method
     /// (and that doesn't receive an explicit connection) automatically uses the transaction connection.
     /// The transaction is committed when the method returns, or rolled back when it throws.
+    ///
+    /// The afterCommit handlers run after the commit, before this returns. Their errors are logged,
+    /// not thrown: the transaction did commit, so the caller should not handle it as failed.
+    ///
+    /// A transaction inside another one is independent: it has its own connection and commits on
+    /// its own, while the outer one is still open.
     async beginTransaction<T>(transaction: () => Promise<T>): Promise<T> {
+        // Started by work of a transaction that ended: the same rules as its queries (see
+        // getTransactionConnection), its own transaction would otherwise keep half of that work
+        this.getTransactionConnection();
+
         const connection = await this.getConnection();
+        const running: Transaction = { connection, state: 'open', warned: false, afterCommit: [] };
+        // When the rollback or commit failed, the transaction may still be open on the connection
+        let broken = false;
+        let result: T;
         try {
             await this.withCallerStack(() => connection.beginTransaction());
 
-            let result: T;
             try {
-                result = await this.transactionStorage.run(connection, transaction);
+                result = await this.transactionStorage.run(running, transaction);
             } catch (error) {
+                running.state = 'rollingBack';
+                running.afterCommit = [];
                 try {
                     await this.withCallerStack(() => connection.rollback());
                 } catch (e) {
+                    broken = true;
                     console.error('Failed to rollback transaction', e);
                 }
+                running.state = 'rolledBack';
                 throw error;
             }
 
-            await this.withCallerStack(() => connection.commit());
-            return result;
+            running.state = 'committing';
+            try {
+                await this.withCallerStack(() => connection.commit());
+            } catch (error) {
+                broken = true;
+                running.state = 'commitFailed';
+                if (running.afterCommit.length) {
+                    // It may have committed anyway: makes stale caches traceable
+                    console.error(
+                        'Dropped ' +
+                            running.afterCommit.length +
+                            ' afterCommit handlers of a transaction whose commit failed',
+                    );
+                }
+                running.afterCommit = [];
+                throw error;
+            }
+            running.state = 'committed';
         } finally {
-            connection.release();
+            if (broken) {
+                connection.destroy();
+            } else {
+                connection.release();
+            }
         }
+
+        // Handlers added from now on run right away
+        const handlers = running.afterCommit;
+        running.afterCommit = [];
+        for (const handler of handlers) {
+            try {
+                await handler();
+            } catch (e) {
+                console.error('Failed to run a handler after the commit of a transaction', e);
+            }
+        }
+        return result;
     }
 
     escapeId(value: string): string {

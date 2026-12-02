@@ -42,6 +42,11 @@ export type QueueHandlerOptions = {
     abort: AbortSignal;
 };
 
+type RunningQueue = {
+    queue: string;
+    finished: boolean;
+};
+
 class QueueItem<T> {
     handler: (options: QueueHandlerOptions) => Promise<T>;
     resolve: (value: T) => void;
@@ -141,7 +146,32 @@ export class AbortSignal {
  */
 export class QueueHandler {
     static queues = new Map<string, Queue>();
-    static asyncLocalStorage = new AsyncLocalStorage<string[]>();
+
+    /**
+     * The queue runs of the current async context. Work that was started inside a run without being
+     * awaited (a timer, a promise that isn't awaited) keeps it after it finished, so it is marked
+     * as finished: that work is no longer in the queue.
+     *
+     * To keep the queue runs in another async context, pass the store of this context to run().
+     */
+    static asyncLocalStorage = new AsyncLocalStorage<RunningQueue[]>();
+
+    /**
+     * Runs the handler, and all work it starts, as if it isn't running in any queue: scheduling a
+     * queue the caller holds then waits for it instead of running right away.
+     */
+    static outsideQueues<T>(handler: () => T): T {
+        return this.asyncLocalStorage.exit(handler);
+    }
+
+    /**
+     * The queues the current async context is running in.
+     */
+    static currentQueues(): string[] {
+        return (this.asyncLocalStorage.getStore() ?? [])
+            .filter((running) => !running.finished)
+            .map((running) => running.queue);
+    }
 
     static cancel(queue: string, error?: Error) {
         const q = this.queues.get(queue);
@@ -236,8 +266,7 @@ export class QueueHandler {
     ): Promise<T> {
         // console.log("[QUEUE] Schedule "+queue)
 
-        const currentQueues = this.asyncLocalStorage.getStore();
-        if (currentQueues !== undefined && currentQueues.includes(queue)) {
+        if (this.currentQueues().includes(queue)) {
             // Recursive usage of queues detected. Ignored running in queue
             return await handler({ abort: new AbortSignal() });
         }
@@ -250,8 +279,13 @@ export class QueueHandler {
         item.handler = (options) =>
             snapshot(async () => {
                 const currentQueues = this.asyncLocalStorage.getStore() ?? [];
-                return await this.asyncLocalStorage.run([...currentQueues, queue], async () => {
-                    return await handler(options);
+                const running: RunningQueue = { queue, finished: false };
+                return await this.asyncLocalStorage.run([...currentQueues, running], async () => {
+                    try {
+                        return await handler(options);
+                    } finally {
+                        running.finished = true;
+                    }
                 });
             });
 

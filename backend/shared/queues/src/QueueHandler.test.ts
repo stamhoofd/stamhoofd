@@ -12,6 +12,64 @@ describe('QueueHandler', () => {
         expect(result).toBe('test');
     });
 
+    it('Work started in a queue run that finished waits for the queue again', async () => {
+        // E.g. a timer or a promise that isn't awaited: it is no longer part of that run
+        const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+        const steps: string[] = [];
+        let later!: Promise<void>;
+
+        await QueueHandler.schedule('test-finished-run', async () => {
+            later = wait(20).then(() =>
+                QueueHandler.schedule('test-finished-run', async () => {
+                    steps.push('later');
+                }),
+            );
+        });
+
+        const other = QueueHandler.schedule('test-finished-run', async () => {
+            steps.push('other started');
+            await wait(50);
+            steps.push('other finished');
+        });
+
+        await Promise.all([later, other]);
+        expect(steps).toEqual(['other started', 'other finished', 'later']);
+    });
+
+    it('Another async context keeps the queue runs it was given, until they finish', async () => {
+        const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+        const steps: string[] = [];
+        let queues!: ReturnType<typeof QueueHandler.asyncLocalStorage.getStore>;
+
+        await QueueHandler.schedule('test-passed-store', async () => {
+            queues = QueueHandler.asyncLocalStorage.getStore();
+            // Would wait for itself without the store
+            await QueueHandler.outsideQueues(() =>
+                QueueHandler.asyncLocalStorage.run(queues ?? [], () =>
+                    QueueHandler.schedule('test-passed-store', async () => {
+                        steps.push('during run');
+                    }),
+                ),
+            );
+        });
+
+        const other = QueueHandler.schedule('test-passed-store', async () => {
+            steps.push('other started');
+            await wait(50);
+            steps.push('other finished');
+        });
+        const after = QueueHandler.outsideQueues(() =>
+            QueueHandler.asyncLocalStorage.run(queues ?? [], () =>
+                QueueHandler.schedule('test-passed-store', async () => {
+                    steps.push('after run');
+                }),
+            ),
+        );
+
+        await Promise.all([other, after]);
+        expect(steps).toEqual(['during run', 'other started', 'other finished', 'after run']);
+    });
+
     it('Guards against deep deadlocks', async () => {
         const result = await QueueHandler.schedule('test', async () => {
             return QueueHandler.schedule('other', async () => {

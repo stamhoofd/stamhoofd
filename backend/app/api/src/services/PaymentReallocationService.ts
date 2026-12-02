@@ -59,7 +59,7 @@ export const PaymentReallocationService = {
         // changes their paid amounts, so it takes the same locks as payment changes. The throttled
         // balance queues can start it from inside a locked payment change: leave that context,
         // otherwise its locks would count as already held.
-        await QueueHandler.asyncLocalStorage.exit(async () => {
+        await QueueHandler.outsideQueues(async () => {
             const ids = (
                 await CachedBalance.balanceForObjects(organizationId, [objectId], type)
             ).map((b) => b.id);

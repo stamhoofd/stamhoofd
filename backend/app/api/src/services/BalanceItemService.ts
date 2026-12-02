@@ -271,8 +271,7 @@ export class BalanceItemService {
      * while holding one of those locks never ends.
      */
     private static assertNotLocked() {
-        const queues = QueueHandler.asyncLocalStorage.getStore() ?? [];
-        if (queues.some((queue) => queue.startsWith(lockQueuePrefix))) {
+        if (QueueHandler.currentQueues().some((queue) => queue.startsWith(lockQueuePrefix))) {
             throw new Error('Waiting for balance updates while holding a balance item lock');
         }
     }

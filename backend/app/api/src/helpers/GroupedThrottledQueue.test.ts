@@ -1,3 +1,5 @@
+import { Database } from '@stamhoofd/node-database';
+
 import { GroupedThrottledQueue } from './GroupedThrottledQueue.js';
 
 describe('GroupedThrottledQueue', () => {
@@ -215,5 +217,55 @@ describe('GroupedThrottledQueue', () => {
         expect(handler).toHaveBeenCalledWith('group-2', [2]);
         expect(queue.queues.size).toBe(0);
         expect(queue.timeout).toBeNull();
+    });
+});
+
+describe('GroupedThrottledQueue inside a transaction', () => {
+    test('Items added inside a transaction are only added after the commit, and waiting throws', async () => {
+        const processed: { group: string; items: number[]; inTransaction: boolean }[] = [];
+        const queue = new GroupedThrottledQueue<number>(
+            async (group, items) => {
+                processed.push({
+                    group,
+                    items,
+                    inTransaction: Database.instance.isInTransaction(),
+                });
+            },
+            { maxDelay: null },
+        );
+        let groupsInTransaction = -1;
+
+        await Database.instance.beginTransaction(async () => {
+            queue.addItem('group', 1);
+            groupsInTransaction = queue.queues.size;
+            await expect(queue.flushGroupAndWait('group')).rejects.toThrow(
+                'Waiting for a queue inside a transaction',
+            );
+        });
+        await queue.flushAndWait();
+
+        expect(groupsInTransaction).toBe(0);
+        expect(processed).toEqual([{ group: 'group', items: [1], inTransaction: false }]);
+    });
+
+    test('Items added inside a transaction that rolls back are never processed', async () => {
+        const processed: number[] = [];
+        const queue = new GroupedThrottledQueue<number>(
+            async (_group, items) => {
+                processed.push(...items);
+            },
+            { maxDelay: null },
+        );
+
+        await expect(
+            Database.instance.beginTransaction(async () => {
+                queue.addItem('group', 1);
+                throw new Error('Roll back the transaction');
+            }),
+        ).rejects.toThrow('Roll back the transaction');
+        await queue.flushAndWait();
+
+        expect(processed).toEqual([]);
+        expect(queue.queues.size).toBe(0);
     });
 });
