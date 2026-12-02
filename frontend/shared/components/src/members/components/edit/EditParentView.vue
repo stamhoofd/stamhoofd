@@ -14,6 +14,9 @@
                         </option>
                     </Dropdown>
                 </STInputBox>
+                <p v-else class="style-description-small" data-testid="parent-type-differs">
+                    {{ $t('De relatie verschilt per lid. Je kan ze wijzigen bij de gegevens van elk lid.') }}
+                </p>
 
                 <STInputBox error-fields="firstName,lastName" :error-box="errors.errorBox" :title="$t(`%1Os`)">
                     <div class="input-group">

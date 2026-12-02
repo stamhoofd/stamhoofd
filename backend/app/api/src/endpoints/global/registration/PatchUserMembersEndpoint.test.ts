@@ -14,6 +14,7 @@ import {
     RegistrationFactory,
     UserFactory,
 } from '@stamhoofd/models';
+import type { User } from '@stamhoofd/models';
 import type { PatchAnswers } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
@@ -1817,6 +1818,170 @@ describe('Endpoint.PatchUserMembersEndpoint', () => {
             expect(member1.details.parents).toEqual([expectedParent(true)]);
             expect(member2.details.parents).toEqual([expectedParent()]);
             expect(member3.details.parents).toEqual([expectedParent()]);
+        });
+
+        describe('Parent type', () => {
+            async function createFamily(types: ParentType[]) {
+                const user = await new UserFactory({}).create();
+                const parent = Parent.create({
+                    firstName: 'Linda',
+                    lastName: 'Doe',
+                    email: 'linda@example.com',
+                    phone: '+32412345678',
+                    updatedAt: new Date(0),
+                });
+
+                const members: Member[] = [];
+                for (const [index, type] of types.entries()) {
+                    const memberParent = parent.clone();
+                    memberParent.type = type;
+                    members.push(
+                        await new MemberFactory({
+                            user,
+                            details: MemberDetails.create({
+                                firstName: `Member ${index}`,
+                                lastName: 'Doe',
+                                parents: [memberParent],
+                            }),
+                        }).create(),
+                    );
+                }
+                return { user, parent, members };
+            }
+
+            async function patchParent(
+                user: User,
+                patches: { member: Member; parent: AutoEncoderPatchType<Parent> }[],
+            ) {
+                const arr: Body = new PatchableArray();
+                for (const { member, parent } of patches) {
+                    const parentsPatch = new PatchableArray() as PatchableArrayAutoEncoder<Parent>;
+                    parentsPatch.addPatch(parent);
+                    arr.addPatch(
+                        MemberWithRegistrationsBlob.patch({
+                            id: member.id,
+                            details: MemberDetails.patch({ parents: parentsPatch }),
+                        }),
+                    );
+                }
+
+                const token = await SessionService.createSession(user);
+                const request = Request.buildJson('PATCH', baseUrl, undefined, arr);
+                request.headers.authorization = 'Bearer ' + token.accessToken;
+                const response = await testServer.test(endpoint, request);
+                expect(response.status).toBe(200);
+            }
+
+            async function getParents(members: Member[]) {
+                const result: Parent[] = [];
+                for (const member of members) {
+                    await member.refresh();
+                    expect(member.details.parents).toHaveLength(1);
+                    result.push(member.details.parents[0]);
+                }
+                return result;
+            }
+
+            test("Updating the parent type for one member doesn't change it for the whole family", async () => {
+                const { user, parent, members } = await createFamily([
+                    ParentType.Mother,
+                    ParentType.Mother,
+                ]);
+
+                await patchParent(user, [
+                    {
+                        member: members[0],
+                        parent: Parent.patch({
+                            id: parent.id,
+                            updatedAt: new Date(),
+                            type: ParentType.Stepmother,
+                            phone: '+32470999999',
+                        }),
+                    },
+                ]);
+
+                const parents = await getParents(members);
+                expect(parents.map((p) => p.type)).toEqual([
+                    ParentType.Stepmother,
+                    ParentType.Mother,
+                ]);
+
+                // Other data is still shared with the family
+                expect(parents.map((p) => p.phone)).toEqual(['+32470999999', '+32470999999']);
+            });
+
+            test('Updating the parent type for every member changes it for the whole family', async () => {
+                const { user, parent, members } = await createFamily([
+                    ParentType.Mother,
+                    ParentType.Mother,
+                ]);
+
+                // This is what the member portal sends when a parent is edited for the whole family
+                const d = new Date();
+                await patchParent(
+                    user,
+                    members.map((member) => ({
+                        member,
+                        parent: Parent.patch({
+                            id: parent.id,
+                            updatedAt: d,
+                            type: ParentType.Stepmother,
+                        }),
+                    })),
+                );
+
+                const parents = await getParents(members);
+                expect(parents.map((p) => p.type)).toEqual([
+                    ParentType.Stepmother,
+                    ParentType.Stepmother,
+                ]);
+            });
+
+            test("Adding an existing parent to a member doesn't change the parent type of the family", async () => {
+                const { user, parent, members } = await createFamily([ParentType.Mother]);
+
+                const member2 = await new MemberFactory({
+                    user,
+                    details: MemberDetails.create({
+                        firstName: 'Jane',
+                        lastName: 'Doe',
+                    }),
+                }).create();
+
+                const arr: Body = new PatchableArray();
+                const parentsPatch = new PatchableArray() as PatchableArrayAutoEncoder<Parent>;
+                parentsPatch.addPut(
+                    Parent.create({
+                        firstName: 'Linda',
+                        lastName: 'Doe',
+                        email: 'linda@example.com',
+                        phone: '+32412345678',
+                        type: ParentType.Stepmother,
+                        updatedAt: new Date(),
+                    }),
+                );
+                arr.addPatch(
+                    MemberWithRegistrationsBlob.patch({
+                        id: member2.id,
+                        details: MemberDetails.patch({ parents: parentsPatch }),
+                    }),
+                );
+
+                const token = await SessionService.createSession(user);
+                const request = Request.buildJson('PATCH', baseUrl, undefined, arr);
+                request.headers.authorization = 'Bearer ' + token.accessToken;
+                const response = await testServer.test(endpoint, request);
+                expect(response.status).toBe(200);
+
+                const parents = await getParents([members[0], member2]);
+
+                // Merged into the same parent, with a type per member
+                expect(parents.map((p) => p.id)).toEqual([parent.id, parent.id]);
+                expect(parents.map((p) => p.type)).toEqual([
+                    ParentType.Mother,
+                    ParentType.Stepmother,
+                ]);
+            });
         });
 
         test("Updating isMemberTaxDependent for another parent doesn't change it for the whole family", async () => {

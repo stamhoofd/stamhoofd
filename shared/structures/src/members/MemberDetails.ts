@@ -1054,7 +1054,8 @@ export class MemberDetails extends AutoEncoder {
                     Sorter.byDateValue(b.reviewDate ?? new Date(0), a.reviewDate ?? new Date(0)),
                 );
 
-                // The parent type and tax dependency describe the relation with one member, so they are not shared within a family
+                // The parent type and tax dependency describe the relation with one member, so they are not shared within a family.
+                // When one member has several copies of the same parent, the most recently reviewed copy wins.
                 const latestRelationByMember = new Map<
                     MemberDetails,
                     Pick<Parent, 'type' | 'isMemberTaxDependent'>

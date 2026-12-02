@@ -171,6 +171,7 @@ test.describe('Parent type per family member (organization mode) @parent-type', 
 
         // The type is not shared, so it cannot be changed for the whole family
         await expect(parentView.getByTestId('parent-type-input')).toHaveCount(0);
+        await expect(parentView.getByTestId('parent-type-differs')).toBeVisible();
 
         // Other data is still changed for every member
         await parentView.getByTestId('phone-input').fill('+32470999999');
