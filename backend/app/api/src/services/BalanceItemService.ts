@@ -26,10 +26,19 @@ import { GroupedThrottledQueue } from '../helpers/GroupedThrottledQueue.js';
 import { ThrottledQueue } from '../helpers/ThrottledQueue.js';
 import { AuditLogService } from './AuditLogService.js';
 import { OrderService } from './OrderService.js';
+import type { ReallocationOperations } from './PaymentReallocationService.js';
 import { PaymentReallocationService } from './PaymentReallocationService.js';
 import { RegistrationService } from './RegistrationService.js';
 import { STPackageService } from './STPackageService.js';
 import { WebshopCrowdfundingService } from './WebshopCrowdfundingService.js';
+
+// The queues of BalanceItemService.runLocked
+const lockQueuePrefix = 'balance-item-update/';
+
+const reallocationOperations: ReallocationOperations = {
+    runLocked: (balanceItemIds, handler) => BalanceItemService.runLocked(balanceItemIds, handler),
+    updatePaidAndPending: (items) => BalanceItemService.updatePaidAndPending(items),
+};
 
 const memberUpdateQueue = new GroupedThrottledQueue(
     async (organizationId: string, memberIds: string[]) => {
@@ -40,6 +49,7 @@ const memberUpdateQueue = new GroupedThrottledQueue(
                 organizationId,
                 memberId,
                 ReceivableBalanceType.member,
+                reallocationOperations,
             );
         }
 
@@ -63,6 +73,7 @@ const userUpdateQueue = new GroupedThrottledQueue(
                 organizationId,
                 userId,
                 ReceivableBalanceType.user,
+                reallocationOperations,
             );
         }
     },
@@ -78,6 +89,7 @@ const organizationUpdateQueue = new GroupedThrottledQueue(
                 organizationId,
                 payingOrganizationId,
                 ReceivableBalanceType.organization,
+                reallocationOperations,
             );
         }
 
@@ -260,7 +272,7 @@ export class BalanceItemService {
      */
     private static assertNotLocked() {
         const queues = QueueHandler.asyncLocalStorage.getStore() ?? [];
-        if (queues.some((queue) => queue.startsWith('balance-item-update/'))) {
+        if (queues.some((queue) => queue.startsWith(lockQueuePrefix))) {
             throw new Error('Waiting for balance updates while holding a balance item lock');
         }
     }
@@ -288,13 +300,13 @@ export class BalanceItemService {
         const ids = Formatter.uniqueArray(balanceItemIds).sort();
 
         return await this.runInQueues(
-            ids.map((id) => 'balance-item-update/item/' + id),
+            ids.map((id) => lockQueuePrefix + 'item/' + id),
             async () => {
                 const balanceItems = await BalanceItem.getByIDs(...ids);
                 const queues = balanceItems.map((item) =>
                     item.orderId
-                        ? 'balance-item-update/order/' + item.orderId
-                        : 'balance-item-update/organization/' + item.organizationId,
+                        ? lockQueuePrefix + 'order/' + item.orderId
+                        : lockQueuePrefix + 'organization/' + item.organizationId,
                 );
 
                 return await this.runInQueues(Formatter.uniqueArray(queues).sort(), () =>

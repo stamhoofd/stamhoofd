@@ -103,8 +103,8 @@ export class PaymentService {
             );
 
         let lockedIds = (await loadBalanceItemPayments()).map((p) => p.balanceItemId);
-        // Ends: the balance item payments only move between the balance items of one member, user
-        // or organization, and every attempt locks at least one more of them
+        // Ends: balance item payments only move between balance items that one reallocation locks
+        // together, and every attempt locks at least one more of them
         for (;;) {
             const done = await BalanceItemService.runLocked(lockedIds, async (balanceItems) => {
                 const unloaded = await loadBalanceItemPayments();

@@ -10,7 +10,15 @@ import {
 } from '@stamhoofd/structures';
 import { Sorter } from '@stamhoofd/utility';
 import { QueueHandler } from '@stamhoofd/queues';
-import { BalanceItemService } from './BalanceItemService.js';
+
+/**
+ * The balance item operations of BalanceItemService that reallocation uses. Passed in to avoid an
+ * import cycle (DEV-159).
+ */
+export type ReallocationOperations = {
+    runLocked: (balanceItemIds: string[], handler: () => Promise<void>) => Promise<void>;
+    updatePaidAndPending: (items: BalanceItem[]) => Promise<void>;
+};
 
 type BalanceItemWithRemaining = {
     balanceItem: BalanceItem;
@@ -35,7 +43,12 @@ export const PaymentReallocationService = {
             .update();
     },
 
-    async reallocate(organizationId: string, objectId: string, type: ReceivableBalanceType) {
+    async reallocate(
+        organizationId: string,
+        objectId: string,
+        type: ReceivableBalanceType,
+        operations: ReallocationOperations,
+    ) {
         if (STAMHOOFD.environment === 'production') {
             // Disabled on production for now
             // until this has been tested more
@@ -51,20 +64,28 @@ export const PaymentReallocationService = {
                 await CachedBalance.balanceForObjects(organizationId, [objectId], type)
             ).map((b) => b.id);
 
-            await BalanceItemService.runLocked(ids, async () => {
-                await this.reallocateLocked(organizationId, objectId, type, new Set(ids));
+            await operations.runLocked(ids, async () => {
+                await this.reallocateLocked(
+                    organizationId,
+                    objectId,
+                    type,
+                    new Set(ids),
+                    operations,
+                );
             });
         });
     },
 
     /**
-     * Balance items that were added after locking are left for the next reallocation.
+     * Only call this while holding the locks of lockedIds (see reallocate). Balance items that were
+     * added after locking are left for the next reallocation.
      */
     async reallocateLocked(
         organizationId: string,
         objectId: string,
         type: ReceivableBalanceType,
         lockedIds: Set<string>,
+        operations: ReallocationOperations,
     ) {
         const loadBalanceItems = async () =>
             (await CachedBalance.balanceForObjects(organizationId, [objectId], type)).filter(
@@ -110,7 +131,7 @@ export const PaymentReallocationService = {
 
         if (didMerge.length) {
             // Update outstanding
-            await BalanceItemService.updatePaidAndPending(didMerge);
+            await operations.updatePaidAndPending(didMerge);
 
             // Reload balance items
             balanceItems = await loadBalanceItems();
@@ -400,7 +421,7 @@ export const PaymentReallocationService = {
         }
 
         // Update outstanding
-        await BalanceItemService.updatePaidAndPending([
+        await operations.updatePaidAndPending([
             ...negativeItems
                 .filter((n) => n.remaining !== n.balanceItem.priceOpen)
                 .map((n) => n.balanceItem),
