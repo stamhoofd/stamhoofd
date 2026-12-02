@@ -1,4 +1,4 @@
-import type { EncodableObject} from '@stamhoofd/common-encoding';
+import type { EncodableObject } from '@stamhoofd/common-encoding';
 import { EncodeMedium, encodeObject } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type http from 'http';

@@ -41,9 +41,7 @@ export class ResetUserTwoFactorEndpoint extends Endpoint<Params, Query, Body, Re
             throw new SimpleError({
                 code: 'permission_denied',
                 message: 'You cannot reset your own two-factor authentication here',
-                human: $t(
-                    '%a9y',
-                ),
+                human: $t('%a9y'),
             });
         }
 

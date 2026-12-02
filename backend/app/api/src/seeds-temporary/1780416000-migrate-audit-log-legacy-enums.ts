@@ -1,11 +1,7 @@
 import { Migration } from '@stamhoofd/node-database';
 import { AuditLog } from '@stamhoofd/models';
-import type {
-    AuditLogReplacement} from '@stamhoofd/structures';
-import {
-    AuditLogReplacementType,
-    getLegacyAuditLogEnumReplacement,
-} from '@stamhoofd/structures';
+import type { AuditLogReplacement } from '@stamhoofd/structures';
+import { AuditLogReplacementType, getLegacyAuditLogEnumReplacement } from '@stamhoofd/structures';
 
 export function migrateAuditLogReplacementLegacyEnums(
     replacement: AuditLogReplacement | undefined,

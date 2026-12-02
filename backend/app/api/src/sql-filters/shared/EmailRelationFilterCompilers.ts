@@ -1,5 +1,4 @@
-import type {
-    SQLFilterDefinitions} from '@stamhoofd/node-sql';
+import type { SQLFilterDefinitions } from '@stamhoofd/node-sql';
 import {
     baseSQLFilterCompilers,
     createColumnFilter,

@@ -1,11 +1,5 @@
-import type {
-    Group} from '@stamhoofd/models';
-import {
-    GroupFactory,
-    MemberFactory,
-    Registration,
-    RegistrationFactory,
-} from '@stamhoofd/models';
+import type { Group } from '@stamhoofd/models';
+import { GroupFactory, MemberFactory, Registration, RegistrationFactory } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
 import { StockReservation } from '@stamhoofd/structures';
 import { GroupService } from './GroupService.js';

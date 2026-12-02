@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RunVerbosity } from '../runtime/command-runner.js';
 import type { CliContext } from '../context/create-context.js';
 import * as docker from './docker.js';
-import type { ContainerStoppedError} from './docker-service.js';
+import type { ContainerStoppedError } from './docker-service.js';
 import { DockerService } from './docker-service.js';
 import type { ServiceStatus } from './service.js';
 

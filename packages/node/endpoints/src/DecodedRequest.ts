@@ -1,4 +1,4 @@
-import type { Decoder} from '@stamhoofd/common-encoding';
+import type { Decoder } from '@stamhoofd/common-encoding';
 import { EncodeMedium, ObjectData } from '@stamhoofd/common-encoding';
 import type http from 'http';
 import { parse } from 'querystring';

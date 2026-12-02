@@ -1,4 +1,4 @@
-import type { DecodedRequest , Response } from '@stamhoofd/node-endpoints';
+import type { DecodedRequest, Response } from '@stamhoofd/node-endpoints';
 import { Endpoint, Request } from '@stamhoofd/node-endpoints';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { TestUtils } from '@stamhoofd/test-utils';

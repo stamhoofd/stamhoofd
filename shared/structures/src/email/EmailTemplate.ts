@@ -741,13 +741,9 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.EmailChangedNotification:
                 return $t('%a1s');
             case EmailTemplateType.TwoFactorResetNotification:
-                return $t(
-                    '%aA0',
-                );
+                return $t('%aA0');
             case EmailTemplateType.TwoFactorResetAdminNotification:
-                return $t(
-                    '%a9u',
-                );
+                return $t('%a9u');
             case EmailTemplateType.AdminInvitation:
                 return $t('%qD');
             case EmailTemplateType.AdminInvitationNewUser:

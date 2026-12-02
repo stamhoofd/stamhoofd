@@ -1,6 +1,5 @@
 import { Request } from '@stamhoofd/node-endpoints';
-import type { Token ,
-    Organization} from '@stamhoofd/models';
+import type { Token, Organization } from '@stamhoofd/models';
 import {
     BalanceItemFactory,
     BlockedPaymentMandate,
