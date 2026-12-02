@@ -15,18 +15,32 @@ type SQLWhereQuery = { [key: string]: string | Date | number | null | SQLWhere |
 
 type Listener<Value> = (value: Value) => Promise<void> | void;
 
+type ListenerOptions = {
+    /**
+     * Runs inside the transaction of the change, so its writes are committed or rolled back
+     * together with it (e.g. audit logs). Other listeners only run once the transaction committed.
+     */
+    transactional?: boolean;
+};
+
 /**
- * Controls the fetching and decrypting of members
+ * Sends the changes of models to the listeners. Inside a transaction, listeners only receive a change
+ * once the transaction committed (unless they are transactional): their side effects (caches,
+ * external services, background work) should not act on changes that might still be rolled back.
+ *
+ * Those listeners receive the model as it is at the commit: when it changed again later in the same
+ * transaction, use changedFields and getOldModel() of the event rather than the model itself.
  */
 export class ModelEventBus<Value> {
-    protected listeners: Map<any, { listener: Listener<Value> }[]> = new Map();
+    protected listeners: Map<any, { listener: Listener<Value>; options: ListenerOptions }[]> =
+        new Map();
 
-    addListener(owner: any, listener: Listener<Value>) {
+    addListener(owner: any, listener: Listener<Value>, options: ListenerOptions = {}) {
         const existing = this.listeners.get(owner);
         if (existing) {
-            existing.push({ listener });
+            existing.push({ listener, options });
         } else {
-            this.listeners.set(owner, [{ listener }]);
+            this.listeners.set(owner, [{ listener, options }]);
         }
     }
 
@@ -35,24 +49,45 @@ export class ModelEventBus<Value> {
     }
 
     async sendEvent(value: Value) {
-        const values: Promise<void>[] = [];
-        for (const owner of this.listeners.values()) {
-            for (const listener of owner) {
-                let v: Promise<void> | void;
-                try {
-                    v = listener.listener(value);
-                } catch (e) {
-                    v = Promise.reject(e);
-                }
-                if (v) {
-                    values.push(v);
-                }
-            }
+        const all = [...this.listeners.values()].flat();
+
+        if (!Database.instance.isInTransaction()) {
+            // Right away without a transaction or after a commit. A save that finished while its
+            // transaction was ending waits for the commit, and is dropped after a rollback
+            await Database.instance.afterCommit(() =>
+                ModelEventBus.call(
+                    all.map((l) => l.listener),
+                    value,
+                ),
+            );
+            return;
         }
 
-        // Every listener finishes before an error leaves save(): inside a transaction, a listener
-        // that is still running would query on a connection that was already given back
-        const results = await Promise.allSettled(values);
+        const others = all.filter((l) => !l.options.transactional).map((l) => l.listener);
+        const transactional = all.filter((l) => l.options.transactional).map((l) => l.listener);
+
+        // Queued first: when a transactional listener fails and the transaction still commits, the
+        // others still receive the change
+        const results = await Promise.allSettled([
+            others.length
+                ? Database.instance.afterCommit(() => ModelEventBus.call(others, value))
+                : Promise.resolve(),
+            ModelEventBus.call(transactional, value),
+        ]);
+        const failed = results.find((result) => result.status === 'rejected');
+        if (failed) {
+            throw failed.reason;
+        }
+    }
+
+    /**
+     * Throws the first error once every listener finished: a listener that is still running could
+     * otherwise query on a connection that was given back already.
+     */
+    private static async call<Value>(listeners: Listener<Value>[], value: Value) {
+        const results = await Promise.allSettled(
+            listeners.map(async (listener) => await listener(value)),
+        );
         const failed = results.find((result) => result.status === 'rejected');
         if (failed) {
             throw failed.reason;

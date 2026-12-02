@@ -1,3 +1,5 @@
+import { Database } from '@stamhoofd/node-database';
+
 import { ThrottledQueue } from './ThrottledQueue.js';
 
 describe('ThrottledQueue', () => {
@@ -192,5 +194,115 @@ describe('ThrottledQueue', () => {
         expect(handler).toHaveBeenCalledWith([1]);
         expect(queue.items.size).toBe(0);
         expect(queue.timeout).toBeNull();
+    });
+});
+
+describe('ThrottledQueue inside a transaction', () => {
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    function createQueue(options: { maxBatchSize?: number; maxDelay?: number | null }) {
+        const processed: { items: number[]; inTransaction: boolean }[] = [];
+        const queue = new ThrottledQueue<number>(async (items) => {
+            processed.push({ items, inTransaction: Database.instance.isInTransaction() });
+        }, options);
+        return { queue, processed };
+    }
+
+    test('Items added inside a transaction are only processed after the commit, outside it', async () => {
+        // Before the commit, the handler would not see the changes of the transaction
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { queue, processed } = createQueue({ maxBatchSize: 1, maxDelay: null });
+        let processedInTransaction: unknown[] = [];
+
+        await Database.instance.beginTransaction(async () => {
+            queue.addItem(1);
+            queue.addItems([2]);
+            processedInTransaction = [...processed];
+        });
+        await queue.wait();
+
+        expect(processedInTransaction).toEqual([]);
+        expect(processed).toEqual([
+            { items: [1], inTransaction: false },
+            { items: [2], inTransaction: false },
+        ]);
+        expect(warn).not.toHaveBeenCalled();
+    });
+
+    test('Items added inside a transaction that rolls back are never processed', async () => {
+        const { queue, processed } = createQueue({ maxBatchSize: 1, maxDelay: null });
+
+        await expect(
+            Database.instance.beginTransaction(async () => {
+                queue.addItem(1);
+                throw new Error('Roll back the transaction');
+            }),
+        ).rejects.toThrow('Roll back the transaction');
+        await queue.wait();
+
+        expect(processed).toEqual([]);
+    });
+
+    test('Items added by work that runs after a rollback are never processed', async () => {
+        const { queue, processed } = createQueue({ maxBatchSize: 1, maxDelay: null });
+        let later!: Promise<void>;
+
+        await expect(
+            Database.instance.beginTransaction(async () => {
+                later = wait(50).then(() => queue.addItem(1));
+                throw new Error('Roll back the transaction');
+            }),
+        ).rejects.toThrow('Roll back the transaction');
+        await later;
+        await queue.wait();
+
+        expect(processed).toEqual([]);
+    });
+
+    test('The timer of items added inside a transaction runs outside it', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { queue, processed } = createQueue({ maxBatchSize: 100, maxDelay: 50 });
+
+        await Database.instance.beginTransaction(async () => {
+            queue.addItem(1);
+        });
+        await wait(100);
+        await queue.wait();
+
+        expect(processed).toEqual([{ items: [1], inTransaction: false }]);
+        expect(warn).not.toHaveBeenCalled();
+    });
+
+    test('A flush started inside a transaction runs outside it', async () => {
+        // The batch can contain items of other requests
+        const { queue, processed } = createQueue({ maxBatchSize: 100, maxDelay: null });
+        queue.addItem(1);
+
+        await Database.instance.beginTransaction(async () => {
+            queue.flushAll();
+        });
+        await queue.wait();
+
+        expect(processed).toEqual([{ items: [1], inTransaction: false }]);
+    });
+
+    test('Waiting for a queue inside a transaction throws', async () => {
+        // It could wait for locks of that same transaction
+        const { queue } = createQueue({ maxBatchSize: 100, maxDelay: null });
+
+        await expect(
+            Database.instance.beginTransaction(async () => {
+                await queue.flushAndWait();
+            }),
+        ).rejects.toThrow('Waiting for a queue inside a transaction');
+        await expect(
+            Database.instance.beginTransaction(async () => {
+                await queue.wait();
+            }),
+        ).rejects.toThrow('Waiting for a queue inside a transaction');
     });
 });

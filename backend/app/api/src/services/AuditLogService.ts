@@ -130,19 +130,25 @@ export class AuditLogService {
             return;
         }
         this.listening = true;
-        Model.modelEventBus.addListener(this, async (event) => {
-            const modelType = event.model.static as typeof Model;
-            const definition = modelLogDefinitions.get(modelType);
 
-            if (!definition) {
-                return;
-            }
+        // Transactional: a log is saved or rolled back together with the change it describes
+        Model.modelEventBus.addListener(
+            this,
+            async (event) => {
+                const modelType = event.model.static as typeof Model;
+                const definition = modelLogDefinitions.get(modelType);
 
-            if (this.isDisabled()) {
-                return;
-            }
+                if (!definition) {
+                    return;
+                }
 
-            await definition.logEvent(event);
-        });
+                if (this.isDisabled()) {
+                    return;
+                }
+
+                await definition.logEvent(event);
+            },
+            { transactional: true },
+        );
     }
 }

@@ -1,8 +1,25 @@
+import { Database } from '@stamhoofd/node-database';
+
+/**
+ * The handler of a queue never runs in a transaction: it processes items of several requests. Items
+ * added inside a transaction are only added once it committed (and never when it rolled back), so the
+ * handler sees their changes; a flush inside the transaction doesn't include them yet. Waiting for the
+ * queue inside a transaction could wait for locks of that same transaction, so it throws.
+ */
+export function assertNotInTransaction() {
+    if (Database.instance.isInTransaction()) {
+        throw new Error(
+            'Waiting for a queue inside a transaction: it only processes the changes after the commit',
+        );
+    }
+}
+
 /**
  * Define an expensive action that needs to run on a list of items.
  * Instead of running the action per item, it will call it on a batch of items or if a certain time has passed.
  *
- * Note that the handler can be called in parallel in some situations.
+ * Note that the handler can be called in parallel in some situations. It never runs in a
+ * transaction (see assertNotInTransaction).
  */
 export class ThrottledQueue<T> {
     items: Set<T> = new Set<T>();
@@ -35,19 +52,19 @@ export class ThrottledQueue<T> {
     }
 
     addItems(items: T[]): void {
-        for (const item of items) {
-            this.items.add(item);
-        }
-
-        if (this.items.size >= this.maxBatchSize) {
-            this.flushAll();
-            return;
-        }
-        this.startTimeout();
+        // Inside a transaction only once it committed, and never when it rolled back
+        const added = [...items];
+        Database.instance.afterCommit(async () => this.addNow(added)).catch(console.error);
     }
 
     addItem(item: T): void {
-        this.items.add(item);
+        this.addItems([item]);
+    }
+
+    private addNow(items: T[]): void {
+        for (const item of items) {
+            this.items.add(item);
+        }
 
         if (this.items.size >= this.maxBatchSize) {
             this.flushAll();
@@ -114,7 +131,10 @@ export class ThrottledQueue<T> {
         const items = [...this.items];
         this.items.clear();
 
-        const flush = this.process(items)
+        // The items can come from several requests: never run them in the transaction of the code
+        // that happened to start this flush
+        const flush = Database.instance
+            .outsideTransaction(() => this.process(items))
             .catch(this.processErrorHandler)
             .finally(() => {
                 this.pendingFlushes.delete(flush);
@@ -133,6 +153,7 @@ export class ThrottledQueue<T> {
     }
 
     async wait() {
+        assertNotInTransaction();
         if (this.pendingFlushes.size === 0) {
             return;
         }
@@ -145,6 +166,7 @@ export class ThrottledQueue<T> {
      * Note: this won't wait on new items that are added while flushing.
      */
     async flushAndWait() {
+        assertNotInTransaction();
         this.flushAll();
         await this.wait();
     }

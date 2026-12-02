@@ -287,7 +287,7 @@ export class Payment extends QueryableModel {
      */
     static async updateRefundedAmount(paymentId: string) {
         const database = Database.instance;
-        if (database.getTransactionConnection()) {
+        if (database.isInTransaction()) {
             throw new Error('Payment.updateRefundedAmount can not run inside another transaction');
         }
 

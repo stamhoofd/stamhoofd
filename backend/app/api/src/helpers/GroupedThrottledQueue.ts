@@ -1,4 +1,6 @@
-import { ThrottledQueue } from './ThrottledQueue.js';
+import { Database } from '@stamhoofd/node-database';
+
+import { assertNotInTransaction, ThrottledQueue } from './ThrottledQueue.js';
 
 /**
  * Items are added to the queue and filtered by a handler function.
@@ -27,6 +29,12 @@ export class GroupedThrottledQueue<T> {
     }
 
     addItems(group: string, items: T[]): void {
+        // Also the timer of this queue: only after the commit (see ThrottledQueue)
+        const added = [...items];
+        Database.instance.afterCommit(async () => this.addNow(group, added)).catch(console.error);
+    }
+
+    private addNow(group: string, items: T[]): void {
         const existingQueue = this.queues.get(group);
         if (existingQueue) {
             existingQueue.addItems(items);
@@ -82,6 +90,7 @@ export class GroupedThrottledQueue<T> {
     }
 
     async waitGroup(group: string) {
+        assertNotInTransaction();
         const queue = this.queues.get(group);
         if (queue) {
             await queue.wait();
@@ -89,6 +98,7 @@ export class GroupedThrottledQueue<T> {
     }
 
     async flushGroupAndWait(group: string) {
+        assertNotInTransaction();
         const queue = this.queues.get(group);
         if (queue) {
             await queue.flushAndWait();
@@ -96,6 +106,7 @@ export class GroupedThrottledQueue<T> {
     }
 
     async flushAndWait() {
+        assertNotInTransaction();
         this.stopTimeout();
         for (const queue of this.queues.values()) {
             await queue.flushAndWait();
@@ -103,6 +114,7 @@ export class GroupedThrottledQueue<T> {
     }
 
     async wait() {
+        assertNotInTransaction();
         for (const queue of this.queues.values()) {
             await queue.wait();
         }

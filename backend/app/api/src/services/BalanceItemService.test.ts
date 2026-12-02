@@ -1,4 +1,10 @@
-import { BalanceItem, BalanceItemFactory, OrganizationFactory } from '@stamhoofd/models';
+import {
+    BalanceItem,
+    BalanceItemFactory,
+    MemberFactory,
+    OrganizationFactory,
+} from '@stamhoofd/models';
+import { Database } from '@stamhoofd/node-database';
 import { BalanceItemStatus } from '@stamhoofd/structures';
 import { sleep } from '@stamhoofd/utility';
 
@@ -103,5 +109,53 @@ describe('BalanceItemService.runLocked', () => {
         ]);
 
         expect(description).toBe('Changed');
+    });
+});
+
+describe('BalanceItemService.listen', () => {
+    beforeAll(() => {
+        BalanceItemService.listen();
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    test('The balance update of a balance item saved in a transaction is only scheduled after the commit, outside it', async () => {
+        // A timer the update queue starts would otherwise keep the transaction connection, which
+        // is back in the pool when it fires
+        const organization = await new OrganizationFactory({}).create();
+        const member = await new MemberFactory({ organization }).create();
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const scheduled: unknown[] = [];
+        vi.spyOn(BalanceItemService, 'scheduleUpdate').mockImplementation(() => {
+            scheduled.push(Database.instance.getTransactionConnection());
+        });
+
+        let scheduledInTransaction: unknown[] = [];
+        await Database.instance.beginTransaction(async () => {
+            await new BalanceItemFactory({
+                organizationId: organization.id,
+                memberId: member.id,
+                amount: 1,
+                unitPrice: 10_00,
+            }).create();
+            scheduledInTransaction = [...scheduled];
+        });
+
+        expect(scheduledInTransaction).toEqual([]);
+        expect(scheduled).toEqual([undefined]);
+        expect(warn).not.toHaveBeenCalled();
+    });
+
+    test('Waiting for the balance updates inside a transaction throws', async () => {
+        // They only process changes after the commit, and could wait for locks of the transaction
+        const organization = await new OrganizationFactory({}).create();
+
+        await expect(
+            Database.instance.beginTransaction(async () => {
+                await BalanceItemService.flushCaches(organization.id);
+            }),
+        ).rejects.toThrow('Waiting for a queue inside a transaction');
     });
 });

@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import { Database } from './Database.js';
 
 describe('Database.beginTransaction', () => {
@@ -324,6 +326,390 @@ describe('Database.beginTransaction', () => {
                 }),
             ).rejects.toThrow('rollback');
         }
+    });
+
+    describe('Work that outlives the transaction', () => {
+        const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
+        test('Work that runs after the transaction ended does not get its connection, with one warning', async () => {
+            // The connection is back in the pool by then, maybe in use by another transaction
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            let later!: Promise<unknown[]>;
+
+            await Database.beginTransaction(async () => {
+                later = wait(50).then(() => [
+                    Database.getTransactionConnection(),
+                    Database.getTransactionConnection(),
+                ]);
+            });
+
+            expect(await later).toEqual([undefined, undefined]);
+            expect(warn).toHaveBeenCalledTimes(1);
+        });
+
+        test('Queries of work that runs after a rollback throw: they belonged to the transaction', async () => {
+            const name = uniqueName();
+            let later!: Promise<void>;
+
+            await expect(
+                Database.beginTransaction(async () => {
+                    later = wait(50).then(() => insertModel(name));
+                    throw new Error('Roll back the transaction');
+                }),
+            ).rejects.toThrow('Roll back the transaction');
+
+            await expect(later).rejects.toThrow('or after it failed');
+            expect(await countModels(name)).toEqual(0);
+        });
+
+        test('A transaction inside another one is independent', async () => {
+            const inner = uniqueName();
+            const outer = uniqueName();
+
+            await expect(
+                Database.beginTransaction(async () => {
+                    await insertModel(outer);
+                    await Database.beginTransaction(async () => {
+                        await insertModel(inner);
+                    });
+                    throw new Error('Roll back the outer transaction');
+                }),
+            ).rejects.toThrow('Roll back the outer transaction');
+
+            expect(await countModels(inner)).toEqual(1);
+            expect(await countModels(outer)).toEqual(0);
+            await Database.delete('DELETE FROM testModels where name = ?', [inner]);
+        });
+
+        test('A transaction started by work that runs after a commit commits on its own, with a warning', async () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            const name = uniqueName();
+            let later!: Promise<void>;
+
+            await Database.beginTransaction(async () => {
+                later = wait(50).then(() =>
+                    Database.beginTransaction(async () => {
+                        await insertModel(name);
+                    }),
+                );
+            });
+            await later;
+
+            expect(await countModels(name)).toEqual(1);
+            expect(warn).toHaveBeenCalledTimes(1);
+            await Database.delete('DELETE FROM testModels where name = ?', [name]);
+        });
+
+        test('A transaction started by work that runs after a rollback throws', async () => {
+            // It would keep that work, while the rest of the transaction was rolled back
+            const name = uniqueName();
+            let later!: Promise<void>;
+
+            await expect(
+                Database.beginTransaction(async () => {
+                    later = wait(50).then(() =>
+                        Database.beginTransaction(async () => {
+                            await insertModel(name);
+                        }),
+                    );
+                    throw new Error('Roll back the transaction');
+                }),
+            ).rejects.toThrow('Roll back the transaction');
+
+            await expect(later).rejects.toThrow('or after it failed');
+            expect(await countModels(name)).toEqual(0);
+        });
+
+        test('Work started with outsideTransaction runs outside the transaction, without a warning', async () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            const name = uniqueName();
+            let later!: Promise<unknown>;
+
+            await expect(
+                Database.beginTransaction(async () => {
+                    await Database.outsideTransaction(() => insertModel(name));
+                    later = Database.outsideTransaction(() =>
+                        wait(50).then(() => Database.getTransactionConnection()),
+                    );
+                    throw new Error('Roll back the transaction');
+                }),
+            ).rejects.toThrow();
+
+            // Not rolled back: it was not part of the transaction
+            expect(await countModels(name)).toEqual(1);
+            expect(await later).toBeUndefined();
+            expect(warn).not.toHaveBeenCalled();
+
+            await Database.delete('DELETE FROM testModels where name = ?', [name]);
+        });
+
+        test('afterCommit runs after the commit, outside the transaction', async () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            const name = uniqueName();
+            const steps: string[] = [];
+            // Asserted after the transaction: errors in the handler are only logged
+            let connectionInHandler: unknown = 'not set';
+            let countInHandler: number | undefined;
+
+            await Database.beginTransaction(async () => {
+                await insertModel(name);
+                await Database.afterCommit(async () => {
+                    steps.push('after commit');
+                    connectionInHandler = Database.getTransactionConnection();
+
+                    // On another connection: only visible when committed
+                    countInHandler = await countModels(name);
+                });
+                steps.push('transaction');
+            });
+
+            expect(steps).toEqual(['transaction', 'after commit']);
+            // Without a warning: outside the transaction, not in a transaction that ended
+            expect(connectionInHandler).toBeUndefined();
+            expect(warn).not.toHaveBeenCalled();
+            expect(countInHandler).toEqual(1);
+            await Database.delete('DELETE FROM testModels where name = ?', [name]);
+        });
+
+        test('afterCommit runs in the async context it was called in', async () => {
+            // E.g. who made the change, for the audit log of what the handler changes
+            const storage = new AsyncLocalStorage<string>();
+            let valueInHandler: string | undefined;
+
+            await Database.beginTransaction(async () => {
+                await storage.run('inside', async () => {
+                    await Database.afterCommit(async () => {
+                        valueInHandler = storage.getStore();
+                    });
+                });
+            });
+
+            expect(valueInHandler).toEqual('inside');
+        });
+
+        test('afterCommit never runs when the transaction rolls back', async () => {
+            let ran = false;
+
+            await expect(
+                Database.beginTransaction(async () => {
+                    await Database.afterCommit(async () => {
+                        ran = true;
+                    });
+                    throw new Error('Roll back the transaction');
+                }),
+            ).rejects.toThrow();
+
+            expect(ran).toBe(false);
+        });
+
+        test('afterCommit from work that runs after a rollback never runs', async () => {
+            let ran = false;
+            let later!: Promise<void>;
+
+            await expect(
+                Database.beginTransaction(async () => {
+                    later = wait(50).then(() =>
+                        Database.afterCommit(async () => {
+                            ran = true;
+                        }),
+                    );
+                    throw new Error('Roll back the transaction');
+                }),
+            ).rejects.toThrow('Roll back the transaction');
+
+            await later;
+            expect(ran).toBe(false);
+        });
+
+        test('afterCommit from work that runs after the commit runs right away, outside it', async () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            let connectionInHandler: unknown = 'not set';
+            let later!: Promise<void>;
+
+            await Database.beginTransaction(async () => {
+                later = wait(50).then(() =>
+                    Database.afterCommit(async () => {
+                        connectionInHandler = Database.getTransactionConnection();
+                    }),
+                );
+            });
+
+            await later;
+            expect(connectionInHandler).toBeUndefined();
+            expect(warn).not.toHaveBeenCalled();
+        });
+
+        test('isInTransaction is only true while the transaction is open, without a warning', async () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            let inside = false;
+            let later!: Promise<boolean>;
+
+            await Database.beginTransaction(async () => {
+                inside = Database.isInTransaction();
+                later = wait(50).then(() => Database.isInTransaction());
+            });
+
+            expect(inside).toBe(true);
+            expect(await later).toBe(false);
+            expect(Database.isInTransaction()).toBe(false);
+            expect(warn).not.toHaveBeenCalled();
+        });
+
+        test('afterCommit while the transaction commits runs after the commit', async () => {
+            let ran = false;
+            let release!: () => void;
+            const released = new Promise<void>((resolve) => (release = resolve));
+            let stray!: Promise<void>;
+
+            await Database.beginTransaction(async () => {
+                // Work that isn't awaited, and calls afterCommit during the commit
+                stray = released.then(() =>
+                    Database.afterCommit(async () => {
+                        ran = true;
+                    }),
+                );
+                const connection = Database.getTransactionConnection()!;
+                const commit = connection.commit.bind(connection);
+                vi.spyOn(connection, 'commit').mockImplementation(async () => {
+                    release();
+                    await stray;
+                    expect(ran).toBe(false);
+                    return await commit();
+                });
+            });
+
+            expect(ran).toBe(true);
+        });
+
+        test('When the commit fails, afterCommit never runs and the connection is not given back to the pool', async () => {
+            let ran = false;
+            let ranLater = false;
+            let destroyed = false;
+            let released = false;
+            let later!: Promise<void>;
+            // Logs the dropped handlers: the commit may have succeeded anyway
+            const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+            await expect(
+                Database.beginTransaction(async () => {
+                    await Database.afterCommit(async () => {
+                        ran = true;
+                    });
+                    later = wait(50).then(() =>
+                        Database.afterCommit(async () => {
+                            ranLater = true;
+                        }),
+                    );
+                    const connection = Database.getTransactionConnection()!;
+                    const rollback = connection.rollback.bind(connection);
+                    const destroy = connection.destroy.bind(connection);
+                    vi.spyOn(connection, 'commit').mockImplementation(async () => {
+                        await rollback();
+                        throw new Error('Commit failed');
+                    });
+                    vi.spyOn(connection, 'destroy').mockImplementation(() => {
+                        destroyed = true;
+                        destroy();
+                    });
+                    vi.spyOn(connection, 'release').mockImplementation(() => {
+                        released = true;
+                    });
+                }),
+            ).rejects.toThrow('Commit failed');
+
+            await later;
+            expect(ran).toBe(false);
+            expect(ranLater).toBe(false);
+            expect(error).toHaveBeenCalledWith(
+                expect.stringContaining('Dropped 1 afterCommit handlers'),
+            );
+
+            // The transaction may still be open on it
+            expect(destroyed).toBe(true);
+            expect(released).toBe(false);
+        });
+
+        test('Queries of work that runs while the transaction commits throw', async () => {
+            // The commit can still fail: saved on its own, that work would be kept without the rest
+            const name = uniqueName();
+            let release!: () => void;
+            const released = new Promise<void>((resolve) => (release = resolve));
+            let stray!: Promise<void>;
+
+            let inTransactionWhileCommitting: boolean | undefined;
+
+            await Database.beginTransaction(async () => {
+                stray = released.then(() => {
+                    inTransactionWhileCommitting = Database.isInTransaction();
+                    return insertModel(name);
+                });
+                const connection = Database.getTransactionConnection()!;
+                const commit = connection.commit.bind(connection);
+                vi.spyOn(connection, 'commit').mockImplementation(async () => {
+                    release();
+                    await stray.catch(() => undefined);
+                    return await commit();
+                });
+            });
+
+            await expect(stray).rejects.toThrow('started while its transaction was committing');
+            expect(inTransactionWhileCommitting).toBe(false);
+            expect(await countModels(name)).toEqual(0);
+        });
+
+        test('When the rollback fails, the connection is not given back to the pool', async () => {
+            // The transaction may still be open on it
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            let destroyed = false;
+            let released = false;
+
+            await expect(
+                Database.beginTransaction(async () => {
+                    const connection = Database.getTransactionConnection()!;
+                    const destroy = connection.destroy.bind(connection);
+                    vi.spyOn(connection, 'rollback').mockRejectedValue(
+                        new Error('Rollback failed'),
+                    );
+                    vi.spyOn(connection, 'destroy').mockImplementation(() => {
+                        destroyed = true;
+                        destroy();
+                    });
+                    vi.spyOn(connection, 'release').mockImplementation(() => {
+                        released = true;
+                    });
+                    throw new Error('Roll back the transaction');
+                }),
+            ).rejects.toThrow('Roll back the transaction');
+
+            expect(destroyed).toBe(true);
+            expect(released).toBe(false);
+        });
+
+        test('afterCommit runs right away outside a transaction', async () => {
+            let ran = false;
+            await Database.afterCommit(async () => {
+                ran = true;
+            });
+            expect(ran).toBe(true);
+        });
+
+        test('An error after the commit is logged, not thrown: the transaction did commit', async () => {
+            const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+            const name = uniqueName();
+
+            await Database.beginTransaction(async () => {
+                await insertModel(name);
+                await Database.afterCommit(() => Promise.reject(new Error('Failed')));
+            });
+
+            expect(await countModels(name)).toEqual(1);
+            expect(error).toHaveBeenCalled();
+            await Database.delete('DELETE FROM testModels where name = ?', [name]);
+        });
     });
 });
 

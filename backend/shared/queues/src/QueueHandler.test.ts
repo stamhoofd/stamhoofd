@@ -12,6 +12,30 @@ describe('QueueHandler', () => {
         expect(result).toBe('test');
     });
 
+    it('Work started in a queue run that finished waits for the queue again', async () => {
+        // E.g. a timer or a promise that isn't awaited: it is no longer part of that run
+        const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+        const steps: string[] = [];
+        let later!: Promise<void>;
+
+        await QueueHandler.schedule('test-finished-run', async () => {
+            later = wait(20).then(() =>
+                QueueHandler.schedule('test-finished-run', async () => {
+                    steps.push('later');
+                }),
+            );
+        });
+
+        const other = QueueHandler.schedule('test-finished-run', async () => {
+            steps.push('other started');
+            await wait(50);
+            steps.push('other finished');
+        });
+
+        await Promise.all([later, other]);
+        expect(steps).toEqual(['other started', 'other finished', 'later']);
+    });
+
     it('Guards against deep deadlocks', async () => {
         const result = await QueueHandler.schedule('test', async () => {
             return QueueHandler.schedule('other', async () => {

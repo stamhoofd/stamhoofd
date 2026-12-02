@@ -320,10 +320,7 @@ export class ModelLogger<ModelType extends typeof Model, M extends InstanceType<
         } catch (e) {
             // MySQL rolled back the whole transaction the change is part of: without the error, the
             // rest of it would run without a transaction, and its writes would be saved one by one
-            if (
-                Database.instance.getTransactionConnection() &&
-                DatabaseInstance.isDeadlockError(e)
-            ) {
+            if (Database.instance.isInTransaction() && DatabaseInstance.isDeadlockError(e)) {
                 throw e;
             }
             console.error('Failed to save log', e, log);
