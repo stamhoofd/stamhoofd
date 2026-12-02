@@ -151,8 +151,10 @@ export class QueueHandler {
      * The queue runs of the current async context. Work that was started inside a run without being
      * awaited (a timer, a promise that isn't awaited) keeps it after it finished, so it is marked
      * as finished: that work is no longer in the queue.
+     *
+     * To keep the queue runs in another async context, pass the store of this context to run().
      */
-    private static asyncLocalStorage = new AsyncLocalStorage<RunningQueue[]>();
+    static asyncLocalStorage = new AsyncLocalStorage<RunningQueue[]>();
 
     /**
      * Runs the handler, and all work it starts, as if it isn't running in any queue: scheduling a
