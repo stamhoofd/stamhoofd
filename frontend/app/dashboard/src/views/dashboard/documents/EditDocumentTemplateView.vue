@@ -38,10 +38,8 @@
                 <p v-if="category.description" class="style-description pre-wrap" v-text="category.description" />
 
                 <template v-for="record of category.filterRecords(patchedDocument).filter(record => isDocumentFieldEditable(record))" :key="record.id">
-                    <RecordAnswerInput :record="getEditorRecord(record)" :answers="recordAnswers" :validator="errors.validator" :mark-reviewed="true" :disabled="isFieldLocked(record)" @patch="patchAnswers" />
-                    <p v-if="isFieldLocked(record)" class="style-description-small">
-                        {{ $t('Het ondernemingsnummer kan je enkel wijzigen zolang de fiscale attesten een klad zijn.') }}
-                    </p>
+                    <FiscalOrganiserInput v-if="isFiscal && record.id === FiscalOrganiserField.CompanyName" :records="fiscalOrganiserRecords" :answers="recordAnswers" :validator="errors.validator" :company-number-locked="isCompanyNumberLocked" @patch="patchAnswers" />
+                    <RecordAnswerInput v-else-if="!isFiscalOrganiserField(record)" :record="getEditorRecord(record)" :answers="recordAnswers" :validator="errors.validator" :mark-reviewed="true" @patch="patchAnswers" />
                 </template>
             </div>
 
@@ -174,6 +172,8 @@ import { fiscal, fiscalRequiredContactFields, getFiscalDefinition } from './defi
 import { participation } from './definitions/participation';
 import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { useUser } from '@stamhoofd/components/hooks/useUser.ts';
+import { getFiscalOrganiserFromCompany } from '@stamhoofd/components/companies/fiscalOrganiser.ts';
+import FiscalOrganiserInput from './FiscalOrganiserInput.vue';
 
 const props = withDefaults(defineProps<{
     isNew: boolean;
@@ -248,18 +248,28 @@ function isDocumentFieldEditable(field: RecordSettings) {
     return !supportedFields.includes(field.id);
 }
 
+const fiscalOrganiserFields: string[] = [FiscalOrganiserField.CompanyName, FiscalOrganiserField.CompanyNumber, FiscalOrganiserField.CompanyAddress];
+
+function isFiscalOrganiserField(field: RecordSettings) {
+    return isFiscal.value && fiscalOrganiserFields.includes(field.id);
+}
+
+const fiscalOrganiserRecords = computed(() => fieldCategories.value.flatMap(c => c.getAllRecords()).filter(r => isFiscalOrganiserField(r)).map(r => getEditorRecord(r)));
+
 /**
  * The certificates that were issued already carry the company number
  */
-function isFieldLocked(field: RecordSettings) {
-    return isFiscal.value && field.id === FiscalOrganiserField.CompanyNumber && props.document.status === DocumentStatus.Published;
-}
+const isCompanyNumberLocked = computed(() => isFiscal.value && props.document.status === DocumentStatus.Published);
 
 /**
- * The contact person does not make the certificates incomplete, but the editor asks it as required
+ * The contact person and the company number up to 2025 (see FiscalOrganiser.isCompanyNumberRequired) do not make the
+ * certificates incomplete, but the editor asks them as required
  */
 function getEditorRecord(record: RecordSettings) {
-    if (isFiscal.value && fiscalRequiredContactFields.includes(record.id) && !record.required) {
+    if (!isFiscal.value || record.required) {
+        return record;
+    }
+    if (fiscalRequiredContactFields.includes(record.id) || (record.id === FiscalOrganiserField.CompanyNumber && FiscalOrganiser.isCompanyNumberRequired(year.value))) {
         return record.patch({ required: true });
     }
     return record;
@@ -736,17 +746,18 @@ function getAutoLinkingSuggestions(id: string) {
 }
 
 /**
- * Fields the organization can edit are only prefilled while they are empty, so the editor never overwrites an answer
+ * Fields the organization can edit are only prefilled while they are empty, so the editor never overwrites an answer.
+ * The organiser is a copy of one company, so it is only prefilled as a whole.
  */
-function shouldPrefill(field: RecordSettings, linkedInside: Set<string>) {
+function shouldPrefill(field: RecordSettings, linkedInside: Set<string>, prefillOrganiser: boolean) {
+    if (isFiscalOrganiserField(field)) {
+        return prefillOrganiser;
+    }
     if (!isDocumentFieldEditable(field)) {
         return true;
     }
     if (linkedInside.has(field.id)) {
         return true;
-    }
-    if (isFieldLocked(field)) {
-        return false;
     }
     const existing = recordAnswers.value.get(field.id);
     if (!existing) {
@@ -764,9 +775,12 @@ function autoLink() {
     const linkedInside: Set<string> = new Set();
     const globalData = getDefaultGlobalData();
     const allowedIds = new Set<string>();
+    const organiser = FiscalOrganiser.getOrganiser(recordAnswers.value);
+    const prefillOrganiser = !isCompanyNumberLocked.value && !organiser.name && !organiser.companyNumber && !organiser.address;
+
     for (const field of patchedDocument.value.privateSettings.templateDefinition.fieldCategories.flatMap(c => c.getAllRecords())) {
         allowedIds.add(field.id);
-        if (!shouldPrefill(field, linkedInside)) {
+        if (!shouldPrefill(field, linkedInside, prefillOrganiser)) {
             continue;
         }
         const d = globalData.get(field.id);
@@ -781,7 +795,7 @@ function autoLink() {
 
     for (const field of patchedDocument.value.privateSettings.templateDefinition.exportFieldCategories.flatMap(c => c.getAllRecords())) {
         allowedIds.add(field.id);
-        if (!shouldPrefill(field, linkedInside)) {
+        if (!shouldPrefill(field, linkedInside, prefillOrganiser)) {
             continue;
         }
         const d = globalData.get(field.id);
@@ -869,6 +883,8 @@ const name = computed({
 
 /** Default global answers keyed by linked-field ID; callers replace their placeholder settings. */
 function getDefaultGlobalData(): Map<string, RecordAnswer> {
+    const company = organization.value.meta.companies[0];
+    const organiser = company ? getFiscalOrganiserFromCompany(company) : null;
     const b = new Map<string, RecordAnswer>([
         ['organization.name', RecordTextAnswer.create({
             settings: RecordSettings.create({}), // settings will be overwritten
@@ -876,11 +892,11 @@ function getDefaultGlobalData(): Map<string, RecordAnswer> {
         })],
         ['organization.companyName', RecordTextAnswer.create({
             settings: RecordSettings.create({}),
-            value: organization.value.meta.companies[0]?.name || organization.value.name,
+            value: organiser?.name || organization.value.name,
         })],
         ['organization.companyNumber', RecordTextAnswer.create({
             settings: RecordSettings.create({}), // settings will be overwritten
-            value: organization.value.meta.companies[0]?.companyNumber ?? '',
+            value: organiser?.companyNumber ?? '',
         })],
         ['organization.address', RecordAddressAnswer.create({
             settings: RecordSettings.create({}), // settings will be overwritten
@@ -888,7 +904,7 @@ function getDefaultGlobalData(): Map<string, RecordAnswer> {
         })],
         ['organization.companyAddress', RecordAddressAnswer.create({
             settings: RecordSettings.create({}), // settings will be overwritten
-            address: organization.value.meta.companies[0]?.address ?? organization.value.address,
+            address: organiser ? organiser.address : organization.value.address,
         })],
     ]);
 
@@ -1044,6 +1060,13 @@ async function validate() {
             FiscalOrganiser.validateAddress(patchedDocument.value.settings.fieldAnswers);
         } catch (e) {
             errors.addError(e as SimpleError);
+        }
+        if (!isCompanyNumberLocked.value) {
+            try {
+                FiscalOrganiser.validateCompanyNumber(patchedDocument.value.settings.fieldAnswers, year.value);
+            } catch (e) {
+                errors.addError(e as SimpleError);
+            }
         }
     }
 
