@@ -11,8 +11,8 @@ import { BelcotaxMockBulks, BelcotaxMockOutcome } from '@stamhoofd/backend/servi
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { belcotaxRepresentatives, ssoUserPassword } from '@stamhoofd/cli';
-import type { DocumentTemplate, User } from '@stamhoofd/models';
-import { Document, DocumentTemplateFactory, Organization, OrganizationFactory, UserFactory } from '@stamhoofd/models';
+import type { User } from '@stamhoofd/models';
+import { Document, DocumentTemplate, DocumentTemplateFactory, Organization, OrganizationFactory, UserFactory } from '@stamhoofd/models';
 import {
     Address,
     appToUri,
@@ -319,6 +319,48 @@ test.describe('Sending fiscal certificates to Belcotax now @belcotax-send-now', 
         await documentView.getByTestId('close-button').click();
         await expect(documentView).toHaveCount(0);
         await expect(page.getByTestId('belcotax-refused')).toHaveCount(0);
+    });
+
+    test('publishing a draft asks to connect first', async ({ page }) => {
+        template.status = DocumentStatus.Draft;
+        await template.save();
+        await createDocument(template);
+        await openTemplate(page);
+
+        async function publish() {
+            await page.locator('main').getByRole('button', { name: 'Publiceren' }).click();
+            await page.getByTestId('centered-message').last().getByRole('button', { name: 'Publiceren' }).click();
+        }
+
+        await publish();
+        const dialog = page.getByTestId('centered-message').last();
+        await expect(dialog).toContainText('Eerst koppelen met Belcotax');
+        await expect(dialog).toContainText('Jeugdhuis De Kelder vzw');
+        expect((await DocumentTemplate.getByID(template.id))!.status).toBe(DocumentStatus.Draft);
+
+        await dialog.getByRole('button', { name: 'Nu koppelen' }).click();
+        await loginAtFod(page);
+
+        await publish();
+        await expect(page.getByText('Zichtbaar in het ledenportaal.')).toBeVisible();
+        expect((await DocumentTemplate.getByID(template.id))!.status).toBe(DocumentStatus.Published);
+    });
+
+    test('publishing a draft of an unknown company does not offer to connect', async ({ page }) => {
+        organization.meta.companies = [];
+        await organization.save();
+        template.status = DocumentStatus.Draft;
+        await template.save();
+        await createDocument(template);
+        await openTemplate(page);
+
+        await page.locator('main').getByRole('button', { name: 'Publiceren' }).click();
+        await page.getByTestId('centered-message').last().getByRole('button', { name: 'Publiceren' }).click();
+
+        const dialog = page.getByTestId('centered-message').last();
+        await expect(dialog).toContainText('je organisatie heeft geen onderneming met ondernemingsnummer');
+        await expect(dialog.getByRole('button', { name: 'Nu koppelen' })).toHaveCount(0);
+        expect((await DocumentTemplate.getByID(template.id))!.status).toBe(DocumentStatus.Draft);
     });
 
     test('automatic changes are advised for certificates that go to Belcotax', async ({ page }) => {

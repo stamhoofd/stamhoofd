@@ -93,23 +93,26 @@ import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import type { AutoEncoderPatchType, Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
+import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import { ArrayDecoder, PatchableArray, PatchMap } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
 import { ComponentWithProperties, defineRoutes, NavigationController, useNavigate, usePop, usePresent } from '@stamhoofd/browser-navigation';
+import { formatBelcotaxCompanyNumber, useBelcotaxConnect } from '@stamhoofd/components/belcotax/useBelcotaxConnect.ts';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import { useFeatureFlagComputed } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
+import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
-import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
+import { CenteredMessage, CenteredMessageButton } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import type { PatchAnswers, RecordAnswer } from '@stamhoofd/structures';
-import { DocumentPrivateSettings, DocumentSettings, DocumentStatus, DocumentTemplateGroup, DocumentTemplatePrivate, RecordCheckboxAnswer, RecordType } from '@stamhoofd/structures';
-import { BelcotaxFeatureFlag } from '@stamhoofd/structures/belcotax/BelcotaxConnection.js';
+import { DocumentPrivateSettings, DocumentSettings, DocumentStatus, DocumentTemplateGroup, DocumentTemplatePrivate, FiscalOrganiser, RecordCheckboxAnswer, RecordType } from '@stamhoofd/structures';
+import { BelcotaxFeatureFlag, getBelcotaxCompanyNumber } from '@stamhoofd/structures/belcotax/BelcotaxConnection.js';
 import { FiscalDocumentYearHelper, Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 
@@ -131,6 +134,8 @@ const present = usePresent();
 const pop = usePop();
 const requestOwner = useRequestOwner();
 const context = useContext();
+const organization = useRequiredOrganization();
+const belcotax = useBelcotaxConnect();
 const deleting = ref(false);
 const publishing = ref(false);
 const $navigate = useNavigate();
@@ -233,7 +238,7 @@ async function publishTemplate() {
     if (!(await CenteredMessage.confirm({
         title: $t('%a3W'),
         confirmText: $t('%1Fe'),
-        description: $t('%aAw'),
+        description: $t('%aAw') + (sentToBelcotax.value ? ' ' + $t('Stamhoofd stuurt de attesten daarna automatisch naar Belcotax.') : ''),
     }))) {
         return;
     }
@@ -283,8 +288,61 @@ async function patchTemplate(patch: AutoEncoderPatchType<DocumentTemplatePrivate
             props.template.deepSet(template);
         }
     } catch (e) {
+        if ((isSimpleError(e) || isSimpleErrors(e)) && e.hasCode('belcotax_connection_required') && showBelcotaxConnectionRequired()) {
+            return;
+        }
         Toast.fromError(e).show();
     }
+}
+
+/**
+ * Publishing, restoring or switching automatic changes back on makes Stamhoofd send these certificates to Belcotax,
+ * and deleting makes it cancel them there. False when connecting can't solve it.
+ */
+function showBelcotaxConnectionRequired() {
+    const companyNumber = FiscalOrganiser.getCompanyNumber(props.template.settings.fieldAnswers);
+    if (!companyNumber) {
+        new CenteredMessage(
+            $t('Eerst koppelen met Belcotax'),
+            $t('Stamhoofd stuurt deze attesten automatisch naar Belcotax, via het platform. Het platform is daarvoor nog niet (of niet meer) gekoppeld met Belcotax. Vraag een beheerder van het platform om dit in orde te brengen en probeer daarna opnieuw.'),
+            'error',
+        ).addCloseButton().show();
+        return true;
+    }
+
+    const belcotaxCompanyNumber = getBelcotaxCompanyNumber({ companyNumber });
+    if (!belcotaxCompanyNumber) {
+        // The error of the API tells that the number is invalid
+        return false;
+    }
+    const company = organization.value.meta.companies.find(c => getBelcotaxCompanyNumber(c) === belcotaxCompanyNumber);
+    if (!company) {
+        new CenteredMessage(
+            $t('Eerst koppelen met Belcotax'),
+            $t('Stamhoofd stuurt deze attesten automatisch naar Belcotax, maar je organisatie heeft geen onderneming met ondernemingsnummer {companyNumber}. Voeg die onderneming toe in de algemene instellingen, koppel ze daarna bij Belcotax in de instellingen en probeer opnieuw.', { companyNumber: formatBelcotaxCompanyNumber(belcotaxCompanyNumber) }),
+            'error',
+        ).addCloseButton().show();
+        return true;
+    }
+
+    const message = new CenteredMessage(
+        $t('Eerst koppelen met Belcotax'),
+        $t('Stamhoofd stuurt deze attesten automatisch naar Belcotax. Daarvoor moet een wettelijk vertegenwoordiger van {company} de onderneming koppelen, door zich aan te melden bij FOD Financiën met itsme of eID. Daarna kan je opnieuw proberen.', { company: company.fullName || formatBelcotaxCompanyNumber(belcotaxCompanyNumber) }),
+        'error',
+    );
+    message.addButton(new CenteredMessageButton($t('Nu koppelen'), {
+        icon: 'external',
+        action: async () => {
+            try {
+                // Only returns when it failed: otherwise the browser leaves for FOD Financiën
+                await belcotax.connect({ companyId: company.id });
+            } catch (e) {
+                Toast.fromError(e).show();
+            }
+        },
+    }));
+    message.addCloseButton($t('Annuleren')).show();
+    return true;
 }
 
 const updatesDescription = computed(() => {
@@ -367,7 +425,7 @@ async function deleteTemplate() {
         : {
                 title: $t('%Zn2', { name: props.template.settings.name }),
                 confirmText: $t('%CJ'),
-                description: $t('%aED'),
+                description: $t('%aED') + (sentToBelcotax.value ? ' ' + $t('Attesten die al in Belcotax staan, worden daar geannuleerd.') : ''),
             }))) {
         return;
     }
@@ -392,7 +450,9 @@ async function deleteTemplate() {
 
         pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
     } catch (e) {
-        Toast.fromError(e).show();
+        if (!(isSimpleError(e) || isSimpleErrors(e)) || !e.hasCode('belcotax_connection_required') || !showBelcotaxConnectionRequired()) {
+            Toast.fromError(e).show();
+        }
     }
     deleting.value = false;
 }
@@ -516,7 +576,7 @@ const xmlExportDescription = computed(() => props.template.privateSettings.templ
 const documentTemplateActions = computed<SecondaryViewAction[]>(() => isDeleted.value
     ? []
     : [
-            { name: $t('%1Kq'), icon: 'download', enabled: !isDraft.value && !isLocked.value && !!xmlExportDescription.value, action: exportXml },
+            { name: $t('%1Kq'), icon: 'download', enabled: !isDraft.value && !isLocked.value && !!xmlExportDescription.value && !sentToBelcotax.value, action: exportXml },
             { name: $t('%Ki'), icon: 'trash', destructive: true, action: deleteTemplate },
         ]);
 
