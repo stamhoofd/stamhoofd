@@ -33,6 +33,7 @@ import { NationalRegisterNumberOptOut } from './NationalRegisterNumberOptOut.js'
 import type { ObjectWithRecords, PatchAnswers } from './ObjectWithRecords.js';
 import { OrganizationRecordsConfiguration } from './OrganizationRecordsConfiguration.js';
 import type { Parent } from './Parent.js';
+import type { ParentType } from './ParentType.js';
 import { Registration } from './Registration.js';
 import type { RegistrationsBlob } from './RegistrationsBlob.js';
 import { RegisterCheckout } from './checkout/RegisterCheckout.js';
@@ -428,8 +429,30 @@ export class PlatformFamily {
         }
     }
 
-    /// Update all references to this parent (with same id)
+    /**
+     * The parent type is stored per member. Returns the type when every member with this parent uses the same type, otherwise null.
+     */
+    getSharedParentType(parentId: string): ParentType | null {
+        const types = new Set<ParentType>();
+        for (const member of this.members) {
+            const parent = member.patchedMember.details.parents.find((p) => p.id === parentId);
+            if (parent) {
+                types.add(parent.type);
+            }
+        }
+        return types.size === 1 ? [...types][0] : null;
+    }
+
+    /**
+     * Update all references to this parent (with same id).
+     * The type is only changed when it is the same for every member, so a type that differs for one member is kept.
+     */
     patchParent(parent: AutoEncoderPatchType<Parent>) {
+        if (parent.type !== undefined && this.getSharedParentType(parent.id) === null) {
+            parent = parent.clone();
+            parent.type = undefined;
+        }
+
         for (const member of this.members) {
             if (member.patchedMember.details.parents.find((p) => p.id === parent.id)) {
                 member.patchParent(parent);
