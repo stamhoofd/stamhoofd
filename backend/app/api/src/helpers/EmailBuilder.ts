@@ -22,6 +22,8 @@ import { Formatter } from '@stamhoofd/utility';
 
 import { SimpleError } from '@stamhoofd/common-errors';
 import { I18n } from '@stamhoofd/backend-i18n/I18n';
+import type { SQLWhere } from '@stamhoofd/node-sql';
+import { SQL } from '@stamhoofd/node-sql';
 import type { Group, Organization, Webshop } from '@stamhoofd/models';
 import {
     CachedBalance,
@@ -41,55 +43,56 @@ export type EmailTemplateOptions = {
     organizationId?: string | null;
 };
 
+type EmailTemplateLevel = Record<'groupId' | 'webshopId' | 'organizationId', string | null>;
+
 export async function getEmailTemplate(data: EmailTemplateOptions) {
+    const groupId = data.group?.id ?? null;
+    const webshopId = data.webshop?.id ?? null;
     const organizationId = data.organizationId ?? null;
 
-    // Most specific template: for specific group
-    const q = EmailTemplate.select()
-        .where('type', data.type)
-        .where('organizationId', organizationId);
+    // From most to least specific: the first level that has a template is used
+    const levels: EmailTemplateLevel[] = [];
 
-    if (data.group) {
-        q.where('groupId', data.group.id);
+    if (groupId || webshopId) {
+        // For the specific group or webshop
+        // Also when organizationId is null: otherwise it matches templates of any organization
+        levels.push({ groupId, webshopId, organizationId });
     }
 
-    if (data.webshop) {
-        q.where('webshopId', data.webshop.id);
+    if (organizationId) {
+        // Default of the organization
+        levels.push({ organizationId, groupId: null, webshopId: null });
     }
 
-    let templates = await q.limit(1).fetch();
+    // Default of the platform
+    levels.push({ organizationId: null, groupId: null, webshopId: null });
 
-    // Specific for organization
-    if (templates.length == 0 && (data.group?.id || data.webshop?.id) && organizationId) {
-        templates = await EmailTemplate.select()
-            .where('type', data.type)
-            .where('organizationId', organizationId)
-            .where('groupId', null)
-            .where('webshopId', null)
-            .limit(1)
-            .fetch();
-    }
+    // Fetch the templates of all levels at once
+    const where = levels
+        .map((level) =>
+            Object.entries(level).reduce(
+                (levelWhere: SQLWhere, [column, value]) => levelWhere.and(column, value),
+                SQL.where('type', data.type),
+            ),
+        )
+        .reduce((all, levelWhere) => all.or(levelWhere));
 
-    // Default for platform
-    if (templates.length == 0 && (data.group?.id || data.webshop?.id || organizationId)) {
-        templates = await EmailTemplate.select()
-            .where('type', data.type)
-            .where('organizationId', null)
-            .where('groupId', null)
-            .where('webshopId', null)
-            .limit(1)
-            .fetch();
-    }
+    const query = EmailTemplate.select().where(where);
+    const templates = await (levels.length === 1 ? query.limit(1) : query).fetch();
 
-    if (templates.length == 0) {
-        if (STAMHOOFD.environment === 'test') {
-            return;
+    for (const level of levels) {
+        const columns = Object.keys(level) as (keyof EmailTemplateLevel)[];
+        const template = templates.find((t) =>
+            columns.every((column) => t[column] === level[column]),
+        );
+        if (template) {
+            return template;
         }
-        console.error('Could not find email template for type ' + data.type);
-        return;
     }
 
-    return templates[0];
+    if (STAMHOOFD.environment !== 'test') {
+        console.error('Could not find email template for type ' + data.type);
+    }
 }
 
 export async function canSendFromEmail(fromAddress: string, organization: Organization | null) {

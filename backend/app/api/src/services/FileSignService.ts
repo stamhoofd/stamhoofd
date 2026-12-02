@@ -170,65 +170,80 @@ export class FileSignService {
         }
     }
 
-    static async fillSignedUrlsForStruct(data: any, looped = new Set()) {
-        if (data instanceof File) {
-            return (await data.withSignedUrl()) ?? undefined; // never return null if it fails because we'll want to use the original file in that case
-        }
-        if (looped.has(data)) {
+    /**
+     * Calls found() for every file in the struct, with a function that replaces it at that place. The
+     * struct is walked synchronously: awaiting every value of a large response is a lot slower.
+     */
+    private static findFiles(
+        data: unknown,
+        found: (file: File, replace: (file: File) => void) => void,
+        looped = new Set<unknown>(),
+    ) {
+        if (typeof data !== 'object' || data === null || data instanceof File || looped.has(data)) {
             return;
         }
         looped.add(data);
 
+        const visit = (value: unknown, replace: (file: File) => void) => {
+            if (value instanceof File) {
+                found(value, replace);
+                return;
+            }
+            this.findFiles(value, found, looped);
+        };
+
         if (Array.isArray(data)) {
             for (let i = 0; i < data.length; i++) {
-                const value = data[i];
-                const r = await this.fillSignedUrlsForStruct(value, looped);
-                if (r !== undefined) {
-                    data[i] = r;
-                }
+                visit(data[i], (file) => (data[i] = file));
             }
             return;
         }
 
         if (data instanceof Map) {
-            for (const [key, value] of data.entries()) {
-                const r = await this.fillSignedUrlsForStruct(value, looped);
-
-                if (r !== undefined) {
-                    data.set(key, r);
-                    continue;
-                }
+            for (const [key, value] of data) {
+                visit(value, (file) => data.set(key, file));
             }
             return;
         }
 
-        // Loop all keys and search for File objects + replace them with the signed variant
-        if (typeof data === 'object' && data !== null) {
-            for (const key in data) {
-                const r = await this.fillSignedUrlsForStruct(data[key], looped);
-                if (r !== undefined) {
-                    data[key] = r;
-                }
-            }
-            return;
+        const object = data as Record<string, unknown>;
+        for (const key in object) {
+            visit(object[key], (file) => (object[key] = file));
         }
     }
 
-    static async verifyFilesInStruct(data: any, looped = new Set()) {
-        if (looped.has(data)) {
-            return;
-        }
-        looped.add(data);
-
+    static async fillSignedUrlsForStruct(data: any) {
         if (data instanceof File) {
-            if (!data.isPrivate) {
-                return;
+            return (await data.withSignedUrl()) ?? undefined; // never return null if it fails because we'll want to use the original file in that case
+        }
+
+        const found: { file: File; replace: (file: File) => void }[] = [];
+        this.findFiles(data, (file, replace) => found.push({ file, replace }));
+
+        for (const { file, replace } of found) {
+            const signed = await file.withSignedUrl();
+            if (signed) {
+                replace(signed);
+            }
+        }
+    }
+
+    static async verifyFilesInStruct(data: any) {
+        const files = new Set<File>();
+        if (data instanceof File) {
+            files.add(data);
+        }
+        this.findFiles(data, (file) => files.add(file));
+
+        for (const file of files) {
+            if (!file.isPrivate) {
+                continue;
             }
 
             // Clear all incoming signed urls
-            data.signedUrl = null;
+            file.signedUrl = null;
 
-            if (!(await data.verify())) {
+            if (!(await file.verify())) {
                 // This is the first level of defence - it prevents the server from storing untrusted files
                 // but in the case this check is bypassed, we still need to check the signature when creating signed urls
                 throw new SimpleError({
@@ -237,29 +252,6 @@ export class FileSignService {
                     human: $t('%B7'),
                 });
             }
-            return;
-        }
-
-        if (Array.isArray(data)) {
-            for (const value of data) {
-                await this.verifyFilesInStruct(value, looped);
-            }
-            return;
-        }
-
-        if (data instanceof Map) {
-            for (const [key, value] of data.entries()) {
-                await this.verifyFilesInStruct(value, looped);
-            }
-            return;
-        }
-
-        // Loop all keys and search for File objects + replace them with the signed variant
-        if (typeof data === 'object' && data !== null) {
-            for (const key in data) {
-                await this.verifyFilesInStruct(data[key], looped);
-            }
-            return;
         }
     }
 

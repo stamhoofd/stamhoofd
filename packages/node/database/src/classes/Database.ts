@@ -91,6 +91,8 @@ export class DatabaseInstance {
             port: settings.port,
             database: settings.database ?? undefined,
             waitForConnections: true,
+            // Capturing the stack for every query is slow: query() only does it when a query fails
+            trace: false,
             connectionLimit: settings.connectionLimit,
             queueLimit: 0,
             multipleStatements: settings.multipleStatements,
@@ -138,7 +140,7 @@ export class DatabaseInstance {
 
     async getConnection(): Promise<mysql.PoolConnection> {
         // Todo: use the settings here to provide a good connection pool
-        return await this.pool.getConnection();
+        return await this.withCallerStack(() => this.pool.getConnection());
     }
 
     /// Returns the connection of the transaction that is running in the current async context, if any.
@@ -152,21 +154,21 @@ export class DatabaseInstance {
     async beginTransaction<T>(transaction: () => Promise<T>): Promise<T> {
         const connection = await this.getConnection();
         try {
-            await connection.beginTransaction();
+            await this.withCallerStack(() => connection.beginTransaction());
 
             let result: T;
             try {
                 result = await this.transactionStorage.run(connection, transaction);
             } catch (error) {
                 try {
-                    await connection.rollback();
+                    await this.withCallerStack(() => connection.rollback());
                 } catch (e) {
                     console.error('Failed to rollback transaction', e);
                 }
                 throw error;
             }
 
-            await connection.commit();
+            await this.withCallerStack(() => connection.commit());
             return result;
         } finally {
             connection.release();
@@ -205,6 +207,27 @@ export class DatabaseInstance {
         }
     }
 
+    /// Without the trace option of mysql2 (see createPool), a mysql2 error has the stack of mysql2
+    /// itself. Capturing it again here gives the stack of the code that called mysql2: async stack
+    /// traces include the callers that are awaiting it.
+    private async withCallerStack<T>(run: () => Promise<T>): Promise<T> {
+        try {
+            return await run();
+        } catch (error) {
+            if (error instanceof Error) {
+                Error.captureStackTrace(error);
+            }
+            throw error;
+        }
+    }
+
+    private async query(
+        connection: mysql.PoolConnection,
+        options: mysql.QueryOptions,
+    ): Promise<[any, mysql.FieldPacket[] | undefined]> {
+        return await this.withCallerStack(() => connection.query(options));
+    }
+
     select(
         query: string,
         values?: any,
@@ -223,7 +246,7 @@ export class DatabaseInstance {
         const explicitConnection = options.connection ?? this.getTransactionConnection();
         const connection: mysql.PoolConnection = explicitConnection ?? (await this.getConnection());
         try {
-            const q = await connection.query({
+            const q = await this.query(connection, {
                 sql: query,
                 nestTables: options.nestTables ?? true,
                 values: values,
@@ -247,7 +270,7 @@ export class DatabaseInstance {
         const explicitConnection = useConnection ?? this.getTransactionConnection();
         const connection: mysql.PoolConnection = explicitConnection ?? (await this.getConnection());
         try {
-            const q = await connection.query({ sql: query, values: values });
+            const q = await this.query(connection, { sql: query, values: values });
             return [
                 q[0] as { insertId: any; affectedRows: number },
                 q[1] as mysql.FieldPacket[] | undefined,
@@ -272,7 +295,7 @@ export class DatabaseInstance {
         const explicitConnection = useConnection ?? this.getTransactionConnection();
         const connection: mysql.PoolConnection = explicitConnection ?? (await this.getConnection());
         try {
-            const q = await connection.query({ sql: query, values: values });
+            const q = await this.query(connection, { sql: query, values: values });
             return [
                 q[0] as { changedRows: number; affectedRows: number },
                 q[1] as mysql.FieldPacket[] | undefined,
@@ -292,7 +315,7 @@ export class DatabaseInstance {
         const explicitConnection = useConnection ?? this.getTransactionConnection();
         const connection: mysql.PoolConnection = explicitConnection ?? (await this.getConnection());
         try {
-            const q = await connection.query({ sql: query, values: values });
+            const q = await this.query(connection, { sql: query, values: values });
             return [q[0] as { affectedRows: number }, q[1] as mysql.FieldPacket[] | undefined];
         } finally {
             if (!explicitConnection) {
@@ -309,7 +332,7 @@ export class DatabaseInstance {
         const explicitConnection = useConnection ?? this.getTransactionConnection();
         const connection: mysql.PoolConnection = explicitConnection ?? (await this.getConnection());
         try {
-            const q = await connection.query({ sql: query, values: values });
+            const q = await this.query(connection, { sql: query, values: values });
             return [q[0] as any, q[1] as any];
         } finally {
             if (!explicitConnection) {

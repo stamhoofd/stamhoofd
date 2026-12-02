@@ -593,8 +593,10 @@ export class Formatter {
         return this.date(date, withYear) + ' ' + $t('%tt') + ' ' + this.time(date);
     }
 
+    static #numberFormat = new Intl.NumberFormat('nl-BE');
+
     static integer(value: number): string {
-        const formatted = new Intl.NumberFormat('nl-BE').format(Math.abs(value));
+        const formatted = this.#numberFormat.format(Math.abs(value));
 
         const v = (value < 0 ? '- ' : '') + formatted;
 
@@ -612,7 +614,7 @@ export class Formatter {
     }
 
     static percentage(value: number): string {
-        const formatted = new Intl.NumberFormat('nl-BE').format(Math.abs(value / 100));
+        const formatted = this.#numberFormat.format(Math.abs(value / 100));
 
         const v = (value < 0 ? '- ' : '') + formatted;
 
@@ -630,12 +632,9 @@ export class Formatter {
         // We store prices with up to 4 digits after the decimal point for correct VAT calculations,
         // but we never display more than 2 digits: users confuse 5,012 euro with 5.012 euro.
         // The extra digits are rounded away here.
-        const formatted = new Intl.NumberFormat('nl-BE', {
-            style: 'currency',
-            currency: 'EUR',
-            maximumFractionDigits: maximumFractionDigits,
-            minimumFractionDigits: 2,
-        }).format(Math.abs(value) / 100_00);
+        const formatted = this.getPriceFormat(maximumFractionDigits).format(
+            Math.abs(value) / 100_00,
+        );
 
         const v = (value < 0 ? '- ' : '') + formatted.replace(/EUR/gi, '€');
         if (removeZeroDecimals && (v.endsWith(',00') || v.endsWith('.00'))) {
@@ -643,6 +642,23 @@ export class Formatter {
         }
 
         return v;
+    }
+
+    // Creating a number format is slow compared to formatting a price
+    static #priceFormats = new Map<number, Intl.NumberFormat>();
+
+    private static getPriceFormat(maximumFractionDigits: number) {
+        let format = this.#priceFormats.get(maximumFractionDigits);
+        if (!format) {
+            format = new Intl.NumberFormat('nl-BE', {
+                style: 'currency',
+                currency: 'EUR',
+                maximumFractionDigits,
+                minimumFractionDigits: 2,
+            });
+            this.#priceFormats.set(maximumFractionDigits, format);
+        }
+        return format;
     }
 
     static priceChange(value: number): string {

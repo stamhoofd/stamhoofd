@@ -34,4 +34,18 @@ describe('Formatter.price', () => {
     test('keeps the negative sign', () => {
         expect(Formatter.price(-4_13_40).startsWith('-')).toBe(true);
     });
+
+    test('uses the requested number of digits, also after a call with other digits', () => {
+        expect(Formatter.price(1_23_45, { maximumFractionDigits: 4 })).toContain('1,2345');
+        expect(Formatter.price(1_23_45)).toContain('1,23');
+        expect(Formatter.price(1_23_45)).not.toContain('1,2345');
+        expect(Formatter.price(1_23_45, { maximumFractionDigits: 4 })).toContain('1,2345');
+    });
+});
+
+describe('Formatter.integer and Formatter.percentage', () => {
+    test('format with Belgian separators', () => {
+        expect(Formatter.integer(-1234567)).toBe('- 1.234.567');
+        expect(Formatter.percentage(1250)).toBe('12,5%');
+    });
 });
