@@ -94,24 +94,28 @@
 
 <script lang="ts" setup>
 import type { AutoEncoderPatchType, Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
+import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import { ArrayDecoder, PatchableArray, PatchMap } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
 import { ComponentWithProperties, defineRoutes, NavigationController, useNavigate, usePop, usePresent } from '@stamhoofd/browser-navigation';
+import { formatBelcotaxCompanyNumber, useBelcotaxConnect } from '@stamhoofd/components/belcotax/useBelcotaxConnect.ts';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
+import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import ActionButtonsBox from '@stamhoofd/components/payments/components/ActionButtonsBox.vue';
 import type { ActionButton } from '@stamhoofd/components/payments/components/ActionButtonsBox.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
-import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
+import { CenteredMessage, CenteredMessageButton } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
 
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import type { PatchAnswers, RecordAnswer } from '@stamhoofd/structures';
-import { CountFilteredRequest, CountResponse, DocumentPrivateSettings, DocumentSettings, DocumentStatus, DocumentTemplateGroup, DocumentTemplatePrivate, RecordCheckboxAnswer, RecordType } from '@stamhoofd/structures';
+import { CountFilteredRequest, CountResponse, DocumentPrivateSettings, DocumentSettings, DocumentStatus, DocumentTemplateGroup, DocumentTemplatePrivate, FiscalOrganiser, RecordCheckboxAnswer, RecordType } from '@stamhoofd/structures';
+import { getBelcotaxCompanyNumber } from '@stamhoofd/structures/belcotax/BelcotaxConnection.js';
 import { FiscalDocumentYearHelper, Formatter } from '@stamhoofd/utility';
 import { computed, ref, watch } from 'vue';
 
@@ -132,6 +136,8 @@ const present = usePresent();
 const pop = usePop();
 const requestOwner = useRequestOwner();
 const context = useContext();
+const organization = useRequiredOrganization();
+const belcotax = useBelcotaxConnect();
 const deleting = ref(false);
 const publishing = ref(false);
 const $navigate = useNavigate();
@@ -277,8 +283,49 @@ async function patchTemplate(patch: AutoEncoderPatchType<DocumentTemplatePrivate
             props.template.deepSet(template);
         }
     } catch (e) {
+        if ((isSimpleError(e) || isSimpleErrors(e)) && e.hasCode('belcotax_connection_required')) {
+            showBelcotaxConnectionRequired();
+            return;
+        }
         Toast.fromError(e).show();
     }
+}
+
+/**
+ * Publishing, restoring or switching automatic changes back on makes Stamhoofd send these certificates to Belcotax
+ */
+function showBelcotaxConnectionRequired() {
+    const companyNumber = FiscalOrganiser.getCompanyNumber(props.template.settings.fieldAnswers);
+    if (!companyNumber) {
+        new CenteredMessage(
+            $t('Eerst koppelen met Belcotax'),
+            $t('Stamhoofd stuurt deze attesten automatisch naar Belcotax, via het platform. Het platform is daarvoor nog niet (of niet meer) gekoppeld met Belcotax. Vraag een beheerder van het platform om dit in orde te brengen en probeer daarna opnieuw.'),
+            'error',
+        ).addCloseButton().show();
+        return;
+    }
+
+    const belcotaxCompanyNumber = getBelcotaxCompanyNumber({ companyNumber });
+    const company = belcotaxCompanyNumber ? organization.value.meta.companies.find(c => getBelcotaxCompanyNumber(c) === belcotaxCompanyNumber) : undefined;
+    const message = new CenteredMessage(
+        $t('Eerst koppelen met Belcotax'),
+        $t('Stamhoofd stuurt deze attesten automatisch naar Belcotax. Daarvoor moet een wettelijk vertegenwoordiger van {company} de onderneming koppelen, door zich aan te melden bij FOD Financiën met itsme of eID. Daarna kan je opnieuw proberen.', { company: company?.name || formatBelcotaxCompanyNumber(belcotaxCompanyNumber ?? companyNumber) }),
+        'error',
+    );
+    if (company) {
+        message.addButton(new CenteredMessageButton($t('Nu koppelen'), {
+            icon: 'external',
+            action: async () => {
+                try {
+                    // Only returns when it failed: otherwise the browser leaves for FOD Financiën
+                    await belcotax.connect({ companyId: company.id });
+                } catch (e) {
+                    Toast.fromError(e).show();
+                }
+            },
+        }));
+    }
+    message.addCloseButton($t('Annuleren')).show();
 }
 
 async function toggleUpdatesEnabled() {
