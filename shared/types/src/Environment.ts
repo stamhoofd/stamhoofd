@@ -195,6 +195,22 @@ export type BackendSpecificEnvironment = {
     readonly UITPAS_API_CLIENT_ID?: string;
     readonly UITPAS_API_CLIENT_SECRET?: string;
 
+    // Belcotax API of FOD Financiën (OpenID Connect with private_key_jwt client authentication)
+    /**
+     * RSA private key (RS256, JWK with `kid`) that signs the client assertion. Its public part is
+     * published on /belcotax/jwks.
+     */
+    readonly BELCOTAX_PRIVATE_KEY?: jose.JWK;
+    /**
+     * Public keys (JWK) of the other environments that share our client at FOD. Published on
+     * /belcotax/jwks next to the public part of BELCOTAX_PRIVATE_KEY: FOD picks the key by `kid`.
+     */
+    readonly BELCOTAX_PUBLIC_KEYS?: jose.JWK[];
+    /**
+     * Client ID that FOD Financiën registered for us
+     */
+    readonly BELCOTAX_CLIENT_ID?: string;
+
     // SMS via gatewayapi.com
     readonly GATEWAYAPI_TOKEN?: string;
 
