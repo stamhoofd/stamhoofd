@@ -5,6 +5,7 @@ import {
     Company,
     FiscalOrganiserField,
     RecordAddressAnswer,
+    RecordCheckboxAnswer,
     RecordSettings,
     RecordTextAnswer,
     RecordType,
@@ -32,7 +33,7 @@ async function createTemplate(
     options: {
         type?: string;
         isLocked?: boolean;
-        answers?: (RecordTextAnswer | RecordAddressAnswer)[];
+        answers?: (RecordTextAnswer | RecordAddressAnswer | RecordCheckboxAnswer)[];
     } = {},
 ) {
     const template = await new DocumentTemplateFactory({
@@ -164,6 +165,33 @@ describe('Seed.fiscal-organiser-on-template', () => {
         const result = await reload(template);
         expect(result.companyName).toBe('Scouts Gent');
         expect(result.city).toBe('Aalst');
+    });
+
+    test('A template saved as a de facto association gets no company number', async () => {
+        const organization = await createOrganization(
+            Company.create({
+                name: 'Scouts vzw',
+                companyNumber: '0123456749',
+                address: companyAddress,
+            }),
+        );
+        const template = await createTemplate(organization, {
+            answers: [
+                RecordCheckboxAnswer.create({
+                    settings: RecordSettings.create({
+                        id: FiscalOrganiserField.DeFactoAssociation,
+                        type: RecordType.Checkbox,
+                    }),
+                    selected: true,
+                }),
+            ],
+        });
+
+        await copyFiscalOrganiserToTemplates();
+
+        const result = await reload(template);
+        expect(result.companyNumber).toBeUndefined();
+        expect(result.companyName).toBe('Scouts vzw');
     });
 
     test('Running it again changes nothing', async () => {

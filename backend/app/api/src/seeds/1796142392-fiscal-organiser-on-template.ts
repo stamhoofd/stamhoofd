@@ -64,7 +64,8 @@ export function copyFiscalOrganiserToTemplate(
     );
 
     const companyNumber = company?.companyNumber || null;
-    if (companyNumber) {
+    // The checkbox is only stored by the editor that no longer uses the fallback: a missing number is then intended
+    if (companyNumber && !answers.has(FiscalOrganiserField.DeFactoAssociation)) {
         add(
             FiscalOrganiserField.CompanyNumber,
             RecordTextAnswer.create({
