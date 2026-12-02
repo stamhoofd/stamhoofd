@@ -20,6 +20,13 @@ export const fiscal = DocumentTemplateDefinition.create({
                     type: RecordType.Text,
                 }),
                 RecordSettings.create({
+                    id: FiscalOrganiserField.DeFactoAssociation,
+                    name: TranslatedString.create($t('%1CH')),
+                    required: false,
+                    type: RecordType.Checkbox,
+                    description: TranslatedString.create($t('%gI')),
+                }),
+                RecordSettings.create({
                     id: 'organization.companyNumber',
                     name: TranslatedString.create($t('%y8')),
                     required: false,
@@ -289,7 +296,8 @@ export const fiscal = DocumentTemplateDefinition.create({
 
 /**
  * From income year 2026 onwards there is no XML export: the contact person for Belcotax is asked together with the
- * organiser when the certificates are set up, so no problem only shows up when they are sent.
+ * organiser when the certificates are set up, so no problem only shows up when they are sent. The company number is
+ * optional from then on, see FiscalOrganiser.isCompanyNumberRequired.
  *
  * The contact fields are not required in the definition, because a missing contact person must not make the
  * certificates incomplete for members. The editor asks them as required and the API refuses to publish without them.
@@ -300,6 +308,12 @@ export function getFiscalDefinition(year: number): DocumentTemplateDefinition {
     }
 
     const definition = fiscal.clone();
+    // The reference number (refertenummer) for associations without company number no longer exists
+    const companyNumber = definition.fieldCategories.flatMap(c => c.getAllRecords()).find(r => r.id === FiscalOrganiserField.CompanyNumber);
+    if (companyNumber) {
+        companyNumber.name = TranslatedString.create($t('%wa'));
+        companyNumber.description = TranslatedString.create($t('Heeft de organisator geen ondernemingsnummer, dan is het volledige adres verplicht.'));
+    }
     definition.fieldCategories.splice(1, 0, RecordCategory.create({
         id: 'contact',
         name: TranslatedString.create($t('Contactpersoon voor Belcotax')),
