@@ -74,7 +74,16 @@ export class BelcotaxDocumentStateService {
                 .update();
             return;
         }
-        const documents = await Document.select().where('templateId', template.id).fetch();
+        await this.updateDocuments(
+            template,
+            await Document.select().where('templateId', template.id).fetch(),
+        );
+    }
+
+    /**
+     * Only writes the documents whose expected hash changed, so running it again changes nothing
+     */
+    static async updateDocuments(template: DocumentTemplate, documents: Document[]) {
         const hashes = this.getExpectedHashes(template, documents);
         for (const document of documents) {
             await this.storeExpectedHash(document, hashes.get(document.id) ?? null);
