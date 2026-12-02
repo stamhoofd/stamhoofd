@@ -24,11 +24,14 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
     EmailTemplateType,
     EventMeta,
+    File,
     GroupType,
+    Image,
     NamedObject,
     PermissionRole,
     PermissionRoleDetailed,
     Permissions,
+    Resolution,
     ResourcePermissions,
     WaitingListType,
 } from '@stamhoofd/structures';
@@ -671,4 +674,62 @@ test.describe('Duplicate event', () => {
             expect((await Group.getByID(scenario.group.id))!.waitingListId).toBe(scenario.waitingList.id);
         });
     }
+});
+
+test.describe('Event cover photo', () => {
+    const password = 'testAbc123456';
+
+    test.afterEach(async () => {
+        await WorkerData.resetDatabase();
+    });
+
+    test('the title stays large when the event has a cover photo', async ({ page, pages }) => {
+        TestUtils.setPermanentEnvironment('userMode', 'platform');
+
+        const runId = `${WorkerData.id}-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
+        const organizationUri = `cover-photo-organization-${runId}`;
+        const email = `cover-photo-${runId}@test.be`;
+
+        const organization = await new OrganizationFactory({
+            name: `Cover Photo Organization ${runId}`,
+            uri: organizationUri,
+        }).create();
+
+        const user = await new UserFactory({
+            email,
+            password,
+            organization,
+            permissions: Permissions.create({
+                level: PermissionLevel.Full,
+            }),
+        }).create();
+        await SessionService.createSession(user);
+
+        const eventName = `Cover photo event ${runId}`;
+        const startDate = new Date();
+        startDate.setDate(startDate.getDate() + 1);
+        const photo = new File({ id: 'cover-photo', server: 'https://files.example.com', path: 'cover-photo.jpg', size: 1000 });
+
+        await new EventFactory({
+            organization,
+            name: eventName,
+            startDate,
+            endDate: new Date(startDate.getTime() + 2 * 60 * 60 * 1000),
+            meta: EventMeta.create({
+                visible: true,
+                coverPhoto: Image.create({
+                    source: photo,
+                    resolutions: [new Resolution({ file: photo, width: 1200, height: 600 })],
+                }),
+            }),
+        }).create();
+
+        await pages.dashboard.login({ organizationUri, email, password });
+        await pages.dashboard.openTab(DashboardTab.Events);
+        await eventRow(page, eventName).click();
+
+        const view = page.locator('.event-overview:visible');
+        await expect(view.locator('.style-cover-photo')).toBeVisible();
+        await expect(view.locator('h1.larger')).toHaveCSS('font-size', '28px');
+    });
 });
