@@ -39,13 +39,23 @@ Report all issues in touched code at their true severity, even if they predate t
 
 Touched code should be left in a clean state. This applies to the changed lines and the surrounding logic they affect, not unrelated files. Serious issues outside that scope may be noted briefly.
 
+## Possible bugs are always blocking
+
+Anything that can lead to wrong behaviour is blocking: wrong results, lost or stale updates, races,
+deadlocks, data leaks, crashes. That holds even when you think it is unlikely, only happens outside
+production (a disabled feature, a flag, tests), is "not reachable today", or relies on an assumption
+nothing enforces. Never downgrade such a finding because of a mitigating argument: report it as
+blocking and include the argument, so the author decides. When you can't verify whether something is
+a bug, report it as blocking and say what you couldn't verify.
+
 ## Output format
 
 Return a concise report:
 
-- **Verdict:** one line — `Ship it`, `Fix nits and ship`, or `Needs changes`.
-- **Blocking** — must fix before merge (correctness, broken project rules, missing required tests).
-- **Non-blocking** — recommended doing but not required.
+- **Verdict:** one line — `Ship it`, `Fix nits and ship`, or `Needs changes`. `Fix nits and ship`
+  only when there are no blocking findings.
+- **Blocking** — must fix before merge (possible bugs, broken project rules, missing required tests).
+- **Non-blocking** — recommended doing but not required, and never a possible bug.
 
 For each finding: the `file:line`, a one-sentence explanation, and a concrete suggested
 change. Omit any section that has no findings. Don't pad the report.
