@@ -140,13 +140,18 @@ export class BelcotaxSubmissionService {
     static async submit(
         connection: BelcotaxConnection,
         organizationId: string | null,
-        options: { documentIds?: string[]; userId?: string | null; followUp?: boolean } = {},
+        options: {
+            documentIds?: string[];
+            templateId?: string;
+            userId?: string | null;
+            followUp?: boolean;
+        } = {},
     ): Promise<BelcotaxSubmission | null> {
         // Also when nothing is pending, so a bulk that stopped before it was sent does not stay in progress
         await this.closeAbandoned(connection);
 
         // Without anything to send, the tokens are not refreshed
-        if (!(await this.buildBulk(connection, organizationId, options.documentIds))) {
+        if (!(await this.buildBulk(connection, organizationId, options))) {
             return null;
         }
 
@@ -171,7 +176,7 @@ export class BelcotaxSubmissionService {
                         throw this.inProgressError();
                     }
                     // Again inside the queue: the previous bulk may have changed what Belcotax has
-                    bulk = await this.buildBulk(connection, organizationId, options.documentIds);
+                    bulk = await this.buildBulk(connection, organizationId, options);
                 } finally {
                     if (!bulk) {
                         await submission.delete();
@@ -216,10 +221,17 @@ export class BelcotaxSubmissionService {
      * The templates this connection sends: those of the organization with its company number, or for the platform
      * connection those without company number of every organization that has the feature
      */
-    static async getTemplates(connection: BelcotaxConnection, organizationId: string | null) {
+    static async getTemplates(
+        connection: BelcotaxConnection,
+        organizationId: string | null,
+        templateId?: string,
+    ) {
         const query = DocumentTemplate.select().where('year', BelcotaxJsonlService.supportedYears);
         if (organizationId !== null) {
             query.andWhere('organizationId', organizationId);
+        }
+        if (templateId !== undefined) {
+            query.andWhere('id', templateId);
         }
         const templates = (await query.fetch()).filter((t) =>
             BelcotaxDocumentStateService.isSentToBelcotax(t),
@@ -258,7 +270,7 @@ export class BelcotaxSubmissionService {
     static async buildBulk(
         connection: BelcotaxConnection,
         organizationId: string | null,
-        documentIds?: string[],
+        { documentIds, templateId }: { documentIds?: string[]; templateId?: string } = {},
     ): Promise<BelcotaxBulk | null> {
         if (documentIds && documentIds.length === 0) {
             return null;
@@ -270,7 +282,7 @@ export class BelcotaxSubmissionService {
         const documents: BelcotaxSubmittedDocument[] = [];
         const skipped: BelcotaxSkippedDocuments[] = [];
 
-        for (const template of await this.getTemplates(connection, organizationId)) {
+        for (const template of await this.getTemplates(connection, organizationId, templateId)) {
             const toSend: Document[] = [];
             const toCancel: Document[] = [];
             for await (const pending of BelcotaxDocumentStateService.getPendingDocuments(template, {

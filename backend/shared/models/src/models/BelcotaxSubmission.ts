@@ -2,6 +2,7 @@ import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import { column } from '@stamhoofd/node-database';
 import { QueryableModel, SQL } from '@stamhoofd/node-sql';
 import {
+    BelcotaxSubmission as BelcotaxSubmissionStruct,
     BelcotaxSubmissionStatus,
     BelcotaxSubmittedDocument,
 } from '@stamhoofd/structures/belcotax/BelcotaxSubmission.js';
@@ -110,6 +111,17 @@ export class BelcotaxSubmission extends QueryableModel {
         return await query.first(false);
     }
 
+    /**
+     * The last bulk that could contain documents of this organization
+     */
+    static async getLast(connectionId: string, organizationId: string) {
+        return await BelcotaxSubmission.select()
+            .where('connectionId', connectionId)
+            .andWhere(SQL.where('organizationId', organizationId).or('organizationId', null))
+            .orderBy('createdAt', 'DESC')
+            .first(false);
+    }
+
     static async getAbandoned(connectionId: string) {
         return await BelcotaxSubmission.select()
             .where('connectionId', connectionId)
@@ -117,5 +129,16 @@ export class BelcotaxSubmission extends QueryableModel {
             .andWhere('bulkId', null)
             .andWhere('createdAt', '<', BelcotaxSubmission.getAbandonedBefore())
             .fetch();
+    }
+
+    getStructure() {
+        return BelcotaxSubmissionStruct.create({
+            id: this.id,
+            status: this.status,
+            errorMessage: this.errorMessage,
+            documentCount: this.documents.length,
+            createdAt: this.createdAt,
+            finishedAt: this.finishedAt,
+        });
     }
 }

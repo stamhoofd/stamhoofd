@@ -182,5 +182,8 @@ export async function getBelcotaxExpectedHash(document: Document) {
  */
 export async function isBelcotaxUpToDate(document: Document) {
     const reloaded = (await Document.getByID(document.id))!;
-    return (await BelcotaxDocumentStateService.getUpToDate([reloaded])).get(reloaded.id) ?? null;
+    return (
+        (await BelcotaxDocumentStateService.getStates([reloaded])).get(reloaded.id)?.upToDate ??
+        null
+    );
 }

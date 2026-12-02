@@ -1,6 +1,12 @@
-import { BelcotaxConnection, Document, DocumentTemplate } from '@stamhoofd/models';
+import {
+    BelcotaxConnection,
+    BelcotaxSubmission,
+    Document,
+    DocumentTemplate,
+} from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
 import { DocumentStatus } from '@stamhoofd/structures';
+import { BelcotaxSubmissionStatus } from '@stamhoofd/structures/belcotax/BelcotaxSubmission.js';
 import { BelcotaxTemplateStatus } from '@stamhoofd/structures/belcotax/BelcotaxTemplateStatus.js';
 
 import { BelcotaxJsonlService } from './BelcotaxJsonlService.js';
@@ -19,6 +25,14 @@ export type BelcotaxPendingDocument = {
     /**
      * Belcotax refused exactly this fiche or cancellation before
      */
+    refused: boolean;
+};
+
+type BelcotaxDocumentState = {
+    /**
+     * Null when Belcotax has nothing and should have nothing for this document
+     */
+    upToDate: boolean | null;
     refused: boolean;
 };
 
@@ -90,15 +104,22 @@ export class BelcotaxDocumentStateService {
     /**
      * For documents of any template
      */
-    static async getUpToDate(documents: Document[]): Promise<Map<string, boolean | null>> {
+    static async getStates(documents: Document[]): Promise<Map<string, BelcotaxDocumentState>> {
         const templateIds = [...new Set(documents.map((d) => d.templateId))];
         const templates = templateIds.length ? await DocumentTemplate.getByIDs(...templateIds) : [];
 
-        const result = new Map<string, boolean | null>();
+        const result = new Map<string, BelcotaxDocumentState>();
         for (const template of templates) {
             const hash = this.expectedHasher(template);
             for (const document of documents.filter((d) => d.templateId === template.id)) {
-                result.set(document.id, this.isUpToDate(hash(document), document.belcotaxHash));
+                const expectedHash = hash(document);
+                const upToDate = this.isUpToDate(expectedHash, document.belcotaxHash);
+                result.set(document.id, {
+                    upToDate,
+                    refused:
+                        upToDate === false &&
+                        this.isRefused(expectedHash, document.belcotaxRefusedHash),
+                });
             }
         }
         return result;
@@ -154,20 +175,46 @@ export class BelcotaxDocumentStateService {
     static async getTemplateStatus(template: DocumentTemplate): Promise<BelcotaxTemplateStatus> {
         let pendingCount = 0;
         let problemCount = 0;
+        const refusedDocumentIds: string[] = [];
+        const sendableIds = new Set<string>();
         for await (const pending of this.getPendingDocuments(template)) {
             pendingCount += pending.length;
-            problemCount += pending.filter(
-                ({ document, expectedHash }) =>
-                    // A cancellation is sent whatever the status
-                    expectedHash !== null && document.status === DocumentStatus.MissingData,
-            ).length;
+            for (const { document, expectedHash, refused } of pending) {
+                // A cancellation is sent whatever the status
+                if (expectedHash !== null && document.status === DocumentStatus.MissingData) {
+                    problemCount++;
+                } else if (refused) {
+                    refusedDocumentIds.push(document.id);
+                } else {
+                    sendableIds.add(document.id);
+                }
+            }
         }
 
+        const templateIssues = this.isExpectedInBelcotax(template)
+            ? BelcotaxJsonlService.getTemplateIssues({
+                  id: template.id,
+                  year: template.year,
+                  fieldAnswers: template.settings.fieldAnswers,
+              })
+            : [];
+
         const connection = await BelcotaxConnection.getForTemplate(template);
+        const last = connection
+            ? await BelcotaxSubmission.getLast(connection.id, template.organizationId)
+            : null;
         return BelcotaxTemplateStatus.create({
             pendingCount,
             problemCount,
+            refusedDocumentIds,
+            lastSubmissionRejected:
+                last?.status === BelcotaxSubmissionStatus.Rejected &&
+                last.documents.some((d) => sendableIds.has(d.documentId)),
+            templateIssues: templateIssues.map((issue) => issue.message),
             connectionProblem: !connection || connection.hasAuthProblem,
+            submissionInProgress: connection
+                ? !!(await BelcotaxSubmission.getInProgress(connection.id))
+                : false,
         });
     }
 }
