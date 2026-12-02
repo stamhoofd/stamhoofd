@@ -1,9 +1,7 @@
-import { Database } from '@stamhoofd/node-database';
 import { registerCron } from '@stamhoofd/crons';
-import { Group, Organization, Payment, Registration, STPackage, Webshop } from '@stamhoofd/models';
+import { Organization, Payment, STPackage, Webshop } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
 import { PaymentMethod, PaymentProvider, PaymentStatus } from '@stamhoofd/structures';
-import { GroupService } from './services/GroupService.js';
 import { OrganizationDNSService } from './services/OrganizationDNSService.js';
 import { PaymentService } from './services/PaymentService.js';
 import { RegistrationService } from './services/RegistrationService.js';
@@ -349,44 +347,7 @@ async function checkReservedUntil() {
         console.log('Check reserved until...');
     }
 
-    const registrations = await Registration.where(
-        {
-            reservedUntil: {
-                sign: '<',
-                value: new Date(),
-            },
-        },
-        {
-            limit: 200,
-        },
-    );
-
-    if (registrations.length === 0) {
-        return;
-    }
-
-    // Clear reservedUntil
-    const q = `UPDATE ${Registration.table} SET reservedUntil = NULL where id IN (?) AND reservedUntil < ?`;
-    await Database.update(q, [registrations.map((r) => r.id), new Date()]);
-
-    // Get groups
-    const groupIds = registrations.map((r) => r.groupId);
-    const groups = await Group.where({
-        id: {
-            sign: 'IN',
-            value: groupIds,
-        },
-    });
-
-    for (const registration of registrations) {
-        RegistrationService.scheduleStockUpdate(registration.id);
-    }
-
-    // Update occupancy
-    for (const group of groups) {
-        await GroupService.refreshOccupancy(group);
-        await group.save();
-    }
+    await RegistrationService.freeExpiredReservations();
 }
 
 registerCron('checkExpirationEmails', checkExpirationEmails);

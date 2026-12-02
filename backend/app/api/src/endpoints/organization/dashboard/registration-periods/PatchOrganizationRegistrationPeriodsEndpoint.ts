@@ -782,6 +782,8 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
         }
 
         model.settings.throwIfInvalidPrices();
+
+        // Overwrite the occupancy values sent in the patch with the counted ones
         await GroupService.refreshOccupancy(model);
         await model.save();
 
@@ -791,6 +793,10 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
                 await event.syncGroupRequirements(model);
             }
         }
+
+        // The saves above write the occupancy counted before saving: registrations that changed in the
+        // meantime would not be counted
+        await GroupService.updateOccupancy(model.id);
 
         return model;
     }

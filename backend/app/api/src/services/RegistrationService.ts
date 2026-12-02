@@ -105,8 +105,13 @@ export const RegistrationService = {
                 .catch(console.error);
         }
 
-        // Update group occupancy
-        await GroupService.updateOccupancy(registration.groupId);
+        // The occupancy is only informative (stock is validated with the stock reservations). Waiting
+        // calls share one update, so a failure must not stop activating all of their registrations.
+        try {
+            await GroupService.updateOccupancy(registration.groupId);
+        } catch (e) {
+            console.error('Failed to update the occupancy after activating a registration', e);
+        }
 
         try {
             const group = await Group.getByID(registration.groupId);
@@ -374,40 +379,67 @@ export const RegistrationService = {
     },
 
     /**
+     * The stock a registration uses in its group, when it uses stock
+     */
+    getGroupStockReservations(registration: Registration): StockReservation[] {
+        return [
+            StockReservation.create({
+                objectId: registration.groupPrice.id,
+                objectType: 'GroupPrice',
+                amount: 1,
+            }),
+            ...registration.options.map((o) => {
+                return StockReservation.create({
+                    objectId: o.option.id,
+                    objectType: 'GroupOption',
+                    amount: o.amount,
+                });
+            }),
+        ];
+    },
+
+    /**
+     * The stock reservations stored in a registration that uses stock: its group, with the stock it uses there
+     */
+    getStockReservations(registration: Registration): StockReservation[] {
+        return [
+            StockReservation.create({
+                objectId: registration.groupId,
+                objectType: 'Group',
+                amount: 1,
+                children: RegistrationService.getGroupStockReservations(registration),
+            }),
+        ];
+    },
+
+    /**
      * Avoid calling this method directly. This can cause race conditions.
      */
     async unsafeStockUpdate(updated: Registration) {
-        // Start with clearing all the stock reservations we've already made
-        await RegistrationService.unsafeFreeGroupStockReservations(updated);
+        const includeStock = updated.shouldIncludeStock();
 
-        if (updated.shouldIncludeStock()) {
-            const groupStockReservations: StockReservation[] = [
-                // Group level stock reservations (stored in the group)
-                StockReservation.create({
-                    objectId: updated.groupPrice.id,
-                    objectType: 'GroupPrice',
-                    amount: 1,
-                }),
-                ...updated.options.map((o) => {
-                    return StockReservation.create({
-                        objectId: o.option.id,
-                        objectType: 'GroupOption',
-                        amount: o.amount,
-                    });
-                }),
-            ];
+        // Group level stock reservations (stored in the group)
+        const groupStockReservations = includeStock
+            ? RegistrationService.getGroupStockReservations(updated)
+            : [];
 
-            await Group.applyStockReservations(updated.groupId, groupStockReservations);
+        // Replace the reservations we've already made. Each group is updated at once: freeing first
+        // and adding again in a second update would briefly show too much stock to other checkouts.
+        const groupIds = Formatter.uniqueArray([
+            ...updated.stockReservations.flatMap((r) =>
+                r.objectType === 'Group' ? [r.objectId] : [],
+            ),
+            ...(includeStock ? [updated.groupId] : []),
+        ]);
+        for (const groupId of groupIds) {
+            await Group.updateStockReservations(groupId, {
+                free: StockReservation.filter('Group', groupId, updated.stockReservations),
+                add: groupId === updated.groupId ? groupStockReservations : [],
+            });
+        }
 
-            updated.stockReservations = [
-                // Global level stock reservations (stored in each group)
-                StockReservation.create({
-                    objectId: updated.groupId,
-                    objectType: 'Group',
-                    amount: 1,
-                    children: groupStockReservations,
-                }),
-            ];
+        if (includeStock) {
+            updated.stockReservations = RegistrationService.getStockReservations(updated);
             await updated.save();
         } else {
             if (updated.stockReservations.length) {
@@ -488,9 +520,113 @@ export const RegistrationService = {
         }
     },
 
+    /**
+     * Clears the reservation of a registration, and frees its stock when it is not active. The stock is
+     * freed first: if that fails, the registration keeps its reservation, so freeing it is tried again
+     * when the reservation expires (see freeExpiredReservations).
+     */
+    async freeReservation(
+        id: string,
+        { expiredBefore }: { expiredBefore?: Date } = {},
+    ): Promise<void> {
+        try {
+            await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
+                await QueueHandler.schedule(
+                    'registration-stock-update-' + id,
+                    async function (this: undefined) {
+                        const registration = await Registration.getByID(id);
+                        if (!registration || registration.reservedUntil === null) {
+                            return;
+                        }
+                        if (expiredBefore && registration.reservedUntil >= expiredBefore) {
+                            // Reserved again in the meantime
+                            return;
+                        }
+
+                        registration.reservedUntil = null;
+
+                        // Frees the stock in the groups (an active registration keeps it), and saves
+                        // the registration when its stock changed
+                        await RegistrationService.unsafeStockUpdate(registration);
+                        await registration.save();
+                    },
+                );
+            });
+        } catch (e) {
+            if (!isCanceledError(e)) {
+                throw e;
+            }
+
+            // A stock update for the same registration canceled this job before it started. Try again after that update.
+            await RegistrationService.freeReservation(id, { expiredBefore });
+        }
+    },
+
+    /**
+     * Frees the stock of reservations that expired, e.g. because the payment was never completed. A
+     * reservation that can't be freed stays expired, so it is tried again the next time.
+     */
+    async freeExpiredReservations() {
+        const now = new Date();
+        const registrations = await Registration.select()
+            .where('reservedUntil', '<', now)
+            .limit(200)
+            .fetch();
+
+        const groupIds = new Set<string>();
+        for (const registration of registrations) {
+            try {
+                await RegistrationService.freeReservation(registration.id, { expiredBefore: now });
+                groupIds.add(registration.groupId);
+            } catch (e) {
+                console.error('Failed to free an expired reservation', registration.id, e);
+            }
+        }
+
+        for (const groupId of groupIds) {
+            try {
+                await GroupService.updateOccupancy(groupId);
+            } catch (e) {
+                // The reservations are freed already: keep updating the other groups
+                console.error(
+                    'Failed to update the occupancy after freeing reservations',
+                    groupId,
+                    e,
+                );
+            }
+        }
+    },
+
     async scheduleStockUpdateAsync(id: string) {
         QueueHandler.cancel('registration-stock-update-' + id);
 
+        await RegistrationService.scheduleStockUpdateJob(id).catch((e) => {
+            // A newer update for the same registration replaced this one
+            if (!isCanceledError(e)) {
+                console.error(e);
+            }
+        });
+    },
+
+    /**
+     * Applies the stock of a registration to its groups, and only returns once that is done. Unlike
+     * scheduleStockUpdateAsync, this throws when it fails.
+     */
+    async updateStock(id: string): Promise<void> {
+        try {
+            await RegistrationService.scheduleStockUpdateJob(id);
+        } catch (e) {
+            if (!isCanceledError(e)) {
+                throw e;
+            }
+
+            // A newer update for the same registration replaced this one before it started, and might
+            // still be waiting. Wait for an update that runs after it.
+            await RegistrationService.updateStock(id);
+        }
+    },
+
+    async scheduleStockUpdateJob(id: string) {
         await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
             await QueueHandler.schedule(
                 'registration-stock-update-' + id,
@@ -504,11 +640,6 @@ export const RegistrationService = {
                     await RegistrationService.unsafeStockUpdate(updated);
                 },
             );
-        }).catch((e) => {
-            // A newer update for the same registration replaced this one
-            if (!isCanceledError(e)) {
-                console.error(e);
-            }
         });
     },
 };

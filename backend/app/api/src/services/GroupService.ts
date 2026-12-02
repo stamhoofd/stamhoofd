@@ -1,5 +1,6 @@
 import { Database } from '@stamhoofd/node-database';
 import { Group, Registration } from '@stamhoofd/models';
+import { QueueHandler } from '@stamhoofd/queues';
 
 async function getRegistrationCount(where: string, params: (string | Date)[]) {
     const query = `select count(*) as c from \`${Registration.table}\` where ${where}`;
@@ -11,6 +12,11 @@ async function getRegistrationCount(where: string, params: (string | Date)[]) {
     }
     return null;
 }
+
+/**
+ * Occupancy updates per group that are scheduled but did not start yet
+ */
+const waitingOccupancyUpdates = new Map<string, Promise<Group | undefined>>();
 
 export const GroupService = {
     /**
@@ -30,13 +36,43 @@ export const GroupService = {
 
     /**
      * Loads a group and persists its refreshed occupancy, if it exists.
+     * Calls for the same group run one at a time, so they never save an older count over a newer one.
+     * A call while an update is already waiting shares that update: it starts later, so it counts
+     * this change too. This keeps the number of updates low when many registrations change at once.
      */
     async updateOccupancy(groupId: string) {
-        const group = await Group.getByID(groupId);
-        if (group) {
-            await GroupService.refreshOccupancy(group);
-            await group.save();
+        const waiting = waitingOccupancyUpdates.get(groupId);
+        if (waiting) {
+            return await waiting;
         }
-        return group;
+
+        let resolve!: (group: Group | undefined) => void;
+        let reject!: (error: unknown) => void;
+        const update = new Promise<Group | undefined>((res, rej) => {
+            resolve = res;
+            reject = rej;
+        });
+        // Set before scheduling: the queue can run the job right away, and the job removes it again
+        waitingOccupancyUpdates.set(groupId, update);
+
+        QueueHandler.schedule('group-occupancy-' + groupId, async () => {
+            // Changes from now on are not counted anymore, so they need a new update
+            waitingOccupancyUpdates.delete(groupId);
+
+            const group = await Group.getByID(groupId);
+            if (group) {
+                await GroupService.refreshOccupancy(group);
+                await group.save();
+            }
+            return group;
+        }).then(resolve, (error: unknown) => {
+            // A job that was canceled before it started would otherwise stay in the map
+            if (waitingOccupancyUpdates.get(groupId) === update) {
+                waitingOccupancyUpdates.delete(groupId);
+            }
+            reject(error);
+        });
+
+        return await update;
     },
 };

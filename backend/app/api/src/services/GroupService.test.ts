@@ -5,6 +5,8 @@ import {
     OrganizationFactory,
     RegistrationFactory,
 } from '@stamhoofd/models';
+import { QueueHandler } from '@stamhoofd/queues';
+import { STExpect } from '@stamhoofd/test-utils';
 import { GroupService } from './GroupService.js';
 
 describe('Group occupancy', () => {
@@ -17,6 +19,7 @@ describe('Group occupancy', () => {
 
     afterEach(() => {
         vitest.useRealTimers();
+        vitest.restoreAllMocks();
     });
 
     test.each([
@@ -184,6 +187,132 @@ describe('Group occupancy', () => {
         const stored = await Group.getByID(group.id);
         expect(stored?.settings.registeredMembers).toBe(1);
         expect(stored?.settings.reservedMembers).toBe(0);
+    });
+
+    test('overlapping updates of the same group never save an older count over a newer one', async () => {
+        const group = await new GroupFactory({}).create();
+        const member = await new MemberFactory({}).create();
+        await new RegistrationFactory({ group, member }).create();
+
+        // A stale count, so both updates save a change
+        group.settings.registeredMembers = 10;
+        await group.save();
+
+        // Hold the first update after it counted the registrations
+        const refreshOccupancy = GroupService.refreshOccupancy.bind(GroupService);
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        let countedFirst!: () => void;
+        const firstCounted = new Promise<void>((resolve) => {
+            countedFirst = resolve;
+        });
+        vitest.spyOn(GroupService, 'refreshOccupancy').mockImplementationOnce(async (g: Group) => {
+            await refreshOccupancy(g);
+            countedFirst();
+            await released;
+        });
+
+        const first = GroupService.updateOccupancy(group.id);
+        await firstCounted;
+
+        await new RegistrationFactory({
+            group,
+            member: await new MemberFactory({}).create(),
+        }).create();
+        const second = GroupService.updateOccupancy(group.id);
+
+        // Without serialization the second update saves its newer count before the first one continues
+        await Promise.race([second, new Promise((resolve) => setTimeout(resolve, 500))]);
+        release();
+        await Promise.all([first, second]);
+
+        const stored = await Group.getByID(group.id);
+        expect(stored?.settings.registeredMembers).toBe(2);
+    });
+
+    test('updates that wait for the same group are combined into one', async () => {
+        const group = await new GroupFactory({}).create();
+        const member = await new MemberFactory({}).create();
+        await new RegistrationFactory({ group, member }).create();
+
+        // Hold the first update after it counted the registrations
+        const refreshOccupancy = GroupService.refreshOccupancy.bind(GroupService);
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        let countedFirst!: () => void;
+        const firstCounted = new Promise<void>((resolve) => {
+            countedFirst = resolve;
+        });
+        const spy = vitest
+            .spyOn(GroupService, 'refreshOccupancy')
+            .mockImplementationOnce(async (g: Group) => {
+                await refreshOccupancy(g);
+                countedFirst();
+                await released;
+            });
+
+        const first = GroupService.updateOccupancy(group.id);
+        await firstCounted;
+
+        // These changes all happen after the first update counted
+        const waiting: ReturnType<typeof GroupService.updateOccupancy>[] = [];
+        for (let i = 0; i < 3; i++) {
+            await new RegistrationFactory({
+                group,
+                member: await new MemberFactory({}).create(),
+            }).create();
+            waiting.push(GroupService.updateOccupancy(group.id));
+        }
+        release();
+        await Promise.all([first, ...waiting]);
+
+        expect(spy).toHaveBeenCalledTimes(2);
+        const stored = await Group.getByID(group.id);
+        expect(stored?.settings.registeredMembers).toBe(4);
+    });
+
+    test('a shared update that is canceled fails for every caller and does not block later updates', async () => {
+        const group = await new GroupFactory({}).create();
+        const member = await new MemberFactory({}).create();
+        await new RegistrationFactory({ group, member }).create();
+
+        // Hold the first update after it counted the registrations
+        const refreshOccupancy = GroupService.refreshOccupancy.bind(GroupService);
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        let countedFirst!: () => void;
+        const firstCounted = new Promise<void>((resolve) => {
+            countedFirst = resolve;
+        });
+        vitest.spyOn(GroupService, 'refreshOccupancy').mockImplementationOnce(async (g: Group) => {
+            await refreshOccupancy(g);
+            countedFirst();
+            await released;
+        });
+
+        const first = GroupService.updateOccupancy(group.id);
+        await firstCounted;
+        const waiting = [
+            GroupService.updateOccupancy(group.id),
+            GroupService.updateOccupancy(group.id),
+        ];
+
+        // E.g. when shutting down
+        QueueHandler.cancel('group-occupancy-' + group.id);
+        release();
+        await first;
+        for (const update of waiting) {
+            await expect(update).rejects.toThrow(STExpect.errorWithCode('queue-canceled'));
+        }
+
+        const updated = await GroupService.updateOccupancy(group.id);
+        expect(updated?.settings.registeredMembers).toBe(1);
     });
 
     test('does not fail for a missing group', async () => {
