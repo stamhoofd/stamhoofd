@@ -35,7 +35,10 @@ describe('migration.split-shared-event-waiting-lists', () => {
     }
 
     test('gives every event its own copy of a shared waiting list', async () => {
-        const waitingList = await new GroupFactory({ organization, type: GroupType.WaitingList }).create();
+        const waitingList = await new GroupFactory({
+            organization,
+            type: GroupType.WaitingList,
+        }).create();
         const kleuters = await createEventWithWaitingList(waitingList, 2, 6);
         const kinderen = await createEventWithWaitingList(waitingList, 7, 10);
 
@@ -73,7 +76,10 @@ describe('migration.split-shared-event-waiting-lists', () => {
     });
 
     test('lets one event keep the waiting list when it belongs to none of them', async () => {
-        const waitingList = await new GroupFactory({ organization, type: GroupType.WaitingList }).create();
+        const waitingList = await new GroupFactory({
+            organization,
+            type: GroupType.WaitingList,
+        }).create();
         const kleuters = await createEventWithWaitingList(waitingList, 2, 6);
         const kinderen = await createEventWithWaitingList(waitingList, 7, 10);
 
@@ -88,7 +94,7 @@ describe('migration.split-shared-event-waiting-lists', () => {
             { ...kleuters, minAge: 2, updated: (await Group.getByID(kleuters.group.id))! },
             { ...kinderen, minAge: 7, updated: (await Group.getByID(kinderen.group.id))! },
         ];
-        const keepers = groups.filter(g => g.updated.waitingListId === waitingList.id);
+        const keepers = groups.filter((g) => g.updated.waitingListId === waitingList.id);
         expect(keepers).toHaveLength(1);
 
         for (const g of groups) {
@@ -99,7 +105,10 @@ describe('migration.split-shared-event-waiting-lists', () => {
     });
 
     test('splits a shared waiting list with only deactivated registrations', async () => {
-        const waitingList = await new GroupFactory({ organization, type: GroupType.WaitingList }).create();
+        const waitingList = await new GroupFactory({
+            organization,
+            type: GroupType.WaitingList,
+        }).create();
         const first = await createEventWithWaitingList(waitingList, 2, 6);
         const second = await createEventWithWaitingList(waitingList, 7, 10);
 
@@ -118,7 +127,10 @@ describe('migration.split-shared-event-waiting-lists', () => {
     });
 
     test('skips a shared waiting list with registrations', async () => {
-        const waitingList = await new GroupFactory({ organization, type: GroupType.WaitingList }).create();
+        const waitingList = await new GroupFactory({
+            organization,
+            type: GroupType.WaitingList,
+        }).create();
         const first = await createEventWithWaitingList(waitingList, 2, 6);
         const second = await createEventWithWaitingList(waitingList, 7, 10);
 
@@ -132,13 +144,21 @@ describe('migration.split-shared-event-waiting-lists', () => {
     });
 
     test('leaves a waiting list used by one event unchanged', async () => {
-        const waitingList = await new GroupFactory({ organization, type: GroupType.WaitingList }).create();
+        const waitingList = await new GroupFactory({
+            organization,
+            type: GroupType.WaitingList,
+        }).create();
         const { group, event } = await createEventWithWaitingList(waitingList, 2, 6);
 
         await splitSharedEventWaitingLists();
 
         expect((await Group.getByID(group.id))!.waitingListId).toBe(waitingList.id);
         expect((await Group.getByID(waitingList.id))!.eventId).toBe(event.id);
-        expect(await Group.select().where('eventId', event.id).where('type', GroupType.WaitingList).count()).toBe(1);
+        expect(
+            await Group.select()
+                .where('eventId', event.id)
+                .where('type', GroupType.WaitingList)
+                .count(),
+        ).toBe(1);
     });
 });
