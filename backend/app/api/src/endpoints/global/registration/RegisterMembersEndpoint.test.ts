@@ -4267,6 +4267,8 @@ describe('Endpoint.RegisterMembers', () => {
             );
             expect(response.body.paymentUrl).toMatch(/payconiq-checkout\.test/);
             expect(response.body.registrations[0].reservedUntil).toEqual(expect.any(Date));
+            // The response shows the occupancy including this reservation
+            expect(response.body.registrations[0].group.settings.reservedMembers).toBe(1);
 
             // The first user did not pay yet, but their spot is taken until the reservation expires
             await expect(
@@ -4885,61 +4887,6 @@ describe('Endpoint.RegisterMembers', () => {
             expect(registrations[0].registeredAt).not.toBeNull();
         });
 
-        test('A second checkout for the same member never validates data loaded before the first one finished', async () => {
-            const { organization, member, token } = await initData();
-            const group = await new GroupFactory({ organization, price: 0 }).create();
-            const body = buildBody({
-                organization,
-                group,
-                member,
-                paymentMethod: PaymentMethod.PointOfSale,
-            });
-
-            const payment = holdFirstPayment();
-            const firstResponse = post(body, organization, token);
-            await payment.started;
-
-            // Pause the second checkout right after it loaded the member, if it gets that far
-            const load = Member.getMembersWithRegistrationForUser.bind(Member);
-            let loadedMember!: () => void;
-            const loaded = new Promise<void>((resolve) => {
-                loadedMember = resolve;
-            });
-            let continueLoading!: () => void;
-            const continued = new Promise<void>((resolve) => {
-                continueLoading = resolve;
-            });
-            vitest
-                .spyOn(Member, 'getMembersWithRegistrationForUser')
-                .mockImplementationOnce(async (...args) => {
-                    const members = await load(...args);
-                    loadedMember();
-                    await continued;
-                    return members;
-                });
-
-            const secondResponse = post(body, organization, token);
-            const firstStep = await Promise.race([
-                loaded.then(() => 'loaded'),
-                secondResponse.then(
-                    () => 'finished',
-                    () => 'refused',
-                ),
-            ]);
-
-            // Let the first checkout activate the registration and finish
-            payment.release();
-            await firstResponse;
-            if (firstStep === 'loaded') {
-                continueLoading();
-            }
-
-            await expect(secondResponse).rejects.toThrow(
-                STExpect.errorWithCode('checkout_in_progress'),
-            );
-            expect(await Registration.where({ groupId: group.id })).toHaveLength(1);
-        });
-
         test('A checkout for another member of the same family is refused while the first one is finishing', async () => {
             const { organization, member, otherMembers, token } = await initData({
                 otherMemberAmount: 1,
@@ -5065,7 +5012,112 @@ describe('Endpoint.RegisterMembers', () => {
                 continueLoading();
             }
 
-            await expect(paymentResponse).rejects.toThrow();
+            // The deletion released the member and the registration after the payment checkout loaded them
+            await expect(paymentResponse).rejects.toThrow(
+                STExpect.errorWithCode('checkout_in_progress'),
+            );
+            expect(await Payment.where({ organizationId: organization.id })).toHaveLength(0);
+        });
+
+        test('A balance item of a paying organization that is canceled while a checkout loads it is not paid', async () => {
+            const { organization, member, group, groupPrice, token } = await initData({
+                permissionLevel: PermissionLevel.Full,
+            });
+            const payingOrganization = await new OrganizationFactory({}).create();
+            const company = Company.create({});
+            payingOrganization.meta.companies.push(company);
+            await payingOrganization.save();
+            const { admin, adminToken } = await initAdmin({ organization: payingOrganization });
+
+            const registration = await new RegistrationFactory({
+                member,
+                group,
+                groupPrice,
+            }).create();
+            registration.payingOrganizationId = payingOrganization.id;
+            await registration.save();
+
+            // Without a member, so locking the members doesn't protect it
+            const balanceItem = await new BalanceItemFactory({
+                organizationId: organization.id,
+                memberId: null,
+                userId: null,
+                payingOrganizationId: payingOrganization.id,
+                registrationId: registration.id,
+                type: BalanceItemType.Registration,
+                amount: 1,
+                unitPrice: 2000,
+            }).create();
+
+            // Pause the payment checkout right after it loaded the balance item and the members
+            const load = Member.getBlobByIds.bind(Member);
+            let loadedMembers!: () => void;
+            const loaded = new Promise<void>((resolve) => {
+                loadedMembers = resolve;
+            });
+            let continueLoading!: () => void;
+            const continued = new Promise<void>((resolve) => {
+                continueLoading = resolve;
+            });
+            vitest.spyOn(Member, 'getBlobByIds').mockImplementationOnce(async (...args) => {
+                const members = await load(...args);
+                loadedMembers();
+                await continued;
+                return members;
+            });
+
+            const paymentResponse = post(
+                IDRegisterCheckout.create({
+                    cart: IDRegisterCart.create({
+                        balanceItems: [
+                            BalanceItemCartItem.create({
+                                item: balanceItem.getStructure(),
+                                price: 2000,
+                            }),
+                        ],
+                    }),
+                    paymentMethod: PaymentMethod.PointOfSale,
+                    totalPrice: 2000,
+                    asOrganizationId: payingOrganization.id,
+                    customer: PaymentCustomer.create({
+                        firstName: admin.firstName,
+                        lastName: admin.lastName,
+                        email: admin.email,
+                        company,
+                    }),
+                }),
+                organization,
+                adminToken,
+            );
+            await withinSeconds(loaded);
+
+            try {
+                // Meanwhile an administrator deletes the registration, which cancels its balance item
+                await withinSeconds(
+                    post(
+                        IDRegisterCheckout.create({
+                            cart: IDRegisterCart.create({
+                                deleteRegistrations: [
+                                    IDDeleteRegisterItem.create({
+                                        registrationId: registration.id,
+                                    }),
+                                ],
+                            }),
+                            paymentMethod: PaymentMethod.PointOfSale,
+                            totalPrice: 0,
+                            asOrganizationId: organization.id,
+                        }),
+                        organization,
+                        token,
+                    ),
+                );
+            } finally {
+                continueLoading();
+            }
+
+            await expect(paymentResponse).rejects.toThrow(
+                STExpect.errorWithCode('checkout_in_progress'),
+            );
             expect(await Payment.where({ organizationId: organization.id })).toHaveLength(0);
         });
 

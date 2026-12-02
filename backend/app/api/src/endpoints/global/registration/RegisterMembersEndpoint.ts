@@ -273,11 +273,11 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
         await BalanceItemService.flushCaches(organization.id);
 
         const context = { organization, user, whoWillPayNow };
-        const lockedKeys: string[] = [];
+        const heldKeys: string[] = [];
         let prepared: PreparedCheckout | undefined;
         try {
-            this.lock(this.getRequestLockKeys(organization, request.body), lockedKeys);
-            prepared = await this.prepare(request, context, lockedKeys);
+            this.lock(this.getRequestLockKeys(organization, request.body), heldKeys);
+            prepared = await this.prepare(request, context, heldKeys);
 
             // Administrators of the organization can exceed the stock, so it is not validated for them
             const validatesStock =
@@ -296,19 +296,20 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             // can run outside the queue
             return await this.finish(request, context, reserved);
         } finally {
-            this.unlock(lockedKeys, { changedData: prepared?.startedSaving ?? false });
+            this.unlock(heldKeys, { changedData: prepared?.startedSaving ?? false });
         }
     }
 
     /**
-     * Releases the locks of a checkout. When it saved anything, the release of its members is
-     * recorded, so checkouts that loaded them before they could lock them are refused (see lock).
+     * Releases the locks of a checkout. When it saved anything, the release is recorded, so
+     * checkouts that loaded the same members or registrations before they could lock them are
+     * refused (see lock).
      */
     private unlock(keys: string[], { changedData }: { changedData: boolean }) {
         const now = performance.now();
         for (const key of keys) {
             RegisterMembersEndpoint.lockedKeys.delete(key);
-            if (changedData && key.includes('/member-')) {
+            if (changedData) {
                 RegisterMembersEndpoint.lockReleasedAt.set(key, now);
             }
         }
@@ -454,7 +455,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
     private async prepare(
         request: DecodedRequest<Params, Query, Body>,
         { organization, user, whoWillPayNow }: CheckoutContext,
-        lockedKeys: string[],
+        heldKeys: string[],
     ): Promise<PreparedCheckout> {
         const loadedAt = performance.now();
         const deleteRegistrationIds = request.body.cart.deleteRegistrations.map(
@@ -467,7 +468,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
         ).filter((r) => r.organizationId === organization.id);
 
         // Validate balance items (can only happen serverside)
-        let balanceItemsModels = await this.loadBalanceItems(organization, request.body);
+        const balanceItemsModels = await this.loadBalanceItems(organization, request.body);
 
         let members: MemberWithUsersRegistrationsAndGroups[] = [];
         if (request.body.asOrganizationId) {
@@ -603,27 +604,28 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             platformMembers.push(...family.members);
         }
 
-        // Also lock the other members we loaded, such as family members used for bundle discounts.
+        // Also lock the other members we loaded, such as family members used for bundle discounts,
+        // and the registrations of the balance items, because deleting or replacing a registration
+        // cancels its balance items.
         // They were loaded before they were locked: when a checkout for them finished in between,
-        // this one is refused too, because its discounts could be calculated on outdated data.
+        // this one is refused too, because its discounts or balance items could be outdated.
         // Note: two checkouts for different members of the same family can refuse each other this
         // way, and then both have to try again.
         this.lock(
             [
-                ...members.map((m) => m.id),
-                // Balance items of the user can belong to a member that is not linked to the user
-                ...balanceItemsModels.flatMap((b) => (b.memberId ? [b.memberId] : [])),
-            ].map((id) => organization.id + '/member-' + id),
-            lockedKeys,
+                ...[
+                    ...members.map((m) => m.id),
+                    // Balance items of the user can belong to a member that is not linked to the user
+                    ...balanceItemsModels.flatMap((b) => (b.memberId ? [b.memberId] : [])),
+                ].map((id) => organization.id + '/member-' + id),
+                // Balance items paid by an organization have no member
+                ...balanceItemsModels.flatMap((b) =>
+                    b.registrationId ? [organization.id + '/registration-' + b.registrationId] : [],
+                ),
+            ],
+            heldKeys,
             { loadedAt },
         );
-
-        // A checkout that deleted a registration of these members in the meantime could have canceled
-        // the balance items we loaded before locking the members. It finished by now, so reload them.
-        if (balanceItemsModels.length) {
-            balanceItemsModels = await this.loadBalanceItems(organization, request.body);
-            this.assertBalanceItemsAllowed(request.body, user, members, balanceItemsModels);
-        }
         const memberBalanceItemsStructs = balanceItemsModels.map((i) => i.getStructure());
 
         const checkout = request.body.hydrate({
@@ -1024,8 +1026,8 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             throw e;
         }
 
-        // Awaited, because the updates scheduled while deactivating would land after the next queued
-        // checkout. The deactivations are already saved, so failing to free their stock is only logged.
+        // Awaited, so checkouts that start after this one see the freed stock. The deactivations are
+        // already saved, so failing to free their stock is only logged.
         for (const registration of deactivatedRegistrations) {
             await RegistrationService.scheduleStockUpdateAsync(registration.id);
         }
@@ -1323,8 +1325,17 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             }
         }
 
-        // Use the groups that were reloaded together with the members' registrations, which include the new occupancy
+        // Use groups loaded after the occupancy update: the ones reloaded with the members' registrations,
+        // and the groups of the other registrations (e.g. waiting for a payment) loaded separately
         const reloadedGroups = new Map(memberRegistrations.map((r) => [r.groupId, r.group]));
+        const missingGroupIds = Formatter.uniqueArray(
+            registrations.map((r) => r.groupId).filter((id) => !reloadedGroups.has(id)),
+        );
+        if (missingGroupIds.length) {
+            for (const group of await Group.getByIDs(...missingGroupIds)) {
+                reloadedGroups.set(group.id, group);
+            }
+        }
         const memberRelation = createRegistrationMemberRelation();
         const responseRegistrations = registrations.map((registration) =>
             (reloadedRegistrations.get(registration.id) ?? registration)

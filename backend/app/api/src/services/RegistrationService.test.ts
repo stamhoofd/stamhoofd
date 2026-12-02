@@ -7,9 +7,14 @@ import {
 } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
 import { StockReservation } from '@stamhoofd/structures';
+import { GroupService } from './GroupService.js';
 import { RegistrationService } from './RegistrationService.js';
 
 describe('RegistrationService reservations', () => {
+    afterEach(() => {
+        vitest.restoreAllMocks();
+    });
+
     async function initReservation({
         active,
         reservedUntil,
@@ -68,6 +73,37 @@ describe('RegistrationService reservations', () => {
         await registration.refresh();
         expect(registration.reservedUntil).toBeNull();
         expect(await usedStock(group)).toBe(1);
+    });
+
+    test('keeps updating the occupancy of other groups when one update fails', async () => {
+        const reservations: Awaited<ReturnType<typeof initReservation>>[] = [];
+        for (let i = 0; i < 2; i++) {
+            const reservation = await initReservation({
+                active: false,
+                reservedUntil: new Date(Date.now() - 1000),
+            });
+            reservation.group.settings.reservedMembers = 1;
+            await reservation.group.save();
+            reservations.push(reservation);
+        }
+
+        // The first of these groups that is updated fails
+        const groupIds = reservations.map((r) => r.group.id);
+        const updateOccupancy = GroupService.updateOccupancy.bind(GroupService);
+        let failedGroupId: string | null = null;
+        vitest.spyOn(GroupService, 'updateOccupancy').mockImplementation(async (groupId) => {
+            if (failedGroupId === null && groupIds.includes(groupId)) {
+                failedGroupId = groupId;
+                throw new Error('Update failed');
+            }
+            await updateOccupancy(groupId);
+        });
+
+        await RegistrationService.freeExpiredReservations();
+
+        const other = reservations.find((r) => r.group.id !== failedGroupId)!;
+        expect(await usedStock(other.group)).toBe(0);
+        expect(other.group.settings.reservedMembers).toBe(0);
     });
 
     test('does not free a reservation that was made again after it expired', async () => {

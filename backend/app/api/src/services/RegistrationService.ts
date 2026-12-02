@@ -579,7 +579,16 @@ export const RegistrationService = {
         }
 
         for (const groupId of groupIds) {
-            await GroupService.updateOccupancy(groupId);
+            try {
+                await GroupService.updateOccupancy(groupId);
+            } catch (e) {
+                // The reservations are freed already: keep updating the other groups
+                console.error(
+                    'Failed to update the occupancy after freeing reservations',
+                    groupId,
+                    e,
+                );
+            }
         }
     },
 
