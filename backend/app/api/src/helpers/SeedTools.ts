@@ -67,7 +67,7 @@ type BatchProcessorArgs<T> = {
 };
 
 class BatchProcessor<T> {
-    private currentBatch: Promise<void>[] = [];
+    private currentBatch: (() => Promise<void>)[] = [];
     private readonly batchSize: number;
     private readonly originalAction: (item: T) => Promise<void>;
     private action: (item: T) => Promise<void>;
@@ -92,19 +92,35 @@ class BatchProcessor<T> {
             await this.finishCurrentBatch();
         }
 
-        this.currentBatch.push(this.action(item));
+        if (this.useTransactionPerBatch) {
+            // Only started inside the transaction of the batch, so their queries are part of it
+            this.currentBatch.push(() => this.action(item));
+            return;
+        }
+        const started = this.action(item);
+        // Handled when the batch finishes: until then the caller can be fetching the next items, and
+        // an unhandled rejection would stop the process
+        started.catch(() => {});
+        this.currentBatch.push(() => started);
     }
 
     private async finishCurrentBatch() {
         const batch = this.currentBatch;
         this.currentBatch = [];
+        if (batch.length === 0) {
+            return;
+        }
 
         if (this.useTransactionPerBatch) {
+            // One after another: they share the connection of the transaction anyway, and no other
+            // action runs after a failure (a deadlock already ended the transaction)
             await Database.beginTransaction(async () => {
-                await allSettledButThrowFirst(batch);
+                for (const action of batch) {
+                    await action();
+                }
             });
         } else {
-            await allSettledButThrowFirst(batch);
+            await allSettledButThrowFirst(batch.map((action) => action()));
         }
     }
 
