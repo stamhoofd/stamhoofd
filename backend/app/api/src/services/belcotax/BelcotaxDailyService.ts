@@ -1,0 +1,115 @@
+import { BelcotaxConnection, BelcotaxSubmission } from '@stamhoofd/models';
+import { DocumentStatus } from '@stamhoofd/structures';
+import { BelcotaxSubmissionStatus } from '@stamhoofd/structures/belcotax/BelcotaxSubmission.js';
+import { sleep } from '@stamhoofd/utility';
+
+import { BelcotaxSubmissionService } from './BelcotaxSubmissionService.js';
+import { BelcotaxConnectionService } from './connection/BelcotaxConnectionService.js';
+
+/**
+ * Refresh tokens live 7 days. Refreshing a few days early leaves room for nights the cron did not run.
+ */
+const refreshBefore = 3 * 24 * 60 * 60 * 1000;
+
+/**
+ * The nightly run: sends what Belcotax should have for every connection, and keeps connections alive that will need
+ * to send automatic changes.
+ */
+export class BelcotaxDailyService {
+    static async run() {
+        const connections = (await BelcotaxConnection.select().orderBy('createdAt').fetch()).filter(
+            (c) => !c.hasAuthProblem,
+        );
+
+        // A bulk still in progress (for example after a restart) blocks a new one of the same connection
+        const previous: BelcotaxSubmission[] = [];
+        for (const connection of connections) {
+            const submission = await BelcotaxSubmission.getInProgress(connection.id);
+            if (submission) {
+                previous.push(submission);
+            }
+        }
+        await this.pollAll(previous);
+
+        // Every connection first, so the time Belcotax needs to check the bulks overlaps
+        const sent: BelcotaxSubmission[] = [];
+        for (const connection of connections) {
+            if (previous.some((s) => s.connectionId === connection.id && this.isOpen(s))) {
+                continue;
+            }
+            try {
+                const submission = await BelcotaxSubmissionService.submit(
+                    connection,
+                    connection.organizationId,
+                    { followUp: false },
+                );
+                if (submission) {
+                    sent.push(submission);
+                }
+            } catch (e) {
+                console.error(
+                    `Belcotax: the nightly bulk of connection ${connection.id} failed`,
+                    e,
+                );
+            }
+        }
+        await this.pollAll(sent);
+
+        for (const connection of connections) {
+            await this.keepAlive(connection);
+        }
+    }
+
+    private static isOpen(submission: BelcotaxSubmission) {
+        return submission.status === BelcotaxSubmissionStatus.InProgress;
+    }
+
+    /**
+     * What is still in progress after the last delay is polled again the next night
+     */
+    private static async pollAll(submissions: BelcotaxSubmission[]) {
+        for (const delay of BelcotaxSubmissionService.followUpDelays) {
+            const open = submissions.filter((s) => this.isOpen(s));
+            if (open.length === 0) {
+                return;
+            }
+            await sleep(delay);
+            for (const submission of open) {
+                await BelcotaxSubmissionService.poll(submission);
+            }
+        }
+    }
+
+    /**
+     * Only for a template that still changes by itself. Other certificates only change by an edit of an
+     * administrator, who is then asked to connect again when the connection expired.
+     */
+    private static async keepAlive(connection: BelcotaxConnection) {
+        await connection.refresh();
+        if (
+            connection.hasAuthProblem ||
+            connection.validUntil.getTime() > Date.now() + refreshBefore
+        ) {
+            return;
+        }
+        const templates = await BelcotaxSubmissionService.getTemplates(
+            connection,
+            connection.organizationId,
+        );
+        if (
+            !templates.some(
+                (t) => t.status === DocumentStatus.Published && t.updatesEnabled && !t.deletedAt,
+            )
+        ) {
+            return;
+        }
+        try {
+            await BelcotaxConnectionService.run(connection, async () => {});
+        } catch (e) {
+            console.error(
+                `Belcotax: refreshing the tokens of connection ${connection.id} failed`,
+                e,
+            );
+        }
+    }
+}
