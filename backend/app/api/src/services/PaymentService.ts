@@ -59,6 +59,8 @@ import { VATService } from './VATService.js';
 import { STPackageService } from './STPackageService.js';
 import { OrganizationAdminService } from './OrganizationAdminService.js';
 
+type LoadedBalanceItemPayment = BalanceItemPayment & { balanceItem: BalanceItem; payment: Payment };
+
 export class PaymentService {
     static async updateReversedPaymentsFor(payment: Payment) {
         if (payment.reversingPaymentId) {
@@ -90,12 +92,7 @@ export class PaymentService {
      */
     private static async withLockedBalanceItemPayments(
         payment: Payment,
-        handler: (
-            balanceItemPayments: (BalanceItemPayment & {
-                balanceItem: BalanceItem;
-                payment: Payment;
-            })[],
-        ) => Promise<void>,
+        handler: (balanceItemPayments: LoadedBalanceItemPayment[]) => Promise<void>,
     ) {
         const loadBalanceItemPayments = async () =>
             (await BalanceItemPayment.where({ paymentId: payment.id })).map((r) =>
@@ -136,6 +133,40 @@ export class PaymentService {
                 return;
             }
         }
+    }
+
+    /**
+     * Runs the change for every balance item payment of the payment while their balance items are
+     * locked, then updates the balance items, the orders they belong to and the refunded amount. The
+     * cached balances are flushed after releasing the locks: reallocation, part of the cache
+     * updates, takes them too.
+     */
+    private static async updateBalanceItemPayments(
+        payment: Payment,
+        organization: Organization,
+        change?: (balanceItemPayment: LoadedBalanceItemPayment) => Promise<void>,
+    ) {
+        await this.withLockedBalanceItemPayments(payment, async (balanceItemPayments) => {
+            if (change) {
+                for (const balanceItemPayment of balanceItemPayments) {
+                    await change(balanceItemPayment);
+                }
+            }
+
+            await BalanceItemService.updatePaidAndPending(
+                balanceItemPayments.map((p) => p.balanceItem),
+            );
+
+            // Make sure clients refetch the orders these balance items belong to
+            await BalanceItemService.markOrdersUpdated(
+                balanceItemPayments.map((p) => p.balanceItem),
+            );
+
+            await this.updateReversedPaymentsFor(payment);
+        });
+
+        // Flush caches so data is up to date in response
+        await BalanceItemService.flushCaches(organization.id);
     }
 
     static async handlePaymentStatusUpdate(
@@ -179,32 +210,12 @@ export class PaymentService {
                     payment.paidAt = paidAt ?? new Date();
                     await payment.save();
 
-                    await this.withLockedBalanceItemPayments(
+                    await this.updateBalanceItemPayments(
                         payment,
-                        async (balanceItemPayments) => {
-                            for (const balanceItemPayment of balanceItemPayments) {
-                                await BalanceItemPaymentService.markPaid(
-                                    balanceItemPayment,
-                                    organization,
-                                );
-                            }
-
-                            await BalanceItemService.updatePaidAndPending(
-                                balanceItemPayments.map((p) => p.balanceItem),
-                            );
-
-                            // Make sure clients refetch the orders these balance items belong to
-                            await BalanceItemService.markOrdersUpdated(
-                                balanceItemPayments.map((p) => p.balanceItem),
-                            );
-
-                            await this.updateReversedPaymentsFor(payment);
-                        },
+                        organization,
+                        (balanceItemPayment) =>
+                            BalanceItemPaymentService.markPaid(balanceItemPayment, organization),
                     );
-
-                    // Flush caches so data is up to date in response. Only after releasing the locks:
-                    // reallocation (part of the cache updates) takes them too
-                    await BalanceItemService.flushCaches(organization.id);
 
                     if (
                         payment.price >= 100_00 &&
@@ -251,63 +262,23 @@ export class PaymentService {
                 // If OLD status was succeeded, we need to revert the actions
                 if (oldStatus === PaymentStatus.Succeeded) {
                     // No longer succeeded
-                    await this.withLockedBalanceItemPayments(
+                    await this.updateBalanceItemPayments(
                         payment,
-                        async (balanceItemPayments) => {
-                            for (const balanceItemPayment of balanceItemPayments) {
-                                await BalanceItemPaymentService.undoPaid(
-                                    balanceItemPayment,
-                                    organization,
-                                );
-                            }
-
-                            await BalanceItemService.updatePaidAndPending(
-                                balanceItemPayments.map((p) => p.balanceItem),
-                            );
-
-                            // Make sure clients refetch the orders these balance items belong to
-                            await BalanceItemService.markOrdersUpdated(
-                                balanceItemPayments.map((p) => p.balanceItem),
-                            );
-
-                            await this.updateReversedPaymentsFor(payment);
-                        },
+                        organization,
+                        (balanceItemPayment) =>
+                            BalanceItemPaymentService.undoPaid(balanceItemPayment, organization),
                     );
-
-                    // Flush caches so data is up to date in response. Only after releasing the locks:
-                    // reallocation (part of the cache updates) takes them too
-                    await BalanceItemService.flushCaches(organization.id);
                 }
 
                 // Moved to failed
                 if (status === PaymentStatus.Failed) {
                     console.log('Marking as failed', payment.id);
-                    await this.withLockedBalanceItemPayments(
+                    await this.updateBalanceItemPayments(
                         payment,
-                        async (balanceItemPayments) => {
-                            for (const balanceItemPayment of balanceItemPayments) {
-                                await BalanceItemPaymentService.markFailed(
-                                    balanceItemPayment,
-                                    organization,
-                                );
-                            }
-
-                            await BalanceItemService.updatePaidAndPending(
-                                balanceItemPayments.map((p) => p.balanceItem),
-                            );
-
-                            // Make sure clients refetch the orders these balance items belong to
-                            await BalanceItemService.markOrdersUpdated(
-                                balanceItemPayments.map((p) => p.balanceItem),
-                            );
-
-                            await this.updateReversedPaymentsFor(payment);
-                        },
+                        organization,
+                        (balanceItemPayment) =>
+                            BalanceItemPaymentService.markFailed(balanceItemPayment, organization),
                     );
-
-                    // Flush caches so data is up to date in response. Only after releasing the locks:
-                    // reallocation (part of the cache updates) takes them too
-                    await BalanceItemService.flushCaches(organization.id);
 
                     if (payment.type === PaymentType.Payment) {
                         await this.handlePaymentFailed(payment, organization);
@@ -317,32 +288,12 @@ export class PaymentService {
                 // If OLD status was FAILED, we need to revert the actions
                 if (oldStatus === PaymentStatus.Failed) {
                     // OLD FAILED!! -> NOW PENDING
-                    await this.withLockedBalanceItemPayments(
+                    await this.updateBalanceItemPayments(
                         payment,
-                        async (balanceItemPayments) => {
-                            for (const balanceItemPayment of balanceItemPayments) {
-                                await BalanceItemPaymentService.undoFailed(
-                                    balanceItemPayment,
-                                    organization,
-                                );
-                            }
-
-                            await BalanceItemService.updatePaidAndPending(
-                                balanceItemPayments.map((p) => p.balanceItem),
-                            );
-
-                            // Make sure clients refetch the orders these balance items belong to
-                            await BalanceItemService.markOrdersUpdated(
-                                balanceItemPayments.map((p) => p.balanceItem),
-                            );
-
-                            await this.updateReversedPaymentsFor(payment);
-                        },
+                        organization,
+                        (balanceItemPayment) =>
+                            BalanceItemPaymentService.undoFailed(balanceItemPayment, organization),
                     );
-
-                    // Flush caches so data is up to date in response. Only after releasing the locks:
-                    // reallocation (part of the cache updates) takes them too
-                    await BalanceItemService.flushCaches(organization.id);
                 }
             },
         );
@@ -359,22 +310,7 @@ export class PaymentService {
                 fallbackOrganizationId: payment.organizationId,
             },
             async () => {
-                await this.withLockedBalanceItemPayments(payment, async (balanceItemPayments) => {
-                    await BalanceItemService.updatePaidAndPending(
-                        balanceItemPayments.map((p) => p.balanceItem),
-                    );
-
-                    // Make sure clients refetch the orders these balance items belong to
-                    await BalanceItemService.markOrdersUpdated(
-                        balanceItemPayments.map((p) => p.balanceItem),
-                    );
-
-                    await this.updateReversedPaymentsFor(payment);
-                });
-
-                // Flush caches so data is up to date in response. Only after releasing the locks:
-                // reallocation (part of the cache updates) takes them too
-                await BalanceItemService.flushCaches(organization.id);
+                await this.updateBalanceItemPayments(payment, organization);
             },
         );
     }

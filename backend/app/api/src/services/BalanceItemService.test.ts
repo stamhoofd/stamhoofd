@@ -73,6 +73,9 @@ describe('BalanceItemService.runLocked', () => {
                 BalanceItemService.flushCaches(balanceItem.organizationId),
             ),
         ).rejects.toThrow('while holding a balance item lock');
+        await expect(
+            BalanceItemService.runLocked([balanceItem.id], () => BalanceItemService.flushAll()),
+        ).rejects.toThrow('while holding a balance item lock');
     });
 
     test('Rejects with the error of the handler, and releases the locks', async () => {

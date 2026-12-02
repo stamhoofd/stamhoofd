@@ -1,11 +1,13 @@
-import type { BalanceItem, Organization } from '@stamhoofd/models';
+import type { Organization } from '@stamhoofd/models';
 import {
+    BalanceItem,
     BalanceItemFactory,
     BalanceItemPayment,
     MemberFactory,
     OrderFactory,
     OrganizationFactory,
     Payment,
+    Webshop,
     WebshopFactory,
 } from '@stamhoofd/models';
 import { PaymentMethod, PaymentStatus } from '@stamhoofd/structures';
@@ -170,7 +172,7 @@ describe('PaymentService.handlePaymentStatusUpdate', () => {
         }
 
         async function finishes(change: Promise<void>) {
-            return await Promise.race([change.then(() => true), sleep(5000).then(() => false)]);
+            return await Promise.race([change.then(() => true), sleep(2000).then(() => false)]);
         }
 
         test.each([
@@ -197,6 +199,21 @@ describe('PaymentService.handlePaymentStatusUpdate', () => {
                 true,
             );
         });
+    });
+
+    test('Puts the order number in the name of a balance item that was already paid', async () => {
+        const order = await createOrder();
+        const balanceItem = await createBalanceItem(order.id);
+        balanceItem.name = 'Bestelling';
+        balanceItem.paidAt = new Date();
+        await balanceItem.save();
+
+        await markPaid(await createPayment([balanceItem]));
+
+        const webshop = (await Webshop.getByID(order.webshopId))!;
+        expect((await BalanceItem.getByID(balanceItem.id))?.name).toBe(
+            order.generateBalanceDescription(webshop),
+        );
     });
 
     test('Uses the balance items of the payment at the time it gets the lock', async () => {

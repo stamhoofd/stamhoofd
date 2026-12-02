@@ -16,16 +16,10 @@ import {
     TranslatedString,
 } from '@stamhoofd/structures';
 import { sleep } from '@stamhoofd/utility';
-import type { ReallocationOperations } from './PaymentReallocationService.js';
 import { PaymentReallocationService } from './PaymentReallocationService.js';
-import { BalanceItemService } from './BalanceItemService.js';
+import { BalanceItemService, reallocationOperations } from './BalanceItemService.js';
 
 let sharedOrganization: Organization | undefined;
-
-const reallocationOperations: ReallocationOperations = {
-    runLocked: (balanceItemIds, handler) => BalanceItemService.runLocked(balanceItemIds, handler),
-    updatePaidAndPending: (items) => BalanceItemService.updatePaidAndPending(items),
-};
 
 async function getOrganization() {
     if (!sharedOrganization) {

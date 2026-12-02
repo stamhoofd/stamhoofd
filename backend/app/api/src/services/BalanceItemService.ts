@@ -35,7 +35,7 @@ import { WebshopCrowdfundingService } from './WebshopCrowdfundingService.js';
 // The queues of BalanceItemService.runLocked
 const lockQueuePrefix = 'balance-item-update/';
 
-const reallocationOperations: ReallocationOperations = {
+export const reallocationOperations: ReallocationOperations = {
     runLocked: (balanceItemIds, handler) => BalanceItemService.runLocked(balanceItemIds, handler),
     updatePaidAndPending: (items) => BalanceItemService.updatePaidAndPending(items),
 };
