@@ -10,16 +10,24 @@ import {
 import { Country } from '@stamhoofd/types/Country';
 import { Language } from '@stamhoofd/types/Language';
 import { TestUtils } from '@stamhoofd/test-utils';
-import type { Organization, RegistrationPeriod } from '@stamhoofd/models';
+import { Database } from '@stamhoofd/node-database';
+import type { Organization, RegistrationPeriod, Webshop } from '@stamhoofd/models';
 import {
     Email,
     EmailTemplateFactory,
+    GroupFactory,
     OrganizationFactory,
     RegistrationPeriodFactory,
+    WebshopFactory,
 } from '@stamhoofd/models';
 import { FileSignService } from '../services/FileSignService.js';
 import type { EmailBuilderOptions } from './EmailBuilder.js';
-import { getEmailBuilder, removeUnusedReplacements, sendEmailTemplate } from './EmailBuilder.js';
+import {
+    getEmailBuilder,
+    getEmailTemplate,
+    removeUnusedReplacements,
+    sendEmailTemplate,
+} from './EmailBuilder.js';
 
 describe('sendEmailTemplate with translations', () => {
     let period: RegistrationPeriod;
@@ -302,6 +310,98 @@ describe('sendEmailTemplate with translations', () => {
         expect(french.html).not.toContain('__PLACEHOLDER__');
         expect(fallback.html).toContain('Default REPLACED');
         expect(fallback.html).not.toContain('__PLACEHOLDER__');
+    });
+});
+
+describe('getEmailTemplate', () => {
+    const type = EmailTemplateType.TicketsConfirmation;
+    let organization: Organization;
+    let webshop: Webshop;
+
+    beforeEach(async () => {
+        await Database.delete('DELETE FROM `email_templates` WHERE `type` = ?', [type]);
+        organization = await new OrganizationFactory({}).create();
+        webshop = await new WebshopFactory({ organizationId: organization.id }).create();
+    });
+
+    async function createTemplate(options: {
+        organization?: Organization;
+        webshopId?: string;
+        groupId?: string;
+    }) {
+        return await new EmailTemplateFactory({ type, ...options }).create();
+    }
+
+    async function getTemplateId() {
+        return (await getEmailTemplate({ type, webshop, organizationId: organization.id }))?.id;
+    }
+
+    test('Uses the template of the webshop before the defaults of the organization and platform', async () => {
+        await createTemplate({});
+        await createTemplate({ organization });
+        const template = await createTemplate({ organization, webshopId: webshop.id });
+
+        expect(await getTemplateId()).toBe(template.id);
+    });
+
+    test('Uses the default of the organization when the webshop has no template', async () => {
+        await createTemplate({});
+        const template = await createTemplate({ organization });
+
+        expect(await getTemplateId()).toBe(template.id);
+    });
+
+    test('Uses the default of the platform when the organization has no template', async () => {
+        const template = await createTemplate({});
+
+        expect(await getTemplateId()).toBe(template.id);
+    });
+
+    test('Never uses the template of another organization or webshop', async () => {
+        const template = await createTemplate({});
+        const otherOrganization = await new OrganizationFactory({}).create();
+        const otherWebshop = await new WebshopFactory({ organizationId: organization.id }).create();
+        await createTemplate({ organization: otherOrganization });
+        await createTemplate({ organization, webshopId: otherWebshop.id });
+
+        expect(await getTemplateId()).toBe(template.id);
+    });
+
+    test('Uses the template of the group before the default of the organization, and never for a webshop', async () => {
+        const group = await new GroupFactory({ organization }).create();
+        const organizationDefault = await createTemplate({ organization });
+        const template = await createTemplate({ organization, groupId: group.id });
+
+        const found = await getEmailTemplate({ type, group, organizationId: organization.id });
+        expect(found?.id).toBe(template.id);
+        expect(await getTemplateId()).toBe(organizationDefault.id);
+    });
+
+    test('Without a webshop, never uses the template of a webshop of the organization', async () => {
+        await createTemplate({ organization, webshopId: webshop.id });
+        const template = await createTemplate({});
+
+        const found = await getEmailTemplate({ type, organizationId: organization.id });
+        expect(found?.id).toBe(template.id);
+    });
+
+    test('Without an organization, never uses the template of an organization', async () => {
+        await createTemplate({ organization });
+        const template = await createTemplate({});
+
+        expect((await getEmailTemplate({ type }))?.id).toBe(template.id);
+    });
+
+    test('With a group but without an organization, never uses the template of an organization', async () => {
+        const group = await new GroupFactory({ organization }).create();
+        await createTemplate({ organization, groupId: group.id });
+        const template = await createTemplate({});
+
+        expect((await getEmailTemplate({ type, group }))?.id).toBe(template.id);
+    });
+
+    test('Returns nothing when there is no template', async () => {
+        expect(await getTemplateId()).toBeUndefined();
     });
 });
 

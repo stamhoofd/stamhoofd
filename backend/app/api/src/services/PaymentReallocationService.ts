@@ -9,6 +9,16 @@ import {
     PaymentType,
 } from '@stamhoofd/structures';
 import { Sorter } from '@stamhoofd/utility';
+import { QueueHandler } from '@stamhoofd/queues';
+
+/**
+ * The balance item operations of BalanceItemService that reallocation uses. Passed in to avoid an
+ * import cycle (DEV-159).
+ */
+export type ReallocationOperations = {
+    runLocked: (balanceItemIds: string[], handler: () => Promise<void>) => Promise<void>;
+    updatePaidAndPending: (items: BalanceItem[]) => Promise<void>;
+};
 
 type BalanceItemWithRemaining = {
     balanceItem: BalanceItem;
@@ -37,7 +47,7 @@ export const PaymentReallocationService = {
         organizationId: string,
         objectId: string,
         type: ReceivableBalanceType,
-        updatePaidAndPending: (items: BalanceItem[]) => Promise<void>,
+        operations: ReallocationOperations,
     ) {
         if (STAMHOOFD.environment === 'production') {
             // Disabled on production for now
@@ -45,347 +55,19 @@ export const PaymentReallocationService = {
             return;
         }
 
-        let balanceItems = (
-            await CachedBalance.balanceForObjects(organizationId, [objectId], type)
-        ).filter((b) => b.isAfterDueDate);
-
-        const didMerge: BalanceItem[] = [];
-
-        // First try to merge balance items that are the same and have canceled variants
-        for (const balanceItem of balanceItems) {
-            if (balanceItem.status !== BalanceItemStatus.Due) {
-                continue;
-            }
-
-            const similarDueItems = balanceItems.filter(
-                (b) =>
-                    b.id !== balanceItem.id &&
-                    b.type === balanceItem.type &&
-                    b.status === BalanceItemStatus.Due &&
-                    doBalanceItemRelationsMatch(b.relations, balanceItem.relations, 0),
-            );
-
-            if (similarDueItems.length) {
-                // Not possible to merge into one: there are 2 due items
-                continue;
-            }
-            const similarCanceledItems = balanceItems.filter(
-                (b) =>
-                    b.id !== balanceItem.id &&
-                    b.type === balanceItem.type &&
-                    b.status !== BalanceItemStatus.Due &&
-                    (b.pricePaid !== 0 || b.pricePending !== 0) &&
-                    doBalanceItemRelationsMatch(b.relations, balanceItem.relations, 0),
-            );
-
-            if (similarCanceledItems.length) {
-                await this.mergeBalanceItems(balanceItem, similarCanceledItems);
-                didMerge.push(balanceItem, ...similarCanceledItems);
-            }
-        }
-
-        if (didMerge.length) {
-            // Update outstanding
-            await updatePaidAndPending(didMerge);
-
-            // Reload balance items
-            balanceItems = (
+        // Reallocation moves balance item payments between the balance items of the object and
+        // changes their paid amounts, so it takes the same locks as payment changes. The throttled
+        // balance queues can start it from inside a locked payment change: leave that context,
+        // otherwise its locks would count as already held.
+        await QueueHandler.asyncLocalStorage.exit(async () => {
+            const ids = (
                 await CachedBalance.balanceForObjects(organizationId, [objectId], type)
-            ).filter((b) => b.isAfterDueDate);
-        }
+            ).map((b) => b.id);
 
-        // The algorithm:
-        // Search balance items that were paid too much, or have a negative open amount.
-        // Find the best match in the positive list (balances that have an open amount). Try to find either:
-        // - Same type, One with the same relation ids and the same amount -> special case: try to move the balance item payments around since this is safe (no impact on finances or tax)
-        // - Same type, One with the same relation ids
-        // - Same type, tne with one mismatching relation ids (e.g. same group id, different price id; same webshop, same product, different price)
-        // - Same type, One with two mismatching relation ids (e.g. same webshop, different product)
-        // - Same type, same amount
-        // - Same type
-        // - Unrelated balance items
-        // This priority must be given for each balance item, so we start with priority 1 for all items, then priority 2 for all items...
-        // The result should be a list of postive and negative balance items that is maximized (as much paid items should have been resolved) and equals zero.
-
-        const negativeItems = balanceItems
-            .filter((b) => b.priceOpen < 0)
-            .map((balanceItem) => ({ balanceItem, remaining: balanceItem.priceOpen }));
-        const positiveItems = balanceItems
-            .filter((b) => b.priceOpen > 0)
-            .map((balanceItem) => ({ balanceItem, remaining: balanceItem.priceOpen }));
-
-        // If the total remaining is zero, we'll just merge everything together. This removes the restriction that two merged balance items should have the same remaining amount.
-        const canReachZero =
-            negativeItems.reduce((p, i) => p + i.remaining, 0) ===
-            -positiveItems.reduce((p, i) => p + i.remaining, 0);
-
-        // Rules:
-        // Total outstanding amount should be zero to merge all items into one payment reallocation
-        // otherwise, only swap if the amounts match exactly
-
-        if (negativeItems.length === 0 || positiveItems.length === 0) {
-            return;
-        }
-
-        // Now we reach the part where we are going to create reallocation payments (we are no longer going to alter existing payments)
-        const pendingPayment = new Map<BalanceItem, number>();
-
-        const matchMethods: {
-            alterPayments: boolean;
-            match: (
-                negativeItem: BalanceItemWithRemaining,
-                positive: BalanceItemWithRemaining,
-            ) => boolean;
-        }[] = [
-            {
-                // Priority 1: same type, same relation ids, same amount
-                alterPayments: true,
-                match: (negativeItem, p) => {
-                    return (
-                        p.remaining === -negativeItem.remaining &&
-                        p.balanceItem.type === negativeItem.balanceItem.type &&
-                        doBalanceItemRelationsMatch(
-                            p.balanceItem.relations,
-                            negativeItem.balanceItem.relations,
-                            0,
-                        )
-                    );
-                },
-            },
-            {
-                // Priority 1: same type, same relation ids, same amount
-                alterPayments: false,
-                match: (negativeItem, p) => {
-                    return (
-                        p.remaining === -negativeItem.remaining &&
-                        p.balanceItem.type === negativeItem.balanceItem.type &&
-                        doBalanceItemRelationsMatch(
-                            p.balanceItem.relations,
-                            negativeItem.balanceItem.relations,
-                            0,
-                        )
-                    );
-                },
-            },
-            {
-                // Priority 2: same type, same relation ids, different amount
-                alterPayments: true,
-                match: (negativeItem, p) => {
-                    return (
-                        p.balanceItem.type === negativeItem.balanceItem.type &&
-                        doBalanceItemRelationsMatch(
-                            p.balanceItem.relations,
-                            negativeItem.balanceItem.relations,
-                            0,
-                        )
-                    );
-                },
-            },
-            {
-                // Priority 2: same type, same relation ids, different amount
-                alterPayments: false,
-                match: (negativeItem, p) => {
-                    return (
-                        p.balanceItem.type === negativeItem.balanceItem.type &&
-                        doBalanceItemRelationsMatch(
-                            p.balanceItem.relations,
-                            negativeItem.balanceItem.relations,
-                            0,
-                        )
-                    );
-                },
-            },
-            {
-                // Priority 3: same type, one mismatching relation id, same amount
-                alterPayments: false,
-                match: (negativeItem, p) => {
-                    return (
-                        p.remaining === -negativeItem.remaining &&
-                        p.balanceItem.type === negativeItem.balanceItem.type &&
-                        doBalanceItemRelationsMatch(
-                            p.balanceItem.relations,
-                            negativeItem.balanceItem.relations,
-                            1,
-                        )
-                    );
-                },
-            },
-            {
-                // Priority 3: same type, one mismatching relation id
-                alterPayments: false,
-                match: (negativeItem, p) => {
-                    return (
-                        p.balanceItem.type === negativeItem.balanceItem.type &&
-                        doBalanceItemRelationsMatch(
-                            p.balanceItem.relations,
-                            negativeItem.balanceItem.relations,
-                            1,
-                        )
-                    );
-                },
-            },
-            {
-                // Priority 4: same type, two mismatching relation ids, same amount
-                alterPayments: false,
-                match: (negativeItem, p) => {
-                    return (
-                        p.remaining === -negativeItem.remaining &&
-                        p.balanceItem.type === negativeItem.balanceItem.type &&
-                        doBalanceItemRelationsMatch(
-                            p.balanceItem.relations,
-                            negativeItem.balanceItem.relations,
-                            2,
-                        )
-                    );
-                },
-            },
-            {
-                // Priority 4: same type, two mismatching relation ids
-                alterPayments: false,
-                match: (negativeItem, p) => {
-                    return (
-                        p.balanceItem.type === negativeItem.balanceItem.type &&
-                        doBalanceItemRelationsMatch(
-                            p.balanceItem.relations,
-                            negativeItem.balanceItem.relations,
-                            2,
-                        )
-                    );
-                },
-            },
-            {
-                // Priority 5: same type, same amount
-                alterPayments: false,
-                match: (negativeItem, p) => {
-                    return (
-                        p.balanceItem.type === negativeItem.balanceItem.type &&
-                        p.remaining === -negativeItem.remaining
-                    );
-                },
-            },
-            {
-                // Priority 6: same amount
-                alterPayments: false,
-                match: (negativeItem, p) => {
-                    return p.remaining === -negativeItem.remaining;
-                },
-            },
-            {
-                // Priority 6: same type
-                alterPayments: false,
-                match: (negativeItem, p) => {
-                    return p.balanceItem.type === negativeItem.balanceItem.type;
-                },
-            },
-            {
-                // Priority: any
-                alterPayments: false,
-                match: (negativeItem, p) => {
-                    return true;
-                },
-            },
-        ];
-
-        for (const matchMethod of matchMethods) {
-            // Sort negative items on hight > low
-            negativeItems.sort((a, b) => b.remaining - a.remaining);
-
-            // Sort positive items on due date, then hight > low
-            positiveItems.sort((a, b) =>
-                Sorter.stack(
-                    Sorter.byDateValue(
-                        b.balanceItem.dueAt ?? new Date(0),
-                        a.balanceItem.dueAt ?? new Date(0),
-                    ),
-                    b.remaining - a.remaining,
-                ),
-            );
-
-            for (const negativeItem of negativeItems) {
-                if (negativeItem.remaining >= 0) {
-                    continue;
-                }
-
-                const match = positiveItems.find((p) => {
-                    return (
-                        p.remaining > 0 &&
-                        matchMethod.match(negativeItem, p) &&
-                        (matchMethod.alterPayments ||
-                            canReachZero ||
-                            p.remaining === -negativeItem.remaining)
-                    );
-                });
-
-                if (!match) {
-                    continue;
-                }
-
-                if (matchMethod.alterPayments) {
-                    await this.swapPayments(negativeItem, match);
-                } else {
-                    if (match.remaining !== -negativeItem.remaining) {
-                        if (!canReachZero) {
-                            continue;
-                        }
-                    }
-
-                    // Add to pending payment
-                    const moveAmount = Math.min(match.remaining, -negativeItem.remaining);
-
-                    negativeItem.remaining += moveAmount;
-                    match.remaining -= moveAmount;
-
-                    pendingPayment.set(
-                        negativeItem.balanceItem,
-                        (pendingPayment.get(negativeItem.balanceItem) ?? 0) - moveAmount,
-                    );
-                    pendingPayment.set(
-                        match.balanceItem,
-                        (pendingPayment.get(match.balanceItem) ?? 0) + moveAmount,
-                    );
-                }
-            }
-        }
-
-        // Create payment
-        if (pendingPayment.size !== 0) {
-            // Assert total is zero
-            const total = Array.from(pendingPayment.values()).reduce((a, b) => a + b, 0);
-            if (total !== 0) {
-                throw new Error('Total is not zero');
-            }
-            const systemUser = await User.getSystem();
-
-            const payment = new Payment();
-            payment.adminUserId = systemUser.id;
-            payment.organizationId = organizationId;
-            payment.price = 0;
-            payment.type = PaymentType.Reallocation;
-            payment.method = PaymentMethod.Unknown;
-            payment.status = PaymentStatus.Succeeded;
-            payment.paidAt = new Date();
-            await payment.save();
-
-            // Create balance item payments
-            for (const [balanceItem, price] of pendingPayment) {
-                const balanceItemPayment = new BalanceItemPayment();
-                balanceItemPayment.balanceItemId = balanceItem.id;
-                balanceItemPayment.paymentId = payment.id;
-                balanceItemPayment.price = price;
-                balanceItemPayment.organizationId = organizationId;
-                await balanceItemPayment.save();
-            }
-        }
-
-        // Update outstanding
-        await updatePaidAndPending([
-            ...negativeItems
-                .filter((n) => n.remaining !== n.balanceItem.priceOpen)
-                .map((n) => n.balanceItem),
-            ...positiveItems
-                .filter((p) => p.remaining !== p.balanceItem.priceOpen)
-                .map((p) => p.balanceItem),
-        ]);
+            await operations.runLocked(ids, async () => {
+                await reallocateLocked(organizationId, objectId, type, new Set(ids), operations);
+            });
+        });
     },
 
     async swapPayments(negativeItem: BalanceItemWithRemaining, match: BalanceItemWithRemaining) {
@@ -532,3 +214,358 @@ export const PaymentReallocationService = {
         }
     },
 };
+
+/**
+ * Only call this while holding the locks of lockedIds (see reallocate). Balance items that were
+ * added after locking are left for the next reallocation.
+ */
+async function reallocateLocked(
+    organizationId: string,
+    objectId: string,
+    type: ReceivableBalanceType,
+    lockedIds: Set<string>,
+    operations: ReallocationOperations,
+) {
+    const loadBalanceItems = async () =>
+        (await CachedBalance.balanceForObjects(organizationId, [objectId], type)).filter(
+            (b) => b.isAfterDueDate && lockedIds.has(b.id),
+        );
+
+    let balanceItems = await loadBalanceItems();
+
+    const didMerge: BalanceItem[] = [];
+
+    // First try to merge balance items that are the same and have canceled variants
+    for (const balanceItem of balanceItems) {
+        if (balanceItem.status !== BalanceItemStatus.Due) {
+            continue;
+        }
+
+        const similarDueItems = balanceItems.filter(
+            (b) =>
+                b.id !== balanceItem.id &&
+                b.type === balanceItem.type &&
+                b.status === BalanceItemStatus.Due &&
+                doBalanceItemRelationsMatch(b.relations, balanceItem.relations, 0),
+        );
+
+        if (similarDueItems.length) {
+            // Not possible to merge into one: there are 2 due items
+            continue;
+        }
+        const similarCanceledItems = balanceItems.filter(
+            (b) =>
+                b.id !== balanceItem.id &&
+                b.type === balanceItem.type &&
+                b.status !== BalanceItemStatus.Due &&
+                (b.pricePaid !== 0 || b.pricePending !== 0) &&
+                doBalanceItemRelationsMatch(b.relations, balanceItem.relations, 0),
+        );
+
+        if (similarCanceledItems.length) {
+            await PaymentReallocationService.mergeBalanceItems(balanceItem, similarCanceledItems);
+            didMerge.push(balanceItem, ...similarCanceledItems);
+        }
+    }
+
+    if (didMerge.length) {
+        // Update outstanding
+        await operations.updatePaidAndPending(didMerge);
+
+        // Reload balance items
+        balanceItems = await loadBalanceItems();
+    }
+
+    // The algorithm:
+    // Search balance items that were paid too much, or have a negative open amount.
+    // Find the best match in the positive list (balances that have an open amount). Try to find either:
+    // - Same type, One with the same relation ids and the same amount -> special case: try to move the balance item payments around since this is safe (no impact on finances or tax)
+    // - Same type, One with the same relation ids
+    // - Same type, tne with one mismatching relation ids (e.g. same group id, different price id; same webshop, same product, different price)
+    // - Same type, One with two mismatching relation ids (e.g. same webshop, different product)
+    // - Same type, same amount
+    // - Same type
+    // - Unrelated balance items
+    // This priority must be given for each balance item, so we start with priority 1 for all items, then priority 2 for all items...
+    // The result should be a list of postive and negative balance items that is maximized (as much paid items should have been resolved) and equals zero.
+
+    const negativeItems = balanceItems
+        .filter((b) => b.priceOpen < 0)
+        .map((balanceItem) => ({ balanceItem, remaining: balanceItem.priceOpen }));
+    const positiveItems = balanceItems
+        .filter((b) => b.priceOpen > 0)
+        .map((balanceItem) => ({ balanceItem, remaining: balanceItem.priceOpen }));
+
+    // If the total remaining is zero, we'll just merge everything together. This removes the restriction that two merged balance items should have the same remaining amount.
+    const canReachZero =
+        negativeItems.reduce((p, i) => p + i.remaining, 0) ===
+        -positiveItems.reduce((p, i) => p + i.remaining, 0);
+
+    // Rules:
+    // Total outstanding amount should be zero to merge all items into one payment reallocation
+    // otherwise, only swap if the amounts match exactly
+
+    if (negativeItems.length === 0 || positiveItems.length === 0) {
+        return;
+    }
+
+    // Now we reach the part where we are going to create reallocation payments (we are no longer going to alter existing payments)
+    const pendingPayment = new Map<BalanceItem, number>();
+
+    const matchMethods: {
+        alterPayments: boolean;
+        match: (
+            negativeItem: BalanceItemWithRemaining,
+            positive: BalanceItemWithRemaining,
+        ) => boolean;
+    }[] = [
+        {
+            // Priority 1: same type, same relation ids, same amount
+            alterPayments: true,
+            match: (negativeItem, p) => {
+                return (
+                    p.remaining === -negativeItem.remaining &&
+                    p.balanceItem.type === negativeItem.balanceItem.type &&
+                    doBalanceItemRelationsMatch(
+                        p.balanceItem.relations,
+                        negativeItem.balanceItem.relations,
+                        0,
+                    )
+                );
+            },
+        },
+        {
+            // Priority 1: same type, same relation ids, same amount
+            alterPayments: false,
+            match: (negativeItem, p) => {
+                return (
+                    p.remaining === -negativeItem.remaining &&
+                    p.balanceItem.type === negativeItem.balanceItem.type &&
+                    doBalanceItemRelationsMatch(
+                        p.balanceItem.relations,
+                        negativeItem.balanceItem.relations,
+                        0,
+                    )
+                );
+            },
+        },
+        {
+            // Priority 2: same type, same relation ids, different amount
+            alterPayments: true,
+            match: (negativeItem, p) => {
+                return (
+                    p.balanceItem.type === negativeItem.balanceItem.type &&
+                    doBalanceItemRelationsMatch(
+                        p.balanceItem.relations,
+                        negativeItem.balanceItem.relations,
+                        0,
+                    )
+                );
+            },
+        },
+        {
+            // Priority 2: same type, same relation ids, different amount
+            alterPayments: false,
+            match: (negativeItem, p) => {
+                return (
+                    p.balanceItem.type === negativeItem.balanceItem.type &&
+                    doBalanceItemRelationsMatch(
+                        p.balanceItem.relations,
+                        negativeItem.balanceItem.relations,
+                        0,
+                    )
+                );
+            },
+        },
+        {
+            // Priority 3: same type, one mismatching relation id, same amount
+            alterPayments: false,
+            match: (negativeItem, p) => {
+                return (
+                    p.remaining === -negativeItem.remaining &&
+                    p.balanceItem.type === negativeItem.balanceItem.type &&
+                    doBalanceItemRelationsMatch(
+                        p.balanceItem.relations,
+                        negativeItem.balanceItem.relations,
+                        1,
+                    )
+                );
+            },
+        },
+        {
+            // Priority 3: same type, one mismatching relation id
+            alterPayments: false,
+            match: (negativeItem, p) => {
+                return (
+                    p.balanceItem.type === negativeItem.balanceItem.type &&
+                    doBalanceItemRelationsMatch(
+                        p.balanceItem.relations,
+                        negativeItem.balanceItem.relations,
+                        1,
+                    )
+                );
+            },
+        },
+        {
+            // Priority 4: same type, two mismatching relation ids, same amount
+            alterPayments: false,
+            match: (negativeItem, p) => {
+                return (
+                    p.remaining === -negativeItem.remaining &&
+                    p.balanceItem.type === negativeItem.balanceItem.type &&
+                    doBalanceItemRelationsMatch(
+                        p.balanceItem.relations,
+                        negativeItem.balanceItem.relations,
+                        2,
+                    )
+                );
+            },
+        },
+        {
+            // Priority 4: same type, two mismatching relation ids
+            alterPayments: false,
+            match: (negativeItem, p) => {
+                return (
+                    p.balanceItem.type === negativeItem.balanceItem.type &&
+                    doBalanceItemRelationsMatch(
+                        p.balanceItem.relations,
+                        negativeItem.balanceItem.relations,
+                        2,
+                    )
+                );
+            },
+        },
+        {
+            // Priority 5: same type, same amount
+            alterPayments: false,
+            match: (negativeItem, p) => {
+                return (
+                    p.balanceItem.type === negativeItem.balanceItem.type &&
+                    p.remaining === -negativeItem.remaining
+                );
+            },
+        },
+        {
+            // Priority 6: same amount
+            alterPayments: false,
+            match: (negativeItem, p) => {
+                return p.remaining === -negativeItem.remaining;
+            },
+        },
+        {
+            // Priority 6: same type
+            alterPayments: false,
+            match: (negativeItem, p) => {
+                return p.balanceItem.type === negativeItem.balanceItem.type;
+            },
+        },
+        {
+            // Priority: any
+            alterPayments: false,
+            match: (negativeItem, p) => {
+                return true;
+            },
+        },
+    ];
+
+    for (const matchMethod of matchMethods) {
+        // Sort negative items on hight > low
+        negativeItems.sort((a, b) => b.remaining - a.remaining);
+
+        // Sort positive items on due date, then hight > low
+        positiveItems.sort((a, b) =>
+            Sorter.stack(
+                Sorter.byDateValue(
+                    b.balanceItem.dueAt ?? new Date(0),
+                    a.balanceItem.dueAt ?? new Date(0),
+                ),
+                b.remaining - a.remaining,
+            ),
+        );
+
+        for (const negativeItem of negativeItems) {
+            if (negativeItem.remaining >= 0) {
+                continue;
+            }
+
+            const match = positiveItems.find((p) => {
+                return (
+                    p.remaining > 0 &&
+                    matchMethod.match(negativeItem, p) &&
+                    (matchMethod.alterPayments ||
+                        canReachZero ||
+                        p.remaining === -negativeItem.remaining)
+                );
+            });
+
+            if (!match) {
+                continue;
+            }
+
+            if (matchMethod.alterPayments) {
+                await PaymentReallocationService.swapPayments(negativeItem, match);
+            } else {
+                if (match.remaining !== -negativeItem.remaining) {
+                    if (!canReachZero) {
+                        continue;
+                    }
+                }
+
+                // Add to pending payment
+                const moveAmount = Math.min(match.remaining, -negativeItem.remaining);
+
+                negativeItem.remaining += moveAmount;
+                match.remaining -= moveAmount;
+
+                pendingPayment.set(
+                    negativeItem.balanceItem,
+                    (pendingPayment.get(negativeItem.balanceItem) ?? 0) - moveAmount,
+                );
+                pendingPayment.set(
+                    match.balanceItem,
+                    (pendingPayment.get(match.balanceItem) ?? 0) + moveAmount,
+                );
+            }
+        }
+    }
+
+    // Create payment
+    if (pendingPayment.size !== 0) {
+        // Assert total is zero
+        const total = Array.from(pendingPayment.values()).reduce((a, b) => a + b, 0);
+        if (total !== 0) {
+            throw new Error('Total is not zero');
+        }
+        const systemUser = await User.getSystem();
+
+        const payment = new Payment();
+        payment.adminUserId = systemUser.id;
+        payment.organizationId = organizationId;
+        payment.price = 0;
+        payment.type = PaymentType.Reallocation;
+        payment.method = PaymentMethod.Unknown;
+        payment.status = PaymentStatus.Succeeded;
+        payment.paidAt = new Date();
+        await payment.save();
+
+        // Create balance item payments
+        for (const [balanceItem, price] of pendingPayment) {
+            const balanceItemPayment = new BalanceItemPayment();
+            balanceItemPayment.balanceItemId = balanceItem.id;
+            balanceItemPayment.paymentId = payment.id;
+            balanceItemPayment.price = price;
+            balanceItemPayment.organizationId = organizationId;
+            await balanceItemPayment.save();
+        }
+    }
+
+    // Update outstanding
+    await operations.updatePaidAndPending([
+        ...negativeItems
+            .filter((n) => n.remaining !== n.balanceItem.priceOpen)
+            .map((n) => n.balanceItem),
+        ...positiveItems
+            .filter((p) => p.remaining !== p.balanceItem.priceOpen)
+            .map((p) => p.balanceItem),
+    ]);
+}

@@ -584,6 +584,33 @@ describe('E2E.PrivateFiles', () => {
             expect(data.arr[0].signedUrl).toEqual(expect.any(String));
             expect(data.arr[1].signedUrl).toEqual(expect.any(String));
         });
+
+        test('Signs files in maps, and a file that is the struct itself', async () => {
+            const privateFile = new File({
+                id: 'test',
+                server: 'https://test.com',
+                path: 'test.txt',
+                size: 100,
+                isPrivate: true,
+            });
+            await privateFile.sign();
+
+            const data = {
+                answers: new Map<string, unknown>([
+                    ['answer', { file: privateFile }],
+                    ['file', privateFile],
+                    ['other', null],
+                ]),
+            };
+
+            await FileSignService.fillSignedUrlsForStruct(data);
+            const answer = data.answers.get('answer') as { file: File };
+            expect(answer.file.signedUrl).toEqual(expect.any(String));
+            expect((data.answers.get('file') as File).signedUrl).toEqual(expect.any(String));
+
+            const signed = await FileSignService.fillSignedUrlsForStruct(privateFile);
+            expect(signed?.signedUrl).toEqual(expect.any(String));
+        });
     });
 
     describe('verifyFilesInStruct', () => {
@@ -691,6 +718,25 @@ describe('E2E.PrivateFiles', () => {
             };
 
             await expect(FileSignService.verifyFilesInStruct(data)).rejects.toThrow(
+                /Invalid signature for file/,
+            );
+        });
+
+        test('Rejects files in maps, and a file that is the struct itself, that are not signed', async () => {
+            const privateFile = new File({
+                id: 'test',
+                server: 'https://test.com',
+                path: 'test.txt',
+                size: 100,
+                isPrivate: true,
+            });
+
+            await expect(
+                FileSignService.verifyFilesInStruct({
+                    answers: new Map([['answer', privateFile]]),
+                }),
+            ).rejects.toThrow(/Invalid signature for file/);
+            await expect(FileSignService.verifyFilesInStruct(privateFile)).rejects.toThrow(
                 /Invalid signature for file/,
             );
         });

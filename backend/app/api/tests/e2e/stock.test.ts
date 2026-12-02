@@ -3,8 +3,10 @@ import { PatchableArray } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/node-endpoints';
 import type { Organization, StripeAccount, Token } from '@stamhoofd/models';
 import {
+    BalanceItem,
     Order,
     OrganizationFactory,
+    Payment,
     UserFactory,
     Webshop,
     WebshopFactory,
@@ -23,6 +25,7 @@ import {
     OrderStatus,
     PaymentConfiguration,
     PaymentMethod,
+    PaymentStatus,
     Permissions,
     PrivateOrder,
     PrivatePaymentConfiguration,
@@ -45,10 +48,13 @@ import {
 } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { v4 as uuidv4 } from 'uuid';
+import { PaymentService } from '../../src/services/PaymentService.js';
 import { SessionService } from '../../src/services/SessionService.js';
 
 import { PatchWebshopOrdersEndpoint } from '../../src/endpoints/organization/dashboard/webshops/PatchWebshopOrdersEndpoint.js';
 import { PlaceOrderEndpoint } from '../../src/endpoints/organization/webshops/PlaceOrderEndpoint.js';
+import type { Order as OrderStruct } from '@stamhoofd/structures';
+import type { PaymentIntent } from '../helpers/StripeMocker.js';
 import { StripeMocker } from '../helpers/StripeMocker.js';
 import { testServer } from '../helpers/TestServer.js';
 import { initMembershipOrganization } from '../init/initMembershipOrganization.js';
@@ -1382,6 +1388,94 @@ describe('E2E.Stock', () => {
 
             const updatedOrder = await checkStock(order.id, [], order.data.cart.items);
             expect(updatedOrder.status).toBe(OrderStatus.Deleted);
+        });
+
+        test('Stock is correct when payments of several orders succeed or fail at the same time', async () => {
+            async function placeOrder() {
+                const orderData = OrderData.create({
+                    paymentMethod: PaymentMethod.Bancontact,
+                    checkoutMethod: onSiteMethod,
+                    timeSlot: slot4,
+                    cart: Cart.create({
+                        items: [
+                            CartItem.create({ product, productPrice: productPrice2, amount: 2 }),
+                        ],
+                    }),
+                    customer,
+                });
+                const r = Request.buildJson(
+                    'POST',
+                    `/webshop/${webshop.id}/order`,
+                    organization.getApiHost(),
+                    orderData,
+                );
+                return (await testServer.test(endpoint, r)).body.order;
+            }
+
+            const orders: OrderStruct[] = [];
+            const intents: PaymentIntent[] = [];
+            for (let i = 0; i < 3; i++) {
+                orders.push(await placeOrder());
+                intents.push(stripeMocker.getLastIntent());
+            }
+
+            const [paid, ...failed] = orders;
+            await checkStocks(
+                orders.map((o) => o.id),
+                orders.flatMap((o) => o.data.cart.items),
+            );
+
+            await Promise.all([
+                stripeMocker.succeedPayment(intents[0]),
+                stripeMocker.failPayment(intents[1]),
+                stripeMocker.failPayment(intents[2]),
+            ]);
+
+            await checkStocks(
+                orders.map((o) => o.id),
+                paid.data.cart.items,
+                failed.flatMap((o) => o.data.cart.items),
+            );
+
+            const paidOrder = (await Order.getByID(paid.id))!;
+            expect(paidOrder.status).not.toBe(OrderStatus.Deleted);
+            expect(paidOrder.number).not.toBeNull();
+
+            // The balance item mentions the order number it got when it was paid
+            const [balanceItem] = await BalanceItem.where({ orderId: paid.id });
+            expect(balanceItem.name).toBe(
+                paidOrder.generateBalanceDescription((await Webshop.getByID(webshop.id))!),
+            );
+            expect(balanceItem.name).toContain(paidOrder.number!.toString());
+            for (const order of failed) {
+                expect((await Order.getByID(order.id))!.status).toBe(OrderStatus.Deleted);
+            }
+
+            // A failed payment that succeeds after all (e.g. a late status update of the payment
+            // provider) reserves the stock again, while the payment of another order fails. Called
+            // directly: Stripe never reports a canceled payment as succeeded
+            const late = await placeOrder();
+            const lateIntent = stripeMocker.getLastIntent();
+            const revivedPayment = (await Payment.getByID(
+                (await Order.getByID(failed[0].id))!.paymentId!,
+            ))!;
+            await Promise.all([
+                PaymentService.handlePaymentStatusUpdate(
+                    revivedPayment,
+                    organization,
+                    PaymentStatus.Succeeded,
+                ),
+                stripeMocker.failPayment(lateIntent),
+            ]);
+
+            await checkStocks(
+                [...orders, late].map((o) => o.id),
+                [...paid.data.cart.items, ...failed[0].data.cart.items],
+                [...failed[1].data.cart.items, ...late.data.cart.items],
+            );
+            const revived = (await Order.getByID(failed[0].id))!;
+            expect(revived.status).not.toBe(OrderStatus.Deleted);
+            expect(revived.number).not.toBeNull();
         });
     });
 

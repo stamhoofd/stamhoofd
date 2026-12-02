@@ -15,8 +15,9 @@ import {
     ReceivableBalanceType,
     TranslatedString,
 } from '@stamhoofd/structures';
+import { sleep } from '@stamhoofd/utility';
 import { PaymentReallocationService } from './PaymentReallocationService.js';
-import { BalanceItemService } from './BalanceItemService.js';
+import { BalanceItemService, reallocationOperations } from './BalanceItemService.js';
 
 let sharedOrganization: Organization | undefined;
 
@@ -502,7 +503,7 @@ describe('PaymentReallocationService', () => {
                 (await getOrganization()).id,
                 memberId,
                 ReceivableBalanceType.member,
-                (items) => BalanceItemService.updatePaidAndPending(items),
+                reallocationOperations,
             );
 
             // Check if the balance items are now equal
@@ -550,7 +551,7 @@ describe('PaymentReallocationService', () => {
                 (await getOrganization()).id,
                 memberId,
                 ReceivableBalanceType.member,
-                (items) => BalanceItemService.updatePaidAndPending(items),
+                reallocationOperations,
             );
 
             // Check if the balance items are now equal
@@ -606,7 +607,7 @@ describe('PaymentReallocationService', () => {
                 (await getOrganization()).id,
                 memberId,
                 ReceivableBalanceType.member,
-                (items) => BalanceItemService.updatePaidAndPending(items),
+                reallocationOperations,
             );
 
             // Check if the balance items are now equal
@@ -667,7 +668,7 @@ describe('PaymentReallocationService', () => {
                 (await getOrganization()).id,
                 memberId,
                 ReceivableBalanceType.member,
-                (items) => BalanceItemService.updatePaidAndPending(items),
+                reallocationOperations,
             );
 
             // Check if the balance items are now equal
@@ -727,7 +728,7 @@ describe('PaymentReallocationService', () => {
                 (await getOrganization()).id,
                 memberId,
                 ReceivableBalanceType.member,
-                (items) => BalanceItemService.updatePaidAndPending(items),
+                reallocationOperations,
             );
 
             // Check if the balance items are now equal
@@ -787,7 +788,7 @@ describe('PaymentReallocationService', () => {
                 (await getOrganization()).id,
                 memberId,
                 ReceivableBalanceType.member,
-                (items) => BalanceItemService.updatePaidAndPending(items),
+                reallocationOperations,
             );
 
             // Check if the balance items are now equal
@@ -843,7 +844,7 @@ describe('PaymentReallocationService', () => {
                 (await getOrganization()).id,
                 memberId,
                 ReceivableBalanceType.member,
-                (items) => BalanceItemService.updatePaidAndPending(items),
+                reallocationOperations,
             );
 
             // Check if the balance items are now equal
@@ -899,7 +900,7 @@ describe('PaymentReallocationService', () => {
                 (await getOrganization()).id,
                 memberId,
                 ReceivableBalanceType.member,
-                (items) => BalanceItemService.updatePaidAndPending(items),
+                reallocationOperations,
             );
 
             // Check if the balance items are now equal
@@ -967,7 +968,7 @@ describe('PaymentReallocationService', () => {
                 (await getOrganization()).id,
                 memberId,
                 ReceivableBalanceType.member,
-                (items) => BalanceItemService.updatePaidAndPending(items),
+                reallocationOperations,
             );
 
             // Check if the balance items are now equal
@@ -985,6 +986,116 @@ describe('PaymentReallocationService', () => {
                 priceOpen: -25_00, // Paid too much
                 paid: [40_00],
             });
+        });
+    });
+
+    describe('Locking', () => {
+        const relations = {
+            [BalanceItemRelationType.Group]: 'group1',
+            [BalanceItemRelationType.GroupPrice]: 'defaultprice',
+            [BalanceItemRelationType.Member]: 'member1',
+        };
+
+        // Its payment can move to a due balance item with the same relations
+        async function createCanceled(memberId: string) {
+            return await createItem({
+                unitPrice: 30_00,
+                amount: 1,
+                status: BalanceItemStatus.Canceled,
+                paid: [30_00],
+                priceOpen: -30_00,
+                objectId: memberId,
+                relations,
+            });
+        }
+
+        async function createDue(memberId: string) {
+            return await createItem({
+                unitPrice: 30_00,
+                amount: 1,
+                paid: [],
+                priceOpen: 30_00,
+                objectId: memberId,
+                relations,
+            });
+        }
+
+        async function reallocate(memberId: string) {
+            await PaymentReallocationService.reallocate(
+                (await getOrganization()).id,
+                memberId,
+                ReceivableBalanceType.member,
+                reallocationOperations,
+            );
+        }
+
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
+        it('Waits until a payment change of one of the balance items is done', async () => {
+            const memberId = (await getMember()).id;
+            const canceled = await createCanceled(memberId);
+            const due = await createDue(memberId);
+
+            let release!: () => void;
+            const released = new Promise<void>((resolve) => (release = resolve));
+            const paymentChange = BalanceItemService.runLocked([due.id], () => released);
+
+            const reallocation = reallocate(memberId);
+            try {
+                await sleep(200);
+                await expectItem(due, { priceOpen: 30_00, paid: [] });
+            } finally {
+                release();
+            }
+            await Promise.all([paymentChange, reallocation]);
+
+            await expectItem(canceled, { priceOpen: 0, paid: [] });
+            await expectItem(due, { priceOpen: 0, paid: [30_00] });
+        });
+
+        it('Also waits when it is started from inside a payment change', async () => {
+            // Like the throttled balance queues, which keep the context of the code that scheduled them
+            const memberId = (await getMember()).id;
+            await createCanceled(memberId);
+            const due = await createDue(memberId);
+
+            let reallocation: Promise<void> | undefined;
+            await BalanceItemService.runLocked([due.id], async () => {
+                reallocation = reallocate(memberId);
+                await sleep(200);
+                await expectItem(due, { priceOpen: 30_00, paid: [] });
+            });
+            await reallocation;
+
+            await expectItem(due, { priceOpen: 0, paid: [30_00] });
+        });
+
+        it('Leaves balance items that were added after locking for the next reallocation', async () => {
+            const memberId = (await getMember()).id;
+            const canceled = await createCanceled(memberId);
+
+            let release!: () => void;
+            const released = new Promise<void>((resolve) => (release = resolve));
+            const paymentChange = BalanceItemService.runLocked([canceled.id], () => released);
+
+            const runLocked = vi.spyOn(BalanceItemService, 'runLocked');
+            const reallocation = reallocate(memberId);
+            let added: BalanceItem;
+            try {
+                await vi.waitFor(() =>
+                    expect(runLocked).toHaveBeenCalledWith([canceled.id], expect.anything()),
+                );
+                added = await createDue(memberId);
+            } finally {
+                release();
+            }
+            await Promise.all([paymentChange, reallocation]);
+            await expectItem(added, { priceOpen: 30_00, paid: [] });
+
+            await reallocate(memberId);
+            await expectItem(added, { priceOpen: 0, paid: [30_00] });
         });
     });
 });

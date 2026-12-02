@@ -16,11 +16,30 @@ export class StripeHelper {
         });
     }
 
+    // Creating a client is expensive, so clients are reused: one per connected account. When the
+    // cache is full, the client that was created first is removed.
+    static #instances = new Map<string, Stripe>();
+
     static getInstance(accountId: string | null = null) {
         if (!STAMHOOFD.STRIPE_SECRET_KEY) {
             throw this.notConfiguredError;
         }
-        return new Stripe(STAMHOOFD.STRIPE_SECRET_KEY, {
+        const key = STAMHOOFD.STRIPE_SECRET_KEY + '/' + (accountId ?? '');
+        const existing = this.#instances.get(key);
+        if (existing) {
+            return existing;
+        }
+        if (this.#instances.size >= 100) {
+            const [oldest] = this.#instances.keys();
+            this.#instances.delete(oldest);
+        }
+        const instance = this.createInstance(STAMHOOFD.STRIPE_SECRET_KEY, accountId);
+        this.#instances.set(key, instance);
+        return instance;
+    }
+
+    private static createInstance(secretKey: string, accountId: string | null) {
+        return new Stripe(secretKey, {
             apiVersion: '2024-06-20',
             typescript: true,
             maxNetworkRetries: 0,

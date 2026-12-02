@@ -25,7 +25,13 @@ export class StripeMocker {
     checkoutSessions: StripeObject[] = [];
     #forceFailure = false;
 
+    // Lookups by id, so a mocker with thousands of objects (load tests) stays fast
+    #paymentIntentsById = new Map<string, PaymentIntent>();
+    #chargesById = new Map<string, StripeObject>();
+
     reset() {
+        this.#paymentIntentsById.clear();
+        this.#chargesById.clear();
         this.paymentIntents = [];
         this.charges = [];
         this.payouts = [];
@@ -38,7 +44,10 @@ export class StripeMocker {
         this.#forceFailure = true;
     }
 
-    start() {
+    /**
+     * `latencyMs` delays every Stripe response, to simulate the duration of real API calls.
+     */
+    start({ latencyMs = 0 }: { latencyMs?: number } = {}) {
         if (!STAMHOOFD.STRIPE_SECRET_KEY || !STAMHOOFD.STRIPE_SECRET_KEY.startsWith('sk_test_')) {
             throw new Error(
                 'Invalid STRIPE_SECRET_KEY. Even in test mode it should start with sk_test_',
@@ -49,6 +58,7 @@ export class StripeMocker {
         nock('https://api.stripe.com')
             .persist()
             .get(/v1\/.*/)
+            .delay(latencyMs)
             // A regular function: nock exposes the intercepted request (and its Stripe-Account
             // header) on `this`
             .reply(function (uri) {
@@ -60,6 +70,7 @@ export class StripeMocker {
         nock('https://api.stripe.com')
             .persist()
             .post(/v1\/.*/)
+            .delay(latencyMs)
             .reply((uri, body: string) => {
                 const [match, resource] = uri.match(/\/?v1\/(\w+)(?:\/(\w+)){0,2}/) || [null];
 
@@ -91,6 +102,8 @@ export class StripeMocker {
     }
 
     clear() {
+        this.#paymentIntentsById.clear();
+        this.#chargesById.clear();
         this.paymentIntents = [];
         this.charges = [];
         this.payouts = [];
@@ -300,6 +313,7 @@ export class StripeMocker {
             ...data,
         };
         this.charges.push(charge);
+        this.#chargesById.set(charge.id, charge);
         return charge;
     }
 
@@ -316,7 +330,7 @@ export class StripeMocker {
     }
 
     #getPaymentIntent(id: string) {
-        const intent = this.paymentIntents.find((i) => i.id === id);
+        const intent = this.#paymentIntentsById.get(id);
         if (!intent) {
             return [404];
         }
@@ -324,7 +338,7 @@ export class StripeMocker {
     }
 
     #getCharge(id: string) {
-        const intent = this.charges.find((i) => i.id === id);
+        const intent = this.#chargesById.get(id);
         if (!intent) {
             return [404];
         }
@@ -345,6 +359,7 @@ export class StripeMocker {
             },
         };
         this.paymentIntents.push(intent);
+        this.#paymentIntentsById.set(intent.id, intent);
         return [200, intent];
     }
 
@@ -353,6 +368,13 @@ export class StripeMocker {
     }
 
     async succeedPayment(intent) {
+        await this.#sendWebhook(this.markIntentSucceeded(intent));
+    }
+
+    /**
+     * Marks the intent as paid at Stripe and returns the webhook event Stripe would send for it.
+     */
+    markIntentSucceeded(intent): { [key: string]: unknown } {
         const charge = {
             id: this.createId('ch'),
             payment_method_details: {
@@ -364,16 +386,18 @@ export class StripeMocker {
         };
 
         this.charges.push(charge);
+        this.#chargesById.set(charge.id, charge);
 
         intent.status = 'succeeded';
         intent.latest_charge = charge.id;
 
-        await this.#sendWebhook({
+        return {
+            id: this.createId('wh'),
             type: 'payment_intent.succeeded',
             data: {
                 object: intent,
             },
-        });
+        };
     }
 
     async failPayment(intent) {
@@ -388,7 +412,7 @@ export class StripeMocker {
     }
 
     async #sendWebhook(payload: { [key: string]: unknown }) {
-        payload.id = this.createId('wh');
+        payload.id ??= this.createId('wh');
 
         const stripe = StripeHelper.getInstance();
         const endpoint = new StripeWebookEndpoint();

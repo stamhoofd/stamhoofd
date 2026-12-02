@@ -1,4 +1,4 @@
-import { column } from '@stamhoofd/node-database';
+import { column, Database, DatabaseInstance } from '@stamhoofd/node-database';
 import {
     BalanceItemDetailed,
     BalanceItemPaymentDetailed,
@@ -276,23 +276,63 @@ export class Payment extends QueryableModel {
         );
     }
 
-    async updateRefundedAmount() {
-        const reversals = await Payment.select()
-            .where('organizationId', this.organizationId)
-            .where('reversingPaymentId', this.id)
-            .fetch();
+    /**
+     * Counts the refunds of the payment into refundedAmount and pendingRefundAmount.
+     *
+     * Refunds of the same payment can change at the same time, also in other processes. The payment
+     * is reloaded with a lock, and the refunds are read after getting it: the last update counts
+     * every refund (reading them before the lock, an update could save an older count after a newer
+     * one). Runs in a transaction of its own: a surrounding transaction could hold locks in the
+     * opposite order, or have read the refunds before the lock.
+     */
+    static async updateRefundedAmount(paymentId: string) {
+        const database = Database.instance;
+        if (database.getTransactionConnection()) {
+            throw new Error('Payment.updateRefundedAmount can not run inside another transaction');
+        }
 
-        this.refundedAmount = reversals
-            .filter((p) => p.status === PaymentStatus.Succeeded)
-            .reduce((total, p) => total + p.price, 0);
+        for (let attempt = 1; ; attempt++) {
+            try {
+                await database.beginTransaction(async () => {
+                    const [rows] = await database.select(
+                        `SELECT * FROM \`${Payment.table}\` WHERE \`id\` = ? FOR UPDATE`,
+                        [paymentId],
+                    );
+                    const payment = Payment.fromRow(rows[0]?.[Payment.table]);
+                    if (!payment) {
+                        return;
+                    }
 
-        this.pendingRefundAmount = reversals
-            .filter(
-                (p) => p.status !== PaymentStatus.Succeeded && p.status !== PaymentStatus.Failed,
-            )
-            .reduce((total, p) => total + p.price, 0);
+                    // The first plain read of the transaction, so it sees every refund saved before
+                    // the lock, without locking the refunds
+                    const reversals = await Payment.select()
+                        .where('reversingPaymentId', paymentId)
+                        .fetch();
 
-        await this.save();
+                    payment.refundedAmount = reversals
+                        .filter((p) => p.status === PaymentStatus.Succeeded)
+                        .reduce((total, p) => total + p.price, 0);
+
+                    payment.pendingRefundAmount = reversals
+                        .filter(
+                            (p) =>
+                                p.status !== PaymentStatus.Succeeded &&
+                                p.status !== PaymentStatus.Failed,
+                        )
+                        .reduce((total, p) => total + p.price, 0);
+
+                    await payment.save();
+                });
+                return;
+            } catch (error) {
+                // MySQL rolled the transaction back right away, so it can run again. Not after a
+                // lock wait timeout: that already waited a long time while holding a connection
+                if (DatabaseInstance.isDeadlockError(error) && attempt < 3) {
+                    continue;
+                }
+                throw error;
+            }
+        }
     }
 
     static roundPrice(price: number) {
