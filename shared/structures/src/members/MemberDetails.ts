@@ -1054,13 +1054,17 @@ export class MemberDetails extends AutoEncoder {
                     Sorter.byDateValue(b.reviewDate ?? new Date(0), a.reviewDate ?? new Date(0)),
                 );
 
-                const latestTaxDependentByMember = new Map<MemberDetails, boolean | null>();
+                // The parent type and tax dependency describe the relation with one member, so they are not shared within a family
+                const latestRelationByMember = new Map<
+                    MemberDetails,
+                    Pick<Parent, 'type' | 'isMemberTaxDependent'>
+                >();
                 if (type === 'parents') {
                     for (const { member, object } of parents) {
-                        latestTaxDependentByMember.set(
-                            member,
-                            (object as Parent).isMemberTaxDependent,
-                        );
+                        latestRelationByMember.set(member, {
+                            type: (object as Parent).type,
+                            isMemberTaxDependent: (object as Parent).isMemberTaxDependent,
+                        });
                     }
                 }
 
@@ -1109,10 +1113,13 @@ export class MemberDetails extends AutoEncoder {
                         (p, i, self) => self.findIndex((p2) => p2.id === p.id) === i,
                     ) as any;
 
-                    if (type === 'parents' && latestTaxDependentByMember.has(member)) {
+                    const relation =
+                        type === 'parents' ? latestRelationByMember.get(member) : undefined;
+                    if (relation) {
                         const parent = member.parents.find((parent) => parent.id === mergeTo.id);
                         if (parent) {
-                            parent.isMemberTaxDependent = latestTaxDependentByMember.get(member)!;
+                            parent.type = relation.type;
+                            parent.isMemberTaxDependent = relation.isMemberTaxDependent;
                         }
                     }
                 }

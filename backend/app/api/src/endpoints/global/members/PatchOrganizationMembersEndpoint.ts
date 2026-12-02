@@ -1269,7 +1269,8 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
                     parentPatch.id = parentMergeMap.get(parentPatch.id) ?? parentPatch.id;
 
                     if (m.id !== member.id) {
-                        // We want to ignore isMemberTaxDependent on familyMembers
+                        // The parent type and tax dependency are not shared with other family members
+                        parentPatch.type = undefined;
                         parentPatch.isMemberTaxDependent = undefined;
                     }
                     arr.addPatch(parentPatch);
