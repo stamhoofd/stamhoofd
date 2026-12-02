@@ -2,6 +2,7 @@ import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import { column } from '@stamhoofd/node-database';
 import { QueryableModel } from '@stamhoofd/node-sql';
 import {
+    BelcotaxSubmission as BelcotaxSubmissionStruct,
     BelcotaxSubmissionStatus,
     BelcotaxSubmittedDocument,
 } from '@stamhoofd/structures/belcotax/BelcotaxSubmission.js';
@@ -88,5 +89,16 @@ export class BelcotaxSubmission extends QueryableModel {
             .where('connectionId', connectionId)
             .andWhere('status', BelcotaxSubmissionStatus.InProgress)
             .first(false);
+    }
+
+    getStructure() {
+        return BelcotaxSubmissionStruct.create({
+            id: this.id,
+            status: this.status,
+            errorMessage: this.errorMessage,
+            documentCount: this.documents.length,
+            createdAt: this.createdAt,
+            finishedAt: this.finishedAt,
+        });
     }
 }

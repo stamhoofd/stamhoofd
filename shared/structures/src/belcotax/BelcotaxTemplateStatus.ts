@@ -21,4 +21,10 @@ export class BelcotaxTemplateStatus extends AutoEncoder {
      */
     @field({ decoder: BooleanDecoder, nullable: true })
     connectionProblem: boolean | null = null;
+
+    /**
+     * Belcotax is still checking a bulk of the connection that sends this template, so nothing can be sent now
+     */
+    @field({ decoder: BooleanDecoder })
+    submissionInProgress = false;
 }
