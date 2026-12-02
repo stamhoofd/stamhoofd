@@ -677,7 +677,7 @@ The same server imports a second realm, `belcotax`, that stands in for the login
 
 To use FOD's acceptance environment instead, start the API with `STAMHOOFD_BELCOTAX_ENVIRONMENT=acceptance pnpm stam dev`. It reads the client ID and private key from `op://DevOps/Belcotax acceptance/client_id` and `op://DevOps/Belcotax acceptance/private_key`, and does not start when they can't be read. FOD has to register the redirect URI of your instance (printed by `pnpm stam sso config`), and fetches the public key from the JWKS URI of staging, so the key in 1Password must be the one staging uses.
 
-`pnpm stam test e2e` starts a second Keycloak from the same `SsoService`, on its own container, port (6400) and host (`playwright-sso.stamhoofd`), with a realm that allows the `/openid/callback` of every Playwright worker. It is started and stopped by the Playwright global setup, so it never restarts the server you started for manual testing. Like the other e2e services it binds a fixed port, so only one e2e run can be up at a time.
+`pnpm stam test e2e` starts a second Keycloak from the same `SsoService`, on its own container, port (6400) and host (`playwright-sso.stamhoofd`), with a realm that allows the `/openid/callback` of every Playwright worker. Its Belcotax realm has a copy of every representative per worker (`vertegenwoordiger+worker0@example.com`, …): Keycloak fails a login when the same user gives consent twice at once. It is started and stopped by the Playwright global setup, so it never restarts the server you started for manual testing. Like the other e2e services it binds a fixed port, so only one e2e run can be up at a time.
 
 ### Local platform report
 

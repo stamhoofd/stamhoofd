@@ -3,7 +3,7 @@ import { expect } from '@playwright/test';
 import { BelcotaxBulkApiMock } from '@stamhoofd/backend/services/belcotax/local/BelcotaxBulkApiMock';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
-import { belcotaxRepresentatives, ssoUserPassword } from '@stamhoofd/cli';
+import { belcotaxRepresentatives, belcotaxWorkerEmail, ssoUserPassword } from '@stamhoofd/cli';
 import type { DocumentTemplate, User } from '@stamhoofd/models';
 import { Document, DocumentTemplateFactory, Organization, OrganizationFactory, UserFactory } from '@stamhoofd/models';
 import {
@@ -30,6 +30,7 @@ import { BelcotaxFeatureFlag } from '@stamhoofd/structures/belcotax/BelcotaxConn
 import { Country } from '@stamhoofd/types/Country';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import http from 'node:http';
+import { WorkerData } from './worker/WorkerData.js';
 
 export async function loginAs({ page, user }: { page: Page; user: User }) {
     const token = await SessionService.createSession(user);
@@ -201,10 +202,20 @@ export async function startBelcotaxApiMock() {
 }
 
 /**
+ * The copy of a representative in the Belcotax realm that belongs to this worker (see `belcotaxWorkerEmail`)
+ */
+export function fodLoginEmail(email: string) {
+    if (WorkerData.id === undefined) {
+        throw new Error('WorkerData.id is not set');
+    }
+    return belcotaxWorkerEmail(email, WorkerData.id);
+}
+
+/**
  * The login of a legal representative at FOD Financiën, played by the Belcotax realm of the e2e SSO server
  */
 export async function loginAtFod(page: Page, representative: BelcotaxRepresentative = belcotaxRepresentatives[0]) {
-    await page.locator('#username').fill(representative.email);
+    await page.locator('#username').fill(fodLoginEmail(representative.email));
     await page.locator('#password').fill(ssoUserPassword);
     await page.locator('#kc-login').click();
 

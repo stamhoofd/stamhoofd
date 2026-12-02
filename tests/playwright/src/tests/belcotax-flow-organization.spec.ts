@@ -19,10 +19,7 @@ import nock from 'nock';
 import { belcotaxRepresentatives, createBelcotaxOrganization, createFiscalDocument, createFiscalTemplate, loginAs, loginAtFod, selectTab, startBelcotaxApiMock } from '../helpers/belcotax.js';
 import { WorkerData } from '../helpers/index.js';
 
-/**
- * The other Belcotax specs give consent with the other representatives; this one only refuses there
- */
-const representative = belcotaxRepresentatives[2];
+const [representative] = belcotaxRepresentatives;
 
 type JsonLine = Record<string, unknown> & { $s?: string; k?: string };
 
