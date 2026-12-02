@@ -1,4 +1,6 @@
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
+import { FiscalDocumentYearHelper } from '@stamhoofd/utility';
+import type { Address } from './addresses/Address.js';
 import type { RecordAnswer } from './members/records/RecordAnswer.js';
 import { RecordAddressAnswer, RecordTextAnswer } from './members/records/RecordAnswer.js';
 
@@ -23,9 +25,80 @@ function getText(answers: Map<string, RecordAnswer>, id: string): string | null 
     return answer.value?.trim() || null;
 }
 
+/**
+ * The organiser as stored in the template-wide answers
+ */
+export type FiscalOrganiserData = {
+    name: string | null;
+    companyNumber: string | null;
+    address: Address | null;
+};
+
 export class FiscalOrganiser {
     static getCompanyNumber(answers: Map<string, RecordAnswer>): string | null {
         return getText(answers, FiscalOrganiserField.CompanyNumber);
+    }
+
+    static getOrganiser(answers: Map<string, RecordAnswer>): FiscalOrganiserData {
+        const address = answers.get(FiscalOrganiserField.CompanyAddress);
+        return {
+            name: getText(answers, FiscalOrganiserField.CompanyName),
+            companyNumber: this.getCompanyNumber(answers),
+            address: address instanceof RecordAddressAnswer ? address.address : null,
+        };
+    }
+
+    /**
+     * The billing settings store a Belgian company number as a VAT number when the company has one (BE0123456749),
+     * while it is often typed as 0123.456.749.
+     */
+    static normalizeCompanyNumber(companyNumber: string | null): string | null {
+        const normalized = (companyNumber ?? '')
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, '')
+            .replace(/^BE(?=\d)/, '');
+        return normalized || null;
+    }
+
+    static isSameOrganiser(a: FiscalOrganiserData, b: FiscalOrganiserData): boolean {
+        if ((a.name?.trim() || null) !== (b.name?.trim() || null)) {
+            return false;
+        }
+        if (
+            this.normalizeCompanyNumber(a.companyNumber) !==
+            this.normalizeCompanyNumber(b.companyNumber)
+        ) {
+            return false;
+        }
+        if (!a.address || !b.address) {
+            return !a.address && !b.address;
+        }
+        return a.address.equals(b.address);
+    }
+
+    /**
+     * The reference number (refertenummer) of an association without company number only existed up to income year
+     * 2025. Up to then Belcotax needs one of both. From 2026 onwards the full address replaces it, see validateAddress.
+     *
+     * This is checked when the template is saved, not per certificate: an empty company number never makes a
+     * certificate incomplete for members.
+     */
+    static isCompanyNumberRequired(year: number): boolean {
+        return new FiscalDocumentYearHelper().isXmlExportSupported(year);
+    }
+
+    static validateCompanyNumber(answers: Map<string, RecordAnswer>, year: number) {
+        if (!this.isCompanyNumberRequired(year) || this.getCompanyNumber(answers)) {
+            return;
+        }
+        throw new SimpleError({
+            code: 'invalid_field',
+            message: 'The company number or reference number of the organiser is required',
+            human: $t(
+                'Vul het ondernemingsnummer of refertenummer van de organisator in. Voor fiscale attesten tot en met 2025 is dat verplicht.',
+            ),
+            field: FiscalOrganiserField.CompanyNumber,
+        });
     }
 
     /**

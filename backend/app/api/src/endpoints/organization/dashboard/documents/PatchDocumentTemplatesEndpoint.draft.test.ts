@@ -134,6 +134,8 @@ describe('Endpoint.PatchDocumentTemplatesEndpoint.draft', () => {
      * dashboard refuses to download incomplete certificates, so the drafts could not be checked.
      */
     test('An empty company number does not make the certificates of a new draft incomplete', async () => {
+        // Up to 2025 the template cannot be saved without company number, see FiscalOrganiser.isCompanyNumberRequired
+        template.year = 2026;
         setTemplateAnswer('organization.companyName', 'Scouts', { required: true });
         setTemplateAnswer('organization.companyNumber', '', { required: true });
         // Without a company number, Belcotax needs the full address of the organiser instead
