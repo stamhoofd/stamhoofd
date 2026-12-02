@@ -239,7 +239,7 @@
                                 </template>
                             </STListItem>
 
-                            <STListItem v-if="canWriteEvent && onSaveDuplicate" :selectable="true" class="left-center" @click="duplicateEvent()">
+                            <STListItem v-if="canWriteEvent && onSaveDuplicate" :selectable="true" class="left-center" @click="duplicateEvent().catch(console.error)">
                                 <template #left>
                                     <IconContainer icon="copy" />
                                 </template>
@@ -291,10 +291,10 @@ import { ComponentWithProperties, defineRoute, NavigationController, useNavigate
 import { useFetchOrganizationPeriodForGroup } from '#hooks/networking/useFetchOrganizationPeriodForGroup';
 import { usePatchOrganizationPeriod } from '#hooks/networking/usePatchOrganizationPeriod';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
-import type { Organization, OrganizationRegistrationPeriod } from '@stamhoofd/structures';
+import type { Organization } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import { DarkMode, EmailTemplate, EmailTemplateType, Event, getAppHost, Group, GroupSettings, GroupStatus, LimitedFilteredRequest, mergeFilters, PrivateWebshop, TranslatedString, WebshopMetaData, WebshopPreview, WebshopStatus } from '@stamhoofd/structures';
+import { DarkMode, EmailTemplate, EmailTemplateType, Event, getAppHost, Group, GroupSettings, GroupStatus, LimitedFilteredRequest, mergeFilters, OrganizationRegistrationPeriod, PrivateWebshop, TranslatedString, WaitingListType, WebshopMetaData, WebshopPreview, WebshopStatus } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
@@ -921,9 +921,132 @@ async function loadEvent(event: Event): Promise<Event> {
     Toast.error($t('%yc')).show();
     throw new Error('Event not found');
 }
-function duplicateEvent() {
+
+/**
+ * Creating a waiting list requires full access to the organization of the group (also checked by the backend).
+ */
+function canCreateWaitingList() {
+    const organization = groupOrganization.value ?? eventOrganization.value;
+    if (!organization) {
+        return true;
+    }
+    return auth.getPermissionsForOrganization(organization)?.hasFullAccess() ?? false;
+}
+
+/**
+ * Without a waiting list, 'All' sends everyone to a waiting list that does not exist, so nobody could register.
+ * 'ExistingMembersFirst' is kept: without a waiting list it means that only existing members can register.
+ */
+function waitingListTypeWithoutWaitingList(type: WaitingListType) {
+    if (type === WaitingListType.All) {
+        return WaitingListType.None;
+    }
+    return type;
+}
+
+async function duplicateEvent() {
     if (!props.onSaveDuplicate) {
         return;
+    }
+
+    let copyWaitingList = true;
+    if (props.event.group?.waitingList && !canCreateWaitingList()) {
+        if (!await CenteredMessage.confirm({
+            title: $t('Wachtlijst wordt niet gekopieerd'),
+            description: $t('Je hebt geen rechten om een wachtlijst toe te voegen. Als je verdergaat, krijgt de nieuwe activiteit geen wachtlijst.'),
+            confirmText: $t('Verdergaan zonder wachtlijst'),
+            cancelText: $t('%1Lh'),
+        })) {
+            return;
+        }
+        copyWaitingList = false;
+    }
+
+    /**
+     * Creates a copy of the waiting list and links it to the (already created) group of the duplicated event.
+     * Uses the same request as adding a waiting list in the group settings, so the backend copies the
+     * restrictions of the event to the new waiting list.
+     */
+    async function duplicateWaitingListForGroup(event: Event, group: Group, waitingListToDuplicate: Group): Promise<Group> {
+        const clonedWaitingList = waitingListToDuplicate.clone();
+        const waitingList = Group.create({
+            ...clonedWaitingList,
+            id: undefined,
+            organizationId: group.organizationId,
+            periodId: group.periodId,
+            eventId: event.id,
+            stockReservations: [],
+            settings: GroupSettings.create({
+                ...clonedWaitingList.settings,
+                period: undefined,
+                name: TranslatedString.create($t('%yh') + ' ' + event.name),
+            }),
+            createdAt: undefined,
+        });
+
+        const groups: PatchableArrayAutoEncoder<Group> = new PatchableArray();
+        groups.addPut(waitingList);
+        groups.addPatch(Group.patch({
+            id: group.id,
+            waitingList,
+        }));
+
+        const organizationPeriod = await prepareOrganizationPeriod(group);
+        try {
+            await patchOrganizationPeriod(organizationPeriod, OrganizationRegistrationPeriod.patch({
+                id: organizationPeriod.id,
+                groups,
+            }), {
+                organizationId: group.organizationId,
+            });
+        } catch (e) {
+            await deleteUnlinkedWaitingList(organizationPeriod, group, waitingList);
+            throw e;
+        }
+
+        group.waitingList = waitingList;
+        return waitingList;
+    }
+
+    /**
+     * Creating and linking the waiting list are not atomic: when linking fails, the created waiting list
+     * would stay behind unused and show up in the waiting list choices of other groups.
+     */
+    async function deleteUnlinkedWaitingList(organizationPeriod: OrganizationRegistrationPeriod, group: Group, waitingList: Group) {
+        const groups: PatchableArrayAutoEncoder<Group> = new PatchableArray();
+        groups.addDelete(waitingList.id);
+
+        try {
+            await patchOrganizationPeriod(organizationPeriod, OrganizationRegistrationPeriod.patch({
+                id: organizationPeriod.id,
+                groups,
+            }), {
+                organizationId: group.organizationId,
+            });
+        } catch (e) {
+            // Expected when the waiting list was never created
+            console.error(e);
+        }
+    }
+
+    async function resetWaitingListType(event: Event, group: Group) {
+        const type = waitingListTypeWithoutWaitingList(group.settings.waitingListType);
+        if (type === group.settings.waitingListType) {
+            return;
+        }
+
+        try {
+            await directPatch(Event.patch({
+                group: Group.patch({
+                    settings: GroupSettings.patch({
+                        waitingListType: type,
+                    }),
+                }),
+            }), event);
+        } catch (e) {
+            // The caller already shows that the waiting list could not be copied
+            console.error(e);
+        }
     }
 
     /**
@@ -942,11 +1065,15 @@ function duplicateEvent() {
                 id: undefined,
                 periodId: period?.id,
                 stockReservations: [],
+                // Gets its own copy below. A waiting list shared by two events would get the
+                // restrictions (age, required groups...) of whichever event was saved last.
+                waitingList: null,
                 settings: GroupSettings.create({
                     ...clonedGroup.settings,
                     eventId: event.id,
                     period: undefined,
                     name: TranslatedString.create(event.name),
+                    waitingListType: copyWaitingList ? clonedGroup.settings.waitingListType : waitingListTypeWithoutWaitingList(clonedGroup.settings.waitingListType),
                 }),
                 createdAt: undefined,
                 status: GroupStatus.Closed,
@@ -1013,19 +1140,33 @@ function duplicateEvent() {
             return true;
         }
 
+        const groupIdMap = new Map([[groupToDuplicate.id, duplicateGroup.id]]);
+
+        if (copyWaitingList && groupToDuplicate.waitingList && event.group) {
+            try {
+                const duplicateWaitingList = await duplicateWaitingListForGroup(event, event.group, groupToDuplicate.waitingList);
+                groupIdMap.set(groupToDuplicate.waitingList.id, duplicateWaitingList.id);
+            } catch (e) {
+                console.error(e);
+                await resetWaitingListType(event, event.group);
+                new Toast($t('De wachtlijst kon niet gekopieerd worden.'), 'warning').show();
+            }
+        }
+
         // Copy email templates
         try {
             const patchedArray: PatchableArrayAutoEncoder<EmailTemplate> = new PatchableArray();
             for (const t of emailTemplates) {
-                if (t.groupId !== groupToDuplicate.id) {
-                // Skip default templates
+                const groupId = t.groupId ? groupIdMap.get(t.groupId) : undefined;
+                if (!groupId) {
+                    // Skip default templates
                     continue;
                 }
 
                 // Create a new duplicate
                 const template = EmailTemplate.create({
                     ...t,
-                    groupId: duplicateGroup.id,
+                    groupId,
                     id: undefined,
                 });
                 patchedArray.addPut(template);
@@ -1042,7 +1183,7 @@ function duplicateEvent() {
             }
         } catch (e) {
             console.error(e);
-            new Toast('Er ging iets mis bij het overnemen van de e-mails voor de nieuwe activiteit', 'warning').show();
+            new Toast($t('Er ging iets mis bij het overnemen van de e-mails voor de nieuwe activiteit'), 'warning').show();
         }
 
         return true;
@@ -1068,10 +1209,16 @@ function duplicateEvent() {
                     let templates: EmailTemplate[] = [];
 
                     if (fetchedEvent.group) {
+                        // Also the templates of the waiting list, when it is copied as well
+                        const groupIds = [fetchedEvent.group.id];
+                        if (copyWaitingList && fetchedEvent.group.waitingList) {
+                            groupIds.push(fetchedEvent.group.waitingList.id);
+                        }
+
                         const response = await context.value.authenticatedServer.request({
                             method: 'GET',
                             path: '/email-templates',
-                            query: { groupIds: [fetchedEvent.group.id] },
+                            query: { groupIds },
                             shouldRetry: false,
                             owner,
                             decoder: new ArrayDecoder(EmailTemplate as Decoder<EmailTemplate>),
