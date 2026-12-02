@@ -122,6 +122,30 @@ describe('RegistrationService reservations', () => {
     });
 });
 
+describe('RegistrationService.markValid', () => {
+    afterEach(() => {
+        vitest.restoreAllMocks();
+    });
+
+    test('activates the registration when the occupancy update fails', async () => {
+        const group = await new GroupFactory({}).create();
+        const member = await new MemberFactory({}).create();
+        const registration = await new RegistrationFactory({ member, group }).create();
+        registration.registeredAt = null;
+        registration.reservedUntil = new Date(Date.now() + 60_000);
+        await registration.save();
+
+        // Other waiting calls share this update, so they all get its error
+        vitest.spyOn(GroupService, 'updateOccupancy').mockRejectedValue(new Error('Update failed'));
+
+        await expect(RegistrationService.markValid(registration.id)).resolves.toBe(true);
+
+        await registration.refresh();
+        expect(registration.registeredAt).not.toBeNull();
+        expect(registration.reservedUntil).toBeNull();
+    });
+});
+
 describe('RegistrationService.updateStock', () => {
     test('waits for the stock to be applied when a newer update replaces it before it starts', async () => {
         const group = await new GroupFactory({}).create();

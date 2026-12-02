@@ -1109,6 +1109,16 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
                 ...Formatter.uniqueArray(active.flatMap((w) => w.prepared.groups.map((g) => g.id))),
             );
             groupStructs = await AuthenticatedStructures.groups(groups);
+
+            // The batch is shared by the checkouts of different users, but runs in the request context of
+            // the checkout that scheduled it. Validating doesn't need the private settings, so remove
+            // them instead of depending on that user's permissions.
+            for (const struct of groupStructs) {
+                struct.privateSettings = null;
+                if (struct.waitingList) {
+                    struct.waitingList.privateSettings = null;
+                }
+            }
         } catch (e) {
             for (const waiting of active) {
                 waiting.reject(e);

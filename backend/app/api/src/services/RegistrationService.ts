@@ -105,8 +105,13 @@ export const RegistrationService = {
                 .catch(console.error);
         }
 
-        // Update group occupancy
-        await GroupService.updateOccupancy(registration.groupId);
+        // The occupancy is only informative (stock is validated with the stock reservations). Waiting
+        // calls share one update, so a failure must not stop activating all of their registrations.
+        try {
+            await GroupService.updateOccupancy(registration.groupId);
+        } catch (e) {
+            console.error('Failed to update the occupancy after activating a registration', e);
+        }
 
         try {
             const group = await Group.getByID(registration.groupId);

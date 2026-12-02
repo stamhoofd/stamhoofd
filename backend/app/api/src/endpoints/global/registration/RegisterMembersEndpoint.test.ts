@@ -6148,6 +6148,58 @@ describe('Endpoint.RegisterMembers', () => {
                 }
             });
 
+            test('The groups of a batch never include private settings, even when the scheduling user can see them', async () => {
+                // An administrator registering their own member (not as the organization) goes through the queue
+                const { organization, member, token } = await initData({
+                    permissionLevel: PermissionLevel.Full,
+                    linkMembersToUser: true,
+                });
+                const waitingList = await new GroupFactory({
+                    organization,
+                    type: GroupType.WaitingList,
+                }).create();
+                const group = await new GroupFactory({
+                    organization,
+                    price: 0,
+                    maxMembers: 5,
+                    waitingListId: waitingList.id,
+                }).create();
+
+                type ValidatedGroup = {
+                    privateSettings: unknown;
+                    waitingList: { privateSettings: unknown } | null;
+                };
+                const validatedGroups: ValidatedGroup[] = [];
+                const prototype = RegisterMembersEndpoint.prototype as unknown as {
+                    validateCurrentGroups: (prepared: unknown, groups: ValidatedGroup[]) => void;
+                };
+                const validateCurrentGroups = prototype.validateCurrentGroups;
+                vitest.spyOn(prototype, 'validateCurrentGroups').mockImplementation(function (
+                    this: unknown,
+                    prepared,
+                    groups,
+                ) {
+                    validatedGroups.push(...groups);
+                    validateCurrentGroups.call(this, prepared, groups);
+                });
+
+                await post(
+                    buildBody({
+                        organization,
+                        group,
+                        member,
+                        paymentMethod: PaymentMethod.PointOfSale,
+                    }),
+                    organization,
+                    token,
+                );
+
+                expect(validatedGroups).toHaveLength(1);
+                expect(validatedGroups[0].privateSettings).toBeNull();
+                expect(validatedGroups[0].waitingList).not.toBeNull();
+                expect(validatedGroups[0].waitingList?.privateSettings).toBeNull();
+            });
+
             test('A full batch makes the next checkouts wait for a new batch', async () => {
                 const { organization } = await initOrganization();
                 const group = await new GroupFactory({
