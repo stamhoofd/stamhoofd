@@ -23,7 +23,7 @@ export async function splitSharedEventWaitingLists() {
         .having(SQL.where(new SQLCount(), '>', new SQLScalar(1)))
         .fetch();
 
-    const sharedWaitingListIds = rows.map(row => row[Group.table]['waitingListId'] as string);
+    const sharedWaitingListIds = rows.map((row) => row[Group.table]['waitingListId'] as string);
     if (sharedWaitingListIds.length === 0) {
         console.log('No shared event waiting lists found');
         return;
@@ -56,18 +56,22 @@ export async function splitSharedEventWaitingLists() {
             .count();
 
         if (registrationCount > 0) {
-            console.log(`Skipped waiting list ${waitingList.id}: ${registrationCount} registrations, used by ${groups.length} events`);
+            console.log(
+                `Skipped waiting list ${waitingList.id}: ${registrationCount} registrations, used by ${groups.length} events`,
+            );
             continue;
         }
 
-        const keeper = groups.find(g => g.eventId === waitingList.eventId) ?? groups[0];
+        const keeper = groups.find((g) => g.eventId === waitingList.eventId) ?? groups[0];
         let copies = 0;
 
         await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
             for (const group of groups) {
                 const event = await Event.getByID(group.eventId!);
                 if (!event) {
-                    console.log(`Skipped group ${group.id} of waiting list ${waitingList.id}: event ${group.eventId} not found`);
+                    console.log(
+                        `Skipped group ${group.id} of waiting list ${waitingList.id}: event ${group.eventId} not found`,
+                    );
                     continue;
                 }
 
@@ -83,7 +87,9 @@ export async function splitSharedEventWaitingLists() {
             }
         });
 
-        console.log(`Split waiting list ${waitingList.id} (organization ${waitingList.organizationId}): created ${copies} copies for ${groups.length} events`);
+        console.log(
+            `Split waiting list ${waitingList.id} (organization ${waitingList.organizationId}): created ${copies} copies for ${groups.length} events`,
+        );
     }
 }
 
