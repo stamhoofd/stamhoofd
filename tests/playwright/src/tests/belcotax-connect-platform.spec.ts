@@ -14,6 +14,7 @@ import { BelcotaxFeatureFlag } from '@stamhoofd/structures/belcotax/BelcotaxConn
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import nock from 'nock';
+import { fodLoginEmail } from '../helpers/belcotax.js';
 import { WorkerData } from '../helpers/index.js';
 
 async function loginAs({ page, user }: { page: Page; user: User }) {
@@ -44,7 +45,7 @@ function activePopup(page: Page) {
  * remembers a consent that was given, so the consent screen is optional.
  */
 async function loginAtFod(page: Page, email: string) {
-    await page.locator('#username').fill(email);
+    await page.locator('#username').fill(fodLoginEmail(email));
     await page.locator('#password').fill(ssoUserPassword);
     await page.locator('#kc-login').click();
 
@@ -56,7 +57,6 @@ async function loginAtFod(page: Page, email: string) {
     }
 }
 
-// Not used by the organization spec: Keycloak fails when two logins of one user give consent at once
 const representative = belcotaxRepresentatives[3];
 
 /**
