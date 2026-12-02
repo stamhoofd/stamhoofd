@@ -326,8 +326,8 @@ onActivated(() => {
 });
 
 onMounted(async () => {
-    // Back from connecting at FOD Financiën: the settings popup is no longer open to show the result
-    if (enabled.value && await belcotax.checkResult() === 'connected') {
+    // Back from connecting at FOD Financiën, from the settings popup or from publishing a draft
+    if (featureEnabled.value && await belcotax.checkResult() === 'connected') {
         await loadStatus();
     }
 });
