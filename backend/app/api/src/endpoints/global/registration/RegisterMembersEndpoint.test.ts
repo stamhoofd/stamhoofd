@@ -3431,6 +3431,58 @@ describe('Endpoint.RegisterMembers', () => {
             defaultPermissionLevel = PermissionLevel.Full;
         });
 
+        test('A failing stock update of a deleted registration does not fail the checkout', async () => {
+            const { member, group, groupPrice, organization, token } = await initData();
+            const registration = await new RegistrationFactory({
+                member,
+                group,
+                groupPrice,
+            }).create();
+            const otherGroup = await new GroupFactory({ organization, price: 0 }).create();
+
+            // Freeing the stock of the deleted registration fails
+            const unsafeStockUpdate =
+                RegistrationService.unsafeStockUpdate.bind(RegistrationService);
+            vitest
+                .spyOn(RegistrationService, 'unsafeStockUpdate')
+                .mockImplementation(async (updated) => {
+                    if (updated.id === registration.id) {
+                        throw new Error('Stock update failed');
+                    }
+                    return await unsafeStockUpdate(updated);
+                });
+
+            const response = await post(
+                IDRegisterCheckout.create({
+                    cart: IDRegisterCart.create({
+                        items: [
+                            IDRegisterItem.create({
+                                id: uuidv4(),
+                                groupPrice: otherGroup.settings.prices[0],
+                                organizationId: organization.id,
+                                groupId: otherGroup.id,
+                                memberId: member.id,
+                            }),
+                        ],
+                        deleteRegistrations: [
+                            IDDeleteRegisterItem.create({ registrationId: registration.id }),
+                        ],
+                    }),
+                    paymentMethod: PaymentMethod.PointOfSale,
+                    totalPrice: 0,
+                    asOrganizationId: organization.id,
+                }),
+                organization,
+                token,
+            );
+
+            // The deletion was saved, so the checkout has to finish
+            expect(response.body.registrations).toHaveLength(1);
+            expect(response.body.registrations[0].registeredAt).not.toBeNull();
+            await registration.refresh();
+            expect(registration.deactivatedAt).not.toBeNull();
+        });
+
         test('The same registration cannot be deleted by two checkouts at the same time', async () => {
             // The other member is not in the same family, so only the registration lock can refuse the replace
             const { member, otherMembers, group, groupPrice, organization, token } = await initData(
@@ -4411,6 +4463,190 @@ describe('Endpoint.RegisterMembers', () => {
 
             await group.refresh();
             expect(group.settings.reservedMembers).toBe(1);
+        });
+
+        test('A checkout is refused when a family member it loaded was changed by another checkout before it was locked', async () => {
+            const { organization, member, otherMembers, group, groupPrice, token } = await initData(
+                {
+                    permissionLevel: PermissionLevel.Full,
+                    linkMembersToUser: true,
+                    otherMemberAmount: 1,
+                },
+            );
+            const registration = await new RegistrationFactory({
+                member,
+                group,
+                groupPrice,
+            }).create();
+
+            // Pause the deletion right after it loaded the family, before it locks the family members
+            const load = Member.getFamilyWithRegistrations.bind(Member);
+            let loadedFamily!: () => void;
+            const loaded = new Promise<void>((resolve) => {
+                loadedFamily = resolve;
+            });
+            let continueLoading!: () => void;
+            const continued = new Promise<void>((resolve) => {
+                continueLoading = resolve;
+            });
+            vitest
+                .spyOn(Member, 'getFamilyWithRegistrations')
+                .mockImplementationOnce(async (...args) => {
+                    const family = await load(...args);
+                    loadedFamily();
+                    await continued;
+                    return family;
+                });
+
+            const deletion = post(
+                IDRegisterCheckout.create({
+                    cart: IDRegisterCart.create({
+                        deleteRegistrations: [
+                            IDDeleteRegisterItem.create({ registrationId: registration.id }),
+                        ],
+                    }),
+                    paymentMethod: PaymentMethod.PointOfSale,
+                    totalPrice: 0,
+                    asOrganizationId: organization.id,
+                }),
+                organization,
+                token,
+            );
+            await withinSeconds(loaded);
+
+            try {
+                // Meanwhile a family member registers, which can change the bundle discounts
+                const otherGroup = await new GroupFactory({ organization, price: 0 }).create();
+                await withinSeconds(
+                    post(
+                        buildBody({
+                            organization,
+                            group: otherGroup,
+                            member: otherMembers[0],
+                            paymentMethod: PaymentMethod.PointOfSale,
+                        }),
+                        organization,
+                        token,
+                    ),
+                );
+            } finally {
+                continueLoading();
+            }
+
+            // The deletion would calculate the discounts on outdated family data
+            await expect(deletion).rejects.toThrow(STExpect.errorWithCode('checkout_in_progress'));
+            await registration.refresh();
+            expect(registration.deactivatedAt).toBeNull();
+        });
+
+        test('A family checkout that was refused before saving anything does not refuse the other one', async () => {
+            const { organization, member, otherMembers, token } = await initData({
+                otherMemberAmount: 1,
+            });
+            const group = await new GroupFactory({ organization, price: 0 }).create();
+
+            // Pause the first checkout right after it loaded the family, before it locks the family members
+            const load = Member.getMembersWithRegistrationForUser.bind(Member);
+            let loadedFamily!: () => void;
+            const loaded = new Promise<void>((resolve) => {
+                loadedFamily = resolve;
+            });
+            let continueLoading!: () => void;
+            const continued = new Promise<void>((resolve) => {
+                continueLoading = resolve;
+            });
+            vitest
+                .spyOn(Member, 'getMembersWithRegistrationForUser')
+                .mockImplementationOnce(async (...args) => {
+                    const family = await load(...args);
+                    loadedFamily();
+                    await continued;
+                    return family;
+                });
+
+            const first = post(
+                buildBody({
+                    organization,
+                    group,
+                    member,
+                    paymentMethod: PaymentMethod.PointOfSale,
+                }),
+                organization,
+                token,
+            );
+            await withinSeconds(loaded);
+
+            try {
+                // The sibling's checkout is refused, because the first one holds the member
+                await expect(
+                    withinSeconds(
+                        post(
+                            buildBody({
+                                organization,
+                                group,
+                                member: otherMembers[0],
+                                paymentMethod: PaymentMethod.PointOfSale,
+                            }),
+                            organization,
+                            token,
+                        ),
+                    ),
+                ).rejects.toThrow(STExpect.errorWithCode('checkout_in_progress'));
+            } finally {
+                continueLoading();
+            }
+
+            // It saved nothing, so the data the first checkout loaded is still up to date
+            const response = await first;
+            expect(response.body.registrations).toHaveLength(1);
+        });
+
+        test('A reused registration whose stock cannot be reserved fails the checkout without using a spot', async () => {
+            const { organization, group, groupPrice, token, member } = await initData();
+            // Reused because it was deactivated recently
+            const previous = await new RegistrationFactory({
+                member,
+                group,
+                groupPrice,
+                deactivatedAt: new Date(Date.now() - 24 * 60 * 60 * 1000),
+            }).create();
+
+            // Reserving its stock fails
+            const unsafeStockUpdate =
+                RegistrationService.unsafeStockUpdate.bind(RegistrationService);
+            let failed = false;
+            vitest
+                .spyOn(RegistrationService, 'unsafeStockUpdate')
+                .mockImplementation(async (registration) => {
+                    if (!failed && registration.id === previous.id && registration.reservedUntil) {
+                        failed = true;
+                        throw new SimpleError({ code: 'stock_update_failed', message: 'Failed' });
+                    }
+                    return await unsafeStockUpdate(registration);
+                });
+
+            await expect(
+                post(
+                    buildBody({
+                        organization,
+                        group,
+                        member,
+                        groupPrice,
+                        paymentMethod: PaymentMethod.PointOfSale,
+                    }),
+                    organization,
+                    token,
+                ),
+            ).rejects.toThrow(STExpect.errorWithCode('stock_update_failed'));
+
+            await QueueHandler.awaitAll();
+            await previous.refresh();
+            expect(previous.reservedUntil).toBeNull();
+            expect(previous.deactivatedAt).not.toBeNull();
+            await group.refresh();
+            expect(
+                StockReservation.getAmount('GroupPrice', groupPrice.id, group.stockReservations),
+            ).toBe(0);
         });
 
         test('A failed checkout keeps its reservation when freeing the stock fails, so it expires later', async () => {
@@ -5446,7 +5682,7 @@ describe('Endpoint.RegisterMembers', () => {
             async function checkoutInOneBatch(
                 organization: Organization,
                 requests: Request[],
-                { beforeRelease }: { beforeRelease?: () => void } = {},
+                { beforeRelease }: { beforeRelease?: () => void | Promise<void> } = {},
             ): Promise<PromiseSettledResult<unknown>[]> {
                 blockQueue(organization);
                 const responses = requests.map((request) => testServer.test(endpoint, request));
@@ -5455,7 +5691,7 @@ describe('Endpoint.RegisterMembers', () => {
                         RegisterMembersEndpoint.waitingReservations.get(organization.id),
                     ).toHaveLength(requests.length),
                 );
-                beforeRelease?.();
+                await beforeRelease?.();
                 unblockQueue?.();
                 return await Promise.allSettled(responses);
             }
@@ -5467,6 +5703,42 @@ describe('Endpoint.RegisterMembers', () => {
                     )
                     .sort();
             }
+
+            test('A checkout is refused when the price changed while it waited in the queue', async () => {
+                const { organization } = await initOrganization();
+                await initPayconiq({ organization });
+                const group = await new GroupFactory({
+                    organization,
+                    price: 1500,
+                    maxMembers: 5,
+                }).create();
+                const [first] = await initUsers({ organization, amount: 1 });
+
+                const results = await checkoutInOneBatch(
+                    organization,
+                    [
+                        buildRequest(
+                            organization,
+                            first.token,
+                            buildBody({
+                                organization,
+                                group,
+                                member: first.member,
+                                paymentMethod: PaymentMethod.Payconiq,
+                            }),
+                        ),
+                    ],
+                    {
+                        beforeRelease: async () => {
+                            // An administrator changes the price
+                            group.settings.prices[0].price.price = 2000;
+                            await group.save();
+                        },
+                    },
+                );
+                expect(codes(results)).toEqual(['changed_price']);
+                expect(await Registration.where({ groupId: group.id })).toHaveLength(0);
+            });
 
             test('A batch never uses more than the stock of a limited price', async () => {
                 const { organization } = await initOrganization();

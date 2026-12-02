@@ -5,6 +5,7 @@ import {
     Registration,
     RegistrationFactory,
 } from '@stamhoofd/models';
+import { QueueHandler } from '@stamhoofd/queues';
 import { StockReservation } from '@stamhoofd/structures';
 import { RegistrationService } from './RegistrationService.js';
 
@@ -82,5 +83,32 @@ describe('RegistrationService reservations', () => {
         const stored = await Registration.getByID(registration.id);
         expect(stored?.reservedUntil).not.toBeNull();
         expect(await usedStock(group)).toBe(1);
+    });
+});
+
+describe('RegistrationService.updateStock', () => {
+    test('waits for the stock to be applied when a newer update replaces it before it starts', async () => {
+        const group = await new GroupFactory({}).create();
+        const member = await new MemberFactory({}).create();
+        const registration = await new RegistrationFactory({ member, group }).create();
+
+        // Keep the stock queue of the registration busy, so both updates wait
+        const queue = 'registration-stock-update-' + registration.id;
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const blocker = QueueHandler.schedule(queue, () => released);
+
+        const update = RegistrationService.updateStock(registration.id);
+        // Replaces the waiting update
+        const replacing = RegistrationService.scheduleStockUpdateAsync(registration.id);
+        release();
+
+        await update;
+        await group.refresh();
+        expect(StockReservation.getAmount('GroupPrice', null, group.stockReservations)).toBe(1);
+
+        await Promise.all([blocker, replacing]);
     });
 });

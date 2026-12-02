@@ -586,6 +586,33 @@ export const RegistrationService = {
     async scheduleStockUpdateAsync(id: string) {
         QueueHandler.cancel('registration-stock-update-' + id);
 
+        await RegistrationService.scheduleStockUpdateJob(id).catch((e) => {
+            // A newer update for the same registration replaced this one
+            if (!isCanceledError(e)) {
+                console.error(e);
+            }
+        });
+    },
+
+    /**
+     * Applies the stock of a registration to its groups, and only returns once that is done. Unlike
+     * scheduleStockUpdateAsync, this throws when it fails.
+     */
+    async updateStock(id: string): Promise<void> {
+        try {
+            await RegistrationService.scheduleStockUpdateJob(id);
+        } catch (e) {
+            if (!isCanceledError(e)) {
+                throw e;
+            }
+
+            // A newer update for the same registration replaced this one before it started, and might
+            // still be waiting. Wait for an update that runs after it.
+            await RegistrationService.updateStock(id);
+        }
+    },
+
+    async scheduleStockUpdateJob(id: string) {
         await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
             await QueueHandler.schedule(
                 'registration-stock-update-' + id,
@@ -599,11 +626,6 @@ export const RegistrationService = {
                     await RegistrationService.unsafeStockUpdate(updated);
                 },
             );
-        }).catch((e) => {
-            // A newer update for the same registration replaced this one
-            if (!isCanceledError(e)) {
-                console.error(e);
-            }
         });
     },
 };

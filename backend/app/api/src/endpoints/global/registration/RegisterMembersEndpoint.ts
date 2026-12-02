@@ -117,6 +117,10 @@ type PreparedCheckout = {
     deactivations: Deactivation[];
     balanceItemsModels: BalanceItem[];
     payingOrganization: Organization | null;
+    /**
+     * Set as soon as anything of the checkout might have been saved
+     */
+    startedSaving: boolean;
 };
 
 /**
@@ -151,6 +155,13 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
      * this only protects checkouts handled by the same process.
      */
     static readonly lockedKeys = new Set<string>();
+
+    /**
+     * When each key was released last (performance.now), so a checkout can detect that the data it loaded
+     * before locking a key was changed by a checkout that finished in between
+     */
+    static readonly lockReleasedAt = new Map<string, number>();
+    static lastPrunedLockReleases = 0;
 
     /**
      * Per organization, the checkouts that wait for the next batch in the queue
@@ -263,9 +274,10 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
 
         const context = { organization, user, whoWillPayNow };
         const lockedKeys: string[] = [];
+        let prepared: PreparedCheckout | undefined;
         try {
             this.lock(this.getRequestLockKeys(organization, request.body), lockedKeys);
-            const prepared = await this.prepare(request, context, lockedKeys);
+            prepared = await this.prepare(request, context, lockedKeys);
 
             // Administrators of the organization can exceed the stock, so it is not validated for them
             const validatesStock =
@@ -284,8 +296,30 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             // can run outside the queue
             return await this.finish(request, context, reserved);
         } finally {
-            for (const key of lockedKeys) {
-                RegisterMembersEndpoint.lockedKeys.delete(key);
+            this.unlock(lockedKeys, { changedData: prepared?.startedSaving ?? false });
+        }
+    }
+
+    /**
+     * Releases the locks of a checkout. When it saved anything, the release of its members is
+     * recorded, so checkouts that loaded them before they could lock them are refused (see lock).
+     */
+    private unlock(keys: string[], { changedData }: { changedData: boolean }) {
+        const now = performance.now();
+        for (const key of keys) {
+            RegisterMembersEndpoint.lockedKeys.delete(key);
+            if (changedData && key.includes('/member-')) {
+                RegisterMembersEndpoint.lockReleasedAt.set(key, now);
+            }
+        }
+
+        // Only recent releases matter: loading the data of a checkout takes seconds
+        if (now - RegisterMembersEndpoint.lastPrunedLockReleases > 60 * 1000) {
+            RegisterMembersEndpoint.lastPrunedLockReleases = now;
+            for (const [key, releasedAt] of RegisterMembersEndpoint.lockReleasedAt) {
+                if (releasedAt < now - 10 * 60 * 1000) {
+                    RegisterMembersEndpoint.lockReleasedAt.delete(key);
+                }
             }
         }
     }
@@ -311,11 +345,19 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
      * before this one is activated or its payment is pending, so the same member could be registered
      * twice or the same balance item paid twice.
      */
-    private lock(keys: string[], held: string[]) {
+    private lock(keys: string[], held: string[], { loadedAt }: { loadedAt?: number } = {}) {
         const newKeys = Formatter.uniqueArray(keys).filter((key) => !held.includes(key));
 
         // Checking and adding happens synchronously, so two checkouts can't both pass
-        if (newKeys.some((key) => RegisterMembersEndpoint.lockedKeys.has(key))) {
+        if (
+            newKeys.some(
+                (key) =>
+                    RegisterMembersEndpoint.lockedKeys.has(key) ||
+                    // The data we loaded for it might be outdated
+                    (loadedAt !== undefined &&
+                        (RegisterMembersEndpoint.lockReleasedAt.get(key) ?? 0) >= loadedAt),
+            )
+        ) {
             throw new SimpleError({
                 code: 'checkout_in_progress',
                 message:
@@ -414,6 +456,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
         { organization, user, whoWillPayNow }: CheckoutContext,
         lockedKeys: string[],
     ): Promise<PreparedCheckout> {
+        const loadedAt = performance.now();
         const deleteRegistrationIds = request.body.cart.deleteRegistrations.map(
             (i) => i.registrationId,
         );
@@ -561,9 +604,10 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
         }
 
         // Also lock the other members we loaded, such as family members used for bundle discounts.
-        // They were loaded before they were locked, so their discounts could miss a checkout that
-        // finished in between. Note: two checkouts for different members of the same family can
-        // refuse each other this way, and then both have to try again.
+        // They were loaded before they were locked: when a checkout for them finished in between,
+        // this one is refused too, because its discounts could be calculated on outdated data.
+        // Note: two checkouts for different members of the same family can refuse each other this
+        // way, and then both have to try again.
         this.lock(
             [
                 ...members.map((m) => m.id),
@@ -571,6 +615,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
                 ...balanceItemsModels.flatMap((b) => (b.memberId ? [b.memberId] : [])),
             ].map((id) => organization.id + '/member-' + id),
             lockedKeys,
+            { loadedAt },
         );
 
         // A checkout that deleted a registration of these members in the meantime could have canceled
@@ -623,7 +668,8 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
                 // This never leaks information because in this case the user already has full access to the organization (asOrganizationId) or the member
                 throw new SimpleError({
                     code: 'changed_price',
-                    message: $t('%vk', { total: Formatter.price(totalPrice) }),
+                    message: 'The price of the checkout changed',
+                    human: $t('%vk', { total: Formatter.price(totalPrice) }),
                 });
             }
         }
@@ -904,6 +950,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             deactivations,
             balanceItemsModels,
             payingOrganization,
+            startedSaving: false,
         };
     }
 
@@ -917,6 +964,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
         currentGroups: Group[],
         reservedInGroups: Registration[] = [],
     ): Promise<ReservedCheckout> {
+        prepared.startedSaving = true;
         const { members, payRegistrations, deactivations } = prepared;
         const groups = [...currentGroups];
         const registrations = payRegistrations.map((p) => p.registration);
@@ -964,17 +1012,22 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
                 await registration.save();
             }
 
-            // Apply the stock changes before the next queued checkout is validated: the updates
-            // scheduled while deactivating are asynchronous and would land too late.
-            // Note: a failing stock update is only logged, it does not end up in the catch below.
-            for (const registration of [...registrations, ...deactivatedRegistrations]) {
+            // Apply the stock changes before the next queued checkout is validated. A checkout whose
+            // stock could not be reserved fails.
+            for (const registration of registrations) {
                 if (!reservedInGroups.includes(registration)) {
-                    await RegistrationService.scheduleStockUpdateAsync(registration.id);
+                    await RegistrationService.updateStock(registration.id);
                 }
             }
         } catch (e) {
             await this.freeReservationsAfterError(registrations);
             throw e;
+        }
+
+        // Awaited, because the updates scheduled while deactivating would land after the next queued
+        // checkout. The deactivations are already saved, so failing to free their stock is only logged.
+        for (const registration of deactivatedRegistrations) {
+            await RegistrationService.scheduleStockUpdateAsync(registration.id);
         }
 
         return { ...prepared, groups, deactivatedRegistrations };
@@ -1064,7 +1117,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
         const accepted: WaitingReservation[] = [];
         for (const waiting of active) {
             try {
-                this.validateCurrentStock(waiting.prepared, groupStructs);
+                this.validateCurrentGroups(waiting.prepared, groupStructs);
             } catch (e) {
                 waiting.reject(e);
                 continue;
@@ -1172,11 +1225,14 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
     }
 
     /**
-     * Validates the cart again against the current stock of the groups. The checkout was validated
-     * before entering the queue, but the checkouts before it may have used the last spots.
+     * Validates the cart again against the current groups. The checkout was validated before entering
+     * the queue, but the checkouts before it may have used the last spots, and the groups may have
+     * changed in the meantime.
      */
-    private validateCurrentStock(prepared: PreparedCheckout, groups: GroupStruct[]) {
+    private validateCurrentGroups(prepared: PreparedCheckout, groups: GroupStruct[]) {
         const { platformMembers, organizationStruct, memberBalanceItemsStructs } = prepared;
+        const preparedTotalPrice = prepared.checkout.totalPrice;
+
         // A clone, because hydrating reuses objects of the body that the prepared checkout uses
         const checkout = prepared.body.clone().hydrate({
             members: platformMembers,
@@ -1192,6 +1248,15 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
 
         try {
             checkout.validate({ memberBalanceItems: memberBalanceItemsStructs });
+
+            // The balance items are created with the prices of the prepared checkout
+            if (checkout.totalPrice !== preparedTotalPrice) {
+                throw new SimpleError({
+                    code: 'changed_price',
+                    message: 'The price of the checkout changed',
+                    human: $t('%vk', { total: Formatter.price(checkout.totalPrice) }),
+                });
+            }
         } finally {
             for (const member of platformMembers) {
                 member.family.checkout = prepared.checkout;
