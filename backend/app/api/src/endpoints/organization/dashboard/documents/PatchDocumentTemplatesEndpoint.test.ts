@@ -17,7 +17,11 @@ import {
     DocumentStatus,
     DocumentTemplateDefinition,
     DocumentTemplatePrivate,
+    FiscalOrganiserField,
     Permissions,
+    RecordSettings,
+    RecordTextAnswer,
+    RecordType,
 } from '@stamhoofd/structures';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { testServer } from '../../../../../tests/helpers/TestServer.js';
@@ -28,6 +32,23 @@ const baseUrl = '/organization/document-templates';
 const endpoint = new PatchDocumentTemplatesEndpoint();
 type EndpointType = typeof endpoint;
 type Body = EndpointType extends Endpoint<any, any, infer B, any> ? B : never;
+
+/**
+ * Fiscal templates up to income year 2025 need a company number, see FiscalOrganiser.isCompanyNumberRequired
+ */
+function withCompanyNumber(template: DocumentTemplate) {
+    template.settings.fieldAnswers.set(
+        FiscalOrganiserField.CompanyNumber,
+        RecordTextAnswer.create({
+            settings: RecordSettings.create({
+                id: FiscalOrganiserField.CompanyNumber,
+                type: RecordType.Text,
+            }),
+            value: '0123456749',
+        }),
+    );
+    return template;
+}
 
 describe('Endpoint.PatchDocumentTemplatesEndpoint', () => {
     let period: RegistrationPeriod;
@@ -94,12 +115,14 @@ describe('Endpoint.PatchDocumentTemplatesEndpoint', () => {
                 .where('organizationId', organization.id);
 
             const arr: Body = new PatchableArray();
-            const newDocumentModel: DocumentTemplate = await new DocumentTemplateFactory({
-                organizationId: organization.id,
-                type: 'fiscal',
-                groups: [],
-                year: 2022,
-            }).createWithoutSave();
+            const newDocumentModel: DocumentTemplate = withCompanyNumber(
+                await new DocumentTemplateFactory({
+                    organizationId: organization.id,
+                    type: 'fiscal',
+                    groups: [],
+                    year: 2022,
+                }).createWithoutSave(),
+            );
 
             const newDocument = newDocumentModel.getPrivateStructure();
             arr.addPut(newDocument);
@@ -129,12 +152,15 @@ describe('Endpoint.PatchDocumentTemplatesEndpoint', () => {
                 const arr: Body = new PatchableArray();
 
                 // create new participation document in same year
-                const newDocumentModel: DocumentTemplate = await new DocumentTemplateFactory({
-                    organizationId: organization.id,
-                    type: 'participation',
-                    groups: [],
-                    year: 2022,
-                }).create();
+                const newDocumentModel: DocumentTemplate = withCompanyNumber(
+                    await new DocumentTemplateFactory({
+                        organizationId: organization.id,
+                        type: 'participation',
+                        groups: [],
+                        year: 2022,
+                    }).createWithoutSave(),
+                );
+                await newDocumentModel.save();
 
                 // change type to fiscal
                 arr.addPatch(
@@ -166,12 +192,15 @@ describe('Endpoint.PatchDocumentTemplatesEndpoint', () => {
                 const arr: Body = new PatchableArray();
 
                 // create new participation document in same year
-                const newDocumentModel: DocumentTemplate = await new DocumentTemplateFactory({
-                    organizationId: organization.id,
-                    type: 'participation',
-                    groups: [],
-                    year: 2022,
-                }).create();
+                const newDocumentModel: DocumentTemplate = withCompanyNumber(
+                    await new DocumentTemplateFactory({
+                        organizationId: organization.id,
+                        type: 'participation',
+                        groups: [],
+                        year: 2022,
+                    }).createWithoutSave(),
+                );
+                await newDocumentModel.save();
 
                 // change type to fiscal
                 arr.addPatch(
@@ -209,12 +238,15 @@ describe('Endpoint.PatchDocumentTemplatesEndpoint', () => {
                 const arr: Body = new PatchableArray();
 
                 // create new participation document in other year
-                const newDocumentModel: DocumentTemplate = await new DocumentTemplateFactory({
-                    organizationId: organization.id,
-                    type: 'fiscal',
-                    groups: [],
-                    year: 2021,
-                }).create();
+                const newDocumentModel: DocumentTemplate = withCompanyNumber(
+                    await new DocumentTemplateFactory({
+                        organizationId: organization.id,
+                        type: 'fiscal',
+                        groups: [],
+                        year: 2021,
+                    }).createWithoutSave(),
+                );
+                await newDocumentModel.save();
 
                 // change year to same year as other existing document
                 arr.addPatch(
@@ -242,12 +274,15 @@ describe('Endpoint.PatchDocumentTemplatesEndpoint', () => {
                 const arr: Body = new PatchableArray();
 
                 // create new participation document in other year
-                const newDocumentModel: DocumentTemplate = await new DocumentTemplateFactory({
-                    organizationId: organization.id,
-                    type: 'fiscal',
-                    groups: [],
-                    year: 2021,
-                }).create();
+                const newDocumentModel: DocumentTemplate = withCompanyNumber(
+                    await new DocumentTemplateFactory({
+                        organizationId: organization.id,
+                        type: 'fiscal',
+                        groups: [],
+                        year: 2021,
+                    }).createWithoutSave(),
+                );
+                await newDocumentModel.save();
 
                 // change year to same year as other existing document
                 arr.addPatch(
@@ -286,12 +321,15 @@ describe('Endpoint.PatchDocumentTemplatesEndpoint', () => {
                 const arr: Body = new PatchableArray();
 
                 // create double fiscal document in same year
-                const newDocumentModel: DocumentTemplate = await new DocumentTemplateFactory({
-                    organizationId: organization.id,
-                    type: 'fiscal',
-                    groups: [],
-                    year: 2022,
-                }).create();
+                const newDocumentModel: DocumentTemplate = withCompanyNumber(
+                    await new DocumentTemplateFactory({
+                        organizationId: organization.id,
+                        type: 'fiscal',
+                        groups: [],
+                        year: 2022,
+                    }).createWithoutSave(),
+                );
+                await newDocumentModel.save();
 
                 // change status to published (do not change year or type)
                 arr.addPatch(

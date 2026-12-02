@@ -81,6 +81,7 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
             template.organizationId = organization.id;
 
             await this.throwErrorIfAddMoreThanOneFiscalDocumentInYear(template);
+            this.throwErrorIfMissingFiscalCompanyNumber(template, DocumentStatus.Draft);
             this.throwErrorIfPublishingWithoutFiscalContact(template, DocumentStatus.Draft);
 
             await template.save();
@@ -109,6 +110,9 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
             let shouldCheckIfAlreadyHasFiscalDocument = false;
             const previousStatus = template.status;
             const previousCompanyNumber = FiscalOrganiser.getCompanyNumber(
+                template.settings.fieldAnswers,
+            );
+            const previousIsDeFactoAssociation = FiscalOrganiser.isDeFactoAssociation(
                 template.settings.fieldAnswers,
             );
 
@@ -210,6 +214,26 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
                     field: FiscalOrganiserField.CompanyNumber,
                 });
             }
+            if (
+                previousStatus === DocumentStatus.Published &&
+                template.privateSettings.templateDefinition.type === 'fiscal' &&
+                FiscalOrganiser.isDeFactoAssociation(template.settings.fieldAnswers) !==
+                    previousIsDeFactoAssociation
+            ) {
+                // It decides whether the company number is a company number or a reference number
+                throw new SimpleError({
+                    code: 'company_number_locked',
+                    message:
+                        'Whether the organiser of a published fiscal template is a de facto association cannot change',
+                    human: $t(
+                        'Of de organisator een feitelijke vereniging is, kan je enkel wijzigen zolang de fiscale attesten een klad zijn.',
+                    ),
+                    field: FiscalOrganiserField.DeFactoAssociation,
+                });
+            }
+            if (!isRestoring) {
+                this.throwErrorIfMissingFiscalCompanyNumber(template, previousStatus);
+            }
             this.throwErrorIfPublishingWithoutFiscalContact(template, previousStatus);
 
             // Deleting a locked template is allowed, so restoring it has to be as well
@@ -257,6 +281,24 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
         }
 
         return new Response(updatedTemplates);
+    }
+
+    /**
+     * A published template keeps the company number it was published with (see company_number_locked), so only
+     * drafts and the template that is being published are checked.
+     */
+    private throwErrorIfMissingFiscalCompanyNumber(
+        template: DocumentTemplate,
+        previousStatus: DocumentStatus,
+    ) {
+        if (
+            previousStatus === DocumentStatus.Published ||
+            template.privateSettings.templateDefinition.type !== 'fiscal' ||
+            template.isLocked
+        ) {
+            return;
+        }
+        FiscalOrganiser.validateCompanyNumber(template.settings.fieldAnswers, template.year);
     }
 
     /**
