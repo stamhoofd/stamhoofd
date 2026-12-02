@@ -1334,7 +1334,9 @@
         }
 
         > h1.larger:first-child,
-        > %style-title-prefix:first-child + h1.larger {
+        > %style-title-prefix:first-child + h1.larger,
+        > %style-cover-photo:first-child + h1.larger,
+        > %style-cover-photo:first-child + %style-title-prefix + h1.larger {
             @extend %style-navigation-title;
 
             + p:not([class]),
