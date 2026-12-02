@@ -38,13 +38,25 @@ export class ModelEventBus<Value> {
         const values: Promise<void>[] = [];
         for (const owner of this.listeners.values()) {
             for (const listener of owner) {
-                const v = listener.listener(value);
+                let v: Promise<void> | void;
+                try {
+                    v = listener.listener(value);
+                } catch (e) {
+                    v = Promise.reject(e);
+                }
                 if (v) {
                     values.push(v);
                 }
             }
         }
-        return await Promise.all(values);
+
+        // Every listener finishes before an error leaves save(): inside a transaction, a listener
+        // that is still running would query on a connection that was already given back
+        const results = await Promise.allSettled(values);
+        const failed = results.find((result) => result.status === 'rejected');
+        if (failed) {
+            throw failed.reason;
+        }
     }
 }
 
