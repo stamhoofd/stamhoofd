@@ -445,6 +445,20 @@ export class EditorSmartVariable extends AutoEncoder {
 
         variables.push(
             EditorSmartVariable.create({
+                id: 'documentTemplateName',
+                name: $t('Naam van de documenten'),
+            }),
+        );
+
+        variables.push(
+            EditorSmartVariable.create({
+                id: 'documentCount',
+                name: $t('Aantal attesten'),
+            }),
+        );
+
+        variables.push(
+            EditorSmartVariable.create({
                 id: 'eventName',
                 name: $t('%w9'),
             }),
