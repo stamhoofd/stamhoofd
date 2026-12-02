@@ -392,6 +392,14 @@ describe('getEmailTemplate', () => {
         expect((await getEmailTemplate({ type }))?.id).toBe(template.id);
     });
 
+    test('With a group but without an organization, never uses the template of an organization', async () => {
+        const group = await new GroupFactory({ organization }).create();
+        await createTemplate({ organization, groupId: group.id });
+        const template = await createTemplate({});
+
+        expect((await getEmailTemplate({ type, group }))?.id).toBe(template.id);
+    });
+
     test('Returns nothing when there is no template', async () => {
         expect(await getTemplateId()).toBeUndefined();
     });
