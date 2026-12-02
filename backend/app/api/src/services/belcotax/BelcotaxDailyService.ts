@@ -3,6 +3,7 @@ import { DocumentStatus } from '@stamhoofd/structures';
 import { BelcotaxSubmissionStatus } from '@stamhoofd/structures/belcotax/BelcotaxSubmission.js';
 import { sleep } from '@stamhoofd/utility';
 
+import { BelcotaxMailService } from './BelcotaxMailService.js';
 import { BelcotaxSubmissionService } from './BelcotaxSubmissionService.js';
 import { BelcotaxConnectionService } from './connection/BelcotaxConnectionService.js';
 
@@ -12,8 +13,8 @@ import { BelcotaxConnectionService } from './connection/BelcotaxConnectionServic
 const refreshBefore = 3 * 24 * 60 * 60 * 1000;
 
 /**
- * The nightly run: sends what Belcotax should have for every connection, and keeps connections alive that will need
- * to send automatic changes.
+ * The nightly run: sends what Belcotax should have for every connection, keeps connections alive that will need
+ * to send automatic changes, and mails administrators what keeps certificates from being sent.
  */
 export class BelcotaxDailyService {
     static async run() {
@@ -58,6 +59,8 @@ export class BelcotaxDailyService {
         for (const connection of connections) {
             await this.keepAlive(connection);
         }
+
+        await BelcotaxMailService.mailProblems();
     }
 
     private static isOpen(submission: BelcotaxSubmission) {

@@ -20,6 +20,7 @@ import './delete-expired-impersonation-tokens.js';
 import './delete-archived-data.js';
 import './delete-old-belcotax-api-logs.js';
 import './belcotax-daily.js';
+import './belcotax-year-end.js';
 import './mollie-chargebacks.js';
 import './mollie-refunds.js';
 import './fake-settlements.js';

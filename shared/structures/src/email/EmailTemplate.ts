@@ -172,6 +172,21 @@ export enum EmailTemplateType {
      * Not for failed transfer or point of sale.
      */
     AutomaticChargeFailedPayingOrganization = 'AutomaticChargeFailedPayingOrganization',
+
+    /**
+     * To the full administrators of the organization, when more certificates of a template are incomplete than
+     * the last time
+     */
+    BelcotaxIncompleteDocuments = 'BelcotaxIncompleteDocuments',
+    /**
+     * Certificates wait for a Belcotax connection that is missing or expired. To the platform administrators for
+     * the connection of the platform.
+     */
+    BelcotaxConnectionProblem = 'BelcotaxConnectionProblem',
+    /**
+     * On 1 March, for a fiscal template of the previous year that is still a draft
+     */
+    BelcotaxDraftTemplate = 'BelcotaxDraftTemplate',
 }
 
 export class EmailTemplate extends AutoEncoder {
@@ -463,6 +478,13 @@ export class EmailTemplate extends AutoEncoder {
                 return $t('%1cK');
             case EmailTemplateType.AutomaticChargeFailedPayingOrganization:
                 return $t('%Je');
+
+            case EmailTemplateType.BelcotaxIncompleteDocuments:
+                return $t('Onvolledige fiscale attesten');
+            case EmailTemplateType.BelcotaxConnectionProblem:
+                return $t('Verbinding met Belcotax nodig');
+            case EmailTemplateType.BelcotaxDraftTemplate:
+                return $t('Fiscale attesten nog in klad');
         }
     }
 
@@ -567,6 +589,11 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.ChargebackPayingOrganization:
             case EmailTemplateType.AutomaticChargeFailedPayingOrganization:
                 return $t('%1JH');
+
+            case EmailTemplateType.BelcotaxIncompleteDocuments:
+            case EmailTemplateType.BelcotaxConnectionProblem:
+            case EmailTemplateType.BelcotaxDraftTemplate:
+                return $t('Belcotax');
         }
     }
 
@@ -594,6 +621,10 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.EventNotificationSubmittedCopy:
             case EmailTemplateType.EventNotificationSubmittedReviewer:
                 return platform.config.featureFlags.includes('event-notifications');
+            case EmailTemplateType.BelcotaxIncompleteDocuments:
+            case EmailTemplateType.BelcotaxConnectionProblem:
+            case EmailTemplateType.BelcotaxDraftTemplate:
+                return platform.config.featureFlags.includes('belcotax-api');
         }
 
         return true;
@@ -827,6 +858,19 @@ export class EmailTemplate extends AutoEncoder {
                 return $t('%1VU');
             case EmailTemplateType.AutomaticChargeFailedPayingOrganization:
                 return $t('%1cN');
+
+            case EmailTemplateType.BelcotaxIncompleteDocuments:
+                return $t(
+                    'Automatische e-mail naar de hoofdbeheerders als er meer fiscale attesten onvolledig zijn en daardoor niet naar Belcotax gaan.',
+                );
+            case EmailTemplateType.BelcotaxConnectionProblem:
+                return $t(
+                    'Automatische e-mail naar de hoofdbeheerders als fiscale attesten niet naar Belcotax kunnen omdat de verbinding ontbreekt of verlopen is.',
+                );
+            case EmailTemplateType.BelcotaxDraftTemplate:
+                return $t(
+                    'Automatische e-mail op 1 maart naar de hoofdbeheerders als de fiscale attesten van vorig jaar nog in klad staan.',
+                );
         }
 
         return '';
@@ -868,6 +912,30 @@ export class EmailTemplate extends AutoEncoder {
                 ...ExampleReplacements.default,
                 ExampleReplacements.all.invoiceNumber,
                 ExampleReplacements.all.totalPrice,
+            ];
+        }
+
+        if (
+            [
+                EmailTemplateType.BelcotaxIncompleteDocuments,
+                EmailTemplateType.BelcotaxDraftTemplate,
+            ].includes(type)
+        ) {
+            return [
+                ...ExampleReplacements.default,
+                ExampleReplacements.all.documentTemplateName,
+                ExampleReplacements.all.documentTemplateUrl,
+                ...(type === EmailTemplateType.BelcotaxIncompleteDocuments
+                    ? [ExampleReplacements.all.documentCount]
+                    : []),
+            ];
+        }
+
+        if (type === EmailTemplateType.BelcotaxConnectionProblem) {
+            return [
+                ...ExampleReplacements.default,
+                ExampleReplacements.all.documentCount,
+                ExampleReplacements.all.belcotaxSettingsUrl,
             ];
         }
 

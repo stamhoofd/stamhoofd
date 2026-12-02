@@ -183,6 +183,27 @@ export class DocumentTemplate extends QueryableModel {
     @column({ type: 'datetime', nullable: true })
     deletedAt: Date | null = null;
 
+    /**
+     * Incomplete certificates that are not sent to Belcotax, when the administrators were last told about them. A
+     * new mail only goes out when there are more.
+     */
+    @column({ type: 'integer', nullable: true })
+    belcotaxMailedProblemCount: number | null = null;
+
+    /**
+     * Certificates of this template that waited for a working Belcotax connection, when the administrators were last
+     * asked to connect again. Added up over the templates that share a connection.
+     */
+    @column({ type: 'integer', nullable: true })
+    belcotaxMailedConnectionProblemCount: number | null = null;
+
+    /**
+     * When the income year of this fiscal template was closed on 1 March: automatic changes switched off, or the
+     * administrators told it is still a draft. Keeps that from happening twice.
+     */
+    @column({ type: 'datetime', nullable: true })
+    fiscalYearClosedAt: Date | null = null;
+
     override save(
         options?: Parameters<QueryableModel['save']>[0] & { forceSave?: boolean },
     ): Promise<boolean> {
