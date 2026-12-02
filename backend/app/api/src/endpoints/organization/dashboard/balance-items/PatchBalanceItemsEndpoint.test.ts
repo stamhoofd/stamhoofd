@@ -20,9 +20,11 @@ import {
     Permissions,
 } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
+import { sleep } from '@stamhoofd/utility';
 import { testServer } from '../../../../../tests/helpers/TestServer.js';
 import '../../../../audit-logs/init.js';
 import { AuditLogService } from '../../../../services/AuditLogService.js';
+import { BalanceItemService } from '../../../../services/BalanceItemService.js';
 import { SessionService } from '../../../../services/SessionService.js';
 import { GetBalanceItemEndpoint } from './GetBalanceItemEndpoint.js';
 import { PatchBalanceItemsEndpoint } from './PatchBalanceItemsEndpoint.js';
@@ -234,6 +236,51 @@ describe('Endpoint.PatchBalanceItemsEndpoint', () => {
 
             expect(patched.name).toBe('Weekendgeld');
             expect(patched.description).toBe('Weekend aan zee');
+        });
+    });
+
+    describe('Locking', () => {
+        test('a patch waits until a payment change of the same balance item is done', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const admin = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const member = await new MemberFactory({ organization }).create();
+            const balanceItem = await new BalanceItemFactory({
+                organizationId: organization.id,
+                memberId: member.id,
+                name: 'Kampgeld',
+                amount: 1,
+                unitPrice: 25_00,
+            }).create();
+
+            let release!: () => void;
+            const released = new Promise<void>((resolve) => (release = resolve));
+            const paymentChange = BalanceItemService.runLocked([balanceItem.id], async ([item]) => {
+                await released;
+                item.description = 'Betaald';
+                await item.save();
+            });
+
+            const body = new PatchableArray<
+                string,
+                BalanceItemWithPayments,
+                AutoEncoderPatchType<BalanceItemWithPayments>
+            >();
+            body.addPatch(
+                BalanceItemWithPayments.patch({ id: balanceItem.id, name: 'Weekendgeld' }),
+            );
+            const patch = patchBalanceItems({ body, organization, user: admin });
+
+            await sleep(200);
+            expect((await BalanceItem.getByID(balanceItem.id))?.name).toBe('Kampgeld');
+
+            release();
+            await Promise.all([paymentChange, patch]);
+            const model = await BalanceItem.getByID(balanceItem.id);
+            expect(model?.name).toBe('Weekendgeld');
+            expect(model?.description).toBe('Betaald');
         });
     });
 

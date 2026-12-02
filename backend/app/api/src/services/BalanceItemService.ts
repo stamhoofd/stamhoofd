@@ -11,6 +11,7 @@ import {
 } from '@stamhoofd/models';
 import { DocumentService } from './DocumentService.js';
 import { SQL } from '@stamhoofd/node-sql';
+import { QueueHandler } from '@stamhoofd/queues';
 import {
     AuditLogSource,
     BalanceItemStatus,
@@ -254,6 +255,78 @@ export class BalanceItemService {
         organizationUpdateQueue.addItem(organizationId, payingOrganizationId);
     }
 
+    /**
+     * Runs the handler with the given balance items, while no other payment change or balance item
+     * edit runs for the same balance items, or for other balance items of the same orders.
+     *
+     * Balance items of orders only lock their order, so payments for different orders run at the
+     * same time. All other balance items lock their organization: their side effects (registrations,
+     * packages, memberships...) are not safe to run at the same time within an organization.
+     *
+     * The balance items are loaded after locking, so the handler receives their latest state.
+     * Balance items are always locked before orders and organizations, both in sorted order, so two
+     * calls can't wait on each other. The locks only work within one process, until DEV-71 replaces
+     * them with database row locks.
+     */
+    static async runLocked<T>(
+        balanceItemIds: string[],
+        handler: (balanceItems: BalanceItem[]) => Promise<T>,
+    ): Promise<T> {
+        const ids = Formatter.uniqueArray(balanceItemIds).sort();
+
+        return await this.runInQueues(
+            ids.map((id) => 'balance-item-update/item/' + id),
+            async () => {
+                const balanceItems = await BalanceItem.getByIDs(...ids);
+                const queues = balanceItems.map((item) =>
+                    item.orderId
+                        ? 'balance-item-update/order/' + item.orderId
+                        : 'balance-item-update/organization/' + item.organizationId,
+                );
+
+                return await this.runInQueues(Formatter.uniqueArray(queues).sort(), () =>
+                    handler(balanceItems),
+                );
+            },
+        );
+    }
+
+    private static async runInQueues<T>(queues: string[], handler: () => Promise<T>): Promise<T> {
+        // The error is thrown after leaving the queues, otherwise every queue logs it
+        const outcome = await this.runInQueuesFrom(
+            queues,
+            0,
+            async (): Promise<{ result: T } | { error: unknown }> => {
+                try {
+                    return { result: await handler() };
+                } catch (error) {
+                    return { error };
+                }
+            },
+        );
+
+        if ('error' in outcome) {
+            throw outcome.error;
+        }
+        return outcome.result;
+    }
+
+    private static async runInQueuesFrom<T>(
+        queues: string[],
+        index: number,
+        handler: () => Promise<T>,
+    ): Promise<T> {
+        if (index >= queues.length) {
+            return await handler();
+        }
+        return await QueueHandler.schedule(queues[index], async () => {
+            // Free queues start synchronously: continue on a new stack, or a payment with
+            // hundreds of balance items overflows it
+            await Promise.resolve();
+            return await this.runInQueuesFrom(queues, index + 1, handler);
+        });
+    }
+
     static async markDue(balanceItem: BalanceItem) {
         if (balanceItem.status === BalanceItemStatus.Hidden) {
             balanceItem.status = BalanceItemStatus.Due;
@@ -265,7 +338,7 @@ export class BalanceItemService {
             const depending = await BalanceItem.getByID(balanceItem.dependingBalanceItemId);
             if (depending && depending.status === BalanceItemStatus.Hidden) {
                 depending.status = BalanceItemStatus.Due;
-                await balanceItem.save();
+                await depending.save();
             }
         }
     }
@@ -297,22 +370,20 @@ export class BalanceItemService {
         if (balanceItem.orderId) {
             const order = await Order.getByID(balanceItem.orderId);
             if (order) {
+                const webshop = await Webshop.getByID(order.webshopId);
                 shouldMarkUpdated = false;
-                await OrderService.markPaid(order, payment, organization);
+                await OrderService.markPaid(order, payment, organization, webshop);
 
-                // Save number in balance description
-                if (order.number !== null) {
-                    const webshop = await Webshop.getByID(order.webshopId);
-
-                    if (webshop) {
-                        balanceItem.name = order.generateBalanceDescription(webshop);
-                        await balanceItem.save();
-                    }
+                // Save number in balance description (saved below)
+                if (order.number !== null && webshop) {
+                    balanceItem.name = order.generateBalanceDescription(webshop);
                 }
             }
         }
 
         if (balanceItem.paidAt) {
+            await balanceItem.save();
+
             // Already ran side effects
             // If we for example deleted a related order or registration - and we still have the balance item, mark it as paid again, we don't want to reactivate the order or registration
             if (shouldMarkUpdated) {
@@ -382,13 +453,14 @@ export class BalanceItemService {
             items.flatMap((item) => (item.orderId ? [item.orderId] : [])),
         );
 
-        for (const orderId of orderIds) {
-            const order = await Order.getByID(orderId);
-            if (order) {
-                order.markUpdated();
-                await order.save();
-            }
+        if (orderIds.length === 0) {
+            return;
         }
+
+        // Only updatedAt changes, so the orders don't need to be loaded and saved one by one
+        const now = new Date();
+        now.setMilliseconds(0);
+        await Order.update().set('updatedAt', now).where('id', orderIds).update();
     }
 
     static async undoPaid(

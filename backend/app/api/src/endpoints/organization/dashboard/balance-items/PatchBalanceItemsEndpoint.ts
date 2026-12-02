@@ -8,7 +8,6 @@ import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { BalanceItem, Member, Order, User } from '@stamhoofd/models';
-import { QueueHandler } from '@stamhoofd/queues';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { BalanceItemStatus, BalanceItemType, BalanceItemWithPayments } from '@stamhoofd/structures';
 
@@ -59,7 +58,9 @@ export class PatchBalanceItemsEndpoint extends Endpoint<Params, Query, Body, Res
         // Tracking changes
         const additionalItems: { memberId: string; organizationId: string }[] = [];
 
-        await QueueHandler.schedule('balance-item-update/' + organization.id, async () => {
+        // New balance items can't be changed by anything else yet, so only the patched ones are locked
+        const patchedIds = request.body.getPatches().map((patch) => patch.id);
+        await BalanceItemService.runLocked(patchedIds, async (patchedModels) => {
             for (const { put } of request.body.getPuts()) {
                 // Create a new balance item
                 const model = new BalanceItem();
@@ -136,7 +137,7 @@ export class PatchBalanceItemsEndpoint extends Endpoint<Params, Query, Body, Res
 
             for (const patch of request.body.getPatches()) {
                 // Create a new balance item
-                const model = await BalanceItem.getByID(patch.id);
+                const model = patchedModels.find((m) => m.id === patch.id);
                 if (
                     !model ||
                     model.organizationId !== organization.id ||

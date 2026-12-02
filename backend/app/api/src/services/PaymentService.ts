@@ -62,12 +62,57 @@ import { OrganizationAdminService } from './OrganizationAdminService.js';
 export class PaymentService {
     static async updateReversedPaymentsFor(payment: Payment) {
         if (payment.reversingPaymentId) {
-            // Update refund amount of that payment
-            const reversingPayment = await Payment.getByID(payment.reversingPaymentId);
-            if (reversingPayment) {
-                await reversingPayment.updateRefundedAmount();
-            }
+            const reversingPaymentId = payment.reversingPaymentId;
+
+            // Refunds of the same payment can be handled at the same time: one after another, the
+            // last update counts all of them
+            await QueueHandler.schedule(
+                'payment-refunded-amount/' + reversingPaymentId,
+                async () => {
+                    // Update refund amount of that payment
+                    const reversingPayment = await Payment.getByID(reversingPaymentId);
+                    if (reversingPayment) {
+                        await reversingPayment.updateRefundedAmount();
+                    }
+                },
+            );
         }
+    }
+
+    /**
+     * Runs the handler with the balance item payments of the payment, while their balance items are
+     * locked (see BalanceItemService.runLocked).
+     */
+    private static async withLockedBalanceItemPayments(
+        payment: Payment,
+        handler: (
+            balanceItemPayments: (BalanceItemPayment & {
+                balanceItem: BalanceItem;
+                payment: Payment;
+            })[],
+        ) => Promise<void>,
+    ) {
+        const unloaded = (await BalanceItemPayment.where({ paymentId: payment.id })).map((r) =>
+            r.setRelation(BalanceItemPayment.payment, payment),
+        );
+        await BalanceItemService.runLocked(
+            unloaded.map((p) => p.balanceItemId),
+            async (balanceItems) => {
+                const balanceItemPayments = unloaded.map((balanceItemPayment) => {
+                    const balanceItem = balanceItems.find(
+                        (b) => b.id === balanceItemPayment.balanceItemId,
+                    );
+                    if (!balanceItem) {
+                        throw new Error('Missing balance item ' + balanceItemPayment.balanceItemId);
+                    }
+                    return balanceItemPayment.setRelation(
+                        BalanceItemPayment.balanceItem,
+                        balanceItem,
+                    );
+                });
+                await handler(balanceItemPayments);
+            },
+        );
     }
 
     static async handlePaymentStatusUpdate(
@@ -111,16 +156,9 @@ export class PaymentService {
                     payment.paidAt = paidAt ?? new Date();
                     await payment.save();
 
-                    // Prevent concurrency issues
-                    await QueueHandler.schedule(
-                        'balance-item-update/' + organization.id,
-                        async () => {
-                            const unloaded = (
-                                await BalanceItemPayment.where({ paymentId: payment.id })
-                            ).map((r) => r.setRelation(BalanceItemPayment.payment, payment));
-                            const balanceItemPayments =
-                                await BalanceItemPayment.balanceItem.load(unloaded);
-
+                    await this.withLockedBalanceItemPayments(
+                        payment,
+                        async (balanceItemPayments) => {
                             for (const balanceItemPayment of balanceItemPayments) {
                                 await BalanceItemPaymentService.markPaid(
                                     balanceItemPayment,
@@ -189,15 +227,9 @@ export class PaymentService {
                 // If OLD status was succeeded, we need to revert the actions
                 if (oldStatus === PaymentStatus.Succeeded) {
                     // No longer succeeded
-                    await QueueHandler.schedule(
-                        'balance-item-update/' + organization.id,
-                        async () => {
-                            const balanceItemPayments = await BalanceItemPayment.balanceItem.load(
-                                (await BalanceItemPayment.where({ paymentId: payment.id })).map(
-                                    (r) => r.setRelation(BalanceItemPayment.payment, payment),
-                                ),
-                            );
-
+                    await this.withLockedBalanceItemPayments(
+                        payment,
+                        async (balanceItemPayments) => {
                             for (const balanceItemPayment of balanceItemPayments) {
                                 await BalanceItemPaymentService.undoPaid(
                                     balanceItemPayment,
@@ -225,15 +257,9 @@ export class PaymentService {
                 // Moved to failed
                 if (status === PaymentStatus.Failed) {
                     console.log('Marking as failed', payment.id);
-                    await QueueHandler.schedule(
-                        'balance-item-update/' + organization.id,
-                        async () => {
-                            const balanceItemPayments = await BalanceItemPayment.balanceItem.load(
-                                (await BalanceItemPayment.where({ paymentId: payment.id })).map(
-                                    (r) => r.setRelation(BalanceItemPayment.payment, payment),
-                                ),
-                            );
-
+                    await this.withLockedBalanceItemPayments(
+                        payment,
+                        async (balanceItemPayments) => {
                             for (const balanceItemPayment of balanceItemPayments) {
                                 await BalanceItemPaymentService.markFailed(
                                     balanceItemPayment,
@@ -265,15 +291,9 @@ export class PaymentService {
                 // If OLD status was FAILED, we need to revert the actions
                 if (oldStatus === PaymentStatus.Failed) {
                     // OLD FAILED!! -> NOW PENDING
-                    await QueueHandler.schedule(
-                        'balance-item-update/' + organization.id,
-                        async () => {
-                            const balanceItemPayments = await BalanceItemPayment.balanceItem.load(
-                                (await BalanceItemPayment.where({ paymentId: payment.id })).map(
-                                    (r) => r.setRelation(BalanceItemPayment.payment, payment),
-                                ),
-                            );
-
+                    await this.withLockedBalanceItemPayments(
+                        payment,
+                        async (balanceItemPayments) => {
                             for (const balanceItemPayment of balanceItemPayments) {
                                 await BalanceItemPaymentService.undoFailed(
                                     balanceItemPayment,
@@ -312,11 +332,7 @@ export class PaymentService {
                 fallbackOrganizationId: payment.organizationId,
             },
             async () => {
-                await QueueHandler.schedule('balance-item-update/' + organization.id, async () => {
-                    const unloaded = (
-                        await BalanceItemPayment.where({ paymentId: payment.id })
-                    ).map((r) => r.setRelation(BalanceItemPayment.payment, payment));
-                    const balanceItemPayments = await BalanceItemPayment.balanceItem.load(unloaded);
+                await this.withLockedBalanceItemPayments(payment, async (balanceItemPayments) => {
                     await BalanceItemService.updatePaidAndPending(
                         balanceItemPayments.map((p) => p.balanceItem),
                     );
@@ -346,12 +362,7 @@ export class PaymentService {
                 fallbackOrganizationId: payment.organizationId,
             },
             async () => {
-                await QueueHandler.schedule('balance-item-update/' + organization.id, async () => {
-                    const unloaded = (
-                        await BalanceItemPayment.where({ paymentId: payment.id })
-                    ).map((r) => r.setRelation(BalanceItemPayment.payment, payment));
-                    const balanceItemPayments = await BalanceItemPayment.balanceItem.load(unloaded);
-
+                await this.withLockedBalanceItemPayments(payment, async (balanceItemPayments) => {
                     // Make sure clients refetch the orders these balance items belong to
                     await BalanceItemService.markOrdersUpdated(
                         balanceItemPayments.map((p) => p.balanceItem),
