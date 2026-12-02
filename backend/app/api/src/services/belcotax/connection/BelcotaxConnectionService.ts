@@ -1,6 +1,6 @@
 import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import { Response } from '@stamhoofd/node-endpoints';
-import type { Organization } from '@stamhoofd/models';
+import type { DocumentTemplate, Organization } from '@stamhoofd/models';
 import {
     BelcotaxApiLogAction,
     BelcotaxConnection,
@@ -8,6 +8,7 @@ import {
     User,
 } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
+import { FiscalOrganiser } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
     BelcotaxFeatureFlag,
@@ -420,6 +421,41 @@ export class BelcotaxConnectionService {
      */
     static getQueueName(companyNumber: string) {
         return 'belcotax-' + companyNumber;
+    }
+
+    /**
+     * The connection that sends the documents of a fiscal template, if it still works. Without company number on the
+     * template, that is the connection of the platform.
+     */
+    static async requireWorkingConnection(template: DocumentTemplate) {
+        const connection = await BelcotaxConnection.getForTemplate(template);
+        if (connection && !connection.hasAuthProblem) {
+            return connection;
+        }
+
+        const given = FiscalOrganiser.getCompanyNumber(template.settings.fieldAnswers);
+        if (!given) {
+            throw new SimpleError({
+                code: 'belcotax_connection_required',
+                message: 'The platform has no working Belcotax connection',
+                human: $t(
+                    'Het platform is nog niet (of niet meer) gekoppeld met Belcotax. Vraag een beheerder van het platform om dit in orde te brengen.',
+                ),
+                statusCode: 400,
+            });
+        }
+        const companyNumber = getBelcotaxCompanyNumber({ companyNumber: given });
+        throw new SimpleError({
+            code: 'belcotax_connection_required',
+            message: `No working Belcotax connection for ${companyNumber ?? 'an invalid company number'}`,
+            human: companyNumber
+                ? $t(
+                      'Je onderneming ({companyNumber}) is nog niet (of niet meer) gekoppeld met Belcotax. Koppel ze bij Instellingen > Belcotax.',
+                      { companyNumber: formatCompanyNumber(companyNumber) },
+                  )
+                : $t('Het ondernemingsnummer van de organisator is ongeldig.'),
+            statusCode: 400,
+        });
     }
 
     static expiredError() {
