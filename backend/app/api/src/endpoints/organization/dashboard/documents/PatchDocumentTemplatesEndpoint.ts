@@ -15,11 +15,14 @@ import {
     FiscalOrganiser,
     FiscalOrganiserField,
 } from '@stamhoofd/structures';
+import { BelcotaxFeatureFlag } from '@stamhoofd/structures/belcotax/BelcotaxConnection.js';
 import { FiscalDocumentYearHelper } from '@stamhoofd/utility';
 
 import { SQL, SQLWhereSign } from '@stamhoofd/node-sql';
 import { Context } from '../../../../helpers/Context.js';
+import { BelcotaxDocumentStateService } from '../../../../services/belcotax/BelcotaxDocumentStateService.js';
 import { BelcotaxJsonlService } from '../../../../services/belcotax/BelcotaxJsonlService.js';
+import { BelcotaxConnectionService } from '../../../../services/belcotax/connection/BelcotaxConnectionService.js';
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -80,6 +83,11 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
             await this.throwErrorIfAddMoreThanOneFiscalDocumentInYear(template);
             this.throwErrorIfMissingFiscalCompanyNumber(template, DocumentStatus.Draft);
             this.throwErrorIfPublishingIncompleteFiscalTemplate(template, DocumentStatus.Draft);
+            await this.throwErrorIfBelcotaxConnectionMissing(template, {
+                previousStatus: DocumentStatus.Draft,
+                previousUpdatesEnabled: template.updatesEnabled,
+                isRestoring: false,
+            });
 
             await template.save();
 
@@ -101,6 +109,7 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
 
             let shouldCheckIfAlreadyHasFiscalDocument = false;
             const previousStatus = template.status;
+            const previousUpdatesEnabled = template.updatesEnabled;
             const previousCompanyNumber = FiscalOrganiser.getCompanyNumber(
                 template.settings.fieldAnswers,
             );
@@ -201,6 +210,11 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
                 this.throwErrorIfMissingFiscalCompanyNumber(template, previousStatus);
             }
             this.throwErrorIfPublishingIncompleteFiscalTemplate(template, previousStatus);
+            await this.throwErrorIfBelcotaxConnectionMissing(template, {
+                previousStatus,
+                previousUpdatesEnabled,
+                isRestoring,
+            });
 
             // Deleting a locked template is allowed, so restoring it has to be as well
             await template.save({ forceSave: isRestoring });
@@ -315,6 +329,39 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
                 ' ' +
                 issues.map((issue) => issue.message).join(' '),
         });
+    }
+
+    /**
+     * Publishing, restoring or switching automatic changes back on means the API keeps Belcotax up to date from then
+     * on, which needs a working connection. Switching them off does not: that also happens automatically on 1 March.
+     */
+    private async throwErrorIfBelcotaxConnectionMissing(
+        template: DocumentTemplate,
+        {
+            previousStatus,
+            previousUpdatesEnabled,
+            isRestoring,
+        }: {
+            previousStatus: DocumentStatus;
+            previousUpdatesEnabled: boolean;
+            isRestoring: boolean;
+        },
+    ) {
+        if (
+            template.status !== DocumentStatus.Published ||
+            !BelcotaxDocumentStateService.isSentToBelcotax(template)
+        ) {
+            return;
+        }
+        const isPublishing = previousStatus === DocumentStatus.Draft;
+        const isEnablingUpdates = !previousUpdatesEnabled && template.updatesEnabled;
+        if (!isPublishing && !isRestoring && !isEnablingUpdates) {
+            return;
+        }
+        if (!(await Context.checkFeatureFlag(BelcotaxFeatureFlag))) {
+            return;
+        }
+        await BelcotaxConnectionService.requireWorkingConnection(template);
     }
 
     private async throwErrorIfAddMoreThanOneFiscalDocumentInYear(

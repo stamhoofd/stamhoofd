@@ -3,7 +3,7 @@ import { PatchableArray, PatchMap } from '@stamhoofd/common-encoding';
 import type { Endpoint } from '@stamhoofd/node-endpoints';
 import { Request } from '@stamhoofd/node-endpoints';
 import type { Organization, Token } from '@stamhoofd/models';
-import { Document, DocumentTemplate } from '@stamhoofd/models';
+import { BelcotaxConnection, Document, DocumentTemplate } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
 import type { PatchAnswers } from '@stamhoofd/structures';
 import {
@@ -18,7 +18,10 @@ import type { BelcotaxTemplateStatus } from '@stamhoofd/structures/belcotax/Belc
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 
 import { testServer } from '../../../tests/helpers/TestServer.js';
-import { initBelcotaxOrganization } from '../../../tests/init/initBelcotax.js';
+import {
+    belcotaxCompanyNumber,
+    initBelcotaxOrganization,
+} from '../../../tests/init/initBelcotax.js';
 import {
     belcotaxAnswers,
     createBelcotaxDocument,
@@ -203,6 +206,14 @@ describe('BelcotaxDocumentStateService', () => {
         const document = await createBelcotaxDocument(template);
         expect((await reload(document)).belcotaxExpectedHash).toBeNull();
         expect(await getStatus(template)).toMatchObject({ pendingCount: 0 });
+
+        // Publishing needs a working connection
+        const connection = new BelcotaxConnection();
+        connection.organizationId = organization.id;
+        connection.companyNumber = belcotaxCompanyNumber;
+        connection.refreshToken = 'refresh-token';
+        connection.validUntil = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        await connection.save();
 
         await patchTemplate(
             template,
