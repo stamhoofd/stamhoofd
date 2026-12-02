@@ -35,6 +35,7 @@ minimumReleaseAge: 10080
 # Security fixes released within minimumReleaseAge.
 minimumReleaseAgeExclude:
     - cross-spawn@7.1.2
+    - tar@8.0.2
 strictDepBuilds: true
 allowBuilds:
     protobufjs@7.6.6: false
@@ -51,11 +52,11 @@ overrides:
     '@types/node': '22.20.4'
     axios: '1.21.1'
     cookie: '2.0.2'
-    node-forge: '1.4.3'
+    node-forge: '1.4.4'
     nodemailer: '10.6.1'
     semver: '7.8.5'
     sharp: '0.35.5'
-    tar: '7.5.22'
+    tar: '8.0.2'
     vue: '3.5.44'
     # Keep older consumers patched without downgrading consumers of newer majors.
     'yargs@<18': '17.7.3'
@@ -64,19 +65,21 @@ overrides:
     # Docs-only transitive advisories (mcp-toolkit > @modelcontextprotocol/sdk, nitropack 2.13.6 > archiver 8 > readdir-glob 3).
     hono: '4.13.16'
     '@hono/node-server': '2.1.6'
-    'readdir-glob@>=3>minimatch': '11.0.3'
+    'readdir-glob@>=3>minimatch': '11.0.9'
     'xcode>uuid': '11.1.1'
+    'engine.io-client>ws': '8.23.0'
+    'socket.io-adapter>ws': '8.23.0'
     'fontless>esbuild': '0.28.2'
     '@nuxt/content>zod': '4.6.7'
     'openai>zod': '4.6.7'
     '@anthropic-ai/sdk>zod': '4.6.7'
-    '@eslint/config-array>minimatch': '11.0.1'
-    '@nuxt/content>minimatch': '11.0.1'
-    '@oclif/core>minimatch': '11.0.1'
-    '@typescript-eslint/typescript-estree>minimatch': '11.0.1'
-    'editorconfig>minimatch': '11.0.1'
-    'eslint>minimatch': '11.0.1'
-    'nodemon>minimatch': '11.0.1'
+    '@eslint/config-array>minimatch': '11.0.9'
+    '@nuxt/content>minimatch': '11.0.9'
+    '@oclif/core>minimatch': '11.0.9'
+    '@typescript-eslint/typescript-estree>minimatch': '11.0.9'
+    'editorconfig>minimatch': '11.0.9'
+    'eslint>minimatch': '11.0.9'
+    'nodemon>minimatch': '11.0.9'
     '@vercel/nft>glob': '14.0.6'
     'archiver-utils>glob': '14.0.6'
     'js-beautify>glob': '14.0.6'
