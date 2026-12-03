@@ -750,6 +750,13 @@ describe('judicial record notifications are triggered by the write path', () => 
     let originalFeatureFlags: string[];
     let member: Member;
 
+    const reviewer = {
+        id: 'user-1',
+        name: 'Simon',
+        email: 'simon@example.com',
+        organizationId: null,
+    };
+
     beforeAll(async () => {
         organization = await new OrganizationFactory({}).create();
 
@@ -840,5 +847,25 @@ describe('judicial record notifications are triggered by the write path', () => 
         );
 
         expect(toMember).toHaveLength(0);
+    });
+
+    test('a reviewer decision reaches the member, with the reason they are allowed to read', async () => {
+        mockChecks(false);
+        await JudicialRecordService.deliver(member, PDF);
+        EmailMocker.transactional.reset();
+
+        await JudicialRecordService.review({
+            member,
+            outcome: JudicialRecordReviewDecision.TemporarilyRejected,
+            comment: 'Niet leesbaar.',
+            reviewer,
+        });
+
+        const emails = (await EmailMocker.transactional.getSucceededEmails()).filter((email) =>
+            email.to.includes('nora@example.com'),
+        );
+
+        expect(emails).toHaveLength(1);
+        expect(emails[0].text).toContain('Niet leesbaar.');
     });
 });

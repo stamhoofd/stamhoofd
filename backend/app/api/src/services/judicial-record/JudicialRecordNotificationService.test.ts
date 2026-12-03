@@ -344,6 +344,11 @@ describe('JudicialRecordNotificationService', () => {
             expect(emails).toHaveLength(1);
             expect(emails[0].to).toContain(reviewer.email);
             expect(emails[0].text).toContain(member.details.firstName);
+
+            // Only a right of the platform reviews here, so the link opens the list across all organizations
+            expect(emails[0].text).toContain(
+                'https://' + STAMHOOFD.domains.dashboard + '/platform/uittreksels-strafregister',
+            );
         });
 
         /**
@@ -533,6 +538,9 @@ describe('JudicialRecordNotificationService', () => {
 
                 const emails = await EmailMocker.transactional.getSucceededEmails();
                 expect(emails.flatMap((email) => email.to)).toContain(admin.email);
+                expect(emails[0].text).toContain(
+                    '/beheerders/' + organization.uri + '/uittreksels-strafregister',
+                );
             });
         });
     });
