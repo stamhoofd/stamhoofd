@@ -8,7 +8,11 @@ import {
     Organization,
     Platform,
 } from '@stamhoofd/models';
-import type { Platform as PlatformStruct } from '@stamhoofd/structures';
+import type {
+    JudicialRecordCurrentRecord,
+    JudicialRecordForMember,
+    Platform as PlatformStruct,
+} from '@stamhoofd/structures';
 import {
     hasJudicialRecordFeature,
     JUDICIAL_RECORD_MAX_COMMENT_LENGTH,
@@ -23,6 +27,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 import { getJudicialRecordMinimumAges } from '../../helpers/judicialRecordStatus.js';
 import { JudicialRecordFileStore } from './JudicialRecordFileStore.js';
+import { JudicialRecordNotificationService } from './JudicialRecordNotificationService.js';
 
 /**
  * A month, as the member is told when they request one. The member portal counts the same thirty days
@@ -104,6 +109,14 @@ export class JudicialRecordService {
         }
 
         await record.save();
+
+        // Sent from here rather than from the endpoint, because an approval the checks reached on their own is
+        // still an approval the member is owed a record of, and it never passes a reviewer.
+        if (data === null) {
+            await JudicialRecordNotificationService.sendDecision(record, member);
+        } else {
+            await JudicialRecordNotificationService.sendAwaitingReview(record, member);
+        }
 
         return data === null ? JudicialRecordStatus.Ok : JudicialRecordStatus.UnderReview;
     }
@@ -219,18 +232,44 @@ export class JudicialRecordService {
         }
     }
 
-    private static async assertExtractRequired(member: Member): Promise<void> {
-        const records = await MemberResponsibilityRecord.where({ memberId: member.id });
-        const platform = await Platform.getSharedStruct();
-        const organizations = await this.getOrganizations(records);
+    /**
+     * Whether the member's responsibilities ask them for an extract, ignoring whatever they delivered before.
+     *
+     * Answers `Required` or `NotRequired` only, because no record is passed: the question is the requirement,
+     * not the standing of a delivery.
+     */
+    static async getRequirement(member: Member): Promise<JudicialRecordForMember> {
+        return await this.getForMember(member, null);
+    }
 
-        this.assertFeatureEnabled(platform, organizations);
-
-        const minimumAges = await getJudicialRecordMinimumAges();
+    /** The status the app shows for the member, with what they delivered before. */
+    private static async getStatus(member: Member): Promise<JudicialRecordForMember> {
         const stored =
             (await JudicialRecord.select().where('memberId', member.id).fetch())[0] ?? null;
 
-        const { status, description } = JudicialRecordHelper.getForMember({
+        return await this.getForMember(
+            member,
+            stored === null
+                ? null
+                : {
+                      reviewDecision: stored.reviewDecision,
+                      identityMatches: stored.identityHash === member.identityHash,
+                      // A new delivery replaces the row, so the row is as old as the extract on it
+                      deliveredAt: stored.createdAt,
+                      reviewedAt: stored.reviewedAt,
+                      hasDocument: (stored.file?.reference ?? null) !== null,
+                  },
+        );
+    }
+
+    private static async getForMember(
+        member: Member,
+        record: JudicialRecordCurrentRecord | null,
+    ): Promise<JudicialRecordForMember> {
+        const records = await MemberResponsibilityRecord.where({ memberId: member.id });
+        const minimumAges = await getJudicialRecordMinimumAges();
+
+        return JudicialRecordHelper.getForMember({
             firstName: member.details.firstName,
             birthDay: member.details.birthDay,
             responsibilities: records.map((record) => ({
@@ -238,18 +277,21 @@ export class JudicialRecordService {
                 endDate: record.endDate,
                 minimumAge: minimumAges.get(record.responsibilityId) ?? null,
             })),
-            record:
-                stored === null
-                    ? null
-                    : {
-                          reviewDecision: stored.reviewDecision,
-                          identityMatches: stored.identityHash === member.identityHash,
-                          // A new delivery replaces the row, so the row is as old as the extract on it
-                          deliveredAt: stored.createdAt,
-                          reviewedAt: stored.reviewedAt,
-                          hasDocument: (stored.file?.reference ?? null) !== null,
-                      },
+            record,
         });
+    }
+
+    private static async assertExtractRequired(member: Member): Promise<void> {
+        const records = await MemberResponsibilityRecord.where({ memberId: member.id });
+
+        // Asked here and not in getStatus: the flag decides whether an extract may be delivered, while
+        // the requirement is a question the expiry cron asks about members on platforms that never enabled it.
+        this.assertFeatureEnabled(
+            await Platform.getSharedStruct(),
+            await this.getOrganizations(records),
+        );
+
+        const { status, description } = await this.getStatus(member);
 
         if (status === JudicialRecordStatus.NotRequired) {
             throw new SimpleError({

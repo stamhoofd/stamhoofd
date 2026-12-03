@@ -162,6 +162,20 @@ export enum EmailTemplateType {
     EventNotificationPartiallyAccepted = 'EventNotificationPartiallyAccepted',
 
     /**
+     * Judicial records
+     *
+     * One type per review outcome, because what the member has to do next differs for each of them and
+     * that cannot be a replacement an administrator writes conditional prose around.
+     */
+    JudicialRecordAwaitingReview = 'JudicialRecordAwaitingReview',
+    JudicialRecordApproved = 'JudicialRecordApproved',
+    JudicialRecordConditionallyAccepted = 'JudicialRecordConditionallyAccepted',
+    JudicialRecordTemporarilyRejected = 'JudicialRecordTemporarilyRejected',
+    JudicialRecordPermanentlyRejected = 'JudicialRecordPermanentlyRejected',
+    JudicialRecordExpiringSoon = 'JudicialRecordExpiringSoon',
+    JudicialRecordIdentityChanged = 'JudicialRecordIdentityChanged',
+
+    /**
      * Invoices
      */
     InvoiceGenerationErrors = 'InvoiceGenerationErrors',
@@ -462,6 +476,21 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.EventNotificationPartiallyAccepted:
                 return $t('%Cl');
 
+            case EmailTemplateType.JudicialRecordAwaitingReview:
+                return $t(`Uittreksel wacht op beoordeling`);
+            case EmailTemplateType.JudicialRecordApproved:
+                return $t(`Uittreksel goedgekeurd`);
+            case EmailTemplateType.JudicialRecordConditionallyAccepted:
+                return $t(`Uittreksel goedgekeurd onder voorwaarden`);
+            case EmailTemplateType.JudicialRecordTemporarilyRejected:
+                return $t(`Uittreksel afgekeurd, nieuw uittreksel nodig`);
+            case EmailTemplateType.JudicialRecordPermanentlyRejected:
+                return $t(`Uittreksel definitief afgekeurd`);
+            case EmailTemplateType.JudicialRecordExpiringSoon:
+                return $t(`Goedkeuring verloopt binnenkort`);
+            case EmailTemplateType.JudicialRecordIdentityChanged:
+                return $t(`Goedkeuring geldt niet meer na naamswijziging`);
+
             case EmailTemplateType.InvoiceGenerationErrors:
                 return $t('%1Sm');
             case EmailTemplateType.InvoicePaid:
@@ -574,6 +603,15 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.EventNotificationPartiallyAccepted:
                 return $t('%CV');
 
+            case EmailTemplateType.JudicialRecordAwaitingReview:
+            case EmailTemplateType.JudicialRecordApproved:
+            case EmailTemplateType.JudicialRecordConditionallyAccepted:
+            case EmailTemplateType.JudicialRecordTemporarilyRejected:
+            case EmailTemplateType.JudicialRecordPermanentlyRejected:
+            case EmailTemplateType.JudicialRecordExpiringSoon:
+            case EmailTemplateType.JudicialRecordIdentityChanged:
+                return $t(`Uittreksel uit het strafregister`);
+
             case EmailTemplateType.InvoiceGenerationErrors:
             case EmailTemplateType.InvoicePaid:
             case EmailTemplateType.CreditNotePaid:
@@ -671,6 +709,21 @@ export class EmailTemplate extends AutoEncoder {
                 return true;
             case EmailTemplateType.OrganizationBalanceReminder:
                 return true;
+
+            /**
+             * A decision on an extract binds every organization the member is registered with, so on a
+             * platform the wording announcing it is the platform's and an organization may not restate it in
+             * its own terms. In organization mode there is no other organization bound by it, and the one
+             * that takes the decision owns the words that announce it.
+             */
+            case EmailTemplateType.JudicialRecordAwaitingReview:
+            case EmailTemplateType.JudicialRecordApproved:
+            case EmailTemplateType.JudicialRecordConditionallyAccepted:
+            case EmailTemplateType.JudicialRecordTemporarilyRejected:
+            case EmailTemplateType.JudicialRecordPermanentlyRejected:
+            case EmailTemplateType.JudicialRecordExpiringSoon:
+            case EmailTemplateType.JudicialRecordIdentityChanged:
+                return STAMHOOFD.userMode === 'organization';
         }
 
         return false;
@@ -764,6 +817,33 @@ export class EmailTemplate extends AutoEncoder {
                 return $t('%Ap');
             case EmailTemplateType.EventNotificationPartiallyAccepted:
                 return $t('%Cm');
+
+            case EmailTemplateType.JudicialRecordAwaitingReview:
+                return $t(
+                    `Naar wie een afgeleverd uittreksel mag beoordelen, zodra een lid er een aflevert dat niet automatisch goedgekeurd is.`,
+                );
+            case EmailTemplateType.JudicialRecordApproved:
+                return $t(`Naar het lid nadat iemand hun uittreksel heeft goedgekeurd.`);
+            case EmailTemplateType.JudicialRecordConditionallyAccepted:
+                return $t(
+                    `Naar het lid nadat iemand hun uittreksel heeft goedgekeurd onder voorwaarden. Vermeld de voorwaarden met de variabele.`,
+                );
+            case EmailTemplateType.JudicialRecordTemporarilyRejected:
+                return $t(
+                    `Naar het lid nadat iemand hun uittreksel heeft afgekeurd. Zij moeten een nieuw uittreksel afleveren.`,
+                );
+            case EmailTemplateType.JudicialRecordPermanentlyRejected:
+                return $t(
+                    `Naar het lid nadat iemand hun uittreksel definitief heeft afgekeurd. Een nieuw uittreksel afleveren heeft geen zin.`,
+                );
+            case EmailTemplateType.JudicialRecordExpiringSoon:
+                return $t(
+                    `Naar het lid een maand voordat de goedkeuring van hun uittreksel verloopt, zodat ze tijd hebben om een nieuw uittreksel aan te vragen.`,
+                );
+            case EmailTemplateType.JudicialRecordIdentityChanged:
+                return $t(
+                    `Naar het lid wanneer de naam of geboortedatum van het lid gewijzigd is na de goedkeuring, waardoor die niet meer geldt. Meestal is dit een correctie door een beheerder.`,
+                );
         }
 
         return null;
@@ -871,6 +951,40 @@ export class EmailTemplate extends AutoEncoder {
                 ...(type === EmailTemplateType.EventNotificationRejected ||
                 type === EmailTemplateType.EventNotificationPartiallyAccepted
                     ? [ExampleReplacements.all.feedbackText]
+                    : []),
+            ];
+        }
+
+        if (
+            [
+                EmailTemplateType.JudicialRecordAwaitingReview,
+                EmailTemplateType.JudicialRecordApproved,
+                EmailTemplateType.JudicialRecordConditionallyAccepted,
+                EmailTemplateType.JudicialRecordTemporarilyRejected,
+                EmailTemplateType.JudicialRecordPermanentlyRejected,
+                EmailTemplateType.JudicialRecordExpiringSoon,
+                EmailTemplateType.JudicialRecordIdentityChanged,
+            ].includes(type)
+        ) {
+            return [
+                ...ExampleReplacements.default,
+                ExampleReplacements.all.firstNameMember,
+                ExampleReplacements.all.lastNameMember,
+                ExampleReplacements.all.platformOrOrganizationName,
+
+                // A reviewer opens the member, a member opens the delivery flow: never both in one template.
+                ...(type === EmailTemplateType.JudicialRecordAwaitingReview
+                    ? [ExampleReplacements.all.reviewUrl]
+                    : [ExampleReplacements.all.judicialRecordUrl]),
+
+                ...(type === EmailTemplateType.JudicialRecordConditionallyAccepted ||
+                type === EmailTemplateType.JudicialRecordTemporarilyRejected ||
+                type === EmailTemplateType.JudicialRecordPermanentlyRejected
+                    ? [ExampleReplacements.all.feedbackText]
+                    : []),
+
+                ...(type === EmailTemplateType.JudicialRecordExpiringSoon
+                    ? [ExampleReplacements.all.validUntilDate]
                     : []),
             ];
         }
