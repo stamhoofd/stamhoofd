@@ -1,4 +1,4 @@
-import { Document, DocumentTemplate } from '@stamhoofd/models';
+import { BelcotaxConnection, Document, DocumentTemplate } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
 import { DocumentStatus } from '@stamhoofd/structures';
 import { BelcotaxTemplateStatus } from '@stamhoofd/structures/belcotax/BelcotaxTemplateStatus.js';
@@ -145,11 +145,11 @@ export class BelcotaxDocumentStateService {
             ).length;
         }
 
+        const connection = await BelcotaxConnection.getForTemplate(template);
         return BelcotaxTemplateStatus.create({
             pendingCount,
             problemCount,
-            // Filled in once templates are linked to their connection
-            connectionProblem: null,
+            connectionProblem: !connection || connection.hasAuthProblem,
         });
     }
 }
