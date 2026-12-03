@@ -39,42 +39,29 @@ import {
     Permissions,
     Product,
     ProductPrice,
-    RecordFileAnswer,
-    RecordSettings,
-    RecordType,
     STInvoiceMeta,
     TranslatedString,
     UitpasNumberAndPrice,
 } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { FileStorageMocker } from '../../tests/helpers/FileStorageMocker.js';
 import { replayDeletionLog } from '../crons/replay-deletion-log.js';
-import { v4 as uuidv4 } from 'uuid';
-import { vi } from 'vitest';
-import { FileDeletionService } from './FileDeletionService.js';
 import { OrganizationAnonymizationService } from './OrganizationAnonymizationService.js';
 
 describe('OrganizationAnonymizationService', () => {
-    const storage = new FileStorageMocker();
-
     beforeEach(() => {
         TestUtils.setEnvironment('userMode', 'organization');
-        storage.start();
     });
 
     afterEach(async () => {
-        storage.stop();
-        vi.restoreAllMocks();
-
         const platform = await Platform.getForEditing();
         platform.membershipOrganizationId = null;
         await platform.save();
     });
 
     /**
-     * Creates the personal data an organization typically has: an admin, a member with a registration
-     * and an uploaded file, an order, a payment, a balance item, an email and an audit log.
+     * Creates the personal data an organization typically has: an admin, a member with a registration,
+     * an order, a payment, a balance item, an email and an audit log.
      */
     async function createData(organization: Organization) {
         const admin = await new UserFactory({
@@ -85,22 +72,7 @@ describe('OrganizationAnonymizationService', () => {
         }).create();
 
         const member = await new MemberFactory({ organization }).create();
-        const record = RecordSettings.create({ type: RecordType.File });
-        const memberFile = storage.addFile('test/users/' + uuidv4() + '/member-file.pdf');
-        member.details.recordAnswers.set(
-            record.id,
-            RecordFileAnswer.create({ settings: record, file: memberFile }),
-        );
-        await member.save();
         const registration = await new RegistrationFactory({ member, organization }).create();
-
-        // Uploaded by an account that doesn't belong to the organization
-        const registrationFile = storage.addFile('test/users/' + uuidv4() + '/registration.pdf');
-        registration.recordAnswers.set(
-            record.id,
-            RecordFileAnswer.create({ settings: record, file: registrationFile }),
-        );
-        await registration.save();
 
         const webshop = await new WebshopFactory({ organizationId: organization.id }).create();
         webshop.privateMeta.notificationEmails = ['john.doe@example.com'];
@@ -130,8 +102,6 @@ describe('OrganizationAnonymizationService', () => {
                 paymentMethod: PaymentMethod.Transfer,
             }),
         }).create();
-        storage.addFile('test/anonymous/' + organization.id + '/order-file.pdf');
-        const adminFile = storage.addFile('test/users/' + admin.id + '/upload.pdf');
 
         const payment = new Payment();
         payment.organizationId = organization.id;
@@ -205,9 +175,6 @@ describe('OrganizationAnonymizationService', () => {
         return {
             admin,
             member,
-            memberFile,
-            registrationFile,
-            adminFile,
             webshop,
             registration,
             order,
@@ -238,12 +205,6 @@ describe('OrganizationAnonymizationService', () => {
             0,
         );
         expect(await AuditLog.select().where('organizationId', organization.id).count()).toBe(0);
-
-        // Files
-        expect(storage.has(data.memberFile.path)).toBe(false);
-        expect(storage.has(data.registrationFile.path)).toBe(false);
-        expect(storage.has('test/anonymous/' + organization.id + '/order-file.pdf')).toBe(false);
-        expect(storage.has(data.adminFile.path)).toBe(false);
 
         // Anonymized
         const order = (await Order.getByID(data.order.id))!;
@@ -295,9 +256,6 @@ describe('OrganizationAnonymizationService', () => {
         expect(await Registration.getByID(otherData.registration.id)).toBeDefined();
         expect(await Email.getByID(otherData.email.id)).toBeDefined();
         expect(await AuditLog.getByID(otherData.auditLog.id)).toBeDefined();
-        expect(storage.has(otherData.memberFile.path)).toBe(true);
-        expect(storage.has('test/anonymous/' + other.id + '/order-file.pdf')).toBe(true);
-        expect(storage.has(otherData.adminFile.path)).toBe(true);
 
         const order = (await Order.getByID(otherData.order.id))!;
         expect(order.data.customer.firstName).toBe('John');
@@ -362,14 +320,11 @@ describe('OrganizationAnonymizationService', () => {
 
         const ownInvoice = new Invoice();
         ownInvoice.organizationId = organization.id;
-        ownInvoice.pdf = storage.addFile('test/invoices/own.pdf');
-        ownInvoice.xml = storage.addFile('test/invoices/own.xml');
         await ownInvoice.save();
 
         const sellerInvoice = new Invoice();
         sellerInvoice.organizationId = seller.id;
         sellerInvoice.payingOrganizationId = organization.id;
-        sellerInvoice.pdf = storage.addFile('test/invoices/seller.pdf');
         sellerInvoice.ipAddress = '203.0.113.5';
         sellerInvoice.userAgent = 'Browser';
         await sellerInvoice.save();
@@ -395,8 +350,6 @@ describe('OrganizationAnonymizationService', () => {
         await OrganizationAnonymizationService.anonymize(organization);
 
         expect(await Invoice.getByID(ownInvoice.id)).toBeUndefined();
-        expect(storage.has('test/invoices/own.pdf')).toBe(false);
-        expect(storage.has('test/invoices/own.xml')).toBe(false);
 
         const saved = (await Invoice.getByID(sellerInvoice.id))!;
         expect(saved.payingOrganizationId).toBe(organization.id);
@@ -408,7 +361,6 @@ describe('OrganizationAnonymizationService', () => {
         expect(savedLegacy.meta.ipAddress).toBeNull();
         expect(savedLegacy.meta.userAgent).toBeNull();
         expect(savedLegacy.meta.companyName).toBe('Company name');
-        expect(storage.has('test/invoices/seller.pdf')).toBe(true);
     });
 
     test('refuses to anonymize the organization that sells the packages', async () => {
@@ -430,27 +382,6 @@ describe('OrganizationAnonymizationService', () => {
         await expect(OrganizationAnonymizationService.anonymize(organization)).rejects.toThrow(
             'Anonymizing an organization is not supported in platform mode',
         );
-    });
-
-    test('keeps everything when the files cannot be deleted, so the next run can start over', async () => {
-        const organization = await new OrganizationFactory({}).create();
-        const data = await createData(organization);
-        vi.spyOn(FileDeletionService, 'deleteKey').mockRejectedValue(new Error('Unavailable'));
-
-        await expect(OrganizationAnonymizationService.anonymize(organization)).rejects.toThrow(
-            'Unavailable',
-        );
-
-        expect(await Member.getByID(data.member.id)).toBeDefined();
-        expect(await User.getByID(data.admin.id)).toBeDefined();
-        expect((await OrganizationModel.getByID(organization.id))!.anonymizedAt).toBeNull();
-
-        vi.restoreAllMocks();
-        await OrganizationAnonymizationService.anonymize(organization);
-
-        expect(await Member.getByID(data.member.id)).toBeUndefined();
-        expect(storage.has(data.memberFile.path)).toBe(false);
-        expect(storage.has(data.adminFile.path)).toBe(false);
     });
 
     test('refuses to anonymize an organization that charges other organizations', async () => {

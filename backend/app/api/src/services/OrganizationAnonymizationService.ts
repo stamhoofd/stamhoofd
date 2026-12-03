@@ -1,23 +1,18 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 import {
     BalanceItem,
-    Email,
     Invoice,
-    Member,
-    MergedMember,
     MollieToken,
     Order,
     Organization,
     Payment,
     Platform,
-    Registration,
     STInvoice,
     StripeAccount,
     User,
     Webshop,
 } from '@stamhoofd/models';
 import { Database } from '@stamhoofd/node-database';
-import type { File } from '@stamhoofd/structures';
 import {
     BalanceItemRelationType,
     OrganizationPrivateMetaData,
@@ -25,7 +20,6 @@ import {
 } from '@stamhoofd/structures';
 import { AuditLogService } from './AuditLogService.js';
 import { DeletionLogService } from './DeletionLogService.js';
-import { FileDeletionService } from './FileDeletionService.js';
 
 /**
  * Removes the personal data of a terminated organization.
@@ -53,10 +47,6 @@ export class OrganizationAnonymizationService {
 
         // Log first: if a backup from before the anonymization is restored, it is anonymized again
         await DeletionLogService.add('organization', organization.id);
-
-        // Files first: once the data is gone, we no longer know which files belonged to it.
-        // If this fails, nothing is marked as anonymized and the next run starts over.
-        await this.deleteFiles(organization.id);
 
         // The changes below would otherwise be logged, including the data we are removing
         await AuditLogService.disable(async () => {
@@ -104,50 +94,6 @@ export class OrganizationAnonymizationService {
         }
 
         return false;
-    }
-
-    private static async deleteFiles(organizationId: string) {
-        const files: File[] = [];
-
-        for await (const email of Email.select().where('organizationId', organizationId).all()) {
-            files.push(...FileDeletionService.findPrivateFiles(email.attachments));
-        }
-        for await (const member of Member.select().where('organizationId', organizationId).all()) {
-            files.push(...FileDeletionService.findPrivateFiles(member.details));
-        }
-        for await (const member of MergedMember.select()
-            .where('organizationId', organizationId)
-            .all()) {
-            files.push(...FileDeletionService.findPrivateFiles(member.details));
-        }
-        for await (const registration of Registration.select()
-            .where('organizationId', organizationId)
-            .all()) {
-            files.push(...FileDeletionService.findPrivateFiles(registration.recordAnswers));
-        }
-        for await (const order of Order.select().where('organizationId', organizationId).all()) {
-            files.push(...FileDeletionService.findPrivateFiles(order.data));
-        }
-
-        // The invoices the organization created for its own customers
-        for await (const invoice of Invoice.select()
-            .where('organizationId', organizationId)
-            .all()) {
-            if (invoice.pdf) {
-                files.push(invoice.pdf);
-            }
-            if (invoice.xml) {
-                files.push(invoice.xml);
-            }
-        }
-
-        await FileDeletionService.deleteFiles(files);
-        await FileDeletionService.deleteFolder('anonymous/' + organizationId);
-
-        const users = await User.select('id').where('organizationId', organizationId).fetch();
-        for (const user of users) {
-            await FileDeletionService.deleteFolder('users/' + user.id);
-        }
     }
 
     private static async deleteEmails(organizationId: string) {
