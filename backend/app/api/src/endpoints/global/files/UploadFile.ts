@@ -16,6 +16,7 @@ import { Context } from '../../../helpers/Context.js';
 import { limiter, organizationLimiter } from './UploadImage.js';
 import type { Organization } from '@stamhoofd/models';
 import { Image } from '@stamhoofd/models';
+import { UploadedFileService } from '../../../services/UploadedFileService.js';
 
 type Params = Record<string, never>;
 class Query extends AutoEncoder {
@@ -272,6 +273,10 @@ export class UploadFile extends Endpoint<Params, Query, Body, ResponseBody> {
             ACL: request.query.isPrivate ? 'private' : 'public-read',
         });
         await Image.getS3Client().send(cmd);
+        await UploadedFileService.register(fileStruct, {
+            organizationId: organization?.id ?? null,
+            userId: user?.id ?? null,
+        });
 
         return new Response(fileStruct);
     }
