@@ -13,6 +13,7 @@ import { defaultOptions } from 'formidable';
 import { SessionService } from '../../../services/SessionService.js';
 
 import { testServer } from '../../../../tests/helpers/TestServer.js';
+import { UploadedFile } from '@stamhoofd/models/models/UploadedFile.js';
 import { UploadFile } from './UploadFile.js';
 
 describe('Endpoint.UploadFile', () => {
@@ -159,6 +160,19 @@ describe('Endpoint.UploadFile', () => {
         });
     });
 
+    test('It registers the upload, so the file can be deleted when it is no longer used', async () => {
+        const r = await buildUploadRequest({
+            filename: 'Mijn document.pdf',
+            contentType: 'application/pdf',
+        });
+        const response = await testServer.test(endpoint, r);
+
+        const registered = (await UploadedFile.getByID(response.body.id))!;
+        expect(registered.path).toBe(response.body.path);
+        expect(registered.isPrivate).toBe(false);
+        expect(registered.unlinkedAt).toBeNull();
+    });
+
     test('It uses the extension when the uploader does not report a usable content type', async () => {
         const r = await buildUploadRequest({
             filename: 'ledenlijst.xlsx',
@@ -269,6 +283,9 @@ describe('Endpoint.UploadFile', () => {
         const response = await testServer.test(endpoint, r);
 
         expect(response.body.isPrivate).toBe(true);
+
+        // Registered as private: only private files are deleted when they are no longer used
+        expect((await UploadedFile.getByID(response.body.id))!.isPrivate).toBe(true);
         expect(response.body.signature).not.toBeNull();
         expect(uploads[0]).toMatchObject({
             ContentType: 'application/pdf',

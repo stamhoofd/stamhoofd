@@ -19,6 +19,7 @@ import {
 import { Formatter } from '@stamhoofd/utility';
 import fs from 'fs/promises';
 import { v4 as uuidv4 } from 'uuid';
+import { UploadedFileService } from './UploadedFileService.js';
 
 export class InvoicePdfService {
     static async generateHtml(invoice: Invoice) {
@@ -262,6 +263,11 @@ export class InvoicePdfService {
                 statusCode: 500,
             });
         }
+
+        await UploadedFileService.register(fileStruct, {
+            organizationId: invoice.organizationId,
+            userId: null,
+        });
 
         return fileStruct;
     }

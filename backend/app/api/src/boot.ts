@@ -28,6 +28,7 @@ import { BalanceItemService } from './services/BalanceItemService.js';
 import { BootChecksService } from './services/BootChecksService.js';
 import { DocumentService } from './services/DocumentService.js';
 import { FileSignService } from './services/FileSignService.js';
+import { UploadedFileService } from './services/UploadedFileService.js';
 import { PlatformMembershipService } from './services/PlatformMembershipService.js';
 import { UitpasService } from './services/uitpas/UitpasService.js';
 import { UniqueMemberNumberService } from './services/UniqueMemberNumberService.js';
@@ -341,6 +342,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     // Audit logs
     await import('./audit-logs/init.js');
     AuditLogService.listen();
+    UploadedFileService.listen();
 
     PlatformMembershipService.listen();
     DocumentService.listen();

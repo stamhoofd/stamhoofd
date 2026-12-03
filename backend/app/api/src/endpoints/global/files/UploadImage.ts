@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Context } from '../../../helpers/Context.js';
+import { UploadedFileService } from '../../../services/UploadedFileService.js';
 
 type Params = Record<string, never>;
 class Query extends AutoEncoder {
@@ -221,6 +222,16 @@ export class UploadImage extends Endpoint<Params, Query, Body, ResponseBody> {
                 user,
                 organization as Organization | null | undefined,
             );
+
+            // The original is stored privately, but belongs to the image
+            const owner = {
+                organizationId: organization?.id ?? null,
+                userId: user?.id ?? null,
+                isPrivate: request.query.isPrivate,
+            };
+            for (const file of [image.source, ...image.resolutions.map((r) => r.file)]) {
+                await UploadedFileService.register(file, owner);
+            }
             return new Response(ImageStruct.create(image));
         } finally {
             // Enclose parsing, validation, rendering and storage: each exit removes

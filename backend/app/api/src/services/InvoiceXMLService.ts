@@ -15,6 +15,7 @@ import { Formatter, STMath } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 import { InvoicePdfService } from './InvoicePdfService.js';
 import { OrganizationAdminService } from './OrganizationAdminService.js';
+import { UploadedFileService } from './UploadedFileService.js';
 
 export class InvoiceXMlService {
     static async buildXml(invoice: Invoice) {
@@ -415,6 +416,11 @@ export class InvoiceXMlService {
                 statusCode: 500,
             });
         }
+
+        await UploadedFileService.register(fileStruct, {
+            organizationId: invoice.organizationId,
+            userId: null,
+        });
 
         return fileStruct;
     }
