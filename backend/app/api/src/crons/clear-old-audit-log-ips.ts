@@ -1,4 +1,5 @@
 import { AuditLog } from '@stamhoofd/models';
+import { AutomaticDeletionService } from '../services/AutomaticDeletionService.js';
 import { registerTenantCron } from './helpers/registerTenantCron.js';
 
 let lastRunDate: number | null = null;
@@ -22,15 +23,33 @@ export async function clearOldAuditLogIps() {
         return;
     }
 
-    const cleared = await clearAuditLogIpsOlderThanTwoYears(now);
-    console.debug(`Cleared the IP address of ${cleared} audit logs.`);
+    const dryRun = await AutomaticDeletionService.isDryRun();
+    const cleared = await clearAuditLogIpsOlderThanTwoYears(now, { dryRun });
+    if (dryRun) {
+        console.log(`[Dry run] Would clear the IP address of ${cleared} audit logs.`);
+    } else {
+        console.debug(`Cleared the IP address of ${cleared} audit logs.`);
+    }
 
     lastRunDate = now.getDate();
 }
 
-export async function clearAuditLogIpsOlderThanTwoYears(now: Date): Promise<number> {
+/**
+ * Returns the number of audit logs. A dry run only counts them.
+ */
+export async function clearAuditLogIpsOlderThanTwoYears(
+    now: Date,
+    options: { dryRun?: boolean } = {},
+): Promise<number> {
     const twoYearsAgo = new Date(now);
     twoYearsAgo.setFullYear(twoYearsAgo.getFullYear() - 2);
+
+    if (options.dryRun) {
+        return await AuditLog.select()
+            .where('createdAt', '<', twoYearsAgo)
+            .where('ip', '!=', null)
+            .count();
+    }
 
     const result = await AuditLog.update()
         .set('ip', null)

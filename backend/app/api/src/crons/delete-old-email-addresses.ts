@@ -1,5 +1,6 @@
 import { registerCron } from '@stamhoofd/crons';
 import { EmailAddress } from '@stamhoofd/email';
+import { AutomaticDeletionService } from '../services/AutomaticDeletionService.js';
 
 let lastRunDate: number | null = null;
 
@@ -23,8 +24,13 @@ export async function deleteOldEmailAddresses() {
         return;
     }
 
-    const deleted = await EmailAddress.deleteNotAttemptedForTwoYears(now);
-    console.debug(`Deleted ${deleted} old email addresses.`);
+    if (await AutomaticDeletionService.isDryRun()) {
+        const count = await EmailAddress.countNotAttemptedForTwoYears(now);
+        console.log(`[Dry run] Would delete ${count} old email addresses.`);
+    } else {
+        const deleted = await EmailAddress.deleteNotAttemptedForTwoYears(now);
+        console.debug(`Deleted ${deleted} old email addresses.`);
+    }
 
     lastRunDate = now.getDate();
 }
