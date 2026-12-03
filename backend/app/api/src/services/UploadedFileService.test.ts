@@ -13,7 +13,7 @@ import {
 } from '@stamhoofd/models';
 import { UploadedFile } from '@stamhoofd/models/models/UploadedFile.js';
 import { UploadedFileReference } from '@stamhoofd/models/models/UploadedFileReference.js';
-import { Database } from '@stamhoofd/node-database';
+import { Database, Model } from '@stamhoofd/node-database';
 import type { File } from '@stamhoofd/structures';
 import {
     Image,
@@ -323,6 +323,32 @@ describe('UploadedFileService', () => {
             ).rejects.toThrow('Rolled back');
 
             expect(await getReferences(file)).toHaveLength(0);
+        });
+
+        test('handles a save of a model whose old version cannot be built', async () => {
+            const file = await upload();
+            const member = await createMember(file);
+            await Database.instance.delete(
+                'DELETE FROM `uploaded_file_references` WHERE `fileId` = ?',
+                [file.id],
+            );
+
+            // Happens for models that were not loaded from the database completely
+            await Model.modelEventBus.sendEvent({
+                type: 'updated',
+                model: member,
+                changedFields: { details: '{}' },
+                originalFields: {},
+                getOldModel: () => {
+                    throw new Error('Failed to create old model: primary key might be missing');
+                },
+            });
+
+            expect(await getReferences(file)).toHaveLength(1);
+
+            // We don't know which files were removed, so the cron checks the member
+            await deleteUnusedUploadedFiles(new Date());
+            expect(storage.has(file.path)).toBe(true);
         });
 
         test('keeps the references of columns that were not loaded', async () => {
