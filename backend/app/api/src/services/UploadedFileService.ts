@@ -151,15 +151,17 @@ export class UploadedFileService {
             return;
         }
 
-        if (!columns.some((column) => column in event.changedFields)) {
+        const changed = columns.filter((column) => column in event.changedFields);
+        if (changed.length === 0) {
             return;
         }
 
         const files = this.getFiles(event.model, columns);
         const paths = new Set(files.map((file) => file.path));
-        const oldPaths = new Set(
-            this.getFiles(event.getOldModel(), columns).map((file) => file.path),
-        );
+
+        // The files that were in the changed columns before this save. Null when we can't tell,
+        // for example for a model that was not loaded from the database completely.
+        const oldPaths = this.getOldPaths(model, changed, event.originalFields);
 
         // The original of a private image is not marked as private itself
         const privateImageSources = columns
@@ -174,13 +176,38 @@ export class UploadedFileService {
             (file) =>
                 file.isPrivate ||
                 privateImageSources.includes(file.path) ||
-                !oldPaths.has(file.path),
+                !oldPaths?.has(file.path),
         );
         await this.addReferences(model.table, id, new Set(added.map((file) => file.path)));
 
-        if ([...oldPaths].some((path) => !paths.has(path))) {
+        if (!oldPaths || [...oldPaths].some((path) => !paths.has(path))) {
             await this.requestCheck(model.table, id, columns);
         }
+    }
+
+    private static getOldPaths(
+        model: typeof Model,
+        columns: string[],
+        originalFields: Extract<ModelEvent, { type: 'updated' }>['originalFields'],
+    ): Set<string> | null {
+        const paths = new Set<string>();
+        try {
+            for (const name of columns) {
+                if (!(name in originalFields)) {
+                    return null;
+                }
+                const value = model.columns.get(name)!.from(originalFields[name]);
+                for (const file of this.findFiles(value)) {
+                    if (FileSignService.isStoredOnOwnServer(file)) {
+                        paths.add(file.path);
+                    }
+                }
+            }
+        } catch (e) {
+            console.error('Failed to read the old files of', model.table, e);
+            return null;
+        }
+        return paths;
     }
 
     /**
