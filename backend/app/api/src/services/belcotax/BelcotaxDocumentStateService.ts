@@ -1,4 +1,4 @@
-import { Document, DocumentTemplate } from '@stamhoofd/models';
+import { BelcotaxConnection, Document, DocumentTemplate } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
 import { DocumentStatus } from '@stamhoofd/structures';
 import { BelcotaxTemplateStatus } from '@stamhoofd/structures/belcotax/BelcotaxTemplateStatus.js';
@@ -16,6 +16,10 @@ export type BelcotaxPendingDocument = {
      * Hash of the fiche Belcotax should have, null when it should have none
      */
     expectedHash: string | null;
+    /**
+     * Belcotax refused exactly this fiche or cancellation before
+     */
+    refused: boolean;
 };
 
 const batchSize = 500;
@@ -79,6 +83,10 @@ export class BelcotaxDocumentStateService {
         return expectedHash === belcotaxHash;
     }
 
+    static isRefused(expectedHash: string | null, belcotaxRefusedHash: string | null) {
+        return belcotaxRefusedHash === (expectedHash ?? Document.belcotaxCancellationHash);
+    }
+
     /**
      * For documents of any template
      */
@@ -103,10 +111,14 @@ export class BelcotaxDocumentStateService {
         template: DocumentTemplate,
         { documentIds }: { documentIds?: string[] } = {},
     ): AsyncGenerator<BelcotaxPendingDocument[]> {
-        const query = Document.select('id', 'templateId', 'status', 'belcotaxHash', 'data').where(
+        const query = Document.select(
+            'id',
             'templateId',
-            template.id,
-        );
+            'status',
+            'belcotaxHash',
+            'belcotaxRefusedHash',
+            'data',
+        ).where('templateId', template.id);
         if (documentIds) {
             query.andWhere('id', documentIds);
         }
@@ -126,7 +138,11 @@ export class BelcotaxDocumentStateService {
             for (const document of documents) {
                 const expectedHash = hash(document);
                 if (this.isUpToDate(expectedHash, document.belcotaxHash) === false) {
-                    pending.push({ document, expectedHash });
+                    pending.push({
+                        document,
+                        expectedHash,
+                        refused: this.isRefused(expectedHash, document.belcotaxRefusedHash),
+                    });
                 }
             }
             if (pending.length > 0) {
@@ -147,11 +163,11 @@ export class BelcotaxDocumentStateService {
             ).length;
         }
 
+        const connection = await BelcotaxConnection.getForTemplate(template);
         return BelcotaxTemplateStatus.create({
             pendingCount,
             problemCount,
-            // Filled in once templates are linked to their connection
-            connectionProblem: null,
+            connectionProblem: !connection || connection.hasAuthProblem,
         });
     }
 }

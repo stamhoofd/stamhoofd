@@ -12,6 +12,7 @@ import { BelcotaxCallbackEndpoint } from '../../src/endpoints/global/belcotax/Be
 import { BelcotaxStartEndpoint } from '../../src/endpoints/global/belcotax/BelcotaxStartEndpoint.js';
 import { BelcotaxCompleteConnectEndpoint } from '../../src/endpoints/organization/dashboard/belcotax/BelcotaxCompleteConnectEndpoint.js';
 import { BelcotaxConnectEndpoint } from '../../src/endpoints/organization/dashboard/belcotax/BelcotaxConnectEndpoint.js';
+import { BelcotaxSubmissionService } from '../../src/services/belcotax/BelcotaxSubmissionService.js';
 import { BelcotaxFodDecision, BelcotaxFodMocker } from '../helpers/BelcotaxFodMocker.js';
 import { testServer } from '../helpers/TestServer.js';
 import { initAdmin } from './initAdmin.js';
@@ -37,8 +38,13 @@ export function initBelcotaxApi(
     const mocker = new BelcotaxFodMocker(environment);
     mocker.start();
 
+    // Tests poll themselves, instead of timers that outlive the test
+    const followUpDelays = BelcotaxSubmissionService.followUpDelays;
+    BelcotaxSubmissionService.followUpDelays = [];
+
     TestUtils.scheduleAfterThisTest(() => {
         mocker.stop();
+        BelcotaxSubmissionService.followUpDelays = followUpDelays;
     });
 
     return mocker;
