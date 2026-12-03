@@ -53,7 +53,7 @@
         "luxon": "3.7.2",
         "mockdate": "3.0.5",
         "mysql2": "3.24.6",
-        "puppeteer": "25.18.1"
+        "puppeteer": "25.19.0"
     },
     "devDependencies": {
         "@stamhoofd/test-utils": "workspace:*",
