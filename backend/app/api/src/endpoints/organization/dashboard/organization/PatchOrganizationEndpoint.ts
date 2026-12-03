@@ -43,6 +43,7 @@ import { Formatter } from '@stamhoofd/utility';
 
 import { AuthenticatedStructures } from '../../../../helpers/AuthenticatedStructures.js';
 import { BuckarooHelper } from '../../../../helpers/BuckarooHelper.js';
+import { DeletionLogService } from '../../../../services/DeletionLogService.js';
 import { Context } from '../../../../helpers/Context.js';
 import { MemberUserSyncer } from '../../../../helpers/MemberUserSyncer.js';
 import { RecordAnswerHelper } from '../../../../helpers/RecordAnswerHelper.js';
@@ -555,6 +556,30 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
             if (request.body.active !== undefined) {
                 if (!Context.auth.hasPlatformFullAccess()) {
                     throw Context.auth.error($t('%EZ'));
+                }
+                if (request.body.active && organization.anonymizedAt) {
+                    throw new SimpleError({
+                        code: 'organization_anonymized',
+                        message: 'An anonymized organization cannot be activated again',
+                        human: $t(
+                            'De gegevens van deze vereniging zijn verwijderd. Ze kan niet opnieuw geactiveerd worden.',
+                        ),
+                    });
+                }
+
+                if (request.body.active && !organization.active) {
+                    // Cancels the termination, also when anonymizing it already started and failed
+                    organization.terminatedAt = null;
+                    organization.inactivityNoticeAt = null;
+                    await DeletionLogService.remove({ type: 'organization', id: organization.id });
+                } else if (
+                    !request.body.active &&
+                    organization.active &&
+                    STAMHOOFD.userMode === 'organization'
+                ) {
+                    // A terminated organization is anonymized after some time. On a platform it is only archived.
+                    organization.terminatedAt = new Date();
+                    organization.inactivityNoticeAt = null;
                 }
                 organization.active = request.body.active;
             }

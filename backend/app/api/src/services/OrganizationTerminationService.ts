@@ -1,0 +1,239 @@
+import { Organization, STPackage, User } from '@stamhoofd/models';
+import { SQL } from '@stamhoofd/node-sql';
+import { EmailTemplateType, Recipient, Replacement } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
+import { getEmailTemplate, sendEmailTemplate } from '../helpers/EmailBuilder.js';
+import { OrganizationAdminService } from './OrganizationAdminService.js';
+import { OrganizationAnonymizationService } from './OrganizationAnonymizationService.js';
+
+const day = 24 * 60 * 60 * 1000;
+
+/**
+ * Terminates organizations that have been inactive for 2 years, after announcing it to their administrators,
+ * and anonymizes terminated organizations.
+ */
+export class OrganizationTerminationService {
+    /**
+     * Time between the announcement and the termination.
+     */
+    static readonly noticeDays = 31;
+
+    /**
+     * Time between the termination and the anonymization. The data has to be gone within 2 months.
+     */
+    static readonly anonymizeAfterDays = 30;
+
+    /**
+     * Limits the amount of announcements we send per run.
+     */
+    static readonly maxNoticesPerRun = 50;
+
+    /**
+     * We didn't reliably store when a user was last active before this date.
+     */
+    static readonly activityTrackedSince = new Date('2026-08-01T00:00:00Z');
+
+    /**
+     * An organization is active when it has a running package or when one of its administrators signed in.
+     */
+    static async isActiveSince(organization: Organization, since: Date): Promise<boolean> {
+        if (organization.createdAt > since) {
+            return true;
+        }
+
+        const runningPackage = await STPackage.select()
+            .where('organizationId', organization.id)
+            .where('validAt', '!=', null)
+            .where(SQL.where('removeAt', null).or('removeAt', '>', since))
+            .first(false);
+
+        if (runningPackage) {
+            return true;
+        }
+
+        const admins = await User.select()
+            .where('organizationId', organization.id)
+            .where('permissions', '!=', null)
+            .fetch();
+
+        return admins.some((admin) => this.getLastActiveAt(admin) > since);
+    }
+
+    private static getLastActiveAt(user: User): Date {
+        if (user.lastActiveAt) {
+            return user.lastActiveAt;
+        }
+
+        // Unknown: assume the user was active until we started tracking it
+        return user.createdAt > this.activityTrackedSince
+            ? user.createdAt
+            : this.activityTrackedSince;
+    }
+
+    static async run(now = new Date()) {
+        if (STAMHOOFD.userMode !== 'organization') {
+            // An inactive organization of a platform is archived, not terminated
+            return;
+        }
+
+        // A failure in one step should not delay the other steps until the next day
+        for (const step of [
+            () => this.sendInactivityNotices(now),
+            () => this.terminateInactiveOrganizations(now),
+            () => this.anonymizeTerminatedOrganizations(now),
+        ]) {
+            try {
+                await step();
+            } catch (e) {
+                console.error('Failed to handle inactive or terminated organizations', e);
+            }
+        }
+    }
+
+    static async sendInactivityNotices(now: Date) {
+        const template = await getEmailTemplate({
+            type: EmailTemplateType.OrganizationInactivityNotice,
+        });
+        if (!template) {
+            // Never terminate an organization without being able to announce it
+            console.warn('Skipped inactivity notices: the email template is missing');
+            return;
+        }
+
+        const twoYearsAgo = new Date(now);
+        twoYearsAgo.setFullYear(twoYearsAgo.getFullYear() - 2);
+        let sent = 0;
+
+        for await (const organization of Organization.select()
+            .where('active', true)
+            .where('inactivityNoticeAt', null)
+            .where('createdAt', '<', twoYearsAgo)
+            .all()) {
+            try {
+                if (
+                    (await this.isActiveSince(organization, twoYearsAgo)) ||
+                    (await OrganizationAnonymizationService.isSeller(organization))
+                ) {
+                    continue;
+                }
+
+                await this.sendInactivityNotice(organization, now);
+                sent++;
+            } catch (e) {
+                console.error('Failed to send inactivity notice to', organization.id, e);
+                continue;
+            }
+
+            if (sent >= this.maxNoticesPerRun) {
+                break;
+            }
+        }
+    }
+
+    static async sendInactivityNotice(organization: Organization, now: Date) {
+        const terminationDate = new Date(now.getTime() + this.noticeDays * day);
+        const admins = await OrganizationAdminService.getFullAdmins(organization);
+        if (admins.length === 0) {
+            // Nobody to tell: the termination continues
+            console.warn('No administrators to notify for organization', organization.id);
+        }
+
+        await sendEmailTemplate(null, {
+            template: {
+                type: EmailTemplateType.OrganizationInactivityNotice,
+            },
+            recipients: admins.map((admin) =>
+                Recipient.create({
+                    firstName: admin.firstName,
+                    lastName: admin.lastName,
+                    email: admin.email,
+                    language: admin.language,
+                    replacements: [
+                        Replacement.create({
+                            token: 'organizationName',
+                            value: organization.name,
+                        }),
+                        Replacement.create({
+                            token: 'terminationDate',
+                            value: Formatter.date(terminationDate),
+                        }),
+                    ],
+                }),
+            ),
+            type: 'transactional',
+            fromStamhoofd: true,
+        });
+
+        organization.inactivityNoticeAt = now;
+        await organization.save();
+        console.log('Sent inactivity notice to organization', organization.id, organization.name);
+    }
+
+    static async terminateInactiveOrganizations(now: Date) {
+        const noticeBefore = new Date(now.getTime() - this.noticeDays * day);
+
+        for await (const organization of Organization.select()
+            .where('active', true)
+            .where('inactivityNoticeAt', '!=', null)
+            .all()) {
+            if (!organization.inactivityNoticeAt) {
+                continue;
+            }
+
+            try {
+                if (await this.isActiveSince(organization, organization.inactivityNoticeAt)) {
+                    // Active again: the termination is cancelled
+                    organization.inactivityNoticeAt = null;
+                    await organization.save();
+                    continue;
+                }
+
+                if (organization.inactivityNoticeAt <= noticeBefore) {
+                    await this.terminate(organization, now);
+                }
+            } catch (e) {
+                console.error('Failed to terminate organization', organization.id, e);
+            }
+        }
+    }
+
+    static async terminate(organization: Organization, now = new Date()) {
+        organization.active = false;
+        organization.terminatedAt = now;
+        await organization.save();
+        console.log('Terminated organization', organization.id, organization.name);
+    }
+
+    static async anonymizeTerminatedOrganizations(now: Date) {
+        const terminatedBefore = new Date(now.getTime() - this.anonymizeAfterDays * day);
+
+        for await (const organization of Organization.select()
+            .where('active', false)
+            .where('anonymizedAt', null)
+            .where('terminatedAt', '<=', terminatedBefore)
+            .all()) {
+            try {
+                // The organization can be activated again while earlier organizations were anonymized
+                const current = await Organization.getByID(organization.id);
+                if (
+                    !current ||
+                    current.active ||
+                    current.anonymizedAt ||
+                    !current.terminatedAt ||
+                    current.terminatedAt > terminatedBefore
+                ) {
+                    continue;
+                }
+
+                if (await OrganizationAnonymizationService.isSeller(current)) {
+                    // Deactivated by hand: its bookkeeping with other organizations is kept
+                    continue;
+                }
+
+                await OrganizationAnonymizationService.anonymize(current);
+            } catch (e) {
+                console.error('Failed to anonymize organization', organization.id, e);
+            }
+        }
+    }
+}

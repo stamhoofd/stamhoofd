@@ -15,6 +15,7 @@ import { GlobalHelper } from '../src/helpers/GlobalHelper.js';
 import { AuditLogService } from '../src/services/AuditLogService.js';
 import { BalanceItemService } from '../src/services/BalanceItemService.js';
 import { WebshopCrowdfundingService } from '../src/services/WebshopCrowdfundingService.js';
+import { FileStorageMocker } from './helpers/FileStorageMocker.js';
 import { PayconiqMocker } from './helpers/PayconiqMocker.js';
 import { resetNock } from './helpers/resetNock.js';
 import { I18n } from '@stamhoofd/backend-i18n';
@@ -132,6 +133,12 @@ afterAll(async () => {
 
 afterEach(async () => {
     await QueueHandler.awaitAll();
+});
+
+// Never use the real file storage in tests
+const fileStorage = new FileStorageMocker();
+beforeEach(() => {
+    fileStorage.start();
 });
 
 TestUtils.setup();
