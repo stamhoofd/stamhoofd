@@ -440,8 +440,13 @@ export class UploadedFileService {
      *
      * Public files are kept: they can be used in places we don't know, such as the html of an email
      * that was sent.
+     *
+     * A dry run deletes nothing: it logs the files and returns how many it would delete.
      */
-    static async deleteUnusedFiles(now = new Date()): Promise<number> {
+    static async deleteUnusedFiles(
+        now = new Date(),
+        options: { dryRun?: boolean } = {},
+    ): Promise<number> {
         const uploadedBefore = new Date(now.getTime() - this.keepUnusedDays * day);
         let deleted = 0;
         let lastId = '';
@@ -458,6 +463,14 @@ export class UploadedFileService {
             lastId = ids[ids.length - 1];
 
             for (const file of await UploadedFile.getByIDs(...ids)) {
+                if (options.dryRun) {
+                    if (this.canDeleteFromStorage(file)) {
+                        console.log('[Dry run] Would delete uploaded file', file.id, file.path);
+                        deleted++;
+                    }
+                    continue;
+                }
+
                 try {
                     if (await this.deleteFile(file)) {
                         deleted++;

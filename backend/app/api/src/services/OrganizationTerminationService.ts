@@ -70,7 +70,10 @@ export class OrganizationTerminationService {
             : this.activityTrackedSince;
     }
 
-    static async run(now = new Date()) {
+    /**
+     * A dry run only logs which organizations it would announce, terminate and anonymize.
+     */
+    static async run(now = new Date(), options: { dryRun?: boolean } = {}) {
         if (STAMHOOFD.userMode !== 'organization') {
             // An inactive organization of a platform is archived, not terminated
             return;
@@ -78,9 +81,9 @@ export class OrganizationTerminationService {
 
         // A failure in one step should not delay the other steps until the next day
         for (const step of [
-            () => this.sendInactivityNotices(now),
-            () => this.terminateInactiveOrganizations(now),
-            () => this.anonymizeTerminatedOrganizations(now),
+            () => this.sendInactivityNotices(now, options),
+            () => this.terminateInactiveOrganizations(now, options),
+            () => this.anonymizeTerminatedOrganizations(now, options),
         ]) {
             try {
                 await step();
@@ -90,7 +93,7 @@ export class OrganizationTerminationService {
         }
     }
 
-    static async sendInactivityNotices(now: Date) {
+    static async sendInactivityNotices(now: Date, options: { dryRun?: boolean } = {}) {
         const template = await getEmailTemplate({
             type: EmailTemplateType.OrganizationInactivityNotice,
         });
@@ -114,6 +117,16 @@ export class OrganizationTerminationService {
                     (await this.isActiveSince(organization, twoYearsAgo)) ||
                     (await OrganizationAnonymizationService.isSeller(organization))
                 ) {
+                    continue;
+                }
+
+                if (options.dryRun) {
+                    // Not limited per run: the log shows every organization that would get one
+                    console.log(
+                        '[Dry run] Would send inactivity notice to organization',
+                        organization.id,
+                        organization.name,
+                    );
                     continue;
                 }
 
@@ -169,7 +182,7 @@ export class OrganizationTerminationService {
         console.log('Sent inactivity notice to organization', organization.id, organization.name);
     }
 
-    static async terminateInactiveOrganizations(now: Date) {
+    static async terminateInactiveOrganizations(now: Date, options: { dryRun?: boolean } = {}) {
         const noticeBefore = new Date(now.getTime() - this.noticeDays * day);
 
         for await (const organization of Organization.select()
@@ -189,6 +202,14 @@ export class OrganizationTerminationService {
                 }
 
                 if (organization.inactivityNoticeAt <= noticeBefore) {
+                    if (options.dryRun) {
+                        console.log(
+                            '[Dry run] Would terminate organization',
+                            organization.id,
+                            organization.name,
+                        );
+                        continue;
+                    }
                     await this.terminate(organization, now);
                 }
             } catch (e) {
@@ -204,7 +225,7 @@ export class OrganizationTerminationService {
         console.log('Terminated organization', organization.id, organization.name);
     }
 
-    static async anonymizeTerminatedOrganizations(now: Date) {
+    static async anonymizeTerminatedOrganizations(now: Date, options: { dryRun?: boolean } = {}) {
         const terminatedBefore = new Date(now.getTime() - this.anonymizeAfterDays * day);
 
         for await (const organization of Organization.select()
@@ -227,6 +248,11 @@ export class OrganizationTerminationService {
 
                 if (await OrganizationAnonymizationService.isSeller(current)) {
                     // Deactivated by hand: its bookkeeping with other organizations is kept
+                    continue;
+                }
+
+                if (options.dryRun) {
+                    console.log('[Dry run] Would anonymize organization', current.id, current.name);
                     continue;
                 }
 

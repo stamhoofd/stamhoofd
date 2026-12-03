@@ -56,6 +56,24 @@ describe('MemberDeletionService', () => {
             expect(await Member.getByID(otherMember.id)).toBeDefined();
         });
 
+        test('a dry run keeps the member that came back and the log', async () => {
+            const member = await createMember();
+            await MemberDeletionService.delete([member]);
+
+            // Restore the backup
+            const restored = await new MemberFactory({}).create();
+            await Database.update('UPDATE `members` SET `id` = ? WHERE `id` = ?', [
+                member.id,
+                restored.id,
+            ]);
+
+            await replayDeletionLog(new Date(Date.now() + 101 * DAY), { dryRun: true });
+            expect(await DeletionLogService.getAll()).toHaveLength(1);
+
+            await replayDeletionLog(new Date(), { dryRun: true });
+            expect(await Member.getByID(member.id)).toBeDefined();
+        });
+
         test('forgets a deletion once all backups that contain the member are gone', async () => {
             const member = await createMember();
             await MemberDeletionService.delete([member]);

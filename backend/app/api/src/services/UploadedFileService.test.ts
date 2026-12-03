@@ -316,6 +316,20 @@ describe('UploadedFileService', () => {
             expect(storage.has(file.path)).toBe(false);
         });
 
+        test('a dry run deletes nothing', async () => {
+            const file = await upload();
+            const member = await createMember(file);
+            await deleteMember(member);
+
+            await deleteUnusedUploadedFiles(new Date(), { dryRun: true });
+            expect(storage.has(file.path)).toBe(true);
+            expect(await UploadedFile.getByID(file.id)).toBeDefined();
+
+            // The file is still deleted once the dry run is over
+            await deleteUnusedUploadedFiles(new Date());
+            expect(storage.has(file.path)).toBe(false);
+        });
+
         test('never deletes a public file', async () => {
             const file = await upload({ isPrivate: false });
 

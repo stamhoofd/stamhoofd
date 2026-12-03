@@ -1,4 +1,5 @@
 import { Member, Organization } from '@stamhoofd/models';
+import { AutomaticDeletionService } from '../services/AutomaticDeletionService.js';
 import { DeletionLogService } from '../services/DeletionLogService.js';
 import { MemberDeletionService } from '../services/MemberDeletionService.js';
 import { OrganizationAnonymizationService } from '../services/OrganizationAnonymizationService.js';
@@ -11,7 +12,7 @@ registerTenantCron('replayDeletionLog', replayDeletionLogCron);
 /**
  * Runs every night at 3 AM.
  */
-async function replayDeletionLogCron() {
+export async function replayDeletionLogCron() {
     const now = new Date();
 
     if (now.getDate() === lastRunDate) {
@@ -26,20 +27,22 @@ async function replayDeletionLogCron() {
     }
 
     lastRunDate = now.getDate();
-    await replayDeletionLog(now);
+    await replayDeletionLog(now, { dryRun: await AutomaticDeletionService.isDryRun() });
 }
 
 /**
  * Deleted members and anonymized organizations come back when a database backup is restored.
- * This deletes them again.
+ * This deletes them again. A dry run only logs what it would delete.
  */
-export async function replayDeletionLog(now: Date) {
+export async function replayDeletionLog(now: Date, options: { dryRun?: boolean } = {}) {
     const keepAfter = new Date(now.getTime() - DeletionLogService.keepDays * 24 * 60 * 60 * 1000);
     const memberIds: string[] = [];
 
     for (const entry of await DeletionLogService.getAll()) {
         if (entry.deletedAt < keepAfter) {
-            await DeletionLogService.remove(entry);
+            if (!options.dryRun) {
+                await DeletionLogService.remove(entry);
+            }
             continue;
         }
 
@@ -51,6 +54,10 @@ export async function replayDeletionLog(now: Date) {
         try {
             const organization = await Organization.getByID(entry.id);
             if (organization && !organization.anonymizedAt) {
+                if (options.dryRun) {
+                    console.warn('[Dry run] Would anonymize restored organization again', entry.id);
+                    continue;
+                }
                 console.warn('Anonymizing restored organization again', entry.id);
                 await OrganizationAnonymizationService.anonymize(organization);
             }
@@ -65,6 +72,11 @@ export async function replayDeletionLog(now: Date) {
             .fetch();
 
         for (const { id } of restored) {
+            if (options.dryRun) {
+                console.warn('[Dry run] Would delete restored member again', id);
+                continue;
+            }
+
             try {
                 const member = await Member.getByIdWithUsersAndRegistrations(id);
                 if (member) {
