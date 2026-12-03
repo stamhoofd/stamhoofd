@@ -23,11 +23,13 @@ import { useDataPermissionSettings } from '#groups/hooks/useDataPermissionSettin
 import { useFinancialSupportSettings } from '#groups/hooks/useFinancialSupportSettings.ts';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
+import { usePlatform } from '#hooks/usePlatform.ts';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { useSGVSync } from '#members/sgvSync.ts';
 import type { MemberPlatformMembership, PlatformMember } from '@stamhoofd/structures';
+import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { MembershipStatus, RecordAnswer, RecordWarning, RecordWarningType, TranslatedString } from '@stamhoofd/structures';
+import { JudicialRecordHelper, JudicialRecordStatus, MembershipStatus, RecordAnswer, RecordWarning, RecordWarningType, TranslatedString } from '@stamhoofd/structures';
 import { Formatter, Sorter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 import { useIsPropertyEnabled } from '../../hooks/useIsPropertyRequired';
@@ -68,12 +70,35 @@ const autoCompletedAnswers = computed(() => {
     return answerClone;
 });
 
+const platform = usePlatform();
+
+/** Null unless the judicial record status is one that asks someone to do something about it. */
+const judicialRecordStatusWarning = computed(() => {
+    const mayRead = auth.isOwnMember(props.member) || auth.hasMemberAccessRight(props.member, AccessRight.MemberViewJudicialRecord);
+
+    if (!mayRead || !JudicialRecordHelper.asksForExtract({ platform: platform.value, organization: organization.value })) {
+        return null;
+    }
+
+    switch (props.member.judicialRecord.status) {
+        case JudicialRecordStatus.Required:
+            return $t('Uittreksel uit het strafregister ontbreekt');
+        case JudicialRecordStatus.TemporarilyRejected:
+            return $t('Uittreksel uit het strafregister tijdelijk afgekeurd');
+        case JudicialRecordStatus.PermanentlyRejected:
+            return $t('Uittreksel uit het strafregister definitief afgekeurd');
+        default:
+            return null;
+    }
+});
+
 const { financialSupportSettings } = useFinancialSupportSettings();
 const { dataPermissionSettings } = useDataPermissionSettings();
 
-// A RecordWarning with an optional clickable "more info" link
+// A RecordWarning with an optional clickable "more info" link, or a place in this view to jump to
 type MemberWarning = RecordWarning & {
     inlineLink?: { text: TranslatedString; url: string };
+    anchor?: string;
 };
 
 const warnings = computed(() => {
@@ -175,6 +200,17 @@ const warnings = computed(() => {
         }
     }
 
+    // Only the statuses that ask someone to act. The rest is in the block at the bottom, which is where
+    // the full status lives; this is the half that should not wait for someone to scroll.
+    if (judicialRecordStatusWarning.value !== null) {
+        const warning = RecordWarning.create({
+            text: TranslatedString.create(judicialRecordStatusWarning.value),
+            type: RecordWarningType.Error,
+        }) as MemberWarning;
+        warning.anchor = 'judicial-record';
+        warnings.push(warning);
+    }
+
     warnings.push(...sgvSyncMemberWarnings.value);
 
     if (
@@ -215,6 +251,11 @@ const getNextMembership = (): MemberPlatformMembership | null => {
 function handleWarningClick(warning: MemberWarning) {
     if (warning.inlineLink) {
         window.open(warning.inlineLink.url, '_blank', 'noopener');
+        return;
+    }
+
+    if (warning.anchor) {
+        document.getElementById(warning.anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
     }
 

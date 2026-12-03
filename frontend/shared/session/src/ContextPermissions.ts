@@ -127,6 +127,47 @@ export class ContextPermissions {
         return this.permissions?.hasAccessRight(right) ?? false;
     }
 
+    /**
+     * Whether the user holds an access right for this member, through any organization the member is part of or
+     * through the platform. Mirrors `hasMemberAccessRight` of the backend's AdminPermissionChecker.
+     *
+     * Unlike `hasAccessRight`, this also finds a right the platform granted for an organization tag outside that
+     * organization: such a right only arrives on the permissions of an organization with that tag.
+     */
+    hasMemberAccessRight(member: PlatformMember, right: AccessRight): boolean {
+        const organizationIds = new Set<string>();
+
+        if (member.patchedMember.organizationId) {
+            organizationIds.add(member.patchedMember.organizationId);
+        }
+
+        for (const registration of member.patchedMember.registrations) {
+            if (registration.registeredAt !== null) {
+                organizationIds.add(registration.organizationId);
+            }
+        }
+
+        for (const organizationId of organizationIds) {
+            if (this.organization && organizationId !== this.organization.id) {
+                continue;
+            }
+
+            if (this.organization) {
+                if (this.permissions?.hasAccessRight(right)) {
+                    return true;
+                }
+                continue;
+            }
+
+            const organization = member.family.getOrganization(organizationId);
+            if (organization && this.getPermissionsForOrganization(organization)?.hasAccessRight(right)) {
+                return true;
+            }
+        }
+
+        return this.platformPermissions?.hasAccessRight(right) ?? false;
+    }
+
     hasResourceAccess(resourceType: PermissionsResourceType, resourceId: string, level: PermissionLevel = PermissionLevel.Read) {
         return this.permissions?.hasResourceAccess(resourceType, resourceId, level) ?? false;
     }

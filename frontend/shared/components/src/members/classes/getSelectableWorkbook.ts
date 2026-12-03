@@ -104,11 +104,11 @@ export function getSelectableColumns({ platform, organization, auth, groupColumn
             name: $t('%wK'),
         }), [AccessRight.MemberManageNRN]),
         ...(JudicialRecordHelper.asksForExtract({ platform, organization })
-            ? [new SelectableColumn({
+            ? [returnNullIfNoAccessRight(new SelectableColumn({
                     id: 'judicialRecordStatus',
                     name: $t('Uittreksel uit het strafregister'),
                     enabled: false,
-                })]
+                }), [AccessRight.MemberViewJudicialRecord])]
             : []),
 
         // group

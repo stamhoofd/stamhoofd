@@ -733,7 +733,9 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
         );
     }
 
-    const asksForJudicialRecord = JudicialRecordHelper.asksForExtract({ platform, organization: organization.value });
+    // Behind the right rather than behind access to the member, like the column
+    const asksForJudicialRecord = JudicialRecordHelper.asksForExtract({ platform, organization: organization.value })
+        && auth.hasAccessRight(AccessRight.MemberViewJudicialRecord);
 
     if (asksForJudicialRecord) {
         all.push(

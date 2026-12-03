@@ -81,6 +81,7 @@ import { Sorter } from '@stamhoofd/utility';
 
 import { SQL } from '@stamhoofd/node-sql';
 import { Formatter } from '@stamhoofd/utility';
+import { judicialRecordReviewedBy } from './judicialRecordStatus.js';
 import { Context } from './Context.js';
 import { fillRecipientReplacements } from './EmailBuilder.js';
 import { TwoFactorHelper } from './TwoFactorHelper.js';
@@ -1004,16 +1005,30 @@ export class AuthenticatedStructures {
             blob.registrationInvitations = memberRegistrationInvitations.get(blob.id) ?? [];
 
             const record = judicialRecords.find((r) => r.memberId === blob.id);
-            blob.judicialRecord = record
-                ? MemberJudicialRecord.create({
-                      reviewDecision: record.reviewDecision,
-                      // A new delivery replaces the row, so the row is as old as the extract on it
-                      deliveredAt: record.createdAt,
-                      reviewedAt: record.reviewedAt,
-                      hasDocument: (record.file?.reference ?? null) !== null,
-                      comment: record.reviewDetails?.comment ?? null,
-                  })
-                : null;
+            const member = members.find((m) => m.id === blob.id);
+
+            // The status says something about a person that access to the member does not by itself entitle
+            // anyone to. A member reads their own either way.
+            const mayReadStatus =
+                member !== undefined &&
+                (Context.auth.isUserManager(member) ||
+                    (await Context.auth.canViewJudicialRecordStatus(member)));
+
+            blob.judicialRecord =
+                record && member && mayReadStatus
+                    ? MemberJudicialRecord.create({
+                          reviewDecision: record.reviewDecision,
+                          // A new delivery replaces the row, so the row is as old as the extract on it
+                          deliveredAt: record.createdAt,
+                          reviewedAt: record.reviewedAt,
+                          hasDocument: (record.file?.reference ?? null) !== null,
+                          comment: record.reviewDetails?.comment ?? null,
+                          reviewedBy: judicialRecordReviewedBy(record),
+                          reviewDetails: (await Context.auth.canReviewJudicialRecord(member))
+                              ? record.reviewDetails
+                              : null,
+                      })
+                    : null;
         }
 
         return MembersBlob.create({

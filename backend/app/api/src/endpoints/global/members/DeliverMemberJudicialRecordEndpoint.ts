@@ -71,18 +71,12 @@ export class DeliverMemberJudicialRecordEndpoint extends Endpoint<
         await Context.setOptionalOrganizationScope();
         const { user } = await Context.authenticate();
 
-        // With the registrations and their groups, because the answer carries the member as the client reads them.
+        // With registrations, because an administrator's access to this member can come from a group they
+        // are registered in rather than from the organization they belong to, and the answer carries the
+        // member as the client reads them.
         const member = await Member.getWithRegistrations(request.params.id);
 
-        // The member's own account, or an administrator with full access to them: the level the member
-        // detail already asks for the member's security code, which is the same kind of secret.
-        if (
-            !member ||
-            !(
-                Context.auth.isUserManager(member) ||
-                (await Context.auth.canAccessMember(member, PermissionLevel.Full))
-            )
-        ) {
+        if (!member || !(await Context.auth.canDeliverJudicialRecordFor(member))) {
             throw Context.auth.memberNotFoundOrNoAccess();
         }
 

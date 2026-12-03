@@ -1,9 +1,12 @@
 import { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
-import { judicialRecordFeatureFlag, MemberResponsibility, Organization, OrganizationPrivateMetaData, Platform, PlatformConfig } from '@stamhoofd/structures';
+import { judicialRecordFeatureFlag, MemberResponsibility, Organization, OrganizationPrivateMetaData, Permissions, Platform, PlatformConfig, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { describe, expect, it } from 'vitest';
 import { getSelectableColumns } from './getSelectableWorkbook';
 
 describe('getSelectableColumns', () => {
+    // The status column asks for the right to read the status
+    const statusReader = UserWithMembers.create({ email: 'koepel@example.com', permissions: UserPermissions.create({ globalPermissions: Permissions.create({ level: PermissionLevel.Full }) }) });
     const createResponsibility = (judicialRecordMinimumAge: number | null) => MemberResponsibility.create({ name: 'Leiding', judicialRecordMinimumAge });
 
     function getColumnIds({ platformAge, organizationAge }: { platformAge?: number | null; organizationAge?: number | null }) {
@@ -22,7 +25,7 @@ describe('getSelectableColumns', () => {
         return getSelectableColumns({
             platform,
             organization,
-            auth: new ContextPermissions(null, organization, platform),
+            auth: new ContextPermissions(statusReader, organization, platform),
         }).map(column => column.id);
     }
 

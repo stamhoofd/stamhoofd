@@ -2276,5 +2276,69 @@ describe('Endpoint.GetRegistrationsEndpoint', () => {
 
             expect(ids).toIncludeSameMembers(registrationIds);
         });
+
+        /** An administrator of the organization who reads every registration, with or without the status. */
+        async function createOrganizationReaderToken(
+            organization: Organization,
+            accessRights: AccessRight[],
+        ) {
+            const role = PermissionRoleDetailed.create({ name: 'Leiding', accessRights });
+            organization.privateMeta.roles.push(role);
+            await organization.save();
+
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Read, roles: [role] }),
+            }).create();
+
+            return await SessionService.createSession(user);
+        }
+
+        /** Filtering on the status would reveal it for every member in the result. */
+        test('Refuses to filter or count on the status without the right to read it', async () => {
+            const { organization, registrationIds } = await setupRegistrations();
+            const token = await createOrganizationReaderToken(organization, []);
+            const filter = judicialRecordStatusFilter(registrationIds, [
+                JudicialRecordStatus.Required,
+            ]);
+
+            await expect(fetchRegistrationIds({ token, organization, filter })).rejects.toThrow(
+                STExpect.errorWithCode('permission_denied'),
+            );
+
+            await expect(
+                testServer.test(
+                    new GetRegistrationsCountEndpoint(),
+                    Request.get({
+                        path: `${baseUrl}/count`,
+                        host: organization.getApiHost(),
+                        query: new CountFilteredRequest({ filter }),
+                        headers: { authorization: 'Bearer ' + token.accessToken },
+                    }),
+                ),
+            ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
+        });
+
+        test('Filters on the status for an administrator who holds the right to read it', async () => {
+            const { organization, registrations, registrationIds } = await setupRegistrations();
+            const token = await createOrganizationReaderToken(organization, [
+                AccessRight.MemberViewJudicialRecord,
+            ]);
+
+            const ids = await fetchRegistrationIds({
+                token,
+                organization,
+                filter: judicialRecordStatusFilter(registrationIds, [
+                    JudicialRecordStatus.NotRequired,
+                ]),
+            });
+
+            expect(ids).toIncludeSameMembers([
+                registrations.child.id,
+                registrations.turnsTwentyTomorrow.id,
+                registrations.otherResponsibility.id,
+                registrations.former.id,
+            ]);
+        });
     });
 });
