@@ -107,6 +107,8 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
             const previousIsDeFactoAssociation = FiscalOrganiser.isDeFactoAssociation(
                 template.settings.fieldAnswers,
             );
+            const previousYear = template.year;
+            const previousType = template.privateSettings.templateDefinition.type;
 
             const isRestoring = template.deletedAt !== null;
 
@@ -182,6 +184,23 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
                 }
 
                 template.year = patch.year;
+            }
+
+            const type = template.privateSettings.templateDefinition.type;
+            if (
+                previousStatus === DocumentStatus.Published &&
+                (previousType === 'fiscal' || type === 'fiscal') &&
+                (template.year !== previousYear || type !== previousType)
+            ) {
+                // The certificates that were issued already carry the year, and Belcotax cancels a fiche by its year
+                throw new SimpleError({
+                    code: 'fiscal_template_locked',
+                    message: 'The year and type of a published fiscal template cannot change',
+                    human: $t(
+                        'Het jaar en het soort document kan je enkel wijzigen zolang de fiscale attesten een klad zijn.',
+                    ),
+                    field: template.year !== previousYear ? 'year' : undefined,
+                });
             }
 
             if (shouldCheckIfAlreadyHasFiscalDocument || isRestoring) {
