@@ -107,6 +107,10 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
             });
         }
 
+        if (request.body.privateMeta?.isPatch() && request.body.privateMeta.responsibilities) {
+            this.assertNoJudicialRecordMinimumAge(request.body.privateMeta.responsibilities);
+        }
+
         const errors = new SimpleErrors();
         let shouldUpdateSetupSteps = false;
         let shouldUpdateVATExcempt = false;
@@ -910,6 +914,34 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
         }
         const struct = await AuthenticatedStructures.organization(organization);
         return new Response(struct);
+    }
+
+    /**
+     * Only a platform responsibility can ask for a judicial record extract. The responsibilities an
+     * organization defines itself live in its privateMeta, which the member portal never receives, so a
+     * member could not be told that one of those asks them for one.
+     *
+     * Refused rather than dropped, so an administrator who sets an age hears that it would do nothing.
+     */
+    private assertNoJudicialRecordMinimumAge(
+        responsibilities: PatchableArrayAutoEncoder<MemberResponsibility>,
+    ) {
+        const ages = [
+            ...responsibilities.getPuts().map(({ put }) => put.judicialRecordMinimumAge),
+            ...responsibilities.getPatches().map((patch) => patch.judicialRecordMinimumAge),
+        ];
+
+        if (ages.some((age) => age !== undefined && age !== null)) {
+            throw new SimpleError({
+                code: 'invalid_field',
+                message: 'Only platform responsibilities can require a judicial record extract',
+                human: $t(
+                    'Enkel functies van de koepel kunnen een uittreksel uit het strafregister vereisen.',
+                ),
+                field: 'judicialRecordMinimumAge',
+                statusCode: 400,
+            });
+        }
     }
 
     /**
