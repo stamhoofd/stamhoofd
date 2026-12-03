@@ -660,7 +660,17 @@ export class RegisterItem implements ObjectWithRecords {
                 RecordCategory.validate(this.group.settings.recordCategories, this);
             } catch (e) {
                 if (isSimpleErrors(e) || isSimpleError(e)) {
-                    errors.addError(e);
+                    // Recoverable, so the item stays in the cart and the questions can still be answered
+                    errors.addError(
+                        new SimpleError({
+                            code: 'missing_record_answers',
+                            message: 'Missing record answers: ' + e.message,
+                            human: $t('Niet alle verplichte vragen voor {group} zijn ingevuld', {
+                                group: this.group.settings.name,
+                            }),
+                            meta: { recoverable: true },
+                        }),
+                    );
                 } else {
                     throw e;
                 }

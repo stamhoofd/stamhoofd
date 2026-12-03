@@ -7,6 +7,9 @@ import { Platform } from '../../Platform.js';
 import { ReduceablePrice } from '../../ReduceablePrice.js';
 import { OrganizationRegistrationPeriod, RegistrationPeriod } from '../../RegistrationPeriod.js';
 import { TranslatedString } from '../../TranslatedString.js';
+import { RecordTextAnswer } from '../records/RecordAnswer.js';
+import { RecordCategory } from '../records/RecordCategory.js';
+import { RecordSettings, RecordType } from '../records/RecordSettings.js';
 import { BooleanStatus, MemberDetails } from '../MemberDetails.js';
 import { MembersBlob, MemberWithRegistrationsBlob } from '../MemberWithRegistrationsBlob.js';
 import { PlatformFamily } from '../PlatformMember.js';
@@ -1749,6 +1752,44 @@ describe('Unit.RegisterCart', () => {
         test.todo('Can handle bundle discounts for a future period');
         test.todo('Families should be calculated correctly for admins');
         test.todo('The price per item can never be negative');
+    });
+
+    describe('Record answers', () => {
+        test('An item with unanswered required questions stays in the cart with an error', () => {
+            const { organization, groups, family } = setupDiscountTest({ memberCount: 1 });
+            const [group] = groups;
+            const [member] = family.members;
+
+            const record = RecordSettings.create({
+                name: TranslatedString.create('Allergieën'),
+                type: RecordType.Text,
+                required: true,
+            });
+            group.settings.recordCategories = [
+                RecordCategory.create({
+                    name: TranslatedString.create('Extra'),
+                    records: [record],
+                }),
+            ];
+
+            const checkout = family.checkout;
+            const item = RegisterItem.defaultFor(member, group, organization);
+            checkout.cart.add(item);
+
+            expect(() => checkout.cart.validate(checkout)).toThrow(
+                expect.objectContaining({ code: 'missing_record_answers' }),
+            );
+            expect(checkout.cart.items).toEqual([item]);
+            expect(item.cartError).toMatchObject({ code: 'missing_record_answers' });
+
+            item.recordAnswers.set(
+                record.id,
+                RecordTextAnswer.create({ settings: record, value: 'Noten' }),
+            );
+            expect(() => checkout.cart.validate(checkout)).not.toThrow();
+            expect(checkout.cart.items).toEqual([item]);
+            expect(item.cartError).toBeNull();
+        });
     });
 
     describe('Cancellation fees', () => {
