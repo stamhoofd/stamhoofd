@@ -287,6 +287,7 @@ describe('JudicialRecordHelper.getForMember names the date that fits the status'
                 responsibilities,
                 record: {
                     reviewDecision,
+                    identityMatches: true,
                     deliveredAt,
                     reviewedAt: recordReviewedAt,
                     // A decision removes the document, so only an extract nobody looked at still has one
@@ -346,6 +347,7 @@ describe('JudicialRecordHelper.getForMember names the date that fits the status'
                 responsibilities: [{ ...responsibilities[0], minimumAge: null }],
                 record: {
                     reviewDecision: JudicialRecordReviewDecision.Ok,
+                    identityMatches: true,
                     deliveredAt,
                     reviewedAt,
                     hasDocument: false,
@@ -463,10 +465,15 @@ describe('JudicialRecordHelper.getStoredStatus', () => {
 
     function record(
         reviewDecision: JudicialRecordReviewDecision,
-        options: { reviewedAt?: Date | null; hasDocument?: boolean } = {},
+        options: {
+            reviewedAt?: Date | null;
+            hasDocument?: boolean;
+            identityMatches?: boolean;
+        } = {},
     ): JudicialRecordCurrentRecord {
         return {
             reviewDecision,
+            identityMatches: options.identityMatches ?? true,
             deliveredAt: new Date(2025, 11, 20),
             reviewedAt:
                 options.reviewedAt === undefined ? new Date(2026, 0, 1) : options.reviewedAt,
@@ -504,6 +511,15 @@ describe('JudicialRecordHelper.getStoredStatus', () => {
 
         expect(status).toBe(JudicialRecordStatus.ConditionallyAccepted);
         expect(status).not.toBe(JudicialRecordStatus.Ok);
+    });
+
+    test('a record for a different name or birth date decides nothing', () => {
+        expect(
+            JudicialRecordHelper.getStoredStatus(
+                record(JudicialRecordReviewDecision.Ok, { identityMatches: false }),
+                atDate,
+            ),
+        ).toBeNull();
     });
 
     test('an approval older than the validity window decides nothing', () => {
