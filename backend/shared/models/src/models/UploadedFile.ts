@@ -44,12 +44,6 @@ export class UploadedFile extends QueryableModel {
     @column({ type: 'datetime', nullable: true })
     unlinkedAt: Date | null = null;
 
-    /**
-     * Set when we started removing the file from the file storage. It can no longer be used.
-     */
-    @column({ type: 'datetime', nullable: true })
-    deletedAt: Date | null = null;
-
     @column({
         type: 'datetime',
         beforeSave(old?: any) {

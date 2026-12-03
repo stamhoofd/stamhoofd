@@ -215,8 +215,9 @@ export class UploadedFileService {
      * already refers to.
      *
      * One statement without a read before it: it sees the files and references as they are now,
-     * also inside a transaction that started earlier. A file that is being deleted gets no
-     * reference.
+     * also inside a transaction that started earlier. It reads the files with a lock, so it waits
+     * for a file that is being deleted at this moment (deleteFile). The index is forced because
+     * deleteFile locks in the same order, which rules out a deadlock between the two.
      */
     static async addReferences(resourceType: string, resourceId: string, paths: Set<string>) {
         if (paths.size === 0) {
@@ -224,7 +225,7 @@ export class UploadedFileService {
         }
 
         await Database.instance.insert(
-            'INSERT IGNORE INTO `uploaded_file_references` (`id`, `fileId`, `resourceType`, `resourceId`, `createdAt`) SELECT UUID(), `id`, ?, ?, ? FROM `uploaded_files` WHERE `path` IN (?) AND `deletedAt` IS NULL',
+            'INSERT IGNORE INTO `uploaded_file_references` (`id`, `fileId`, `resourceType`, `resourceId`, `createdAt`) SELECT UUID(), `id`, ?, ?, ? FROM `uploaded_files` FORCE INDEX (`path`) WHERE `path` IN (?)',
             [resourceType, resourceId, new Date(), [...paths]],
         );
     }
@@ -438,7 +439,7 @@ export class UploadedFileService {
 
         while (true) {
             const [rows] = await Database.instance.select(
-                'SELECT `f`.`id` FROM `uploaded_files` `f` WHERE `f`.`id` > ? AND `f`.`isPrivate` = 1 AND (`f`.`deletedAt` IS NOT NULL OR `f`.`unlinkedAt` IS NOT NULL OR `f`.`createdAt` < ?) AND NOT EXISTS (SELECT 1 FROM `uploaded_file_references` `r` WHERE `r`.`fileId` = `f`.`id`) ORDER BY `f`.`id` LIMIT 500',
+                'SELECT `f`.`id` FROM `uploaded_files` `f` WHERE `f`.`id` > ? AND `f`.`isPrivate` = 1 AND (`f`.`unlinkedAt` IS NOT NULL OR `f`.`createdAt` < ?) AND NOT EXISTS (SELECT 1 FROM `uploaded_file_references` `r` WHERE `r`.`fileId` = `f`.`id`) ORDER BY `f`.`id` LIMIT 500',
                 [lastId, uploadedBefore],
             );
             const ids = rows.map((row) => Object.values(row)[0]?.['id'] as string);
@@ -449,7 +450,7 @@ export class UploadedFileService {
 
             for (const file of await UploadedFile.getByIDs(...ids)) {
                 try {
-                    if (await this.deleteFile(file, now)) {
+                    if (await this.deleteFile(file)) {
                         deleted++;
                     }
                 } catch (e) {
@@ -493,33 +494,47 @@ export class UploadedFileService {
         return file.path.startsWith(prefix + STAMHOOFD.environment + '/');
     }
 
-    private static async deleteFile(file: UploadedFile, now: Date): Promise<boolean> {
+    private static async deleteFile(file: UploadedFile): Promise<boolean> {
         if (!this.canDeleteFromStorage(file)) {
             return false;
         }
 
-        // Marks the file as deleted, unless something refers to it again since it was selected.
-        // From here on it can't get new references, so nothing uses the file while we remove it.
-        // Both this statement and the one in addReferences read with a lock, so one of them
-        // always sees the result of the other.
-        if (!file.deletedAt) {
-            const [result] = await Database.instance.update(
-                'UPDATE `uploaded_files` `f` SET `f`.`deletedAt` = ? WHERE `f`.`id` = ? AND NOT EXISTS (SELECT 1 FROM `uploaded_file_references` `r` WHERE `r`.`fileId` = `f`.`id`)',
-                [now, file.id],
+        const database = Database.instance;
+
+        return await database.beginTransaction(async () => {
+            // Locks the file: a save that uses the file again (addReferences) waits until we are
+            // done. When removing the file from the file storage fails, the transaction is rolled
+            // back and that save gets its reference. When it succeeds, that save keeps a file that
+            // no longer exists.
+            // Selected by path, like addReferences, so both lock the indexes in the same order.
+            const [locked] = await database.select(
+                'SELECT `id` FROM `uploaded_files` WHERE `path` = ? FOR UPDATE',
+                [file.path],
             );
-            if (result.affectedRows === 0) {
+            if (Object.values(locked[0] ?? {})[0]?.['id'] !== file.id) {
+                // Deleted already, or registered again
                 return false;
             }
-        }
 
-        // When this fails the file stays marked and the next run tries again
-        await Image.getS3Client().send(
-            new DeleteObjectCommand({
-                Bucket: STAMHOOFD.SPACES_BUCKET,
-                Key: file.path,
-            }),
-        );
-        await file.delete();
-        return true;
+            // Nothing can add a reference while we hold the lock, so this is final
+            const [references] = await database.select(
+                'SELECT `id` FROM `uploaded_file_references` WHERE `fileId` = ? LIMIT 1',
+                [file.id],
+            );
+            if (references.length > 0) {
+                return false;
+            }
+
+            // Stops well before a save that waits for the lock would time out
+            await Image.getS3Client().send(
+                new DeleteObjectCommand({
+                    Bucket: STAMHOOFD.SPACES_BUCKET,
+                    Key: file.path,
+                }),
+                { abortSignal: AbortSignal.timeout(20_000) },
+            );
+            await database.delete('DELETE FROM `uploaded_files` WHERE `id` = ?', [file.id]);
+            return true;
+        });
     }
 }
