@@ -257,12 +257,18 @@ describe('UploadedFileService', () => {
             expect(storage.has(file.path)).toBe(true);
         });
 
-        test('never deletes a file of another environment that shares the storage', async () => {
-            const file = await upload({ path: 'users/123/' + uuidv4() + '/production.pdf' });
+        test('only deletes files in the folder of its own environment', async () => {
+            // Every environment except production stores its files in a folder with its name.
+            // The tests run in the test environment, so these are files of other environments.
+            const production = await upload({ path: 'users/123/' + uuidv4() + '/file.pdf' });
+            const staging = await upload({ path: 'staging/users/123/' + uuidv4() + '/file.pdf' });
+            const own = await upload({ path: 'test/users/123/' + uuidv4() + '/file.pdf' });
 
             await deleteUnusedUploadedFiles(new Date(Date.now() + 365 * DAY));
 
-            expect(storage.has(file.path)).toBe(true);
+            expect(storage.has(production.path)).toBe(true);
+            expect(storage.has(staging.path)).toBe(true);
+            expect(storage.has(own.path)).toBe(false);
         });
     });
 
@@ -375,7 +381,7 @@ describe('UploadedFileService', () => {
             expect(await getReferences(policy)).toHaveLength(0);
         });
 
-        test('tries again when the file storage fails, and the file can no longer be used meanwhile', async () => {
+        test('tries again when the file storage fails', async () => {
             const file = await upload();
             const member = await createMember(file);
             await deleteMember(member);
@@ -387,15 +393,100 @@ describe('UploadedFileService', () => {
             send.mockRestore();
 
             expect(storage.has(file.path)).toBe(true);
-            expect((await UploadedFile.getByID(file.id))!.deletedAt).not.toBeNull();
-
-            // A stale client that saves the file again doesn't get a reference to a file that is going away
-            await createMember(file);
-            expect(await getReferences(file)).toHaveLength(0);
 
             await deleteUnusedUploadedFiles(new Date());
             expect(storage.has(file.path)).toBe(false);
             expect(await UploadedFile.getByID(file.id)).toBeUndefined();
+        });
+
+        test('keeps a file that is used again after the file storage failed', async () => {
+            const file = await upload();
+            const member = await createMember(file);
+            await deleteMember(member);
+
+            const send = vi
+                .spyOn(Image_.s3Client as any, 'send')
+                .mockRejectedValue(new Error('Unavailable'));
+            await deleteUnusedUploadedFiles(new Date());
+            send.mockRestore();
+
+            // A stale client saves the file again
+            await createMember(file);
+            expect(await getReferences(file)).toHaveLength(1);
+
+            await deleteUnusedUploadedFiles(new Date());
+            expect(storage.has(file.path)).toBe(true);
+        });
+
+        /**
+         * Starts deleting the unused files and stops in the middle of the call that removes this
+         * file from the file storage.
+         */
+        async function pauseInFileStorage(file: File) {
+            let started = () => {};
+            const isStarted = new Promise<void>((resolve) => (started = resolve));
+            let finish = (_error?: Error) => {};
+            const isFinished = new Promise<void>((resolve, reject) => {
+                finish = (error) => (error ? reject(error) : resolve());
+            });
+
+            const send = vi.spyOn(Image_.s3Client as any, 'send').mockImplementation(((command: {
+                input: { Key: string };
+            }) => {
+                if (command.input.Key !== file.path) {
+                    // A file of another test
+                    return Promise.resolve({});
+                }
+                started();
+                return isFinished;
+            }) as any);
+            const cron = deleteUnusedUploadedFiles(new Date());
+            await isStarted;
+
+            return {
+                async finish(error?: Error) {
+                    finish(error);
+                    await cron;
+                    send.mockRestore();
+                },
+            };
+        }
+
+        test('a save that uses the file while it is deleted keeps the file when the file storage fails', async () => {
+            const file = await upload();
+            const member = await createMember(file);
+            await deleteMember(member);
+
+            const deletion = await pauseInFileStorage(file);
+            const save = createMember(file);
+            let saved = false;
+            void save.then(() => (saved = true));
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            expect(saved).toBe(false);
+            await deletion.finish(new Error('Unavailable'));
+            await save;
+
+            expect(await getReferences(file)).toHaveLength(1);
+            await deleteUnusedUploadedFiles(new Date());
+            expect(storage.has(file.path)).toBe(true);
+        });
+
+        test('a save that uses the file while it is deleted gets no reference to the deleted file', async () => {
+            const file = await upload();
+            const member = await createMember(file);
+            await deleteMember(member);
+
+            const deletion = await pauseInFileStorage(file);
+            const save = createMember(file);
+            let saved = false;
+            void save.then(() => (saved = true));
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            expect(saved).toBe(false);
+            await deletion.finish();
+            await save;
+
+            expect(await UploadedFile.getByID(file.id)).toBeUndefined();
+            expect(await getReferences(file)).toHaveLength(0);
         });
     });
 

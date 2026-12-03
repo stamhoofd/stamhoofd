@@ -7,7 +7,6 @@ CREATE TABLE `uploaded_files` (
   `userId` varchar(36) DEFAULT NULL,
   `size` bigint NOT NULL DEFAULT '0',
   `unlinkedAt` datetime DEFAULT NULL,
-  `deletedAt` datetime DEFAULT NULL,
   `createdAt` datetime NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `path` (`path`),
