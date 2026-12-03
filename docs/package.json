@@ -17,7 +17,7 @@
         "@nuxt/content": "3.17.0",
         "@stamhoofd/assets": "workspace:*",
         "@stamhoofd/scss": "workspace:*",
-        "docus": "5.15.0",
+        "docus": "5.15.1",
         "better-sqlite3": "12.11.1",
         "nuxt": "4.7.0"
     },
