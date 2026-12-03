@@ -23,6 +23,7 @@
                 </div>
 
                 <div>
+                    <ViewMemberJudicialRecordBox :member="member" />
                     <ViewMemberActionsBox :member="member" />
                     <ViewMemberAccountsBox :member="member" />
                 </div>
@@ -36,6 +37,7 @@ import ViewMemberAccountsBox from '@stamhoofd/components/members/components/view
 import ViewMemberActionsBox from '@stamhoofd/components/members/components/view/ViewMemberActionsBox.vue';
 import ViewMemberEmergencyContactsBox from '@stamhoofd/components/members/components/view/ViewMemberEmergencyContactsBox.vue';
 import ViewMemberGeneralBox from '@stamhoofd/components/members/components/view/ViewMemberGeneralBox.vue';
+import ViewMemberJudicialRecordBox from '@stamhoofd/components/members/components/view/ViewMemberJudicialRecordBox.vue';
 import ViewMemberParentsBox from '@stamhoofd/components/members/components/view/ViewMemberParentsBox.vue';
 import ViewMemberRecordCategoriesBox from '@stamhoofd/components/members/components/view/ViewMemberRecordCategoriesBox.vue';
 import ViewMemberRegistrationsBox from '@stamhoofd/components/members/components/view/ViewMemberRegistrationsBox.vue';
