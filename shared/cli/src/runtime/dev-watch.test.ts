@@ -13,7 +13,7 @@ it('compiles, restarts and shuts down a backend using the CLI-owned watch comman
     const cwd = join(fixture, "arbitrary depth/renderer's workspace/app");
     const events: DevEvent[] = [];
     const channel = await openDevEventChannel((event) => events.push(event));
-    await mkdir(cwd, { recursive: true });
+    await mkdir(join(cwd, 'src'), { recursive: true });
     await writeFile(join(cwd, 'package.json'), JSON.stringify({ type: 'module' }));
     await writeFile(
         join(cwd, 'tsconfig.build.json'),
@@ -21,21 +21,26 @@ it('compiles, restarts and shuts down a backend using the CLI-owned watch comman
             compilerOptions: {
                 target: 'ES2022',
                 module: 'NodeNext',
+                rootDir: '.',
                 outDir: 'dist',
                 skipLibCheck: true,
                 types: ['node'],
             },
-            include: ['index.ts'],
+            include: ['src/application.ts'],
         }),
     );
     const source = (value: string) => `
-        import { channel } from 'node:diagnostics_channel';
-        console.log('${value}');
-        channel('stamhoofd.application.lifecycle').publish({ service: 'renderer', event: 'ready' });
-        setInterval(() => {}, 1000);
-        process.on('SIGTERM', () => { console.log('shutdown'); process.exit(0); });
+        export default {
+            name: 'renderer',
+            async start(lifecycle: { ready(): Promise<void> }) {
+                console.log('${value}');
+                await lifecycle.ready();
+                setInterval(() => {}, 1000);
+                process.on('SIGTERM', () => { console.log('shutdown'); process.exit(0); });
+            },
+        };
     `;
-    await writeFile(join(cwd, 'index.ts'), source('first'));
+    await writeFile(join(cwd, 'src/application.ts'), source('first'));
     // Exercise the same shell composition as stam; the command contains only repository-owned constants.
     // eslint-disable-next-line node-security/no-dynamic-command-string
     const child = spawn('sh', ['-c', backendDevCommand(root, 'renderer')], {
@@ -55,7 +60,7 @@ it('compiles, restarts and shuts down a backend using the CLI-owned watch comman
     try {
         await expect.poll(() => output, { timeout: 20000 }).toContain('first');
         await expect.poll(() => events.some((event) => event.event === 'ready')).toBe(true);
-        await writeFile(join(cwd, 'index.ts'), source('second'));
+        await writeFile(join(cwd, 'src/application.ts'), source('second'));
         await expect.poll(() => output, { timeout: 20000 }).toContain('second');
         await expect.poll(() => events.filter((event) => event.event === 'ready').length).toBe(2);
         expect(

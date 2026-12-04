@@ -1,5 +1,5 @@
 import { Column, Database, Migration } from '@stamhoofd/node-database';
-import { ApplicationLifecycle } from '@stamhoofd/node-observability';
+import { ApplicationLifecycle } from '@stamhoofd/node-application';
 import { CORSPreflightEndpoint, Router, RouterServer } from '@stamhoofd/node-endpoints';
 import { CORSMiddleware, LogMiddleware, VersionMiddleware } from '@stamhoofd/backend-middleware';
 import { checkReadOnly } from '@stamhoofd/crons';

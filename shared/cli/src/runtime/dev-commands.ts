@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /** Quotes one argument for the POSIX shell used by development commands. */
 export function shellQuote(value: string): string {
@@ -42,10 +43,14 @@ export function backendDevCommand(rootDir: string, app: BackendDevApp): string {
             join(rootDir, 'backend/shared/*/package.json'),
         );
     else watches.push('.env.json');
-    const execute = `node ${shellQuote(devToolPath(rootDir, 'supervise'))} ${app} node --enable-source-maps${app === 'api' ? ' --use-system-ca' : ''} ./dist/index.js`;
+    const entry = './dist/src/application.js';
+    const runner = fileURLToPath(
+        import.meta.resolve('@stamhoofd/node-application-development/bin'),
+    );
+    const execute = `node ${shellQuote(devToolPath(rootDir, 'supervise'))} ${app} node --enable-source-maps${app === 'api' ? ' --use-system-ca' : ''} ${shellQuote(runner)} ${entry}`;
     const watchFlags = watches.map((path) => `--watch ${shellQuote(path)}`).join(' ');
     const extensions = app === 'api' ? '.ts,.json,.sql,.js,.html' : '.ts,.json,.sql,.js';
     const delay = app === 'api' ? 2000 : 1000;
-    const runtime = `wait-on ./dist/index.js && nodemon --quiet ${watchFlags} --ext ${extensions} --delay ${delay}ms --exec ${shellQuote(execute)} --signal SIGTERM`;
+    const runtime = `wait-on ${entry} && nodemon --quiet ${watchFlags} --ext ${extensions} --delay ${delay}ms --exec ${shellQuote(execute)} --signal SIGTERM`;
     return `concurrently --raw --kill-others-on-fail ${shellQuote(prepare + compile)} ${shellQuote(runtime)}`;
 }

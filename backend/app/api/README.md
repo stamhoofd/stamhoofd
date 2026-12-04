@@ -33,8 +33,10 @@ pnpm --dir backend/app/api run migrations
 From the repository root:
 
 ```bash
-pnpm --dir backend/app/api run start
+pnpm stam dev backend
 ```
+
+The API exports `@stamhoofd/backend/application`. See [One API, two runners](../../../packages/node/application/README.md#one-api-two-runners) for the development and PM2 entry points and their dependencies.
 
 ## Testing
 

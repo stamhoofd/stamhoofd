@@ -7,13 +7,13 @@
         "directory": "backend/app/api"
     },
     "type": "module",
-    "main": "./dist/index.js",
-    "types": "./dist-types/index.d.ts",
+    "main": "./dist/src/application.js",
+    "types": "./dist-types/src/application.d.ts",
     "exports": {
         ".": {
-            "types": "./dist-types/index.d.ts",
-            "import": "./dist/index.js",
-            "require": "./dist/index.js"
+            "types": "./dist-types/src/application.d.ts",
+            "import": "./dist/src/application.js",
+            "require": "./dist/src/application.js"
         },
         "./migrate": {
             "types": "./dist-types/src/migrate.d.ts",
@@ -42,6 +42,10 @@
             "import": "./dist/tests/helpers/*.js",
             "require": "./dist/tests/helpers/*.js",
             "@stamhoofd/source": "./tests/helpers/*.ts"
+        },
+        "./application": {
+            "types": "./dist-types/src/application.d.ts",
+            "import": "./dist/src/application.js"
         }
     },
     "files": [
@@ -61,7 +65,7 @@
         "copy-assets": "rsync --delete --mkpath --exclude='*.ts' --exclude='*.js' --exclude='*.map' -r --checksum ./src/ ./dist/src/",
         "lint": "oxlint . --quiet --type-aware --threads 2",
         "migrations": "pnpm run build:full && node ./dist/migrations.js",
-        "start": "pnpm run build && node --enable-source-maps ./dist/index.js",
+        "start": "pnpm run build && node --enable-source-maps ../../../packages/node/application-production/bin/run.js ./dist/src/application.js",
         "typecheck": "tsc --project tsconfig.test.json --noEmit --composite false --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo",
         "test": "vitest",
         "test:coverage": "vitest --coverage",
@@ -79,7 +83,6 @@
         "@stamhoofd/node-database": "workspace:*",
         "@stamhoofd/node-endpoints": "workspace:*",
         "@stamhoofd/node-logging": "workspace:*",
-        "@stamhoofd/node-observability": "workspace:*",
         "@simplewebauthn/server": "13.3.3",
         "@stamhoofd/backend-env": "workspace:*",
         "@stamhoofd/backend-i18n": "workspace:*",
@@ -118,7 +121,8 @@
         "openid-client": "5.7.1",
         "otplib": "12.0.1",
         "stripe": "16.12.0",
-        "uuid": "14.0.3"
+        "uuid": "14.0.3",
+        "@stamhoofd/node-application": "workspace:*"
     },
     "devDependencies": {
         "oxlint-plugin-stamhoofd": "workspace:*",

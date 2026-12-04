@@ -74,10 +74,6 @@ class StaticSQLLogger {
                 severityNumber: SeverityNumber.WARN,
                 attributes: { elapsedMs: elapsedTimeMs },
             });
-            console.trace(
-                'Slow SQL query (' + elapsedTimeMs.toFixed(2) + 'ms)\nQuery: ' + query,
-                params,
-            );
         }
 
         for (const logger of this.customLoggers) {

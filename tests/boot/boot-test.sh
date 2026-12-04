@@ -4,7 +4,7 @@
 cd backend/app/api;
 
 # Start the process in the background
-node dist/index.js &
+node --enable-source-maps ../../../packages/node/application-production/bin/run.js ./dist/src/application.js &
 PID=$!  # Capture the PID of the background process
 
 # Wait a few seconds
