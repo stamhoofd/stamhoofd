@@ -2,6 +2,8 @@
 
 `eslint-plugin-stamhoofd` exports base, backend, frontend, and shared flat configurations.
 
+For backend logging guidance, see [Observability in Stamhoofd](../../contributing/observability.md).
+
 The presets exclude whole Oxc-owned packages through `src/ownership.js`, including
 when invoked from nested package directories. See the
 [shared Oxlint guide](../oxlint/README.md) for policy reuse and package migration.

@@ -1,3 +1,3 @@
 import { configs } from 'oxlint-plugin-stamhoofd';
 
-export default configs.shared;
+export default configs.backend;
