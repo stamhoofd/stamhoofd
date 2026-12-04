@@ -16,17 +16,19 @@
                         <option v-if="details && details.parents.length === 0" :value="$t('%14s')" />
                         <option v-if="details && details.parents.length === 0" :value="$t('%14t')" />
                         <option v-if="details && details.parents.length === 0" :value="$t('%14u')" />
-                        <option v-if="details && details.defaultAge < 30" :value="$t('%14v')" />
-                        <option v-if="details && details.defaultAge < 30" :value="$t('%14w')" />
-                        <option v-if="details && details.defaultAge < 30" :value="$t('%14x')" />
-                        <option v-if="details && details.defaultAge < 30" :value="$t('%14y')" />
+                        <option v-if="details && details.defaultAge < 40" :value="$t('%14v')" />
+                        <option v-if="details && details.defaultAge < 40" :value="$t('%14w')" />
+                        <option v-if="details && details.defaultAge < 40" :value="$t('%14x')" />
+                        <option v-if="details && details.defaultAge < 40" :value="$t('%14y')" />
                         <option :value="$t('%f')" />
                         <option :value="$t('%Z')" />
                         <option :value="$t('%14z')" />
-                        <option v-if="details && details.defaultAge < 30" :value="$t('%150')" />
-                        <option v-if="details && details.defaultAge < 30" :value="$t('%i')" />
-                        <option v-if="details && details.defaultAge < 30" :value="$t('%h')" />
-                        <option v-if="details && details.defaultAge < 30" :value="$t('%151')" />
+                        <option v-if="details && details.defaultAge < 40" :value="$t('%150')" />
+                        <option v-if="details && details.defaultAge < 40" :value="$t('%i')" />
+                        <option v-if="details && details.defaultAge < 40" :value="$t('%h')" />
+                        <option v-if="details && details.defaultAge < 40" :value="$t('%151')" />
+                        <option v-if="details && details.defaultAge < 40" :value="$t('Grootmoeder')" />
+                        <option v-if="details && details.defaultAge >= 18" :value="$t('Partner')" />
                     </datalist>
                 </STInputBox>
                 <p class="style-description-small">
