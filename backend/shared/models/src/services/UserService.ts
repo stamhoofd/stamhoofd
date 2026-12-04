@@ -1,7 +1,10 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Database } from '@stamhoofd/node-database';
 import { UserPermissions } from '@stamhoofd/structures';
 import { Member } from '../models/Member.js';
 import type { User } from '../models/User.js';
+
+const logger = logs.getLogger('@stamhoofd/models');
 
 export class UserService {
     /**
@@ -46,7 +49,10 @@ export class UserService {
             const addMembers = members.filter((m) => !existingMembers.find((ee) => ee.id === m.id));
 
             if (addMembers.length) {
-                console.log('Moving members from user ' + other.id + ' to ' + user.id);
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Moving members during user merge',
+                });
                 await Member.users.reverse('members').link(user, addMembers);
             }
         }

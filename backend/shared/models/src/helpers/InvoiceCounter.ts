@@ -1,9 +1,12 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { QueueHandler } from '@stamhoofd/queues';
 
 import type { OrganizationInvoiceSettings } from '@stamhoofd/structures/OrganizationInvoiceSettings.js';
 import { Formatter } from '@stamhoofd/utility';
 import type { DateTime } from 'luxon';
 import { Invoice } from '../models/Invoice.js';
+
+const logger = logs.getLogger('@stamhoofd/models');
 
 export class InvoiceCounter {
     static numberCache: Map<string, { lastNumber: number; date: Date }> = new Map();
@@ -48,11 +51,10 @@ export class InvoiceCounter {
         if (last.length) {
             if (stripYear) {
                 if (last.length <= 4) {
-                    console.error(
-                        'Could not parse invoice number from string ' +
-                            str +
-                            ' (could not trim year prefix)',
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Could not parse invoice number from string (could not trim year prefix)',
+                    });
                     return null;
                 }
                 last = last.substring(4);
@@ -64,7 +66,10 @@ export class InvoiceCounter {
             }
         }
 
-        console.error('Could not parse invoice number from string ' + str);
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Could not parse invoice number from string',
+        });
         return null;
     }
 

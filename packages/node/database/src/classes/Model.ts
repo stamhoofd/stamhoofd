@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
 import type { Column } from './Column.js';
 import { Database } from './Database.js';
@@ -5,6 +6,8 @@ import type { DatabaseStoredValue } from './DatabaseStoredValue.js';
 import type { ManyToManyRelation } from './ManyToManyRelation.js';
 import type { ManyToOneRelation } from './ManyToOneRelation.js';
 import type { OneToManyRelation } from './OneToManyRelation.js';
+
+const logger = logs.getLogger('@stamhoofd/node-database');
 
 type SQLWhere = {
     sign: string;
@@ -817,21 +820,28 @@ export class Model /* static implements RowInitiable<Model> */ {
 
         if (Object.keys(fields).length === 0) {
             if (Model.showWarnings)
-                console.warn('Tried to update model without any properties modified');
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Tried to update model without any properties modified',
+                });
             return false;
         }
 
         if (this.existsInDatabase && skipUpdate === Object.keys(fields).length) {
             if (Model.showWarnings)
-                console.warn('Tried to update model without any properties modified');
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Tried to update model without any properties modified',
+                });
             return false;
         }
 
-        if (Model.debug) console.log('Saving model', this.constructor.name);
+        if (Model.debug) logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Saving model' });
 
         // todo: save here
         if (!this.existsInDatabase) {
-            if (Model.debug) console.log(`Creating new ${this.constructor.name}`);
+            if (Model.debug)
+                logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Creating new' });
 
             const [result] = await Database.insert(
                 'INSERT INTO `' + this.static.table + '` SET ?',
@@ -844,7 +854,8 @@ export class Model /* static implements RowInitiable<Model> */ {
                 fields[this.static.primary.name] = result.insertId; // Also mark saved
             }
         } else {
-            if (Model.debug) console.log('Updating model', this.constructor.name);
+            if (Model.debug)
+                logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Updating model' });
 
             const [result] = await Database.update(
                 'UPDATE `' +
@@ -855,9 +866,10 @@ export class Model /* static implements RowInitiable<Model> */ {
                 [fields, id],
             );
             if (result.changedRows !== 1 && Model.showWarnings) {
-                console.warn(
-                    `Updated ${this.constructor.name}, but it didn't change a row. Check if ID exists.`,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: "Updated , but it didn't change a row. Check if ID exists",
+                });
             }
         }
 
@@ -934,16 +946,18 @@ export class Model /* static implements RowInitiable<Model> */ {
             );
         }
 
-        if (Model.debug) console.log('Deleting model', this.constructor.name);
+        if (Model.debug)
+            logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Deleting model' });
 
         const [result] = await Database.delete(
             'DELETE FROM `' + this.static.table + '` WHERE `' + this.static.primary.name + '` = ?',
             [id],
         );
         if (result.affectedRows !== 1 && Model.showWarnings) {
-            console.warn(
-                `Deleted ${this.constructor.name}, but it didn't change a row. Check if ID exists.`,
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: "Deleted , but it didn't change a row. Check if ID exists",
+            });
         }
 
         this.existsInDatabase = false;

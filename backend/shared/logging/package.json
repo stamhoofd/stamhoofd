@@ -35,6 +35,10 @@
     "publishConfig": {
         "access": "public"
     },
+    "dependencies": {
+        "@opentelemetry/api": "1.10.0",
+        "@stamhoofd/common-errors": "workspace:*"
+    },
     "devDependencies": {
         "oxlint-plugin-stamhoofd": "workspace:*",
         "@stamhoofd/types": "workspace:*",

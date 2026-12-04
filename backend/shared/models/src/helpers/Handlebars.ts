@@ -1,9 +1,12 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import bwipjs from '@bwip-js/node';
 import { ObjectData } from '@stamhoofd/common-encoding';
 import { Image } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import Handlebars from 'handlebars';
 import { countDays } from './countDays.js';
+
+const logger = logs.getLogger('@stamhoofd/models');
 
 /**
  * Support for async helpers
@@ -168,7 +171,10 @@ function getNumberValue(obj: any, keys: string[]): number {
 }
 Handlebars.registerHelper('arraySum', (objects: any[], property) => {
     if (typeof property !== 'string') {
-        console.warn('arraySum helper: property is not a string');
+        logger.emit({
+            severityNumber: SeverityNumber.WARN,
+            body: 'arraySum helper: property is not a string',
+        });
         return 0;
     }
     const keys = (property ?? '').split('.');
@@ -187,12 +193,18 @@ AsyncResolver.registerAsyncHelper(Handlebars, 'src', async (a, options) => {
     const height = options.hash.height || undefined;
 
     if (width !== undefined && typeof width !== 'number') {
-        console.error('src helper: width is not a number');
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'src helper: width is not a number',
+        });
         return '';
     }
 
     if (height !== undefined && typeof height !== 'number') {
-        console.error('src helper: height is not a number');
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'src helper: height is not a number',
+        });
         return '';
     }
 
@@ -211,7 +223,7 @@ AsyncResolver.registerAsyncHelper(Handlebars, 'src', async (a, options) => {
 
         return resolution.file.getPublicPath();
     } catch (e) {
-        console.error('src helper:', e);
+        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'src helper' });
         return '';
     }
 });
@@ -220,12 +232,18 @@ Handlebars.registerHelper('src-width', (a, options) => {
     const height = options.hash.height || undefined;
 
     if (width !== undefined && typeof width !== 'number') {
-        console.error('src-width helper: width is not a number');
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'src-width helper: width is not a number',
+        });
         return 0;
     }
 
     if (height !== undefined && typeof height !== 'number') {
-        console.error('src-width helper: height is not a number');
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'src-width helper: height is not a number',
+        });
         return 0;
     }
 
@@ -237,7 +255,7 @@ Handlebars.registerHelper('src-width', (a, options) => {
         );
         return resolution.width;
     } catch (e) {
-        console.error('src-width helper:', e);
+        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'src-width helper' });
         return 0;
     }
 });
@@ -246,12 +264,18 @@ Handlebars.registerHelper('src-height', (a, options) => {
     const height = options.hash.height || undefined;
 
     if (width !== undefined && typeof width !== 'number') {
-        console.error('src-height helper: width is not a number');
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'src-height helper: width is not a number',
+        });
         return 0;
     }
 
     if (height !== undefined && typeof height !== 'number') {
-        console.error('src-height helper: height is not a number');
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'src-height helper: height is not a number',
+        });
         return 0;
     }
 
@@ -263,7 +287,7 @@ Handlebars.registerHelper('src-height', (a, options) => {
         );
         return resolution.height;
     } catch (e) {
-        console.error('src-height helper:', e);
+        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'src-height helper' });
         return 0;
     }
 });
@@ -292,7 +316,10 @@ export async function render(htmlTemplate: string, context: any): Promise<string
         const html = await resolver.replace(renderedHtml);
         return html;
     } catch (e) {
-        console.error('Failed to render document html', e);
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Failed to render document html',
+        });
         return null;
     }
 }

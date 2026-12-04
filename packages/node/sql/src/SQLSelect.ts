@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { SQLResultNamespacedRow } from '@stamhoofd/node-database';
 import { Database } from '@stamhoofd/node-database';
 import type {
@@ -21,6 +22,8 @@ import { SQLLogger } from './SQLLogger.js';
 import { Orderable } from './SQLOrderBy.js';
 import type { SQLWhere } from './SQLWhere.js';
 import { Whereable } from './SQLWhere.js';
+
+const logger = logs.getLogger('@stamhoofd/node-sql');
 
 export function parseTable(
     tableOrExpression: SQLNamedExpression | string,
@@ -255,7 +258,7 @@ export class SQLSelect<T extends object = SQLResultNamespacedRow>
     async fetch(): Promise<T[]> {
         if (this._where && this._where.isAlways === false) {
             if (this._log) {
-                console.log('query is always false');
+                logger.emit({ severityNumber: SeverityNumber.INFO, body: 'query is always false' });
             }
             return [];
         }
@@ -263,7 +266,7 @@ export class SQLSelect<T extends object = SQLResultNamespacedRow>
         const { query, params } = normalizeSQLQuery(this.getSQL());
 
         if (this._log) {
-            console.log('Executing SQL select');
+            logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Executing SQL select' });
         }
 
         const [rows] = await SQLLogger.log(
@@ -278,7 +281,10 @@ export class SQLSelect<T extends object = SQLResultNamespacedRow>
                 for (const column in row['']) {
                     const splitted = column.split('__');
                     if (splitted.length <= 1) {
-                        console.warn('Aggregated column without namespace');
+                        logger.emit({
+                            severityNumber: SeverityNumber.WARN,
+                            body: 'Aggregated column without namespace',
+                        });
                         continue;
                     }
                     const namespace = splitted[0];
@@ -342,7 +348,7 @@ export class SQLSelect<T extends object = SQLResultNamespacedRow>
                 }
             }
         }
-        console.warn('Invalid count SQL response');
+        logger.emit({ severityNumber: SeverityNumber.WARN, body: 'Invalid count SQL response' });
         return 0;
     }
 
@@ -377,7 +383,7 @@ export class SQLSelect<T extends object = SQLResultNamespacedRow>
                 }
             }
         }
-        console.warn('Invalid sum SQL response');
+        logger.emit({ severityNumber: SeverityNumber.WARN, body: 'Invalid sum SQL response' });
         return 0;
     }
 

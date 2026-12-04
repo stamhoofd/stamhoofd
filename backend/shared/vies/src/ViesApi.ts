@@ -1,10 +1,13 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Country } from '@stamhoofd/types/Country';
+
+const logger = logs.getLogger('@stamhoofd/vies');
 
 export class ViesApiStatic {
     private async request(method: 'POST', url: string, content: unknown) {
         const json = JSON.stringify(content);
 
-        console.log('[VIES REQUEST]', method, url, '\n [VIES REQUEST] ', json);
+        logger.emit({ body: 'Sending VIES request', severityNumber: SeverityNumber.DEBUG });
 
         const response = await fetch(url, {
             method,
@@ -16,11 +19,20 @@ export class ViesApiStatic {
         });
 
         if (!response.ok) {
+            logger.emit({
+                body: 'VIES request returned an error',
+                severityNumber: SeverityNumber.WARN,
+                attributes: { statusCode: response.status },
+            });
             throw new Error(`VIES request failed with status ${response.status}`);
         }
 
         const data = await response.json();
-        console.log('[VIES RESPONSE]', method, url, '\n[VIES RESPONSE]', JSON.stringify(data));
+        logger.emit({
+            body: 'VIES request completed',
+            severityNumber: SeverityNumber.DEBUG,
+            attributes: { statusCode: response.status },
+        });
         return {
             data,
             response,
@@ -43,7 +55,11 @@ export class ViesApiStatic {
             !('valid' in data) ||
             typeof data.valid !== 'boolean'
         ) {
-            console.error('VIES error', response.status, response.statusText, data);
+            logger.emit({
+                body: 'Invalid VIES response',
+                severityNumber: SeverityNumber.ERROR,
+                attributes: { statusCode: response.status },
+            });
             throw new Error('Invalid response from VIES');
         }
 

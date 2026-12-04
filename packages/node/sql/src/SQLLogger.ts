@@ -15,7 +15,10 @@ class StaticSQLLogger {
             const [explainRows] = await Database.select(explainQuery, params, { nestTables: true });
             return explainRows[0]?.['']?.type === 'ALL';
         } catch {
-            console.error('Error running EXPLAIN on slow query');
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Error running EXPLAIN on slow query',
+            });
         }
         return false;
     }
@@ -54,16 +57,22 @@ class StaticSQLLogger {
             try {
                 listener(elapsedTimeMs);
             } catch {
-                console.error('Error in SQL timing listener');
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Error in SQL timing listener',
+                });
             }
         }
 
         if (this.explainAllAndLogInefficient) {
             const fullTableScan = await this.isFullTableScan(query, params);
             if (fullTableScan && (this.slowQueryThresholdMs === null || elapsedTimeMs >= 20)) {
-                console.warn(
-                    `[FULL TABLE SCAN] Inefficient query detected (${elapsedTimeMs.toFixed(0)}ms)`,
-                );
+                logger.emit({
+                    eventName: 'database.query.full-table-scan',
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Detected a full table scan',
+                    attributes: { elapsedMs: elapsedTimeMs },
+                });
             }
         }
 

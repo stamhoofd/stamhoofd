@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import {
     ArrayDecoder,
     AutoEncoder,
@@ -9,6 +10,8 @@ import {
     StringDecoder,
 } from '@stamhoofd/common-encoding';
 import { OpenIDClientConfiguration } from '@stamhoofd/structures';
+
+const logger = logs.getLogger('@stamhoofd/models');
 
 export class DripEmail extends AutoEncoder {
     @field({ decoder: StringDecoder })
@@ -163,7 +166,7 @@ export class OrganizationServerMetaData extends AutoEncoder {
             // Hasn't been valid
             return;
         }
-        console.warn('DNS settings became invalid');
+        logger.emit({ severityNumber: SeverityNumber.WARN, body: 'DNS settings became invalid' });
         this.firstInvalidDNSRecords = new Date();
 
         // Remove all dates longer than 14 days ago, or more than 6 events
@@ -187,7 +190,7 @@ export class OrganizationServerMetaData extends AutoEncoder {
     }
 
     addEmail(identifier: string) {
-        console.log('Marked email ', identifier);
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Marked email' });
         const email = DripEmail.create({ id: identifier });
         this.dripEmailList.set(email.id, email);
     }

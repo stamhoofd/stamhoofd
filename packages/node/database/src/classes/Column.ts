@@ -1,8 +1,11 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder, EncodableObject } from '@stamhoofd/common-encoding';
 import { EncodeMedium, encodeObject, ObjectData } from '@stamhoofd/common-encoding';
 
 import type { ColumnType } from './ColumnType.js';
 import type { DatabaseStoredValue } from './DatabaseStoredValue.js';
+
+const logger = logs.getLogger('@stamhoofd/node-database');
 
 export class Column {
     type: ColumnType;
@@ -110,7 +113,10 @@ export class Column {
                     parsed = JSON.parse(data);
                 } catch {
                     // Syntax error. Mark this in the future.
-                    console.error('Unreadable JSON column', this.name);
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Unreadable JSON column',
+                    });
                     parsed = {};
                 }
 
@@ -161,7 +167,10 @@ export class Column {
                         ),
                     );
                 } else {
-                    console.warn('It is recommended to always use a decoder for JSON columns');
+                    logger.emit({
+                        severityNumber: SeverityNumber.WARN,
+                        body: 'It is recommended to always use a decoder for JSON columns',
+                    });
                 }
 
                 if (

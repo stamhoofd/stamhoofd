@@ -1,5 +1,8 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Database } from './Database.js';
 import { Model } from './Model.js';
+
+const logger = logs.getLogger('@stamhoofd/node-database');
 
 export class ManyToManyRelation<
     Key extends keyof any,
@@ -268,13 +271,11 @@ export class ManyToManyRelation<
             } else {
                 // This could happen in race conditions and simultanious requests
 
-                console.warn(
-                    'Warning: linking expected to affect ' +
-                        modelsB.length +
-                        ' rows, but only affected ' +
-                        affectedRows +
-                        ' rows',
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Warning: linking expected to affect rows, but only affected rows',
+                    attributes: { modelsBCount: modelsB.length },
+                });
 
                 // TODO: Manually correct by doing a query (safest)
                 throw new Error('Fallback behaviour net yet implemented');
@@ -293,7 +294,10 @@ export class ManyToManyRelation<
         const [result] = await Database.delete(query, [modelA]);
 
         if (result.affectedRows === 0 && Model.debug) {
-            console.warn("Cleared many to many relation, but didn't deleted any entries");
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: "Cleared many to many relation, but didn't deleted any entries",
+            });
         }
     }
 
@@ -350,13 +354,11 @@ export class ManyToManyRelation<
                 );
             } else {
                 // This could happen in race conditions and simultanious requests
-                console.warn(
-                    'Warning: unlinking expected to affect ' +
-                        modelsB.length +
-                        ' rows, but only affected ' +
-                        result.affectedRows +
-                        ' rows',
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Warning: unlinking expected to affect rows, but only affected rows',
+                    attributes: { modelsBCount: modelsB.length, affectedRows: result.affectedRows },
+                });
 
                 // TODO: Manually correct by doing a query (safest)
                 throw new Error('Fallback behaviour net yet implemented');

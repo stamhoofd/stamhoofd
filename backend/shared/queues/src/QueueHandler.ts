@@ -104,7 +104,10 @@ export class AbortSignal {
             const promise = listener(this.abortWithError);
             if (promise instanceof Promise) {
                 promise.catch(() => {
-                    console.error('Error in abort listener');
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Error in abort listener',
+                    });
                 });
             }
         }
@@ -333,9 +336,10 @@ export class QueueHandler {
                 if (STAMHOOFD.environment !== 'production') {
                     timeout = setTimeout(() => {
                         if (!didResolve) {
-                            console.warn(
-                                '[QUEUE] Still waiting for queue to finish. This might indicate a deadlock or a long-running task.',
-                            );
+                            logger.emit({
+                                severityNumber: SeverityNumber.WARN,
+                                body: 'Still waiting for queue to finish. This might indicate a deadlock or a long-running task',
+                            });
                         }
                     }, 2000);
                 }

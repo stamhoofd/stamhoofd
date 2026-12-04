@@ -1,8 +1,11 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import type { DNSRecord } from '@stamhoofd/structures';
 import { DNSRecordStatus, DNSRecordType } from '@stamhoofd/structures';
 import { sleep } from '@stamhoofd/utility';
 import { Resolver } from 'dns/promises';
+
+const logger = logs.getLogger('@stamhoofd/models');
 
 export async function validateDNSRecords(dnsRecords: DNSRecord[], didRetry = false) {
     // Revalidate all
@@ -160,7 +163,10 @@ export async function validateDNSRecords(dnsRecords: DNSRecord[], didRetry = fal
                     );
                 }
             } else {
-                console.error(e);
+                logger.emit({
+                    body: 'Failed to resolve DNS records',
+                    severityNumber: SeverityNumber.ERROR,
+                });
                 if (!record.optional) {
                     record.errors = new SimpleErrors(
                         new SimpleError({

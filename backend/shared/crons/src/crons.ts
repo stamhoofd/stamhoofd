@@ -31,15 +31,24 @@ export async function checkReadOnly() {
     // Check if database is in read only mode. If so, skip running cronjobs.
     const [results] = await Database.select("SHOW VARIABLES LIKE 'read_only'");
     if (results.length !== 1) {
-        console.error('UNEXPECTED RESULT FOR checking read only mode on the server.');
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Could not determine database read-only mode: unexpected row count',
+        });
     } else {
         const result = results[0]['session_variables'];
         if (!result) {
-            console.error('UNEXPECTED RESULT FOR checking read only mode on the server.');
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Could not determine database read-only mode: missing session variables',
+            });
         } else {
             const value = result['Value'];
             if (value !== 'ON' && value !== 'OFF') {
-                console.error('UNEXPECTED RESULT FOR checking read only mode on the server.');
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Could not determine database read-only mode: unexpected setting',
+                });
             } else {
                 if (value === 'ON') {
                     return true;
@@ -86,17 +95,26 @@ async function runJob(job: CronJobDefinition) {
 
 async function crons(options: { allowReadOnly: boolean; allowBeforeSeeds: boolean }) {
     if (STAMHOOFD.CRONS_DISABLED) {
-        console.error('Crons are disabled. Make sure to enable them in the environment variables.');
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Crons are disabled. Make sure to enable them in the environment variables',
+        });
         return;
     }
 
     if (!options.allowReadOnly && (await checkReadOnly())) {
-        console.error('MySQL is in read-only mode: crons are disabled.');
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'MySQL is in read-only mode: crons are disabled',
+        });
         return;
     }
 
     if (!options.allowBeforeSeeds && areSeedsNotFinished) {
-        console.error('Not all seeds are finished: crons are disabled.');
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Not all seeds are finished: crons are disabled',
+        });
         return;
     }
 
@@ -106,7 +124,11 @@ async function crons(options: { allowReadOnly: boolean; allowBeforeSeeds: boolea
             break;
         }
         if (job.running) {
-            console.warn(job.name, 'is still running');
+            logger.emit({
+                body: 'Previous cron invocation is still running',
+                severityNumber: SeverityNumber.WARN,
+                attributes: { worker: job.name },
+            });
             continue;
         }
         job.running = true;
@@ -117,7 +139,10 @@ async function crons(options: { allowReadOnly: boolean; allowBeforeSeeds: boolea
             await sleep(10 * 1000);
 
             if (!options.allowReadOnly && (await checkReadOnly())) {
-                console.error('MySQL is in read-only mode: crons are interrupted.');
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'MySQL is in read-only mode: crons are interrupted',
+                });
                 return;
             }
         }
@@ -172,11 +197,18 @@ export async function waitForCrons() {
     try {
         let running = areCronsRunning();
         while (running) {
-            console.log('Crons are still running (' + running + '). Waiting 2 seconds...');
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Waiting for running crons to finish',
+                attributes: { worker: running },
+            });
             await sleep(2000);
             running = areCronsRunning();
         }
     } catch {
-        console.error('Failed to wait for crons to finish');
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Failed to wait for crons to finish',
+        });
     }
 }

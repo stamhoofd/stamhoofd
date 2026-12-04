@@ -1,7 +1,10 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { PeppolEndointId } from '@stamhoofd/structures';
 import { PeppolScheme } from '@stamhoofd/structures';
 import axios from 'axios';
+
+const logger = logs.getLogger('@stamhoofd/vies');
 
 /**
  * The PEPPOL schemes (ISO 6523 ICD codes) we currently support for a custom
@@ -50,7 +53,7 @@ export class PeppolDirectoryServiceStatic {
             data = response.data;
         } catch (e) {
             // The directory is unavailable: we can't validate the id right now.
-            console.error('PEPPOL directory error', e);
+            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'PEPPOL directory error' });
             throw new SimpleError({
                 code: 'service_unavailable',
                 message: 'PEPPOL directory unavailable',
@@ -68,7 +71,7 @@ export class PeppolDirectoryServiceStatic {
             });
         }
 
-        console.log('PEPPOL lookup', participant, data);
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'PEPPOL lookup' });
 
         const expected = `${schemeID}:${id}`.toLowerCase();
         const match = data.matches.find((m: any) => {

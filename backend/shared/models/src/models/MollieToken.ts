@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { column } from '@stamhoofd/node-database';
 import type { PlainObject } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, StringDecoder } from '@stamhoofd/common-encoding';
@@ -8,6 +9,8 @@ import type { IncomingMessage } from 'http';
 import https from 'https';
 
 import type { Organization } from './Organization.js';
+
+const logger = logs.getLogger('@stamhoofd/models');
 
 function sleep(ms: number) {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -206,12 +209,14 @@ export class MollieToken extends QueryableModel {
                             try {
                                 json = JSON.parse(body);
                             } catch (error) {
-                                console.error(
-                                    'Invalid JSON from Mollie',
-                                    method,
-                                    response.statusCode,
-                                    errorDiagnostics(error),
-                                );
+                                logger.emit({
+                                    severityNumber: SeverityNumber.ERROR,
+                                    body: 'Invalid JSON from Mollie',
+                                    attributes: {
+                                        errorType: errorDiagnostics(error).errorType,
+                                        statusCode: response.statusCode,
+                                    },
+                                });
 
                                 // invalid json
                                 if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -229,7 +234,11 @@ export class MollieToken extends QueryableModel {
                             }
 
                             if (response.statusCode < 200 || response.statusCode >= 300) {
-                                console.error('Mollie request failed', response.statusCode);
+                                logger.emit({
+                                    severityNumber: SeverityNumber.ERROR,
+                                    body: 'Mollie request failed',
+                                    attributes: { statusCode: response.statusCode },
+                                });
                                 const e = new MollieError(
                                     response.statusCode + ' ' + response.statusMessage,
                                 );
@@ -252,7 +261,11 @@ export class MollieToken extends QueryableModel {
             });
 
             req.on('error', (error) => {
-                console.error('Mollie connection failed', method, errorDiagnostics(error));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Mollie connection failed',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
                 reject(error);
             });
 
@@ -300,7 +313,10 @@ export class MollieToken extends QueryableModel {
                     e.body.error === 'invalid_grant'
                 ) {
                     // Refresh token not valid.
-                    console.error('Deleting Mollie Token because invalid refresh token');
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Deleting Mollie Token because invalid refresh token',
+                    });
                     await this.delete();
 
                     // Still throw
@@ -326,7 +342,11 @@ export class MollieToken extends QueryableModel {
                 'urlencoded',
             );
         } catch (error) {
-            console.error('Failed to revoke Mollie token', errorDiagnostics(error));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to revoke Mollie token',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
         }
         await this.delete();
     }
