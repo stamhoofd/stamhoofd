@@ -6,6 +6,7 @@ import type {
     SQLQuery,
 } from './SQLExpression.js';
 import { joinSQLQuery } from './SQLExpression.js';
+import { SQLSelectBase, type SQLJoinExpression } from './SQLQueryContracts.js';
 
 export type SQLScalarValue = string | number | boolean | Date;
 export type SQLDynamicExpression = SQLScalarValue | SQLScalarValue[] | null | SQLExpression;
@@ -495,6 +496,24 @@ export class SQLTableExpression implements SQLNamedExpression {
     getName(): string {
         return this.asNamespace ?? this.table;
     }
+}
+
+/** Collect physical table names from structured FROM and JOIN sources. */
+export function queryTables(
+    from: SQLNamedExpression,
+    joins: readonly SQLJoinExpression[],
+): string[] {
+    const tables = new Set<string>();
+    for (const source of [from, ...joins.map((join) => join.table)]) {
+        if (source instanceof SQLTableExpression) {
+            tables.add(source.table);
+        } else if (source instanceof SQLSelectBase) {
+            for (const table of source.tableNames) {
+                tables.add(table);
+            }
+        }
+    }
+    return [...tables];
 }
 
 export type SQLJSONTableColumnType = 'VARCHAR' | 'INT' | 'TEXT' | 'JSON';

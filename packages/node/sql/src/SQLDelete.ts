@@ -6,6 +6,7 @@ import type {
     SQLQuery,
 } from './SQLExpression.js';
 import { joinSQLQuery, normalizeSQLQuery } from './SQLExpression.js';
+import { queryTables } from './SQLExpressions.js';
 import type { SQLJoin } from './SQLJoin.js';
 import { SQLLogger } from './SQLLogger.js';
 import { Whereable } from './SQLWhere.js';
@@ -70,7 +71,11 @@ export class SQLDelete extends Whereable(EmptyClass) implements SQLExpression {
 
         const { query, params } = normalizeSQLQuery(this.getSQL());
 
-        const [rows] = await SQLLogger.log(Database.delete(query, params), query, params);
+        const [rows] = await SQLLogger.log(
+            Database.delete(query, params, undefined, () => queryTables(this._from, this._joins)),
+            query,
+            params,
+        );
         return rows;
     }
 
