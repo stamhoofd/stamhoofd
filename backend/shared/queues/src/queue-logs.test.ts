@@ -17,7 +17,7 @@ it('preserves the rejection without logging the queue key or exception, and trea
             QueueHandler.schedule('private-queue-key', () => Promise.reject(reason)),
         ).rejects.toBe(reason);
     }
-    expect(emit.mock.calls.map(([record]) => record)).toEqual([
+    expect(emit.mock.calls.map(([{ context: _context, ...record }]) => record)).toEqual([
         {
             eventName: 'queue.work.failed',
             severityNumber: SeverityNumber.ERROR,

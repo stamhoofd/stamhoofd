@@ -1,8 +1,16 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import {
+    context,
+    logs,
+    SeverityNumber,
+    type Span,
+    SpanStatusCode,
+    trace,
+} from '@opentelemetry/api';
 import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 const logger = logs.getLogger('@stamhoofd/queues');
+const tracer = trace.getTracer('@stamhoofd/queues');
 
 class Queue {
     name: string;
@@ -51,9 +59,27 @@ type RunningQueue = {
 };
 
 class QueueItem<T> {
+    private waitSpan: Span;
+    failureContext = context.active();
+    canceled = false;
     handler: (options: QueueHandlerOptions) => Promise<T>;
     resolve: (value: T) => void;
     reject: (reason?: any) => void;
+
+    /** Starts measuring wait time under the context active when the item is enqueued. */
+    constructor() {
+        this.waitSpan = tracer.startSpan('queue.wait', {}, this.failureContext);
+        this.failureContext = trace.setSpan(this.failureContext, this.waitSpan);
+    }
+
+    /** Ends the wait when the item leaves the queue, marking pending cancellation as a failure. */
+    finishWait() {
+        if (this.canceled) {
+            this.waitSpan.setAttribute('error.type', 'cancelled');
+            this.waitSpan.setStatus({ code: SpanStatusCode.ERROR });
+        }
+        this.waitSpan.end();
+    }
 }
 
 /**
@@ -86,6 +112,11 @@ export class AbortSignal {
 
     get isAborted() {
         return this.abortWithError !== null;
+    }
+
+    /** A different failure after an abort is still an execution failure. */
+    wasAbortedWith(error: unknown) {
+        return this.isAborted && this.abortWithError === error;
     }
 
     abort(error?: unknown) {
@@ -184,6 +215,7 @@ export class QueueHandler {
         if (q) {
             // This doesn't interfere any running items
             for (const item of q.items) {
+                item.canceled = true;
                 item.handler = () => {
                     return Promise.reject(
                         error ??
@@ -203,19 +235,7 @@ export class QueueHandler {
     static abort(queue: string, error?: Error) {
         const q = this.queues.get(queue);
         if (q) {
-            // This doesn't interfere any running items
-            for (const item of q.items) {
-                item.handler = () => {
-                    return Promise.reject(
-                        error ??
-                            new SimpleError({
-                                code: 'queue-canceled',
-                                message: 'Queue ' + queue + ' was canceled',
-                            }),
-                    );
-                };
-            }
-
+            this.cancel(queue, error);
             q.abort(error);
         }
     }
@@ -288,7 +308,21 @@ export class QueueHandler {
                 const running: RunningQueue = { queue, finished: false };
                 return await this.asyncLocalStorage.run([...currentQueues, running], async () => {
                     try {
-                        return await handler(options);
+                        return await tracer.startActiveSpan('queue.execute', async (span) => {
+                            try {
+                                return await handler(options);
+                            } catch (error) {
+                                item.failureContext = context.active();
+                                span.setAttribute(
+                                    'error.type',
+                                    options.abort.wasAbortedWith(error) ? 'cancelled' : 'execution',
+                                );
+                                span.setStatus({ code: SpanStatusCode.ERROR });
+                                throw error;
+                            } finally {
+                                span.end();
+                            }
+                        });
                     } finally {
                         running.finished = true;
                     }
@@ -374,6 +408,7 @@ export class QueueHandler {
         q.runCount += 1;
         // console.log("[QUEUE] ("+q.runCount+"/"+q.parallel+") Executing "+queue+" ("+q.items.length+" remaining)")
         const abort = q.createAbortSignal();
+        next.finishWait();
 
         try {
             next.resolve(
@@ -389,6 +424,7 @@ export class QueueHandler {
             else if (isCanceledError(e)) eventName = 'queue.work.canceled';
             else if (isAbortedError(e)) eventName = 'queue.work.aborted';
             logger.emit({
+                context: next.failureContext,
                 eventName,
                 severityNumber:
                     eventName === 'queue.work.failed' ? SeverityNumber.ERROR : SeverityNumber.INFO,
