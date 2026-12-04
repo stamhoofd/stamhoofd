@@ -16,6 +16,7 @@ import { AuditLogService } from '../src/services/AuditLogService.js';
 import { BalanceItemService } from '../src/services/BalanceItemService.js';
 import { WebshopCrowdfundingService } from '../src/services/WebshopCrowdfundingService.js';
 import { FileStorageMocker } from './helpers/FileStorageMocker.js';
+import { UploadedFileService } from '../src/services/UploadedFileService.js';
 import { PayconiqMocker } from './helpers/PayconiqMocker.js';
 import { resetNock } from './helpers/resetNock.js';
 import { I18n } from '@stamhoofd/backend-i18n';
@@ -140,6 +141,9 @@ const fileStorage = new FileStorageMocker();
 beforeEach(() => {
     fileStorage.start();
 });
+
+// Mirrors boot.ts
+UploadedFileService.listen();
 
 TestUtils.setup();
 EmailMocker.infect();

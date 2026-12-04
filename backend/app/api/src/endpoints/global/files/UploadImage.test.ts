@@ -16,6 +16,7 @@ import { defaultOptions } from 'formidable';
 import { SessionService } from '../../../services/SessionService.js';
 
 import { testServer } from '../../../../tests/helpers/TestServer.js';
+import { UploadedFile } from '@stamhoofd/models/models/UploadedFile.js';
 import { UploadImage } from './UploadImage.js';
 
 /**
@@ -256,6 +257,25 @@ describe('Endpoint.UploadImage', () => {
         expect(response.body.resolutions).toHaveLength(resolutions.length);
     });
 
+    test('It registers a private image and its original as private', async () => {
+        const r = await buildUploadRequest({
+            filename: 'photo.png',
+            contentType: 'image/png',
+            content: pngContent,
+        });
+        r.query = { private: true };
+        const response = await testServer.test(endpoint, r);
+
+        // The original itself is not marked as private, but it can only be deleted as a private file
+        expect(response.body.source.isPrivate).toBe(false);
+        const registered = await UploadedFile.getByIDs(
+            response.body.source.id,
+            response.body.resolutions[0].file.id,
+        );
+        expect(registered).toHaveLength(2);
+        expect(registered.every((file) => file.isPrivate)).toBe(true);
+    });
+
     test('It stores a png, and never stores the original with a content type of the uploader', async () => {
         const r = await buildUploadRequest({
             filename: 'logo.png',
@@ -265,6 +285,14 @@ describe('Endpoint.UploadImage', () => {
         const response = await testServer.test(endpoint, r);
 
         expect(response.body.resolutions).toHaveLength(1);
+
+        // Both the generated image and the original are registered
+        const registered = await UploadedFile.getByIDs(
+            response.body.source.id,
+            response.body.resolutions[0].file.id,
+        );
+        expect(registered).toHaveLength(2);
+        expect(registered.every((file) => !file.isPrivate)).toBe(true);
 
         // The generated image is public and rendered inline in the browser
         expect(uploads[0]).toMatchObject({
