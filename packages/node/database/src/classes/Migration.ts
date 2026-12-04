@@ -1,4 +1,6 @@
 import { promises as fs } from 'fs';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { errorDiagnostics } from '@stamhoofd/common-errors';
 
 import { Migration as MigrationModel } from '../models/Migration.js';
 import { Database, DatabaseInstance } from './Database.js';
@@ -31,6 +33,18 @@ export type MigrationOutput = {
     error(message: string, cause?: unknown): void;
 };
 
+export const terminalMigrationOutput: MigrationOutput = {
+    log(message) {
+        process.stdout.write(`${message}\n`);
+    },
+    error(message, cause) {
+        const details = cause === undefined ? '' : ` ${JSON.stringify(errorDiagnostics(cause))}`;
+        process.stderr.write(`${message}${details}\n`);
+    },
+};
+
+const migrationOutput = new AsyncLocalStorage<MigrationOutput>();
+
 async function directoryExists(filePath: string): Promise<boolean> {
     try {
         return (await fs.stat(filePath)).isDirectory();
@@ -48,19 +62,25 @@ export class Migration {
         this.down = down;
     }
 
+    /** The current runner's operator output, including for helpers called by migration bodies. */
+    static get output(): MigrationOutput {
+        return migrationOutput.getStore() ?? terminalMigrationOutput;
+    }
+
     /***
      * Given a folder, loop all the folders in that folder and run the migrations in the 'migrations' folder
      *
      * The migrations run on the database of the current async context, unless one is passed in
      * options.database. That database keeps the migration history of the migrations that ran on it,
      * in its own 'migrations' table.
-     * `options.output` controls runner progress and failures; migration bodies own their output.
+     * `options.output` controls runner progress and failures and is available to migration bodies
+     * as `Migration.output`.
      */
     static async runAll(
         folder: string,
         {
             database,
-            output = console,
+            output = terminalMigrationOutput,
         }: { database?: DatabaseInstance; output?: MigrationOutput } = {},
     ): Promise<boolean> {
         if (database) {
@@ -152,7 +172,7 @@ export class Migration {
             output.log(`[Migration] Running ${name}`);
 
             try {
-                await migration.up();
+                await migrationOutput.run(output, () => migration.up());
                 await MigrationModel.markAsExecuted(name);
                 output.log(`[Migration] ✓ Migration ${name} ran successfully`);
             } catch (e) {

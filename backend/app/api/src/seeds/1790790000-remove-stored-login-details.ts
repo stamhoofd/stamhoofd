@@ -37,11 +37,11 @@ export async function removeStoredLoginDetails() {
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 
-    console.log('Start removing stored loginDetails from email recipients.');
+    Migration.output.log('Start removing stored loginDetails from email recipients.');
     const count = await removeStoredLoginDetails();
-    console.log(`Finished removing stored loginDetails from ${count} email recipients.`);
+    Migration.output.log(`Finished removing stored loginDetails from ${count} email recipients.`);
 });

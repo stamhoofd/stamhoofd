@@ -53,7 +53,7 @@ export async function upgradeWebshopOrderModes() {
             changed += 1;
         },
     });
-    console.log(
+    Migration.output.log(
         'Upgraded the order mode of ' +
             changed +
             ' webshops of ' +
@@ -64,7 +64,7 @@ export async function upgradeWebshopOrderModes() {
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 

@@ -15,7 +15,7 @@ export default new Migration(async () => {
 
     let organization = await Organization.getByID(STAMHOOFD.singleOrganization);
     if (organization) {
-        console.log('Single organization already created.');
+        Migration.output.log('Single organization already created.');
         return;
     }
 
@@ -45,7 +45,7 @@ export default new Migration(async () => {
     }
     await registrationPeriod.save();
 
-    console.log('Creating single organization...');
+    Migration.output.log('Creating single organization...');
     organization = new Organization();
     organization.id = STAMHOOFD.singleOrganization;
     organization.name = STAMHOOFD.platformName;

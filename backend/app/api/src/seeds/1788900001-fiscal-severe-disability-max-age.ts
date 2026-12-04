@@ -21,7 +21,7 @@ export function correctSevereDisabilityMaxAge(template: DocumentTemplate): boole
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 
@@ -44,7 +44,7 @@ export default new Migration(async () => {
         },
     });
 
-    console.log(
+    Migration.output.log(
         'Corrected the severe disability age limit of ' +
             updated +
             ' of ' +

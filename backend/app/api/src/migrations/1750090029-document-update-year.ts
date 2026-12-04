@@ -6,12 +6,14 @@ import { SeedTools } from '../helpers/SeedTools.js';
 
 export default new Migration(async () => {
     if (STAMHOOFD.platformName.toLowerCase() !== 'stamhoofd') {
-        console.log('skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName);
+        Migration.output.log(
+            'skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName,
+        );
         return;
     }
 
-    process.stdout.write('\n');
-    console.log('Start updating year of document templates.');
+    Migration.output.log('');
+    Migration.output.log('Start updating year of document templates.');
     await migrateDocumentYears();
 
     return Promise.resolve();
@@ -83,7 +85,7 @@ export async function migrateDocumentYears() {
                 const creationYear = Formatter.luxon(document.createdAt).year;
                 if (creationYear < year) {
                     // This should never log: if this logs we should fix the migration
-                    console.error(
+                    Migration.output.error(
                         'FIXME: Unexpected document year ' +
                             year +
                             ' which is larger than creation year ' +
@@ -108,7 +110,7 @@ export async function migrateDocumentYears() {
         },
     });
 
-    console.log(
+    Migration.output.log(
         'Migrated ' +
             realUpdate +
             ' document templates of ' +

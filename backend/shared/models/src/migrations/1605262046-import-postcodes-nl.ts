@@ -49,7 +49,7 @@ function getCity(
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment == 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 
@@ -83,7 +83,7 @@ export default new Migration(async () => {
         for await (const line of lineReader) {
             const splitted = line.split('\t');
             if (splitted.length !== 3) {
-                console.error(`Failed to parse line: ${line}`);
+                Migration.output.error('Failed to parse postcode row');
                 continue;
             }
             const postcode = splitted[0].trim();

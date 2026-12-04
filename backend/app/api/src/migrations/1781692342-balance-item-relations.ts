@@ -3,7 +3,7 @@ import { Migration } from '@stamhoofd/node-database';
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
         // The backfill is covered directly by BalanceItemRelationsBackfiller.test.ts
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 

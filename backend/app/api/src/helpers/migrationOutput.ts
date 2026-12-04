@@ -1,18 +1,19 @@
 import type { MigrationOutput } from '@stamhoofd/node-database';
+import { terminalMigrationOutput } from '@stamhoofd/node-database';
 
 export async function withMigrationOutput(
     run: (output: MigrationOutput) => Promise<void>,
     verbose: boolean,
 ): Promise<void> {
     if (verbose) {
-        await run(console);
+        await run(terminalMigrationOutput);
         return;
     }
 
     const pending: string[] = [];
     const flush = () => {
         for (const message of pending) {
-            console.log(message);
+            terminalMigrationOutput.log(message);
         }
         pending.length = 0;
     };
@@ -24,11 +25,7 @@ export async function withMigrationOutput(
             },
             error: (message, cause) => {
                 flush();
-                if (cause === undefined) {
-                    console.error(message);
-                } else {
-                    console.error(message, cause);
-                }
+                terminalMigrationOutput.error(message, cause);
             },
         });
     } catch (error) {

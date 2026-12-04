@@ -58,12 +58,12 @@ export async function backfillInvoicedBalanceItemDetails(): Promise<{
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
         // Covered by 1788509900-fill-invoiced-balance-item-details.test.ts
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 
     const result = await backfillInvoicedBalanceItemDetails();
-    console.log(
+    Migration.output.log(
         `Filled in details of ${result.updated} of ${result.total} invoiced balance items.`,
     );
 });

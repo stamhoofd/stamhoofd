@@ -3,16 +3,16 @@ import { Member } from '@stamhoofd/models';
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment == 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('Skipped in tests');
         return;
     }
 
     if (STAMHOOFD.userMode !== 'platform') {
-        console.log('skipped seed update-membership because usermode not platform');
+        Migration.output.log('Skipped national number migration for non-platform user mode');
         return;
     }
 
-    process.stdout.write('\n');
+    Migration.output.log('Moving member national numbers');
     let c = 0;
     let id: string = '';
 
@@ -64,10 +64,7 @@ export default new Migration(async () => {
                     c++;
 
                     if (c % 1000 === 0) {
-                        process.stdout.write('.');
-                    }
-                    if (c % 10000 === 0) {
-                        process.stdout.write('\n');
+                        Migration.output.log(`Processed ${c} members`);
                     }
                 })(),
             );

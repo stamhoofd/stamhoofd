@@ -13,16 +13,14 @@ import { updateMemberDetailsUitpasNumber } from '../helpers/updateMemberDetailsU
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('Skipped in tests');
         return;
     }
 
     if (STAMHOOFD.environment === 'development') {
-        console.log('skipped in development');
+        Migration.output.log('Skipped in development');
         return;
     }
-
-    process.stdout.write('\n');
 
     await migrateUitpasStatusOfAllMembers();
 });
@@ -36,10 +34,10 @@ export async function migrateUitpasStatusOfAllMembers() {
         .orWhere(SQL.jsonValue(SQL.column('details'), '$.value.uitpasNumberDetails'), '!=', null);
 
     if (idOfLastUpdatedMember !== null) {
-        console.log('Continue from member with id ', idOfLastUpdatedMember);
+        Migration.output.log('Resuming UiTPAS migration from the last processed member');
         query = query.where('id', '>', idOfLastUpdatedMember);
     }
-    console.log('Start updating uitpas status members.');
+    Migration.output.log('Updating member UiTPAS status');
 
     let c = 0;
 
@@ -48,7 +46,7 @@ export async function migrateUitpasStatusOfAllMembers() {
         c++;
 
         if (c % 1000 === 0) {
-            process.stdout.write(c + ' members updated\n');
+            Migration.output.log(`Updated ${c} members`);
         }
 
         // prevent rate limits
@@ -58,7 +56,7 @@ export async function migrateUitpasStatusOfAllMembers() {
 
 async function migrateMember(member: Member) {
     if (member.details.uitpasNumberDetails?.uitpasNumber === undefined) {
-        console.error('Unexpected: uitpasNumber is undefined for member with id ', member.id);
+        Migration.output.error('Missing UiTPAS number during migration');
         return;
     }
 
@@ -80,7 +78,7 @@ async function migrateMember(member: Member) {
         if (isSimpleError(error)) {
             // if rate limited
             if (error.statusCode === 429) {
-                console.error('Rate limited, waiting 1 minute');
+                Migration.output.log('Rate limited, retrying in one minute');
                 // wait 1 minute and try again
                 await sleep(60 * 1000);
                 return await migrateMember(member);
@@ -91,9 +89,7 @@ async function migrateMember(member: Member) {
                 error.hasCode('https://api.publiq.be/probs/uitpas/pass-not-found') ||
                 error.hasCode('https://api.publiq.be/probs/uitpas/invalid-uitpas-number')
             ) {
-                console.log(
-                    `Uitpas number is not known by the Uitpas API for member with id ${member.id}.`,
-                );
+                Migration.output.log('UiTPAS number was not recognized by the provider');
 
                 // remove the uitpas number
                 member.details.uitpasNumberDetails = null;
@@ -107,7 +103,7 @@ async function migrateMember(member: Member) {
 
             if (error.code === 'invalid_uitpas_number') {
                 // Invalid syntax
-                console.log(`Removing invalid Uitpas number for member with id ${member.id}.`);
+                Migration.output.log('Removing malformed UiTPAS number');
 
                 // remove the uitpas number
                 member.details.uitpasNumberDetails = null;
@@ -122,7 +118,7 @@ async function migrateMember(member: Member) {
             }
         }
 
-        console.error(error);
+        Migration.output.error('Failed to migrate member UiTPAS status', error);
 
         throw error;
     }

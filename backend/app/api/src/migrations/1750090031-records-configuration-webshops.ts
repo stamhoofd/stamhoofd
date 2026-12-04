@@ -20,7 +20,7 @@ export async function startWebshopRecordsConfigurationMigration() {
             }
         },
     });
-    console.log(
+    Migration.output.log(
         'Succesfully fetched and saved ' +
             realSave +
             ' webshops of ' +
@@ -31,12 +31,14 @@ export async function startWebshopRecordsConfigurationMigration() {
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 
     if (STAMHOOFD.platformName.toLowerCase() !== 'stamhoofd') {
-        console.log('skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName);
+        Migration.output.log(
+            'skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName,
+        );
         return;
     }
 

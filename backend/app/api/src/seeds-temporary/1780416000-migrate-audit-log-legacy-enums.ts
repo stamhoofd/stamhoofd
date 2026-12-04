@@ -70,7 +70,7 @@ export function migrateAuditLogLegacyEnums(log: AuditLog): boolean {
 }
 
 export default new Migration(async () => {
-    console.log('Start migrating legacy audit log enum replacements.');
+    Migration.output.log('Start migrating legacy audit log enum replacements');
 
     const batchSize = 100;
     let count = 0;
@@ -84,7 +84,5 @@ export default new Migration(async () => {
         count += 1;
     }
 
-    console.log(
-        'Finished migrating legacy audit log enum replacements for ' + count + ' audit logs.',
-    );
+    Migration.output.log(`Migrated legacy enum replacements in ${count} audit logs`);
 });

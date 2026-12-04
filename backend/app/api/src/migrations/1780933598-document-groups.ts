@@ -11,12 +11,14 @@ import { SeedTools } from '../helpers/SeedTools.js';
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 
     if (STAMHOOFD.platformName.toLowerCase() !== 'stamhoofd') {
-        console.log('skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName);
+        Migration.output.log(
+            'skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName,
+        );
         return;
     }
 
@@ -53,15 +55,17 @@ export default new Migration(async () => {
                     await template.save({ forceSave: true });
                 } else {
                     totalNotFound += 1;
-                    console.log(`Group not found, id: ${group.group.id}, cycle: ${group.cycle}`);
+                    Migration.output.log(
+                        `Group not found, id: ${group.group.id}, cycle: ${group.cycle}`,
+                    );
                 }
             }
         },
     });
 
-    console.log('Finished updating groups on document templates:');
+    Migration.output.log('Finished updating groups on document templates:');
     // check if reasonable amount of groups had been found
-    console.log(
+    Migration.output.log(
         `totalGroups: ${totalGroups}, totalNotFound: ${totalNotFound} (${(totalNotFound / totalGroups) * 100}%)`,
     );
 });
@@ -97,7 +101,9 @@ async function getNewGroup(oldGroupId: string, cycle: number, templateId: string
 
         return await Group.getByID(newGroupId);
     } catch (e) {
-        console.error(`oldGroupId: ${oldGroupId}, cycle: ${cycle}, templateId: ${templateId}`);
+        Migration.output.error(
+            `oldGroupId: ${oldGroupId}, cycle: ${cycle}, templateId: ${templateId}`,
+        );
         throw e;
     }
 }

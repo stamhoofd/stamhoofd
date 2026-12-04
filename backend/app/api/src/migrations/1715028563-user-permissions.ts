@@ -5,10 +5,10 @@ import { SeedTools } from '../helpers/SeedTools.js';
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment == 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
-    process.stdout.write('\n');
+    Migration.output.log('');
 
     let realUpdate = 0;
 
@@ -41,7 +41,7 @@ export default new Migration(async () => {
         },
     });
 
-    console.log(
+    Migration.output.log(
         'Updated permissions of ' + realUpdate + ' users, looped ' + result.total + ' users',
     );
 

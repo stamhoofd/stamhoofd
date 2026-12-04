@@ -2,13 +2,13 @@ import { Database, Migration } from '@stamhoofd/node-database';
 import { LoggingTools } from '@stamhoofd/utility';
 
 export default new Migration(async () => {
-    process.stdout.write('\n');
+    Migration.output.log('');
 
     if (
         STAMHOOFD.userMode === 'platform' &&
         (STAMHOOFD.environment === 'production' || STAMHOOFD.environment === 'staging')
     ) {
-        console.log('Skipped convert charset for userMode platform in production.');
+        Migration.output.log('Skipped convert charset for userMode platform in production.');
         return;
     }
 
@@ -65,7 +65,7 @@ export default new Migration(async () => {
         progressLogger.update();
     }
 
-    console.log('Start set database charset.');
+    Migration.output.log('Start set database charset.');
     await Database.statement('ALTER DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;');
 });
 
@@ -73,7 +73,7 @@ async function convertTable(name: string): Promise<void> {
     await Database.beginTransaction(async () => {
         await Database.statement('set foreign_key_checks=0;');
 
-        console.log('Start converting charset of table: ' + name);
+        Migration.output.log('Start converting charset of table: ' + name);
         await Database.statement(
             'ALTER TABLE `' +
                 name +

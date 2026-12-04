@@ -81,7 +81,7 @@ export async function startRecordsConfigurationMigration() {
         },
     });
 
-    console.log(
+    Migration.output.log(
         'Succesfully migrated financialSupport and dataPermissions for ' +
             result.total +
             ' organizations',
@@ -90,12 +90,14 @@ export async function startRecordsConfigurationMigration() {
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 
     if (STAMHOOFD.platformName.toLowerCase() !== 'stamhoofd') {
-        console.log('skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName);
+        Migration.output.log(
+            'skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName,
+        );
         return;
     }
 

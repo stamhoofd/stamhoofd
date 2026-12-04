@@ -4,7 +4,7 @@ import { SeedTools } from '../helpers/SeedTools.js';
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 
@@ -15,12 +15,14 @@ export default new Migration(async () => {
         await platform.save();
         await Platform.clearCache();
 
-        console.log('Enabled tax certificate data on the platform: ' + STAMHOOFD.platformName);
+        Migration.output.log(
+            'Enabled tax certificate data on the platform: ' + STAMHOOFD.platformName,
+        );
         return;
     }
 
     if (STAMHOOFD.userMode === 'platform') {
-        console.log(
+        Migration.output.log(
             'Skipped seed organization-records-add-tax-dependent for platform: ' +
                 STAMHOOFD.platformName,
         );

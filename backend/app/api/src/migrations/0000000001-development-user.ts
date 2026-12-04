@@ -5,14 +5,14 @@ import { NewUser, Permissions, UserPermissions } from '@stamhoofd/structures';
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment !== 'development') {
-        console.log('Skipped');
+        Migration.output.log('Skipped');
         return;
     }
 
     // Check if total users is 0
     const hasUser = await User.select().where('id', '!=', '1').first(false);
     if (hasUser) {
-        console.log('Skipped, users already exist');
+        Migration.output.log('Skipped, users already exist');
         return;
     }
 
@@ -41,9 +41,7 @@ export default new Migration(async () => {
     });
     await user.save();
 
-    console.log('Created a new development user:');
-    console.log('E-mail:', user.email);
-    console.log('Password: stamhoofd');
+    Migration.output.log('Created a new development user');
 
     // Do something here
     return Promise.resolve();

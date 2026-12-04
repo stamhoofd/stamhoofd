@@ -1,4 +1,4 @@
-import { Column } from '@stamhoofd/node-database';
+import { Column, terminalMigrationOutput } from '@stamhoofd/node-database';
 import { Version } from '@stamhoofd/structures';
 import { endStatisticsConnection } from './database.js';
 import { runStatisticsMigrations } from './schema.js';
@@ -13,7 +13,7 @@ if (new Date().getTimezoneOffset() !== 0) {
 const start = async () => {
     let killSignalReceived = false;
     const handler = () => {
-        console.error('Ignoring kill signal during migration');
+        terminalMigrationOutput.error('Ignoring kill signal during migration');
         killSignalReceived = true;
     };
 
@@ -24,7 +24,9 @@ const start = async () => {
         await runStatisticsMigrations();
 
         if (killSignalReceived) {
-            console.error('Killing process due to received signal during migration');
+            terminalMigrationOutput.error(
+                'Killing process due to received signal during migration',
+            );
             process.exit(1);
         }
     } finally {
@@ -38,7 +40,7 @@ const start = async () => {
 
 export async function run() {
     await start().catch((error) => {
-        console.error('unhandledRejection', error);
+        terminalMigrationOutput.error('Failed to run migrations', error);
         process.exit(1);
     });
 }
