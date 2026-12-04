@@ -90,6 +90,11 @@ export const unitTestPackages: UnitTestPackage[] = [
     },
     { name: 'observability', path: 'packages/node/observability', needsDatabase: false },
     {
+        name: 'application-production',
+        path: 'packages/node/application-production',
+        needsDatabase: false,
+    },
+    {
         name: 'opentelemetry-decorators',
         path: 'packages/common/opentelemetry-decorators',
         needsDatabase: false,

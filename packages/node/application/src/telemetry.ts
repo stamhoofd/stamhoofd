@@ -6,7 +6,7 @@ import {
     W3CTraceContextPropagator,
     getBooleanFromEnv,
 } from '@opentelemetry/core';
-import { type SpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace';
+import { type Sampler, type SpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace';
 import { LoggerProvider, type LogRecordProcessor } from '@opentelemetry/sdk-logs';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import { randomUUID } from 'node:crypto';
@@ -24,6 +24,7 @@ export function initializeTelemetry(
     processors: {
         logs?: () => LogRecordProcessor | undefined;
         traces?: () => SpanProcessor | undefined;
+        sampler?: Sampler;
     } = {},
 ): { shutdown(): Promise<void> } {
     if (runtime) return runtime;
@@ -52,6 +53,7 @@ export function initializeTelemetry(
             if (spanProcessor) {
                 const provider = new TracerProvider({
                     resource: sdkResource,
+                    sampler: processors.sampler,
                     spanProcessors: [spanProcessor],
                 });
                 providers.push(provider);
