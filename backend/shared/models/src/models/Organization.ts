@@ -136,6 +136,21 @@ export class Organization extends QueryableModel {
     active = true;
 
     /**
+     * When we announced to the administrators that the organization will be terminated because it is inactive.
+     */
+    @column({ type: 'datetime', nullable: true })
+    inactivityNoticeAt: Date | null = null;
+
+    /**
+     * When the organization was terminated. Its data is anonymized some time after this date.
+     */
+    @column({ type: 'datetime', nullable: true })
+    terminatedAt: Date | null = null;
+
+    @column({ type: 'datetime', nullable: true })
+    anonymizedAt: Date | null = null;
+
+    /**
      * Return default locale configuration
      */
     get i18n() {

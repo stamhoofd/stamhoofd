@@ -21,7 +21,6 @@ import type {
 } from '@stamhoofd/models';
 import {
     AuditLog,
-    BalanceItem,
     Group,
     Member,
     MemberFactory,
@@ -32,7 +31,6 @@ import {
     RateLimiter,
     Registration,
     RegistrationPeriod,
-    User,
 } from '@stamhoofd/models';
 import { DocumentService } from '../../../services/DocumentService.js';
 import type { MemberResponsibility, MembersBlob } from '@stamhoofd/structures';
@@ -65,10 +63,9 @@ import {
     updateMemberDetailsUitpasNumber,
     updateMemberDetailsUitpasNumberForPatch,
 } from '../../../helpers/updateMemberDetailsUitpasNumber.js';
+import { MemberDeletionService } from '../../../services/MemberDeletionService.js';
 import { MemberNumberService } from '../../../services/MemberNumberService.js';
-import { GroupService } from '../../../services/GroupService.js';
 import { PlatformMembershipService } from '../../../services/PlatformMembershipService.js';
-import { RegistrationService } from '../../../services/RegistrationService.js';
 import { shouldCheckIfMemberIsDuplicateForPatch } from './shouldCheckIfMemberIsDuplicate.js';
 import { throwIfDrasticMemberDetailsChange } from './throwIfDrasticMemberDetailsChange.js';
 import { mergeMemberDetails, mergeTwoMembers } from '../../../helpers/MemberMerger.js';
@@ -1084,9 +1081,6 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
     }
 
     static async deleteMembers(ids: string[]) {
-        const updateGroups = new Set<string>();
-        const updateSteps = new Set<string>();
-
         // Check all members first, so we don't delete some of them when one is not allowed
         const members: MemberWithUsersAndRegistrations[] = [];
         for (const id of Formatter.uniqueArray(ids)) {
@@ -1097,33 +1091,7 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
             members.push(member);
         }
 
-        for (const member of members) {
-            await MemberUserSyncer.onDeleteMember(member);
-            await User.deleteForDeletedMember(member.id);
-            await BalanceItem.deleteForDeletedMember(member.id);
-
-            // member.registrations doesn't include registrations that only reserved a place
-            const registrations = await Registration.select().where('memberId', member.id).fetch();
-
-            for (const registration of registrations) {
-                await RegistrationService.deleteForDeletedMember(registration.id);
-                updateGroups.add(registration.groupId);
-                updateSteps.add(registration.organizationId);
-            }
-
-            await member.delete();
-        }
-
-        // Loop all groups and update occupancy if needed
-        for (const groupId of updateGroups) {
-            await GroupService.updateOccupancy(groupId);
-        }
-
-        const organizations = await Organization.getByIDs(...Array.from(updateSteps));
-
-        for (const organization of organizations) {
-            SetupStepUpdater.updateForOrganization(organization).catch(console.error);
-        }
+        await MemberDeletionService.delete(members);
     }
 
     static countTaxDependentParents(details: MemberDetails) {

@@ -74,6 +74,13 @@ export class EmailAddress extends QueryableModel {
     })
     updatedAt: Date;
 
+    /**
+     * Last time we tried to send an email to this address (also when it was blocked).
+     * Addresses are deleted 2 years after the last attempt.
+     */
+    @column({ type: 'datetime', nullable: true })
+    lastAttemptAt: Date | null = null;
+
     static async getOrCreate(email: string, organizationId: string | null): Promise<EmailAddress> {
         // Prevent race conditions when checking the same email address at the same time, and creating a new one
         return await QueueHandler.schedule(
@@ -88,6 +95,7 @@ export class EmailAddress extends QueryableModel {
                 n.organizationId = organizationId;
                 n.email = email;
                 n.token = (await randomBytes(64)).toString('base64').toUpperCase();
+                n.lastAttemptAt = new Date();
 
                 await n.save();
 
@@ -150,6 +158,8 @@ export class EmailAddress extends QueryableModel {
         }
 
         const emails = recipients.map((r) => r.email);
+        await this.markAttempt(emails);
+
         const [results] = await Database.select(
             `SELECT email FROM ${this.table} WHERE \`email\` IN (?) AND (\`hardBounce\` = 1 OR \`markedAsSpam\` = 1)`,
             [emails],
@@ -161,5 +171,32 @@ export class EmailAddress extends QueryableModel {
         }
 
         return recipients.filter((r) => !remove.includes(r.email));
+    }
+
+    /**
+     * Remember that we tried to email these addresses. Only written once a day per address.
+     */
+    static async markAttempt(emails: string[], now = new Date()) {
+        if (emails.length === 0) {
+            return;
+        }
+
+        const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+        await Database.update(
+            `UPDATE ${this.table} SET \`lastAttemptAt\` = ? WHERE \`email\` IN (?) AND (\`lastAttemptAt\` IS NULL OR \`lastAttemptAt\` < ?)`,
+            [now, emails, oneDayAgo],
+        );
+    }
+
+    /**
+     * Delete addresses we didn't try to email for 2 years.
+     */
+    static async deleteNotAttemptedForTwoYears(now = new Date()): Promise<number> {
+        const twoYearsAgo = new Date(now);
+        twoYearsAgo.setFullYear(twoYearsAgo.getFullYear() - 2);
+
+        const result = await EmailAddress.delete().where('lastAttemptAt', '<', twoYearsAgo);
+
+        return result.affectedRows;
     }
 }

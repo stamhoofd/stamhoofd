@@ -186,6 +186,10 @@ function getReplacements() {
             token: 'validUntilDate',
             value: Formatter.date(new Date(Date.now() + 7 * 24 * 3600 * 1000)),
         }),
+        terminationDate: Replacement.create({
+            token: 'terminationDate',
+            value: Formatter.date(new Date(Date.now() + 31 * 24 * 3600 * 1000)),
+        }),
         firstNameMember: Replacement.create({
             token: 'firstNameMember',
             value: $t('%13h'),
