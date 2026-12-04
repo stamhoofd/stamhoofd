@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { CORSPreflightEndpoint, Router, RouterServer } from '@stamhoofd/node-endpoints';
 import type { ApplicationLifecycle } from '@stamhoofd/node-application';
@@ -6,6 +7,8 @@ import { CORSMiddleware, LogMiddleware } from '@stamhoofd/backend-middleware';
 import { CpuService } from '@stamhoofd/logging/CpuService';
 import { MemoryService } from '@stamhoofd/logging/MemoryService';
 import { TrustedIPWhitelist } from './classes/TrustedIPWhitelist.js';
+
+const logger = logs.getLogger('@stamhoofd/backend-renderer');
 
 // Set timezone!
 process.env.TZ = 'UTC';
@@ -18,7 +21,7 @@ if (new Date().getTimezoneOffset() !== 0) {
 
 export const boot = async (lifecycle: ApplicationLifecycle) => {
     if (!process.env.STAM_DEV_SESSION || process.env.STAM_DEV_VERBOSE === '1') {
-        console.debug('Started Renderer.');
+        logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Started Renderer' });
     }
     await I18n.load();
 
@@ -53,7 +56,7 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
     }
 
     const shutdown = async () => {
-        console.log('Shutting down...');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Shutting down' });
         // Disable keep alive
         routerServer.defaultHeaders = Object.assign(routerServer.defaultHeaders, { Connection: 'close' });
         if (routerServer.server) {
@@ -63,9 +66,9 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
 
         try {
             await routerServer.close();
-            console.log('HTTP server stopped');
+            logger.emit({ severityNumber: SeverityNumber.INFO, body: 'HTTP server stopped' });
         } catch (error) {
-            console.error('Failed to stop HTTP server:', errorDiagnostics(error));
+            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to stop HTTP server', attributes: { errorType: errorDiagnostics(error).errorType } });
         }
 
         // Should not be needed, but added for security as sometimes a promise hangs somewhere
@@ -73,20 +76,23 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
         process.exit(0);
     };
 
-    process.on('SIGTERM', () => {
-        console.info('SIGTERM signal received.');
-        shutdown().catch((error) => {
-            console.error('Shutdown failed', errorDiagnostics(error));
-            process.exit(1);
+    const handleSignal = (signal: NodeJS.Signals) => {
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Received shutdown signal',
+            attributes: { signal },
         });
-    });
-
-    process.on('SIGINT', () => {
-        console.info('SIGINT signal received.');
-        shutdown().catch((error) => {
-            console.error('Shutdown failed', errorDiagnostics(error));
-            process.exit(1);
+        void shutdown().catch(async (error) => {
+            logger.emit({
+                eventName: 'application.shutdown.failed',
+                severityNumber: SeverityNumber.FATAL,
+                body: 'Shutdown failed',
+                attributes: { signal, errorType: errorDiagnostics(error).errorType },
+            });
+            await lifecycle.close().finally(() => process.exit(1));
         });
-    });
+    };
+    process.on('SIGTERM', handleSignal);
+    process.on('SIGINT', handleSignal);
     await lifecycle.ready(routerServer.server);
 };

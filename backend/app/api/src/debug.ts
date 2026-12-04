@@ -7,6 +7,11 @@ import type { Request } from '@stamhoofd/node-endpoints';
 import { SQLLogger } from '@stamhoofd/node-sql';
 import { ContextInstance } from './helpers/Context.js';
 
+// These opt-in development reports contain per-request timing details.
+function writeTimingReport(message: string) {
+    process.stdout.write(`${message}\n`);
+}
+
 export function loadDebugFunctions({ routerServer }: { routerServer: RouterServer }) {
     if (process.env.LOG_SLOW_QUERIES) {
         SQLLogger.slowQueryThresholdMs = 75;
@@ -34,7 +39,7 @@ export function loadRequestQueries({ routerServer }: { routerServer: RouterServe
             const context = (request as any)._context as ContextInstance | undefined;
 
             if (context && request.method !== 'OPTIONS') {
-                console.log(
+                writeTimingReport(
                     ' - Queries ' +
                         context.queryDurations
                             .map((time, index) => `\n- Query ${index + 1} (${time.toFixed(2)}ms)`)
@@ -55,7 +60,7 @@ export function loadTimers({ routerServer }: { routerServer: RouterServer }) {
         const elapsedTimeMs = Number(elapsedTime) / 1000 / 1000;
 
         if (elapsedTimeMs > 1) {
-            console.log('JSON.stringify took ' + elapsedTimeMs.toFixed(2) + 'ms');
+            writeTimingReport('JSON.stringify took ' + elapsedTimeMs.toFixed(2) + 'ms');
         }
         // Count total request
         const context = ContextInstance.optional;
@@ -76,7 +81,7 @@ export function loadTimers({ routerServer }: { routerServer: RouterServer }) {
         const elapsedTimeMs = Number(elapsedTime) / 1000 / 1000;
 
         if (elapsedTimeMs > 1) {
-            console.log('JSON.parse took ' + elapsedTimeMs.toFixed(2) + 'ms');
+            writeTimingReport('JSON.parse took ' + elapsedTimeMs.toFixed(2) + 'ms');
         }
 
         // Count total request
@@ -98,7 +103,7 @@ export function loadTimers({ routerServer }: { routerServer: RouterServer }) {
         const elapsedTimeMs = Number(elapsedTime) / 1000 / 1000;
 
         if (elapsedTimeMs > 1) {
-            console.log('Router.decode took ' + elapsedTimeMs.toFixed(2) + 'ms');
+            writeTimingReport('Router.decode took ' + elapsedTimeMs.toFixed(2) + 'ms');
         }
 
         // Count total request
@@ -120,7 +125,7 @@ export function loadTimers({ routerServer }: { routerServer: RouterServer }) {
         const elapsedTimeMs = Number(elapsedTime) / 1000 / 1000;
 
         if (elapsedTimeMs > 1) {
-            console.log('EncodedResponse.encode took ' + elapsedTimeMs.toFixed(2) + 'ms');
+            writeTimingReport('EncodedResponse.encode took ' + elapsedTimeMs.toFixed(2) + 'ms');
         }
 
         // Count total request
@@ -144,7 +149,7 @@ export function loadTimers({ routerServer }: { routerServer: RouterServer }) {
         const elapsedTimeMs = Number(elapsedTime) / 1000 / 1000;
 
         if (elapsedTimeMs > 1) {
-            console.log(
+            writeTimingReport(
                 `Column.to for ${this.constructor.name} took ${elapsedTimeMs.toFixed(2)}ms`,
             );
         }
@@ -165,7 +170,7 @@ export function loadTimers({ routerServer }: { routerServer: RouterServer }) {
         const elapsedTimeMs = Number(elapsedTime) / 1000 / 1000;
 
         if (elapsedTimeMs > 1) {
-            console.log(
+            writeTimingReport(
                 `Column.from for ${this.constructor.name} took ${elapsedTimeMs.toFixed(2)}ms`,
             );
         }
@@ -195,7 +200,7 @@ export function loadTimers({ routerServer }: { routerServer: RouterServer }) {
         const elapsedTimeMs = Number(elapsedTime) / 1000 / 1000;
 
         if (elapsedTimeMs > 1) {
-            console.log('AutoEncoder.decode took ' + elapsedTimeMs.toFixed(2) + 'ms');
+            writeTimingReport('AutoEncoder.decode took ' + elapsedTimeMs.toFixed(2) + 'ms');
         }
 
         const context = ContextInstance.optional;
@@ -223,7 +228,7 @@ export function loadTimers({ routerServer }: { routerServer: RouterServer }) {
         const elapsedTimeMs = Number(elapsedTime) / 1000 / 1000;
 
         if (elapsedTimeMs > 1) {
-            console.log('AutoEncoder.encode took ' + elapsedTimeMs.toFixed(2) + 'ms');
+            writeTimingReport('AutoEncoder.encode took ' + elapsedTimeMs.toFixed(2) + 'ms');
         }
 
         const context = ContextInstance.optional;
@@ -243,7 +248,7 @@ export function loadTimers({ routerServer }: { routerServer: RouterServer }) {
             const context = (request as any)._context as ContextInstance | undefined;
 
             if (context && request.method !== 'OPTIONS') {
-                console.log(
+                writeTimingReport(
                     ' - Timers: ' +
                         Array.from(context.timers.entries())
                             .sort((a, b) => {

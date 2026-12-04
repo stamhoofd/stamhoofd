@@ -68,7 +68,7 @@ export function initializeTelemetry(
             }
         }
     } catch {
-        console.warn('Application telemetry could not be initialized.');
+        process.stderr.write('Application telemetry could not be initialized.\n');
     }
     runtime = {
         shutdown() {
@@ -82,7 +82,7 @@ export function initializeTelemetry(
                         }),
                     ]);
                 } catch {
-                    console.warn('Application telemetry could not be flushed.');
+                    process.stderr.write('Application telemetry could not be flushed.\n');
                 } finally {
                     if (timer) clearTimeout(timer);
                 }

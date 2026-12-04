@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { Column, Database } from '@stamhoofd/node-database';
 import { ApplicationLifecycle } from '@stamhoofd/node-application';
@@ -5,6 +6,8 @@ import { startCrons, stopCrons, waitForCrons } from '@stamhoofd/crons';
 import { Version } from '@stamhoofd/structures';
 import { endStatisticsConnection } from './database.js';
 import { statisticsLanguage } from './rows.js';
+
+const logger = logs.getLogger('@stamhoofd/backend-statistics-syncer');
 
 // Set version of saved structures
 Column.setJSONVersion(Version);
@@ -32,13 +35,13 @@ function loadGlobalTranslateFunction() {
 export const boot = async (options: { killProcess: boolean; lifecycle?: ApplicationLifecycle }) => {
     const lifecycle = options.lifecycle ?? new ApplicationLifecycle('stats');
     if (!process.env.STAM_DEV_SESSION || process.env.STAM_DEV_VERBOSE === '1') {
-        console.debug('Started Statistics.');
+        logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Started Statistics' });
     }
 
     loadGlobalTranslateFunction();
 
     const shutdown = async () => {
-        console.log('Shutting down...');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Shutting down' });
         stopCrons();
         await waitForCrons();
 
@@ -46,7 +49,11 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
             await endStatisticsConnection();
             await Database.end();
         } catch (error) {
-            console.error('Failed to close the database connections:', errorDiagnostics(error));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to close the database connections',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
         }
 
         // Should not be needed, but added for security as sometimes a promise hangs somewhere
@@ -56,21 +63,24 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
         }
     };
 
-    process.on('SIGTERM', () => {
-        console.info('SIGTERM signal received.');
-        shutdown().catch((error) => {
-            console.error('Shutdown failed', errorDiagnostics(error));
-            process.exit(1);
+    const handleSignal = (signal: NodeJS.Signals) => {
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Received shutdown signal',
+            attributes: { signal },
         });
-    });
-
-    process.on('SIGINT', () => {
-        console.info('SIGINT signal received.');
-        shutdown().catch((error) => {
-            console.error('Shutdown failed', errorDiagnostics(error));
-            process.exit(1);
+        void shutdown().catch(async (error) => {
+            logger.emit({
+                eventName: 'application.shutdown.failed',
+                severityNumber: SeverityNumber.FATAL,
+                body: 'Shutdown failed',
+                attributes: { signal, errorType: errorDiagnostics(error).errorType },
+            });
+            await lifecycle.close().finally(() => process.exit(1));
         });
-    });
+    };
+    process.on('SIGTERM', handleSignal);
+    process.on('SIGINT', handleSignal);
 
     const { statisticsCronOptions } = await import('./crons.js');
 

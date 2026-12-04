@@ -35,10 +35,10 @@ export async function load(settings?: { path?: string; service?: BackendApp }) {
         });
 
         if (await fileExists(settings?.path ?? '.env.json')) {
-            console.warn(
+            process.stderr.write(
                 chalk.red(
                     'Warning: please delete your local .env.json file, as it is not used in development any longer.',
-                ),
+                ) + '\n',
             );
         }
     } else {
