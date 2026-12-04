@@ -22,6 +22,7 @@ export const oxcPackages = [
     'packages/node/database',
     'packages/node/endpoints',
     'packages/node/logging',
+    'packages/node/application',
     'packages/node/observability',
     'packages/node/opentelemetry-process',
     'packages/node/opentelemetry-terminal',
