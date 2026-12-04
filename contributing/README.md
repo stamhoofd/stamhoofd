@@ -46,7 +46,7 @@ Please check our [README.md](https://github.com/stamhoofd/stamhoofd)
 
 ## Backend guides
 
-[Writing endpoints](../packages/node/endpoints/docs/endpoints.md)
+[Writing endpoints](../packages/node/endpoints/docs/endpoints.md) and the [middleware lifecycle diagram](../packages/node/endpoints/docs/endpoints.md#middleware-lifecycle)
 
 [Storing data in the database](../packages/node/database/docs/models.md)
 

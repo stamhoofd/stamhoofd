@@ -2,6 +2,46 @@
 
 Endpoints in Stamhoofd are stored in `backend/app/<app name>/src/endpoints`
 
+## Middleware lifecycle
+
+Register middleware on the server when wiring up an app. Request middleware runs around dispatch; response middleware can change the **intended reply** before encoding. If an object implements both interfaces, pass it to both registration methods.
+
+```ts
+routerServer.addRequestMiddleware(LogMiddleware);
+routerServer.addResponseMiddleware({
+    handleResponse(_request, response) {
+        response.headers['Cache-Control'] = 'no-store';
+    },
+});
+```
+
+The normal path for a matched endpoint is:
+
+```mermaid
+flowchart TD
+    subgraph incoming["HTTP only: receive request"]
+        writer["Node creates IncomingMessage and ServerResponse"] --> start["onHttpRequestStart(incoming, responseWriter)"]
+        start --> parse["Parse Stamhoofd Request"]
+    end
+    subgraph dispatch["Dispatch inside wrapRun(run, request)"]
+        request["handleRequest(request)"] --> match["Match endpoint and decode request"]
+        match --> decoded["handleDecodedRequest(decodedRequest, endpoint)"]
+        decoded --> handler["endpoint.handle returns the intended Response"]
+        handler --> response["handleResponse(request, response)"] --> encode["Encode reply"]
+    end
+    subgraph outgoing["HTTP only: send reply"]
+        write["Write headers and body to ServerResponse"] --> done["Observe finish or premature close"]
+    end
+    parse --> request
+    encode --> write
+```
+
+Hooks of the same kind run in registration order, except `wrapRun`: the last wrapper registered is the outermost. Use `wrapRun` for request-scoped async context. Returning from `run()` means encoding has completed, not that the reply has been written.
+
+Use `handleResponse` to set a header or change the reply. If encoding or writing fails, `RouterServer` can call it again with an error response and the thrown error. To record the **actual outcome** once, subscribe to the Node writer in `onHttpRequestStart`, before dispatch.
+
+`TestServer` starts with a Stamhoofd `Request` and invokes the dispatch hooks in memory. Use a real `RouterServer` to test HTTP start, final status, streaming or disconnects.
+
 ---
 
 ## Inputs
