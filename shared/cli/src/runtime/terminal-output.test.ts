@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { createTerminalOutput } from './terminal-output.js';
 
 const terminal = vi.hoisted(() => ({ isTTY: true, createRegion: vi.fn(), write: vi.fn() }));
-vi.mock('./telemetry.js', () => ({ getCliTelemetry: () => ({ terminal }) }));
+vi.mock('./telemetry-context.js', () => ({ getCliTelemetry: () => ({ terminal }) }));
 
 it('uses separate regions on the shared terminal without disposing its owner', () => {
     const first = { update: vi.fn(), finish: vi.fn() };

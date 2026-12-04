@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { runProcess } from '@stamhoofd/node-opentelemetry-process';
 import { execSudo } from './process.js';
-import { withCliInteractiveOperation, withCliPrompt } from './telemetry.js';
+import { withCliInteractiveOperation, withCliPrompt } from './telemetry-context.js';
 
 const write = vi.hoisted(() => vi.fn(() => true));
-vi.mock('./telemetry.js', () => ({
+vi.mock('./telemetry-context.js', () => ({
     getCliTelemetry: () => undefined,
     withCliPrompt: vi.fn((callback: () => Promise<unknown>) => callback()),
     withCliInteractiveOperation: vi.fn(

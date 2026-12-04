@@ -33,7 +33,7 @@ export async function load(settings?: { path?: string; service?: BackendApp }) {
         (!process.env.NODE_ENV || process.env.NODE_ENV === 'development') &&
         process.env.STAMHOOFD_ENV
     ) {
-        const builder = await import('@stamhoofd/cli');
+        const builder = await import('@stamhoofd/cli/development-config');
         env = await builder.buildDevelopmentEnvironment(process.env.STAMHOOFD_ENV ?? '', {
             backend: settings?.service ?? BackendApp.Api,
         });

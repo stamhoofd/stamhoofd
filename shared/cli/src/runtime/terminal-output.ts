@@ -1,5 +1,5 @@
 import { StdSync } from '@stamhoofd/stdsync';
-import { getCliTelemetry } from './telemetry.js';
+import { getCliTelemetry } from './telemetry-context.js';
 
 /** Legacy live views get their own region, never another owner of the invocation's streams. */
 export function createTerminalOutput(
