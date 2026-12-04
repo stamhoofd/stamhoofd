@@ -25,8 +25,6 @@ This pattern enables complex nested editing views. For example, when editing a m
 - Possible to store your patch locally in case of network issues (used for ticket scanning in Stamhoofd)
 - View dependencies can be minimized
 
-The full pattern is described in [UI: Edit views](https://github.com/stamhoofd/stamhoofd/blob/main/contributing/patterns/edit-views.md)
-
 **<br>Simple Example:**
 
 <details>

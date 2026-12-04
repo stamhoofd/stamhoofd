@@ -321,5 +321,3 @@ All inputs can be found in `frontend/shared/components/src/inputs`
 ```html
 <PhoneInput v-model="phone" :validator="validator" />
 ```
-
-[Form validation and errors](form-validation.md)

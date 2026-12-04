@@ -70,8 +70,6 @@ Please check our [README.md](https://github.com/stamhoofd/stamhoofd)
 
 These are guides on how we generally do certain things in the Stamhoofd code base.
 
-[UI: Edit views](patterns/edit-views.md)
-
 [Checkout flows in Stamhoofd](patterns/checkout-flows.md)
 
 ## Introductions
