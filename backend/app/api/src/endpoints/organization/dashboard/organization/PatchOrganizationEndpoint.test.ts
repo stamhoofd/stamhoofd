@@ -2311,23 +2311,90 @@ describe('Endpoint.PatchOrganization', () => {
             return await SessionService.createSession(user);
         };
 
-        test('deactivating an organization terminates it and activating it again cancels the termination', async () => {
+        const createInactiveOrganization = async (anonymizeAfter: Date | null = null) => {
+            const organization = await new OrganizationFactory({}).create();
+            organization.active = false;
+            organization.anonymizeAfter = anonymizeAfter;
+            await organization.save();
+            return organization;
+        };
+
+        test('deactivating an organization keeps its data', async () => {
             TestUtils.setEnvironment('userMode', 'organization');
             const organization = await new OrganizationFactory({}).create();
             organization.inactivityNoticeAt = new Date();
             await organization.save();
             const token = await createPlatformAdminToken();
 
-            await patchOrganization({
+            const response = await patchOrganization({
                 patch: OrganizationStruct.patch({ id: organization.id, active: false }),
                 organization,
                 token,
             });
+            expect(response.body.anonymizeAfter).toBeNull();
 
             await organization.refresh();
             expect(organization.active).toBe(false);
-            expect(organization.terminatedAt).not.toBeNull();
+            expect(organization.anonymizeAfter).toBeNull();
             expect(organization.inactivityNoticeAt).toBeNull();
+        });
+
+        test('deactivating an organization with an anonymization date plans its anonymization', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+            const organization = await new OrganizationFactory({}).create();
+            const token = await createPlatformAdminToken();
+            const anonymizeAfter = new Date('2026-01-15T00:00:00Z');
+
+            const response = await patchOrganization({
+                patch: OrganizationStruct.patch({
+                    id: organization.id,
+                    active: false,
+                    anonymizeAfter,
+                }),
+                organization,
+                token,
+            });
+            expect(response.body.anonymizeAfter).toEqual(anonymizeAfter);
+
+            await organization.refresh();
+            expect(organization.active).toBe(false);
+            expect(organization.anonymizeAfter).toEqual(anonymizeAfter);
+        });
+
+        test('the anonymization date of an inactive organization can be changed and cleared', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+            const organization = await createInactiveOrganization();
+            const token = await createPlatformAdminToken();
+            const anonymizeAfter = new Date('2026-03-01T00:00:00Z');
+
+            await patchOrganization({
+                patch: OrganizationStruct.patch({ id: organization.id, anonymizeAfter }),
+                organization,
+                token,
+            });
+            await organization.refresh();
+            expect(organization.anonymizeAfter).toEqual(anonymizeAfter);
+
+            // Anonymizing started and failed
+            await DeletionLogService.add('organization', organization.id);
+
+            await patchOrganization({
+                patch: OrganizationStruct.patch({ id: organization.id, anonymizeAfter: null }),
+                organization,
+                token,
+            });
+            await organization.refresh();
+            expect(organization.active).toBe(false);
+            expect(organization.anonymizeAfter).toBeNull();
+            expect(
+                (await DeletionLogService.getAll()).filter((entry) => entry.id === organization.id),
+            ).toHaveLength(0);
+        });
+
+        test('activating an organization again cancels the anonymization', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+            const organization = await createInactiveOrganization(new Date());
+            const token = await createPlatformAdminToken();
 
             // Anonymizing started and failed
             await DeletionLogService.add('organization', organization.id);
@@ -2340,25 +2407,243 @@ describe('Endpoint.PatchOrganization', () => {
 
             await organization.refresh();
             expect(organization.active).toBe(true);
-            expect(organization.terminatedAt).toBeNull();
+            expect(organization.anonymizeAfter).toBeNull();
             expect(
                 (await DeletionLogService.getAll()).filter((entry) => entry.id === organization.id),
             ).toHaveLength(0);
         });
 
-        test('deactivating an organization of a platform only archives it', async () => {
+        test('an active organization cannot get an anonymization date', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
             const organization = await new OrganizationFactory({}).create();
+            const inactive = await createInactiveOrganization();
+            const token = await createPlatformAdminToken();
+
+            await expect(
+                patchOrganization({
+                    patch: OrganizationStruct.patch({
+                        id: organization.id,
+                        anonymizeAfter: new Date(),
+                    }),
+                    organization,
+                    token,
+                }),
+            ).rejects.toThrow(STExpect.simpleError({ code: 'organization_active' }));
+
+            // Also not when it is activated in the same request
+            await expect(
+                patchOrganization({
+                    patch: OrganizationStruct.patch({
+                        id: inactive.id,
+                        active: true,
+                        anonymizeAfter: new Date(),
+                    }),
+                    organization: inactive,
+                    token,
+                }),
+            ).rejects.toThrow(STExpect.simpleError({ code: 'organization_active' }));
+
+            await organization.refresh();
+            expect(organization.anonymizeAfter).toBeNull();
+            await inactive.refresh();
+            expect(inactive.active).toBe(false);
+            expect(inactive.anonymizeAfter).toBeNull();
+        });
+
+        test('only a platform administrator can change the anonymization date', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = await SessionService.createSession(user);
+
+            await expect(
+                patchOrganization({
+                    patch: OrganizationStruct.patch({
+                        id: organization.id,
+                        anonymizeAfter: new Date(),
+                    }),
+                    organization,
+                    token,
+                }),
+            ).rejects.toThrow(STExpect.simpleError({ code: 'permission_denied' }));
+
+            await organization.refresh();
+            expect(organization.anonymizeAfter).toBeNull();
+
+            const anonymizeAfter = new Date('2026-03-01T00:00:00Z');
+            organization.anonymizeAfter = anonymizeAfter;
+            await organization.save();
+
+            await expect(
+                patchOrganization({
+                    patch: OrganizationStruct.patch({ id: organization.id, anonymizeAfter: null }),
+                    organization,
+                    token,
+                }),
+            ).rejects.toThrow(STExpect.simpleError({ code: 'permission_denied' }));
+
+            await organization.refresh();
+            expect(organization.anonymizeAfter).toEqual(anonymizeAfter);
+        });
+
+        test('a patch that repeats the anonymization date changes nothing', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+            const anonymizeAfter = new Date('2026-03-01T00:00:00Z');
+            const organization = await createInactiveOrganization(anonymizeAfter);
+            organization.anonymizedAt = new Date();
+            await organization.save();
             const token = await createPlatformAdminToken();
 
             await patchOrganization({
-                patch: OrganizationStruct.patch({ id: organization.id, active: false }),
+                patch: OrganizationStruct.patch({
+                    id: organization.id,
+                    name: 'Renamed',
+                    active: false,
+                    anonymizeAfter,
+                }),
                 organization,
                 token,
             });
 
             await organization.refresh();
-            expect(organization.active).toBe(false);
-            expect(organization.terminatedAt).toBeNull();
+            expect(organization.name).toBe('Renamed');
+            expect(organization.anonymizeAfter).toEqual(anonymizeAfter);
+        });
+
+        test('keeps the deletion log entry when the request is refused', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+            const organization = await createInactiveOrganization(new Date());
+            const token = await createPlatformAdminToken();
+            await DeletionLogService.add('organization', organization.id);
+
+            await expect(
+                patchOrganization({
+                    patch: OrganizationStruct.patch({
+                        id: organization.id,
+                        active: true,
+                        anonymizeAfter: null,
+                        // Refused after the organization was activated
+                        period: OrganizationRegistrationPeriodStruct.patch({ id: 'unknown' }),
+                    }),
+                    organization,
+                    token,
+                }),
+            ).rejects.toThrow(STExpect.simpleError({ code: 'invalid_field', field: 'period' }));
+
+            expect(
+                (await DeletionLogService.getAll()).filter((entry) => entry.id === organization.id),
+            ).toHaveLength(1);
+            await DeletionLogService.remove({ type: 'organization', id: organization.id });
+        });
+
+        test('an organization that charges other organizations cannot get an anonymization date', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+            const organization = await createInactiveOrganization();
+            const platform = await Platform.getForEditing();
+            const previous = platform.membershipOrganizationId;
+            platform.membershipOrganizationId = organization.id;
+            await platform.save();
+            const token = await createPlatformAdminToken();
+
+            try {
+                await expect(
+                    patchOrganization({
+                        patch: OrganizationStruct.patch({
+                            id: organization.id,
+                            anonymizeAfter: new Date(),
+                        }),
+                        organization,
+                        token,
+                    }),
+                ).rejects.toThrow(STExpect.simpleError({ code: 'organization_is_seller' }));
+            } finally {
+                platform.membershipOrganizationId = previous;
+                await platform.save();
+            }
+
+            await organization.refresh();
+            expect(organization.anonymizeAfter).toBeNull();
+        });
+
+        test('the anonymization date is only visible to platform administrators', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+            const organization = await new OrganizationFactory({}).create();
+            organization.anonymizeAfter = new Date('2026-03-01T00:00:00Z');
+            await organization.save();
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = await SessionService.createSession(user);
+
+            const response = await patchOrganization({
+                patch: OrganizationStruct.patch({ id: organization.id, name: 'Renamed' }),
+                organization,
+                token,
+            });
+            expect(response.body.name).toBe('Renamed');
+            expect(response.body.anonymizeAfter).toBeNull();
+        });
+
+        test('activating an organization of a platform clears the anonymization date', async () => {
+            const organization = await createInactiveOrganization(new Date('2026-03-01T00:00:00Z'));
+            const token = await createPlatformAdminToken();
+
+            await patchOrganization({
+                patch: OrganizationStruct.patch({
+                    id: organization.id,
+                    active: true,
+                    anonymizeAfter: null,
+                }),
+                organization,
+                token,
+            });
+
+            await organization.refresh();
+            expect(organization.active).toBe(true);
+            expect(organization.anonymizeAfter).toBeNull();
+        });
+
+        test('an organization of a platform cannot get an anonymization date', async () => {
+            const organization = await createInactiveOrganization();
+            const token = await createPlatformAdminToken();
+
+            await expect(
+                patchOrganization({
+                    patch: OrganizationStruct.patch({
+                        id: organization.id,
+                        anonymizeAfter: new Date(),
+                    }),
+                    organization,
+                    token,
+                }),
+            ).rejects.toThrow(STExpect.simpleError({ code: 'anonymization_not_supported' }));
+
+            await organization.refresh();
+            expect(organization.anonymizeAfter).toBeNull();
+        });
+
+        test('the anonymization date of an anonymized organization cannot be changed', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+            const anonymizeAfter = new Date('2026-03-01T00:00:00Z');
+            const organization = await createInactiveOrganization(anonymizeAfter);
+            organization.anonymizedAt = new Date();
+            await organization.save();
+            const token = await createPlatformAdminToken();
+
+            await expect(
+                patchOrganization({
+                    patch: OrganizationStruct.patch({ id: organization.id, anonymizeAfter: null }),
+                    organization,
+                    token,
+                }),
+            ).rejects.toThrow(STExpect.simpleError({ code: 'organization_anonymized' }));
+
+            await organization.refresh();
+            expect(organization.anonymizeAfter).toEqual(anonymizeAfter);
         });
 
         test('an anonymized organization cannot be activated again', async () => {
