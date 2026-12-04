@@ -152,10 +152,7 @@ export class RouterServer {
 
             try {
                 if (this.verbose) {
-                    console.log({
-                        headers: request.headers,
-                        body: request.body,
-                    });
+                    console.log('Processing HTTP request');
                 }
 
                 let run = async () => {
@@ -238,10 +235,7 @@ export class RouterServer {
 
                 // Write to logs
                 if (this.verbose) {
-                    console.log({
-                        headers: encodedResponse.headers,
-                        body: encodedResponse.body,
-                    });
+                    console.log('Finished writing HTTP response');
                 }
             } catch (e) {
                 await this.processError(res, e, request);

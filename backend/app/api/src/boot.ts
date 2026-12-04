@@ -149,9 +149,8 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     const routerServer = new RouterServer(router);
     routerServer.verbose = false;
 
-    // Log requests and errors
+    // Keep request prefixes on local diagnostics
     routerServer.addRequestMiddleware(LogMiddleware);
-    routerServer.addResponseMiddleware(LogMiddleware);
 
     routerServer.addResponseMiddleware(FileSignService);
     routerServer.addRequestMiddleware(FileSignService);

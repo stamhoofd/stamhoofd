@@ -272,7 +272,6 @@ describe.runIf(enabled)('Load.PlaceOrders', () => {
         routerServer = new RouterServer(router);
         routerServer.verbose = false;
         routerServer.addRequestMiddleware(LogMiddleware);
-        routerServer.addResponseMiddleware(LogMiddleware);
         routerServer.addResponseMiddleware(FileSignService);
         routerServer.addRequestMiddleware(FileSignService);
         routerServer.addRequestMiddleware(HumanErrorMessageMiddleware);

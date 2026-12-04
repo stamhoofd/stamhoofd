@@ -38,7 +38,7 @@ flowchart TD
 
 Hooks of the same kind run in registration order, except `wrapRun`: the last wrapper registered is the outermost. Use `wrapRun` for request-scoped async context. Returning from `run()` means encoding has completed, not that the reply has been written.
 
-Use `handleResponse` to set a header or change the reply. If encoding or writing fails, `RouterServer` can call it again with an error response and the thrown error. To record the **actual outcome** once, subscribe to the Node writer in `onHttpRequestStart`, before dispatch.
+Use `handleResponse` to set a header or change the reply. If encoding or writing fails, `RouterServer` can call it again with an error response and the thrown error. To record the **actual outcome** once, subscribe to the Node writer in `onHttpRequestStart`, before dispatch; [LogMiddleware](../../../../backend/shared/middleware/README.md) does this.
 
 `TestServer` starts with a Stamhoofd `Request` and invokes the dispatch hooks in memory. Use a real `RouterServer` to test HTTP start, final status, streaming or disconnects.
 

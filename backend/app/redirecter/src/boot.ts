@@ -36,7 +36,6 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
 
     // Send the app version along
     routerServer.addRequestMiddleware(LogMiddleware);
-    routerServer.addResponseMiddleware(LogMiddleware);
 
     let shuttingDown = false;
     const shutdown = async () => {
