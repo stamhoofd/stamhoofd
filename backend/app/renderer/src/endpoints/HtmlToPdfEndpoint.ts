@@ -1,8 +1,9 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { isSpanContextValid, logs, SeverityNumber, TraceFlags } from '@opentelemetry/api';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import { verifyInternalSignature } from '@stamhoofd/backend-env';
+import { continueHttpRequest } from '@stamhoofd/backend-middleware';
 import { QueueHandler } from '@stamhoofd/queues';
 import formidable from 'formidable';
 import { firstValues } from 'formidable/src/helpers/firstValues.js';
@@ -13,6 +14,7 @@ import type { Browser } from 'puppeteer';
 import puppeteer from 'puppeteer';
 
 import { FileCache } from '../helpers/FileCache.js';
+import { htmlToPdfRoute } from '../helpers/traceRendererHttpRequest.js';
 
 const logger = logs.getLogger('@stamhoofd/backend-renderer');
 
@@ -20,6 +22,24 @@ type Params = Record<string, never>;
 type Body = undefined;
 type Query = undefined;
 type ResponseBody = Uint8Array;
+
+/** Only the sampled W3C traceparent can be authenticated by a PDF render grant. */
+function authenticatedRenderParent(request: Request, grant: string) {
+    const traceparent = request.headers.traceparent;
+    const proof = request.headers['x-stam-render-trace'];
+    if (typeof traceparent !== 'string' || traceparent.length !== 55
+        || typeof proof !== 'string' || proof.length !== 44 || !/^[a-z0-9+/]{43}=$/i.test(proof)) {
+        return;
+    }
+
+    const match = /^00-([a-f0-9]{32})-([a-f0-9]{16})-01$/.exec(traceparent);
+    if (!match || !verifyInternalSignature(proof, 'renderer-trace-v1', grant, traceparent)) {
+        return;
+    }
+
+    const parent = { traceId: match[1]!, spanId: match[2]!, traceFlags: TraceFlags.SAMPLED, isRemote: true };
+    return isSpanContextValid(parent) ? parent : undefined;
+}
 
 /**
  * One endpoint to create, patch and delete groups. Usefull because on organization setup, we need to create multiple groups at once. Also, sometimes we need to link values and update multiple groups at once
@@ -31,7 +51,7 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
             return [false];
         }
 
-        const params = Endpoint.parseParameters(request.url, '/html-to-pdf', {});
+        const params = Endpoint.parseParameters(request.url, htmlToPdfRoute, {});
 
         if (params) {
             return [true, params as Params];
@@ -147,6 +167,13 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
             });
         }
 
+        return continueHttpRequest(authenticatedRenderParent(request.request, signature), () =>
+            this.renderResponse(html, cacheId, timestamp),
+        );
+    }
+
+    /** Renders and caches the PDF after grant verification, then returns a non-cacheable HTTP response. */
+    private async renderResponse(html: string, cacheId: string, timestamp: Date) {
         let pdf: Uint8Array | null = null;
         try {
             pdf = await this.htmlToPdf(html, { retryCount: 2, startDate: new Date() });

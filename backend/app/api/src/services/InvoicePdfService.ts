@@ -16,11 +16,11 @@ import {
     PaymentMethod,
     PaymentMethodHelper,
     PaymentStatus,
-    Version,
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import fs from 'fs/promises';
 import { v4 as uuidv4 } from 'uuid';
+import { rendererPostUrl, requestRenderedPdf } from './RendererClient.js';
 import { UploadedFileService } from './UploadedFileService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -333,16 +333,14 @@ export class InvoicePdfService {
         // the operation prefix prevents using it as a PDF cache-read grant.
         const expires = String(Date.now() + 60000);
         form.append('expires', expires);
-        form.append(
-            'signature',
-            signInternal(
-                'html-to-pdf',
-                cacheId,
-                invoice.updatedAt.getTime().toString(),
-                expires,
-                html,
-            ),
+        const grant = signInternal(
+            'html-to-pdf',
+            cacheId,
+            invoice.updatedAt.getTime().toString(),
+            expires,
+            html,
         );
+        form.append('signature', grant);
         form.append('timestamp', invoice.updatedAt.getTime().toString());
 
         const controller = new AbortController();
@@ -362,46 +360,10 @@ export class InvoicePdfService {
                 invoice.pdf = file;
                 await invoice.save();
             } else {
-                // Issue with system trusted CA in development
-                const result = await fetch(
-                    (STAMHOOFD.environment === 'development' ? 'http://' : 'https://') +
-                        STAMHOOFD.domains.rendererApi +
-                        '/v' +
-                        Version +
-                        '/html-to-pdf',
-                    {
-                        method: 'POST',
-                        body: form,
-                        signal: controller.signal,
-                    },
-                );
-                if (result.status === 200) {
-                    // todo
-                    const buffer = Buffer.from(await result.arrayBuffer());
-                    const file = await this.uploadPdf(invoice, buffer);
-                    invoice.pdf = file;
-                    await invoice.save();
-                } else {
-                    let txt = '';
-                    try {
-                        txt = await result.text();
-                    } catch (e) {
-                        txt = '<unreadable stream>';
-                        logger.emit({
-                            severityNumber: SeverityNumber.ERROR,
-                            body: 'Could not read response',
-                        });
-                    }
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
-                        body: 'Failed to generate invoice PDF. Non 200 statuscode',
-                    });
-                    throw new SimpleError({
-                        code: 'pdf_creation_timeout',
-                        message: 'Failed to generate invoice PDF',
-                        human: $t('%ZgV'),
-                    });
-                }
+                const url = rendererPostUrl(STAMHOOFD);
+                const buffer = await requestRenderedPdf(url, form, grant, controller.signal);
+                invoice.pdf = await this.uploadPdf(invoice, buffer);
+                await invoice.save();
             }
         } catch (err) {
             logger.emit({

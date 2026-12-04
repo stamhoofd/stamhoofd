@@ -41,6 +41,7 @@ describe('buildDevelopmentConfig', () => {
         expect(config.backendEnv.SPACES_SECRET).toBe(localFilesSecretKey);
         expect(config.appEnv.userMode).toBe('organization');
         expect(config.appEnv.domains.api).toBe('api.stamhoofd');
+        expect(config.appEnv).toHaveProperty('RENDERER_INTERNAL_AUTHORITY', '127.0.0.1:9093');
         expect(config.appEnv.SMTP_HOST).toBe(localIpv4Host);
         expect(config.appEnv.SMTP_USERNAME).toBe(maildevUsername);
         expect(config.appEnv.SMTP_PASSWORD).toBe(maildevPassword);
@@ -77,6 +78,31 @@ describe('buildDevelopmentConfig', () => {
 
         expect(config.domains.dashboard).toBe('dashboard.feature.stamhoofd');
         expect(config.domains.api).toBe('api.feature.stamhoofd');
+    });
+
+    it('routes only the API directly to its own development renderer listener', () => {
+        const workspace = context({
+            instance: {
+                name: 'stamhoofd-feature',
+                prefix: 'feature',
+                primary: false,
+                portOffset: 1200,
+            },
+        });
+        const api = buildDevelopmentConfig(workspace);
+        const renderer = buildDevelopmentConfig(workspace, { backend: BackendApp.Renderer });
+        const web = buildDevelopmentConfig(workspace, { frontend: FrontendApp.WebApp });
+
+        expect(api.appEnv).toHaveProperty(
+            'RENDERER_INTERNAL_AUTHORITY',
+            `127.0.0.1:${renderer.appEnv.PORT}`,
+        );
+        expect(renderer.appEnv.PORT).toBe(10293);
+        for (const config of [api, renderer, web]) {
+            expect(config.appEnv.domains.rendererApi).toBe(config.domains.renderer);
+        }
+        expect(renderer.appEnv).not.toHaveProperty('RENDERER_INTERNAL_AUTHORITY');
+        expect(web.appEnv).not.toHaveProperty('RENDERER_INTERNAL_AUTHORITY');
     });
 
     it('isolates secondary environment configs by prefix and name', () => {

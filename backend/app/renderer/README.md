@@ -9,3 +9,12 @@ A grant already issued before permission revocation remains usable until expiry.
 Deploy API, renderer, and document clients together: old unsigned cache requests
 and non-expiring render signatures are rejected. Invoice generation uses the same
 expiring render transport.
+
+Invoice PDF requests can carry a sampled W3C `traceparent`. The API sends a
+separate `x-stam-render-trace` signature binding that exact header to the render
+grant, over HTTPS or literal loopback HTTP, and rejects redirects. The renderer
+checks the grant and expiry before checking this proof. A missing or invalid
+trace proof leaves the request in its own trace and does not affect render
+authorization. The renderer does not accept `tracestate` or baggage on this edge.
+`stam dev` gives the API a direct connection to the development renderer's
+loopback listener. Browser PDF requests still use the public renderer domain.
