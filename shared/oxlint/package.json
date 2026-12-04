@@ -17,7 +17,7 @@
         "eslint": "10.15.0",
         "eslint-plugin-stamhoofd": "workspace:*",
         "oxlint": "1.95.0",
-        "oxlint-tsgolint": "7.0.2008"
+        "oxlint-tsgolint": "7.0.2009"
     },
     "license": "UNLICENCED",
     "publishConfig": {
