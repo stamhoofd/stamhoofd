@@ -60,10 +60,17 @@ export class Document extends QueryableModel {
     data = DocumentData.create({});
 
     /**
-     * Hash of the fiche Belcotax accepted for this document, null when Belcotax has none (never sent, or cancelled)
+     * Hash of the fiche Belcotax accepted for this document, null when Belcotax has none (never sent, or cancelled),
+     * or `Document.belcotaxUnknownHash` from the moment a bulk with it is sent until Belcotax accepted or rejected it
      */
     @column({ type: 'string', nullable: true })
     belcotaxHash: string | null = null;
+
+    /**
+     * Set before a bulk is sent, so a bulk that fails or stops halfway is never taken for one Belcotax did not get.
+     * Never equal to an expected hash, so the document is sent or cancelled again.
+     */
+    static readonly belcotaxUnknownHash = 'unknown';
 
     @column({ type: 'datetime' })
     createdAt: Date = new Date();
