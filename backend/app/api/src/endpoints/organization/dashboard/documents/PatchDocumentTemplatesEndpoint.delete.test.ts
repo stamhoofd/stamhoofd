@@ -14,7 +14,15 @@ import {
     UserFactory,
 } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
-import { DocumentStatus, DocumentTemplatePrivate, Permissions } from '@stamhoofd/structures';
+import {
+    DocumentStatus,
+    DocumentTemplatePrivate,
+    FiscalOrganiserField,
+    Permissions,
+    RecordSettings,
+    RecordTextAnswer,
+    RecordType,
+} from '@stamhoofd/structures';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { testServer } from '../../../../../tests/helpers/TestServer.js';
@@ -259,6 +267,17 @@ describe('Endpoint.PatchDocumentTemplatesEndpoint.delete', () => {
             year: 2024,
             status: DocumentStatus.Draft,
         }).createWithoutSave();
+        // Fiscal templates up to income year 2025 need a company number
+        newFiscal.settings.fieldAnswers.set(
+            FiscalOrganiserField.CompanyNumber,
+            RecordTextAnswer.create({
+                settings: RecordSettings.create({
+                    id: FiscalOrganiserField.CompanyNumber,
+                    type: RecordType.Text,
+                }),
+                value: '0123456749',
+            }),
+        );
         const arr: Body = new PatchableArray();
         arr.addPut(newFiscal.getPrivateStructure());
         const [created] = (await patchTemplates(arr)) as DocumentTemplatePrivate[];
