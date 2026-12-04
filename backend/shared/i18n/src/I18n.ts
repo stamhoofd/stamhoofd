@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 
 // Polyfill require.resolve, since import.meta.resolve is not supported by vitest
 const require = createRequire(import.meta.url);
+const logger = logs.getLogger('@stamhoofd/backend-i18n');
 
 export class I18n {
     static loadedLocales: Map<string, Map<string, string>> = new Map();
@@ -36,10 +37,14 @@ export class I18n {
         return this.overrideStorage.run(i18n, handler);
     }
 
-    static async load(debugOutput = (message: string) => console.debug(message)) {
+    static async load(debugOutput?: (message: string) => void) {
         const debug = !process.env.STAM_DEV_SESSION || process.env.STAM_DEV_VERBOSE === '1';
         if (debug) {
-            debugOutput('[I18n] Loading locales...');
+            if (debugOutput) {
+                debugOutput('[I18n] Loading locales...');
+            } else {
+                logger.emit({ body: 'Loading locales', severityNumber: SeverityNumber.DEBUG });
+            }
         }
 
         if (!STAMHOOFD.translationNamespace) {
@@ -66,7 +71,15 @@ export class I18n {
         }
 
         if (debug) {
-            debugOutput('[I18n] Loaded all locales');
+            if (debugOutput) {
+                debugOutput('[I18n] Loaded all locales');
+            } else {
+                logger.emit({
+                    body: 'Loaded locales',
+                    severityNumber: SeverityNumber.DEBUG,
+                    attributes: { localeCount: files.length },
+                });
+            }
         }
     }
 
@@ -295,3 +308,4 @@ export class I18n {
             this.getDomain(STAMHOOFD.domains.defaultBroadcastEmail ?? { ['']: 'stamhoofd.email' }),
     };
 }
+import { logs, SeverityNumber } from '@opentelemetry/api';

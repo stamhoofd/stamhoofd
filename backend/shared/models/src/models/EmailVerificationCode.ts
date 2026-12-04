@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { column } from '@stamhoofd/node-database';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { QueryableModel, readDynamicSQLExpression, SQL } from '@stamhoofd/node-sql';
@@ -5,6 +6,8 @@ import basex from 'base-x';
 import crypto from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 import type { User } from './User.js';
+
+const logger = logs.getLogger('@stamhoofd/models');
 
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const bs58 = basex(ALPHABET);
@@ -154,7 +157,10 @@ export class EmailVerificationCode extends QueryableModel {
 
         if (verificationCode.token !== token) {
             // Safety check, is not possible
-            console.error('Security check failed for verify: check MySQL optimization');
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Security check failed for verify: check MySQL optimization',
+            });
             return false;
         }
 
@@ -207,7 +213,10 @@ export class EmailVerificationCode extends QueryableModel {
 
         if (verificationCode.token !== token) {
             // Safety check, is not possible
-            console.error('Security check failed for verify: check MySQL optimization');
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Security check failed for verify: check MySQL optimization',
+            });
             return;
         }
 

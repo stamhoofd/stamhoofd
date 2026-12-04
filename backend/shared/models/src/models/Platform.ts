@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { column } from '@stamhoofd/node-database';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { QueueHandler } from '@stamhoofd/queues';
@@ -14,6 +15,8 @@ import type { Language } from '@stamhoofd/types/Language';
 import { deepFreeze } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 import { RegistrationPeriod } from './RegistrationPeriod.js';
+
+const logger = logs.getLogger('@stamhoofd/models');
 
 export const ROOT_TENANT_ID = '1';
 
@@ -177,7 +180,7 @@ export class Platform extends QueryableModel {
                     });
                 }
 
-                console.info('[Platform] Creating new platform');
+                logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Creating new platform' });
 
                 // Create a new platform
                 model = new Platform();
@@ -291,10 +294,10 @@ export class Platform extends QueryableModel {
 
         const parent = await this.getByID(model.parentTenantId);
         if (!parent) {
-            console.error(
-                '[Platform] Tenant ' + model.id + ' has an unknown parentTenantId',
-                model.parentTenantId,
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Tenant has an unknown parentTenantId',
+            });
             return null;
         }
 

@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { column, Database } from '@stamhoofd/node-database';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { I18n } from '@stamhoofd/backend-i18n/I18n';
@@ -32,6 +33,8 @@ import { Registration } from './Registration.js';
 import { StripeAccount } from './StripeAccount.js';
 import { Token } from './Token.js';
 import type { User } from './User.js';
+
+const logger = logs.getLogger('@stamhoofd/models');
 
 export class Organization extends QueryableModel {
     static table = 'organizations';
@@ -364,13 +367,10 @@ export class Organization extends QueryableModel {
                         return updatedPeriods[0];
                     }
 
-                    console.log(
-                        'Automatically creating new organization registration period for organization ' +
-                            this.id +
-                            ' and period ' +
-                            this.periodId +
-                            ' - organization period is missing',
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'Automatically creating new organization registration period for organization and period - organization period is missing',
+                    });
                     const created = new OrganizationRegistrationPeriod();
                     created.organizationId = this.id;
                     created.periodId = this.periodId;
@@ -456,9 +456,10 @@ export class Organization extends QueryableModel {
             (config.stripeAccountId ? await StripeAccount.getByID(config.stripeAccountId) : null) ??
             null;
         if (stripeAccount && stripeAccount.organizationId !== this.id) {
-            console.warn(
-                'Stripe account ' + stripeAccount.id + ' is not linked to organization ' + this.id,
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'Stripe account is not linked to organization',
+            });
             stripeAccount = null;
         }
         const provider = this.privateMeta.getPaymentProviderFor(method, stripeAccount?.meta);
@@ -469,7 +470,10 @@ export class Organization extends QueryableModel {
             )
         ) {
             if (!stripeAccount && config.stripeAccountId) {
-                console.warn('Missing stripe account id ' + config.stripeAccountId);
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Missing stripe account id',
+                });
             }
             throw new SimpleError({
                 code: 'payment_provider_not_configured',

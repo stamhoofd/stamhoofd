@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { column } from '@stamhoofd/node-database';
 import type { GroupCategory, OrganizationRegistrationPeriodSettings } from '@stamhoofd/structures';
 import {
@@ -13,6 +14,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import { QueueHandler } from '@stamhoofd/queues';
 import { QueryableModel } from '@stamhoofd/node-sql';
+
+const logger = logs.getLogger('@stamhoofd/models');
 
 export interface GroupRegistrationPeriod {
     id: string;
@@ -186,7 +189,7 @@ export class Group extends QueryableModel {
     }
 
     static async deleteUnreachable(
-        organizationId: string,
+        _organizationId: string,
         period: GroupRegistrationPeriod,
         allGroups: Group[],
     ) {
@@ -229,14 +232,10 @@ export class Group extends QueryableModel {
             }
 
             if (!reachable.get(group.id) && group.deletedAt === null) {
-                console.log(
-                    'Deleting unreachable group ' +
-                        group.id +
-                        ' from organization ' +
-                        organizationId +
-                        ' org period ' +
-                        period.id,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Deleting unreachable group from organization org period',
+                });
                 group.deletedAt = new Date();
                 await group.save();
             }

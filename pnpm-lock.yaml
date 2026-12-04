@@ -766,6 +766,9 @@ importers:
 
   backend/app/redirecter:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/backend-env':
         specifier: workspace:*
         version: link:../../shared/env
@@ -815,6 +818,9 @@ importers:
 
   backend/app/renderer:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/backend-env':
         specifier: workspace:*
         version: link:../../shared/env
@@ -891,6 +897,9 @@ importers:
 
   backend/app/statistics-syncer:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/backend-env':
         specifier: workspace:*
         version: link:../../shared/env
@@ -1042,6 +1051,9 @@ importers:
 
   backend/shared/i18n:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/locales':
         specifier: workspace:*
         version: link:../../../shared/locales
@@ -1060,6 +1072,13 @@ importers:
         version: link:../../../shared/oxlint
 
   backend/shared/logging:
+    dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
+      '@stamhoofd/common-errors':
+        specifier: workspace:*
+        version: link:../../../packages/common/errors
     devDependencies:
       '@stamhoofd/types':
         specifier: workspace:*
@@ -1107,6 +1126,9 @@ importers:
       '@bwip-js/node':
         specifier: 4.11.4
         version: 4.11.4
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/backend-i18n':
         specifier: workspace:*
         version: link:../i18n
@@ -1196,6 +1218,9 @@ importers:
 
   backend/shared/vies:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/common-encoding':
         specifier: workspace:*
         version: link:../../../packages/common/encoding
@@ -2874,9 +2899,15 @@ importers:
 
   packages/node/database:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/common-encoding':
         specifier: workspace:*
         version: link:../../common/encoding
+      '@stamhoofd/common-errors':
+        specifier: workspace:*
+        version: link:../../common/errors
       mysql2:
         specifier: 3.25.0
         version: 3.25.0(@types/node@22.20.4)
@@ -2884,9 +2915,6 @@ importers:
         specifier: 2.9.1
         version: 2.9.1
     devDependencies:
-      '@stamhoofd/common-errors':
-        specifier: workspace:*
-        version: link:../../common/errors
       eslint-plugin-stamhoofd:
         specifier: workspace:*
         version: link:../../../shared/eslint
@@ -2918,6 +2946,9 @@ importers:
 
   packages/node/endpoints:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/common-encoding':
         specifier: workspace:*
         version: link:../../common/encoding

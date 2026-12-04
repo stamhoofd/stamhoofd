@@ -1,8 +1,11 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import fs from 'fs';
 import { AsyncLocalStorage } from 'async_hooks';
 import mysql from 'mysql2/promise';
 import type { DatabaseStoredValue } from './DatabaseStoredValue.js';
+
+const logger = logs.getLogger('@stamhoofd/node-database');
 export type SQLResultRow = Record<string, DatabaseStoredValue>;
 export type SQLResultNamespacedRow = Record<string, SQLResultRow>;
 
@@ -129,19 +132,34 @@ export class DatabaseInstance {
 
         if (this.debug) {
             this.pool.on('acquire', function (connection) {
-                console.log('Connection %d acquired', connection.threadId);
+                logger.emit({
+                    body: 'Acquired database connection',
+                    severityNumber: SeverityNumber.DEBUG,
+                    attributes: { threadId: connection.threadId },
+                });
             });
 
             this.pool.on('connection', function (connection) {
-                console.log('Connection %d created', connection.threadId);
+                logger.emit({
+                    body: 'Created database connection',
+                    severityNumber: SeverityNumber.DEBUG,
+                    attributes: { threadId: connection.threadId },
+                });
             });
 
             this.pool.on('enqueue', function () {
-                console.log('Waiting for available connection slot');
+                logger.emit({
+                    body: 'Waiting for available database connection',
+                    severityNumber: SeverityNumber.DEBUG,
+                });
             });
 
             this.pool.on('release', function (connection) {
-                console.log('Connection %d released', connection.threadId);
+                logger.emit({
+                    body: 'Released database connection',
+                    severityNumber: SeverityNumber.DEBUG,
+                    attributes: { threadId: connection.threadId },
+                });
             });
         }
     }
@@ -182,10 +200,10 @@ export class DatabaseInstance {
         if (transaction.state !== 'open') {
             if (!transaction.warned) {
                 transaction.warned = true;
-                console.warn(
-                    'A query or transaction started after its transaction ended, so it runs outside of it. Start work that is not awaited inside a transaction with Database.instance.outsideTransaction().',
-                    new Error().stack,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'A query or transaction started after its transaction ended, so it runs outside of it. Start work that is not awaited inside a transaction with Database.instance.outsideTransaction()',
+                });
             }
             return undefined;
         }
@@ -256,7 +274,12 @@ export class DatabaseInstance {
                     await this.withCallerStack(() => connection.rollback());
                 } catch (e) {
                     broken = true;
-                    console.error('Failed to rollback transaction', errorDiagnostics(e));
+                    const { errorType, code } = errorDiagnostics(e);
+                    logger.emit({
+                        body: 'Failed to roll back transaction',
+                        severityNumber: SeverityNumber.ERROR,
+                        attributes: { errorType, code },
+                    });
                 }
                 running.state = 'rolledBack';
                 throw error;
@@ -270,11 +293,11 @@ export class DatabaseInstance {
                 running.state = 'commitFailed';
                 if (running.afterCommit.length) {
                     // It may have committed anyway: makes stale caches traceable
-                    console.error(
-                        'Dropped ' +
-                            running.afterCommit.length +
-                            ' afterCommit handlers of a transaction whose commit failed',
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Dropped afterCommit handlers of a transaction whose commit failed',
+                        attributes: { afterCommitCount: running.afterCommit.length },
+                    });
                 }
                 running.afterCommit = [];
                 throw error;
@@ -295,10 +318,12 @@ export class DatabaseInstance {
             try {
                 await handler();
             } catch (e) {
-                console.error(
-                    'Failed to run a handler after the commit of a transaction',
-                    errorDiagnostics(e),
-                );
+                const { errorType, code } = errorDiagnostics(e);
+                logger.emit({
+                    body: 'Failed to run a handler after committing a transaction',
+                    severityNumber: SeverityNumber.ERROR,
+                    attributes: { errorType, code },
+                });
             }
         }
         return result;
@@ -319,17 +344,22 @@ export class DatabaseInstance {
     logQuery(_q: unknown, hrstart: [number, number]) {
         if (this.debug) {
             const hrend = process.hrtime(hrstart);
-            console.warn(
-                'SQL query',
-                'started at ' + (hrend[0] * 1000 + hrend[1] / 1000000) + 'ms',
-            );
+            logger.emit({
+                eventName: 'database.query.started',
+                severityNumber: SeverityNumber.DEBUG,
+                attributes: { elapsedMs: hrend[0] * 1000 + hrend[1] / 1000000 },
+            });
         }
     }
 
     finishQuery(_q: unknown, hrstart: [number, number]) {
         if (this.debug) {
             const hrend = process.hrtime(hrstart);
-            console.log('SQL query', 'in ' + (hrend[0] * 1000 + hrend[1] / 1000000) + 'ms');
+            logger.emit({
+                eventName: 'database.query.completed',
+                severityNumber: SeverityNumber.DEBUG,
+                attributes: { elapsedMs: hrend[0] * 1000 + hrend[1] / 1000000 },
+            });
         }
     }
 

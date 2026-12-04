@@ -32,6 +32,7 @@
         "lint": "oxlint . --quiet --type-aware --threads 2"
     },
     "dependencies": {
+        "@opentelemetry/api": "1.10.0",
         "@stamhoofd/node-endpoints": "workspace:*",
         "@stamhoofd/locales": "workspace:*",
         "@stamhoofd/structures": "workspace:*",

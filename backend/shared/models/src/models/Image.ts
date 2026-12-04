@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3'; // ES Modules import
 import { column } from '@stamhoofd/node-database';
 import { ArrayDecoder } from '@stamhoofd/common-encoding';
@@ -9,6 +10,8 @@ import type { OutputInfo } from 'sharp';
 import sharp from 'sharp';
 import { v4 as uuidv4 } from 'uuid';
 import type { Organization } from './Organization.js';
+
+const logger = logs.getLogger('@stamhoofd/models');
 
 export class Image extends QueryableModel {
     static table = 'images';
@@ -137,7 +140,7 @@ export class Image extends QueryableModel {
             : null) ?? { contentType: 'image/png', extension: 'png' };
         const fileType = imageType.extension;
 
-        console.log('creating image', fileType, type, resolutions);
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'creating image' });
 
         const supportsTransparency = fileType !== 'jpg';
         const files: { data: Buffer; info: OutputInfo }[] = [];

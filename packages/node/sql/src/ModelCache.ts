@@ -1,6 +1,9 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { AutoEncoder } from '@stamhoofd/common-encoding';
 import type { Model } from '@stamhoofd/node-database';
 import { LRUCache } from 'lru-cache';
+
+const logger = logs.getLogger('@stamhoofd/node-sql');
 
 /**
  * There simply is no reason not to cache data in memory for the most used models.
@@ -26,7 +29,10 @@ export class ModelCache<M extends Model> {
             try {
                 this[column.name] = structuredClone(model[column.name]);
             } catch {
-                console.log('Error cloning cached model', copy.static.name, column.name);
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Error cloning cached model',
+                });
                 // structured clone error
                 if (model[column.name] instanceof AutoEncoder) {
                     this[column.name] = model[column.name].clone();
@@ -47,7 +53,10 @@ export class ModelCache<M extends Model> {
         const clone = this.deepClone(model);
         const id = clone.getPrimaryKey();
         if (!id) {
-            console.warn('Could not store in cache: no id found');
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'Could not store in cache: no id found',
+            });
             return;
         }
         this.cache.set(id, model);

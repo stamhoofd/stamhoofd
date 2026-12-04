@@ -1,5 +1,20 @@
+import { logs, type LogRecord } from '@opentelemetry/api';
 import { Database } from './Database.js';
 import { ModelEventBus } from './Model.js';
+
+const emit = vi.fn<(record: LogRecord) => void>();
+
+beforeAll(() => {
+    logs.setGlobalLoggerProvider({ getLogger: () => ({ emit, enabled: () => true }) });
+});
+
+beforeEach(() => {
+    emit.mockClear();
+});
+
+afterAll(() => {
+    logs.disable();
+});
 
 describe('ModelEventBus', () => {
     const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -63,7 +78,6 @@ describe('ModelEventBus', () => {
     });
 
     test('Inside a transaction, listeners receive the event after the commit', async () => {
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const bus = new ModelEventBus<string>();
         const steps: string[] = [];
         // Asserted after the transaction: errors of listeners after the commit are only logged
@@ -81,7 +95,13 @@ describe('ModelEventBus', () => {
         expect(steps).toEqual(['transaction', 'listener']);
         // Without a warning: outside the transaction, not in a transaction that ended
         expect(connectionInListener).toBeUndefined();
-        expect(warn).not.toHaveBeenCalled();
+        expect(emit).not.toHaveBeenCalledWith(
+            expect.objectContaining({
+                body: expect.stringContaining(
+                    'A query or transaction started after its transaction ended',
+                ),
+            }),
+        );
     });
 
     test('Transactional listeners receive the event right away, inside the transaction', async () => {
@@ -186,7 +206,6 @@ describe('ModelEventBus', () => {
     });
 
     test('An event sent by work that runs after the commit reaches every listener right away', async () => {
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const bus = new ModelEventBus<string>();
         const error = new Error('Failed');
         const connections: unknown[] = [];
@@ -210,7 +229,13 @@ describe('ModelEventBus', () => {
         await expect(later).rejects.toBe(error);
         // Outside the transaction, not in a transaction that ended
         expect(connections).toEqual([undefined, undefined]);
-        expect(warn).not.toHaveBeenCalled();
+        expect(emit).not.toHaveBeenCalledWith(
+            expect.objectContaining({
+                body: expect.stringContaining(
+                    'A query or transaction started after its transaction ended',
+                ),
+            }),
+        );
     });
 
     test('Listeners never receive an event sent while the transaction rolls back', async () => {

@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { ManyToOneRelation } from '@stamhoofd/node-database';
 import { column, Database } from '@stamhoofd/node-database';
 import { QueryableModel } from '@stamhoofd/node-sql';
@@ -5,6 +6,8 @@ import { ApiUser } from '@stamhoofd/structures';
 
 import { User } from './User.js';
 import { UserSession } from './UserSession.js';
+
+const logger = logs.getLogger('@stamhoofd/models');
 
 export type TokenWithUser = Token & { user: User };
 export type TokenWithSession = Token & { user: User; session: UserSession };
@@ -149,14 +152,20 @@ export class Token extends QueryableModel {
         const user = User.fromRow(rows[0]['user']) || null;
 
         if (!user) {
-            console.warn('Selected a token without a user!');
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'Selected a token without a user',
+            });
             return undefined;
         }
 
         const session = UserSession.fromRow(rows[0]['session']) || null;
 
         if (!session) {
-            console.warn('Selected a token without a session!');
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'Selected a token without a session',
+            });
             return undefined;
         }
 
@@ -186,7 +195,10 @@ export class Token extends QueryableModel {
         const user = User.fromRow(rows[0]['user']) || null;
 
         if (!user) {
-            console.warn('Selected a token without a user!');
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'Selected a token without a user',
+            });
             return undefined;
         }
 

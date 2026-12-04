@@ -136,18 +136,32 @@ class EmailStatic {
         // verify connection configuration
         this.transporter.verify((error) => {
             if (error) {
-                console.error('SMTP server not working', errorDiagnostics(error));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'SMTP server not working',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
             } else {
-                console.log('SMTP server is ready to take our messages');
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'SMTP server is ready to take our messages',
+                });
             }
         });
 
         // verify connection configuration
         this.transactionalTransporter.verify((error) => {
             if (error) {
-                console.error('Transactional SMTP server not working', errorDiagnostics(error));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Transactional SMTP server not working',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
             } else {
-                console.log('Transactional SMTP server is ready to take our messages');
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Transactional SMTP server is ready to take our messages',
+                });
             }
         });
     }
@@ -155,7 +169,7 @@ class EmailStatic {
     private sendNextIfNeeded() {
         if (!this.sending) {
             if (this.currentQueue.length === 0) {
-                console.log('mail queue is empty');
+                logger.emit({ severityNumber: SeverityNumber.INFO, body: 'mail queue is empty' });
                 return;
             }
             let next = this.currentQueue[0]();
@@ -163,7 +177,10 @@ class EmailStatic {
             while (next === undefined) {
                 this.currentQueue.shift();
                 if (this.currentQueue.length === 0) {
-                    console.log('mail queue is empty');
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'mail queue is empty',
+                    });
                     return;
                 }
                 next = this.currentQueue[0]();
@@ -172,7 +189,11 @@ class EmailStatic {
             this.sending = true;
             this.doSend(next)
                 .catch((e: unknown) => {
-                    console.error('Failed to process queued email', errorDiagnostics(e));
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to process queued email',
+                        attributes: { errorType: errorDiagnostics(e).errorType },
+                    });
                     if (next.callback) {
                         next.callback(e);
                     }
@@ -293,7 +314,10 @@ class EmailStatic {
             }
 
             if (STAMHOOFD.environment === 'production') {
-                console.warn('Email recipient filtered by whitelist');
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Email recipient filtered by whitelist',
+                });
             }
             return false;
         }
@@ -318,7 +342,7 @@ class EmailStatic {
         // Filter recipients if bounced or spam
         if (recipients.length === 0) {
             // Invalid string
-            console.warn('No recipients for email');
+            logger.emit({ severityNumber: SeverityNumber.WARN, body: 'No recipients for email' });
 
             try {
                 data.callback?.(
@@ -329,7 +353,11 @@ class EmailStatic {
                     }),
                 );
             } catch (error) {
-                console.error('Error in email callback', errorDiagnostics(error));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Error in email callback',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
             }
             return;
         }
@@ -339,7 +367,10 @@ class EmailStatic {
 
         if (recipients.length === 0) {
             // Invalid string
-            console.warn('All email recipients filtered due to hard bounce or spam');
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'All email recipients filtered due to hard bounce or spam',
+            });
 
             try {
                 data.callback?.(
@@ -350,7 +381,11 @@ class EmailStatic {
                     }),
                 );
             } catch (error) {
-                console.error('Error in email callback', errorDiagnostics(error));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Error in email callback',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
             }
             return;
         }
@@ -378,7 +413,11 @@ class EmailStatic {
                     }),
                 );
             } catch (error) {
-                console.error('Error in email callback', errorDiagnostics(error));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Error in email callback',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
             }
             return;
         }
@@ -463,7 +502,11 @@ class EmailStatic {
             }
 
             await transporter.sendMail(mail);
-            console.log('Email sent', data.type === 'broadcast' ? 'broadcast' : 'transactional');
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Email sent',
+                attributes: { type: data.type === 'broadcast' ? 'broadcast' : 'transactional' },
+            });
 
             if (STAMHOOFD.environment === 'development') {
                 await sleep(100);
@@ -472,11 +515,19 @@ class EmailStatic {
             try {
                 data.callback?.(null);
             } catch (error) {
-                console.error('Error in email callback', errorDiagnostics(error));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Error in email callback',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
             }
         } catch (e: unknown) {
             if (STAMHOOFD.environment !== 'test') {
-                console.error('Failed to send email', errorDiagnostics(e));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to send email',
+                    attributes: { errorType: errorDiagnostics(e).errorType },
+                });
 
                 // Sleep 1 second to give servers some time to fix possible rate limits
                 await sleep(1000);
@@ -501,7 +552,11 @@ class EmailStatic {
                         data.callback(e);
                     }
                 } catch (error) {
-                    console.error('Error in email failure callback', errorDiagnostics(error));
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Error in email failure callback',
+                        attributes: { errorType: errorDiagnostics(error).errorType },
+                    });
                 }
 
                 // Email address is not verified.

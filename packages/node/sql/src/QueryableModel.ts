@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { SQLResultNamespacedRow } from '@stamhoofd/node-database';
 import { Model } from '@stamhoofd/node-database';
 import { SQLSelect } from './SQLSelect.js';
@@ -7,6 +8,8 @@ import type { SQLUpdate } from './SQLUpdate.js';
 import type { SQLInsert } from './SQLInsert.js';
 import type { SQLExpression } from './SQLExpression.js';
 import type { ModelCache } from './ModelCache.js';
+
+const logger = logs.getLogger('@stamhoofd/node-sql');
 
 /** Stamhoofd's Model extension with typed SQL builders; schema migrations remain explicit. */
 export class QueryableModel extends Model {
@@ -34,10 +37,10 @@ export class QueryableModel extends Model {
             // If there are any other namespaces, include it as metadata
 
             if (!d) {
-                console.error(
-                    'Could not transform row',
-                    'check if the primary key is returned in the query',
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Could not transform row',
+                });
                 throw new Error('Missing data for model ' + this.table);
             }
             if (d instanceof QueryableModel) {
@@ -127,7 +130,7 @@ export class QueryableModel extends Model {
         if (this.cache) {
             const hit = this.cache.getById(id);
             if (hit) {
-                console.log('Cache hit, get by id', this.name);
+                logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Cache hit, get by id' });
                 return hit as InstanceType<T>;
             }
         }
@@ -155,7 +158,10 @@ export class QueryableModel extends Model {
             for (const id of ids) {
                 const hit = this.cache.getById(id);
                 if (hit) {
-                    console.log('Cache hit, get by id', this.name);
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'Cache hit, get by id',
+                    });
                     hits.push(hit as InstanceType<T>);
                 } else {
                     remaining.push(id);

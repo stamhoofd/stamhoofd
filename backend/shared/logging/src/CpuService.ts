@@ -1,3 +1,8 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import { errorDiagnostics } from '@stamhoofd/common-errors';
+
+const logger = logs.getLogger('@stamhoofd/logging');
+
 class StaticCpuService {
     samples: number[];
     private maxSamples: number;
@@ -94,17 +99,26 @@ class StaticCpuService {
         const five = this.getAverage(5);
 
         if (this.currentIndex % 5 === 0 || five > 80) {
-            const min = this.getAverage(60);
-            console.log(
-                `[CPU] 5s: ${five.toFixed(2)}%\n[CPU] 1 min: ${min.toFixed(2)}%\n[CPU] 5 min: ${this.getAverage(60 * 5).toFixed(2)}%`,
-            );
+            logger.emit({
+                eventName: 'process.cpu.sample',
+                severityNumber: five > 80 ? SeverityNumber.WARN : SeverityNumber.DEBUG,
+                attributes: {
+                    average5SecondsPercent: five,
+                    average1MinutePercent: this.getAverage(60),
+                    average5MinutesPercent: this.getAverage(60 * 5),
+                },
+            });
         }
 
         for (const listener of this.sampleListeners) {
             try {
                 listener(five);
             } catch (e) {
-                console.error('Error in CPU sample listener', e);
+                logger.emit({
+                    body: 'CPU sample listener failed',
+                    severityNumber: SeverityNumber.ERROR,
+                    attributes: { errorType: errorDiagnostics(e).errorType },
+                });
             }
         }
     }
@@ -115,7 +129,11 @@ class StaticCpuService {
         }
         this.interval = setInterval(() => {
             this.saveSample().catch((error) => {
-                console.error('Failed to take CPU sample:', error);
+                logger.emit({
+                    body: 'Failed to sample CPU usage',
+                    severityNumber: SeverityNumber.ERROR,
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
             });
         }, 1000); // Sample every second
     }

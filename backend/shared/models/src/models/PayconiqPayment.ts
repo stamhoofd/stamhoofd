@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { column } from '@stamhoofd/node-database';
 import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import { QueryableModel } from '@stamhoofd/node-sql';
@@ -11,6 +12,8 @@ import type { Organization } from './Organization.js';
 import type { Payment } from './Payment.js';
 
 import { Formatter, StringCompare } from '@stamhoofd/utility';
+
+const logger = logs.getLogger('@stamhoofd/models');
 
 export class PayconiqPayment extends QueryableModel {
     static table = 'payconiq_payments';
@@ -114,11 +117,11 @@ export class PayconiqPayment extends QueryableModel {
                 }
                 await payment.save();
             } catch (error) {
-                console.error(
-                    'Failed to save IBAN for Payconiq payment',
-                    this.id,
-                    errorDiagnostics(error),
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to save IBAN for Payconiq payment',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
             }
         }
 
@@ -127,7 +130,10 @@ export class PayconiqPayment extends QueryableModel {
             const amount = response.amount * 100; // Convert from integer with 2 decimal places to 4 places
             if (amount < payment.price) {
                 // We do NOT allow lower prices
-                console.error('Manual price change detected by Payconiq user. Failing the payment');
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Manual price change detected by Payconiq user. Failing the payment',
+                });
                 return PaymentStatus.Failed;
             }
         }
@@ -155,7 +161,11 @@ export class PayconiqPayment extends QueryableModel {
             );
             return true;
         } catch (error) {
-            console.error('Failed to cancel Payconiq payment', errorDiagnostics(error));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to cancel Payconiq payment',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
             return false;
         }
     }
@@ -236,7 +246,10 @@ export class PayconiqPayment extends QueryableModel {
         let paymentQRCode = response._links.qrcode.href as string;
 
         if (typeof paymentUrl !== 'string' || typeof paymentQRCode !== 'string') {
-            console.error('Unsupported Payconiq response');
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Unsupported Payconiq response',
+            });
             throw new SimpleError({
                 code: '',
                 message: $t('%GP'),
@@ -249,7 +262,10 @@ export class PayconiqPayment extends QueryableModel {
             u.searchParams.set('s', 'L');
             paymentQRCode = u.toString();
         } catch {
-            console.error('Found unreadable payment QR Code');
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Found unreadable payment QR Code',
+            });
         }
 
         await payconiqPayment.save();
@@ -323,12 +339,14 @@ export class PayconiqPayment extends QueryableModel {
                             try {
                                 json = JSON.parse(body);
                             } catch (error) {
-                                console.error(
-                                    'Invalid JSON from Payconiq',
-                                    method,
-                                    response.statusCode,
-                                    errorDiagnostics(error),
-                                );
+                                logger.emit({
+                                    severityNumber: SeverityNumber.ERROR,
+                                    body: 'Invalid JSON from Payconiq',
+                                    attributes: {
+                                        errorType: errorDiagnostics(error).errorType,
+                                        statusCode: response.statusCode,
+                                    },
+                                });
 
                                 // invalid json
                                 if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -346,7 +364,11 @@ export class PayconiqPayment extends QueryableModel {
                             }
 
                             if (response.statusCode < 200 || response.statusCode >= 300) {
-                                console.error('Payconiq request failed', response.statusCode);
+                                logger.emit({
+                                    severityNumber: SeverityNumber.ERROR,
+                                    body: 'Payconiq request failed',
+                                    attributes: { statusCode: response.statusCode },
+                                });
                                 reject(
                                     new Error(response.statusCode + ' ' + response.statusMessage),
                                 );
@@ -367,7 +389,11 @@ export class PayconiqPayment extends QueryableModel {
             });
 
             req.on('error', (error) => {
-                console.error('Payconiq connection failed', method, errorDiagnostics(error));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Payconiq connection failed',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
                 reject(error);
             });
 

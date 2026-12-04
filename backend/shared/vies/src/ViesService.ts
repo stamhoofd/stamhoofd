@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import { ViesCachedResult } from '@stamhoofd/models/models/ViesCachedResult.js';
@@ -7,6 +8,8 @@ import { Country } from '@stamhoofd/types/Country';
 import jsvat from 'jsvat-next';
 import { PeppolDirectoryService } from './PeppolDirectoryService.js';
 import { ViesApi } from './ViesApi.js';
+
+const logger = logs.getLogger('@stamhoofd/vies');
 
 const CacheMonths = 6;
 
@@ -242,7 +245,7 @@ export class ViesServiceStatic {
         try {
             result = await ViesApi.checkVATNumber(country, VATNumber);
         } catch (error) {
-            console.error('VIES error', error);
+            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'VIES error' });
             if (cached) {
                 return cached.result;
             }

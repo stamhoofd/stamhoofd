@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { column } from '@stamhoofd/node-database';
 import type {
     EmailRecipient as EmailRecipientStruct,
@@ -39,6 +40,8 @@ import { errorToSimpleErrors } from '../helpers/errorToSimpleErrors.js';
 import { EmailRecipient } from './EmailRecipient.js';
 import { EmailTemplate } from './EmailTemplate.js';
 import type { Organization } from './Organization.js';
+
+const logger = logs.getLogger('@stamhoofd/models');
 
 export type RecipientLoader<BeforeFetchAllResult = any> = {
     /**
@@ -645,11 +648,11 @@ export class Email extends QueryableModel {
                 () => {
                     object.timer = null;
                     this.checkNeedsNotificationCountUpdate(emailId).catch((error) => {
-                        console.error(
-                            'Failed to update email notification counts',
-                            emailId,
-                            errorDiagnostics(error),
-                        );
+                        logger.emit({
+                            severityNumber: SeverityNumber.ERROR,
+                            body: 'Failed to update email notification counts',
+                            attributes: { errorType: errorDiagnostics(error).errorType },
+                        });
                     });
                 },
                 1 * 60 * 1000,
@@ -681,16 +684,19 @@ export class Email extends QueryableModel {
 
             const result = await query.fetch();
             if (result.length !== 1) {
-                console.error(
-                    'Unexpected number of rows for email notification counts',
-                    emailId,
-                    result.length,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Unexpected number of rows for email notification counts',
+                    attributes: { resultCount: result.length },
+                });
                 return;
             }
             const row = result[0]['data'];
             if (!row) {
-                console.error('Missing counts for email notifications', emailId);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Missing counts for email notifications',
+                });
                 return;
             }
 
@@ -703,17 +709,17 @@ export class Email extends QueryableModel {
                 typeof softBounces !== 'number' ||
                 typeof complaints !== 'number'
             ) {
-                console.error('Non-numeric email notification counts', emailId);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Non-numeric email notification counts',
+                });
                 return;
             }
 
-            console.log(
-                'Updating email notification counts',
-                emailId,
-                hardBounces,
-                softBounces,
-                complaints,
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.DEBUG,
+                body: 'Updating email notification counts',
+            });
 
             // Send an update query
             await Email.update()
@@ -770,7 +776,10 @@ export class Email extends QueryableModel {
 
             let count = 0;
 
-            console.log('Updating recipient count for email', id);
+            logger.emit({
+                severityNumber: SeverityNumber.DEBUG,
+                body: 'Updating recipient count for email',
+            });
 
             try {
                 for (const subfilter of upToDate.recipientFilter.filters) {
@@ -806,23 +815,30 @@ export class Email extends QueryableModel {
                     return;
                 }
                 if (upToDate.recipientsStatus === EmailRecipientsStatus.Created) {
-                    console.log(
-                        'Canceled recipient count update for email',
-                        id,
-                        'already created recipients',
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'Canceled recipient count update for email',
+                    });
                     return;
                 }
                 upToDate.emailRecipientsCount = count;
                 upToDate.recipientsErrors = null;
                 await upToDate.save();
 
-                console.log('Updated recipient count for email', id, 'to', count);
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Updated recipient count for email',
+                    attributes: { count: count },
+                });
             } catch (e) {
                 if (isAbortedError(e)) {
                     return;
                 }
-                console.error('Failed to update count for email', id, errorDiagnostics(e));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to update count for email',
+                    attributes: { errorType: errorDiagnostics(e).errorType },
+                });
 
                 // Check if we have a more reliable emailRecipientsCount in the meantime
                 upToDate = await Email.getByID(id);
@@ -838,7 +854,11 @@ export class Email extends QueryableModel {
                 await upToDate.save();
             }
         }).catch((error) => {
-            console.error('Failed to process recipient count update', id, errorDiagnostics(error));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to process recipient count update',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
         });
     }
 

@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { column } from '@stamhoofd/node-database';
 import { QueryableModel } from '@stamhoofd/node-sql';
 import {
@@ -10,6 +11,8 @@ import { Formatter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 import type { Group } from './Group.js';
 import type { RegistrationPeriod } from './RegistrationPeriod.js';
+
+const logger = logs.getLogger('@stamhoofd/models');
 export class OrganizationRegistrationPeriod extends QueryableModel {
     static table = 'organization_registration_periods';
 
@@ -111,14 +114,10 @@ export class OrganizationRegistrationPeriod extends QueryableModel {
 
             if (before !== category.categoryIds.length) {
                 shouldSave = true;
-                console.log(
-                    'Deleted ' +
-                        (before - category.categoryIds.length) +
-                        ' category ids from category ' +
-                        category.id +
-                        ', in organization period ' +
-                        this.id,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Deleted category ids from category , in organization period',
+                });
             }
 
             for (const i of category.categoryIds) {
@@ -138,14 +137,10 @@ export class OrganizationRegistrationPeriod extends QueryableModel {
 
             if (filtered.length !== category.groupIds.length) {
                 shouldSave = true;
-                console.log(
-                    'Deleted ' +
-                        (category.groupIds.length - filtered.length) +
-                        ' group ids from category ' +
-                        category.id +
-                        ', in organization period ' +
-                        this.id,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Deleted group ids from category , in organization period',
+                });
                 category.groupIds = filtered;
             }
 
@@ -164,12 +159,10 @@ export class OrganizationRegistrationPeriod extends QueryableModel {
 
         if (!options?.disableSave) {
             if (this.settings.categories.length !== beforeCount) {
-                console.log(
-                    'Deleted ' +
-                        (beforeCount - this.settings.categories.length) +
-                        ' categories from organizaton period ' +
-                        this.id,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Deleted categories from organizaton period',
+                });
                 await this.save();
             } else {
                 if (shouldSave) {

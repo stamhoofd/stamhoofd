@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { column, Database } from '@stamhoofd/node-database';
 import type { EmailInterfaceRecipient } from '@stamhoofd/email';
 import { QueryableModel, SQL, SQLJSONNull } from '@stamhoofd/node-sql';
@@ -16,6 +17,8 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import { QueueHandler } from '@stamhoofd/queues';
+
+const logger = logs.getLogger('@stamhoofd/models');
 
 export class User extends QueryableModel {
     static table = 'users';
@@ -295,7 +298,10 @@ export class User extends QueryableModel {
         }
 
         if (!user.password) {
-            console.log('Tried to log in to a user without a password', user.id);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Tried to log in to a user without a password',
+            });
             return;
         }
 
@@ -305,7 +311,11 @@ export class User extends QueryableModel {
             }
         } catch (error) {
             // internal failure
-            console.error('Failed to check login password', user.id, errorDiagnostics(error));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to check login password',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
         }
     }
 

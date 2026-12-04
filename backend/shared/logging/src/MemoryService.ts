@@ -1,5 +1,8 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import os from 'node:os';
 import v8 from 'node:v8';
+
+const logger = logs.getLogger('@stamhoofd/logging');
 
 export type MemorySample = {
     /** Bytes in use on the V8 heap */
@@ -174,8 +177,13 @@ class StaticMemoryService {
         this.record(sample);
         this.sampleCount++;
 
-        if (this.sampleCount % this.logEvery === 0 || this.isInWarningZone()) {
-            console.log(this.formatSample(sample));
+        const warning = this.isInWarningZone();
+        if (this.sampleCount % this.logEvery === 0 || warning) {
+            logger.emit({
+                eventName: 'process.memory.sample',
+                severityNumber: warning ? SeverityNumber.WARN : SeverityNumber.DEBUG,
+                attributes: sample,
+            });
         }
     }
 

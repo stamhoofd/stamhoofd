@@ -1,9 +1,12 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { EncodeMedium } from '@stamhoofd/common-encoding';
 import type http from 'http';
 
 import { isReadableStream } from './isReadableStream.js';
 import type { Request } from './Request.js';
 import type { Response, SupportedResponseBodyTypes } from './Response.js';
+
+const logger = logs.getLogger('@stamhoofd/node-endpoints');
 
 export class EncodedResponse {
     status = 200;
@@ -39,7 +42,10 @@ export class EncodedResponse {
                     response.body instanceof Buffer ||
                     isReadableStream(response.body)
                 ) {
-                    console.warn('We got a string/Buffer value as body for JSON');
+                    logger.emit({
+                        severityNumber: SeverityNumber.WARN,
+                        body: 'We got a string/Buffer value as body for JSON',
+                    });
                     encoded.body = response.body;
                 } else {
                     if (Array.isArray(response.body)) {
@@ -81,7 +87,10 @@ export class EncodedResponse {
                 ) {
                     encoded.body = response.body;
                 } else {
-                    console.error('Unexpected non-string value as body');
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Unexpected non-string value as body',
+                    });
                     encoded.body = '';
                 }
             }

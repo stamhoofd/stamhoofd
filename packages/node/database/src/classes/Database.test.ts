@@ -1,6 +1,29 @@
+import { logs, type LogRecord } from '@opentelemetry/api';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { Database } from './Database.js';
+
+const emit = vi.fn<(record: LogRecord) => void>();
+
+beforeAll(() => {
+    logs.setGlobalLoggerProvider({ getLogger: () => ({ emit, enabled: () => true }) });
+});
+
+beforeEach(() => {
+    emit.mockClear();
+});
+
+afterAll(() => {
+    logs.disable();
+});
+
+function transactionWarnings() {
+    return emit.mock.calls.filter(
+        ([record]) =>
+            typeof record.body === 'string' &&
+            record.body.startsWith('A query or transaction started after its transaction ended'),
+    );
+}
 
 describe('Database.beginTransaction', () => {
     // Counter to generate unique names so tests don't interfere with each other.
@@ -337,7 +360,6 @@ describe('Database.beginTransaction', () => {
 
         test('Work that runs after the transaction ended does not get its connection, with one warning', async () => {
             // The connection is back in the pool by then, maybe in use by another transaction
-            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
             let later!: Promise<unknown[]>;
 
             await Database.beginTransaction(async () => {
@@ -348,7 +370,7 @@ describe('Database.beginTransaction', () => {
             });
 
             expect(await later).toEqual([undefined, undefined]);
-            expect(warn).toHaveBeenCalledTimes(1);
+            expect(transactionWarnings()).toHaveLength(1);
         });
 
         test('Queries of work that runs after a rollback throw: they belonged to the transaction', async () => {
@@ -386,7 +408,6 @@ describe('Database.beginTransaction', () => {
         });
 
         test('A transaction started by work that runs after a commit commits on its own, with a warning', async () => {
-            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
             const name = uniqueName();
             let later!: Promise<void>;
 
@@ -400,7 +421,7 @@ describe('Database.beginTransaction', () => {
             await later;
 
             expect(await countModels(name)).toEqual(1);
-            expect(warn).toHaveBeenCalledTimes(1);
+            expect(transactionWarnings()).toHaveLength(1);
             await Database.delete('DELETE FROM testModels where name = ?', [name]);
         });
 
@@ -425,7 +446,6 @@ describe('Database.beginTransaction', () => {
         });
 
         test('Work started with outsideTransaction runs outside the transaction, without a warning', async () => {
-            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
             const name = uniqueName();
             let later!: Promise<unknown>;
 
@@ -442,13 +462,12 @@ describe('Database.beginTransaction', () => {
             // Not rolled back: it was not part of the transaction
             expect(await countModels(name)).toEqual(1);
             expect(await later).toBeUndefined();
-            expect(warn).not.toHaveBeenCalled();
+            expect(transactionWarnings()).toHaveLength(0);
 
             await Database.delete('DELETE FROM testModels where name = ?', [name]);
         });
 
         test('afterCommit runs after the commit, outside the transaction', async () => {
-            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
             const name = uniqueName();
             const steps: string[] = [];
             // Asserted after the transaction: errors in the handler are only logged
@@ -470,7 +489,7 @@ describe('Database.beginTransaction', () => {
             expect(steps).toEqual(['transaction', 'after commit']);
             // Without a warning: outside the transaction, not in a transaction that ended
             expect(connectionInHandler).toBeUndefined();
-            expect(warn).not.toHaveBeenCalled();
+            expect(transactionWarnings()).toHaveLength(0);
             expect(countInHandler).toEqual(1);
             await Database.delete('DELETE FROM testModels where name = ?', [name]);
         });
@@ -526,7 +545,6 @@ describe('Database.beginTransaction', () => {
         });
 
         test('afterCommit from work that runs after the commit runs right away, outside it', async () => {
-            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
             let connectionInHandler: unknown = 'not set';
             let later!: Promise<void>;
 
@@ -540,11 +558,10 @@ describe('Database.beginTransaction', () => {
 
             await later;
             expect(connectionInHandler).toBeUndefined();
-            expect(warn).not.toHaveBeenCalled();
+            expect(transactionWarnings()).toHaveLength(0);
         });
 
         test('isInTransaction is only true while the transaction is open, without a warning', async () => {
-            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
             let inside = false;
             let later!: Promise<boolean>;
 
@@ -556,7 +573,7 @@ describe('Database.beginTransaction', () => {
             expect(inside).toBe(true);
             expect(await later).toBe(false);
             expect(Database.isInTransaction()).toBe(false);
-            expect(warn).not.toHaveBeenCalled();
+            expect(transactionWarnings()).toHaveLength(0);
         });
 
         test('afterCommit while the transaction commits runs after the commit', async () => {
@@ -592,7 +609,6 @@ describe('Database.beginTransaction', () => {
             let released = false;
             let later!: Promise<void>;
             // Logs the dropped handlers: the commit may have succeeded anyway
-            const error = vi.spyOn(console, 'error').mockImplementation(() => {});
 
             await expect(
                 Database.beginTransaction(async () => {
@@ -624,8 +640,11 @@ describe('Database.beginTransaction', () => {
             await later;
             expect(ran).toBe(false);
             expect(ranLater).toBe(false);
-            expect(error).toHaveBeenCalledWith(
-                expect.stringContaining('Dropped 1 afterCommit handlers'),
+            expect(emit).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    body: 'Dropped afterCommit handlers of a transaction whose commit failed',
+                    attributes: { afterCommitCount: 1 },
+                }),
             );
 
             // The transaction may still be open on it
@@ -663,7 +682,6 @@ describe('Database.beginTransaction', () => {
 
         test('When the rollback fails, the connection is not given back to the pool', async () => {
             // The transaction may still be open on it
-            vi.spyOn(console, 'error').mockImplementation(() => {});
             let destroyed = false;
             let released = false;
 
@@ -698,7 +716,6 @@ describe('Database.beginTransaction', () => {
         });
 
         test('An error after the commit is logged, not thrown: the transaction did commit', async () => {
-            const error = vi.spyOn(console, 'error').mockImplementation(() => {});
             const name = uniqueName();
 
             await Database.beginTransaction(async () => {
@@ -707,7 +724,11 @@ describe('Database.beginTransaction', () => {
             });
 
             expect(await countModels(name)).toEqual(1);
-            expect(error).toHaveBeenCalled();
+            expect(emit).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    body: 'Failed to run a handler after committing a transaction',
+                }),
+            );
             await Database.delete('DELETE FROM testModels where name = ?', [name]);
         });
     });

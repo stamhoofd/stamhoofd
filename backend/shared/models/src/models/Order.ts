@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { ManyToOneRelation } from '@stamhoofd/node-database';
 import { column } from '@stamhoofd/node-database';
 import { SimpleError } from '@stamhoofd/common-errors';
@@ -31,6 +32,8 @@ import { Payment } from './Payment.js';
 import { Ticket } from './Ticket.js';
 import { Webshop } from './Webshop.js';
 import { WebshopDiscountCode } from './WebshopDiscountCode.js';
+
+const logger = logs.getLogger('@stamhoofd/models');
 
 export class Order extends QueryableModel {
     static table = 'webshop_orders';
@@ -218,7 +221,7 @@ export class Order extends QueryableModel {
 
         // Check we paid at least 1 cent
         // note: do not use cached values such as pricePaid here, because their value could be delayed.
-        console.log('Checking payments for order ' + this.id);
+        logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Checking payments for order' });
         const payments = await Payment.select(SQL.wildcard(Payment.table))
             .join(SQL.join(BalanceItemPayment.table).where('paymentId', SQL.parentColumn('id')))
             .join(
@@ -232,11 +235,17 @@ export class Order extends QueryableModel {
             .fetch();
 
         if (payments.find((p) => p.status === PaymentStatus.Succeeded && p.price > 0)) {
-            console.log('Order ' + this.id + ' has a succeeded payment with price > 0');
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Order has a succeeded payment with price > 0',
+            });
             return true;
         }
 
-        console.log('Order ' + this.id + ' has no succeeded payments with price > 0');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Order has no succeeded payments with price > 0',
+        });
         return false;
     }
 
@@ -266,7 +275,10 @@ export class Order extends QueryableModel {
             return;
         }
 
-        console.log('Undoing payment failed for order ' + this.id);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Undoing payment failed for order',
+        });
         this.markUpdated();
         this.status = OrderStatus.Created;
 
@@ -275,12 +287,10 @@ export class Order extends QueryableModel {
             const webshop = await Webshop.getByID(this.webshopId);
             if (!webshop) {
                 // ignore for now
-                console.error(
-                    'Missing webshop with id ' +
-                        this.webshopId +
-                        ' in webshop stock queue for order ' +
-                        this.id,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Missing webshop with id in webshop stock queue for order',
+                });
                 return;
             }
 
@@ -303,12 +313,10 @@ export class Order extends QueryableModel {
             const webshop = await Webshop.getByID(this.webshopId);
             if (!webshop) {
                 // ignore for now
-                console.error(
-                    'Missing webshop with id ' +
-                        this.webshopId +
-                        ' in webshop stock queue for order ' +
-                        this.id,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Missing webshop with id in webshop stock queue for order',
+                });
                 return;
             }
 
@@ -336,12 +344,10 @@ export class Order extends QueryableModel {
                     const webshop = await Webshop.getByID(this.webshopId);
                     if (!webshop) {
                         // ignore for now
-                        console.error(
-                            'Missing webshop with id ' +
-                                this.webshopId +
-                                ' in webshop stock queue for order ' +
-                                this.id,
-                        );
+                        logger.emit({
+                            severityNumber: SeverityNumber.ERROR,
+                            body: 'Missing webshop with id in webshop stock queue for order',
+                        });
                         return;
                     }
 
@@ -530,7 +536,10 @@ export class Order extends QueryableModel {
                 const updated = Order.updateTimeSlotStock(timeSlot, this.data, add);
                 changed = changed || updated;
             } else {
-                console.error('Missing timeslot ' + s.id + ' in webshop ' + this.webshopId);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Missing timeslot in webshop',
+                });
             }
         }
 
@@ -656,7 +665,10 @@ export class Order extends QueryableModel {
                 if (ticket.isDeleted) {
                     continue;
                 }
-                console.log('Deleting ticket for order ' + this.id + ', ticket id = ' + ticket.id);
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Deleting ticket for order',
+                });
                 await ticket.softDelete();
             }
             return { tickets: [], didCreateTickets: false };
@@ -792,7 +804,10 @@ export class Order extends QueryableModel {
         tickets = mergedTickets;
 
         // Wait to save them all
-        console.log('Saving merged tickets for order ' + this.id);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Saving merged tickets for order',
+        });
         await Promise.all(tickets.map((ticket) => ticket.save()));
 
         // Delete others
@@ -801,9 +816,10 @@ export class Order extends QueryableModel {
                 if (existing.isDeleted) {
                     continue;
                 }
-                console.log(
-                    'Deleting ticket for order ' + this.id + ', ticket id = ' + existing.id,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Deleting ticket for order',
+                });
                 await existing.softDelete();
             }
         }
@@ -845,7 +861,10 @@ export class Order extends QueryableModel {
             organization,
         );
         if (!webshop) {
-            console.error('Missing webshop for order ' + this.id);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Missing webshop for order',
+            });
             return;
         }
 

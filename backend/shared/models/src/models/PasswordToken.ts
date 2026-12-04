@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { ManyToOneRelation } from '@stamhoofd/node-database';
 import { column, Database } from '@stamhoofd/node-database';
 import { QueryableModel } from '@stamhoofd/node-sql';
@@ -6,6 +7,8 @@ import crypto from 'crypto';
 
 import { User } from './User.js';
 import { SimpleError } from '@stamhoofd/common-errors';
+
+const logger = logs.getLogger('@stamhoofd/models');
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const bs58 = basex(ALPHABET);
 
@@ -89,7 +92,10 @@ export class PasswordToken extends QueryableModel {
         const user = User.fromRow(rows[0]['user']) || null;
 
         if (!user) {
-            console.error('Password token without a valid user!');
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Password token without a valid user',
+            });
             return undefined;
         }
 

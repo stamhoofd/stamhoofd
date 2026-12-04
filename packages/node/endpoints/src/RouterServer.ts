@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import {
     errorDiagnostics,
     isSimpleError,
@@ -16,6 +17,8 @@ import type { RequestMiddleware } from './RequestMiddleware.js';
 import { Response } from './Response.js';
 import type { ResponseMiddleware } from './ResponseMiddleware.js';
 import type { Router } from './Router.js';
+
+const logger = logs.getLogger('@stamhoofd/node-endpoints');
 
 type HttpsOptions = {
     key: Buffer;
@@ -79,7 +82,11 @@ export class RouterServer {
             try {
                 await middleware.handleResponse(request, response, e);
             } catch (error) {
-                console.error('Error in response middleware', errorDiagnostics(error));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Error in response middleware',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
             }
         }
 
@@ -89,7 +96,10 @@ export class RouterServer {
             request.setVersionIfNotSet();
             const encodedResponse = EncodedResponse.encode(response, request);
             if (res.headersSent) {
-                console.error('Headers already sent, cannot send error to client');
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Headers already sent, cannot send error to client',
+                });
 
                 // Somehow indicate to the client that something went wrong - since we already wrote the status code
                 res.end();
@@ -97,25 +107,40 @@ export class RouterServer {
                 this.setHead(res, encodedResponse);
 
                 if (isReadableStream(encodedResponse.body)) {
-                    console.error('Cannot use Readable streams for error responses');
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Cannot use Readable streams for error responses',
+                    });
                     res.end();
                 } else {
                     res.end(encodedResponse.body);
                 }
             }
         } catch (error) {
-            console.error('Failed to end error response', errorDiagnostics(error));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to end error response',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
             try {
                 res.statusCode = 500;
                 res.end('Internal server error');
             } catch (error) {
-                console.error('Failed to end error response with body', errorDiagnostics(error));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to end error response with body',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
 
                 // Try to hangup connection
                 try {
                     res.socket?.end();
                 } catch (error) {
-                    console.error('Failed to hangup connection', errorDiagnostics(error));
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to hangup connection',
+                        attributes: { errorType: errorDiagnostics(error).errorType },
+                    });
                 }
             }
         }
@@ -151,14 +176,21 @@ export class RouterServer {
                 }
                 request = Request.fromHttp(req);
             } catch (error) {
-                console.error('Invalid incoming HTTP request', errorDiagnostics(error));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Invalid incoming HTTP request',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
                 res.end();
                 return;
             }
 
             try {
                 if (this.verbose) {
-                    console.log('Processing HTTP request');
+                    logger.emit({
+                        severityNumber: SeverityNumber.DEBUG,
+                        body: 'Processing HTTP request',
+                    });
                 }
 
                 let run = async () => {
@@ -230,18 +262,27 @@ export class RouterServer {
 
                 if (isReadableStream(encodedResponse.body)) {
                     const stream = encodedResponse.body;
-                    console.log('Streaming data to client');
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'Streaming data to client',
+                    });
 
                     await pipeline(stream, res);
 
-                    console.log('Successfully streamed data to client');
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'Successfully streamed data to client',
+                    });
                 } else {
                     res.end(encodedResponse.body);
                 }
 
                 // Write to logs
                 if (this.verbose) {
-                    console.log('Finished writing HTTP response');
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'Finished writing HTTP response',
+                    });
                 }
             } catch (e) {
                 await this.processError(res, e, request);
@@ -249,7 +290,11 @@ export class RouterServer {
             }
         } catch (error) {
             // Catch errors in error logic
-            console.error('Failed to handle HTTP request', errorDiagnostics(error));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to handle HTTP request',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
         }
     }
 
@@ -266,14 +311,16 @@ export class RouterServer {
         this.server.timeout = 10000;
 
         this.server.listen(port, '0.0.0.0', () => {
-            console.debug(
-                `Server running at ${this.httpsOptions ? 'https' : 'http'}://0.0.0.0:${port}`,
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.DEBUG,
+                body: 'HTTP server listening',
+                attributes: { protocol: this.httpsOptions ? 'https' : 'http', port },
+            });
         });
     }
 
     async close(): Promise<void> {
-        console.log(`Stoppping ${this.httpsOptions ? 'HTTPS' : 'HTTP'} server...`);
+        logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Stopping HTTP listener' });
         return new Promise((resolve, reject) => {
             if (!this.server) {
                 reject(new Error('Already stopped.'));

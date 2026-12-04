@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { promises as fs } from 'fs';
 import type http from 'http';
 
@@ -5,6 +6,8 @@ import { Response } from './Response.js';
 import { Endpoint } from './Endpoint.js';
 import type { Request } from './Request.js';
 import type { DecodedRequest } from './DecodedRequest.js';
+
+const logger = logs.getLogger('@stamhoofd/node-endpoints');
 
 async function directoryExists(filePath): Promise<boolean> {
     try {
@@ -52,7 +55,10 @@ export class Router {
         for (const f of folderQueue) {
             if (await directoryExists(f)) {
                 if (this.verbose) {
-                    console.log('Endpoints from ' + f);
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'Loading HTTP endpoint modules',
+                    });
                 }
                 await this.loadEndpoints(f);
             }
@@ -80,7 +86,10 @@ export class Router {
                 const element = imported[key];
                 if (isEndpointType(element)) {
                     if (this.verbose) {
-                        console.log('Loaded ' + key);
+                        logger.emit({
+                            body: 'Loaded HTTP endpoint',
+                            severityNumber: SeverityNumber.INFO,
+                        });
                     }
                     this.endpoints.push(new element());
                 }

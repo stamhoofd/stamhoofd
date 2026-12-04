@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { column } from '@stamhoofd/node-database';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { QueueHandler } from '@stamhoofd/queues';
@@ -32,6 +33,8 @@ import type { RegistrationWithMember } from './Member.js';
 import { Member } from './Member.js';
 import { Registration } from './Registration.js';
 import { User } from './User.js';
+
+const logger = logs.getLogger('@stamhoofd/models');
 
 export interface DocumentDebtor {
     debtor: Parent;
@@ -725,12 +728,10 @@ export class DocumentTemplate extends QueryableModel {
                                 fieldAnswers.set(field.id, clone);
                                 break;
                             } else {
-                                console.warn(
-                                    'Found type mismatch for default data: ' +
-                                        linkedToMemberAnswerSettingsId +
-                                        ' - ' +
-                                        field.id,
-                                );
+                                logger.emit({
+                                    severityNumber: SeverityNumber.WARN,
+                                    body: 'Found type mismatch for default data',
+                                });
                             }
                         }
                     }
@@ -1147,7 +1148,10 @@ export class DocumentTemplate extends QueryableModel {
                 );
 
                 if (age === null) {
-                    console.warn('Missing member age checking maxAge');
+                    logger.emit({
+                        severityNumber: SeverityNumber.WARN,
+                        body: 'Missing member age checking maxAge',
+                    });
                     return false;
                 }
 
@@ -1155,7 +1159,10 @@ export class DocumentTemplate extends QueryableModel {
                     return false;
                 }
             } else {
-                console.warn('Missing registration.startDate in fieldAnswers when checking maxAge');
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Missing registration.startDate in fieldAnswers when checking maxAge',
+                });
             }
         }
 
@@ -1231,7 +1238,10 @@ export class DocumentTemplate extends QueryableModel {
                 return documents;
             }
 
-            console.log('Building all documents for template', this.id);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Building all documents for template',
+            });
             const documentSet: Map<string, Document> = new Map();
 
             for (const groupDefinition of this.privateSettings.groups) {
@@ -1247,7 +1257,11 @@ export class DocumentTemplate extends QueryableModel {
                 }
             }
 
-            console.log('Built all documents for template', this.id, documentSet.size);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Built all documents for template',
+                attributes: { documentSetCount: documentSet.size },
+            });
             abort.throwIfAborted();
 
             // Documents without a matching registration, also when the group or member was deleted
