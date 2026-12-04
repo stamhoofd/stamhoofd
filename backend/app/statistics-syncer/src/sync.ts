@@ -1,3 +1,5 @@
+import { trace } from '@opentelemetry/api';
+import { withSpan } from '@stamhoofd/common-opentelemetry-decorators';
 import type { SQLResultNamespacedRow } from '@stamhoofd/node-database';
 import {
     Group,
@@ -36,6 +38,8 @@ import {
 import { syncSource } from './sources.js';
 import { nextWatermark, readSyncState, writeSyncState } from './sync-state.js';
 import { deleteRows, iterateIds, upsertRows } from './writer.js';
+
+const tracer = trace.getTracer('@stamhoofd/backend-statistics-syncer');
 
 /**
  * How far before the watermark a run starts reading again. A row that was written while the previous
@@ -928,15 +932,21 @@ export async function syncStatisticsDeletes(): Promise<void> {
  * cron that schedules them.
  */
 export async function runStatisticsCycle(): Promise<void> {
-    await syncStatistics();
+    await withSpan(
+        'statistics.cycle',
+        async () => {
+            await withSpan('statistics.incremental', syncStatistics, { tracer });
 
-    // After the incremental pass, never next to it: reconciling first would see a row the sync is
-    // about to write back and one that was deleted since the sync read it as equally present,
-    // leaving the deleted one behind for a full day.
-    await syncStatisticsDeletes();
+            // After the incremental pass, never next to it: reconciling first would see a row the sync is
+            // about to write back and one that was deleted since the sync read it as equally present,
+            // leaving the deleted one behind for a full day.
+            await withSpan('statistics.deletes', syncStatisticsDeletes, { tracer });
 
-    // Last, and only when both passes came through: a locked period has had the changes and the
-    // deletions of the day it was locked written by now, so its numbers are final. A pass that threw
-    // never gets here, which leaves the period to be read again by the next run.
-    await settleLockedPeriods();
+            // Last, and only when both passes came through: a locked period has had the changes and the
+            // deletions of the day it was locked written by now, so its numbers are final. A pass that threw
+            // never gets here, which leaves the period to be read again by the next run.
+            await withSpan('statistics.settle', settleLockedPeriods, { tracer });
+        },
+        { tracer },
+    );
 }

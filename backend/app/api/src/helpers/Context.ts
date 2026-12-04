@@ -1,4 +1,5 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs, SeverityNumber, trace } from '@opentelemetry/api';
+import { instrument } from '@stamhoofd/common-opentelemetry-decorators';
 import { Request } from '@stamhoofd/node-endpoints';
 import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
 import { I18n } from '@stamhoofd/backend-i18n';
@@ -9,7 +10,14 @@ import { AdminPermissionChecker } from './AdminPermissionChecker.js';
 import { contextStorage } from './ContextStorage.js';
 import { TwoFactorHelper } from './TwoFactorHelper.js';
 
+const tracer = trace.getTracer('@stamhoofd/backend');
 const logger = logs.getLogger('@stamhoofd/backend');
+
+type AuthenticationOptions = {
+    allowMFASetupToken?: boolean;
+    allowWithoutAccount?: boolean;
+    allowUnscoped?: boolean;
+};
 
 export const apiUserRateLimiter = new RateLimiter({
     limits: [
@@ -253,13 +261,10 @@ export class ContextInstance {
         return await this.setOptionalOrganizationScope(options);
     }
 
+    @instrument('organization.resolve_scope', { tracer })
     async setOrganizationScope(options?: { willAuthenticate?: boolean }) {
-        if (!options) {
-            options = {};
-        }
-
         const organization = await Organization.fromApiHost(this.request.host, {
-            allowInactive: options.willAuthenticate ?? true,
+            allowInactive: options?.willAuthenticate ?? true,
         });
 
         this.organization = organization;
@@ -310,25 +315,27 @@ export class ContextInstance {
         }
     }
 
+    /** Authenticates the caller, accepting an MFA setup token when explicitly allowed. */
     async authenticate(options: {
         allowMFASetupToken: true;
         allowWithoutAccount?: boolean;
         allowUnscoped?: boolean;
     }): Promise<{ user: User; token: Token } | { user: User; setupToken: MFAToken }>;
+    /** Authenticates the caller with a regular token. */
     async authenticate(options?: {
         allowMFASetupToken?: false | undefined;
         allowWithoutAccount?: boolean;
         allowUnscoped?: boolean;
     }): Promise<{ user: User; token: Token }>;
+    /** Validates credentials against the requested scope and resolves the authenticated user. */
+    @instrument('auth.authenticate', { tracer })
     async authenticate({
         allowWithoutAccount = false,
         allowUnscoped = false,
         allowMFASetupToken = false,
-    }: {
-        allowMFASetupToken?: boolean;
-        allowWithoutAccount?: boolean;
-        allowUnscoped?: boolean;
-    } = {}): Promise<{ user: User; token: Token } | { user: User; setupToken: MFAToken }> {
+    }: AuthenticationOptions = {}): Promise<
+        { user: User; token: Token } | { user: User; setupToken: MFAToken }
+    > {
         const header = this.request.headers.authorization;
 
         if (!header) {

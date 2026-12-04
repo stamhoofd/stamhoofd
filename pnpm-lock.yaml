@@ -548,6 +548,9 @@ importers:
       '@stamhoofd/common-filters':
         specifier: workspace:*
         version: link:../../../packages/common/filters
+      '@stamhoofd/common-opentelemetry-decorators':
+        specifier: workspace:*
+        version: link:../../../packages/common/opentelemetry-decorators
       '@stamhoofd/crons':
         specifier: workspace:*
         version: link:../../shared/crons
@@ -927,6 +930,9 @@ importers:
       '@stamhoofd/common-errors':
         specifier: workspace:*
         version: link:../../../packages/common/errors
+      '@stamhoofd/common-opentelemetry-decorators':
+        specifier: workspace:*
+        version: link:../../../packages/common/opentelemetry-decorators
       '@stamhoofd/crons':
         specifier: workspace:*
         version: link:../../shared/crons

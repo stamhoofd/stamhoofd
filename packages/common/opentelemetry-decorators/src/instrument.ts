@@ -1,5 +1,5 @@
 import { context, createContextKey, SpanStatusCode, trace } from '@opentelemetry/api';
-import type { Attributes, Span } from '@opentelemetry/api';
+import type { Attributes, Span, Tracer } from '@opentelemetry/api';
 
 const fieldsKey = createContextKey('stamhoofd.telemetry.fields');
 const sinkKey = createContextKey('stamhoofd.telemetry.log-sink');
@@ -118,9 +118,10 @@ export function log(level: LogLevel, message: string, fields: Attributes = {}): 
 }
 
 /** Options evaluated for each invocation of an instrumented function or method. */
-export type InstrumentOptions<Args extends unknown[]> = {
-    /** Human-readable action, not inherited by children. Unlabelled operations remain trace-only in the CLI. */
-    label?: string;
+export type InstrumentOptions<Args extends unknown[]> = Pick<
+    WithSpanOptions,
+    'tracer' | 'label'
+> & {
     /** Explicitly select non-secret attributes. Arguments and results are never captured automatically. */
     fields?: (args: Args) => Attributes;
 };
@@ -138,7 +139,9 @@ function wrapFunction<This, Args extends unknown[], Result>(
                 ...(context.active().getValue(fieldsKey) as Attributes | undefined),
                 ...options.fields?.(args),
             };
-            span = trace.getTracer('@stamhoofd/common-opentelemetry-decorators').startSpan(name, {
+            const tracer =
+                options.tracer ?? trace.getTracer('@stamhoofd/common-opentelemetry-decorators');
+            span = tracer.startSpan(name, {
                 attributes: {
                     ...fields,
                     ...(options.label ? { [operationLabel]: options.label } : {}),
@@ -259,6 +262,8 @@ export function instrument<This, Args extends unknown[], Result>(
 
 /** Options for immediately executing work with {@link withSpan}. */
 export type WithSpanOptions = {
+    /** Service tracer to use instead of the instrumentation package’s default tracer. */
+    tracer?: Tracer;
     /** Human-readable action, not inherited by children. Unlabelled operations remain trace-only in the CLI. */
     label?: string;
     /** Explicit non-secret attributes, overriding inherited fields for this scope. */
@@ -270,8 +275,7 @@ export type WithSpanOptions = {
  *
  * @param name - Stable operation name for tracing.
  * @param callback - Synchronous or native Promise-returning work to execute once.
- * @param options - Presentation label and fields supplied directly, without an
- * argument selector.
+ * @param options - Service tracer and optional presentation label and fields.
  * @returns The callback's synchronous result or a Promise with its fulfillment
  * value. Application errors and rejection reasons propagate unchanged.
  * @remarks Uses the same lifecycle, field inheritance and telemetry-error
@@ -295,7 +299,7 @@ export function withSpan<Result>(
     options: WithSpanOptions = {},
 ): Result {
     return wrapFunction(name, callback, {
-        label: options.label,
+        ...options,
         fields: () => options.fields ?? {},
     })();
 }

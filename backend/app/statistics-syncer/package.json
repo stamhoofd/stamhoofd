@@ -39,6 +39,7 @@
         "@opentelemetry/api": "1.10.0",
         "@stamhoofd/common-encoding": "workspace:*",
         "@stamhoofd/common-errors": "workspace:*",
+        "@stamhoofd/common-opentelemetry-decorators": "workspace:*",
         "@stamhoofd/node-application": "workspace:*",
         "@stamhoofd/node-database": "workspace:*",
         "@stamhoofd/backend-env": "workspace:*",

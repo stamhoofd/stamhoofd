@@ -1,4 +1,5 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs, SeverityNumber, trace } from '@opentelemetry/api';
+import { instrument, withSpan } from '@stamhoofd/common-opentelemetry-decorators';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { signInternal } from '@stamhoofd/backend-env';
@@ -23,6 +24,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { rendererPostUrl, requestRenderedPdf } from './RendererClient.js';
 import { UploadedFileService } from './UploadedFileService.js';
 
+const tracer = trace.getTracer('@stamhoofd/backend');
 const logger = logs.getLogger('@stamhoofd/backend');
 
 export class InvoicePdfService {
@@ -223,6 +225,7 @@ export class InvoicePdfService {
         return renderedHtml;
     }
 
+    @instrument('invoice.upload', { tracer })
     static async uploadPdf(invoice: Invoice, fileContent: Buffer) {
         const fileId = uuidv4();
 
@@ -363,7 +366,7 @@ export class InvoicePdfService {
                 const url = rendererPostUrl(STAMHOOFD);
                 const buffer = await requestRenderedPdf(url, form, grant, controller.signal);
                 invoice.pdf = await this.uploadPdf(invoice, buffer);
-                await invoice.save();
+                await withSpan('invoice.persist', () => invoice.save(), { tracer });
             }
         } catch (err) {
             logger.emit({

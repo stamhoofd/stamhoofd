@@ -18,3 +18,7 @@ trace proof leaves the request in its own trace and does not affect render
 authorization. The renderer does not accept `tracestate` or baggage on this edge.
 `stam dev` gives the API a direct connection to the development renderer's
 loopback listener. Browser PDF requests still use the public renderer domain.
+
+Each browser attempt has a `pdf.render` span with its retry index. A failed
+attempt records a fixed failure type; document contents and browser errors are
+excluded from the span.

@@ -1,109 +1,94 @@
 # OpenTelemetry decorators
 
-Runtime-neutral instrumentation using the official OpenTelemetry API. Importing this
-package does not configure an SDK, export telemetry, or write logs. The application
-must initialize an SDK and context manager before executing instrumented operations.
+Use `@stamhoofd/common-opentelemetry-decorators` to measure a method, function, or block of work. The application configures the OpenTelemetry SDK and context manager; importing the package does not start an exporter or write logs.
 
-## Choose an entry point
+## Choose a span boundary
 
-| API                                  | Use when                                                             |
-| ------------------------------------ | -------------------------------------------------------------------- |
-| `@instrument(name, options?)`        | Decorating a method.                                                 |
-| `instrument(name, fn, options?)`     | Defining a reusable instrumented function. Each call creates a span. |
-| `withSpan(name, callback, options?)` | Executing a block of work immediately inside a span.                 |
+| API                                  | Use when                                                      |
+| ------------------------------------ | ------------------------------------------------------------- |
+| `@instrument(name, options?)`        | Each call to a method should create a span.                   |
+| `instrument(name, fn, options?)`     | You want a reusable function that starts a span on each call. |
+| `withSpan(name, callback, options?)` | You want to run a block immediately inside a span.            |
 
-`instrument` distinguishes the forms by its second argument: a function creates
-a wrapper, while an options object (or no argument) creates a decorator.
-It replaces the former `instrumentFunction` export.
+Pass your module’s `tracer` to keep the service’s instrumentation scope. Use a stable operation name and select fields explicitly; arguments, results, and exception messages are never captured automatically.
 
 ```ts
-import { instrument, withSpan, log } from '@stamhoofd/common-opentelemetry-decorators';
+import { trace } from '@opentelemetry/api';
+import { instrument, withSpan } from '@stamhoofd/common-opentelemetry-decorators';
 
-class Service {
-    @instrument('service.sync', { fields: ([name]: [string]) => ({ environment: name }) })
-    async sync(name: string) {
-        log('info', 'Synchronizing');
+const tracer = trace.getTracer('@stamhoofd/backend');
+
+class InvoiceService {
+    @instrument('invoice.generate', { tracer })
+    async generate(invoice: Invoice) {
+        // Only the save is timed as invoice.persist; generation is its parent span.
+        await withSpan('invoice.persist', () => invoice.save(), { tracer });
+    }
+}
+```
+
+The method decorator uses TypeScript’s `experimentalDecorators`. Both forms of `instrument` accept a `fields` function that selects attributes from the argument tuple; decorator selectors may need an explicit tuple type. `withSpan` accepts a plain `fields` object.
+
+For a standalone function, wrap it once and call the returned function. This example records the batch size without recording the rows:
+
+```ts
+const saveBatch = instrument('import.save_batch', saveRows, {
+    tracer,
+    fields: ([rows]) => ({ 'batch.size': rows.length }),
+});
+await saveBatch(rows);
+```
+
+## When a span ends
+
+All three forms preserve synchronous results and end the span when the function returns or its native Promise settles. A throw or rejection marks the span `ERROR` and propagates the original error. Use `markSpanFailed()` when a result indicates failure without throwing; it marks the active span without ending it.
+
+```ts
+import { markSpanFailed, withSpan } from '@stamhoofd/common-opentelemetry-decorators';
+
+const exitCode = await withSpan('build.check', async () => {
+    const code = await runChecks();
+    if (code !== 0) markSpanFailed();
+    return code;
+});
+```
+
+Await all work that belongs to the operation. Returning a stream, generator, or non-native thenable does not keep the span open while it is consumed. For those lifetimes, end the span explicitly at the completion event.
+
+## Context and CLI output
+
+Nested operations inherit `fields` through OpenTelemetry context and can override them locally. This requires a working async context manager; the CLI uses the Node SDK, and browser context propagation across `await` is not guaranteed. A `label` applies only to its own span: the CLI uses `operation.label` for progress lines, while unlabelled spans remain available for tracing.
+
+`withLogSink(sink, callback)` directs output to a synchronous sink for the duration of the callback’s context. `log()` merges inherited fields, then message fields, then valid active trace and span IDs. It returns `true` only if the sink acknowledges the entire message; absent, filtering, or throwing sinks leave it unacknowledged. Use `hasLogSink()` if an adapter needs a fallback. The caller owns buffering, flushing, and disposal.
+
+Use `diagnostic()` for command, output, and failure messages. Commands and ordinary output use debug severity, output with `always: true` uses info, and failures use error. A failure diagnostic does not mark the span failed. Diagnostics go to the sink rather than becoming span events; passing a sink directly bypasses `log()`’s field and trace-ID enrichment.
+
+```ts
+import {
+    diagnostic,
+    hasLogSink,
+    log,
+    withLogSink,
+} from '@stamhoofd/common-opentelemetry-decorators';
+
+function showBuildCommand() {
+    if (hasLogSink()) {
+        diagnostic({ kind: 'command', message: 'pnpm build' });
+    } else {
+        process.stderr.write('pnpm build\n');
     }
 }
 
-const sync = instrument(
-    'service.sync',
-    async (name: string) => {
-        log('info', 'Synchronizing');
+withLogSink(
+    (level, message) => {
+        process.stderr.write(`[${level}] ${message}\n`);
+        return true;
     },
-    { fields: ([name]) => ({ environment: name }) },
-);
-
-await sync('production');
-
-// Immediate execution uses plain fields rather than an argument selector.
-await withSpan(
-    'service.sync',
-    async () => {
-        log('info', 'Synchronizing');
+    () => {
+        showBuildCommand();
+        log('info', 'Starting build', { target: 'api' });
     },
-    { label: 'Synchronizing', fields: { environment: 'production' } },
 );
 ```
 
-The decorator supports the repository's legacy TypeScript method decorators
-(`experimentalDecorators`), not standard ECMAScript decorators. Its field selector
-may need an explicit argument tuple annotation; wrapper selectors infer arguments
-from the supplied function.
-
-## Span lifecycle
-
-The wrapper preserves `this`, synchronous returns, Promise results and thrown errors.
-`withSpan` preserves synchronous results too; it does not always return a Promise.
-Both automatically end the span on return or native Promise settlement and mark
-thrown/rejected failures as ERROR. Unlike OpenTelemetry's `startActiveSpan`, there
-is no manual `span.end()` call. Use `markSpanFailed()` for a failure represented
-by a result rather than an exception; it marks the active span without ending it.
-
-Synchronous sink, attribute-selector and span-processor failures are isolated from
-application results. Sinks are synchronous callbacks; asynchronous transports must
-handle their own rejection and buffering. SDK startup/shutdown remains application-owned.
-Streams, thenables other than native Promises, and generators are not asynchronous
-lifetimes supported by this API. Select attributes explicitly; arguments, return
-values and exception messages are never recorded automatically.
-Await all work belonging to the operation inside its callback; detached work is
-not included in the span's lifetime.
-
-## Fields, labels and logging
-
-Set `label` on an instrumented operation to add the `operation.label` span
-attribute. Renderers consume native span start/end notifications for progress;
-labels are not inherited by nested operations. Unlabelled spans remain traceable
-without producing progress lines. Explicit `log` calls inherit context and IDs;
-`diagnostic.kind` identifies command, stdout and stderr events. Output events are
-delivered to the scoped sink, not attached to exported spans. `hasLogSink` lets
-adapters provide a fallback when used outside an instrumented application.
-
-Nested instrumented operations inherit selected fields through OpenTelemetry Context;
-child fields override parent fields locally. `withLogSink` installs a scoped logging
-destination. Records include inherited fields and valid active trace/span IDs.
-This requires a working async context manager; the CLI uses the Node SDK. Browser
-async inheritance is not guaranteed and needs a separate context strategy.
-
-Run `pnpm stam test opentelemetry-decorators` for verification.
-
-Use `diagnostic({ kind: 'command', message })`, `{ kind: 'output', stream,
-message, always? }`, or `{ kind: 'failure', message }` instead of constructing
-diagnostic attributes manually. These use the scoped sink and inherited fields.
-A sink returns `true` only if it presented the entire message. Filtering, failed
-delivery, and legacy void sinks are unacknowledged. `log` and `diagnostic` return
-this acknowledgement so callers can avoid repeating already presented details.
-
-`log` merges inherited fields, explicit message fields, then valid active
-`trace_id` and `span_id` values in that order. `withLogSink(sink, callback)` installs
-a sink for the callback's context; nested scopes can override it. It does not flush
-or dispose the sink. Without a sink, `log` returns false.
-
-Diagnostics use debug severity for commands and ordinary output, info for output
-with `always: true`, and error for failures. A failure diagnostic does not itself
-mark the span failed. Passing a custom sink to `diagnostic(event, sink)` bypasses
-`log`: that sink receives only the diagnostic-kind attribute, without inherited
-fields or trace IDs automatically added.
-
-Public exports include TSDoc contracts and examples for editor hover help in
-[`src/instrument.ts`](src/instrument.ts).
+See the [API TSDoc](src/instrument.ts) for signatures and examples. Run `pnpm stam test opentelemetry-decorators` to verify the package.

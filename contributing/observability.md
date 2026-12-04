@@ -54,19 +54,7 @@ are separate from logging.
 
 A span measures one operation within a trace. Keep it active while the work runs so nested operations can appear as child spans.
 
-```ts
-import { trace } from '@opentelemetry/api';
-
-const tracer = trace.getTracer('@stamhoofd/node-sql');
-
-await tracer.startActiveSpan('mysql.execute', async (span) => {
-    try {
-        return await executeQuery();
-    } finally {
-        span.end();
-    }
-});
-```
+Use `@instrument` when a span covers a whole method and `withSpan` for a block within it. Pass the package’s tracer to preserve its instrumentation scope. See [OpenTelemetry decorators](../packages/common/opentelemetry-decorators/README.md#choose-a-span-boundary) for examples and when to manage a span’s lifetime explicitly.
 
 A slow-query warning emitted inside an active span can carry its trace and span IDs, so someone investigating the warning can find the surrounding request. Emit the warning and record metrics even when the trace isn’t sampled.
 

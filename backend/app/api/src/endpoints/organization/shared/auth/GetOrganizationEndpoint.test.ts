@@ -1,3 +1,6 @@
+import { context, propagation, trace } from '@opentelemetry/api';
+import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
+import { initializeTelemetry } from '@stamhoofd/node-application';
 import { Request } from '@stamhoofd/node-endpoints';
 import { OrganizationFactory, Token, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -33,6 +36,50 @@ describe('Endpoint.GetOrganization', () => {
 
         expect(response.body.id).toEqual(organization.id);
         expect(response.body.privateMeta).toEqual(null);
+    });
+
+    test('scopes organization lookup, authentication and assembly to the caller trace', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const user = await new UserFactory({ organization }).create();
+        const token = await SessionService.createSession(user);
+        const request = Request.buildJson('GET', '/v3/organization', organization.getApiHost());
+        request.headers.authorization = 'Bearer ' + token.accessToken;
+
+        const exporter = new InMemorySpanExporter();
+        const telemetry = initializeTelemetry('api', {
+            traces: () => new SimpleSpanProcessor({ exporter }),
+        });
+        try {
+            await trace.getTracer('test').startActiveSpan('test.organization', async (span) => {
+                try {
+                    await testServer.test(endpoint, request);
+                } finally {
+                    span.end();
+                }
+            });
+            const spans = exporter.getFinishedSpans();
+            const caller = spans.find((span) => span.name === 'test.organization')!;
+            const assembly = spans.find((span) => span.name === 'organization.assemble')!;
+            const expectedParents = [
+                ['organization.resolve_scope', caller],
+                ['auth.authenticate', caller],
+                ['organization.assemble', caller],
+                ['organization.period_groups', assembly],
+                ['organization.webshop_previews', assembly],
+            ] as const;
+            for (const [name, parent] of expectedParents) {
+                const stages = spans.filter((span) => span.name === name);
+                expect(stages).toHaveLength(1);
+                expect(stages[0]!.parentSpanContext?.spanId).toBe(parent.spanContext().spanId);
+                expect(stages[0]!.spanContext().traceId).toBe(parent.spanContext().traceId);
+                expect(stages[0]!.attributes).toEqual({});
+            }
+        } finally {
+            await telemetry.shutdown();
+            context.disable();
+            propagation.disable();
+            trace.disable();
+        }
     });
 
     test('Get organization as admin', async () => {

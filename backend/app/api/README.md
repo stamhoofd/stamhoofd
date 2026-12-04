@@ -38,6 +38,15 @@ pnpm stam dev backend
 
 The API exports `@stamhoofd/backend/application`. See [One API, two runners](../../../packages/node/application/README.md#one-api-two-runners) for the development and PM2 entry points and their dependencies.
 
+## Workflow traces
+
+Organization traces separate scope resolution, authentication and assembly.
+Assembly contains the period/group and webshop-preview stages. Invoice PDF
+traces separate the authenticated renderer call, storage upload and invoice
+save. Stages use the active trace when available and start a new trace
+otherwise. They use fixed names and omit document, credential and organization
+data.
+
 ## Testing
 
 From the repository root:

@@ -35,3 +35,7 @@ A period the administration has locked stops being synced as well, one run later
 sees the lock still writes the changes and the deletions of that day, and settles the period at the
 end if it came through in full. Unlocking a period brings it back into the sync, unless it ended more
 than a year ago.
+
+The `statistics.cycle` span covers the whole sync. Its `statistics.incremental`,
+`statistics.deletes`, and `statistics.settle` children show the three passes in
+order. A failed pass ends the cycle before the remaining passes run.
