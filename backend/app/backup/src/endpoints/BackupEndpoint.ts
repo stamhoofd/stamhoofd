@@ -2,7 +2,7 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import { AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import { backup } from '../helpers/backup.js';
 
 const logger = logs.getLogger('@stamhoofd/backend-backup');
@@ -54,13 +54,14 @@ export class BackupEndpoint extends Endpoint<Params, Query, Body, ResponseBody> 
             });
         }
 
-        backup().catch(() =>
+        backup().catch((error) => {
+            console.error('Backup failed', errorDiagnostics(error));
             logger.emit({
                 eventName: 'worker.failed',
                 severityNumber: SeverityNumber.ERROR,
                 attributes: { worker: 'backup' },
-            }),
-        );
+            });
+        });
 
         const response = new Response('Scheduled backup');
         response.status = 201;

@@ -123,7 +123,7 @@ export async function cleanBackups() {
         const filename = path.basename(file.key);
         if (filename.startsWith(BACKUP_PREFIX) && filename.endsWith('.gz.enc')) {
             if (filename < boundaryFileName) {
-                console.log('Deleting old backup ' + filename);
+                console.log('Deleting old backup');
 
                 await client.send(
                     new DeleteObjectCommand({
@@ -141,7 +141,7 @@ export async function cleanBackups() {
 
     if (!LAST_BACKUP && lastBackup) {
         // Read timestamp from last backup file
-        console.log('Setting last backup timestamp from last backup ' + lastBackup.key);
+        console.log('Setting last backup timestamp from stored backup');
         LAST_BACKUP = {
             date: getBackupFileDate(path.basename(lastBackup.key)),
             size: lastBackup.size,
@@ -170,7 +170,7 @@ export async function cleanBinaryLogBackups() {
 
     for (let i = 0; i < numberToDelete; i++) {
         const file = allBackups[i];
-        console.log('Deleting old binary log ' + file.key);
+        console.log('Deleting old binary log');
 
         await client.send(
             new DeleteObjectCommand({
@@ -297,8 +297,6 @@ export function getBackupFileDate(filename: string) {
             hour,
             minute,
         },
-        'from',
-        dateString,
     );
 
     // Convert Brussels timeezone string to date object
@@ -417,14 +415,14 @@ export async function backup() {
         console.log('Creating MySQL dump...');
         await execPromise(cmd);
 
-        console.log('MySQL dump created at ' + tmpFile);
+        console.log('MySQL dump created');
 
         // gzipping
         const cmd2 = `gzip -c ${escapeShellArg(tmpFile)} > ${escapeShellArg(compressedFile)}`;
         console.log('Compressing dump...');
 
         await execPromise(cmd2);
-        console.log('MySQL dump compressed at ' + compressedFile);
+        console.log('MySQL dump compressed');
 
         // Delete the uncompressed file
         await execPromise('rm ' + escapeShellArg(tmpFile));
@@ -435,7 +433,7 @@ export async function backup() {
 
         console.log('Encrypting dump...');
         await execPromise(cmd3);
-        console.log('MySQL dump encrypted at ' + encryptedFile);
+        console.log('MySQL dump encrypted');
 
         // Delete the compressed file
         await execPromise('rm ' + escapeShellArg(compressedFile));
@@ -448,7 +446,7 @@ export async function backup() {
         const key = objectStoragePath + '/' + encryptedFile.split('/').pop();
         const fileSize = fs.statSync(encryptedFile).size;
 
-        console.log('Uploading backup to object storage at ' + key + '...');
+        console.log('Uploading backup to object storage...');
 
         const upload = new Upload({
             client,
@@ -484,7 +482,7 @@ export async function backup() {
             throw new Error('Failed to upload backup');
         }
 
-        console.log(chalk.green('✓ Backup uploaded to object storage at ' + key));
+        console.log(chalk.green('✓ Backup uploaded to object storage'));
 
         LAST_BACKUP = {
             date: new Date(),
@@ -619,7 +617,7 @@ export async function uploadBinaryLog(
         const cmd = `gzip -c ${escapeShellArg(binaryLogPathMoved)} > ${escapeShellArg(compressedFile)}`;
         console.log('Compressing ' + uploadedName + '...');
         await execPromise(cmd);
-        console.log('Compressed at ' + compressedFile);
+        console.log('Binlog compressed');
 
         // Delete the uncompressed file
         await execPromise('rm ' + escapeShellArg(binaryLogPathMoved));
@@ -642,7 +640,7 @@ export async function uploadBinaryLog(
 
     console.log('Encrypting binlog...');
     await execPromise(cmd3);
-    console.log('MySQL binlog encrypted at ' + encryptedFile);
+    console.log('MySQL binlog encrypted');
 
     // Delete the compressed file
     await execPromise('rm ' + escapeShellArg(binaryLogPathMoved));
@@ -667,7 +665,7 @@ export async function uploadBinaryLog(
         ContentMD5: md5,
     };
 
-    console.log('Uploading binlog to ' + key + '...');
+    console.log('Uploading binlog to object storage...');
     const command = new PutObjectCommand(params);
     const response = await client.send(command);
 
@@ -675,7 +673,7 @@ export async function uploadBinaryLog(
         throw new Error('Failed to upload binlog');
     }
 
-    console.log(chalk.green('✓ Binlog uploaded to ' + key));
+    console.log(chalk.green('✓ Binlog uploaded to object storage'));
 
     // Rm encrypted file
     await execPromise('rm ' + escapeShellArg(encryptedFile));
@@ -702,9 +700,7 @@ async function deletePartial(
         '.enc';
     try {
         if (allBinaryLogs.find((f) => f.key === key)) {
-            console.log(
-                'Partial binary log exists at ' + key + ', which is no longer needed. Deleting...',
-            );
+            console.log('Partial binary log is no longer needed. Deleting...');
 
             await client.send(
                 new DeleteObjectCommand({

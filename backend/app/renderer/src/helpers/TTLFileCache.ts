@@ -1,3 +1,4 @@
+import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { Formatter } from '@stamhoofd/utility';
 import fs from 'fs/promises';
 import path from 'path';
@@ -12,7 +13,9 @@ export class TTLFileCache {
         this.cachePath = STAMHOOFD.CACHE_PATH + '/' + Formatter.slug(name);
 
         // Clear on boot
-        this.clear().catch(console.error);
+        this.clear().catch((error) =>
+            console.error('Failed to clear renderer cache', errorDiagnostics(error)),
+        );
     }
 
     keyToFilePath(key: string): string {

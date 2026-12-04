@@ -9,6 +9,7 @@
 !packages/node/dev-tools/**
 !packages/node/observability/**
 !packages/node/application/**
+!packages/common/errors/**
 !packages/node/nuxt-observability/**
 !docs/**
 !frontend/shared/assets/**
