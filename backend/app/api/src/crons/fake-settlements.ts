@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 /**
  * Development only: payment providers pay out on their own schedule and those payouts never reach a
  * local machine, so online payments stay 'not paid out yet' forever. This mimics a weekly payout per
@@ -19,6 +20,8 @@ import { Formatter } from '@stamhoofd/utility';
 import type { DateTime } from 'luxon';
 import { ApplicationFeeService } from '../services/ApplicationFeeService.js';
 import { SettlementService } from '../services/SettlementService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 registerCron('fake-settlements', createFakeSettlements);
 
@@ -193,11 +196,10 @@ async function settleWeek(
         // Payments without an organization arrived on the platform's own account
         const organizationId = group[0].organizationId ?? platformOrganizationId;
         if (!organizationId) {
-            console.log(
-                'Skipped fake settlement ' +
-                    reference +
-                    ': no platform membership organization configured',
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.DEBUG,
+                body: 'Skipped fake settlement : no platform membership organization configured',
+            });
             continue;
         }
 
@@ -260,15 +262,11 @@ async function settleWeek(
         await finishFakeSync(settlement);
         settledCount += group.length;
 
-        console.log(
-            'Created settlement ' +
-                reference +
-                ' of ' +
-                Formatter.price(settlement.amount) +
-                ' for ' +
-                group.length +
-                ' payments',
-        );
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Created settlement of for payments',
+            attributes: { groupCount: group.length },
+        });
     }
 
     return settledCount;
@@ -336,9 +334,10 @@ async function createStripeFeeRows(
     }
 
     if (!platformOrganizationId) {
-        console.log(
-            'Skipped the fake platform fee payout: no platform membership organization configured',
-        );
+        logger.emit({
+            severityNumber: SeverityNumber.DEBUG,
+            body: 'Skipped the fake platform fee payout: no platform membership organization configured',
+        });
         return;
     }
 

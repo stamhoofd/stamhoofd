@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { Invoice } from '@stamhoofd/models';
@@ -16,6 +17,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { InvoicePdfService } from './InvoicePdfService.js';
 import { OrganizationAdminService } from './OrganizationAdminService.js';
 import { UploadedFileService } from './UploadedFileService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class InvoiceXMlService {
     static async buildXml(invoice: Invoice) {
@@ -433,17 +436,19 @@ export class InvoiceXMlService {
 
         if (!invoice.customer.company?.customPeppolEndpointId) {
             if (invoice.customer.company?.VATNumber === null) {
-                console.log(
-                    'Skipping PEPPOL for invoice ' + invoice.id + ', recipient not subject to VAT',
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.DEBUG,
+                    body: 'Skipping PEPPOL for invoice , recipient not subject to VAT',
+                });
                 return;
             }
 
             // Check VAT number is belgian
             if (!invoice.customer.company?.VATNumber.startsWith('BE')) {
-                console.log(
-                    'Skipping PEPPOL for invoice ' + invoice.id + ', recipient outside Belgium',
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.DEBUG,
+                    body: 'Skipping PEPPOL for invoice , recipient outside Belgium',
+                });
                 return;
             }
         }
@@ -456,7 +461,7 @@ export class InvoiceXMlService {
 
             await invoice.save();
         } catch (e) {
-            console.error('Failed to generate XML', invoice.id, e);
+            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to generate XML' });
             return;
         }
     }

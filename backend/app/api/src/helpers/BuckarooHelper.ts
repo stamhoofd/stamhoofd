@@ -1,9 +1,12 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import type { Payment } from '@stamhoofd/models';
 import { BuckarooPayment } from '@stamhoofd/models';
 import { PaymentMethod, PaymentStatus } from '@stamhoofd/structures';
 import axios from 'axios';
 import crypto from 'crypto';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class BuckarooHelper {
     key: string;
@@ -118,7 +121,11 @@ export class BuckarooHelper {
                 status === PaymentStatus.Succeeded
             );
         } catch (error) {
-            console.error('Buckaroo test payment failed', errorDiagnostics(error));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Buckaroo test payment failed',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
         }
         return false;
     }
@@ -211,7 +218,11 @@ export class BuckarooHelper {
 
             return response['RequiredAction']?.['RedirectURL'] ?? null;
         } catch (error) {
-            console.error('Failed to create Buckaroo payment', errorDiagnostics(error));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to create Buckaroo payment',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
             throw new SimpleError({
                 code: 'buckaroo_error',
                 message: 'Failed to create payment',
@@ -240,10 +251,10 @@ export class BuckarooHelper {
             return PaymentStatus.Pending;
         }
 
-        console.warn(
-            'Unknown Buckaroo payment status',
-            /^\d{3}$/.test(status) ? status : 'invalid',
-        );
+        logger.emit({
+            severityNumber: SeverityNumber.WARN,
+            body: 'Unknown Buckaroo payment status',
+        });
         return PaymentStatus.Pending;
     }
 

@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 // Nightly settlement sync for all providers. Everything is an upsert and synced payouts are
 // skipped, so the windowed re-walk is cheap.
 import { registerCron } from '@stamhoofd/crons';
@@ -11,6 +12,8 @@ import { Formatter } from '@stamhoofd/utility';
 import { Platform } from '@stamhoofd/models';
 import { SettlementSyncRunner } from '../helpers/SettlementSyncRunner.js';
 import { isApplicationFeeInvoicingEnabled } from './stripe-invoices.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 registerCron('settlement-sync', syncSettlements);
 
@@ -43,11 +46,14 @@ export async function syncSettlements() {
     // Wait for the next day before doing a new sync
     const today = new Date();
     if (lastSettlementSync && Formatter.dateIso(lastSettlementSync) === Formatter.dateIso(today)) {
-        console.log('Settlement sync done for this day');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Settlement sync done for this day',
+        });
         return;
     }
 
-    console.log('Syncing settlements...');
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Syncing settlements' });
 
     const start = new Date(today.getTime() - SYNC_WINDOW_DAYS * 24 * 60 * 60 * 1000);
 

@@ -1,4 +1,7 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type StaticSocialTariffReponse = {
     available: Array<{
@@ -23,7 +26,10 @@ function assertsIsStaticSocialTariffResponse(
                 typeof item.price === 'number',
         )
     ) {
-        console.error('Invalid response when getting static UiTPAS social tariff:', json);
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Invalid response when getting static UiTPAS social tariff',
+        });
         throw new SimpleError({
             code: 'invalid_response_getting_static_uitpas_social_tariff',
             message: 'Invalid response when getting static UiTPAS social tariff',
@@ -90,14 +96,10 @@ export async function getSocialTariffForEvent(
         });
     }
     if (json.available.length > 1) {
-        console.warn(
-            'Multiple social tariffs available for event',
-            eventId,
-            '(used ',
-            json.available[0].price,
-            ' as base price. All options:',
-            json.available,
-        );
+        logger.emit({
+            severityNumber: SeverityNumber.WARN,
+            body: 'Multiple social tariffs available for event',
+        });
     }
     return Math.round(json.available[0].price * 100) * 100;
 }

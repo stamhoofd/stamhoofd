@@ -1,6 +1,9 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { UitpasClientCredential } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type UitpasTokenResponse = {
     access_token: string;
@@ -17,7 +20,10 @@ function assertIsUitpasTokenResponse(json: unknown): asserts json is UitpasToken
         typeof json.expires_in !== 'number' ||
         json.expires_in <= 0
     ) {
-        console.error('Invalid response when fetching UiTPAS token');
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Invalid response when fetching UiTPAS token',
+        });
         throw new SimpleError({
             code: 'invalid_response_fetching_uitpas_token',
             message: 'Invalid response when fetching UiTPAS token',
@@ -116,10 +122,7 @@ export class UitpasTokenRepository {
     }
 
     private async getNewAccessToken() {
-        console.log(
-            'UITPAS: Fetching new access token for',
-            this.uitpasClientCredential.organizationId,
-        );
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Fetching UiTPAS access token' });
         const url = STAMHOOFD.UITPAS_API_URL?.includes('test')
             ? 'https://account-test.uitid.be/realms/uitid/protocol/openid-connect/token'
             : 'https://account.uitid.be/realms/uitid/protocol/openid-connect/token';
@@ -154,9 +157,9 @@ export class UitpasTokenRepository {
                     human: $t('%1BK'),
                 });
             }
-            console.error('UiTPAS token request failed', {
-                status: response.status,
-                organizationId: this.uitpasClientCredential.organizationId,
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'UiTPAS token request failed',
             });
             throw new SimpleError({
                 statusCode: this.uitpasClientCredential.organizationId === null ? 500 : 400, // Internal, non visible error in case it is a built in credential
@@ -324,9 +327,10 @@ export class UitpasTokenRepository {
             const model = await UitpasTokenRepository.getModelFromDb(organizationId);
             if (model) {
                 if (cached === null) {
-                    console.warn(
-                        `Clearing UiTPAS client credentials for organization with id ${organizationId} although it was not in memory, but found in database. This is a bug, memory and database are out of sync.`,
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.WARN,
+                        body: 'Clearing UiTPAS client credentials for organization with id although it was not in memory, but found in database. This is a bug, memory and database are out of sync',
+                    });
                 }
                 await model.delete(); // remove from database
                 return true;

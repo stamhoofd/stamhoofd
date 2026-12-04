@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import {
     BalanceItem,
@@ -16,9 +17,11 @@ import {
 import { Formatter, sleep } from '@stamhoofd/utility';
 import { PlatformMembershipService } from '../services/PlatformMembershipService.js';
 
+const logger = logs.getLogger('@stamhoofd/backend');
+
 export const MembershipCharger = {
     async charge() {
-        console.log('Charging memberships...');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Charging memberships' });
 
         const platform = await Platform.getShared();
         const chargeVia = platform.membershipOrganizationId;
@@ -87,19 +90,20 @@ export const MembershipCharger = {
 
                 const type = getType(membership.membershipTypeId);
                 if (!type) {
-                    console.error('Unknown membership type id ', membership.membershipTypeId);
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Unknown membership type id',
+                    });
                     continue;
                 }
 
                 const member = members.find((m) => m.id === membership.memberId);
 
                 if (!member) {
-                    console.error(
-                        'Unexpected missing member id ',
-                        membership.memberId,
-                        'for membership',
-                        membership.id,
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Unexpected missing member id',
+                    });
                     continue;
                 }
 
@@ -107,11 +111,10 @@ export const MembershipCharger = {
                 try {
                     await PlatformMembershipService.calculatePrice(membership, member);
                 } catch (e) {
-                    console.error(
-                        'Failed to update price for membership. Not charged.',
-                        membership.id,
-                        e,
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to update price for membership. Not charged',
+                    });
                     continue;
                 }
 
@@ -175,16 +178,11 @@ export const MembershipCharger = {
             }
         }
 
-        console.log(
-            'Charged ' +
-                Formatter.integer(createdCount) +
-                '  memberships, for a total value of ' +
-                Formatter.price(createdPrice),
-        );
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Charged memberships' });
     },
 
     async updatePrices(organizationId?: string) {
-        console.log('Update prices...');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Update prices' });
 
         // Loop all
         let lastId = '';
@@ -224,12 +222,10 @@ export const MembershipCharger = {
                 const member = members.find((m) => m.id === membership.memberId);
 
                 if (!member) {
-                    console.error(
-                        'Unexpected missing member id ',
-                        membership.memberId,
-                        'for membership',
-                        membership.id,
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Unexpected missing member id',
+                    });
                     continue;
                 }
 
@@ -238,10 +234,16 @@ export const MembershipCharger = {
                     await PlatformMembershipService.calculatePrice(membership, member);
                     await membership.save();
                 } catch (e) {
-                    console.error('Failed to update price for membership', membership.id, e);
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to update price for membership',
+                    });
                     continue;
                 }
-                console.log('Updated price for membership', membership.id, membership.price);
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Updated price for membership',
+                });
                 createdCount += 1;
             }
 
@@ -257,6 +259,6 @@ export const MembershipCharger = {
             }
         }
 
-        console.log('Updated prices of ' + Formatter.integer(createdCount) + '  memberships');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Updated prices of memberships' });
     },
 };

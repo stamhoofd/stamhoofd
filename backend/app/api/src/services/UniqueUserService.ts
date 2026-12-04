@@ -1,5 +1,7 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Database } from '@stamhoofd/node-database';
-import chalk from 'chalk';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 const UNIQUE_KEY_NAME = 'email';
 
@@ -19,15 +21,17 @@ export class UniqueUserService {
     static async check() {
         if (STAMHOOFD.userMode === 'platform') {
             if (!(await this.hasUniqueConstraint())) {
-                console.warn(
-                    '[UniqueUserService] Unique constraint is missing. Creating it now...',
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Unique constraint is missing. Creating it now',
+                });
                 await this.createConstraint();
             }
         } else if (await this.hasUniqueConstraint()) {
-            console.warn(
-                '[UniqueUserService] Unique constraint exists but should be removed. Deleting it now...',
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'Unique constraint exists but should be removed. Deleting it now',
+            });
             await this.dropConstraint();
         }
     }
@@ -39,28 +43,24 @@ export class UniqueUserService {
                     UNIQUE_KEY_NAME +
                     '` (`email`) USING BTREE;',
             );
-            console.log('[UniqueUserService] Unique constraint created.');
+            logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Unique constraint created' });
         } catch (e) {
-            console.error(
-                chalk.red(
-                    '[UniqueUserService] Failed to create unique constraint on email column of users table:',
-                ),
-                e,
-            );
+            logger.emit({
+                body: 'Failed to create unique user email constraint',
+                severityNumber: SeverityNumber.ERROR,
+            });
         }
     }
 
     static async dropConstraint() {
         try {
             await Database.statement('ALTER TABLE `users` DROP INDEX `' + UNIQUE_KEY_NAME + '`;');
-            console.log('[UniqueUserService] Unique constraint dropped.');
+            logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Unique constraint dropped' });
         } catch (e) {
-            console.error(
-                chalk.red(
-                    '[UniqueUserService] Failed to drop unique constraint on email column of users table:',
-                ),
-                e,
-            );
+            logger.emit({
+                body: 'Failed to drop unique user email constraint',
+                severityNumber: SeverityNumber.ERROR,
+            });
         }
     }
 }

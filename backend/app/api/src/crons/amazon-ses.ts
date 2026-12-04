@@ -75,7 +75,10 @@ async function saveLog({
     // Check if we already logged this bounce
     const existing = await AuditLog.select().where('externalId', log.externalId).first(false);
     if (existing) {
-        console.log('Already logged this bounce, skipping');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Already logged this bounce, skipping',
+        });
         return;
     }
 
@@ -102,7 +105,7 @@ async function storeEmailStatus({
             .first(false);
 
         if (!emailRecipient) {
-            console.warn('[AWS FORWARDING] Email recipient not found');
+            logger.emit({ severityNumber: SeverityNumber.WARN, body: 'Email recipient not found' });
             return;
         }
 
@@ -132,10 +135,7 @@ async function storeEmailStatus({
             }
         }
 
-        console.log('[AWS FORWARDING] Marking email recipient', {
-            recipientId: emailRecipient.id,
-            type,
-        });
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Marking email recipient' });
         if (await emailRecipient.save()) {
             if (isNew) {
                 await EmailModel.bumpNotificationCount(emailId, type);
@@ -161,11 +161,15 @@ export function readHeaders(message: any): Map<string, string> {
                 }
             }
         } else {
-            console.log('[AWS] Missing mail headers');
+            logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Missing mail headers' });
         }
         return headers;
     } catch (error) {
-        console.warn('[AWS] Failed to read headers', errorDiagnostics(error));
+        logger.emit({
+            severityNumber: SeverityNumber.WARN,
+            body: 'Failed to read headers',
+            attributes: { errorType: errorDiagnostics(error).errorType },
+        });
         return new Map();
     }
 }
@@ -175,7 +179,10 @@ function readRecipientEmail(recipient: { emailAddress: string }): string {
     const addresses = Email.parseEmailStr(recipient.emailAddress);
     if (addresses.length !== 1) {
         // Ambiguous or unparseable: keep the reported value
-        console.warn('[AWS] Could not read recipient email address');
+        logger.emit({
+            severityNumber: SeverityNumber.WARN,
+            body: 'Could not read recipient email address',
+        });
         return recipient.emailAddress;
     }
     return addresses[0];
@@ -183,7 +190,7 @@ function readRecipientEmail(recipient: { emailAddress: string }): string {
 
 export async function handleBounce(message: any) {
     if (message.bounce) {
-        console.log('[AWS BOUNCES] Handling bounce message');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Handling bounce message' });
         const headers = readHeaders(message);
 
         const b = message.bounce;
@@ -257,7 +264,10 @@ export async function handleBounce(message: any) {
             }
         }
     } else {
-        console.log("[AWS BOUNCES] 'bounce' field missing in bounce message");
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: "'bounce' field missing in bounce message",
+        });
     }
 }
 
@@ -313,7 +323,10 @@ export async function handleComplaint(message: any) {
         }
 
         if (type === 'virus' || type === 'fraud') {
-            console.error('[AWS COMPLAINTS] Received virus or fraud complaint', { type });
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Received virus or fraud complaint',
+            });
             if (STAMHOOFD.environment !== 'development') {
                 Email.sendWebmaster({
                     subject: 'Received a ' + type + ' email notification',
@@ -327,7 +340,7 @@ export async function handleComplaint(message: any) {
             }
         }
     } else {
-        console.log('[AWS COMPLAINTS] Missing complaint field');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Missing complaint field' });
     }
 }
 
@@ -350,7 +363,10 @@ async function handleForward(message: any) {
             }
         }
     } else {
-        console.log('[AWS FORWARDING] Missing mail, content or receipt field');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Missing mail, content or receipt field',
+        });
     }
 }
 
@@ -365,7 +381,7 @@ function getClient() {
 type QueueRole = 'bounce' | 'complaint' | 'reply';
 
 async function readFromQueue(queue: QueueRole, queueUrl: string) {
-    console.log('[AWS Queue] Checking notifications', { queue });
+    logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Checking notifications' });
 
     const client = getClient();
 
@@ -378,7 +394,7 @@ async function readFromQueue(queue: QueueRole, queueUrl: string) {
     let didProcess = 0;
     if (messages.Messages) {
         for (const message of messages.Messages) {
-            console.log('[AWS Queue] Received message');
+            logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Received message' });
 
             if (message.ReceiptHandle) {
                 if (STAMHOOFD.environment !== 'development') {
@@ -388,7 +404,10 @@ async function readFromQueue(queue: QueueRole, queueUrl: string) {
                     });
 
                     await client.send(deleteCmd);
-                    console.log('[AWS Queue] Deleted from queue');
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'Deleted from queue',
+                    });
                 }
             }
             didProcess += 1;
@@ -414,23 +433,28 @@ async function readFromQueue(queue: QueueRole, queueUrl: string) {
                         else if (message.mail && message.content && message.receipt) {
                             await handleForward(message);
                         } else {
-                            console.log('[AWS Queue] Unsupported message');
+                            logger.emit({
+                                severityNumber: SeverityNumber.INFO,
+                                body: 'Unsupported message',
+                            });
                         }
                     } else {
-                        console.log("[AWS Queue] 'Message' field missing");
+                        logger.emit({
+                            severityNumber: SeverityNumber.INFO,
+                            body: "'Message' field missing",
+                        });
                     }
                 } else {
-                    console.log('[AWS Queue] Message Body missing in bounce');
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'Message Body missing in bounce',
+                    });
                 }
             } catch (error) {
-                console.error('[AWS Queue] Message processing failed', {
-                    queue,
-                    step,
-                    ...errorDiagnostics(error),
-                });
                 logger.emit({
                     eventName: 'ses.notification.failed',
                     severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to process SES message',
                     attributes: { queue, step },
                 });
             }
@@ -438,9 +462,16 @@ async function readFromQueue(queue: QueueRole, queueUrl: string) {
     }
 
     if (didProcess) {
-        console.log(`[AWS Queue] Processed ${didProcess} message(s) from queue`);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Processed SES queue messages',
+            attributes: { queue, messageCount: didProcess },
+        });
     } else {
-        console.log('[AWS Queue] No message to process from queue');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'No message to process from queue',
+        });
     }
     return didProcess;
 }
@@ -454,9 +485,11 @@ async function readAllFromQueue(queue: QueueRole, queueUrl: string) {
         }
         readCount += didProcess;
     }
-    console.log(
-        `[AWS Queue] Finished processing all messages from queue (${readCount} messages processed)`,
-    );
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: 'Finished processing SES queue messages',
+        attributes: { queue, messageCount: readCount },
+    });
     return true;
 }
 

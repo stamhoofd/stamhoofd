@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 /**
  * Cached balances are only recalculated for objects that still have balance items. When all the
  * balance items of an object are moved or removed (for example when a member is merged into
@@ -6,6 +7,8 @@
 
 import { registerTenantCron } from './helpers/registerTenantCron.js';
 import { CachedBalance } from '@stamhoofd/models';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 let lastRunDate: number | null = null;
 
@@ -40,5 +43,9 @@ async function cleanupOrphanedCachedBalances() {
     lastRunDate = new Date().getDate();
 
     const deleted = await CachedBalance.deleteOrphaned();
-    console.debug(`Deleted ${deleted} orphaned cached balances.`);
+    logger.emit({
+        severityNumber: SeverityNumber.DEBUG,
+        body: 'Deleted orphaned cached balances',
+        attributes: { deleted: deleted },
+    });
 }

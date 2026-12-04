@@ -1,6 +1,21 @@
+import { logs, type LogRecord } from '@opentelemetry/api';
 import { Database } from '@stamhoofd/node-database';
 
 import { GroupedThrottledQueue } from './GroupedThrottledQueue.js';
+
+const emit = vitest.fn<(record: LogRecord) => void>();
+
+beforeAll(() => {
+    logs.setGlobalLoggerProvider({ getLogger: () => ({ emit, enabled: () => true }) });
+});
+
+beforeEach(() => {
+    emit.mockClear();
+});
+
+afterAll(() => {
+    logs.disable();
+});
 
 describe('GroupedThrottledQueue', () => {
     // Mock timers for controlling setTimeout
@@ -129,8 +144,6 @@ describe('GroupedThrottledQueue', () => {
     });
 
     it('should handle errors in handler without failing the queue', async () => {
-        const consoleErrorMock = vitest.spyOn(console, 'error'); // .mockImplementation();
-
         const handler = vitest.fn().mockImplementation((group, items) => {
             if (group === 'error-group') {
                 throw new Error('Test error');
@@ -146,12 +159,14 @@ describe('GroupedThrottledQueue', () => {
 
         expect(handler).toHaveBeenCalledWith('error-group', [1]);
         expect(handler).toHaveBeenCalledWith('normal-group', [2]);
-        expect(consoleErrorMock).toHaveBeenCalled();
+        expect(emit).toHaveBeenCalledWith(
+            expect.objectContaining({
+                body: 'Error processing batch in ThrottledQueue',
+            }),
+        );
 
         // Both groups should be removed because their queues are empty
         expect(queue.queues.size).toBe(0);
-
-        consoleErrorMock.mockRestore();
     });
 
     it('should handle async handler functions', async () => {

@@ -1,8 +1,11 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { registerRootTenantCron } from './helpers/registerTenantCron.js';
 import { Organization } from '@stamhoofd/models';
 import { OrganizationEmailService } from '../services/OrganizationEmailService.js';
 import { isOutside } from './helpers/isOutside.js';
 import { useSavedIterator } from './helpers/useSavedIterator.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 const { iterate, isHoursAgo } = useSavedIterator(
     () => {
@@ -23,7 +26,10 @@ async function checkDrips() {
 
     // Only send emails between 8:00 - 18:00 CET
     if (isOutside('08:00', '18:00') && STAMHOOFD.environment === 'production') {
-        console.log('Skip Drip check: outside hours');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Skip Drip check: outside hours',
+        });
         return;
     }
 
@@ -36,7 +42,10 @@ async function checkDrips() {
         try {
             await OrganizationEmailService.checkDrips(organization);
         } catch (e) {
-            console.error(e);
+            logger.emit({
+                body: 'Failed to check drip email',
+                severityNumber: SeverityNumber.ERROR,
+            });
         }
     }
 }

@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { BalanceItem, BalanceItemPayment, Invoice, Payment } from '@stamhoofd/models';
 import { ApplicationFee } from '@stamhoofd/models/models/ApplicationFee.js';
 import { SQL } from '@stamhoofd/node-sql';
@@ -12,6 +13,8 @@ import { Formatter } from '@stamhoofd/utility';
 
 import { WebmasterReport } from '../helpers/WebmasterReport.js';
 import { SettlementService } from './SettlementService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Reference prefix of the fee payments the legacy invoicer created, one per (account, month).
@@ -238,7 +241,10 @@ export class ApplicationFeeService {
                 return;
             }
             this.reportedLegacyProblems.add(key);
-            console.error('Legacy fee linking failed for ' + key + ': ' + reason);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to link legacy fee',
+            });
             WebmasterReport.report(
                 'Applicatiekosten van account ' +
                     fee.payingStripeAccountId +

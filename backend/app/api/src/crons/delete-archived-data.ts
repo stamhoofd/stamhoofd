@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 /**
  * We cannot keep deletedAt data forever. We only keep it that way to debug things or be able to easily restore data.
  * After 1 month of deletion, we should delete it permanently.
@@ -5,6 +6,8 @@
 
 import { registerTenantCron } from './helpers/registerTenantCron.js';
 import { Group } from '@stamhoofd/models';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 let lastRunDate: number | null = null;
 const keepDeletedDataForDays = 30 * 24 * 60 * 60 * 1000; // 30 days in milliseconds
@@ -36,12 +39,16 @@ async function deleteArchivedData() {
     const now = new Date();
     lastRunDate = now.getDate();
 
-    console.debug('Deleting archived data...');
+    logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Deleting archived data' });
 
     const result = await Group.delete()
         .where('deletedAt', '<', new Date(now.getTime() - keepDeletedDataForDays))
         .delete();
-    console.debug('Deleted groups:', result.affectedRows);
+    logger.emit({
+        severityNumber: SeverityNumber.DEBUG,
+        body: 'Deleted groups',
+        attributes: { affectedRows: result.affectedRows },
+    });
 
     // For now, we don't delete orders yet (can 'fuck' up pagination because deleted orders are still used in the frontend to remove cached orders)
 }

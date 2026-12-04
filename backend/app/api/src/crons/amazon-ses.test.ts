@@ -63,8 +63,8 @@ describe('SES header normalization', () => {
     });
 
     test('does not log malformed mail headers or exception messages', () => {
-        const info = vi.spyOn(console, 'log').mockImplementation(() => {});
-        const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const emit = vi.fn<(record: LogRecord) => void>();
+        logs.setGlobalLoggerProvider({ getLogger: () => ({ emit, enabled: () => true }) });
         try {
             expect(readHeaders({ mail: { headers: 'private-header' } })).toEqual(new Map());
             expect(
@@ -75,15 +75,19 @@ describe('SES header normalization', () => {
                 }),
             ).toEqual(new Map());
 
-            expect(info.mock.calls).toEqual([['[AWS] Missing mail headers']]);
-            expect(warning).toHaveBeenCalledWith(
-                '[AWS] Failed to read headers',
-                expect.objectContaining({ errorType: 'Error' }),
-            );
-            expect(JSON.stringify(warning.mock.calls)).not.toContain('private-address');
+            expect(emit.mock.calls).toEqual([
+                [{ severityNumber: SeverityNumber.INFO, body: 'Missing mail headers' }],
+                [
+                    {
+                        severityNumber: SeverityNumber.WARN,
+                        body: 'Failed to read headers',
+                        attributes: { errorType: 'Error' },
+                    },
+                ],
+            ]);
+            expect(JSON.stringify(emit.mock.calls)).not.toMatch(/private-(?:address|header)/);
         } finally {
-            info.mockRestore();
-            warning.mockRestore();
+            logs.disable();
         }
     });
 });
@@ -152,3 +156,4 @@ describe('SES recipient email addresses', () => {
         expect(emailAddress?.markedAsSpam).toBe(true);
     });
 });
+import { logs, SeverityNumber, type LogRecord } from '@opentelemetry/api';

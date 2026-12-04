@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type {
     TipTapDocument,
@@ -6,6 +7,8 @@ import type {
 import { isTipTapDocument } from '@stamhoofd/structures/endpoints/TranslateRequest.js';
 import { Language } from '@stamhoofd/types/Language';
 import OpenAI from 'openai';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export const TRANSLATION_MODEL = 'gpt-5.5';
 
@@ -87,7 +90,10 @@ export class TranslationService {
                 ],
             });
         } catch (e) {
-            console.error('OpenAI translation request failed', e);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'OpenAI translation request failed',
+            });
             throw new SimpleError({
                 code: 'translation_failed',
                 message: 'Translation request to OpenAI failed',

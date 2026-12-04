@@ -1,4 +1,7 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export type RegisterTicketSaleRequest = {
     basePrice: number;
@@ -42,7 +45,10 @@ function assertisSuccessResponse(json: unknown): asserts json is SuccessResponse
         !('eventId' in json) ||
         typeof json.eventId !== 'string'
     ) {
-        console.error('Invalid register ticket sale response', json);
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Invalid register ticket sale response',
+        });
         throw new SimpleError({
             code: 'invalid_register_ticket_sale_response',
             message: 'Invalid register ticket sale response',
@@ -61,7 +67,7 @@ export async function registerTicketSales(
 ): Promise<Map<RegisterTicketSaleRequest, RegisterTicketSaleResponse>> {
     // https://docs.publiq.be/docs/uitpas/uitpas-api/reference/operations/create-a-ticket-sale
 
-    console.error('Registering ticket sales', registerTicketSaleRequests);
+    logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Registering ticket sales' });
     if (registerTicketSaleRequests.length === 0) {
         return new Map();
     }
@@ -104,10 +110,12 @@ export async function registerTicketSales(
         });
     });
     if (!response.ok) {
-        const json: unknown = await response.json().catch(() => {
-            /* ignore */
+        await response.body?.cancel().catch(() => undefined);
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'UiTPAS ticket sales request failed',
+            attributes: { statusCode: response.status },
         });
-        console.error('Unsuccessful response when registering ticket sales', json);
         throw new SimpleError({
             code: 'unsuccessful_response_registering_ticket_sales',
             message: 'Unsuccessful response when registering UiTPAS ticket sales',
@@ -116,7 +124,10 @@ export async function registerTicketSales(
     }
     const json = await response.json().catch(() => {});
     if (!json || !Array.isArray(json)) {
-        console.error('Invalid response when registering ticket sales', json);
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Invalid response when registering ticket sales',
+        });
         throw new SimpleError({
             code: 'invalid_response_registering_ticket_sales',
             message: 'Invalid response when registering ticket sales',
@@ -134,7 +145,10 @@ export async function registerTicketSales(
                 r.uitpasTariffId === ticketSale.tariff.id,
         );
         if (!request) {
-            console.error('Could not find request for ticket sale', ticketSale);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Could not find request for ticket sale',
+            });
             continue;
         }
         results.set(request, {

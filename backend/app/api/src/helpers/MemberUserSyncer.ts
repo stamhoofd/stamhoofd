@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { MemberWithUsers } from '@stamhoofd/models';
 import {
     CachedBalance,
@@ -19,6 +20,8 @@ import {
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { AuditLogService } from '../services/AuditLogService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class MemberUserSyncerStatic {
     /**
@@ -168,7 +171,10 @@ export class MemberUserSyncerStatic {
 
                 // Generate security code (only for userMode platform)
                 if (member.details.securityCode === null) {
-                    console.log('Generating security code for member', member.id);
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'Generating security code for member',
+                    });
                     member.details.securityCode = await Member.generateSecurityCode();
                     await member.save();
                 }
@@ -351,7 +357,7 @@ export class MemberUserSyncerStatic {
     }
 
     async unlinkUser(user: User, member: MemberWithUsers) {
-        console.log('Removing member access', { userId: user.id, memberId: member.id });
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Removing member access' });
         await Member.users.reverse('members').unlink(user, member);
 
         // Update balance of this user, as it could have changed

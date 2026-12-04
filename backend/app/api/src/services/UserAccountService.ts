@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import {
     CachedBalance,
@@ -20,6 +21,8 @@ import { sendEmailTemplate } from '../helpers/EmailBuilder.js';
 import { TwoFactorHelper } from '../helpers/TwoFactorHelper.js';
 import { SessionService } from './SessionService.js';
 import { TwoFactorAuditLogService } from './TwoFactorAuditLogService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * The accounts overview of the administration portal: what a full platform administrator sees
@@ -130,13 +133,16 @@ export class UserAccountService {
         // Sent separately: the other administrators have to hear about it, also when the email
         // to the user fails
         this.sendTwoFactorResetEmailToUser(user).catch((e) => {
-            console.error(`Failed to notify user ${user.id} of their two-factor reset`, e);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to notify user of their two-factor reset',
+            });
         });
         this.sendTwoFactorResetEmailToAdministrators(user, admin).catch((e) => {
-            console.error(
-                `Failed to notify the administrators of the two-factor reset of user ${user.id}`,
-                e,
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to notify the administrators of the two-factor reset of user',
+            });
         });
     }
 

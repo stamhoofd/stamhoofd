@@ -1,3 +1,5 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { Organization, STPackage, User } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
 import {
@@ -10,6 +12,8 @@ import { Formatter } from '@stamhoofd/utility';
 import { getEmailTemplate, sendEmailTemplate } from '../helpers/EmailBuilder.js';
 import { OrganizationAdminService } from './OrganizationAdminService.js';
 import { OrganizationAnonymizationService } from './OrganizationAnonymizationService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 const day = 24 * 60 * 60 * 1000;
 
@@ -93,7 +97,11 @@ export class OrganizationTerminationService {
             try {
                 await step();
             } catch (e) {
-                console.error('Failed to handle inactive or terminated organizations', e);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to handle inactive or terminated organizations',
+                    attributes: { errorType: errorDiagnostics(e).errorType },
+                });
             }
         }
     }
@@ -104,7 +112,10 @@ export class OrganizationTerminationService {
         });
         if (!template) {
             // Never terminate an organization without being able to announce it
-            console.warn('Skipped inactivity notices: the email template is missing');
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'Skipped inactivity notices: the email template is missing',
+            });
             return;
         }
 
@@ -127,18 +138,21 @@ export class OrganizationTerminationService {
 
                 if (options.dryRun) {
                     // Not limited per run: the log shows every organization that would get one
-                    console.log(
-                        '[Dry run] Would send inactivity notice to organization',
-                        organization.id,
-                        organization.name,
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: '[Dry run] Would send inactivity notice to organization',
+                    });
                     continue;
                 }
 
                 await this.sendInactivityNotice(organization, now);
                 sent++;
             } catch (e) {
-                console.error('Failed to send inactivity notice to', organization.id, e);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to send inactivity notice',
+                    attributes: { errorType: errorDiagnostics(e).errorType },
+                });
                 continue;
             }
 
@@ -153,7 +167,10 @@ export class OrganizationTerminationService {
         const admins = await OrganizationAdminService.getFullAdmins(organization);
         if (admins.length === 0) {
             // Nobody to tell: the termination continues
-            console.warn('No administrators to notify for organization', organization.id);
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'No administrators to notify for organization',
+            });
         }
 
         await sendEmailTemplate(null, {
@@ -184,7 +201,10 @@ export class OrganizationTerminationService {
 
         organization.inactivityNoticeAt = now;
         await organization.save();
-        console.log('Sent inactivity notice to organization', organization.id, organization.name);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Sent inactivity notice to organization',
+        });
     }
 
     static async terminateInactiveOrganizations(now: Date, options: { dryRun?: boolean } = {}) {
@@ -208,17 +228,20 @@ export class OrganizationTerminationService {
 
                 if (organization.inactivityNoticeAt <= noticeBefore) {
                     if (options.dryRun) {
-                        console.log(
-                            '[Dry run] Would terminate organization',
-                            organization.id,
-                            organization.name,
-                        );
+                        logger.emit({
+                            severityNumber: SeverityNumber.INFO,
+                            body: '[Dry run] Would terminate organization',
+                        });
                         continue;
                     }
                     await this.terminate(organization, now);
                 }
             } catch (e) {
-                console.error('Failed to terminate organization', organization.id, e);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to terminate organization',
+                    attributes: { errorType: errorDiagnostics(e).errorType },
+                });
             }
         }
     }
@@ -227,7 +250,10 @@ export class OrganizationTerminationService {
         organization.active = false;
         organization.anonymizeAfter = new Date(now.getTime() + this.anonymizeAfterDays * day);
         await organization.save();
-        console.log('Terminated organization', organization.id, organization.name);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Terminated organization',
+        });
     }
 
     static async anonymizeTerminatedOrganizations(now: Date, options: { dryRun?: boolean } = {}) {
@@ -255,13 +281,20 @@ export class OrganizationTerminationService {
                 }
 
                 if (options.dryRun) {
-                    console.log('[Dry run] Would anonymize organization', current.id, current.name);
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: '[Dry run] Would anonymize organization',
+                    });
                     continue;
                 }
 
                 await OrganizationAnonymizationService.anonymize(current);
             } catch (e) {
-                console.error('Failed to anonymize organization', organization.id, e);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to anonymize organization',
+                    attributes: { errorType: errorDiagnostics(e).errorType },
+                });
             }
         }
     }

@@ -1,3 +1,4 @@
+import { logs, type LogRecord } from '@opentelemetry/api';
 import { EmailMocker } from '@stamhoofd/email';
 import {
     EmailTemplateFactory,
@@ -17,6 +18,20 @@ import { Formatter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 import { vi } from 'vitest';
 import { STPackageService } from './STPackageService.js';
+
+const emit = vi.fn<(record: LogRecord) => void>();
+
+beforeAll(() => {
+    logs.setGlobalLoggerProvider({ getLogger: () => ({ emit, enabled: () => true }) });
+});
+
+beforeEach(() => {
+    emit.mockClear();
+});
+
+afterAll(() => {
+    logs.disable();
+});
 
 const DAY = 1000 * 60 * 60 * 24;
 
@@ -163,7 +178,6 @@ describe('STPackageService', () => {
         test('Logs and skips the email when the organization of the package no longer exists', async () => {
             TestUtils.setEnvironment('environment', 'production');
             await createExpirationTemplate(EmailTemplateType.MembersExpirationReminder);
-            const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
 
             const pack = await createPackage({
                 organizationId: uuidv4(),
@@ -172,8 +186,10 @@ describe('STPackageService', () => {
 
             await STPackageService.sendExpiryEmail(pack);
 
-            expect(consoleError).toHaveBeenCalledWith(
-                'Could not find package organization ' + pack.id,
+            expect(emit).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    body: 'Could not find package organization',
+                }),
             );
             expect(await EmailMocker.getSucceededCount()).toBe(0);
 

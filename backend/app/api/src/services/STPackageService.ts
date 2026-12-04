@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { BalanceItem, Organization, Platform, STPackage } from '@stamhoofd/models';
 import { sendEmailTemplate } from '../helpers/EmailBuilder.js';
 import { SQL } from '@stamhoofd/node-sql';
@@ -20,6 +21,8 @@ import {
 import { Formatter, STMath } from '@stamhoofd/utility';
 import { VATService } from './VATService.js';
 import { OrganizationAdminService } from './OrganizationAdminService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class STPackageService {
     static async getActivePackages(organizationId: string) {
@@ -61,7 +64,10 @@ export class STPackageService {
     static async markValid(packageId: string) {
         const pack = await STPackage.getByID(packageId);
         if (!pack) {
-            console.error('Missing STPackage when marking STPackage as valid', packageId);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Missing STPackage when marking STPackage as valid',
+            });
             return;
         }
         if (pack.validAt) {
@@ -69,7 +75,7 @@ export class STPackageService {
             return;
         }
 
-        console.log('Marking STPackage as valid', packageId);
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Marking STPackage as valid' });
         pack.validAt = new Date();
         await pack.save();
 
@@ -101,7 +107,7 @@ export class STPackageService {
     }
 
     static async deactivatePackage(pack: STPackage) {
-        console.log('Deactivating package', pack.meta.type, 'with id', pack.id);
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Deactivating package' });
         // Deactivate
         pack.removeAt = new Date();
         pack.removeAt.setTime(pack.removeAt.getTime() - 5_000);
@@ -140,7 +146,7 @@ export class STPackageService {
         amount -= paid;
 
         if (amount <= 0) {
-            console.log('Not charging package', pack.id, 'amount is', amount);
+            logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Not charging package' });
             return null;
         }
 
@@ -285,7 +291,10 @@ export class STPackageService {
     }
 
     static async updateOrganizationPackages(organizationId: string) {
-        console.log('Updating packages for organization ' + organizationId);
+        logger.emit({
+            severityNumber: SeverityNumber.DEBUG,
+            body: 'Updating packages for organization',
+        });
         const map = await this.getOrganizationPackagesMap(organizationId);
 
         const organization = await Organization.getByID(organizationId);
@@ -293,17 +302,26 @@ export class STPackageService {
             organization.meta.packages.packages = map;
             await organization.save();
         } else {
-            console.error("Couldn't find organization when updating packages " + organizationId);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: "Couldn't find organization when updating packages",
+            });
         }
     }
 
     static async markFailedPayment(organizationId: string) {
-        console.log('Marking packages with failed payment for ' + organizationId);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Marking packages with failed payment',
+        });
 
         // Mark all active packages as failed
         const activePackages = await this.getActivePackages(organizationId);
         for (const pack of activePackages) {
-            console.log('Marking package with failed payment ' + pack.id);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Marking package with failed payment',
+            });
             pack.meta.firstFailedPayment = pack.meta.firstFailedPayment ?? new Date();
             pack.meta.paymentFailedCount++;
             await pack.save();
@@ -354,12 +372,18 @@ export class STPackageService {
                 pack.validUntil < new Date() ||
                 pack.validUntil > allowFrom)
         ) {
-            console.log('Skip sending expiration email for ' + pack.id);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Skipping duplicate package expiration email',
+            });
             return;
         }
 
         if (type) {
-            console.log('Sending expiration email for ' + pack.id, type);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Sending package expiration email',
+            });
             if (STAMHOOFD.environment === 'production') {
                 await this.sendEmailTemplate(pack, {
                     type,
@@ -367,7 +391,10 @@ export class STPackageService {
             }
             pack.lastEmailAt = new Date();
         } else {
-            console.log('Skip sending expiration email for ' + pack.id + ' (no type)');
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Skipping package expiration email: no template type',
+            });
         }
 
         pack.emailCount += 1;
@@ -386,7 +413,10 @@ export class STPackageService {
         const organization = await Organization.getByID(pack.organizationId);
 
         if (!organization) {
-            console.error('Could not find package organization ' + pack.id);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Could not find package organization',
+            });
             return;
         }
 
@@ -433,13 +463,19 @@ export class STPackageService {
     }
 
     static async markBalanceRestored(organizationId: string) {
-        console.log('Marking packages as restored for ' + organizationId);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Marking organization packages as restored',
+        });
 
         // Mark all active packages as failed
         const activePackages = await this.getActivePackages(organizationId);
         for (const pack of activePackages) {
             if (pack.meta.firstFailedPayment || pack.meta.paymentFailedCount) {
-                console.log('Marking package restored ' + pack.id);
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Marking package restored',
+                });
                 pack.meta.paymentFailedCount = 0;
                 pack.meta.firstFailedPayment = null;
                 await pack.save();

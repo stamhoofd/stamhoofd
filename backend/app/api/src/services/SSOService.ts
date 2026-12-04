@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { DecodedRequest } from '@stamhoofd/node-endpoints';
 import { Response } from '@stamhoofd/node-endpoints';
 import {
@@ -25,6 +26,8 @@ import type { ObjectWithHeaders } from '../helpers/CookieHelper.js';
 import { CookieHelper } from '../helpers/CookieHelper.js';
 import { TwoFactorHelper } from '../helpers/TwoFactorHelper.js';
 import { SessionService } from './SessionService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 async function randomBytes(size: number): Promise<Buffer> {
     return new Promise((resolve, reject) => {
@@ -580,7 +583,11 @@ export class SSOService {
             return response;
         } catch (e) {
             const message = isSimpleError(e) || isSimpleErrors(e) ? e.getHuman() : $t('%G0');
-            console.error('Error in openID callback', errorDiagnostics(e));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Error in openID callback',
+                attributes: { errorType: errorDiagnostics(e).errorType },
+            });
             return SSOServiceWithSession.getErrorRedirectResponse(session, message);
         }
     }
@@ -672,9 +679,12 @@ export class SSOServiceWithSession {
             }
 
             if (tokenSet.refresh_token) {
-                console.log('OK. Refresh token received!');
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'OK. Refresh token received',
+                });
             } else {
-                console.log('No refresh token');
+                logger.emit({ severityNumber: SeverityNumber.INFO, body: 'No refresh token' });
             }
 
             if (!claims.email) {
@@ -898,7 +908,11 @@ export class SSOServiceWithSession {
             return response;
         } catch (e) {
             const message = isSimpleError(e) || isSimpleErrors(e) ? e.getHuman() : $t('%G0');
-            console.error('Error in openID callback', errorDiagnostics(e));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Error in openID callback',
+                attributes: { errorType: errorDiagnostics(e).errorType },
+            });
             return SSOServiceWithSession.getErrorRedirectResponse(session, message);
         }
     }

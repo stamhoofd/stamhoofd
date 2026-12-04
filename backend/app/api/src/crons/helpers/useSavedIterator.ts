@@ -1,5 +1,8 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { SQLResultNamespacedRow } from '@stamhoofd/node-database';
 import type { IterableSQLSelect, SQLSelect } from '@stamhoofd/node-sql';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export function useSavedIterator<T extends object = SQLResultNamespacedRow>(
     start: () => SQLSelect<T>,
@@ -13,7 +16,7 @@ export function useSavedIterator<T extends object = SQLResultNamespacedRow>(
             savedIterator = null;
             lastFullRun = new Date();
 
-            console.debug('Done full loop');
+            logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Done full loop' });
         }
     }
 

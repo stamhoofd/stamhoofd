@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { I18n } from '@stamhoofd/backend-i18n/I18n';
 import type { User, Token } from '@stamhoofd/models';
@@ -31,6 +32,8 @@ import { SessionService } from '../services/SessionService.js';
 import { RecoveryCodeHelper } from './RecoveryCodeHelper.js';
 import { WebauthnHelper } from './WebauthnHelper.js';
 import { Formatter, Sorter } from '@stamhoofd/utility';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Aggregate brute-force protection for second-factor verification, keyed by user id.
@@ -228,7 +231,10 @@ export class TwoFactorHelper {
         try {
             await PasswordForgotService.sendPasswordRecoveryEmail(user, organization, i18n);
         } catch (e) {
-            console.error('Could not send the two-factor enrollment confirmation email', e);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Could not send the two-factor enrollment confirmation email',
+            });
         }
     }
 

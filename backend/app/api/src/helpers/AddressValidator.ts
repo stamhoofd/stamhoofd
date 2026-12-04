@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Database } from '@stamhoofd/node-database';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import {
@@ -15,6 +16,8 @@ import { Country } from '@stamhoofd/types/Country';
 import { sleep, StringCompare } from '@stamhoofd/utility';
 import axios from 'axios';
 import { v4 as uuidv4 } from 'uuid';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class AddressValidatorStatic {
     // TODO: hold street cache
@@ -98,13 +101,19 @@ export class AddressValidatorStatic {
             let streets = await Street.where({ cityId: city.parentCityId ?? city.id });
 
             if (streets.length == 0 && STAMHOOFD.environment === 'development') {
-                console.log('Forcing sync of city');
+                logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Forcing sync of city' });
                 const c = await City.getByID(city.parentCityId ?? city.id);
                 try {
                     await this.syncCity(c!);
                 } catch (e) {
-                    console.error('Ignored error while syncing city');
-                    console.error(e);
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Ignored error while syncing city',
+                    });
+                    logger.emit({
+                        body: 'Address validation failed',
+                        severityNumber: SeverityNumber.ERROR,
+                    });
                 }
                 streets = await Street.where({ cityId: city.parentCityId ?? city.id });
             }
@@ -199,7 +208,10 @@ export class AddressValidatorStatic {
                 url = result.volgende;
             }
         } catch (e) {
-            console.error(e.response.data);
+            logger.emit({
+                body: 'Failed to download street data',
+                severityNumber: SeverityNumber.ERROR,
+            });
             throw new Error('Failed to fetch streets', { cause: e });
         }
 
@@ -237,7 +249,7 @@ export class AddressValidatorStatic {
                 lastFullCitySync &&
                 lastFullCitySync > new Date(new Date().getTime() - 24 * 60 * 60 * 1000)
             ) {
-                console.log('Skip city sync');
+                logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Skip city sync' });
                 return;
             }
 
@@ -264,7 +276,10 @@ export class AddressValidatorStatic {
                 try {
                     await this.syncCity(city);
                 } catch (e) {
-                    console.error('Failed city sync for ' + city.name, e);
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to synchronize city address data',
+                    });
                 }
             }
 

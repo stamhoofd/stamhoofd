@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import {
     BalanceItem,
@@ -20,6 +21,8 @@ import {
 } from '@stamhoofd/structures';
 import { AuditLogService } from './AuditLogService.js';
 import { DeletionLogService } from './DeletionLogService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Removes the personal data of a terminated organization.
@@ -69,7 +72,10 @@ export class OrganizationAnonymizationService {
             await organization.save();
         });
 
-        console.log('Anonymized organization', organization.id, organization.name);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Anonymized organization',
+        });
     }
 
     /**

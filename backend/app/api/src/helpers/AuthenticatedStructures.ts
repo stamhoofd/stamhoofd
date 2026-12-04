@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type {
     AuditLog,
@@ -82,6 +83,8 @@ import { Formatter } from '@stamhoofd/utility';
 import { Context } from './Context.js';
 import { fillRecipientReplacements } from './EmailBuilder.js';
 import { TwoFactorHelper } from './TwoFactorHelper.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Builds authenticated structures for the current user
@@ -428,7 +431,10 @@ export class AuthenticatedStructures {
             });
             const period = periodMap.get(periodId);
             if (!period) {
-                console.error('Period not found for id', periodId);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Registration period not found',
+                });
                 throw new Error('Period not found for id ' + periodId);
             }
 
@@ -534,14 +540,20 @@ export class AuthenticatedStructures {
         for (const organization of organizations) {
             const registrationPeriod = periodMap.get(organization.periodId);
             if (!registrationPeriod) {
-                console.error('Registration period is undefined.');
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Registration period is undefined',
+                });
                 continue;
             }
 
             const organizationId = organization.id;
             const data = organizationData.get(organizationId);
             if (data === undefined) {
-                console.error('Organization data is undefined.');
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Organization data is undefined',
+                });
                 continue;
             }
 
@@ -835,7 +847,10 @@ export class AuthenticatedStructures {
                 ? [...preloadedGroupModels.values(), ...(await Group.getByIDs(...groupIds))]
                 : [...preloadedGroupModels.values()];
         if (groupIds.length > 0 && STAMHOOFD.environment === 'development') {
-            console.log('Doing extra group query for groups', groupIds);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Doing extra group query for groups',
+            });
         }
         const groupStructs = await this.groups(groups);
         for (const group of groupStructs) {
@@ -963,7 +978,10 @@ export class AuthenticatedStructures {
                         if (g) {
                             base.group = g;
                         } else {
-                            console.error('Group not preloaded for registration', r.id, r.groupId);
+                            logger.emit({
+                                severityNumber: SeverityNumber.ERROR,
+                                body: 'Group not preloaded for registration',
+                            });
                         }
 
                         return base;
@@ -1123,12 +1141,15 @@ export class AuthenticatedStructures {
             const eventId = row['_event_notifications_events']['eventsId'];
 
             if (typeof eventId !== 'string') {
-                console.error('Invalid event id', eventId);
+                logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Invalid event id' });
                 continue;
             }
 
             if (typeof notificationId !== 'string') {
-                console.error('Invalid notification id', notificationId);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Invalid notification id',
+                });
                 continue;
             }
 

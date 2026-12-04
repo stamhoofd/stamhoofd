@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import type { Payment, User } from '@stamhoofd/models';
 import type { Organization } from '@stamhoofd/models';
@@ -32,6 +33,8 @@ import type {
     RefundResponseStatus,
 } from 'mollie-api-typescript/models';
 import { Context } from '../helpers/Context.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class MollieService {
     client: Client;
@@ -129,7 +132,11 @@ export class MollieService {
                     },
                 });
             } catch (error) {
-                console.error('Failed to submit Mollie onboarding data', errorDiagnostics(error));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to submit Mollie onboarding data',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
             }
         }
     }
@@ -178,7 +185,11 @@ export class MollieService {
                     return customerId;
                 }
             } catch (error) {
-                console.error('Failed to get Mollie customer', errorDiagnostics(error));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to get Mollie customer',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
                 // Customer is not valid anymore, we need to create a new one
             }
         }
@@ -251,7 +262,11 @@ export class MollieService {
                 }
             }
         } catch (error) {
-            console.error('Failed to load Mollie mandates', errorDiagnostics(error));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to load Mollie mandates',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
         }
 
         // todo: remove duplicate mandates?
@@ -404,7 +419,11 @@ export class MollieService {
             }
             return profiles;
         } catch (error) {
-            console.error('Failed to parse Mollie profiles', errorDiagnostics(error));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to parse Mollie profiles',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
             return [];
         }
     }
@@ -424,7 +443,11 @@ export class MollieService {
                 missingScopes: this.missingScopes,
             });
         } catch (error) {
-            console.error('Failed to request Mollie onboarding status', errorDiagnostics(error));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to request Mollie onboarding status',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
             return null;
         }
     }
@@ -454,7 +477,11 @@ export class MollieService {
 
             return stamhoofdProfileId ?? firstProfileId;
         } catch (error) {
-            console.error('Failed to request Mollie profile ID', errorDiagnostics(error));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to request Mollie profile ID',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
             return undefined;
         }
     }
@@ -604,7 +631,11 @@ export class MollieService {
                 await payment.save();
             }
         } catch (error) {
-            console.error('Failed processing Mollie charge', errorDiagnostics(error));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed processing Mollie charge',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
         }
     }
 
@@ -642,10 +673,17 @@ export class MollieService {
                 });
                 return await this.getStatusFor(newData, payment, false);
             } catch (error) {
-                console.error('Failed to cancel Mollie payment', errorDiagnostics(error));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to cancel Mollie payment',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
             }
         } else if (cancel) {
-            console.log('Cannot cancel Mollie payment');
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Cannot cancel Mollie payment',
+            });
         }
 
         if (mollieData.status === 'open') {
@@ -728,7 +766,11 @@ export class MollieService {
                 status: MollieService.refundStatusToPaymentStatus(refund.status),
             };
         } catch (e) {
-            console.error('Failed to create Mollie refund', errorDiagnostics(e));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to create Mollie refund',
+                attributes: { errorType: errorDiagnostics(e).errorType },
+            });
 
             const detail = MollieService.getApiErrorDetail(e);
             if (detail !== null) {

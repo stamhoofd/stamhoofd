@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import type { I18n } from '@stamhoofd/backend-i18n';
 import type { Organization, StripeAccount } from '@stamhoofd/models';
@@ -6,6 +7,8 @@ import { PaymentMethod, PaymentMethodHelper, PaymentStatus } from '@stamhoofd/st
 import { Formatter } from '@stamhoofd/utility';
 import Stripe from 'stripe';
 import { passthroughFetch } from './passthroughFetch.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class StripeHelper {
     static get notConfiguredError() {
@@ -108,7 +111,11 @@ export class StripeHelper {
             }
             await payment.save();
         } catch (error) {
-            console.error('Failed processing charge', errorDiagnostics(error));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed processing charge',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
         }
     }
 
@@ -168,9 +175,15 @@ export class StripeHelper {
         if (cancel) {
             try {
                 // Cancel the intent
-                console.log('Cancelling payment intent');
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Cancelling payment intent',
+                });
                 intent = await stripe.paymentIntents.cancel(model.stripeIntentId);
-                console.log('Cancelled payment intent');
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Cancelled payment intent',
+                });
 
                 if (intent.status === 'succeeded') {
                     return PaymentStatus.Succeeded;
@@ -179,7 +192,11 @@ export class StripeHelper {
                     return PaymentStatus.Failed;
                 }
             } catch (error) {
-                console.error('Error cancelling payment intent', errorDiagnostics(error));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Error cancelling payment intent',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
             }
         }
 
@@ -351,7 +368,10 @@ export class StripeHelper {
             const url = paymentIntent.next_action?.redirect_to_url?.url;
 
             if (paymentIntent.status !== 'requires_action' || !url) {
-                console.error('Stripe payment intent status is not requires_action');
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Stripe payment intent status is not requires_action',
+                });
                 throw new SimpleError({
                     code: 'invalid_status',
                     message:
@@ -423,7 +443,10 @@ export class StripeHelper {
             const session = await stripe.checkout.sessions.create(data);
 
             if (!session.url) {
-                console.error('Stripe session has no url');
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Stripe session has no url',
+                });
                 throw new SimpleError({
                     code: 'invalid_status',
                     message:

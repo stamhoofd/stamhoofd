@@ -1,8 +1,11 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Platform } from '@stamhoofd/models';
 import { Country } from '@stamhoofd/types/Country';
 import type { CountryCode } from 'libphonenumber-js';
 import { parsePhoneNumber } from 'libphonenumber-js/max';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 const GATEWAY_API_URL = 'https://messaging.gatewayapi.eu/mobile/single';
 
@@ -92,7 +95,10 @@ export class SMSService {
 
         if (!response.ok) {
             const body = await response.text();
-            console.error('Failed to send SMS via GatewayAPI', response.status, body);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to send SMS via GatewayAPI',
+            });
             throw new SimpleError({
                 code: 'sms_failed',
                 message: 'Failed to send SMS via GatewayAPI: ' + response.status + ' ' + body,

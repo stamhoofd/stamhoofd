@@ -1,8 +1,11 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { I18n } from '@stamhoofd/backend-i18n';
 import type { Organization } from '@stamhoofd/models';
 import { EmailVerificationCode, Platform, User } from '@stamhoofd/models';
 import { sendEmailTemplate } from '../helpers/EmailBuilder.js';
 import { EmailTemplateType, getAppHost, Recipient, Replacement } from '@stamhoofd/structures';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Sends the verification emails for an EmailVerificationCode. The code itself is generated, stored
@@ -102,7 +105,10 @@ export class VerificationCodeService {
         );
 
         if (verificationCodes.length == 0) {
-            console.log('Verification resend skipped: unknown token');
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Verification resend skipped: unknown token',
+            });
             // TODO: maybe send a note via email
             return;
         }
@@ -110,7 +116,10 @@ export class VerificationCodeService {
         const verificationCode = verificationCodes[0];
 
         if (verificationCode.expiresAt < new Date()) {
-            console.log('Verification resend skipped: expired token');
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Verification resend skipped: expired token',
+            });
             // Don't report error, could be brute forced
             return;
         }

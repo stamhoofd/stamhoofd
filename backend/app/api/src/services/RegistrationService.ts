@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { ManyToOneRelation } from '@stamhoofd/node-database';
 import { encodeObject } from '@stamhoofd/common-encoding';
 import {
@@ -32,6 +33,8 @@ import { AuditLogService } from './AuditLogService.js';
 import { GroupService } from './GroupService.js';
 import { PlatformMembershipService } from './PlatformMembershipService.js';
 import { RegistrationNotificationService } from './RegistrationNotificationService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export const RegistrationService = {
     /**
@@ -102,7 +105,12 @@ export const RegistrationService = {
             member
                 .tryUpdateLastRegisteredAt(registration)
                 // errors should never stop other logic, lastRegisteredAt is only used for sorting
-                .catch(console.error);
+                .catch(() =>
+                    logger.emit({
+                        body: 'Failed to update registration dependencies after validation',
+                        severityNumber: SeverityNumber.ERROR,
+                    }),
+                );
         }
 
         // The occupancy is only informative (stock is validated with the stock reservations). Waiting
@@ -110,7 +118,10 @@ export const RegistrationService = {
         try {
             await GroupService.updateOccupancy(registration.groupId);
         } catch (e) {
-            console.error('Failed to update the occupancy after activating a registration', e);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to update the occupancy after activating a registration',
+            });
         }
 
         try {
@@ -122,7 +133,10 @@ export const RegistrationService = {
                 );
             }
         } catch (e) {
-            console.error('Failed to send registration notification', e);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to send registration notification',
+            });
         }
 
         return true;
@@ -160,7 +174,10 @@ export const RegistrationService = {
                 await invitation.delete();
             } catch (e) {
                 // an error should not stop other logic (impact of an error is low)
-                console.error(e);
+                logger.emit({
+                    body: 'Failed to delete used registration invitation',
+                    severityNumber: SeverityNumber.ERROR,
+                });
             }
         }
 
@@ -182,7 +199,10 @@ export const RegistrationService = {
                 }
             } catch (e) {
                 // an error should not stop other logic (impact of an error is low)
-                console.error(e);
+                logger.emit({
+                    body: 'Failed to remove registration from waiting list',
+                    severityNumber: SeverityNumber.ERROR,
+                });
             }
         }
     },
@@ -327,22 +347,20 @@ export const RegistrationService = {
                         }
                     }
 
-                    console.log(
-                        'Saving updated discounts for',
-                        registrationId,
-                        registration.discounts,
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'Saving updated registration discounts',
+                    });
 
                     if (STAMHOOFD.environment !== 'production') {
                         const after = JSON.stringify(
                             encodeObject(registration.discounts, { version: Version }),
                         );
                         if (before === after) {
-                            console.warn(
-                                'Unnecessary update of registration discounts',
-                                registrationId,
-                                before,
-                            );
+                            logger.emit({
+                                severityNumber: SeverityNumber.WARN,
+                                body: 'Unnecessary update of registration discounts',
+                            });
                         }
                     }
 
@@ -501,11 +519,10 @@ export const RegistrationService = {
                             );
                         } catch (e) {
                             // The registration is gone, so this should not block deleting the member
-                            console.error(
-                                'Failed to free the stock of deleted registration',
-                                id,
-                                e,
-                            );
+                            logger.emit({
+                                severityNumber: SeverityNumber.ERROR,
+                                body: 'Failed to free the stock of deleted registration',
+                            });
                         }
                     },
                 );
@@ -579,7 +596,10 @@ export const RegistrationService = {
                 await RegistrationService.freeReservation(registration.id, { expiredBefore: now });
                 groupIds.add(registration.groupId);
             } catch (e) {
-                console.error('Failed to free an expired reservation', registration.id, e);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to free an expired reservation',
+                });
             }
         }
 
@@ -588,11 +608,10 @@ export const RegistrationService = {
                 await GroupService.updateOccupancy(groupId);
             } catch (e) {
                 // The reservations are freed already: keep updating the other groups
-                console.error(
-                    'Failed to update the occupancy after freeing reservations',
-                    groupId,
-                    e,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to update the occupancy after freeing reservations',
+                });
             }
         }
     },
@@ -603,7 +622,10 @@ export const RegistrationService = {
         await RegistrationService.scheduleStockUpdateJob(id).catch((e) => {
             // A newer update for the same registration replaced this one
             if (!isCanceledError(e)) {
-                console.error(e);
+                logger.emit({
+                    body: 'Failed to update registration stock',
+                    severityNumber: SeverityNumber.ERROR,
+                });
             }
         });
     },

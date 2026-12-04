@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { EmailBuilder, EmailInterfaceRecipient } from '@stamhoofd/email';
 import { Email, EmailAddress } from '@stamhoofd/email';
 import type {
@@ -35,6 +36,8 @@ import {
 } from '@stamhoofd/models';
 import { FileSignService } from '../services/FileSignService.js';
 import { TenantContext } from './TenantContext.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export type EmailTemplateOptions = {
     type: EmailTemplateType;
@@ -91,7 +94,10 @@ export async function getEmailTemplate(data: EmailTemplateOptions) {
     }
 
     if (STAMHOOFD.environment !== 'test') {
-        console.error('Could not find email template for type ' + data.type);
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Could not find email template for type',
+        });
     }
 }
 
@@ -276,7 +282,10 @@ async function getEmailBuilderForTemplate(
 
     if (!template) {
         if (STAMHOOFD.environment === 'production') {
-            console.warn('No email template found for ' + options.template.type);
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'No matching email template found',
+            });
         }
         return undefined;
     }
@@ -367,10 +376,10 @@ async function getReplacementAttachments(
 
     for (const file of files) {
         if (totalBytes + file.size > MAX_EMAIL_ATTACHMENTS_BYTES) {
-            console.warn(
-                'Skipping replacement file attachment because the total attachment size would become too large',
-                file.id,
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'Skipping replacement file attachment because the total attachment size would become too large',
+            });
             continue;
         }
 
@@ -379,21 +388,20 @@ async function getReplacementAttachments(
             // Only files with a valid signature get a signed url
             const signed = await file.withSignedUrl();
             if (!signed?.signedUrl) {
-                console.error(
-                    'Could not create a signed url for replacement file attachment',
-                    file.id,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Could not create a signed url for replacement file attachment',
+                });
                 continue;
             }
             href = signed.signedUrl;
         } else {
             // The mailer downloads the attachment: a public file is not signed, so its server is only trusted when it is ours
             if (!FileSignService.isStoredOnOwnServer(file)) {
-                console.warn(
-                    'Skipping replacement file attachment that is not stored on our own server',
-                    file.id,
-                    file.server,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Skipping replacement file attachment that is not stored on our own server',
+                });
                 continue;
             }
             href = file.getPublicPath();
@@ -527,7 +535,11 @@ export async function getEmailBuilder(
             ]);
             cleaned.push(recipient);
         } catch (error) {
-            console.error('Failed to prepare email recipient', errorDiagnostics(error));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to prepare email recipient',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
         }
     }
 
@@ -990,12 +1002,10 @@ export async function fillRecipientReplacements(
                     recipientUser.organizationId &&
                     recipientUser.organizationId !== (organization?.id ?? null)
                 ) {
-                    console.warn(
-                        'User organization does not match current organization, ignoring userId',
-                        recipient.userId,
-                        recipientUser.organizationId,
-                        organization?.id ?? null,
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.WARN,
+                        body: 'User organization does not match current organization, ignoring userId',
+                    });
                     recipientUser = null;
                 }
 
@@ -1059,7 +1069,10 @@ export async function fillRecipientReplacements(
                             );
                         }
                     } else {
-                        console.log('No member found for user', recipientUser.id);
+                        logger.emit({
+                            severityNumber: SeverityNumber.INFO,
+                            body: 'No member found for user',
+                        });
                     }
                     const suffix = suffixes.length > 0 ? ' ' + suffixes.join(' ') : '';
                     recipient.replacements.push(

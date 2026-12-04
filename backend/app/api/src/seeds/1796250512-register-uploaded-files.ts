@@ -1,3 +1,5 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import { errorDiagnostics } from '@stamhoofd/common-errors';
 import {
     Document,
     DocumentTemplate,
@@ -26,6 +28,8 @@ import type { File } from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';
 import { FileSignService } from '../services/FileSignService.js';
 import { UploadedFileService } from '../services/UploadedFileService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * The models that can contain a file that was uploaded before uploads were registered.
@@ -123,7 +127,11 @@ async function registerFile(
             return true;
         } catch {
             // A file that is not registered is never deleted, so skipping it is safe
-            console.error('Skipped an uploaded file that cannot be registered', file.path, e);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Skipped an uploaded file that cannot be registered',
+                attributes: { errorType: errorDiagnostics(e).errorType },
+            });
             return false;
         }
     }
@@ -207,7 +215,11 @@ export async function registerUploadedFiles() {
                 try {
                     resource = await model.getByID(id);
                 } catch (e) {
-                    console.error('Skipped a row that cannot be read', model.table, id, e);
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Skipped a row that cannot be read',
+                        attributes: { errorType: errorDiagnostics(e).errorType },
+                    });
                 }
                 if (!resource) {
                     continue;
@@ -218,17 +230,20 @@ export async function registerUploadedFiles() {
                     resources++;
                 } catch (e) {
                     failed++;
-                    console.error(
-                        'Failed to register the files of',
-                        model.table,
-                        (resource as { id?: unknown }).id,
-                        e,
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to register uploaded files for row',
+                        attributes: { errorType: errorDiagnostics(e).errorType },
+                    });
                 }
             }
         }
 
-        console.log(`Registered the uploaded files of ${resources} rows in ${model.table}`);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Registered uploaded files for existing rows',
+            attributes: { count: resources },
+        });
     }
 
     if (failed > 0) {
@@ -240,7 +255,10 @@ export async function registerUploadedFiles() {
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        console.log('skipped in tests');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Skipped uploaded file registration in tests',
+        });
         return;
     }
 

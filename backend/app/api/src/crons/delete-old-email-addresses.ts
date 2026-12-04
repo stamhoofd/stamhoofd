@@ -1,6 +1,9 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { registerCron } from '@stamhoofd/crons';
 import { EmailAddress } from '@stamhoofd/email';
 import { AutomaticDeletionService } from '../services/AutomaticDeletionService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 let lastRunDate: number | null = null;
 
@@ -26,10 +29,18 @@ export async function deleteOldEmailAddresses() {
 
     if (await AutomaticDeletionService.isDryRun()) {
         const count = await EmailAddress.countNotAttemptedForTwoYears(now);
-        console.log(`[Dry run] Would delete ${count} old email addresses.`);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: '[Dry run] Would delete old email addresses',
+            attributes: { count },
+        });
     } else {
         const deleted = await EmailAddress.deleteNotAttemptedForTwoYears(now);
-        console.debug(`Deleted ${deleted} old email addresses.`);
+        logger.emit({
+            severityNumber: SeverityNumber.DEBUG,
+            body: 'Deleted old email addresses',
+            attributes: { count: deleted },
+        });
     }
 
     lastRunDate = now.getDate();

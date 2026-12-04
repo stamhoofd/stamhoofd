@@ -1,9 +1,13 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { Member, Organization } from '@stamhoofd/models';
 import { AutomaticDeletionService } from '../services/AutomaticDeletionService.js';
 import { DeletionLogService } from '../services/DeletionLogService.js';
 import { MemberDeletionService } from '../services/MemberDeletionService.js';
 import { OrganizationAnonymizationService } from '../services/OrganizationAnonymizationService.js';
 import { registerTenantCron } from './helpers/registerTenantCron.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 let lastRunDate: number | null = null;
 
@@ -55,14 +59,24 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
             const organization = await Organization.getByID(entry.id);
             if (organization && !organization.anonymizedAt) {
                 if (options.dryRun) {
-                    console.warn('[Dry run] Would anonymize restored organization again', entry.id);
+                    logger.emit({
+                        severityNumber: SeverityNumber.WARN,
+                        body: '[Dry run] Would anonymize restored organization again',
+                    });
                     continue;
                 }
-                console.warn('Anonymizing restored organization again', entry.id);
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Anonymizing restored organization again',
+                });
                 await OrganizationAnonymizationService.anonymize(organization);
             }
         } catch (e) {
-            console.error('Failed to anonymize restored organization', entry.id, e);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to anonymize restored organization',
+                attributes: { errorType: errorDiagnostics(e).errorType },
+            });
         }
     }
 
@@ -73,18 +87,28 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
 
         for (const { id } of restored) {
             if (options.dryRun) {
-                console.warn('[Dry run] Would delete restored member again', id);
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: '[Dry run] Would delete restored member again',
+                });
                 continue;
             }
 
             try {
                 const member = await Member.getByIdWithUsersAndRegistrations(id);
                 if (member) {
-                    console.warn('Deleting restored member again', id);
+                    logger.emit({
+                        severityNumber: SeverityNumber.WARN,
+                        body: 'Deleting restored member again',
+                    });
                     await MemberDeletionService.delete([member]);
                 }
             } catch (e) {
-                console.error('Failed to delete restored member', id, e);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to delete restored member',
+                    attributes: { errorType: errorDiagnostics(e).errorType },
+                });
             }
         }
     }

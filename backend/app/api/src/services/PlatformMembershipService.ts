@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Model } from '@stamhoofd/node-database';
 import { SimpleError } from '@stamhoofd/common-errors';
 import {
@@ -16,6 +17,8 @@ import { AuditLogSource, PlatformMembershipTypeBehaviour } from '@stamhoofd/stru
 import { Formatter, sleep, Sorter } from '@stamhoofd/utility';
 import { AuditLogService } from './AuditLogService.js';
 import { MemberNumberService } from './MemberNumberService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class PlatformMembershipService {
     static listen() {
@@ -57,7 +60,10 @@ export class PlatformMembershipService {
             return;
         }
 
-        console.log('Scheduling updateAllMemberships');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Scheduling updateAllMemberships',
+        });
 
         let c = 0;
         let failedAssignments = 0;
@@ -68,7 +74,10 @@ export class PlatformMembershipService {
         QueueHandler.cancel(tag);
 
         await QueueHandler.schedule(tag, async () => {
-            console.log('Starting updateAllMemberships');
+            logger.emit({
+                severityNumber: SeverityNumber.DEBUG,
+                body: 'Starting updateAllMemberships',
+            });
             while (true) {
                 await sleep(200);
                 const rawMembers = await Member.where(
@@ -96,7 +105,11 @@ export class PlatformMembershipService {
                             c++;
 
                             if (c % 10000 === 0) {
-                                process.stdout.write(c + ' members updated\n');
+                                logger.emit({
+                                    severityNumber: SeverityNumber.INFO,
+                                    body: 'Updating member memberships',
+                                    attributes: { updatedCount: c },
+                                });
                             }
                         })(),
                     );
@@ -110,10 +123,11 @@ export class PlatformMembershipService {
                 }
             }
             if (failedAssignments > 0) {
-                console.warn(
-                    'Failed to assign member numbers during bulk membership update',
-                    failedAssignments,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Failed to assign member numbers during bulk membership update',
+                    attributes: { failedAssignments },
+                });
             }
         });
     }
@@ -124,16 +138,25 @@ export class PlatformMembershipService {
         }
 
         QueueHandler.schedule('bulk-lock-memberships', async () => {
-            console.log('Bulk locking memberships for period id ', periodId);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Locking memberships for registration period',
+            });
 
             await MemberPlatformMembership.update()
                 .set('locked', true)
                 .where('periodId', periodId)
                 .update();
 
-            console.log(`Locked memberships for period id ${periodId}`);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Locked memberships for registration period',
+            });
         }).catch((e) => {
-            console.error('Failed to lock memberships for period id ', periodId, e);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to lock memberships for registration period',
+            });
         });
     }
 
@@ -142,7 +165,10 @@ export class PlatformMembershipService {
             return;
         }
         QueueHandler.schedule('bulk-update-memberships', async () => {
-            console.log('Bulk updating memberships for group id ', id);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Updating memberships for group',
+            });
 
             // Get all members that are registered in this group
             const memberIds = (
@@ -164,14 +190,21 @@ export class PlatformMembershipService {
                 await PlatformMembershipService.updateMembershipsForId(id);
             }
         }).catch((e) => {
-            console.error('Failed to update memberships for group id ', id, e);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to update memberships for group',
+            });
         });
     }
 
     static async updateMembershipsForId(id: string) {
         const failedAssignments = await this.updateMemberMemberships(id);
         if (failedAssignments > 0) {
-            console.warn('Failed to assign member number', failedAssignments);
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'Failed to assign member number',
+                attributes: { failedAssignments },
+            });
         }
         return failedAssignments;
     }
@@ -237,9 +270,10 @@ export class PlatformMembershipService {
                             const periodConfig = defaultMembership.periods.get(period.id);
 
                             if (periodConfig === undefined) {
-                                console.warn(
-                                    'Found default membership without period configuration',
-                                );
+                                logger.emit({
+                                    severityNumber: SeverityNumber.WARN,
+                                    body: 'Found default membership without period configuration',
+                                });
                                 return [];
                             }
 
@@ -373,7 +407,10 @@ export class PlatformMembershipService {
                                 period.id,
                             );
                             if (!periodConfig) {
-                                console.error('Missing membership prices');
+                                logger.emit({
+                                    severityNumber: SeverityNumber.ERROR,
+                                    body: 'Missing membership prices',
+                                });
                                 continue;
                             }
 
@@ -429,9 +466,10 @@ export class PlatformMembershipService {
                                         );
                                     } catch {
                                         // Ignore error: membership might not be available anymore
-                                        console.error(
-                                            'Failed to calculate price for active membership',
-                                        );
+                                        logger.emit({
+                                            severityNumber: SeverityNumber.ERROR,
+                                            body: 'Failed to calculate price for active membership',
+                                        });
                                     }
                                     await m.save();
                                 }
@@ -460,9 +498,10 @@ export class PlatformMembershipService {
                                             await PlatformMembershipService.calculatePrice(m, me);
                                         } catch {
                                             // Ignore error: membership might not be available anymore
-                                            console.error(
-                                                'Failed to calculate price for undeletable membership',
-                                            );
+                                            logger.emit({
+                                                severityNumber: SeverityNumber.ERROR,
+                                                body: 'Failed to calculate price for undeletable membership',
+                                            });
                                         }
                                         await m.save();
                                     }

@@ -1,8 +1,11 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Organization, Platform } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
 import type { OrganizationTag } from '@stamhoofd/structures';
 import { AuditLogSource, TagHelper as SharedTagHelper } from '@stamhoofd/structures';
 import { AuditLogService } from '../services/AuditLogService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class TagHelper extends SharedTagHelper {
     static async updateOrganizations() {
@@ -91,7 +94,7 @@ export class TagHelper extends SharedTagHelper {
 
             if (tag.childTags.includes(tagId)) {
                 // a tag cannot contain itself
-                console.error(`Tag ${tag.name} contains itself.`);
+                logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Tag contains itself' });
                 return false;
             }
 
@@ -109,7 +112,10 @@ export class TagHelper extends SharedTagHelper {
                 if (isChildOfOtherTag) {
                     if (isChildTag) {
                         // a tag can only be a child tag of 1 tag
-                        console.error(`Tag ${tag.name} is a child tag of multiple tags.`);
+                        logger.emit({
+                            severityNumber: SeverityNumber.ERROR,
+                            body: 'Tag is a child tag of multiple tags',
+                        });
                         return false;
                     }
 
@@ -118,9 +124,10 @@ export class TagHelper extends SharedTagHelper {
                     // infinite loop should not be possible
                     // infinite loop if tag contains other tag in hierarchy
                     if (this.containsDeep(tagId, otherTagId, { tagMap })) {
-                        console.error(
-                            `Tag ${tag.name} contains an infinite loop with ${otherTag.name}.`,
-                        );
+                        logger.emit({
+                            severityNumber: SeverityNumber.ERROR,
+                            body: 'Found a cycle between tags',
+                        });
                         return false;
                     }
                 }

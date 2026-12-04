@@ -1,3 +1,5 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import { errorDiagnostics } from '@stamhoofd/common-errors';
 import type { MemberWithUsersAndRegistrations } from '@stamhoofd/models';
 import { BalanceItem, Organization, Registration, User } from '@stamhoofd/models';
 import { MemberUserSyncer } from '../helpers/MemberUserSyncer.js';
@@ -5,6 +7,8 @@ import { SetupStepUpdater } from '../helpers/SetupStepUpdater.js';
 import { DeletionLogService } from './DeletionLogService.js';
 import { GroupService } from './GroupService.js';
 import { RegistrationService } from './RegistrationService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class MemberDeletionService {
     /**
@@ -49,7 +53,13 @@ export class MemberDeletionService {
             const organizations = await Organization.getByIDs(...Array.from(updateSteps));
 
             for (const organization of organizations) {
-                SetupStepUpdater.updateForOrganization(organization).catch(console.error);
+                SetupStepUpdater.updateForOrganization(organization).catch((e) => {
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to update organization setup after member deletion',
+                        attributes: { errorType: errorDiagnostics(e).errorType },
+                    });
+                });
             }
         }
     }

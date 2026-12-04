@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Email } from '@stamhoofd/email';
 import {
@@ -19,6 +20,8 @@ import { BalanceItemService } from './BalanceItemService.js';
 import { InvoicePdfService } from './InvoicePdfService.js';
 import { InvoiceXMlService } from './InvoiceXMLService.js';
 import { OrganizationAdminService } from './OrganizationAdminService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class InvoiceService {
     static async createFrom(
@@ -353,12 +356,10 @@ export class InvoiceService {
             try {
                 await model.delete();
             } catch (ee) {
-                console.error(
-                    'Error while trying to delete invoice because of fail save',
-                    ee,
-                    'Deleting because of error',
-                    e,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Error while trying to delete invoice because of fail save',
+                });
             }
             throw e;
         }
@@ -369,7 +370,10 @@ export class InvoiceService {
             // invoice that was already sent
             await ApplicationFeeService.setProviderInvoiceIdsForSettlementCharges(payments, model);
         } catch (e) {
-            console.error('Failed to stamp application fee charges for invoice ' + model.id, e);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to stamp application fee charges for invoice',
+            });
             WebmasterReport.report(
                 'Factuurnummer op applicatiekosten zetten mislukt voor factuur ' +
                     (model.number ?? model.id) +
@@ -428,7 +432,10 @@ export class InvoiceService {
 
         const organization = await Organization.getByID(model.organizationId);
         if (!organization) {
-            console.error('Unexpected missing organization for ' + model.id);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Missing organization for invoice',
+            });
             return;
         }
 
@@ -512,20 +519,29 @@ export class InvoiceService {
 
         if (!value) {
             if (reason) {
-                console.log('Skipped sending PEPPOL: ', reason);
+                logger.emit({
+                    severityNumber: SeverityNumber.DEBUG,
+                    body: 'Skipped sending PEPPOL',
+                });
             }
             return;
         }
 
         if (!organization.privateMeta.invoiceSettings.forwardEmailHandlers.length) {
-            console.error('PEPPOL email handlers NOT CONFIGURED');
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'PEPPOL email handlers NOT CONFIGURED',
+            });
             return;
         }
 
         const xml = await invoice.xml?.withSignedUrl();
 
         if (!xml) {
-            console.error('Could not send PEPPOL for invoice ' + invoice.id + ', xml not set');
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Could not send PEPPOL for invoice , xml not set',
+            });
             return;
         }
 
@@ -573,7 +589,10 @@ export class InvoiceService {
         }
 
         if (!email) {
-            console.log('Skipped sending invoice email: no email address found for ' + invoice.id);
+            logger.emit({
+                severityNumber: SeverityNumber.DEBUG,
+                body: 'Skipped sending invoice email: recipient address missing',
+            });
             return;
         }
 

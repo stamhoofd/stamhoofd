@@ -1,4 +1,7 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type UitpasErrorResponse = {
     type: string;
@@ -27,7 +30,7 @@ async function uitpasErrorToSimpleError(response: Response) {
     const json: unknown = await response.json().catch(() => {
         /* ignore */
     });
-    console.error('[UITPAS ERROR]', json);
+    logger.emit({ body: 'UiTPAS request returned an error', severityNumber: SeverityNumber.ERROR });
 
     const statusCode = response.status;
     let human: string | undefined;

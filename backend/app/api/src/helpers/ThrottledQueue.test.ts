@@ -1,6 +1,21 @@
+import { logs, type LogRecord } from '@opentelemetry/api';
 import { Database } from '@stamhoofd/node-database';
 
 import { ThrottledQueue } from './ThrottledQueue.js';
+
+const emit = vi.fn<(record: LogRecord) => void>();
+
+beforeAll(() => {
+    logs.setGlobalLoggerProvider({ getLogger: () => ({ emit, enabled: () => true }) });
+});
+
+beforeEach(() => {
+    emit.mockClear();
+});
+
+afterAll(() => {
+    logs.disable();
+});
 
 describe('ThrottledQueue', () => {
     // Mock timers for controlling setTimeout
@@ -125,19 +140,15 @@ describe('ThrottledQueue', () => {
         const handler = vitest.fn().mockRejectedValue(error);
         const queue = new ThrottledQueue(handler);
 
-        // Spy on console.error
-        const consoleErrorSpy = vitest.spyOn(console, 'error').mockImplementation(() => {});
-
         queue.addItem(1);
         await queue.flushAndWait();
 
         expect(handler).toHaveBeenCalledWith([1]);
-        expect(consoleErrorSpy).toHaveBeenCalled();
-        expect(consoleErrorSpy.mock.calls[0][0]).toContain(
-            'Error processing batch in ThrottledQueue:',
+        expect(emit).toHaveBeenCalledWith(
+            expect.objectContaining({
+                body: 'Error processing batch in ThrottledQueue',
+            }),
         );
-
-        consoleErrorSpy.mockRestore();
     });
 
     it('should handle flushAndWait when queue is empty', async () => {
@@ -214,7 +225,6 @@ describe('ThrottledQueue inside a transaction', () => {
 
     test('Items added inside a transaction are only processed after the commit, outside it', async () => {
         // Before the commit, the handler would not see the changes of the transaction
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const { queue, processed } = createQueue({ maxBatchSize: 1, maxDelay: null });
         let processedInTransaction: unknown[] = [];
 
@@ -230,7 +240,13 @@ describe('ThrottledQueue inside a transaction', () => {
             { items: [1], inTransaction: false },
             { items: [2], inTransaction: false },
         ]);
-        expect(warn).not.toHaveBeenCalled();
+        expect(emit).not.toHaveBeenCalledWith(
+            expect.objectContaining({
+                body: expect.stringContaining(
+                    'A query or transaction started after its transaction ended',
+                ),
+            }),
+        );
     });
 
     test('Items added inside a transaction that rolls back are never processed', async () => {
@@ -264,7 +280,6 @@ describe('ThrottledQueue inside a transaction', () => {
     });
 
     test('The timer of items added inside a transaction runs outside it', async () => {
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const { queue, processed } = createQueue({ maxBatchSize: 100, maxDelay: 50 });
 
         await Database.instance.beginTransaction(async () => {
@@ -274,7 +289,13 @@ describe('ThrottledQueue inside a transaction', () => {
         await queue.wait();
 
         expect(processed).toEqual([{ items: [1], inTransaction: false }]);
-        expect(warn).not.toHaveBeenCalled();
+        expect(emit).not.toHaveBeenCalledWith(
+            expect.objectContaining({
+                body: expect.stringContaining(
+                    'A query or transaction started after its transaction ended',
+                ),
+            }),
+        );
     });
 
     test('A flush started inside a transaction runs outside it', async () => {

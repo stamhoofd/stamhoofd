@@ -1,5 +1,8 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { StripeCheckoutSession, StripePaymentIntent } from '@stamhoofd/models';
 import type Stripe from 'stripe';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Find the local payment behind a Stripe charge: charge metadata → application fee's originating
@@ -50,7 +53,10 @@ export async function getPaymentIdForStripeCharge(
         );
 
         if (stripePayments.length === 1) {
-            console.log('Found missing Stripe payment metadata');
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Found missing Stripe payment metadata',
+            });
             return stripePayments[0].paymentId;
         }
 
@@ -60,7 +66,10 @@ export async function getPaymentIdForStripeCharge(
         });
 
         if (checkoutSessions.data.length !== 1) {
-            console.log('No checkout sessions found for Stripe payment intent');
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'No checkout sessions found for Stripe payment intent',
+            });
             continue;
         }
 
@@ -72,11 +81,17 @@ export async function getPaymentIdForStripeCharge(
         );
 
         if (stripeCheckoutSessions.length === 1) {
-            console.log('Found missing Stripe payment metadata');
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Found missing Stripe payment metadata',
+            });
             return stripeCheckoutSessions[0].paymentId;
         }
 
-        console.log('No payment found for Stripe checkout session');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'No payment found for Stripe checkout session',
+        });
     }
 
     return null;

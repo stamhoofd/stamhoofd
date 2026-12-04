@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { RegistrationPeriod } from '@stamhoofd/models';
 import {
@@ -17,10 +18,15 @@ import { AuthenticatedStructures } from './AuthenticatedStructures.js';
 import { MemberUserSyncer } from './MemberUserSyncer.js';
 import { SetupStepUpdater } from './SetupStepUpdater.js';
 
+const logger = logs.getLogger('@stamhoofd/backend');
+
 export class PeriodHelper {
     static async moveOrganizationToPeriod(organization: Organization, period: RegistrationPeriod) {
         await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
-            console.log('moveOrganizationToPeriod', organization.id, period.id);
+            logger.emit({
+                body: 'Moving organization to registration period',
+                severityNumber: SeverityNumber.INFO,
+            });
             await this.createOrganizationPeriodForPeriod(organization, period);
             organization.periodId = period.id;
             await organization.save();
@@ -28,7 +34,7 @@ export class PeriodHelper {
     }
 
     static async stopAllResponsibilities() {
-        console.log('Stopping all responsibilities');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Stopping all responsibilities' });
         const platform = await Platform.getSharedPrivateStruct();
         const keepPlatformResponsibilityIds = platform.config.responsibilities
             .filter((r) => !r.organizationBased)
@@ -72,7 +78,10 @@ export class PeriodHelper {
             }
         }
 
-        console.log('Done: stopped all responsibilities: ' + c);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Done: stopped all responsibilities',
+        });
     }
 
     static async createOrganizationPeriodForPeriod(
@@ -117,7 +126,10 @@ export class PeriodHelper {
                 try {
                     await this.moveOrganizationToPeriod(organization, period);
                 } catch (error) {
-                    console.error('Error moving organization to period', organization.id, error);
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Error moving organization to period',
+                    });
                 }
             }
         });
@@ -133,7 +145,10 @@ export class PeriodHelper {
             return;
         }
 
-        console.log(tag);
+        logger.emit({
+            body: 'Updating groups in registration period',
+            severityNumber: SeverityNumber.INFO,
+        });
 
         await QueueHandler.schedule(tag, async () => {
             await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {

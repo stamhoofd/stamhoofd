@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { BalanceItem, Group, Member, Order, Registration, Webshop } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
 import {
@@ -8,6 +9,8 @@ import {
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { SeedTools } from './SeedTools.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Backfills the `relations` (and registration `startDate`/`endDate`) of legacy v1 balance items.
@@ -188,9 +191,10 @@ export async function backfillBalanceItemRelations(): Promise<{
     const registrations = await backfillRegistrationBalanceItems();
     const orders = await backfillOrderBalanceItems();
 
-    console.log(
-        `[BalanceItemRelationsBackfiller] Updated ${registrations} registration balance items and ${orders} order balance items`,
-    );
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: 'Updated registration balance items and order balance items',
+    });
 
     return { registrations, orders };
 }

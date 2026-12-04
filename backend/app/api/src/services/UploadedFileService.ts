@@ -1,3 +1,5 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { Image } from '@stamhoofd/models';
 import { UploadedFile } from '@stamhoofd/models/models/UploadedFile.js';
@@ -6,6 +8,8 @@ import type { ModelEvent } from '@stamhoofd/node-database';
 import { Database, Model } from '@stamhoofd/node-database';
 import { File, Image as ImageStruct } from '@stamhoofd/structures';
 import { FileSignService } from './FileSignService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 const day = 24 * 60 * 60 * 1000;
 
@@ -213,7 +217,11 @@ export class UploadedFileService {
                 }
             }
         } catch (e) {
-            console.error('Failed to read the old files of', model.table, e);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to read previous uploaded files',
+                attributes: { errorType: errorDiagnostics(e).errorType },
+            });
             return null;
         }
         return paths;
@@ -277,7 +285,11 @@ export class UploadedFileService {
                     await this.checkReferencesOf(check);
                 } catch (e) {
                     // Tried again the next run
-                    console.error('Failed to check the uploaded files of', check, e);
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to check uploaded files',
+                        attributes: { errorType: errorDiagnostics(e).errorType },
+                    });
                 }
             }
         }
@@ -382,14 +394,21 @@ export class UploadedFileService {
         for (const row of rows) {
             const table: unknown = Object.values(row)[0]?.['resourceType'];
             if (typeof table !== 'string' || !/^\w+$/.test(table)) {
-                console.error('Invalid resource type in uploaded file references', table);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Invalid resource type in uploaded file references',
+                });
                 continue;
             }
 
             try {
                 await this.deleteReferencesOfDeletedRows(table);
             } catch (e) {
-                console.error('Failed to clean up uploaded file references of', table, e);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to clean up uploaded file references',
+                    attributes: { errorType: errorDiagnostics(e).errorType },
+                });
             }
         }
     }
@@ -465,7 +484,10 @@ export class UploadedFileService {
             for (const file of await UploadedFile.getByIDs(...ids)) {
                 if (options.dryRun) {
                     if (this.canDeleteFromStorage(file)) {
-                        console.log('[Dry run] Would delete uploaded file', file.id, file.path);
+                        logger.emit({
+                            severityNumber: SeverityNumber.INFO,
+                            body: '[Dry run] Would delete uploaded file',
+                        });
                         deleted++;
                     }
                     continue;
@@ -477,7 +499,11 @@ export class UploadedFileService {
                     }
                 } catch (e) {
                     // Tried again the next run
-                    console.error('Failed to delete uploaded file', file.id, e);
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to delete uploaded file',
+                        attributes: { errorType: errorDiagnostics(e).errorType },
+                    });
                 }
             }
         }

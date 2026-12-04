@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import { Organization, Payment, StripeAccount } from '@stamhoofd/models';
 import { ApplicationFee } from '@stamhoofd/models/models/ApplicationFee.js';
@@ -21,6 +22,8 @@ import { ApplicationFeeDetails } from './ApplicationFeeDetails.js';
 import { getPaymentIdForStripeCharge } from './getPaymentIdForStripeCharge.js';
 import { passthroughFetch } from './passthroughFetch.js';
 import { WebmasterReport } from './WebmasterReport.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Who paid an application fee: normally the organization of the Stripe account it was deducted
@@ -175,11 +178,11 @@ export class StripeSettlementSync {
                 // restart into a wave of problems to look into
                 abort?.throwIfAborted();
 
-                console.error(
-                    'Stripe payout sync failed',
-                    this.#organizationId,
-                    errorDiagnostics(error),
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Stripe payout sync failed',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
                 result.failed += 1;
             }
         }
@@ -244,10 +247,11 @@ export class StripeSettlementSync {
                     // transactions
                     abort?.throwIfAborted();
 
-                    console.error(
-                        'Stripe application fee transaction sync failed',
-                        errorDiagnostics(e),
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Stripe application fee transaction sync failed',
+                        attributes: { errorType: errorDiagnostics(e).errorType },
+                    });
                     errors.push(e);
                 }
             }
@@ -257,10 +261,11 @@ export class StripeSettlementSync {
             await SettlementService.updatePaymentSettlementsForApplicationFeeBalanceItems([
                 ...settledApplicationFeeBalanceItems,
             ]).catch((error) =>
-                console.error(
-                    'Failed to refresh Stripe settlement totals',
-                    errorDiagnostics(error),
-                ),
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to refresh Stripe settlement totals',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                }),
             );
             throw e;
         }
@@ -619,11 +624,11 @@ export class StripeSettlementSync {
                     // An interrupted transaction is not a broken one: the walk stops as a whole
                     abort.throwIfAborted();
 
-                    console.error(
-                        'Stripe payout balance transaction sync failed',
-                        settlement.id,
-                        errorDiagnostics(e),
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Stripe payout balance transaction sync failed',
+                        attributes: { errorType: errorDiagnostics(e).errorType },
+                    });
                     errors.push(
                         SettlementSyncError.fromError(e, { transactionId: transaction.id }),
                     );
@@ -650,10 +655,11 @@ export class StripeSettlementSync {
             await SettlementService.updatePaymentSettlementsForApplicationFeeBalanceItems([
                 ...settledApplicationFeeBalanceItems,
             ]).catch((error) =>
-                console.error(
-                    'Failed to refresh Stripe settlement totals',
-                    errorDiagnostics(error),
-                ),
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to refresh Stripe settlement totals',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                }),
             );
             throw e;
         }

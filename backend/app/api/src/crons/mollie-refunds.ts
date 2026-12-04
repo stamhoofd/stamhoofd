@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { registerCron } from '@stamhoofd/crons';
 import { MolliePayment, MollieToken, Organization, Payment } from '@stamhoofd/models';
@@ -5,6 +6,8 @@ import { PaymentStatus, PaymentType } from '@stamhoofd/structures';
 import type { ListRefundResponseStatus } from 'mollie-api-typescript/models';
 import { MollieService } from '../services/MollieService.js';
 import { PaymentService } from '../services/PaymentService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 registerCron('mollie-refunds', checkMollieRefunds);
 
@@ -27,7 +30,7 @@ export async function checkMollieRefunds() {
 
 export async function doCheckMollieRefunds(checkAll = false) {
     if (STAMHOOFD.environment !== 'development') {
-        console.log('Checking Mollie refunds');
+        logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Checking Mollie refunds' });
     }
 
     // Loop all mollie tokens
@@ -44,7 +47,10 @@ export async function doCheckMollieRefunds(checkAll = false) {
 
 export async function checkMollieRefundsFor(service: MollieService, checkAll = false) {
     if (STAMHOOFD.environment !== 'development') {
-        console.log('Checking organization refunds', service.sellingOrganization.id);
+        logger.emit({
+            severityNumber: SeverityNumber.DEBUG,
+            body: 'Checking organization refunds',
+        });
     }
 
     // Check last 7 days
@@ -92,7 +98,10 @@ export async function checkMollieRefundsFor(service: MollieService, checkAll = f
                     localRefund.type === PaymentType.Refund &&
                     localRefund.organizationId === service.sellingOrganization.id
                 ) {
-                    console.error('Restoring missing Mollie refund link', localRefund.id);
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Restoring missing Mollie refund link',
+                    });
                     try {
                         const link = new MolliePayment();
                         link.paymentId = localRefund.id;
@@ -101,11 +110,11 @@ export async function checkMollieRefundsFor(service: MollieService, checkAll = f
 
                         await reconcileRefundStatus(localRefund.id, refund.status, createdAt);
                     } catch (error) {
-                        console.error(
-                            'Failed to restore Mollie refund link',
-                            localRefund.id,
-                            errorDiagnostics(error),
-                        );
+                        logger.emit({
+                            severityNumber: SeverityNumber.ERROR,
+                            body: 'Failed to restore Mollie refund link',
+                            attributes: { errorType: errorDiagnostics(error).errorType },
+                        });
                     }
                     continue;
                 }
@@ -138,22 +147,28 @@ export async function checkMollieRefundsFor(service: MollieService, checkAll = f
                             molliePayment.mollieId = refund.id;
                             await molliePayment.save();
                         } catch (error) {
-                            console.error(
-                                'Failed to register Mollie refund',
-                                payment.id,
-                                errorDiagnostics(error),
-                            );
+                            logger.emit({
+                                severityNumber: SeverityNumber.ERROR,
+                                body: 'Failed to register Mollie refund',
+                                attributes: { errorType: errorDiagnostics(error).errorType },
+                            });
                         }
                     }
                 } else {
-                    console.error('Mollie refund payment not found');
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Mollie refund payment not found',
+                    });
                 }
             }
         }
     }
 
     if (STAMHOOFD.environment !== 'development') {
-        console.log('Finished checking organization refunds', service.sellingOrganization.id);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Finished checking organization refunds',
+        });
     }
 }
 
@@ -188,6 +203,10 @@ async function reconcileRefundStatus(
     try {
         await PaymentService.handlePaymentStatusUpdate(payment, organization, status, createdAt);
     } catch (error) {
-        console.error('Failed to reconcile refund status', payment.id, errorDiagnostics(error));
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Failed to reconcile refund status',
+            attributes: { errorType: errorDiagnostics(error).errorType },
+        });
     }
 }

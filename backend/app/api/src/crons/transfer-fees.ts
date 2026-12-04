@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { registerRootTenantCron } from './helpers/registerTenantCron.js';
 import { BalanceItem, Organization, Payment, Platform } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
@@ -16,6 +17,8 @@ import { Formatter } from '@stamhoofd/utility';
 import { BalanceItemService } from '../services/BalanceItemService.js';
 import { PaymentService } from '../services/PaymentService.js';
 import { VATService } from '../services/VATService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 // Charge manual service fees every night
 registerRootTenantCron('transfer-fees', chargeTransferFees);
@@ -63,12 +66,19 @@ async function chargeTransferFees() {
 
     const allPayments = [...payments, ...pendingPayments];
 
-    console.debug('Found ' + allPayments.length + ' payments to charge service fees for');
+    logger.emit({
+        severityNumber: SeverityNumber.DEBUG,
+        body: 'Found payments that need fee charges',
+        attributes: { allPaymentsCount: allPayments.length },
+    });
 
     const mappedToOrganizationId = new Map<string, Payment[]>();
     for (const payment of allPayments) {
         if (!payment.organizationId) {
-            console.warn('Payment without organizationId, skipping', payment.id);
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'Payment without organizationId, skipping',
+            });
             continue;
         }
         if (!mappedToOrganizationId.has(payment.organizationId)) {
@@ -80,7 +90,10 @@ async function chargeTransferFees() {
     for (const [organizationId, payments] of mappedToOrganizationId.entries()) {
         const organization = await Organization.getByID(organizationId);
         if (!organization) {
-            console.warn('Organization not found for ID', organizationId);
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'Organization not found for ID',
+            });
             continue;
         }
 
@@ -203,12 +216,14 @@ async function chargeTransferFees() {
                         .set('transferFeeManualCharged', SQL.column('transferFeeManual'))
                         .update();
                     if (changedRows !== payments.length) {
-                        console.error(
-                            'Unexpected change in transferFeeManualCharged. Expected ' +
-                                payments.length +
-                                ', updated only ' +
+                        logger.emit({
+                            severityNumber: SeverityNumber.ERROR,
+                            body: 'Updated fewer manual transfer fees than expected',
+                            attributes: {
+                                expectedCount: payments.length,
                                 changedRows,
-                        );
+                            },
+                        });
                     }
                 }
             }

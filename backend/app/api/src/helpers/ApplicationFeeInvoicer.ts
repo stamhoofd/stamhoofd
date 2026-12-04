@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Database } from '@stamhoofd/node-database';
 import { SimpleError } from '@stamhoofd/common-errors';
 import {
@@ -38,6 +39,8 @@ import { SettlementService } from '../services/SettlementService.js';
 import { VATService } from '../services/VATService.js';
 import { StripeSettlementSync } from './StripeSettlementSync.js';
 import { WebmasterReport } from './WebmasterReport.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 const FEE_BATCH_SIZE = 500;
 
@@ -170,7 +173,10 @@ export class ApplicationFeeInvoicer {
                 await platformSync.syncFees({ start: day, end: nextDay });
                 await this.generateInvoicesForDay(sellingOrganization, day);
             } catch (e) {
-                console.error('Invoicing application fees failed for day ' + utcDateIso(day), e);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Invoicing application fees failed for day',
+                });
                 WebmasterReport.report(
                     'Aanmaken kosten-facturatie voor ' + utcDateIso(day) + ' overgeslagen',
                     e,
@@ -224,10 +230,10 @@ export class ApplicationFeeInvoicer {
                         orphanedBefore,
                     });
                 } catch (e) {
-                    console.error(
-                        'Invoicing application fees failed for payer ' + key + ' - ' + reference,
-                        e,
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Invoicing application fees failed for payer',
+                    });
                     WebmasterReport.report(
                         'Aanrekenen applicatiekosten voor ' + key + ' - ' + reference + ' mislukt',
                         e,

@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { registerCron } from '@stamhoofd/crons';
 import { Organization, Payment, STPackage, Webshop } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
@@ -6,6 +7,8 @@ import { OrganizationDNSService } from './services/OrganizationDNSService.js';
 import { PaymentService } from './services/PaymentService.js';
 import { RegistrationService } from './services/RegistrationService.js';
 import { STPackageService } from './services/STPackageService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 let lastDNSCheck: Date | null = null;
 let lastDNSId = '';
@@ -16,7 +19,10 @@ async function checkDNS() {
 
     // Wait 6 hours between every complete check
     if (lastDNSCheck && lastDNSCheck > new Date(new Date().getTime() - 6 * 60 * 60 * 1000)) {
-        console.log('[DNS] Skip DNS check');
+        logger.emit({
+            severityNumber: SeverityNumber.DEBUG,
+            body: 'Skipping organization DNS check',
+        });
         return;
     }
 
@@ -35,16 +41,16 @@ async function checkDNS() {
         return;
     }
 
-    console.log('[DNS] Checking DNS...');
+    logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Checking DNS' });
 
     for (const organization of organizations) {
-        if (STAMHOOFD.environment === 'production') {
-            console.log('[DNS] ' + organization.name);
-        }
         try {
             await OrganizationDNSService.updateDNSRecords(organization);
         } catch (e) {
-            console.error(e);
+            logger.emit({
+                body: 'Failed to check organization DNS records',
+                severityNumber: SeverityNumber.ERROR,
+            });
         }
     }
 
@@ -62,7 +68,10 @@ async function checkExpirationEmails() {
         lastExpirationCheck &&
         lastExpirationCheck > new Date(new Date().getTime() - 1 * 60 * 60 * 1000)
     ) {
-        console.log('[EXPIRATION EMAILS] Skip checkExpirationEmails');
+        logger.emit({
+            severityNumber: SeverityNumber.DEBUG,
+            body: 'Skipping package expiration email check',
+        });
         return;
     }
 
@@ -77,7 +86,7 @@ async function checkExpirationEmails() {
         emailCount: 0,
     });
 
-    console.log('[EXPIRATION EMAILS] Sending expiration emails...');
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Sending expiration emails' });
 
     for (const pack of packages) {
         await STPackageService.sendExpiryEmail(pack);
@@ -97,7 +106,7 @@ async function checkWebshopDNS() {
         lastWebshopDNSCheck &&
         lastWebshopDNSCheck > new Date(new Date().getTime() - 6 * 60 * 60 * 1000)
     ) {
-        console.log('[DNS] Skip webshop DNS check');
+        logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Skipping webshop DNS check' });
         return;
     }
 
@@ -119,19 +128,9 @@ async function checkWebshopDNS() {
         return;
     }
 
-    console.log('[DNS] Checking webshop DNS...');
+    logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Checking webshop DNS' });
 
     for (const webshop of webshops) {
-        console.log(
-            '[DNS] Webshop ' +
-                webshop.meta.name +
-                ' (' +
-                webshop.id +
-                ')' +
-                ' (' +
-                webshop.domain +
-                ')',
-        );
         await webshop.updateDNSRecords();
     }
 
@@ -174,7 +173,11 @@ async function checkPayments() {
         .limit(500)
         .fetch();
     if (payments.length) {
-        console.log('[DELAYED PAYMENTS] Checking pending payments: ' + payments.length);
+        logger.emit({
+            severityNumber: SeverityNumber.DEBUG,
+            body: 'Checking pending payments',
+            attributes: { paymentsCount: payments.length },
+        });
         await doCheckPayments(payments);
     }
 }
@@ -206,7 +209,11 @@ async function checkOldPayments() {
         .fetch();
 
     if (payments.length) {
-        console.log('[DELAYED PAYMENTS] Checking old pending payments: ' + payments.length);
+        logger.emit({
+            severityNumber: SeverityNumber.DEBUG,
+            body: 'Checking old pending payments',
+            attributes: { paymentsCount: payments.length },
+        });
         await doCheckPayments(payments);
     }
 }
@@ -232,9 +239,11 @@ async function checkOldDirectDebitPayments() {
         .fetch();
 
     if (payments.length) {
-        console.log(
-            '[DELAYED PAYMENTS] Checking old direct debit pending payments: ' + payments.length,
-        );
+        logger.emit({
+            severityNumber: SeverityNumber.DEBUG,
+            body: 'Checking old direct debit pending payments',
+            attributes: { paymentsCount: payments.length },
+        });
         await doCheckPayments(payments);
     }
 }
@@ -254,15 +263,18 @@ async function doCheckPayments(payments: Payment[]) {
 
             // Check expired
             if (PaymentService.isManualExpired(payment.status, payment)) {
-                console.error(
-                    '[DELAYED PAYMENTS] Could not resolve handler for expired payment, marking as failed',
-                    payment.id,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Could not resolve handler for expired payment, marking as failed',
+                });
                 payment.status = PaymentStatus.Failed;
                 await payment.save();
             }
         } catch (e) {
-            console.error(e);
+            logger.emit({
+                body: 'Failed to check pending payment',
+                severityNumber: SeverityNumber.ERROR,
+            });
         }
     }
 }
@@ -283,7 +295,10 @@ async function checkFailedBuckarooPayments() {
         return;
     }
 
-    console.log('Checking failed Buckaroo payments');
+    logger.emit({
+        severityNumber: SeverityNumber.DEBUG,
+        body: 'Checking failed Buckaroo payments',
+    });
 
     // TODO: only select the ID + organizationId
     const payments = await Payment.where(
@@ -317,7 +332,11 @@ async function checkFailedBuckarooPayments() {
         },
     );
 
-    console.log('[BUCKAROO PAYMENTS] Checking failed payments: ' + payments.length);
+    logger.emit({
+        severityNumber: SeverityNumber.DEBUG,
+        body: 'Checking failed payments',
+        attributes: { paymentsCount: payments.length },
+    });
 
     for (const payment of payments) {
         try {
@@ -329,7 +348,10 @@ async function checkFailedBuckarooPayments() {
                 }
             }
         } catch (e) {
-            console.error(e);
+            logger.emit({
+                body: 'Failed to refresh Buckaroo payment status',
+                severityNumber: SeverityNumber.ERROR,
+            });
         }
     }
 
@@ -344,7 +366,10 @@ async function checkFailedBuckarooPayments() {
 // Unreserve reserved registrations
 async function checkReservedUntil() {
     if (STAMHOOFD.environment !== 'development') {
-        console.log('Check reserved until...');
+        logger.emit({
+            severityNumber: SeverityNumber.DEBUG,
+            body: 'Checking for expired registration reservations',
+        });
     }
 
     await RegistrationService.freeExpiredReservations();

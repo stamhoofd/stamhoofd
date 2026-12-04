@@ -1,8 +1,11 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Organization, Platform } from '@stamhoofd/models';
 import { Formatter } from '@stamhoofd/utility';
 import { registerRootTenantCron } from './helpers/registerTenantCron.js';
 
 import { ApplicationFeeInvoicer } from '../helpers/ApplicationFeeInvoicer.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 registerRootTenantCron('stripe-invoices', createStripeInvoices);
 
@@ -27,14 +30,17 @@ async function createStripeInvoices() {
     // Wait for the next day before doing a new check
     const today = new Date();
     if (lastStripeInvoice && Formatter.dateIso(lastStripeInvoice) === Formatter.dateIso(today)) {
-        console.debug('Stripe check done for this day');
+        logger.emit({
+            severityNumber: SeverityNumber.DEBUG,
+            body: 'Stripe check done for this day',
+        });
         return;
     }
 
-    console.debug('Creating Stripe Invoices...');
+    logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Creating Stripe Invoices' });
 
     if (!STAMHOOFD.STRIPE_SECRET_KEY) {
-        console.log('No stripe key set');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'No stripe key set' });
         return;
     }
 

@@ -1,8 +1,11 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { registerRootTenantCron } from './helpers/registerTenantCron.js';
 import { Organization, Platform } from '@stamhoofd/models';
 import { useSavedIterator } from './helpers/useSavedIterator.js';
 import { STPackageService } from '../services/STPackageService.js';
 import { BalanceItemStatus } from '@stamhoofd/structures';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 // Charge manual service fees every night
 registerRootTenantCron('members-fees', chargeMembers);
@@ -57,7 +60,7 @@ export async function chargeMemberFeesForOrganization(
         if (item) {
             item.status = BalanceItemStatus.Due;
             await item.save();
-            console.log('Charged', item.id);
+            logger.emit({ body: 'Charged membership fee', severityNumber: SeverityNumber.INFO });
         }
     }
 }

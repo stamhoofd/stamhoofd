@@ -1,3 +1,4 @@
+import { logs, SeverityNumber, type LogRecord } from '@opentelemetry/api';
 import {
     BalanceItem,
     BalanceItemFactory,
@@ -9,6 +10,20 @@ import { BalanceItemStatus } from '@stamhoofd/structures';
 import { sleep } from '@stamhoofd/utility';
 
 import { BalanceItemService } from './BalanceItemService.js';
+
+const emit = vi.fn<(record: LogRecord) => void>();
+
+beforeAll(() => {
+    logs.setGlobalLoggerProvider({ getLogger: () => ({ emit, enabled: () => true }) });
+});
+
+beforeEach(() => {
+    emit.mockClear();
+});
+
+afterAll(() => {
+    logs.disable();
+});
 
 describe('BalanceItemService.markDue', () => {
     test('A hidden depending balance item becomes due', async () => {
@@ -126,7 +141,6 @@ describe('BalanceItemService.listen', () => {
         // is back in the pool when it fires
         const organization = await new OrganizationFactory({}).create();
         const member = await new MemberFactory({ organization }).create();
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const scheduled: unknown[] = [];
         vi.spyOn(BalanceItemService, 'scheduleUpdate').mockImplementation(() => {
             scheduled.push(Database.instance.getTransactionConnection());
@@ -145,7 +159,9 @@ describe('BalanceItemService.listen', () => {
 
         expect(scheduledInTransaction).toEqual([]);
         expect(scheduled).toEqual([undefined]);
-        expect(warn).not.toHaveBeenCalled();
+        expect(
+            emit.mock.calls.filter(([record]) => record.severityNumber === SeverityNumber.WARN),
+        ).toHaveLength(0);
     });
 
     test('Waiting for the balance updates inside a transaction throws', async () => {

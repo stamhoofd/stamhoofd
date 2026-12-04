@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Model } from '@stamhoofd/node-database';
 import { SimpleError } from '@stamhoofd/common-errors';
 import {
@@ -20,6 +21,8 @@ import { AuditLogSource, GroupType, RecordCategory, SetupStepType } from '@stamh
 import { Formatter } from '@stamhoofd/utility';
 import { AuditLogService } from '../services/AuditLogService.js';
 import { GroupedThrottledQueue } from './GroupedThrottledQueue.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type SetupStepOperation = (
     setupSteps: SetupSteps,
@@ -99,34 +102,36 @@ export class SetupStepUpdater {
                       : null;
 
             if (before !== after) {
-                console.log(
-                    'Updating setups steps for organization',
-                    event.model.organizationId,
-                    'because of change in members in group',
-                    event.model.id,
-                    'from',
-                    before,
-                    'to',
-                    after,
-                    '(limited)',
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.DEBUG,
+                    body: 'Updating setups steps for organization',
+                });
                 // We need to do a recalculation
                 SetupStepUpdater.updateForOrganizationId(event.model.organizationId, {
                     types: [SetupStepType.Registrations],
-                }).catch(console.error);
+                }).catch(() =>
+                    logger.emit({
+                        body: 'Failed to update registration setup steps',
+                        severityNumber: SeverityNumber.ERROR,
+                    }),
+                );
             }
         });
 
         const updateResponsibilitiesQueue = new GroupedThrottledQueue(
             async (organizationId: string) => {
-                console.log(
-                    '(delayed) Updating setups steps for organization',
-                    organizationId,
-                    'because of change in registrations',
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: '(delayed) Updating setups steps for organization',
+                });
                 SetupStepUpdater.updateForOrganizationId(organizationId, {
                     types: [SetupStepType.Responsibilities],
-                }).catch(console.error);
+                }).catch(() =>
+                    logger.emit({
+                        body: 'Failed to update responsibility setup steps',
+                        severityNumber: SeverityNumber.ERROR,
+                    }),
+                );
             },
             { maxDelay: 3_000 },
         );
@@ -198,13 +203,17 @@ export class SetupStepUpdater {
                         organizationPeriodMap.get(organizationId);
 
                     if (!organizationRegistrationPeriod) {
-                        console.error(
-                            `[FLAG-MOMENT] organizationRegistrationPeriod not found for organization with id ${organizationId}`,
-                        );
+                        logger.emit({
+                            severityNumber: SeverityNumber.ERROR,
+                            body: 'Organization registration period not found',
+                        });
                         continue;
                     }
 
-                    console.log('[FLAG-MOMENT] checking flag moments for ' + organizationId);
+                    logger.emit({
+                        severityNumber: SeverityNumber.DEBUG,
+                        body: 'Checking flag moments for organization',
+                    });
 
                     await SetupStepUpdater.updateFor(
                         organizationRegistrationPeriod,
@@ -255,7 +264,10 @@ export class SetupStepUpdater {
         if (!platform) {
             platform = await Platform.getSharedPrivateStruct();
             if (!platform) {
-                console.error('No platform not found');
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'No platform not found',
+                });
                 return;
             }
         }
@@ -270,9 +282,10 @@ export class SetupStepUpdater {
             )[0];
 
             if (!organizationRegistrationPeriod) {
-                console.error(
-                    `OrganizationRegistrationPeriod with organizationId ${organization.id} and periodId ${periodId} not found`,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'OrganizationRegistrationPeriod with organizationId and periodId not found',
+                });
                 return;
             }
         }
@@ -286,7 +299,10 @@ export class SetupStepUpdater {
         organization: Organization,
         types?: SetupStepType[],
     ) {
-        console.log('Updating setup steps for organization', organization.id);
+        logger.emit({
+            severityNumber: SeverityNumber.DEBUG,
+            body: 'Updating setup steps for organization',
+        });
         const setupSteps = organizationRegistrationPeriod.setupSteps;
 
         await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
@@ -378,23 +394,18 @@ export class SetupStepUpdater {
                     organization.getBaseStructureWithPrivateMeta(), // private data needed for answers
                 );
             } catch (error) {
-                console.error(
-                    'Error validating record categories for organization',
-                    organization.id,
-                    error,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Error validating record categories for organization',
+                });
                 finishedSteps = 0;
             }
         }
 
-        console.log(
-            'Updating companies step for organization',
-            organization.id,
-            'with total steps',
-            totalSteps,
-            'and finished steps',
-            finishedSteps,
-        );
+        logger.emit({
+            severityNumber: SeverityNumber.DEBUG,
+            body: 'Updating companies step for organization',
+        });
 
         setupSteps.update(SetupStepType.Companies, {
             totalSteps,
@@ -538,14 +549,10 @@ export class SetupStepUpdater {
             finishedSteps += Math.min(min, totalRecordsWithThisResponsibility);
         }
 
-        console.log(
-            'Updating responsibilities step for organization',
-            organization.id,
-            'with total steps',
-            totalSteps,
-            'and finished steps',
-            finishedSteps,
-        );
+        logger.emit({
+            severityNumber: SeverityNumber.DEBUG,
+            body: 'Updating responsibilities step for organization',
+        });
         setupSteps.update(SetupStepType.Responsibilities, {
             totalSteps,
             finishedSteps,

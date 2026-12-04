@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { AbortSignal } from '@stamhoofd/queues';
 import { PaymentProvider } from '@stamhoofd/structures';
@@ -7,6 +8,8 @@ import type { SettlementSyncSummary } from './ProviderSettlementSyncRunner.js';
 import type { StripeSyncOptions } from './StripeSettlementSyncRunner.js';
 import { StripeSettlementSyncRunner } from './StripeSettlementSyncRunner.js';
 import { WebmasterReport } from './WebmasterReport.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Runs a full settlement sync over a period by wiring up one runner per provider, all sharing one
@@ -70,7 +73,11 @@ export class SettlementSyncRunner {
                     // providers after it would only be interrupted at their first step too
                     abort.throwIfAborted();
 
-                    console.error('Stripe settlement sync failed', errorDiagnostics(error));
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Stripe settlement sync failed',
+                        attributes: { errorType: errorDiagnostics(error).errorType },
+                    });
                     summary.failed += 1;
                 }
             }
@@ -82,7 +89,11 @@ export class SettlementSyncRunner {
                 } catch (error) {
                     abort.throwIfAborted();
 
-                    console.error('Mollie settlement sync failed', errorDiagnostics(error));
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Mollie settlement sync failed',
+                        attributes: { errorType: errorDiagnostics(error).errorType },
+                    });
                     summary.failed += 1;
                 }
             }

@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import {
     Group,
     Member,
@@ -7,6 +8,8 @@ import {
 } from '@stamhoofd/models';
 import { AuditLogReplacement, AuditLogReplacementType, AuditLogType } from '@stamhoofd/structures';
 import { getDefaultGenerator, ModelLogger } from './ModelLogger.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 const defaultGenerator = getDefaultGenerator({
     created: AuditLogType.MemberResponsibilityRecordAdded,
@@ -27,7 +30,10 @@ export const MemberResponsibilityRecordLogger = new ModelLogger(MemberResponsibi
         const group = event.model.groupId ? await Group.getByID(event.model.groupId) : null;
 
         if (!member) {
-            console.log('No member found for MemberResponsibilityRecord', event.model.id);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'No member found for MemberResponsibilityRecord',
+            });
             return;
         }
 

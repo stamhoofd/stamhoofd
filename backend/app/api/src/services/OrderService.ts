@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { I18n } from '@stamhoofd/backend-i18n';
 import type { Organization, Payment, Ticket } from '@stamhoofd/models';
 import { Order, Webshop, WebshopCounter } from '@stamhoofd/models';
@@ -13,6 +14,8 @@ import {
     WebshopTicketType,
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * An order with its webshop, and the organization of that webshop, loaded.
@@ -35,14 +38,17 @@ export class OrderService {
         if (!order.id) {
             await order.save();
         }
-        console.log('Marking order ' + order.id + ' as paid');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Marking order as paid' });
 
         const webshop = (knownWebshop ?? (await Webshop.getByID(order.webshopId)))?.setRelation(
             Webshop.organization,
             organization,
         );
         if (!webshop) {
-            console.error('Missing webshop for order ' + order.id);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Missing webshop for order',
+            });
             return;
         }
 
@@ -63,7 +69,10 @@ export class OrderService {
             await order.save();
 
             if (!order.data.shouldSendPaymentUpdates) {
-                console.log('Skip sending paid email for order ' + order.id);
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Skip sending paid email for order',
+                });
                 return;
             }
             if (order.data.customer.email.length > 0) {
@@ -86,11 +95,14 @@ export class OrderService {
         const webshop = order.webshop;
         const organization = webshop.organization;
 
-        console.log('Marking as valid: order ' + order.id);
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Marking as valid: order' });
         const wasValid = order.validAt !== null;
 
         if (wasValid) {
-            console.warn('Warning: already validated an order');
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'Warning: already validated an order',
+            });
             return;
         }
         order.validAt = new Date(); // will get flattened AFTER calculations
@@ -150,9 +162,10 @@ export class OrderService {
                             type: EmailTemplateType.TicketsConfirmationTransfer,
                         });
                     } else {
-                        console.error(
-                            'Unexpected missing tickets for order where tickets are expected',
-                        );
+                        logger.emit({
+                            severityNumber: SeverityNumber.ERROR,
+                            body: 'Unexpected missing tickets for order where tickets are expected',
+                        });
                     }
                 }
             }
