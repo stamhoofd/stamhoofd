@@ -183,6 +183,17 @@ export enum EmailTemplateType {
      * Not for failed transfer or point of sale.
      */
     AutomaticChargeFailedPayingOrganization = 'AutomaticChargeFailedPayingOrganization',
+
+    /**
+     * To the full administrators of the organization, when more certificates of a template can not go to Belcotax
+     * than the last time: because they are incomplete, or because answers of the template are missing
+     */
+    BelcotaxIncompleteDocuments = 'BelcotaxIncompleteDocuments',
+    /**
+     * Certificates wait for a Belcotax connection that is missing or expired. To the platform administrators for
+     * the connection of the platform.
+     */
+    BelcotaxConnectionProblem = 'BelcotaxConnectionProblem',
 }
 
 export class EmailTemplate extends AutoEncoder {
@@ -478,6 +489,11 @@ export class EmailTemplate extends AutoEncoder {
                 return $t('%1cK');
             case EmailTemplateType.AutomaticChargeFailedPayingOrganization:
                 return $t('%Je');
+
+            case EmailTemplateType.BelcotaxIncompleteDocuments:
+                return $t('Ontbrekende gegevens voor Belcotax');
+            case EmailTemplateType.BelcotaxConnectionProblem:
+                return $t('Verbinding met Belcotax nodig');
         }
     }
 
@@ -584,6 +600,10 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.ChargebackPayingOrganization:
             case EmailTemplateType.AutomaticChargeFailedPayingOrganization:
                 return $t('%1JH');
+
+            case EmailTemplateType.BelcotaxIncompleteDocuments:
+            case EmailTemplateType.BelcotaxConnectionProblem:
+                return $t('Belcotax');
         }
     }
 
@@ -611,6 +631,9 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.EventNotificationSubmittedCopy:
             case EmailTemplateType.EventNotificationSubmittedReviewer:
                 return platform.config.featureFlags.includes('event-notifications');
+            case EmailTemplateType.BelcotaxIncompleteDocuments:
+            case EmailTemplateType.BelcotaxConnectionProblem:
+                return platform.config.featureFlags.includes('belcotax-api');
         }
 
         return true;
@@ -846,6 +869,15 @@ export class EmailTemplate extends AutoEncoder {
                 return $t('%1VU');
             case EmailTemplateType.AutomaticChargeFailedPayingOrganization:
                 return $t('%1cN');
+
+            case EmailTemplateType.BelcotaxIncompleteDocuments:
+                return $t(
+                    'Automatische e-mail naar de hoofdbeheerders als er meer fiscale attesten niet naar Belcotax gaan omdat er gegevens ontbreken, in de attesten zelf of in de instellingen van het document.',
+                );
+            case EmailTemplateType.BelcotaxConnectionProblem:
+                return $t(
+                    'Automatische e-mail naar de hoofdbeheerders als fiscale attesten niet naar Belcotax kunnen omdat de verbinding ontbreekt of verlopen is.',
+                );
         }
 
         return '';
@@ -887,6 +919,25 @@ export class EmailTemplate extends AutoEncoder {
                 ...ExampleReplacements.default,
                 ExampleReplacements.all.invoiceNumber,
                 ExampleReplacements.all.totalPrice,
+            ];
+        }
+
+        if (type === EmailTemplateType.BelcotaxIncompleteDocuments) {
+            return [
+                ...ExampleReplacements.default,
+                ExampleReplacements.all.documentTemplateName,
+                ExampleReplacements.all.documentTemplateUrl,
+                ...(type === EmailTemplateType.BelcotaxIncompleteDocuments
+                    ? [ExampleReplacements.all.documentCount]
+                    : []),
+            ];
+        }
+
+        if (type === EmailTemplateType.BelcotaxConnectionProblem) {
+            return [
+                ...ExampleReplacements.default,
+                ExampleReplacements.all.documentCount,
+                ExampleReplacements.all.belcotaxSettingsUrl,
             ];
         }
 
