@@ -14,7 +14,7 @@ import argon2 from 'argon2';
 import type { Language } from '@stamhoofd/types/Language';
 import { v4 as uuidv4 } from 'uuid';
 
-import { SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import { QueueHandler } from '@stamhoofd/queues';
 
 export class User extends QueryableModel {
@@ -295,7 +295,7 @@ export class User extends QueryableModel {
         }
 
         if (!user.password) {
-            console.log('Tried to login to a user without password', email);
+            console.log('Tried to log in to a user without a password', user.id);
             return;
         }
 
@@ -303,9 +303,9 @@ export class User extends QueryableModel {
             if (await argon2.verify(user.password, password)) {
                 return user;
             }
-        } catch (e) {
+        } catch (error) {
             // internal failure
-            console.error(e);
+            console.error('Failed to check login password', user.id, errorDiagnostics(error));
         }
     }
 

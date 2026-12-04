@@ -14,7 +14,7 @@ import {
 } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import type {
     MemberWithUsersAndRegistrations,
     MemberWithUsersRegistrationsAndGroups,
@@ -920,7 +920,9 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
                         await MemberNumberService.assignMemberNumber(member, membership);
                     } catch (error) {
                         console.error(
-                            `Failed to assign member number for id ${member.id}: ${error.message}`,
+                            'Failed to assign member number',
+                            member.id,
+                            errorDiagnostics(error),
                         );
                         // If the assignment of the member number fails the membership is not created but the member is registered
                         continue;
@@ -1535,10 +1537,6 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
         // Check for duplicates and prevent creating a duplicate member by a user
         const duplicate = await this.findExistingMember(member);
         if (duplicate) {
-            console.error('duplicate detection');
-            console.error(member.details.parents);
-            console.error(duplicate.details.parents);
-
             await this.checkCanAccessMember(duplicate, securityCode, type);
 
             // checkCanAccessMember skips the security code for admins with write access, so it cannot be trusted as proof here

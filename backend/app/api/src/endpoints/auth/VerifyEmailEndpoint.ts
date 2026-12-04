@@ -1,7 +1,7 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import type { Organization } from '@stamhoofd/models';
 import { EmailVerificationCode, User } from '@stamhoofd/models';
 import { UserService } from '@stamhoofd/models/services/UserService.js';
@@ -150,10 +150,11 @@ export class VerifyEmailEndpoint extends Endpoint<Params, Query, Body, ResponseB
             // Only the new mailbox saw this change coming: it asked for the link and it got
             // it. Tell the address that is left behind too, so a takeover of the account
             // cannot pass unnoticed by the person who still reads the old mailbox.
-            this.sendEmailChangedNotification(user, previousEmail, organization).catch((e) => {
+            this.sendEmailChangedNotification(user, previousEmail, organization).catch((error) => {
                 console.error(
-                    `Failed to notify the previous address of user ${user.id} of its email change`,
-                    e,
+                    'Failed to notify the previous address of an email change',
+                    user.id,
+                    errorDiagnostics(error),
                 );
             });
         }

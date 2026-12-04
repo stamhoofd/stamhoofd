@@ -78,6 +78,7 @@
         "@aws-sdk/client-sqs": "3.1180.0",
         "@aws-sdk/s3-request-presigner": "3.1180.0",
         "@bwip-js/node": "4.11.4",
+        "@opentelemetry/api": "1.10.0",
         "@stamhoofd/common-encoding": "workspace:*",
         "@stamhoofd/common-errors": "workspace:*",
         "@stamhoofd/node-database": "workspace:*",

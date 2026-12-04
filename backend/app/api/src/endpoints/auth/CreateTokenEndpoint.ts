@@ -1,6 +1,6 @@
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import {
     EmailVerificationCode,
     MFATOTP,
@@ -162,7 +162,11 @@ export class CreateTokenEndpoint extends Endpoint<Params, Query, Body, ResponseB
                 if (!user.verified) {
                     const code = await EmailVerificationCode.createFor(user, user.email);
                     VerificationCodeService.send(code, user, organization, request.i18n).catch(
-                        console.error,
+                        (error) =>
+                            console.error(
+                                'Failed to send login verification',
+                                errorDiagnostics(error),
+                            ),
                     );
 
                     throw new SimpleError({

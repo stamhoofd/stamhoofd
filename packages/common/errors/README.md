@@ -13,3 +13,8 @@ and declarations in `dist-types`.
 Errors accepts the structural `ErrorData` decoding contract without depending on
 the encoding package. Encoding owns cross-package round-trip tests. All consumers
 use the same workspace error implementation.
+
+Use `errorDiagnostics(error)` when logging a caught exception locally. It extracts
+a recognized exception type and code, numeric HTTP status and up to eight
+application source locations. It omits messages, causes and provider responses.
+Keep these diagnostics out of remote log records.

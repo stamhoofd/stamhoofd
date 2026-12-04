@@ -22,6 +22,7 @@
         "lint": "oxlint . --quiet --type-aware --threads 2"
     },
     "dependencies": {
+        "@opentelemetry/api": "1.10.0",
         "@stamhoofd/common-errors": "workspace:*",
         "@stamhoofd/node-database": "workspace:*",
         "@stamhoofd/backend-i18n": "workspace:*",

@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
 import { DeleteMessageCommand, ReceiveMessageCommand, SQSClient } from '@aws-sdk/client-sqs';
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { registerCron } from '@stamhoofd/crons';
 import { Email, EmailAddress } from '@stamhoofd/email';
 import { AuditLog, EmailRecipient, Organization } from '@stamhoofd/models';
@@ -11,6 +13,8 @@ import {
 } from '@stamhoofd/structures';
 import { ForwardHandler } from '../helpers/ForwardHandler.js';
 import { Email as EmailModel } from '@stamhoofd/models';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 registerCron('checkComplaints', checkComplaints);
 registerCron('checkReplies', checkReplies);
@@ -98,7 +102,7 @@ async function storeEmailStatus({
             .first(false);
 
         if (!emailRecipient) {
-            console.log('[AWS FORWARDING] Invalid email or recipient id in headers', headers);
+            console.warn('[AWS FORWARDING] Email recipient not found');
             return;
         }
 
@@ -128,14 +132,10 @@ async function storeEmailStatus({
             }
         }
 
-        console.log(
-            '[AWS FORWARDING] Marking email recipient ' +
-                recipientId +
-                ' for email ' +
-                emailId +
-                ' as ' +
-                type,
-        );
+        console.log('[AWS FORWARDING] Marking email recipient', {
+            recipientId: emailRecipient.id,
+            type,
+        });
         if (await emailRecipient.save()) {
             if (isNew) {
                 await EmailModel.bumpNotificationCount(emailId, type);
@@ -161,11 +161,11 @@ export function readHeaders(message: any): Map<string, string> {
                 }
             }
         } else {
-            console.log('[AWS] Missing mail headers', message);
+            console.log('[AWS] Missing mail headers');
         }
         return headers;
-    } catch (e) {
-        console.log('[AWS] Failed to read headers', e, message);
+    } catch (error) {
+        console.warn('[AWS] Failed to read headers', errorDiagnostics(error));
         return new Map();
     }
 }
@@ -175,7 +175,7 @@ function readRecipientEmail(recipient: { emailAddress: string }): string {
     const addresses = Email.parseEmailStr(recipient.emailAddress);
     if (addresses.length !== 1) {
         // Ambiguous or unparseable: keep the reported value
-        console.warn('[AWS] Could not read recipient email address', recipient.emailAddress);
+        console.warn('[AWS] Could not read recipient email address');
         return recipient.emailAddress;
     }
     return addresses[0];
@@ -183,7 +183,7 @@ function readRecipientEmail(recipient: { emailAddress: string }): string {
 
 export async function handleBounce(message: any) {
     if (message.bounce) {
-        console.log('[AWS BOUNCES] Handling bounce message', message);
+        console.log('[AWS BOUNCES] Handling bounce message');
         const headers = readHeaders(message);
 
         const b = message.bounce;
@@ -256,7 +256,6 @@ export async function handleBounce(message: any) {
                 });
             }
         }
-        console.log('[AWS BOUNCES] For domain ' + source);
     } else {
         console.log("[AWS BOUNCES] 'bounce' field missing in bounce message");
     }
@@ -314,8 +313,7 @@ export async function handleComplaint(message: any) {
         }
 
         if (type === 'virus' || type === 'fraud') {
-            console.error('[AWS COMPLAINTS] Received virus / fraud complaint!');
-            console.error('[AWS COMPLAINTS]', message.complaint);
+            console.error('[AWS COMPLAINTS] Received virus or fraud complaint', { type });
             if (STAMHOOFD.environment !== 'development') {
                 Email.sendWebmaster({
                     subject: 'Received a ' + type + ' email notification',
@@ -364,8 +362,10 @@ function getClient() {
     return sharedClient;
 }
 
-async function readFromQueue(queueUrl: string) {
-    console.log('[AWS Queue] Checking ' + queueUrl);
+type QueueRole = 'bounce' | 'complaint' | 'reply';
+
+async function readFromQueue(queue: QueueRole, queueUrl: string) {
+    console.log('[AWS Queue] Checking notifications', { queue });
 
     const client = getClient();
 
@@ -379,7 +379,6 @@ async function readFromQueue(queueUrl: string) {
     if (messages.Messages) {
         for (const message of messages.Messages) {
             console.log('[AWS Queue] Received message');
-            console.log('[AWS Queue]', message);
 
             if (message.ReceiptHandle) {
                 if (STAMHOOFD.environment !== 'development') {
@@ -394,6 +393,7 @@ async function readFromQueue(queueUrl: string) {
             }
             didProcess += 1;
 
+            let step: 'parse' | 'handle' = 'parse';
             try {
                 if (message.Body) {
                     // decode the JSON value
@@ -401,6 +401,7 @@ async function readFromQueue(queueUrl: string) {
 
                     if (bounce.Message) {
                         const message = JSON.parse(bounce.Message);
+                        step = 'handle';
 
                         // Docs: https://docs.aws.amazon.com/ses/latest/dg/event-publishing-retrieving-sns-contents.html
                         if (message.bounce) {
@@ -421,12 +422,17 @@ async function readFromQueue(queueUrl: string) {
                 } else {
                     console.log('[AWS Queue] Message Body missing in bounce');
                 }
-            } catch (e) {
-                console.log('[AWS Queue] Message processing failed:');
-                console.log('[AWS Queue]', e);
-
-                console.error('[AWS Queue] Message processing failed:');
-                console.error('[AWS Queue]', e);
+            } catch (error) {
+                console.error('[AWS Queue] Message processing failed', {
+                    queue,
+                    step,
+                    ...errorDiagnostics(error),
+                });
+                logger.emit({
+                    eventName: 'ses.notification.failed',
+                    severityNumber: SeverityNumber.ERROR,
+                    attributes: { queue, step },
+                });
             }
         }
     }
@@ -439,10 +445,10 @@ async function readFromQueue(queueUrl: string) {
     return didProcess;
 }
 
-async function readAllFromQueue(queueUrl: string) {
+async function readAllFromQueue(queue: QueueRole, queueUrl: string) {
     let readCount = 0;
     while (readCount < 20) {
-        const didProcess = await readFromQueue(queueUrl);
+        const didProcess = await readFromQueue(queue, queueUrl);
         if (!didProcess) {
             break;
         }
@@ -459,7 +465,7 @@ async function checkBounces() {
         return;
     }
 
-    await readAllFromQueue(STAMHOOFD.AWS_BOUNCE_QUEUE_URL);
+    await readAllFromQueue('bounce', STAMHOOFD.AWS_BOUNCE_QUEUE_URL);
 }
 
 async function checkReplies() {
@@ -467,7 +473,7 @@ async function checkReplies() {
         return;
     }
 
-    await readAllFromQueue(STAMHOOFD.AWS_FORWARDING_QUEUE_URL);
+    await readAllFromQueue('reply', STAMHOOFD.AWS_FORWARDING_QUEUE_URL);
 }
 
 async function checkComplaints() {
@@ -475,5 +481,5 @@ async function checkComplaints() {
         return;
     }
 
-    await readAllFromQueue(STAMHOOFD.AWS_COMPLAINTS_QUEUE_URL);
+    await readAllFromQueue('complaint', STAMHOOFD.AWS_COMPLAINTS_QUEUE_URL);
 }
