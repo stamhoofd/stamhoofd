@@ -1,7 +1,12 @@
 import { Column, Database, Migration } from '@stamhoofd/node-database';
 import { ApplicationLifecycle } from '@stamhoofd/node-application';
 import { CORSPreflightEndpoint, Router, RouterServer } from '@stamhoofd/node-endpoints';
-import { CORSMiddleware, LogMiddleware, VersionMiddleware } from '@stamhoofd/backend-middleware';
+import {
+    CORSMiddleware,
+    LogMiddleware,
+    traceHttpRequest,
+    VersionMiddleware,
+} from '@stamhoofd/backend-middleware';
 import { checkReadOnly } from '@stamhoofd/crons';
 import { Email } from '@stamhoofd/email';
 import { CpuService } from '@stamhoofd/logging/CpuService';
@@ -155,6 +160,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     router.endpoints.push(new CORSPreflightEndpoint());
 
     const routerServer = new RouterServer(router);
+    routerServer.wrapHttpRequest = traceHttpRequest;
     routerServer.verbose = false;
 
     routerServer.addRequestMiddleware(LogMiddleware);

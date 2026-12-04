@@ -1,18 +1,8 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { RequestMiddleware } from '@stamhoofd/node-endpoints';
+import { boundedHttpMethod } from './httpMethod.js';
 
 const responseLogger = logs.getLogger('@stamhoofd/backend-middleware');
-const httpMethods = new Set([
-    'GET',
-    'HEAD',
-    'POST',
-    'PUT',
-    'PATCH',
-    'DELETE',
-    'OPTIONS',
-    'CONNECT',
-    'TRACE',
-]);
 
 export const LogMiddleware: RequestMiddleware = {
     onHttpRequestStart({ method }, responseWriter) {
@@ -29,7 +19,7 @@ export const LogMiddleware: RequestMiddleware = {
                         ? SeverityNumber.ERROR
                         : SeverityNumber.INFO,
                 attributes: {
-                    'http.request.method': method && httpMethods.has(method) ? method : '_OTHER',
+                    'http.request.method': boundedHttpMethod(method),
                     ...(status !== undefined && { 'http.response.status_code': status }),
                     ...(!responseWriter.writableFinished && { aborted: true }),
                     elapsedMs: Math.round(performance.now() - start),

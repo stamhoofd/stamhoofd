@@ -1,3 +1,4 @@
+import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { ArrayDecoder, AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
@@ -5,6 +6,8 @@ import { SimpleError } from '@stamhoofd/common-errors';
 import { CpuService } from '@stamhoofd/logging/CpuService';
 import { MemoryService } from '@stamhoofd/logging/MemoryService';
 import { StartupHealthService } from '../../services/StartupHealthService.js';
+
+const tracer = trace.getTracer('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Body = undefined;
@@ -63,24 +66,28 @@ export class HealthEndpoint extends Endpoint<Params, Query, Body, ResponseBody> 
             });
         }
 
-        const errors = [...StartupHealthService.getErrors()];
+        return tracer.startActiveSpan('api.health.check', (span) => {
+            try {
+                const errors = [...StartupHealthService.getErrors()];
 
-        if (CpuService.getAverage(60) > 80) {
-            errors.push('CPU usage is too high');
-        }
+                if (CpuService.getAverage(60) > 80) {
+                    errors.push('CPU usage is too high');
+                }
 
-        errors.push(...MemoryService.getErrors());
+                errors.push(...MemoryService.getErrors());
 
-        const health = ResponseBody.create({
-            status: errors.length > 0 ? 'error' : 'ok',
-            errors: errors.length > 0 ? errors : undefined,
+                const health = ResponseBody.create({
+                    status: errors.length > 0 ? 'error' : 'ok',
+                    errors: errors.length > 0 ? errors : undefined,
+                });
+                if (health.status === 'error') span.setStatus({ code: SpanStatusCode.ERROR });
+                return new Response(health, health.status === 'error' ? 503 : 200);
+            } catch (error) {
+                span.setStatus({ code: SpanStatusCode.ERROR });
+                throw error;
+            } finally {
+                span.end();
+            }
         });
-
-        const response = new Response(health);
-
-        if (health.status === 'error') {
-            response.status = 503;
-        }
-        return response;
     }
 }
