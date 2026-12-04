@@ -1,11 +1,8 @@
 <template>
-    <img
+    <span class="icon small judicial-check"
         v-if="minimumAge !== null && hasJudicialRecord"
         v-tooltip="$t('Leden met deze functie die {age} of ouder zijn, moeten om de 3 jaar een uittreksel uit het strafregister (model 596.2) laten controleren', {age: Formatter.integer(minimumAge)})"
-        src="@stamhoofd/assets/images/illustrations/privacy-policy.svg"
-        class="style-illustration-img"
-        :alt="$t('Uittreksel uit het strafregister vereist')"
-    >
+    />
 </template>
 
 <script lang="ts" setup>
