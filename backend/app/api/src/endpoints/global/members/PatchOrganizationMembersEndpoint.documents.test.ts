@@ -31,6 +31,7 @@ import {
     Document as DocumentStruct,
     MemberDetails,
     MemberWithRegistrationsBlob,
+    NationalRegisterNumberOptOut,
     Parent,
     Permissions,
     RecordCategory,
@@ -364,6 +365,33 @@ describe('Endpoint.PatchOrganizationMembersEndpoint.documents', () => {
         expect(answer(documents[0], 'debtor.nationalRegisterNumber')).toBe('93042012345');
         expectDocumentPrices(documents, total);
     });
+
+    /**
+     * Any rebuild of the certificates, e.g. publishing the template, checked the document again with the optional
+     * number field and silently completed it.
+     */
+    test.each([
+        ['without a national register number', null],
+        ['that opted out of giving a national register number', NationalRegisterNumberOptOut],
+    ] as const)(
+        'a document for a tax dependent parent %s stays incomplete when it is rebuilt',
+        async (_, nationalRegisterNumber) => {
+            const linda = parent('Linda', { isMemberTaxDependent: true });
+            linda.nationalRegisterNumber = nationalRegisterNumber;
+            const john = parent('John', { nationalRegisterNumber: '93042017297' });
+            const { registration } = await createFamily([linda, john]);
+
+            const [original] = await loadDocuments(registration);
+            expect(original.status).toBe(DocumentStatus.MissingData);
+            expect(answer(original, 'debtor.firstName')).toBe('Linda');
+
+            await template.buildAll();
+
+            const documents = await loadDocuments(registration);
+            expect(documents.map((d) => d.id)).toEqual([original.id]);
+            expect(documents[0].status).toBe(DocumentStatus.MissingData);
+        },
+    );
 
     test('changing the national register number of one of two debtors only completes that document', async () => {
         const linda = parent('Linda', {

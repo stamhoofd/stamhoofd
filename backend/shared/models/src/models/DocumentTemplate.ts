@@ -13,6 +13,7 @@ import {
     NationalRegisterNumberOptOut,
     RecordAddressAnswer,
     RecordAnswerDecoder,
+    RecordCategory,
     RecordDateAnswer,
     RecordPriceAnswer,
     RecordSettings,
@@ -193,6 +194,20 @@ export class DocumentTemplate extends QueryableModel {
     }
 
     /**
+     * Members only see the documents of a published template. They see incomplete documents so they can complete
+     * their data, which is pointless once the template no longer updates its documents.
+     */
+    isDocumentVisibleToMembers(document: Document) {
+        if (this.status !== DocumentStatus.Published) {
+            return false;
+        }
+        if (document.status === DocumentStatus.MissingData) {
+            return this.updatesEnabled;
+        }
+        return document.status === DocumentStatus.Published;
+    }
+
+    /**
      * Still do an update when answers are locked
      */
     async updateAnswers(document: Document) {
@@ -331,9 +346,8 @@ export class DocumentTemplate extends QueryableModel {
             debtors?: DocumentDebtor[];
             split?: DocumentSplit;
         } = {},
-    ): Promise<{ fieldAnswers: Map<string, RecordAnswer>; missingData: boolean }> {
+    ): Promise<Map<string, RecordAnswer>> {
         const fieldAnswers = new Map<string, RecordAnswer>();
-        let missingData = false;
 
         const group =
             'group' in registration
@@ -596,15 +610,13 @@ export class DocumentTemplate extends QueryableModel {
             (c) => c.getAllRecords(),
         );
 
+        let debtorNeedsNationalRegisterNumber = false;
         if (this.hasDebtorFields()) {
             const documentDebtor = split
                 ? split.debtor
                 : (options.debtors ?? (await this.getDebtors(registration, balanceItems)))[0];
             const debtor = documentDebtor?.debtor;
-
-            if (documentDebtor?.missingData) {
-                missingData = true;
-            }
+            debtorNeedsNationalRegisterNumber = documentDebtor?.missingData ?? false;
 
             defaultData.set(
                 'debtor.firstName',
@@ -718,17 +730,21 @@ export class DocumentTemplate extends QueryableModel {
                 }
             }
 
-            if (!found && field.required) {
-                missingData = true;
-                console.log('Missing data because of required not found field');
-            }
-
             if (!found) {
                 // Add placeholder (so we have proper warnings)
                 const clone = RecordAnswerDecoder.getClassForType(field.type).create({
                     settings: field,
                 });
                 fieldAnswers.set(field.id, clone);
+            }
+        }
+
+        // The family chose this parent, so the certificate cannot be issued without their number, although the field
+        // is optional when we pick the debtor ourselves
+        if (debtorNeedsNationalRegisterNumber) {
+            const answer = fieldAnswers.get('debtor.nationalRegisterNumber');
+            if (answer) {
+                answer.settings = answer.settings.patch({ required: true });
             }
         }
 
@@ -755,29 +771,7 @@ export class DocumentTemplate extends QueryableModel {
             fieldAnswers.set(answer.settings.id, answer);
         }
 
-        // Verify answers
-        if (!missingData) {
-            for (const answer of fieldAnswers.values()) {
-                try {
-                    answer.validate();
-                } catch (e) {
-                    missingData = true;
-
-                    console.log(
-                        'Missing data because of validation error',
-                        e,
-                        answer,
-                        answer.settings,
-                    );
-                    break;
-                }
-            }
-        }
-
-        return {
-            fieldAnswers,
-            missingData,
-        };
+        return fieldAnswers;
     }
 
     async updateForRegistrations(registrations: RegistrationWithMember[]): Promise<Document[]> {
@@ -844,10 +838,7 @@ export class DocumentTemplate extends QueryableModel {
 
         const balance = await BalanceItem.getForRegistration(registration.id, this.organizationId);
         const debtors = await this.getDebtors(registration, balance.items);
-        const { fieldAnswers, missingData } = await this.buildAnswers(registration, {
-            balance,
-            debtors,
-        });
+        const fieldAnswers = await this.buildAnswers(registration, { balance, debtors });
 
         if (!this.checkAnswersIncluded(registration, fieldAnswers)) {
             for (const document of existingDocuments) {
@@ -921,7 +912,6 @@ export class DocumentTemplate extends QueryableModel {
         return [
             await this.createDocument(registration, {
                 fieldAnswers,
-                missingData,
                 description,
                 parentId: null,
             }),
@@ -960,10 +950,7 @@ export class DocumentTemplate extends QueryableModel {
 
         for (const [index, debtor] of debtors.entries()) {
             const split: DocumentSplit = { debtor, count: debtors.length, index };
-            const { fieldAnswers, missingData } = await this.buildAnswers(registration, {
-                balance,
-                split,
-            });
+            const fieldAnswers = await this.buildAnswers(registration, { balance, split });
             const splitDescription = `${description} (${debtor.debtor.name})`;
 
             const document =
@@ -973,7 +960,6 @@ export class DocumentTemplate extends QueryableModel {
                 documents.push(
                     await this.createDocument(registration, {
                         fieldAnswers,
-                        missingData,
                         description: splitDescription,
                         parentId: debtor.debtor.id,
                     }),
@@ -1032,12 +1018,10 @@ export class DocumentTemplate extends QueryableModel {
         registration: RegistrationWithMember,
         {
             fieldAnswers,
-            missingData,
             description,
             parentId,
         }: {
             fieldAnswers: Map<string, RecordAnswer>;
-            missingData: boolean;
             description: string;
             parentId: string | null;
         },
@@ -1045,7 +1029,9 @@ export class DocumentTemplate extends QueryableModel {
         const document = new Document();
         document.organizationId = this.organizationId;
         document.templateId = this.id;
-        document.status = missingData ? DocumentStatus.MissingData : this.status;
+        document.status = this.areAnswersComplete(fieldAnswers)
+            ? this.status
+            : DocumentStatus.MissingData;
         document.data = DocumentData.create({
             name: this.settings.name,
             description,
@@ -1284,6 +1270,11 @@ export class DocumentTemplate extends QueryableModel {
         return lastNumber + 1;
     }
 
+    /**
+     * Checks the fields of the document and the template-wide fields against the template definition. The template
+     * stores some answers with the settings of another field with the same id: the company number is optional for the
+     * certificate, but required in the Belcotax export.
+     */
     areAnswersComplete(answers: Map<string, RecordAnswer>) {
         for (const field of this.privateSettings.templateDefinition.documentFieldCategories.flatMap(
             (c) => c.getAllRecords(),
@@ -1292,12 +1283,38 @@ export class DocumentTemplate extends QueryableModel {
             if (!answer) {
                 return false;
             }
-            // Update settings
-            answer.settings = field;
+            // Only an answer that is stricter than its field keeps its own settings, see the debtor in buildAnswers
+            answer.settings =
+                answer.settings.required && !field.required
+                    ? field.patch({ required: true })
+                    : field;
             try {
                 answer.validate();
             } catch (e) {
                 // Invalid
+                return false;
+            }
+        }
+
+        const templateFields = RecordCategory.flattenCategories(
+            this.privateSettings.templateDefinition.fieldCategories,
+            this.getPrivateStructure(),
+        ).flatMap((c) => c.getAllRecords());
+
+        for (const field of templateFields) {
+            const answer = answers.get(field.id);
+            if (!answer) {
+                if (field.required) {
+                    return false;
+                }
+                continue;
+            }
+            // The same answer instances are stored in the template settings, which should keep their own settings
+            const copy = answer.clone();
+            copy.settings = field;
+            try {
+                copy.validate();
+            } catch (e) {
                 return false;
             }
         }
@@ -1347,7 +1364,7 @@ export class DocumentTemplate extends QueryableModel {
                 ? { debtor: debtors[index], count: debtors.length, index }
                 : undefined;
 
-        const { fieldAnswers } = await this.buildAnswers(registration, { balance, debtors, split });
+        const fieldAnswers = await this.buildAnswers(registration, { balance, debtors, split });
         await this.updateDocumentWithAnswers(document, fieldAnswers);
     }
 }
