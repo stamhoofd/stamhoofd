@@ -4,7 +4,6 @@ import { CORSPreflightEndpoint, Router, RouterServer } from '@stamhoofd/node-end
 import { CORSMiddleware, LogMiddleware, VersionMiddleware } from '@stamhoofd/backend-middleware';
 import { checkReadOnly } from '@stamhoofd/crons';
 import { Email } from '@stamhoofd/email';
-import { loadLogger } from '@stamhoofd/logging';
 import { CpuService } from '@stamhoofd/logging/CpuService';
 import { MemoryService } from '@stamhoofd/logging/MemoryService';
 import { Version } from '@stamhoofd/structures';
@@ -12,7 +11,6 @@ import { sleep } from '@stamhoofd/utility';
 
 import { AutoEncoder } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
-import { logger, StyledText } from '@stamhoofd/node-logging';
 import { markAllSeedsFinished, startCrons, stopCrons, waitForCrons } from '@stamhoofd/crons';
 import { AuditLog, Platform } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
@@ -61,10 +59,7 @@ const MAXIMUM_SHUTDOWN_WAIT = 29 * 1000;
 
 const seeds = async (options: { shutdown: () => Promise<void> }) => {
     if (await checkReadOnly()) {
-        console.error(
-            new StyledText('[SEEDS] ').addClass('migration', 'tag'),
-            new StyledText('MySQL is in read-only mode: Seeds are disabled.').addClass('error'),
-        );
+        console.error('[SEEDS] MySQL is in read-only mode: Seeds are disabled.');
         return;
     }
 
@@ -72,10 +67,7 @@ const seeds = async (options: { shutdown: () => Promise<void> }) => {
         // Internal
         await AuditLogService.disable(async () => {
             if (!(await Migration.runAll(import.meta.dirname + '/seeds'))) {
-                console.error(
-                    new StyledText('[SEEDS] ').addClass('migration', 'tag'),
-                    new StyledText('Seeds failed!').addClass('error'),
-                );
+                console.error('[SEEDS] Seeds failed!');
 
                 if (STAMHOOFD.environment === 'test' || STAMHOOFD.environment === 'development') {
                     await options.shutdown();
@@ -105,11 +97,11 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     productionLog('Running server at v' + Version);
     productionLog('Running server at port ' + STAMHOOFD.PORT);
     productionLog('Database configuration loaded');
-    logger.debug('Node version is: ' + process.version);
+    if (!process.env.STAM_DEV_SESSION || process.env.STAM_DEV_VERBOSE === '1') {
+        console.debug('Node version is: ' + process.version);
+    }
 
     AutoEncoder.skipDefaultValuesVersion = 10000; // todo
-
-    loadLogger();
 
     await GlobalHelper.load();
     await UniqueUserService.check();

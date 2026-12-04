@@ -21,7 +21,6 @@ export const oxcPackages = [
     'packages/common/opentelemetry-decorators',
     'packages/node/database',
     'packages/node/endpoints',
-    'packages/node/logging',
     'packages/node/application',
     'packages/node/application-development',
     'packages/node/application-production',

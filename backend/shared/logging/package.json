@@ -7,19 +7,17 @@
         "directory": "backend/shared/logging"
     },
     "type": "module",
-    "main": "./dist/index.js",
-    "types": "./dist-types/index.d.ts",
     "sideEffects": false,
     "exports": {
-        ".": {
-            "types": "./dist-types/index.d.ts",
-            "import": "./dist/index.js",
-            "require": "./dist/index.js"
+        "./CpuService": {
+            "types": "./dist-types/CpuService.d.ts",
+            "import": "./dist/CpuService.js",
+            "require": "./dist/CpuService.js"
         },
-        "./*": {
-            "types": "./dist-types/*.d.ts",
-            "import": "./dist/*.js",
-            "require": "./dist/*.js"
+        "./MemoryService": {
+            "types": "./dist-types/MemoryService.d.ts",
+            "import": "./dist/MemoryService.js",
+            "require": "./dist/MemoryService.js"
         }
     },
     "files": [
@@ -32,9 +30,6 @@
         "build:types": "tsc --project tsconfig.types.json",
         "lint": "oxlint . --quiet --type-aware --threads 2",
         "test": "vitest"
-    },
-    "dependencies": {
-        "@stamhoofd/node-logging": "workspace:*"
     },
     "license": "UNLICENCED",
     "publishConfig": {

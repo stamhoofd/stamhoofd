@@ -1,54 +1,38 @@
-import { logger } from '@stamhoofd/node-logging';
-import { AsyncLocalStorage } from 'node:async_hooks';
+import type { MigrationOutput } from '@stamhoofd/node-database';
 
 export async function withMigrationOutput(
-    run: () => Promise<void>,
+    run: (output: MigrationOutput) => Promise<void>,
     verbose: boolean,
 ): Promise<void> {
     if (verbose) {
-        await run();
+        await run(console);
         return;
     }
 
-    const scope = new AsyncLocalStorage<boolean>();
-    const stdout = logger.stdout;
-    const stderr = logger.stderr;
-    let output = '';
+    const pending: string[] = [];
     const flush = () => {
-        if (output) {
-            stdout.write(output);
-            output = '';
+        for (const message of pending) {
+            console.log(message);
         }
-    };
-
-    // SSO setup runs concurrently; its logs must not be buffered with the migrations.
-    logger.stdout = {
-        write: (message) => {
-            if (scope.getStore()) {
-                output += message;
-            } else {
-                stdout.write(message);
-            }
-        },
-        clearLine: (direction) => stdout.clearLine(direction),
-    };
-    logger.stderr = {
-        write: (message) => {
-            if (scope.getStore()) {
-                flush();
-            }
-            stderr.write(message);
-        },
-        clearLine: (direction) => stderr.clearLine(direction),
+        pending.length = 0;
     };
 
     try {
-        await scope.run(true, run);
+        await run({
+            log: (message) => {
+                pending.push(message);
+            },
+            error: (message, cause) => {
+                flush();
+                if (cause === undefined) {
+                    console.error(message);
+                } else {
+                    console.error(message, cause);
+                }
+            },
+        });
     } catch (error) {
         flush();
         throw error;
-    } finally {
-        logger.stdout = stdout;
-        logger.stderr = stderr;
     }
 }

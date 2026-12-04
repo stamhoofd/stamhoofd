@@ -1,5 +1,6 @@
 import chalk from 'chalk';
 
+import type { MigrationOutput } from '@stamhoofd/node-database';
 import { Column, Database, DatabaseInstance, Migration } from '@stamhoofd/node-database';
 import { Version } from '@stamhoofd/structures';
 import path from 'path';
@@ -23,7 +24,7 @@ if (new Date().getTimezoneOffset() !== 0) {
     throw new Error('Process should always run in UTC timezone');
 }
 
-const start = async () => {
+const start = async (output: MigrationOutput) => {
     if (!STAMHOOFD.DB_DATABASE) {
         throw new Error('STAMHOOFD.DB_DATABASE is not set');
     }
@@ -58,18 +59,18 @@ const start = async () => {
         await globalDatabase.statement(query);
 
         // External migrations
-        if (!(await Migration.runAll(path.dirname(modelsPath) + '/migrations'))) {
+        if (!(await Migration.runAll(path.dirname(modelsPath) + '/migrations', { output }))) {
             throw new Error('Migrations failed');
         }
-        if (!(await Migration.runAll(path.dirname(emailPath) + '/../migrations'))) {
+        if (!(await Migration.runAll(path.dirname(emailPath) + '/../migrations', { output }))) {
             throw new Error('Email migrations failed');
         }
 
         // Internal
-        await I18n.load();
+        await I18n.load((message) => output.log(message));
         GlobalHelper.loadGlobalTranslateFunction();
 
-        if (!(await Migration.runAll(import.meta.dirname + '/migrations'))) {
+        if (!(await Migration.runAll(import.meta.dirname + '/migrations', { output }))) {
             throw new Error('Internal migrations failed');
         }
 

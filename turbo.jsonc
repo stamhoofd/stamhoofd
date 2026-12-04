@@ -56,11 +56,6 @@
             "outputs": ["dist/**", ".cache/build.tsbuildinfo"],
             "cache": true,
         },
-        "@stamhoofd/node-logging#build": {
-            "dependsOn": ["^build", "build:types"],
-            "outputs": ["dist/**", ".cache/build.tsbuildinfo"],
-            "cache": true,
-        },
         "@stamhoofd/node-database#build": {
             "dependsOn": ["^build", "build:types"],
             "outputs": ["dist/**"],

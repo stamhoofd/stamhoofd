@@ -1,5 +1,4 @@
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
-import { logger, StyledText } from '@stamhoofd/node-logging';
 import { countries, languages } from '@stamhoofd/locales';
 import { appToUri } from '@stamhoofd/structures';
 import { promises as fs } from 'fs';
@@ -37,43 +36,38 @@ export class I18n {
         return this.overrideStorage.run(i18n, handler);
     }
 
-    static async load() {
-        await logger.setContext(
-            {
-                prefixes: [new StyledText('[I18n] ').addClass('i18n', 'tag')],
-                tags: ['i18n'],
-            },
-            async () => {
-                logger.debug('Loading locales...');
+    static async load(debugOutput = (message: string) => console.debug(message)) {
+        const debug = !process.env.STAM_DEV_SESSION || process.env.STAM_DEV_VERBOSE === '1';
+        if (debug) {
+            debugOutput('[I18n] Loading locales...');
+        }
 
-                if (!STAMHOOFD.translationNamespace) {
-                    throw new Error('STAMHOOFD.translationNamespace is not set');
-                }
+        if (!STAMHOOFD.translationNamespace) {
+            throw new Error('STAMHOOFD.translationNamespace is not set');
+        }
 
-                const directory = path.dirname(
-                    require.resolve(
-                        '@stamhoofd/locales/locales/' +
-                            STAMHOOFD.translationNamespace +
-                            '/nl-BE.json',
-                    ),
-                );
-                const files = (await fs.readdir(directory, { withFileTypes: true })).filter(
-                    (dirent) => !dirent.isDirectory(),
-                );
-
-                for (const file of files) {
-                    const locale = file.name.substr(0, file.name.length - 5);
-
-                    // eslint-disable-next-line no-unsanitized/method -- Reads JSON from the installed locales package resolved above.
-                    const messages = await import(directory + '/' + file.name, {
-                        with: { type: 'json' },
-                    });
-                    this.loadedLocales.set(locale, this.loadRecursive(messages.default));
-                }
-
-                logger.debug('Loaded all locales');
-            },
+        const directory = path.dirname(
+            require.resolve(
+                '@stamhoofd/locales/locales/' + STAMHOOFD.translationNamespace + '/nl-BE.json',
+            ),
         );
+        const files = (await fs.readdir(directory, { withFileTypes: true })).filter(
+            (dirent) => !dirent.isDirectory(),
+        );
+
+        for (const file of files) {
+            const locale = file.name.substr(0, file.name.length - 5);
+
+            // eslint-disable-next-line no-unsanitized/method -- Reads JSON from the installed locales package resolved above.
+            const messages = await import(directory + '/' + file.name, {
+                with: { type: 'json' },
+            });
+            this.loadedLocales.set(locale, this.loadRecursive(messages.default));
+        }
+
+        if (debug) {
+            debugOutput('[I18n] Loaded all locales');
+        }
     }
 
     static loadRecursive(messages: any, prefix: string | null = null): Map<string, string> {

@@ -87,13 +87,13 @@ it('uses structured levels while preserving every task message and Turbo warning
     record('turbo', 'info', 'routine progress');
     record('@stamhoofd/backend#dev', 'stdout', 'WARN useful diagnostic');
     record('@stamhoofd/backend#dev', 'stderr', '    at boot (boot.ts:10)');
-    record('@stamhoofd/node-logging#build', 'stdout', 'cache hit, suppressing logs abc');
+    record('@stamhoofd/node-endpoints#build', 'stdout', 'cache hit, suppressing logs abc');
     record('turbo', 'warn', 'configuration warning');
     record('turbo', 'error', 'task failed');
     expect(output).toEqual([
         ['stdout', '[api] WARN useful diagnostic\n'],
         ['stderr', '[api]     at boot (boot.ts:10)\n'],
-        ['stdout', '@stamhoofd/node-logging:build: cache hit, suppressing logs abc\n'],
+        ['stdout', '@stamhoofd/node-endpoints:build: cache hit, suppressing logs abc\n'],
         ['stderr', 'turbo: configuration warning\n'],
         ['stderr', 'turbo: task failed\n'],
     ]);

@@ -27,7 +27,6 @@
         "@stamhoofd/common-encoding": "workspace:*",
         "@stamhoofd/common-errors": "workspace:*",
         "@stamhoofd/node-database": "workspace:*",
-        "@stamhoofd/node-logging": "workspace:*",
         "@stamhoofd/common-filters": "workspace:*",
         "lru-cache": "11.5.4"
     },

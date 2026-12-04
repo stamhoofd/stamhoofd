@@ -28,7 +28,7 @@ ruleTester.run('standalone-package-imports', standalonePackageImports, {
         },
         {
             filename: databaseFile,
-            code: `import { logger } from '@stamhoofd/node-logging';`,
+            code: `import { RouterServer } from '@stamhoofd/node-endpoints';`,
         },
         {
             filename: databaseFile,

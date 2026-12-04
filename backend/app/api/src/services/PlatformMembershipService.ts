@@ -1,6 +1,5 @@
 import { Model } from '@stamhoofd/node-database';
 import { SimpleError } from '@stamhoofd/common-errors';
-import { logger } from '@stamhoofd/node-logging';
 import {
     BalanceItem,
     Group,
@@ -61,6 +60,7 @@ export class PlatformMembershipService {
         console.log('Scheduling updateAllMemberships');
 
         let c = 0;
+        let failedAssignments = 0;
         let id: string = '';
         const tag = 'updateAllMemberships';
         const batch = 100;
@@ -69,49 +69,52 @@ export class PlatformMembershipService {
 
         await QueueHandler.schedule(tag, async () => {
             console.log('Starting updateAllMemberships');
-            await logger.setContext({ tags: ['silent-seed', 'seed'] }, async () => {
-                while (true) {
-                    await sleep(200);
-                    const rawMembers = await Member.where(
-                        {
-                            id: {
-                                value: id,
-                                sign: '>',
-                            },
+            while (true) {
+                await sleep(200);
+                const rawMembers = await Member.where(
+                    {
+                        id: {
+                            value: id,
+                            sign: '>',
                         },
-                        { limit: batch, sort: ['id'] },
-                    );
+                    },
+                    { limit: batch, sort: ['id'] },
+                );
 
-                    if (rawMembers.length === 0) {
-                        break;
-                    }
-
-                    const promises: Promise<any>[] = [];
-
-                    for (const member of rawMembers) {
-                        promises.push(
-                            (async () => {
-                                await PlatformMembershipService.updateMembershipsForId(
-                                    member.id,
-                                    true,
-                                );
-                                c++;
-
-                                if (c % 10000 === 0) {
-                                    process.stdout.write(c + ' members updated\n');
-                                }
-                            })(),
-                        );
-                    }
-
-                    await Promise.all(promises);
-                    id = rawMembers[rawMembers.length - 1].id;
-
-                    if (rawMembers.length < batch) {
-                        break;
-                    }
+                if (rawMembers.length === 0) {
+                    break;
                 }
-            });
+
+                const promises: Promise<any>[] = [];
+
+                for (const member of rawMembers) {
+                    promises.push(
+                        (async () => {
+                            const failures =
+                                await PlatformMembershipService.updateMemberMemberships(member.id);
+                            failedAssignments += failures;
+                            c++;
+
+                            if (c % 10000 === 0) {
+                                process.stdout.write(c + ' members updated\n');
+                            }
+                        })(),
+                    );
+                }
+
+                await Promise.all(promises);
+                id = rawMembers[rawMembers.length - 1].id;
+
+                if (rawMembers.length < batch) {
+                    break;
+                }
+            }
+            if (failedAssignments > 0) {
+                console.warn(
+                    'Failed to assign member numbers during bulk membership update',
+                    failedAssignments,
+                );
+            }
         });
     }
 
@@ -165,36 +168,29 @@ export class PlatformMembershipService {
         });
     }
 
-    static async updateMembershipsForId(id: string, silent = false) {
+    static async updateMembershipsForId(id: string) {
+        const failedAssignments = await this.updateMemberMemberships(id);
+        if (failedAssignments > 0) {
+            console.warn('Failed to assign member number', failedAssignments);
+        }
+        return failedAssignments;
+    }
+
+    private static async updateMemberMemberships(id: string) {
         if (STAMHOOFD.userMode === 'organization') {
-            return;
+            return 0;
         }
 
-        return await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
+        let failedAssignments = 0;
+        await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
             await QueueHandler.schedule(
                 'updateMemberships-' + id,
                 async function (this: undefined) {
-                    if (!silent) {
-                        console.log('update memberships for id ', id);
-                    }
-
                     const me = await Member.getByIdWithRegistrationsAndGroups(id);
                     if (!me) {
-                        if (!silent) {
-                            console.log(
-                                'Skipping automatic membership for: ' + id,
-                                ' - member not found',
-                            );
-                        }
                         return;
                     }
                     if (me.organizationId) {
-                        if (!silent) {
-                            console.warn(
-                                'Cannot update members for a member with organization set',
-                                me.id,
-                            );
-                        }
                         return;
                     }
 
@@ -205,18 +201,10 @@ export class PlatformMembershipService {
                         .where('endDate', SQLWhereSign.GreaterEqual, new Date()) // Avoid updating the price of past periods that were not yet locked
                         .fetch();
 
-                    if (periods.length === 0) {
-                        if (!silent) {
-                            console.warn('No periods found for member ' + me.id);
-                        }
-                    }
                     const types = platform.config.membershipTypes
                         .filter((m) => m.behaviour === PlatformMembershipTypeBehaviour.Period)
                         .map((m) => m.id);
                     if (types.length === 0) {
-                        if (!silent && STAMHOOFD.environment !== 'test') {
-                            console.warn('No membership types found for memberships');
-                        }
                         return;
                     }
 
@@ -251,8 +239,6 @@ export class PlatformMembershipService {
                             if (periodConfig === undefined) {
                                 console.warn(
                                     'Found default membership without period configuration',
-                                    defaultMembership.id,
-                                    period.id,
                                 );
                                 return [];
                             }
@@ -277,24 +263,10 @@ export class PlatformMembershipService {
                             // Stop all active memberships that were added automatically
                             for (const membership of activeMemberships) {
                                 if (membership.canDelete() && membership.generated) {
-                                    if (!silent) {
-                                        console.log(
-                                            'Removing membership because no longer registered member and not yet invoiced for: ' +
-                                                me.id +
-                                                ' - membership ' +
-                                                membership.id,
-                                        );
-                                    }
                                     await membership.doDelete();
                                 }
                             }
 
-                            if (!silent) {
-                                console.log(
-                                    'Skipping automatic membership for: ' + me.id,
-                                    ' - no default memberships found',
-                                );
-                            }
                             continue;
                         }
 
@@ -373,7 +345,6 @@ export class PlatformMembershipService {
 
                         if (!cheapestMembership) {
                             // Technically not possible, but for type checking
-                            console.error('No membership found');
                             continue;
                         }
 
@@ -402,12 +373,7 @@ export class PlatformMembershipService {
                                 period.id,
                             );
                             if (!periodConfig) {
-                                console.error(
-                                    'Missing membership prices for membership type ' +
-                                        cheapestMembership.membership.id +
-                                        ' and period ' +
-                                        period.id,
-                                );
+                                console.error('Missing membership prices');
                                 continue;
                             }
 
@@ -461,15 +427,11 @@ export class PlatformMembershipService {
                                             me,
                                             cheapestMembership.registration,
                                         );
-                                    } catch (e) {
+                                    } catch {
                                         // Ignore error: membership might not be available anymore
-                                        if (!silent) {
-                                            console.error(
-                                                'Failed to calculate price for active membership',
-                                                m.id,
-                                                e,
-                                            );
-                                        }
+                                        console.error(
+                                            'Failed to calculate price for active membership',
+                                        );
                                     }
                                     await m.save();
                                 }
@@ -488,14 +450,6 @@ export class PlatformMembershipService {
                                     (m.generated ||
                                         m.membershipTypeId === cheapestMembership.membership.id)
                                 ) {
-                                    if (!silent) {
-                                        console.log(
-                                            'Removing membership because cheaper membership found or duplicate, for: ' +
-                                                me.id +
-                                                ' - membership ' +
-                                                m.id,
-                                        );
-                                    }
                                     await m.doDelete();
                                 } else if (
                                     m.membershipTypeId === cheapestMembership.membership.id
@@ -504,15 +458,11 @@ export class PlatformMembershipService {
                                     if (!m.locked) {
                                         try {
                                             await PlatformMembershipService.calculatePrice(m, me);
-                                        } catch (e) {
+                                        } catch {
                                             // Ignore error: membership might not be available anymore
-                                            if (!silent) {
-                                                console.error(
-                                                    'Failed to calculate price for undeletable membership',
-                                                    m.id,
-                                                    e,
-                                                );
-                                            }
+                                            console.error(
+                                                'Failed to calculate price for undeletable membership',
+                                            );
                                         }
                                         await m.save();
                                     }
@@ -526,22 +476,12 @@ export class PlatformMembershipService {
                         }
 
                         // Can we revive an earlier deleted membership?
-                        if (!silent) {
-                            console.log(
-                                'Creating automatic membership for: ' +
-                                    me.id +
-                                    ' - membership type ' +
-                                    cheapestMembership.membership.id,
-                            );
-                        }
 
                         if (me.details.memberNumber === null) {
                             try {
                                 await MemberNumberService.assignMemberNumber(me, membership);
-                            } catch (error) {
-                                console.error(
-                                    `Failed to assign member number for id ${me.id}: ${error.message}`,
-                                );
+                            } catch {
+                                failedAssignments++;
                                 // If the assignment of the member number fails the membership is not created but the member is registered
                                 continue;
                             }
@@ -552,6 +492,7 @@ export class PlatformMembershipService {
                 },
             );
         });
+        return failedAssignments;
     }
 
     /**
@@ -842,19 +783,6 @@ export class PlatformMembershipService {
 
             if (alreadyUsed < periodConfig.amountFree) {
                 freeDays = periodConfig.amountFree - alreadyUsed;
-                console.log(
-                    'Free membership created for ',
-                    membership.id,
-                    periodConfig.amountFree,
-                    alreadyUsed,
-                );
-            } else {
-                console.log(
-                    'No free membership created for',
-                    membership.id,
-                    periodConfig.amountFree,
-                    alreadyUsed,
-                );
             }
         }
 

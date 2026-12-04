@@ -83,7 +83,6 @@
         "@stamhoofd/common-errors": "workspace:*",
         "@stamhoofd/node-database": "workspace:*",
         "@stamhoofd/node-endpoints": "workspace:*",
-        "@stamhoofd/node-logging": "workspace:*",
         "@simplewebauthn/server": "13.3.3",
         "@stamhoofd/backend-env": "workspace:*",
         "@stamhoofd/backend-i18n": "workspace:*",

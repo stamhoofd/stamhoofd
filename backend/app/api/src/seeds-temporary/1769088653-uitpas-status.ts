@@ -1,6 +1,5 @@
 import { Migration } from '@stamhoofd/node-database';
 import { isSimpleError } from '@stamhoofd/common-errors';
-import { logger } from '@stamhoofd/node-logging';
 import { Member } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
 import { UitpasSocialTariff, UitpasSocialTariffStatus } from '@stamhoofd/structures';
@@ -25,9 +24,7 @@ export default new Migration(async () => {
 
     process.stdout.write('\n');
 
-    await logger.setContext({ tags: ['seed'] }, async () => {
-        await migrateUitpasStatusOfAllMembers();
-    });
+    await migrateUitpasStatusOfAllMembers();
 });
 
 let idOfLastUpdatedMember: string | null = null;
@@ -95,7 +92,7 @@ async function migrateMember(member: Member) {
                 error.hasCode('https://api.publiq.be/probs/uitpas/invalid-uitpas-number')
             ) {
                 console.log(
-                    `Uitpas number ${member.details.uitpasNumberDetails?.uitpasNumber} is not known by the uitpas api for member with id ${member.id}.`,
+                    `Uitpas number is not known by the Uitpas API for member with id ${member.id}.`,
                 );
 
                 // remove the uitpas number
@@ -110,9 +107,7 @@ async function migrateMember(member: Member) {
 
             if (error.code === 'invalid_uitpas_number') {
                 // Invalid syntax
-                console.log(
-                    `Uitpas number ${member.details.uitpasNumberDetails?.uitpasNumber} is invalid. Remove uitpas number details for member with id ${member.id}.`,
-                );
+                console.log(`Removing invalid Uitpas number for member with id ${member.id}.`);
 
                 // remove the uitpas number
                 member.details.uitpasNumberDetails = null;

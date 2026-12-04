@@ -1,6 +1,5 @@
 import { promises as fs } from 'fs';
 
-import { logger, StyledText } from '@stamhoofd/node-logging';
 import { Migration as MigrationModel } from '../models/Migration.js';
 import { Database, DatabaseInstance } from './Database.js';
 
@@ -26,6 +25,12 @@ async function getProjectRoot() {
 
 type MigrationFunction = () => Promise<void>;
 
+/** Local operator output for a migration run. */
+export type MigrationOutput = {
+    log(message: string): void;
+    error(message: string, cause?: unknown): void;
+};
+
 async function directoryExists(filePath: string): Promise<boolean> {
     try {
         return (await fs.stat(filePath)).isDirectory();
@@ -49,30 +54,28 @@ export class Migration {
      * The migrations run on the database of the current async context, unless one is passed in
      * options.database. That database keeps the migration history of the migrations that ran on it,
      * in its own 'migrations' table.
+     * `options.output` controls runner progress and failures; migration bodies own their output.
      */
     static async runAll(
         folder: string,
-        options?: { database?: DatabaseInstance },
+        {
+            database,
+            output = console,
+        }: { database?: DatabaseInstance; output?: MigrationOutput } = {},
     ): Promise<boolean> {
-        if (options?.database) {
-            return await DatabaseInstance.use(options.database, () => this.runAll(folder));
+        if (database) {
+            return await DatabaseInstance.use(database, () => this.runAll(folder, { output }));
         }
 
-        const dirname = __dirname;
-
-        // Get the current working directory by removing shared part of folder and dirname
-        const shared = dirname
-            .split('/')
-            .filter((part, index) => part === folder.split('/')[index])
-            .join('/');
-        const cwd = folder.replace(shared, '');
-
-        logger.debug(
-            new StyledText('[Migration]').addClass('migration', 'prefix').addTag('migration'),
-            ' ',
-            new StyledText('Running all... ').addClass('migration', 'runAll'),
-            new StyledText(cwd).addClass('migration', 'folder').addStyle('dim'),
-        );
+        const debug = !process.env.STAM_DEV_SESSION || process.env.STAM_DEV_VERBOSE === '1';
+        if (debug) {
+            const folderParts = folder.split('/');
+            const shared = __dirname
+                .split('/')
+                .filter((part, index) => part === folderParts[index])
+                .join('/');
+            output.log(`[Migration] Running all... ${folder.replace(shared, '')}`);
+        }
 
         process.env.DB_MULTIPLE_STATEMENTS = 'true';
 
@@ -127,17 +130,7 @@ export class Migration {
         }
 
         if (found === 0) {
-            logger.error(
-                new StyledText('[Migration]').addClass('migration', 'prefix').addTag('migration'),
-                ' ',
-                new StyledText('✗').addClass('migration', 'failed', 'tag'),
-                ' ',
-                new StyledText('No migrations found in ' + folder).addClass(
-                    'migration',
-                    'failed',
-                    'text',
-                ),
-            );
+            output.error(`[Migration] ✗ No migrations found in ${folder}`);
             return false;
         }
 
@@ -156,69 +149,21 @@ export class Migration {
                 continue;
             }
 
-            logger.log(
-                new StyledText('[Migration]').addClass('migration', 'prefix').addTag('migration'),
-                ' ',
-                new StyledText('Running ').addClass('migration', 'start'),
-                new StyledText(name).addClass('migration', 'start', 'name'),
-            );
+            output.log(`[Migration] Running ${name}`);
 
             try {
-                await logger.setContext(
-                    {
-                        prefixes: [
-                            new StyledText('[Migration]').addClass('migration', 'prefix'),
-                            ' ',
-                        ],
-                        tags: ['migration'],
-                    },
-                    async () => {
-                        await migration.up();
-                        await MigrationModel.markAsExecuted(name);
-                    },
-                );
-
-                logger.log(
-                    new StyledText('[Migration]')
-                        .addClass('migration', 'prefix')
-                        .addTag('migration'),
-                    ' ',
-                    new StyledText('✓').addClass('migration', 'success', 'tag'),
-                    ' ',
-                    new StyledText('Migration ' + name + ' ran successfully').addClass(
-                        'migration',
-                        'success',
-                        'text',
-                    ),
-                );
+                await migration.up();
+                await MigrationModel.markAsExecuted(name);
+                output.log(`[Migration] ✓ Migration ${name} ran successfully`);
             } catch (e) {
-                // Logger.errorWithContext({textColor: ['dim', 'red'], prefix: ' FAILED ', addSpace: true, prefixColor: ['bgRed']}, "Migration " + name + " failed", e)
-                logger.error(
-                    new StyledText('[Migration]')
-                        .addClass('migration', 'prefix')
-                        .addTag('migration'),
-                    ' ',
-                    new StyledText('✗').addClass('migration', 'failed', 'tag'),
-                    ' ',
-                    new StyledText('Migration ' + name + ' failed').addClass(
-                        'migration',
-                        'failed',
-                        'text',
-                    ),
-                    ' ',
-                    new StyledText(e).addClass('migration', 'failed', 'error'),
-                );
+                output.error(`[Migration] ✗ Migration ${name} failed`, e);
                 return false;
             }
         }
 
-        logger.debug(
-            new StyledText('[Migration]').addClass('migration', 'prefix').addTag('migration'),
-            ' ',
-            new StyledText('✨').addClass('migration', 'success', 'tag', 'all'),
-            ' ',
-            new StyledText('All migrations done').addClass('migration', 'success', 'text', 'all'),
-        );
+        if (debug) {
+            output.log('[Migration] ✨ All migrations done');
+        }
         return true;
     }
 

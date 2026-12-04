@@ -8,14 +8,10 @@ import { MemberNumberAlgorithm } from '@stamhoofd/types/MemberNumberAlgorithm';
 export class MemberNumberService {
     static async assignMemberNumber(member: Member, membership: MemberPlatformMembership) {
         if (member.details?.memberNumber) {
-            console.log('Member already has member number, should not happen');
             return;
         }
 
         if (!STAMHOOFD.MEMBER_NUMBER_ALGORITHM) {
-            console.warn(
-                'No member number algorithm set. Please set STAMHOOFD.MEMBER_NUMBER_ALGORITHM in the environment.',
-            );
             return;
         }
 
@@ -27,9 +23,6 @@ export class MemberNumberService {
                 );
 
                 if (memberNumber === undefined) {
-                    console.warn(
-                        'No valid member number algorithm set. Please set a valid STAMHOOFD.MEMBER_NUMBER_ALGORITHM in the environment.',
-                    );
                     return;
                 }
 
@@ -39,7 +32,6 @@ export class MemberNumberService {
                 if (isSimpleError(error) || isSimpleErrors(error)) {
                     throw error;
                 } else {
-                    console.error(error);
                     throw new SimpleError({
                         code: 'assign_member_number',
                         message: error.message,
@@ -104,10 +96,7 @@ export class MemberNumberService {
                 ),
             );
 
-        const count = await query.count();
-        console.log(`Found ${count} members with a memberNumber starting with ${firstPart}`);
-
-        let followUpNumber = count;
+        let followUpNumber = await query.count();
         // #endregion
 
         // #region check if memberNumber is unique
@@ -124,8 +113,6 @@ export class MemberNumberService {
                 .where(SQL.column('members', 'memberNumber'), scalarToSQLExpression(memberNumber))
                 .first(false);
 
-            console.log(`Is ${memberNumber} unique? ${result === null}`);
-
             if (result !== null) {
                 tries++;
                 if (tries > 9) {
@@ -140,8 +127,6 @@ export class MemberNumberService {
             }
         }
         // #endregion
-
-        console.log(`Created member number: ${memberNumber}`);
 
         return memberNumber;
     }

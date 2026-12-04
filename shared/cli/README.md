@@ -304,9 +304,9 @@ Shared builds consume Turbo's documented `--json` output: only Turbo-owned
 `info` records are omitted, while task stdout/stderr, Turbo warnings/errors and
 unknown records are forwarded. Turbo strips ANSI styling in this mode; verbose
 sessions retain native tool output. pnpm uses `PNPM_CONFIG_LOGLEVEL=warn` and
-Consola uses `CONSOLA_LEVEL=1`, preserving warnings and errors. Backend environment
-loading disables `@stamhoofd/node-logging` debug output before migrations and boot; verbose
-and unmanaged processes retain it. Routine startup/cron messages use debug at source.
+Consola uses `CONSOLA_LEVEL=1`, preserving warnings and errors. Local startup and
+migration debug messages are gated at the source; verbose and unmanaged processes
+retain them. Test migrations buffer runner progress and replay it on failure.
 Nuxt components that override Consola's level or write directly also retain their
 banners; neither is suppressed through rendered-text matching.
 Supervised Node processes publish debugger discovery through HTTP only in normal
@@ -790,7 +790,7 @@ tables, like other subprocess output, require `--verbose`.
 `pnpm stam test errors` and `pnpm stam test encoding` run the common library suites without MySQL.
 Networking uses `pnpm stam test common-networking`; `networking` selects the frontend service.
 `pnpm stam test database` runs the database library with managed MySQL and its fixture migrations.
-`pnpm stam test node-logging` runs the Node logging library without MySQL; `logging` still selects the Stamhoofd wrapper.
+`pnpm stam test logging` runs the backend memory-monitoring tests without MySQL.
 `pnpm stam test navigation` runs both the navigation node tests and Chromium browser tests.
 The integrated libraries are standalone, published packages under `packages/common`,
 `packages/node`, and `packages/browser`.

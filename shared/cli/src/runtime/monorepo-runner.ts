@@ -99,7 +99,6 @@ export const unitTestPackages: UnitTestPackage[] = [
     { name: 'common-networking', path: 'packages/common/networking', needsDatabase: false },
     { name: 'backend-middleware', path: 'backend/shared/middleware', needsDatabase: false },
     { name: 'database', path: 'packages/node/database', needsDatabase: true },
-    { name: 'node-logging', path: 'packages/node/logging', needsDatabase: false },
     { name: 'navigation', path: 'packages/browser/navigation', needsDatabase: false },
     { name: 'cli', path: 'shared/cli', needsDatabase: false },
     ...(existsSync(fileURLToPath(new URL('../../../../devops/package.json', import.meta.url)))
@@ -141,7 +140,6 @@ export const coverageTestPackages: UnitTestPackage[] = [
             'encoding',
             'common-networking',
             'database',
-            'node-logging',
             'navigation',
             'metabase',
             'filters',

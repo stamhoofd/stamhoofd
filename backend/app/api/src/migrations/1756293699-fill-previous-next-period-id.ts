@@ -1,5 +1,4 @@
 import { Migration } from '@stamhoofd/node-database';
-import { logger } from '@stamhoofd/node-logging';
 import { Organization, Platform } from '@stamhoofd/models';
 import { RegistrationPeriodService } from '@stamhoofd/models/services/RegistrationPeriodService.js';
 
@@ -11,15 +10,13 @@ export default new Migration(async () => {
 
     process.stdout.write('\n');
 
-    await logger.setContext({ tags: ['seed'] }, async () => {
-        if (STAMHOOFD.userMode === 'platform') {
-            await RegistrationPeriodService.updatePreviousNextPeriods(null);
-        } else {
-            for await (const organization of Organization.select().all()) {
-                await RegistrationPeriodService.updatePreviousNextPeriods(organization.id);
-            }
+    if (STAMHOOFD.userMode === 'platform') {
+        await RegistrationPeriodService.updatePreviousNextPeriods(null);
+    } else {
+        for await (const organization of Organization.select().all()) {
+            await RegistrationPeriodService.updatePreviousNextPeriods(organization.id);
         }
-    });
+    }
     console.log('Updated periods');
 
     // Now update platform

@@ -1,74 +1,48 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Database } from '@stamhoofd/node-database';
-import { StyledText } from '@stamhoofd/node-logging';
 
 const logger = logs.getLogger('@stamhoofd/node-sql');
 
 class StaticSQLLogger {
     slowQueryThresholdMs: number | null = null;
     explainAllAndLogInefficient = false;
-    customLoggers: ((query: string, params: any[], elapsedTimeMs: number) => void)[] = [];
+    timingListeners: ((elapsedTimeMs: number) => void)[] = [];
 
-    async explain(query: string, params: any[]) {
+    private async isFullTableScan(query: string, params: any[]): Promise<boolean> {
         // Run an EXPLAIN on the query to see what is going on
         try {
             const explainQuery = 'EXPLAIN ' + query;
             const [explainRows] = await Database.select(explainQuery, params, { nestTables: true });
-            return explainRows[0]?.[''] ?? null;
-        } catch (e) {
-            console.error('Error running EXPLAIN on slow query', e);
+            return explainRows[0]?.['']?.type === 'ALL';
+        } catch {
+            console.error('Error running EXPLAIN on slow query');
         }
-        return null;
-    }
-
-    async logInefficientExplainResult(
-        query: string,
-        params: any[],
-        explainResult: any,
-        elapsedTimeMs?: number,
-    ) {
-        if (!explainResult) {
-            return;
-        }
-        if (elapsedTimeMs !== undefined && elapsedTimeMs < 20) {
-            // Probably fine
-            return;
-        }
-
-        if (explainResult['type'] === 'ALL') {
-            console.warn(
-                new StyledText('[FULL TABLE SCAN] ').addClass('error').addTag('query'),
-                `Inefficient query detected${elapsedTimeMs !== undefined ? ' (' + elapsedTimeMs.toFixed(0) + 'ms)' : ''}:`,
-                query,
-                params,
-                'EXPLAIN result:',
-                explainResult,
-            );
-        }
+        return false;
     }
 
     async log<T>(queryPromise: Promise<T>, query: string, params: any[]): Promise<T> {
-        if (this.slowQueryThresholdMs === null) {
-            if (this.explainAllAndLogInefficient) {
-                const result = await queryPromise;
-                await this.logInefficientExplainResult(
-                    query,
-                    params,
-                    await this.explain(query, params),
-                );
-                return result;
-            }
-            return queryPromise;
+        const timed =
+            this.slowQueryThresholdMs !== null ||
+            this.explainAllAndLogInefficient ||
+            this.timingListeners.length > 0;
+        const startTime = timed ? process.hrtime.bigint() : undefined;
+        let result: T;
+        try {
+            result = await queryPromise;
+        } catch (error) {
+            logger.emit({
+                eventName: 'database.query.failed',
+                severityNumber: SeverityNumber.ERROR,
+            });
+            throw error;
         }
 
-        const startTime = process.hrtime.bigint();
-        const result = await queryPromise;
-        const elapsedTime = process.hrtime.bigint() - startTime;
+        if (startTime === undefined) {
+            return result;
+        }
+        const elapsedTimeMs = Number(process.hrtime.bigint() - startTime) / 1000 / 1000;
 
-        // Convert to ms
-        const elapsedTimeMs = Number(elapsedTime) / 1000 / 1000;
-
-        if (elapsedTimeMs > this.slowQueryThresholdMs) {
+        if (this.slowQueryThresholdMs !== null && elapsedTimeMs > this.slowQueryThresholdMs) {
             logger.emit({
                 eventName: 'database.query.slow',
                 severityNumber: SeverityNumber.WARN,
@@ -76,22 +50,21 @@ class StaticSQLLogger {
             });
         }
 
-        for (const logger of this.customLoggers) {
+        for (const listener of this.timingListeners) {
             try {
-                logger(query, params, elapsedTimeMs);
-            } catch (e) {
-                console.error('Error in custom SQL logger', e);
+                listener(elapsedTimeMs);
+            } catch {
+                console.error('Error in SQL timing listener');
             }
         }
 
         if (this.explainAllAndLogInefficient) {
-            await this.logInefficientExplainResult(
-                query,
-                params,
-                await this.explain(query, params),
-                elapsedTimeMs,
-            );
-            return result;
+            const fullTableScan = await this.isFullTableScan(query, params);
+            if (fullTableScan && (this.slowQueryThresholdMs === null || elapsedTimeMs >= 20)) {
+                console.warn(
+                    `[FULL TABLE SCAN] Inefficient query detected (${elapsedTimeMs.toFixed(0)}ms)`,
+                );
+            }
         }
 
         return result;
