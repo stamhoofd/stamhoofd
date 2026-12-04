@@ -14,6 +14,7 @@ import type {
 } from '@stamhoofd/models';
 import {
     CachedBalance,
+    DocumentTemplate,
     Event,
     EventNotification,
     Group,
@@ -1183,7 +1184,9 @@ export class AdminPermissionChecker {
             const members = await Member.getMembersWithRegistrationForUser(this.user);
 
             if (members.find((m) => m.id == document.memberId)) {
-                return true;
+                // Hide draft documents for members
+                const template = await DocumentTemplate.getByID(document.templateId);
+                return template?.isDocumentVisibleToMembers(document) ?? false;
             }
         }
 
