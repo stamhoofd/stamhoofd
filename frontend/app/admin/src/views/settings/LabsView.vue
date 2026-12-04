@@ -131,6 +131,10 @@
             {{ $t('%Zui') }}
         </Checkbox>
 
+        <Checkbox :model-value="getFeatureFlag('automatic-deletions')" @update:model-value="setFeatureFlag('automatic-deletions', !!$event)">
+            {{ $t('Automatische verwijderingen uitvoeren (zonder dit worden ze enkel gelogd)') }}
+        </Checkbox>
+
         <Checkbox v-model="onlyAdminCanChangeOrganizationName">
             {{ $t('%Zyq') }}
         </Checkbox>

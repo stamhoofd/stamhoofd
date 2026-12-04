@@ -31,4 +31,15 @@ describe('cron.clear-old-audit-log-ips', () => {
         expect(savedOldLog.description).toBe('Test');
         expect((await AuditLog.getByID(recentLog.id))!.ip).toBe('203.0.113.5');
     });
+
+    test('a dry run counts the audit logs and keeps their IP address', async () => {
+        const now = new Date();
+        await clearAuditLogIpsOlderThanTwoYears(now);
+        const oldLog = await createLog(new Date(now.getTime() - 2 * 366 * DAY));
+        await createLog(new Date(now.getTime() - 700 * DAY));
+
+        expect(await clearAuditLogIpsOlderThanTwoYears(now, { dryRun: true })).toBe(1);
+
+        expect((await AuditLog.getByID(oldLog.id))!.ip).toBe('203.0.113.5');
+    });
 });

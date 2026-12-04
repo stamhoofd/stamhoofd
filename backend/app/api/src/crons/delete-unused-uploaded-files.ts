@@ -1,3 +1,4 @@
+import { AutomaticDeletionService } from '../services/AutomaticDeletionService.js';
 import { UploadedFileService } from '../services/UploadedFileService.js';
 import { registerTenantCron } from './helpers/registerTenantCron.js';
 
@@ -8,7 +9,7 @@ registerTenantCron('deleteUnusedUploadedFiles', deleteUnusedUploadedFilesCron);
 /**
  * Runs every night at 5 AM, after the crons that delete members and anonymize organizations.
  */
-async function deleteUnusedUploadedFilesCron() {
+export async function deleteUnusedUploadedFilesCron() {
     const now = new Date();
 
     if (now.getDate() === lastRunDate) {
@@ -22,13 +23,21 @@ async function deleteUnusedUploadedFilesCron() {
         return;
     }
 
-    await deleteUnusedUploadedFiles(now);
+    await deleteUnusedUploadedFiles(now, { dryRun: await AutomaticDeletionService.isDryRun() });
     lastRunDate = now.getDate();
 }
 
-export async function deleteUnusedUploadedFiles(now: Date) {
+/**
+ * A dry run still updates which resources refer to which files, otherwise it can't tell which files
+ * are unused. It only logs the files it would delete.
+ */
+export async function deleteUnusedUploadedFiles(now: Date, options: { dryRun?: boolean } = {}) {
     await UploadedFileService.checkReferences();
     await UploadedFileService.deleteReferencesOfDeletedResources();
-    const deleted = await UploadedFileService.deleteUnusedFiles(now);
-    console.debug(`Deleted ${deleted} unused uploaded files.`);
+    const deleted = await UploadedFileService.deleteUnusedFiles(now, options);
+    if (options.dryRun) {
+        console.log(`[Dry run] Would delete ${deleted} unused uploaded files.`);
+    } else {
+        console.debug(`Deleted ${deleted} unused uploaded files.`);
+    }
 }
