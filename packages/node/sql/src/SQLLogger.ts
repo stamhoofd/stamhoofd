@@ -1,5 +1,8 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Database } from '@stamhoofd/node-database';
 import { StyledText } from '@stamhoofd/node-logging';
+
+const logger = logs.getLogger('@stamhoofd/node-sql');
 
 class StaticSQLLogger {
     slowQueryThresholdMs: number | null = null;
@@ -66,6 +69,11 @@ class StaticSQLLogger {
         const elapsedTimeMs = Number(elapsedTime) / 1000 / 1000;
 
         if (elapsedTimeMs > this.slowQueryThresholdMs) {
+            logger.emit({
+                eventName: 'database.query.slow',
+                severityNumber: SeverityNumber.WARN,
+                attributes: { elapsedMs: elapsedTimeMs },
+            });
             console.trace(
                 'Slow SQL query (' + elapsedTimeMs.toFixed(2) + 'ms)\nQuery: ' + query,
                 params,

@@ -2982,6 +2982,9 @@ importers:
 
   packages/node/sql:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/common-encoding':
         specifier: workspace:*
         version: link:../../common/encoding
