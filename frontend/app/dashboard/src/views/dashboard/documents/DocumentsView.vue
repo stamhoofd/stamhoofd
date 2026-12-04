@@ -4,6 +4,7 @@
         :filter-builders="filterBuilders"
         :title="title"
         :column-configuration-id="configurationId"
+        :default-filter="defaultFilter"
         :actions="actions"
         :all-columns="allColumns"
         :prefix-column="allColumns[0]"
@@ -25,7 +26,7 @@ import { Column } from '@stamhoofd/components/tables/classes/Column.ts';
 import { useTableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher.ts';
 import ModernTableView from '@stamhoofd/components/tables/ModernTableView.vue';
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
-import type { Document, DocumentTemplatePrivate, RecordWarning } from '@stamhoofd/structures';
+import type { Document, DocumentTemplatePrivate, RecordWarning, StamhoofdFilter } from '@stamhoofd/structures';
 import { DocumentStatus, DocumentStatusHelper, RecordWarningType, SortItemDirection } from '@stamhoofd/structures';
 import { Formatter, Sorter } from '@stamhoofd/utility';
 
@@ -49,6 +50,13 @@ const objectFetcher = useDocumentsObjectFetcher({
 const tableObjectFetcher = useTableObjectFetcher<Document>(objectFetcher);
 
 const filterBuilders: UIFilterBuilders = getDocumentsUIFilterBuilders();
+
+// Documents of a published template are never removed, so deleted ones are only shown when asked for
+const defaultFilter: StamhoofdFilter = {
+    status: {
+        $in: Object.values(DocumentStatus).filter(status => status !== DocumentStatus.Deleted),
+    },
+};
 
 const allColumns: Column<Document, any>[] = [
     new Column<Document, string>({
@@ -169,6 +177,7 @@ const actions = computed(() => {
         template: props.template,
         navigationActions,
         addDocument: (document: Document) => addDocument(document),
+        onDocumentsDeleted: () => tableObjectFetcher.reset(true, true),
     });
     return builder.getActions();
 });

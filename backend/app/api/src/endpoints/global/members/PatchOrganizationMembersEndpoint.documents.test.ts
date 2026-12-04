@@ -279,16 +279,26 @@ describe('Endpoint.PatchOrganizationMembersEndpoint.documents', () => {
         expect(splitDocuments.length).toBe(2);
         expectDocumentPrices(splitDocuments, total);
         const lindaDocument = splitDocuments.find((d) => d.parentId === linda.id)!;
+        const johnDocument = splitDocuments.find((d) => d.parentId === john.id)!;
 
         await patchParents(member, taxDependent(john, false));
 
         const documents = await loadDocuments(registration);
-        expect(documents.length).toBe(1);
-        expect(documents[0].id).toBe(lindaDocument.id);
-        expect(documents[0].parentId).toBeNull();
-        expect(answer(documents[0], 'debtor.firstName')).toBe('Linda');
-        expect(documents[0].data.description).not.toContain('(Linda Doe)');
+        const active = documents.filter((d) => d.status !== DocumentStatus.Deleted);
+        expect(active.length).toBe(1);
+        expect(active[0].id).toBe(lindaDocument.id);
+        expect(active[0].parentId).toBeNull();
+        expect(answer(active[0], 'debtor.firstName')).toBe('Linda');
+        expect(active[0].data.description).not.toContain('(Linda Doe)');
         expectDocumentPrices(documents, total);
+
+        // The template is published, so the merged document is kept as deleted
+        expect(documents.map((d) => d.id).sort()).toEqual(
+            [lindaDocument.id, johnDocument.id].sort(),
+        );
+        expect(documents.find((d) => d.id === johnDocument.id)!.status).toBe(
+            DocumentStatus.Deleted,
+        );
     });
 
     test('unmarking a parent keeps a numbered document as deleted', async () => {
