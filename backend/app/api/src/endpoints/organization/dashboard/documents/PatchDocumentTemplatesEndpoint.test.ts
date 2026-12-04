@@ -1,3 +1,4 @@
+import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import type { Endpoint } from '@stamhoofd/node-endpoints';
 import { Request } from '@stamhoofd/node-endpoints';
@@ -310,6 +311,78 @@ describe('Endpoint.PatchDocumentTemplatesEndpoint', () => {
                 expect(result.body.length).toBe(1);
                 expect(result.body[0].status).toBe(DocumentStatus.Published);
             });
+        });
+    });
+
+    describe('status', () => {
+        const patchTemplate = async (patch: AutoEncoderPatchType<DocumentTemplatePrivate>) => {
+            const arr: Body = new PatchableArray();
+            arr.addPatch(patch);
+            const request = Request.buildJson('PATCH', baseUrl, organization.getApiHost(), arr);
+            request.headers.authorization = 'Bearer ' + token.accessToken;
+            return await testServer.test(endpoint, request);
+        };
+
+        it('can publish a draft template', async () => {
+            const template = await new DocumentTemplateFactory({
+                organizationId: organization.id,
+                groups: [],
+                status: DocumentStatus.Draft,
+            }).create();
+
+            const result = await patchTemplate(
+                DocumentTemplatePrivate.patch({
+                    id: template.id,
+                    status: DocumentStatus.Published,
+                }),
+            );
+
+            expect(result.body[0].status).toBe(DocumentStatus.Published);
+            const stored = await DocumentTemplate.getByID(template.id);
+            expect(stored?.status).toBe(DocumentStatus.Published);
+        });
+
+        it('cannot move a published template back to draft', async () => {
+            const template = await new DocumentTemplateFactory({
+                organizationId: organization.id,
+                groups: [],
+                status: DocumentStatus.Published,
+            }).create();
+
+            await expect(
+                patchTemplate(
+                    DocumentTemplatePrivate.patch({
+                        id: template.id,
+                        status: DocumentStatus.Draft,
+                    }),
+                ),
+            ).rejects.toThrow(STExpect.errorWithCode('document_template_already_published'));
+
+            const stored = await DocumentTemplate.getByID(template.id);
+            expect(stored?.status).toBe(DocumentStatus.Published);
+        });
+
+        it('can still edit other fields of a published template', async () => {
+            const template = await new DocumentTemplateFactory({
+                organizationId: organization.id,
+                groups: [],
+                status: DocumentStatus.Published,
+                updatesEnabled: true,
+            }).create();
+
+            const result = await patchTemplate(
+                DocumentTemplatePrivate.patch({
+                    id: template.id,
+                    status: DocumentStatus.Published,
+                    updatesEnabled: false,
+                }),
+            );
+
+            expect(result.body[0].status).toBe(DocumentStatus.Published);
+            expect(result.body[0].updatesEnabled).toBe(false);
+            const stored = await DocumentTemplate.getByID(template.id);
+            expect(stored?.status).toBe(DocumentStatus.Published);
+            expect(stored?.updatesEnabled).toBe(false);
         });
     });
 });
