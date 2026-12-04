@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import {
     errorDiagnostics,
     isSimpleError,
@@ -26,6 +27,8 @@ import {
     SortItemDirection,
 } from '@stamhoofd/structures';
 
+const logger = logs.getLogger('@stamhoofd/backend');
+
 type Attachment = {
     filename: string;
     path?: string;
@@ -40,7 +43,7 @@ type Attachment = {
  */
 export class EmailSendService {
     static async queueForSending(email: Email, waitForSending = false) {
-        console.log('Queueing email for sending', email.id);
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Queueing email for sending' });
         email.throwIfNotReadyToSend();
         email.throwIfNoUnsubscribeButton();
         await email.lock(async (upToDate) => {
@@ -57,7 +60,11 @@ export class EmailSendService {
             return await this.resumeSending(email);
         } else {
             this.resumeSending(email).catch((error) =>
-                console.error('Failed to resume email delivery', errorDiagnostics(error)),
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to resume email delivery',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                }),
             );
         }
         return email;
@@ -67,7 +74,10 @@ export class EmailSendService {
         const attachments: Attachment[] = [];
         for (const attachment of email.attachments) {
             if (!attachment.content && !attachment.file) {
-                console.warn('Attachment without content found, skipping');
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Attachment without content found, skipping',
+                });
                 continue;
             }
 
@@ -186,7 +196,11 @@ export class EmailSendService {
                     await recipient.save();
                 }
             } catch (error) {
-                console.error('Failed to save email delivery result', errorDiagnostics(error));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to save email delivery result',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
             }
             promiseResolve();
         };
@@ -204,7 +218,11 @@ export class EmailSendService {
             attachments: data.attachments,
             callback(error: Error | null) {
                 callback(error).catch((error) =>
-                    console.error('Email delivery callback failed', errorDiagnostics(error)),
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Email delivery callback failed',
+                        attributes: { errorType: errorDiagnostics(error).errorType },
+                    }),
                 );
             },
             headers: new Map([
@@ -227,7 +245,10 @@ export class EmailSendService {
                     // Already done
                     // In other cases -> queue has stopped and we can retry
                     if (!singleRecipientId) {
-                        console.log('Email already sent, skipping...', upToDate.id);
+                        logger.emit({
+                            severityNumber: SeverityNumber.INFO,
+                            body: 'Email already sent, skipping',
+                        });
                         return upToDate;
                     }
                 } else {
@@ -252,20 +273,19 @@ export class EmailSendService {
                             new Date(new Date().getTime() - 1000 * 60 * 60 * 24 * 2)
                         ) {
                             // Too long
-                            console.error(
-                                'Email has been sending for too long. Marking as failed...',
-                                upToDate.id,
-                            );
+                            logger.emit({
+                                severityNumber: SeverityNumber.ERROR,
+                                body: 'Email has been sending for too long. Marking as failed',
+                            });
                             upToDate.status = EmailStatus.Failed;
                             await upToDate.save();
                             return upToDate;
                         }
                     } else if (upToDate.status !== EmailStatus.Queued) {
-                        console.error(
-                            'Email is not queued or sending, cannot send',
-                            upToDate.id,
-                            upToDate.status,
-                        );
+                        logger.emit({
+                            severityNumber: SeverityNumber.ERROR,
+                            body: 'Email is not queued or sending, cannot send',
+                        });
                         return upToDate;
                     }
                 }
@@ -506,12 +526,18 @@ export class EmailSendService {
                         upToDate.userId === null
                     ) {
                         // We only delete automated emails (email type) if they have no recipients
-                        console.log('No recipients found for email ', upToDate.id, ' deleting...');
+                        logger.emit({
+                            severityNumber: SeverityNumber.INFO,
+                            body: 'No recipients found for email',
+                        });
                         await upToDate.delete();
                         return null;
                     }
 
-                    console.log('Finished sending email', upToDate.id);
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'Finished sending email',
+                    });
                     // Mark email as sent
 
                     if (
@@ -575,7 +601,10 @@ export class EmailSendService {
                 }
                 const platform = await Platform.getSharedPrivateStruct();
 
-                console.log('Building recipients for email', id);
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Building recipients for email',
+                });
 
                 // If it is already creating -> something went wrong (e.g. server restart) and we can safely try again
 
@@ -718,7 +747,11 @@ export class EmailSendService {
                     upToDate.membersCount = membersSet.size;
                     await upToDate.save();
                 } catch (e: unknown) {
-                    console.error('Failed to build email recipients', id, errorDiagnostics(e));
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to build email recipients',
+                        attributes: { errorType: errorDiagnostics(e).errorType },
+                    });
                     upToDate.recipientsStatus = EmailRecipientsStatus.NotCreated;
                     upToDate.recipientsErrors = errorToSimpleErrors(e);
                     await upToDate.save();
@@ -806,13 +839,16 @@ export class EmailSendService {
                     }
                 }
 
-                console.warn('No example recipient found for email', id);
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'No example recipient found for email',
+                });
             } catch (error) {
-                console.error(
-                    'Failed to build example email recipient',
-                    id,
-                    errorDiagnostics(error),
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to build example email recipient',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
             }
         });
     }

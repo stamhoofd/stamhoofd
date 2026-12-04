@@ -1,7 +1,10 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Member, MemberPlatformMembership, Platform } from '@stamhoofd/models';
 import { AuditLogReplacement, AuditLogReplacementType, AuditLogType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { getDefaultGenerator, ModelLogger } from './ModelLogger.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 const defaultGenerator = getDefaultGenerator({
     created: AuditLogType.MemberPlatformMembershipAdded,
@@ -21,7 +24,10 @@ export const MemberPlatformMembershipLogger = new ModelLogger(MemberPlatformMemb
         const member = await Member.getByID(event.model.memberId);
 
         if (!member) {
-            console.log('No member found for MemberPlatformMembership', event.model.id);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'No member found for MemberPlatformMembership',
+            });
             return;
         }
 

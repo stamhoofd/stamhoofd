@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Request } from '@stamhoofd/node-endpoints';
 import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
 import { I18n } from '@stamhoofd/backend-i18n';
@@ -7,6 +8,8 @@ import { SessionService } from '../services/SessionService.js';
 import { AdminPermissionChecker } from './AdminPermissionChecker.js';
 import { contextStorage } from './ContextStorage.js';
 import { TwoFactorHelper } from './TwoFactorHelper.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export const apiUserRateLimiter = new RateLimiter({
     limits: [
@@ -379,7 +382,10 @@ export class ContextInstance {
         }
 
         if (token.isAccessTokenExpired()) {
-            console.log('Expired access token for user', token.user.id);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Expired access token for user',
+            });
             throw new SimpleError({
                 code: 'expired_access_token',
                 message: 'The access token is expired',
@@ -398,7 +404,7 @@ export class ContextInstance {
         }
 
         if (!token.user.hasAccount() && !allowWithoutAccount) {
-            console.log('Inactive user account', token.user.id);
+            logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Inactive user account' });
             throw new SimpleError({
                 code: 'not_activated',
                 message: 'This user is not yet activated',
@@ -424,10 +430,7 @@ export class ContextInstance {
         // Load member of user
         await this.insecurelyAuthenticateAs(user, impersonatedUser);
 
-        console.log('Authenticated user', {
-            userId: user.id,
-            impersonatedUserId: impersonatedUser?.id,
-        });
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Authenticated user' });
         return { user, token };
     }
 
@@ -468,10 +471,7 @@ export class ContextInstance {
         );
 
         if (!(await auth.canImpersonate(impersonatedUser))) {
-            console.warn('Impersonation denied', {
-                actorId: actor.id,
-                userId: impersonatedUser.id,
-            });
+            logger.emit({ severityNumber: SeverityNumber.WARN, body: 'Impersonation denied' });
             throw invalid;
         }
 

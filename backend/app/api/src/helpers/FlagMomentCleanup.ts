@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import {
     Group,
     Member,
@@ -10,6 +11,8 @@ import {
 import type { Registration as RegistrationStruct } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { MemberUserSyncer } from './MemberUserSyncer.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class FlagMomentCleanup {
     /**
@@ -82,9 +85,10 @@ export class FlagMomentCleanup {
             record.endDate = now;
             await record.save();
             changedMemberIds.add(record.memberId);
-            console.log(
-                `Ended responsibility ${record.id} of member ${record.memberId} in organization ${organizationId} (auto-remove date was ${autoRemoveDate.toISOString()})`,
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Ended expired member responsibility',
+            });
         }
 
         if (changedMemberIds.size === 0) {

@@ -1,5 +1,8 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { UitpasEventResponse, UitpasEventsResponse } from '@stamhoofd/structures';
 import { SimpleError } from '@stamhoofd/common-errors';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /* Pick a translated string, prefer 'nl' */
 function pickTranslation(value: unknown): string {
@@ -56,7 +59,7 @@ function assertIsEventsResponse(json: unknown): asserts json is EventsResponse {
                 member.location.name === null,
         )
     ) {
-        console.error('Invalid events response', json);
+        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Invalid events response' });
         throw new SimpleError({
             code: 'invalid_events_response',
             message: 'Invalid events response',
@@ -110,7 +113,10 @@ export async function searchUitpasEvents(
         });
     });
     if (!response.ok) {
-        console.error('Unsuccessful response when searching for UiTPAS events', response);
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Unsuccessful response when searching for UiTPAS events',
+        });
         throw new SimpleError({
             code: 'unsuccessful_response_searching_uitpas_events',
             message: 'Unsuccessful response when searching for UiTPAS events',

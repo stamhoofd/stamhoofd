@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { signInternal } from '@stamhoofd/backend-env';
@@ -20,6 +21,8 @@ import { Formatter } from '@stamhoofd/utility';
 import fs from 'fs/promises';
 import { v4 as uuidv4 } from 'uuid';
 import { UploadedFileService } from './UploadedFileService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class InvoicePdfService {
     static async generateHtml(invoice: Invoice) {
@@ -298,7 +301,10 @@ export class InvoicePdfService {
             if (err instanceof DOMException && err.name === 'AbortError') {
                 throw new Error('Request timed out after 10s', { cause: err });
             }
-            console.error(err);
+            logger.emit({
+                body: 'Failed to download invoice PDF',
+                severityNumber: SeverityNumber.ERROR,
+            });
         } finally {
             clearTimeout(timeout);
         }
@@ -315,7 +321,11 @@ export class InvoicePdfService {
 
         // Sign fields
         const cacheId = 'invoice-' + invoice.id;
-        console.log('html length:', html.length);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'html length',
+            attributes: { htmlCount: html.length },
+        });
         form.append('html', new Blob([html], { type: 'text/html' }));
         form.append('cacheId', cacheId);
         // Bind the renderer grant to this invoice version and the exact uploaded HTML;
@@ -376,13 +386,15 @@ export class InvoicePdfService {
                         txt = await result.text();
                     } catch (e) {
                         txt = '<unreadable stream>';
-                        console.error('Could not read response', e);
+                        logger.emit({
+                            severityNumber: SeverityNumber.ERROR,
+                            body: 'Could not read response',
+                        });
                     }
-                    console.error(
-                        'Failed to generate invoice PDF. Non 200 statuscode: ',
-                        result.status,
-                        txt,
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to generate invoice PDF. Non 200 statuscode',
+                    });
                     throw new SimpleError({
                         code: 'pdf_creation_timeout',
                         message: 'Failed to generate invoice PDF',
@@ -391,7 +403,10 @@ export class InvoicePdfService {
                 }
             }
         } catch (err) {
-            console.error('Failed to generate invoice PDF', err);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to generate invoice PDF',
+            });
 
             if (err instanceof DOMException && err.name === 'AbortError') {
                 throw new SimpleError({

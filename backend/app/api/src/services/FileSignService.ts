@@ -1,10 +1,12 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3'; // ES Modules import
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { DecodedRequest, Request, Response } from '@stamhoofd/node-endpoints';
 import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import { File, supportedFileTypes } from '@stamhoofd/structures';
-import chalk from 'chalk';
 import * as jose from 'jose';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * This service creates signed urls for valid files
@@ -55,11 +57,10 @@ export class FileSignService {
                 );
             }
 
-            console.warn(
-                chalk.yellow(
-                    'File signing is disabled because the environment variables are not set. Please make sure FILE_SIGNING_PUBLIC_KEY, FILE_SIGNING_PRIVATE_KEY and FILE_SIGNING_ALG are set.',
-                ),
-            );
+            logger.emit({
+                body: 'File signing is disabled. Set FILE_SIGNING_PUBLIC_KEY, FILE_SIGNING_PRIVATE_KEY and FILE_SIGNING_ALG to enable it',
+                severityNumber: SeverityNumber.WARN,
+            });
 
             return;
         }
@@ -82,7 +83,10 @@ export class FileSignService {
                 // Check if payload matches the file
                 const decoded = new TextDecoder().decode(payload);
                 if (decoded !== file.signPayload) {
-                    console.error('Signed file payload does not match');
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Signed file payload does not match',
+                    });
                     return false;
                 }
 
@@ -92,7 +96,11 @@ export class FileSignService {
                     return false;
                 }
                 if (STAMHOOFD.environment !== 'test') {
-                    console.error('Failed to verify file signature', errorDiagnostics(e));
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to verify file signature',
+                        attributes: { errorType: errorDiagnostics(e).errorType },
+                    });
                 }
                 return false;
             }
@@ -140,7 +148,10 @@ export class FileSignService {
 
     static async withSignedUrl(file: File, duration = 60 * 60) {
         if (file.signedUrl) {
-            console.error('Warning: file already signed');
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Warning: file already signed',
+            });
         }
 
         try {
@@ -156,7 +167,11 @@ export class FileSignService {
                 signedUrl: url,
             });
         } catch (error) {
-            console.error('Failed to generate signed URL for file', errorDiagnostics(error));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to generate signed URL for file',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
             return null;
         }
     }

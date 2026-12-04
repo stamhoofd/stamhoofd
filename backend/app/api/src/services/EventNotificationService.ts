@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import {
     EventNotification,
@@ -15,6 +16,8 @@ import { Formatter } from '@stamhoofd/utility';
 import { AdminPermissionChecker } from '../helpers/AdminPermissionChecker.js';
 import { Context } from '../helpers/Context.js';
 import { AuthenticatedStructures } from '../helpers/AuthenticatedStructures.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class EventNotificationService {
     static async validateType(notification: EventNotification) {
@@ -214,7 +217,10 @@ export class EventNotificationService {
 
     static async sendSubmitterEmail(type: EmailTemplateType, notification: EventNotification) {
         if (notification.endDate < new Date()) {
-            console.log('Skipped submitter email because it is in the past');
+            logger.emit({
+                severityNumber: SeverityNumber.DEBUG,
+                body: 'Skipped submitter email because it is in the past',
+            });
             // Ignore
             return;
         }
@@ -230,7 +236,10 @@ export class EventNotificationService {
 
     static async sendReviewerEmail(type: EmailTemplateType, notification: EventNotification) {
         if (notification.endDate < new Date()) {
-            console.log('Skipped reviewer email because it is in the past');
+            logger.emit({
+                severityNumber: SeverityNumber.DEBUG,
+                body: 'Skipped reviewer email because it is in the past',
+            });
 
             // Ignore
             return;

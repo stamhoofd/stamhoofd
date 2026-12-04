@@ -1,3 +1,4 @@
+import { logs, type LogRecord } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Document, DocumentTemplateFactory, Organization } from '@stamhoofd/models';
 import { render } from '@stamhoofd/models/helpers/Handlebars.js';
@@ -21,6 +22,20 @@ import {
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
 import { DocumentRenderService } from './DocumentRenderService.js';
+
+const emit = vi.fn<(record: LogRecord) => void>();
+
+beforeAll(() => {
+    logs.setGlobalLoggerProvider({ getLogger: () => ({ emit, enabled: () => true }) });
+});
+
+beforeEach(() => {
+    emit.mockClear();
+});
+
+afterAll(() => {
+    logs.disable();
+});
 
 function createImage(id: string) {
     return Image.create({
@@ -365,19 +380,15 @@ describe('DocumentRenderService', () => {
             document.organizationId = template.organizationId;
             document.data.fieldAnswers = createInvalidFieldAnswers();
 
-            const consoleError = vitest.spyOn(console, 'error').mockImplementation(() => {});
-
-            try {
-                await expect(
-                    DocumentRenderService.getRenderedHtml(document, createOrganization()),
-                ).resolves.toBeNull();
-                expect(consoleError).toHaveBeenCalledWith(
-                    'Failed to render document html',
-                    expect.any(Error),
-                );
-            } finally {
-                consoleError.mockRestore();
-            }
+            await expect(
+                DocumentRenderService.getRenderedHtml(document, createOrganization()),
+            ).resolves.toBeNull();
+            expect(emit).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    body: 'Failed to render document HTML',
+                    attributes: { errorType: expect.any(String) },
+                }),
+            );
         });
 
         test('It returns null when the template no longer exists', async () => {
@@ -429,35 +440,25 @@ describe('DocumentRenderService', () => {
 
             template.settings.fieldAnswers = createInvalidFieldAnswers();
 
-            const consoleError = vitest.spyOn(console, 'error').mockImplementation(() => {});
-
-            try {
-                await expect(
-                    DocumentRenderService.getRenderedXml(template, organization),
-                ).resolves.toBeNull();
-                expect(consoleError).toHaveBeenCalledWith(
-                    'Failed to render document html',
-                    expect.any(Error),
-                );
-            } finally {
-                consoleError.mockRestore();
-            }
+            await expect(
+                DocumentRenderService.getRenderedXml(template, organization),
+            ).resolves.toBeNull();
+            expect(emit).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    body: 'Failed to render document XML',
+                    attributes: { errorType: expect.any(String) },
+                }),
+            );
         });
 
         test('A template field id cannot write to the prototype chain', async () => {
             const { template, organization } = await createTemplateWithDocuments([1]);
             template.settings.fieldAnswers = createFieldAnswers('__proto__.polluted');
 
-            const consoleError = vitest.spyOn(console, 'error').mockImplementation(() => {});
-
-            try {
-                await expect(
-                    DocumentRenderService.getRenderedXml(template, organization),
-                ).resolves.toBeNull();
-                expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
-            } finally {
-                consoleError.mockRestore();
-            }
+            await expect(
+                DocumentRenderService.getRenderedXml(template, organization),
+            ).resolves.toBeNull();
+            expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
         });
 
         test('It returns null without building anything when the template has no xml export', async () => {

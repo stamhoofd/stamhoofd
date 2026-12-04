@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import type { MollieToken } from '@stamhoofd/models';
 import { MolliePayment, Payment } from '@stamhoofd/models';
@@ -11,6 +12,8 @@ import axios from 'axios';
 
 import { SettlementService } from '../services/SettlementService.js';
 import type { SettlementSyncSummary } from './ProviderSettlementSyncRunner.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type MollieSettlement = {
     id: string;
@@ -169,7 +172,10 @@ export class MollieSettlementSync {
             const request = await this.#get(url);
 
             if (request.status !== 200) {
-                console.error('Failed to fetch Mollie settlements', request.status);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to fetch Mollie settlements',
+                });
                 return range;
             }
 
@@ -177,7 +183,10 @@ export class MollieSettlementSync {
                 | MollieSettlement[]
                 | undefined;
             if (!settlements) {
-                console.error('Unreadable settlements');
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Unreadable settlements',
+                });
                 return range;
             }
 
@@ -192,7 +201,10 @@ export class MollieSettlementSync {
                 const settledAt = new Date(settlement.settledAt);
 
                 if (isNaN(settledAt.getTime())) {
-                    console.error('Invalid Mollie settlement date', this.token.organizationId);
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Invalid Mollie settlement date',
+                    });
                     continue;
                 }
 
@@ -226,11 +238,11 @@ export class MollieSettlementSync {
                     // An interrupted settlement is not a failing settlement
                     abort?.throwIfAborted();
 
-                    console.error(
-                        'Mollie settlement sync failed',
-                        this.token.organizationId,
-                        errorDiagnostics(e),
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Mollie settlement sync failed',
+                        attributes: { errorType: errorDiagnostics(e).errorType },
+                    });
                     if (summary) {
                         summary.failed += 1;
                     }
@@ -319,10 +331,11 @@ export class MollieSettlementSync {
         } catch (e) {
             // Recount what was stored before the walk broke, without hiding what broke it
             await SettlementService.refreshTotalsForIds([...touchedSettlementIds]).catch((error) =>
-                console.error(
-                    'Failed to refresh Mollie settlement totals',
-                    errorDiagnostics(error),
-                ),
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to refresh Mollie settlement totals',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                }),
             );
             throw e;
         }
@@ -351,7 +364,10 @@ export class MollieSettlementSync {
             const request = await this.#get(url);
 
             if (request.status !== 200) {
-                console.error('Failed to fetch Mollie balance transactions', request.status);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to fetch Mollie balance transactions',
+                });
                 return;
             }
 
@@ -359,7 +375,10 @@ export class MollieSettlementSync {
                 | MollieBalanceTransaction[]
                 | undefined;
             if (!transactions) {
-                console.error('Unreadable balance transactions');
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Unreadable balance transactions',
+                });
                 return;
             }
 
@@ -369,10 +388,10 @@ export class MollieSettlementSync {
                 const createdAt = new Date(transaction.createdAt);
 
                 if (isNaN(createdAt.getTime())) {
-                    console.error(
-                        'Invalid Mollie balance transaction date',
-                        this.token.organizationId,
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Invalid Mollie balance transaction date',
+                    });
                     continue;
                 }
 
@@ -502,7 +521,10 @@ export class MollieSettlementSync {
                 );
             }
         } else {
-            console.error('Failed to fetch Mollie settlement transactions', request.status);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to fetch Mollie settlement transactions',
+            });
         }
     }
 
@@ -527,10 +549,10 @@ export class MollieSettlementSync {
                 // platform's own Mollie account can reach payments of other systems on the same
                 // token, and those may not be linked here
                 if (payment.organizationId !== state.settlementRow.organizationId) {
-                    console.log(
-                        'Skipped Mollie settlement payment from another organization',
-                        payment.id,
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.DEBUG,
+                        body: 'Skipped Mollie settlement payment from another organization',
+                    });
                     return;
                 }
 
@@ -545,7 +567,10 @@ export class MollieSettlementSync {
                 // re-syncs and keeps its scoping rules in one place
                 await SettlementService.updateLegacySettlementReference(payment);
             } else {
-                console.log('Missing Mollie settlement payment', mp.paymentId);
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Missing Mollie settlement payment',
+                });
             }
         } else {
             // Probably a payment in a different system/platform

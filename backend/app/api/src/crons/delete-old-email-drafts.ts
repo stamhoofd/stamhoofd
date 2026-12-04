@@ -1,6 +1,9 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { registerTenantCron } from './helpers/registerTenantCron.js';
 import { Email } from '@stamhoofd/models';
 import { EmailStatus } from '@stamhoofd/structures';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 let lastRunDate: number | null = null;
 
@@ -31,7 +34,11 @@ export async function deleteOldEmailDrafts() {
         .where('updatedAt', '<', sevenDaysAgo)
         .where('sentAt', null);
 
-    console.debug(`Deleted ${result.affectedRows} old email drafts.`);
+    logger.emit({
+        severityNumber: SeverityNumber.DEBUG,
+        body: 'Deleted old email drafts',
+        attributes: { affectedRows: result.affectedRows },
+    });
 
     lastRunDate = now.getDate();
 }

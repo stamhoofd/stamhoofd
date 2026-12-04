@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Model } from '@stamhoofd/node-database';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { EmailInterfaceBase } from '@stamhoofd/email';
@@ -13,6 +14,8 @@ import { BalanceItemStatus, BalanceItemType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { VATService } from './VATService.js';
 import { OrganizationAdminService } from './OrganizationAdminService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class ReferralService {
     /**
@@ -151,37 +154,37 @@ export class ReferralService {
     static async reward(usedCode: UsedRegisterCode) {
         if (usedCode.balanceItemId) {
             // Already received
-            console.error('Already rewarded for used register code ' + usedCode.id);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Already rewarded for used register code',
+            });
             return;
         }
 
         const code = await RegisterCode.getByID(usedCode.code);
         if (!code || !code.organizationId) {
-            console.error(
-                "Couldn't find code " + usedCode.code + ' for used register code ' + usedCode.id,
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: "Couldn't find code for used register code",
+            });
             return;
         }
 
         const organization = await Organization.getByID(usedCode.organizationId);
         if (!organization) {
-            console.error(
-                "Couldn't find organization with id " +
-                    usedCode.organizationId +
-                    ' for used register code ' +
-                    usedCode.id,
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: "Couldn't find organization with id for used register code",
+            });
             return;
         }
 
         const receivingOrganization = await Organization.getByID(code.organizationId);
         if (!receivingOrganization) {
-            console.error(
-                "Couldn't find receiving organization with id " +
-                    code.organizationId +
-                    ' for used register code ' +
-                    usedCode.id,
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: "Couldn't find receiving organization with id for used register code",
+            });
             return;
         }
         const membershipOrganizationId = (await Platform.getShared()).membershipOrganizationId!;

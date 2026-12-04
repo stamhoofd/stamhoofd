@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import { registerTenantCron } from './helpers/registerTenantCron.js';
 import type { Invoice } from '@stamhoofd/models';
@@ -15,6 +16,8 @@ import { InvoiceService } from '../services/InvoiceService.js';
 import { WebmasterReport } from '../helpers/WebmasterReport.js';
 import { useSavedIterator } from './helpers/useSavedIterator.js';
 import { OrganizationAdminService } from '../services/OrganizationAdminService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 registerTenantCron('invoices', invoices);
 
@@ -63,9 +66,7 @@ export async function createInvoicesFor(organization: Organization) {
     // Payments of the current month wait for next month's run
     const endDate = Formatter.luxon().startOf('month').toJSDate();
 
-    console.debug(
-        'Fetching all payments before ' + Formatter.dateTime(endDate) + ' for ' + organization.name,
-    );
+    logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Fetching payments to invoice' });
 
     const payments = await Payment.select()
         .where('organizationId', organization.id)
@@ -79,7 +80,11 @@ export async function createInvoicesFor(organization: Organization) {
         .orderBy('payingOrganizationId')
         .fetch();
 
-    console.debug('Invoicing ' + payments.length + ' payments');
+    logger.emit({
+        severityNumber: SeverityNumber.DEBUG,
+        body: 'Invoicing payments',
+        attributes: { paymentsCount: payments.length },
+    });
 
     // Group by VATNumber, company number or company name
     const groups = new Map<string, Payment[]>();
@@ -103,7 +108,11 @@ export async function createInvoicesFor(organization: Organization) {
         }
     }
 
-    console.debug('Invoicing ' + groups.size + ' customers');
+    logger.emit({
+        severityNumber: SeverityNumber.DEBUG,
+        body: 'Invoicing customers',
+        attributes: { groupsCount: groups.size },
+    });
 
     const errors: string[] = [];
     const invoices: Invoice[] = [];
@@ -127,19 +136,20 @@ export async function createInvoicesFor(organization: Organization) {
                 invoice.isReceipt = true;
             } else if (invoice.totalWithVAT === 0) {
                 // Goods did move (e.g. a swap), which needs a zero invoice: not supported yet
-                console.log(
-                    'Skipping zero total with items for ' + customer + ' at ' + organization.id,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.DEBUG,
+                    body: 'Skipping invoice with a zero total',
+                });
                 continue;
             }
 
             const model = await InvoiceService.createFrom(organization, invoice);
             invoices.push(model);
         } catch (e) {
-            console.error(
-                payments.map((p) => p.id),
-                e,
-            );
+            logger.emit({
+                body: 'Failed to create invoice from payments',
+                severityNumber: SeverityNumber.ERROR,
+            });
 
             const prefix =
                 customer +
@@ -169,7 +179,11 @@ export async function createInvoicesFor(organization: Organization) {
         }
     }
 
-    console.debug('Created ' + invoices.length + ' invoices with ' + errors.length + ' errors');
+    logger.emit({
+        severityNumber: SeverityNumber.DEBUG,
+        body: 'Created invoices with errors',
+        attributes: { invoicesCount: invoices.length, errorsCount: errors.length },
+    });
 
     if (errors.length) {
         await sendEmailTemplate(organization, {

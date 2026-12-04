@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { Token } from '@stamhoofd/models';
 import { AuditLog, ImpersonationToken, Organization, User } from '@stamhoofd/models';
@@ -11,6 +12,8 @@ import {
 
 import { Context } from '../helpers/Context.js';
 import { SessionService } from './SessionService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class ImpersonationService {
     /**
@@ -81,11 +84,10 @@ export class ImpersonationService {
         // somebody else - to sign them into an account that is not theirs - gets nowhere.
         // A client cannot fake this address: Caddy overwrites X-Forwarded-For in production
         if (model.createdIp !== Context.request.getIP()) {
-            console.error(
-                'Impersonation ticket used from a different IP address',
-                model.createdIp,
-                Context.request.getIP(),
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Impersonation ticket used from a different IP address',
+            });
             throw invalid;
         }
 

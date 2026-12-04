@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import {
     BalanceItem,
     Document,
@@ -32,6 +33,8 @@ import { PlatformMembershipService } from '../services/PlatformMembershipService
 import { RegistrationService } from '../services/RegistrationService.js';
 import { MemberUserSyncer } from './MemberUserSyncer.js';
 
+const logger = logs.getLogger('@stamhoofd/backend');
+
 export async function mergeMultipleMembers(members: Member[]) {
     const { base, others } = selectBaseMember(members);
 
@@ -65,7 +68,7 @@ export async function mergeTwoMembers(
     other: Member,
     options?: { updateDocuments?: boolean },
 ): Promise<void> {
-    console.log('Merging duplicate members', { memberId: base.id, duplicateId: other.id });
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Merging duplicate members' });
 
     if (base.id === other.id) {
         throw new Error('Cannot merge the same member');
@@ -111,7 +114,7 @@ export async function mergeTwoMembers(
     await base.save();
 
     if (other.existsInDatabase) {
-        console.log('Deleting duplicate member', other.id);
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Deleting duplicate member' });
 
         // store other member in merged_member table
         const mergedMember = MergedMember.fromMember(other, base.id);

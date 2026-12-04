@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { isEmptyPatch, PatchMap } from '@stamhoofd/common-encoding';
 import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
@@ -63,6 +64,8 @@ import { RecordAnswerHelper } from './RecordAnswerHelper.js';
 import { SMSService } from '../services/SMSService.js';
 import { addTemporaryMemberAccess, hasTemporaryMemberAccess } from './TemporaryMemberAccess.js';
 
+const logger = logs.getLogger('@stamhoofd/backend');
+
 /**
  * One class with all the responsabilities of checking permissions to each resource in the system by a given user, possibly in an organization context.
  * This helps when dependencies of permissions change, such as parent categories for groups
@@ -119,10 +122,10 @@ export class AdminPermissionChecker {
             this.organizationCache.set(id, promise);
             const result = await promise;
             if (!result) {
-                console.error(
-                    'Unexpected missing organization in AdminPermissionChecker.getOrganization',
-                    id,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Unexpected missing organization in AdminPermissionChecker.getOrganization',
+                });
                 this.organizationCache.delete(id);
 
                 throw new SimpleError({
@@ -716,7 +719,10 @@ export class AdminPermissionChecker {
 
         // Temporary access
         if (hasTemporaryMemberAccess(this.user.id, member.id, permissionLevel)) {
-            console.log('User has temporary access to member', member.id, 'for user', this.user.id);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'User has temporary access to member',
+            });
             return true;
         }
 
@@ -737,7 +743,10 @@ export class AdminPermissionChecker {
         member: MemberWithUsersRegistrationsAndGroups,
         permissionLevel: PermissionLevel = PermissionLevel.Write,
     ) {
-        console.log('Temporarily granting access to member', member.id, 'for user', this.user.id);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Temporarily granting access to member',
+        });
         addTemporaryMemberAccess(this.user.id, member.id, permissionLevel);
     }
 
@@ -1307,7 +1316,10 @@ export class AdminPermissionChecker {
                 return await this.hasFullAccess(organizationId);
             } catch (e) {
                 // An organization that no longer exists cannot be judged, so don't allow it
-                console.error('Could not check member access for organization', organizationId, e);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Could not check member access for organization',
+                });
                 return false;
             }
         };
@@ -1356,11 +1368,10 @@ export class AdminPermissionChecker {
                 }
             } catch (e) {
                 // An organization that no longer exists cannot be judged, so don't allow it
-                console.error(
-                    'Could not check responsibility coverage for organization',
-                    organizationId,
-                    e,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Could not check responsibility coverage for organization',
+                });
                 return false;
             }
         }
@@ -1442,11 +1453,10 @@ export class AdminPermissionChecker {
                 }
             } catch (e) {
                 // An organization that no longer exists cannot be judged, so don't allow it
-                console.error(
-                    'Could not check permissions coverage for organization',
-                    organizationId,
-                    e,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Could not check permissions coverage for organization',
+                });
                 return false;
             }
         }
@@ -2222,7 +2232,10 @@ export class AdminPermissionChecker {
                 return null;
             }
             // should never get called if no organization
-            console.error('getRecord called without an organization');
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'getRecord called without an organization',
+            });
             return null;
         }
 
@@ -2347,7 +2360,10 @@ export class AdminPermissionChecker {
 
             if (!organization) {
                 // normally this should not happen
-                console.error('loopRecordAnswerSettingsAccess called without an organization set');
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'loopRecordAnswerSettingsAccess called without an organization set',
+                });
                 let organizationId = member.organizationId;
 
                 if (!organizationId) {

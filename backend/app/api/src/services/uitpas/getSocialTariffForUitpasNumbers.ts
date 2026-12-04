@@ -1,5 +1,8 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { isSimpleError, isSimpleErrors, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { UitpasNumberAndPrice } from '@stamhoofd/structures';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type SocialTariffReponse = {
     available: Array<{
@@ -38,7 +41,10 @@ function assertsIsSocialTariffResponse(json: unknown): asserts json is SocialTar
                 typeof item.remaining === 'number',
         )
     ) {
-        console.error('Invalid response when getting UiTPAS social tariff:', json);
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Invalid response when getting UiTPAS social tariff',
+        });
         throw new SimpleError({
             code: 'invalid_response_getting_uitpas_social_tariff',
             message: 'Invalid response when getting UiTPAS social tariff',
@@ -103,17 +109,11 @@ async function getSocialTariffForUitpasNumber(
         });
         let endUserMessage = '';
 
-        if (json) {
-            console.error(
-                `UiTPAS API returned an error for UiTPAS number ${uitpasNumber} with event id ${eventId}:`,
-                json,
-            );
-        } else {
-            console.error(
-                `UiTPAS API returned an error for UiTPAS number ${uitpasNumber} with event id ${eventId}:`,
-                response.statusText,
-            );
-        }
+        logger.emit({
+            severityNumber: SeverityNumber.WARN,
+            body: 'UiTPAS social tariff lookup failed',
+            attributes: { statusCode: response.status },
+        });
 
         if (isSocialTariffErrorResponse(json)) {
             endUserMessage = json.endUserMessage ? json.endUserMessage.nl : '';
@@ -159,23 +159,20 @@ async function getSocialTariffForUitpasNumber(
         });
     }
     if (json.available.length > 1) {
-        console.warn(
-            'Multiple social tariffs available for event',
-            uitpasEventUrl,
-            '(used ',
-            json.available[0].price,
-            ' as base price. All options:',
-            json.available,
-        );
+        logger.emit({
+            severityNumber: SeverityNumber.WARN,
+            body: 'Multiple social tariffs available for event',
+        });
     }
     if (json.endUserMessage) {
-        console.warn(
-            'UiTPAS API returned an end user message for event',
-            uitpasEventUrl,
-            ':',
-            json.endUserMessage.nl,
-        );
-        console.warn('This message was not shown to the user, as a social tariff wass available.');
+        logger.emit({
+            severityNumber: SeverityNumber.WARN,
+            body: 'UiTPAS API returned an end user message for event',
+        });
+        logger.emit({
+            severityNumber: SeverityNumber.WARN,
+            body: 'This message was not shown to the user, as a social tariff wass available',
+        });
     }
     if (json.available[0].remaining < 1) {
         throw new SimpleError({
@@ -184,15 +181,7 @@ async function getSocialTariffForUitpasNumber(
             human: $t('%1BW'),
         });
     }
-    console.log(
-        'Social tariff for UiTPAS number',
-        uitpasNumber,
-        'with event id',
-        uitpasEventUrl,
-        'is',
-        json.available[0].price,
-        'euros',
-    );
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Social tariff for UiTPAS number' });
     return UitpasNumberAndPrice.create({
         uitpasNumber,
         price: Math.round(json.available[0].price * 100) * 100,

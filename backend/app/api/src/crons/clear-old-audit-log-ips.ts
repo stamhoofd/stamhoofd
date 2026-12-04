@@ -1,6 +1,9 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { AuditLog } from '@stamhoofd/models';
 import { AutomaticDeletionService } from '../services/AutomaticDeletionService.js';
 import { registerTenantCron } from './helpers/registerTenantCron.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 let lastRunDate: number | null = null;
 
@@ -26,9 +29,17 @@ export async function clearOldAuditLogIps() {
     const dryRun = await AutomaticDeletionService.isDryRun();
     const cleared = await clearAuditLogIpsOlderThanTwoYears(now, { dryRun });
     if (dryRun) {
-        console.log(`[Dry run] Would clear the IP address of ${cleared} audit logs.`);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: '[Dry run] Would clear the IP address of audit logs',
+            attributes: { count: cleared },
+        });
     } else {
-        console.debug(`Cleared the IP address of ${cleared} audit logs.`);
+        logger.emit({
+            severityNumber: SeverityNumber.DEBUG,
+            body: 'Cleared the IP address of audit logs',
+            attributes: { count: cleared },
+        });
     }
 
     lastRunDate = now.getDate();

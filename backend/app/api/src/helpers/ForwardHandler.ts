@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
 
 import type { EmailInterface, EmailInterfaceRecipient } from '@stamhoofd/email';
@@ -6,6 +7,8 @@ import { Organization, Platform } from '@stamhoofd/models';
 import { Formatter } from '@stamhoofd/utility';
 import { simpleParser } from 'mailparser';
 import { OrganizationAdminService } from '../services/OrganizationAdminService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class ForwardHandler {
     static async handle(
@@ -29,7 +32,10 @@ export class ForwardHandler {
         const from = parsed.from?.value[0]?.address;
 
         if (from && from.endsWith('amazonses.com') && organization) {
-            console.log('Bounce emails from AWS SES for organizations are not forwarded');
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Bounce emails from AWS SES for organizations are not forwarded',
+            });
             return;
         }
 
@@ -41,7 +47,10 @@ export class ForwardHandler {
                 const model = await EmailAddress.getByID(id);
 
                 if (model) {
-                    console.log('[Unsubscribe] Received an unsubscribe request');
+                    logger.emit({
+                        severityNumber: SeverityNumber.DEBUG,
+                        body: 'Received an unsubscribe request',
+                    });
                     if (model.unsubscribedAll) {
                         // Ignore
                         return;
@@ -49,9 +58,10 @@ export class ForwardHandler {
                     model.unsubscribedAll = true;
                     await model.save();
                 } else {
-                    console.error(
-                        '[Unsubscribe] Received an unsubscribe request for an unknown address',
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Received an unsubscribe request for an unknown address',
+                    });
 
                     // Forward
                     return {
@@ -73,7 +83,10 @@ export class ForwardHandler {
             receipt.virusVerdict.status !== 'PASS' ||
             !(receipt.spfVerdict.status == 'PASS' || receipt.dkimVerdict.status == 'PASS')
         ) {
-            console.warn('Email forwarding skipped: failed spam, virus or sender verification');
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'Email forwarding skipped: failed spam, virus or sender verification',
+            });
             return;
         }
 
@@ -116,7 +129,10 @@ export class ForwardHandler {
                 if (STAMHOOFD.environment === 'test') {
                     // ignore
                 } else {
-                    console.error('Missing reply emails for organization ' + organization.id);
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Missing reply emails for organization',
+                    });
                 }
                 return doBounce();
             } else {
@@ -126,7 +142,7 @@ export class ForwardHandler {
             return doBounce();
         }
 
-        console.log('Forwarding email', { recipientCount: defaultEmail.length });
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Forwarding email' });
 
         let html: string | undefined = undefined;
 

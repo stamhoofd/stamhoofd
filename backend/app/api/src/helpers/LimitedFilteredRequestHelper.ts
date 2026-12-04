@@ -1,6 +1,9 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { SQLSortDefinitions } from '@stamhoofd/node-sql';
 import { getSortFilter, LimitedFilteredRequest } from '@stamhoofd/structures';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class LimitedFilteredRequestHelper {
     static throwIfInvalidLimit({
@@ -53,7 +56,10 @@ export class LimitedFilteredRequestHelper {
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(request.pageFilter)) {
-                console.error('Found infinite loading loop for', request);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Pagination did not advance',
+                });
                 next = undefined;
             }
         }
@@ -87,7 +93,10 @@ export class LimitedFilteredRequestHelper {
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(request.pageFilter)) {
-                console.error('Found infinite loading loop for', request);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Pagination did not advance',
+                });
                 next = undefined;
             }
         }

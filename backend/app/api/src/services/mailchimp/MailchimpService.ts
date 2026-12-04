@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { patchObject } from '@stamhoofd/common-encoding';
 import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
@@ -30,6 +31,8 @@ import { loadMailchimpSources } from './loadMailchimpSources.js';
 import type { MailchimpEmailStatus, MailchimpMergeFieldTags } from './planSync.js';
 import { planSync } from './planSync.js';
 import { MailchimpTags } from './MailchimpTags.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 const MAX_ISSUES = 1000;
 const MAILCHIMP_RECORD_TYPES = [
@@ -578,7 +581,12 @@ export class MailchimpService {
             await saved;
             await this.run(sync, organization, settings, abort);
         })
-            .catch(console.error)
+            .catch(() =>
+                logger.emit({
+                    body: 'Failed to sync Mailchimp data',
+                    severityNumber: SeverityNumber.ERROR,
+                }),
+            )
             .finally(() => {
                 this.runningSyncIds.delete(sync.id);
             });
@@ -819,7 +827,7 @@ export class MailchimpService {
 
             sync.status = MailchimpSyncStatus.Done;
         } catch (e) {
-            console.error('[Mailchimp] Sync failed', sync.id, e);
+            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Sync failed' });
             sync.status = MailchimpSyncStatus.Failed;
             sync.errorMessage = isSimpleError(e) || isSimpleErrors(e) ? e.getHuman() : $t('%ZuZ');
         }

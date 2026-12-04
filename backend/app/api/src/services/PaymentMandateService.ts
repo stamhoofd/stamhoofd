@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { User } from '@stamhoofd/models';
 import { BlockedPaymentMandate, Organization, PaymentMandateChargebacks } from '@stamhoofd/models';
 import { Platform } from '@stamhoofd/models';
@@ -7,6 +8,8 @@ import { MollieService } from './MollieService.js';
 import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import { Context } from '../helpers/Context.js';
 import { PaymentProvider } from '@stamhoofd/structures';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class PaymentMandateService {
     static async getMandates({
@@ -126,7 +129,7 @@ export class PaymentMandateService {
             if (payingOrganization.serverMeta.blockedMandates.find((b) => b.id === id)) {
                 continue;
             }
-            console.log('Blocking payment mandate', payingOrganization.id);
+            logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Blocking payment mandate' });
             payingOrganization.serverMeta.blockedMandates.push(
                 BlockedPaymentMandate.create({ id, identifier, paymentId }),
             );
@@ -141,7 +144,10 @@ export class PaymentMandateService {
             this.applyBlockedMandates(mandates, payingOrganization);
             const replacement = this.groupByMandate(mandates).mandates.find((m) => !m.isBlocked);
             if (replacement) {
-                console.log('Changing default payment mandate', payingOrganization.id);
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Changing default payment mandate',
+                });
                 payingOrganization.serverMeta.mollieMandateId = replacement.id;
                 changed = true;
             }
@@ -234,7 +240,7 @@ export class PaymentMandateService {
             return;
         }
 
-        console.log('Unblocking payment mandate', payingOrganization.id);
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Unblocking payment mandate' });
         payingOrganization.serverMeta.blockedMandates = remaining;
         await payingOrganization.save();
     }
@@ -318,7 +324,11 @@ export class PaymentMandateService {
                             user,
                         });
                     } catch (error) {
-                        console.error('Failed to delete Mollie mandate', errorDiagnostics(error));
+                        logger.emit({
+                            severityNumber: SeverityNumber.ERROR,
+                            body: 'Failed to delete Mollie mandate',
+                            attributes: { errorType: errorDiagnostics(error).errorType },
+                        });
                     }
                 }
             }
@@ -364,13 +374,20 @@ export class PaymentMandateService {
                         ? await Organization.getByID(payingOrganizationId)
                         : payingOrganizationId;
                 if (payingOrganization) {
-                    console.log('Saving default payment mandate', payingOrganization.id);
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'Saving default payment mandate',
+                    });
                     payingOrganization.serverMeta.mollieMandateId = mandateId;
                     await payingOrganization.save();
                 }
             }
         } catch (error) {
-            console.error('Failed to save default payment mandate', errorDiagnostics(error));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to save default payment mandate',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
 
             throw new SimpleError({
                 code: 'failed',

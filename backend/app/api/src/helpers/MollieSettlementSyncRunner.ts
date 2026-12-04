@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { MollieToken } from '@stamhoofd/models';
 
@@ -8,6 +9,8 @@ import type {
     ProviderSyncRunOptions,
 } from './ProviderSettlementSyncRunner.js';
 
+const logger = logs.getLogger('@stamhoofd/backend');
+
 /**
  * Walks every Mollie account: the platform's own account first, then all organization tokens.
  * No constructor configuration: Mollie has no platform-wide credential — tokens are per account
@@ -17,7 +20,10 @@ export class MollieSettlementSyncRunner implements ProviderSettlementSyncRunner 
     async run({ start, end, summary, onProgress, abort }: ProviderSyncRunOptions): Promise<void> {
         const accessToken = STAMHOOFD.MOLLIE_ORGANIZATION_TOKEN;
         if (!accessToken) {
-            console.error('Missing mollie organization token');
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Missing mollie organization token',
+            });
         } else {
             try {
                 // The platform's own Mollie account belongs to the membership organization, but a
@@ -38,7 +44,11 @@ export class MollieSettlementSyncRunner implements ProviderSettlementSyncRunner 
                 // An interrupted account is not a failing account
                 abort.throwIfAborted();
 
-                console.error('Platform Mollie settlement sync failed', errorDiagnostics(error));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Platform Mollie settlement sync failed',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
                 summary.failed += 1;
             }
             onProgress?.();
@@ -51,7 +61,10 @@ export class MollieSettlementSyncRunner implements ProviderSettlementSyncRunner 
             // Tokens created before the settlements permission was added to the OAuth scope
             // cannot read settlements
             if (token.createdAt < new Date(2021, 8 /* september! */, 8)) {
-                console.log('Skipped mollie token that is too old');
+                logger.emit({
+                    severityNumber: SeverityNumber.DEBUG,
+                    body: 'Skipped mollie token that is too old',
+                });
                 continue;
             }
 
@@ -65,11 +78,11 @@ export class MollieSettlementSyncRunner implements ProviderSettlementSyncRunner 
             } catch (error) {
                 abort.throwIfAborted();
 
-                console.error(
-                    'Organization Mollie settlement sync failed',
-                    token.organizationId,
-                    errorDiagnostics(error),
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Organization Mollie settlement sync failed',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
                 summary.failed += 1;
             }
             onProgress?.();

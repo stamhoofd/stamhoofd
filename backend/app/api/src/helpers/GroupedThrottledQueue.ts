@@ -1,6 +1,9 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Database } from '@stamhoofd/node-database';
 
 import { assertNotInTransaction, ThrottledQueue } from './ThrottledQueue.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Items are added to the queue and filtered by a handler function.
@@ -31,7 +34,14 @@ export class GroupedThrottledQueue<T> {
     addItems(group: string, items: T[]): void {
         // Also the timer of this queue: only after the commit (see ThrottledQueue)
         const added = [...items];
-        Database.instance.afterCommit(async () => this.addNow(group, added)).catch(console.error);
+        Database.instance
+            .afterCommit(async () => this.addNow(group, added))
+            .catch(() =>
+                logger.emit({
+                    body: 'Failed to add items to grouped queue after commit',
+                    severityNumber: SeverityNumber.ERROR,
+                }),
+            );
     }
 
     private addNow(group: string, items: T[]): void {

@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
 import { Member } from '@stamhoofd/models';
@@ -6,6 +7,8 @@ import { UitpasSocialTariff, UitpasSocialTariffStatus } from '@stamhoofd/structu
 import type { GetPassResponse } from '../services/uitpas/PassholderEndpoints.js';
 import { UitpasService } from '../services/uitpas/UitpasService.js';
 import { throwIfInvalidUitpasNumber } from '../services/uitpas/checkUitpasNumbers.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Updates the social tariff if an uitpas number is set.
@@ -78,10 +81,10 @@ export async function updateMemberDetailsUitpasNumberForPatch(
 
         // do not throw if the number did not change
         if (isUitpasEqual) {
-            console.error(
-                `Catched error while updating social tariff for member (uitpas number did not change) ${memberId}:`,
-                error.message,
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Catched error while updating social tariff for member (uitpas number did not change)',
+            });
             return false;
         }
 
@@ -112,8 +115,10 @@ export function uitpasApiResponseToSocialTariff(response: GetPassResponse): Uitp
         try {
             endDate = new Date(response.socialTariff.endDate);
         } catch (e) {
-            console.error(e);
-            console.error('endDate: ', response.socialTariff.endDate);
+            logger.emit({
+                body: 'Failed to parse UiTPAS social tariff end date',
+                severityNumber: SeverityNumber.ERROR,
+            });
 
             // prevent unreadable error message if invalid end date
             throw new SimpleError({

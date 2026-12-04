@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Model } from '@stamhoofd/node-database';
 import {
     BalanceItem,
@@ -40,6 +41,8 @@ import { STMath } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 import { SeedTools } from './SeedTools.js';
 import { VATService } from '../services/VATService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * The seller (Stamhoofd) is a Belgian company, so the standard rate that applies to taxable sales is
@@ -161,21 +164,17 @@ async function buildBalanceItem(
             const creditId = options.legacyInvoice.creditId;
             if (!creditId) {
                 // This happens sadly because of incorrect data in the v1 database
-                console.error(
-                    'Missing creditId on invoice ' +
-                        options.legacyInvoice.id +
-                        ' / ' +
-                        options.legacyInvoice.number,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Missing creditId on invoice /',
+                });
             } else {
                 const original = await BalanceItem.getByID(creditId);
                 if (!original) {
-                    console.error(
-                        'Could not find BalanceItem for creditId ' +
-                            creditId +
-                            ' at invoice ' +
-                            options.legacyInvoice.id,
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Could not find BalanceItem for creditId at invoice',
+                    });
                 } else {
                     if (original.status !== BalanceItemStatus.Canceled) {
                         throw new Error(
@@ -771,7 +770,10 @@ async function refreshCaches(membershipOrganizationId: string, results: Conversi
  */
 export async function runConversion(): Promise<void> {
     if (STAMHOOFD.userMode === 'platform') {
-        console.log('[LegacyBillingConverter] Skipping: running in platform mode');
+        logger.emit({
+            severityNumber: SeverityNumber.DEBUG,
+            body: 'Skipping: running in platform mode',
+        });
         return;
     }
 
@@ -898,7 +900,10 @@ export async function runConversion(): Promise<void> {
                 results.push(await convertInProgressInvoice(stInvoice, payment, ctx));
             }
         } catch (e) {
-            console.error('Failure at ' + stInvoice.id, e);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Could not process legacy invoice',
+            });
             throw e;
         }
     }
@@ -950,5 +955,5 @@ export async function runConversion(): Promise<void> {
         await payment.save();
     }
 
-    console.log('[LegacyBillingConverter] Conversion finished');
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Conversion finished' });
 }

@@ -1,5 +1,8 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { registerCron } from '@stamhoofd/crons';
 import fs from 'fs/promises';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 const msIn22Hours = 79200000;
 let lastExcelClear: number | null = null;
@@ -67,10 +70,16 @@ export async function clearExcelCacheHelper({
                 if (shouldDelete) {
                     const path = file.parentPath + '/' + file.name;
                     await fs.rm(path, { recursive: true, force: true });
-                    console.log('Removed', path);
+                    logger.emit({
+                        body: 'Removed expired Excel cache entry',
+                        severityNumber: SeverityNumber.INFO,
+                    });
                 }
             } catch (error) {
-                console.error(error);
+                logger.emit({
+                    body: 'Failed to remove expired Excel cache entry',
+                    severityNumber: SeverityNumber.ERROR,
+                });
             }
         }
     }

@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Model } from '@stamhoofd/node-database';
 import type { Organization } from '@stamhoofd/models';
 import {
@@ -31,6 +32,8 @@ import { PaymentReallocationService } from './PaymentReallocationService.js';
 import { RegistrationService } from './RegistrationService.js';
 import { STPackageService } from './STPackageService.js';
 import { WebshopCrowdfundingService } from './WebshopCrowdfundingService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 // The queues of BalanceItemService.runLocked
 const lockQueuePrefix = 'balance-item-update/';
@@ -180,7 +183,11 @@ export class BalanceItemService {
      * It will also call updateOutstanding automatically, so no need to call that separately again
      */
     static async updatePaidAndPending(items: BalanceItem[]) {
-        console.log('updatePaidAndPending for', items.length, 'items');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Updating paid and pending balances',
+            attributes: { itemsCount: items.length },
+        });
         await BalanceItem.updatePricePaid(Formatter.uniqueArray(items.map((i) => i.id)));
         this.scheduleUpdates(items);
     }
@@ -190,7 +197,11 @@ export class BalanceItemService {
      * It will also call updateOutstanding automatically, so no need to call that separately again
      */
     static async updateInvoiced(items: (BalanceItem | string)[]) {
-        console.log('updateInvoiced for', items.length, 'items');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Updating invoiced balances',
+            attributes: { itemsCount: items.length },
+        });
         await BalanceItem.updateInvoiced(
             Formatter.uniqueArray(items.map((i) => (typeof i === 'string' ? i : i.id))),
         );
@@ -229,7 +240,11 @@ export class BalanceItemService {
      * and also updates the pricePaid/pricePending cached values in Balance items and members
      */
     static scheduleUpdates(items: BalanceItem[]) {
-        console.log('Schedule outstanding balance for', items.length, 'items');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Scheduling outstanding balance update',
+            attributes: { itemsCount: items.length },
+        });
 
         for (const item of items) {
             if (item.memberId) {

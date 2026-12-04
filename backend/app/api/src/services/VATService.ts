@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Organization } from '@stamhoofd/models';
 import { BalanceItem } from '@stamhoofd/models';
 import type { Company, Organization as OrganizationStruct } from '@stamhoofd/structures';
@@ -6,6 +7,8 @@ import {
     getBalanceItemTypeVATType,
     VATExcemptReason,
 } from '@stamhoofd/structures';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class VATService {
     static getDefaultCompanyForOrganization(
@@ -23,7 +26,7 @@ export class VATService {
     }) {
         const company = organization.defaultCompanies[0];
         const exempt = this.isVATExcempt({ company, sellingOrganization });
-        console.log('updating VAT excempt', exempt);
+        logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'updating VAT excempt' });
 
         if (exempt) {
             const items = await BalanceItem.select()

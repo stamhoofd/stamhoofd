@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Order, Webshop } from '@stamhoofd/models';
 import {
     AuditLogReplacement,
@@ -6,6 +7,8 @@ import {
     OrderStatus,
 } from '@stamhoofd/structures';
 import { getDefaultGenerator, ModelLogger } from './ModelLogger.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 const defaultGenerator = getDefaultGenerator({
     created: AuditLogType.OrderAdded,
@@ -29,7 +32,10 @@ export const OrderLogger = new ModelLogger(Order, {
             ? (event.model as Order & Record<'webshop', Webshop>).webshop
             : await Webshop.getByID(event.model.webshopId);
         if (!webshop) {
-            console.log('No webshop found for order', event.model.id);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'No webshop found for order',
+            });
             return;
         }
 

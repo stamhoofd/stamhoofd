@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import {
     BalanceItem,
     MemberPlatformMembership,
@@ -12,6 +13,8 @@ import {
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { SeedTools } from './SeedTools.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Backfills the `RegistrationPeriod` relation on existing balance items.
@@ -136,9 +139,10 @@ export async function backfillRegistrationPeriodRelations(): Promise<{
     const registrations = await backfillRegistrationBalanceItems(cache);
     const memberships = await backfillPlatformMembershipBalanceItems(cache);
 
-    console.log(
-        `[RegistrationPeriodRelationBackfiller] Updated ${registrations} registration balance items and ${memberships} platform membership balance items`,
-    );
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: 'Updated registration balance items and platform membership balance items',
+    });
 
     return { registrations, memberships };
 }

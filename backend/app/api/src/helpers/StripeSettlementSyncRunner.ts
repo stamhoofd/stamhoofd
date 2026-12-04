@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { StripeAccount } from '@stamhoofd/models';
 import { Settlement } from '@stamhoofd/models/models/Settlement.js';
@@ -13,6 +14,8 @@ import type {
 } from './ProviderSettlementSyncRunner.js';
 import { StripeSettlementSync } from './StripeSettlementSync.js';
 import { WebmasterReport } from './WebmasterReport.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * A settlement that keeps failing needs a human: stop retrying after this many attempts.
@@ -79,11 +82,11 @@ export class StripeSettlementSyncRunner implements ProviderSettlementSyncRunner 
 
                 // syncFees already emailed nothing: it throws an aggregate, the month is retried by
                 // the next run and the month is not invoiced until it completes
-                console.error(
-                    'Stripe application fee sync failed',
-                    currentMonth,
-                    errorDiagnostics(error),
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Stripe application fee sync failed',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
                 summary.failedFeeMonths += 1;
             }
 
@@ -157,17 +160,21 @@ export class StripeSettlementSyncRunner implements ProviderSettlementSyncRunner 
                     e.message.includes('does not have access to account')
                 ) {
                     // Stripe account no longer in active use
-                    console.error(
-                        'Marking Stripe account as inaccessible',
-                        account.id,
-                        errorDiagnostics(e),
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Marking Stripe account as inaccessible',
+                        attributes: { errorType: errorDiagnostics(e).errorType },
+                    });
                     account.status = 'inaccessible';
                     await account.save();
                     totals.skipped += 1;
                     continue;
                 }
-                console.error('Stripe account payout sync failed', account.id, errorDiagnostics(e));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Stripe account payout sync failed',
+                    attributes: { errorType: errorDiagnostics(e).errorType },
+                });
                 totals.failed += 1;
 
                 WebmasterReport.report(
@@ -224,7 +231,11 @@ export class StripeSettlementSyncRunner implements ProviderSettlementSyncRunner 
                 // for a real attempt
                 abort.throwIfAborted();
 
-                console.error('Stripe settlement retry failed', settlement.id, errorDiagnostics(e));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Stripe settlement retry failed',
+                    attributes: { errorType: errorDiagnostics(e).errorType },
+                });
 
                 // Errors before the walk (e.g. the payout can't be retrieved anymore) don't pass
                 // markSyncFailed: count them here or the retry cap never triggers

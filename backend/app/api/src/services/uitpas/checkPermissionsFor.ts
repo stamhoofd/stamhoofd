@@ -1,6 +1,9 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { UitpasClientCredentialsStatus } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type PermissionsResponse = Array<{
     organizer: {
@@ -12,7 +15,7 @@ type PermissionsResponse = Array<{
 
 function assertIsPermissionsResponse(json: unknown): asserts json is PermissionsResponse {
     if (!Array.isArray(json)) {
-        console.error('Invalid PermissionsResponse:', json);
+        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Invalid PermissionsResponse' });
         throw new SimpleError({
             code: 'invalid_permissions_response',
             message: 'Invalid response format for permissions',
@@ -33,7 +36,10 @@ function assertIsPermissionsResponse(json: unknown): asserts json is Permissions
             !Array.isArray((item as any).permissions) ||
             !(item as any).permissions.every((perm: unknown) => typeof perm === 'string')
         ) {
-            console.error('Invalid PermissionsResponse:', json);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Invalid PermissionsResponse',
+            });
             throw new SimpleError({
                 code: 'invalid_permissions_response',
                 message: 'Invalid response format for permissions',
@@ -64,10 +70,10 @@ export async function checkPermissionsFor(
         });
     });
     if (!response.ok) {
-        console.error(
-            `Unsuccessful response whe n checking UiTPAS permissions for organization with id ${organizationId}:`,
-            response.statusText,
-        );
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'UiTPAS permission check failed',
+        });
         throw new SimpleError({
             code: 'unsuccessful_response_checking_permissions',
             message: 'Unsuccesful response when checking UiTPAS permissions',

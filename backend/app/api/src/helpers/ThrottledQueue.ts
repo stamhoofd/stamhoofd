@@ -1,4 +1,8 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { Database } from '@stamhoofd/node-database';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * The handler of a queue never runs in a transaction: it processes items of several requests. Items
@@ -54,7 +58,14 @@ export class ThrottledQueue<T> {
     addItems(items: T[]): void {
         // Inside a transaction only once it committed, and never when it rolled back
         const added = [...items];
-        Database.instance.afterCommit(async () => this.addNow(added)).catch(console.error);
+        Database.instance
+            .afterCommit(async () => this.addNow(added))
+            .catch(() =>
+                logger.emit({
+                    body: 'Failed to add items to queue after commit',
+                    severityNumber: SeverityNumber.ERROR,
+                }),
+            );
     }
 
     addItem(item: T): void {
@@ -108,13 +119,24 @@ export class ThrottledQueue<T> {
             try {
                 await this.handler(batch);
             } catch (error) {
-                console.error('Error processing batch in ThrottledQueue:', error);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Error processing batch in ThrottledQueue',
+                    attributes: {
+                        batchSize: batch.length,
+                        errorType: errorDiagnostics(error).errorType,
+                    },
+                });
             }
         }
     }
 
     processErrorHandler(error: Error) {
-        console.error('Error in ThrottledQueue flush:', error);
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Error in ThrottledQueue flush',
+            attributes: { errorType: errorDiagnostics(error).errorType },
+        });
     }
 
     /**

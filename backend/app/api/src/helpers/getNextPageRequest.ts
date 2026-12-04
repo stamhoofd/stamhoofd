@@ -1,5 +1,8 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { SQLSortDefinitions } from '@stamhoofd/node-sql';
 import { getSortFilter, LimitedFilteredRequest } from '@stamhoofd/structures';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * The request that reads the page after this one, or undefined when this was the last page.
@@ -20,7 +23,7 @@ export function getNextPageRequest<T>(
     const nextFilter = getSortFilter(objects[objects.length - 1], sorters, requestQuery.sort);
 
     if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
-        console.error('Found infinite loading loop for', requestQuery);
+        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Pagination did not advance' });
         return undefined;
     }
 

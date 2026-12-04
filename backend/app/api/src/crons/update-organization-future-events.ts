@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 /**
  * Recalculate the hasFutureEvents flag for all organizations.
  *
@@ -8,6 +9,8 @@
 
 import { registerTenantCron } from './helpers/registerTenantCron.js';
 import { Organization } from '@stamhoofd/models';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 let lastRunDate: number | null = null;
 
@@ -37,6 +40,9 @@ async function updateOrganizationFutureEvents() {
 
     lastRunDate = new Date().getDate();
 
-    console.debug('Updating hasFutureEvents for all organizations...');
+    logger.emit({
+        severityNumber: SeverityNumber.DEBUG,
+        body: 'Updating hasFutureEvents for all organizations',
+    });
     await Organization.updateFutureEventsForOrganizations('all');
 }

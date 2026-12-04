@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { SQLFilterDefinitions } from '@stamhoofd/node-sql';
 import {
     baseSQLFilterCompilers,
@@ -19,14 +20,13 @@ import { SQLTranslatedString } from '../helpers/SQLTranslatedString.js';
 import { StamhoofdFilterAccessHelper } from '../helpers/StamhoofdFilterAccessHelper.js';
 import { organizationFilterCompilers } from './organizations.js';
 
+const logger = logs.getLogger('@stamhoofd/backend');
+
 async function checkGroupIdFilterAccess(filter: StamhoofdFilter, permissionLevel: PermissionLevel) {
     const groupIds = StamhoofdFilterAccessHelper.getGroupIdsFromFilter(filter);
     const groups = await Context.auth.getGroups(groupIds as string[]);
 
-    console.log(
-        'Filtering registrations on groups',
-        groups.map((g) => g.settings.name.toString()),
-    );
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Filtering registrations on groups' });
 
     for (const group of groups) {
         if (!(await Context.auth.canAccessGroup(group, permissionLevel))) {

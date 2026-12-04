@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Model } from '@stamhoofd/node-database';
 import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
 import { Order, WebshopUitpasNumber } from '@stamhoofd/models';
@@ -27,6 +28,8 @@ import type {
 import { registerTicketSales } from './registerTicketSales.js';
 import { searchUitpasEvents } from './searchUitpasEvents.js';
 import { searchUitpasOrganizers } from './searchUitpasOrganizers.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type UitpasTicketSale = {
     basePrice: number;
@@ -221,10 +224,10 @@ export class UitpasService {
                 (c) => c.uitpasEventUrl && !c.uitpasTariffId,
             );
             if (noUitpasTariffId.length > 0) {
-                console.warn(
-                    'Some UiTPAS do not have an uitpasTariffId, although an UiTPAS event is linked (official flow)',
-                    noUitpasTariffId,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Some UiTPAS do not have an uitpasTariffId, although an UiTPAS event is linked (official flow)',
+                });
             }
 
             let canceledUitpasId: string[] = [];
@@ -236,12 +239,10 @@ export class UitpasService {
                 );
                 canceledUitpasId = await cancelTicketSales(access_token, toBeCanceledUitpasIds);
                 if (canceledUitpasId.length !== toBeCanceledUitpasIds.length) {
-                    console.error(
-                        'Failed to cancel some UiTPAS ticket sales, successfully canceled:',
-                        canceledUitpasId,
-                        'but tried to cancel:',
-                        toBeCanceledUitpasIds,
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to cancel some UiTPAS ticket sales, successfully canceled',
+                    });
                 }
                 try {
                     newlyRegistered = await registerTicketSales(
@@ -249,7 +250,10 @@ export class UitpasService {
                         toBeRegisteredUitpasRequests,
                     );
                 } catch (e) {
-                    console.error('Failed to register UiTPAS ticket sales', e);
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to register UiTPAS ticket sales',
+                    });
                 }
             }
 
@@ -326,7 +330,10 @@ export class UitpasService {
                     }
                 }
             } catch (e) {
-                console.error('Failed to update UiTPAS-numbers after order update', e);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to update UiTPAS-numbers after order update',
+                });
             }
         });
     }
@@ -432,10 +439,10 @@ export class UitpasService {
             access_token = await UitpasTokenRepository.getAccessTokenFor(null); // always use platform credentials (for now)
         } catch (e) {
             if (isSimpleError(e) && e.hasCode('uitpas_api_not_configured_for_platform')) {
-                console.error(
-                    'UiTPAS API has not been configured for this platform, so defaulting to an unknown status for number ',
-                    uitpasNumber,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'UiTPAS API has not been configured for this platform, so defaulting to an unknown status for number',
+                });
                 // Ignore and return status of unknown
                 return {
                     uitpasNumber,

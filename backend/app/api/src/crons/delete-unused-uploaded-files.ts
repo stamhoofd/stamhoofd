@@ -1,6 +1,9 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { AutomaticDeletionService } from '../services/AutomaticDeletionService.js';
 import { UploadedFileService } from '../services/UploadedFileService.js';
 import { registerTenantCron } from './helpers/registerTenantCron.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 let lastRunDate: number | null = null;
 
@@ -36,8 +39,16 @@ export async function deleteUnusedUploadedFiles(now: Date, options: { dryRun?: b
     await UploadedFileService.deleteReferencesOfDeletedResources();
     const deleted = await UploadedFileService.deleteUnusedFiles(now, options);
     if (options.dryRun) {
-        console.log(`[Dry run] Would delete ${deleted} unused uploaded files.`);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: '[Dry run] Would delete unused uploaded files',
+            attributes: { count: deleted },
+        });
     } else {
-        console.debug(`Deleted ${deleted} unused uploaded files.`);
+        logger.emit({
+            severityNumber: SeverityNumber.DEBUG,
+            body: 'Deleted unused uploaded files',
+            attributes: { count: deleted },
+        });
     }
 }

@@ -1,10 +1,13 @@
-import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import { errorDiagnostics, isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import type { Document, Organization } from '@stamhoofd/models';
 import { DocumentTemplate, Platform } from '@stamhoofd/models';
 import { render } from '@stamhoofd/models/helpers/Handlebars.js';
 import type { Platform as PlatformStruct, RecordAnswer } from '@stamhoofd/structures';
 import { DocumentStatus, Version } from '@stamhoofd/structures';
 import { Sorter } from '@stamhoofd/utility';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -162,7 +165,11 @@ export class DocumentRenderService {
             const renderedHtml = await render(htmlTemplate, context);
             return renderedHtml;
         } catch (e) {
-            console.error('Failed to render document html', e);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to render document HTML',
+                attributes: { errorType: errorDiagnostics(e).errorType },
+            });
             return null;
         }
     }
@@ -193,7 +200,11 @@ export class DocumentRenderService {
             if (isSimpleError(e) || isSimpleErrors(e)) {
                 throw e;
             }
-            console.error('Failed to render document html', e);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to render document XML',
+                attributes: { errorType: errorDiagnostics(e).errorType },
+            });
             return null;
         }
     }

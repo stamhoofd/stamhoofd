@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { ModelEvent } from '@stamhoofd/node-database';
 import { Database, DatabaseInstance, Model } from '@stamhoofd/node-database';
 import { AuditLog } from '@stamhoofd/models';
@@ -11,6 +12,8 @@ import {
 } from '@stamhoofd/structures';
 import { ContextInstance } from '../helpers/Context.js';
 import { AuditLogService } from '../services/AuditLogService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export type ModelEventLogOptions<D> = {
     type: AuditLogType;
@@ -276,7 +279,10 @@ export class ModelLogger<ModelType extends typeof Model, M extends InstanceType<
 
             if (options.mergeInto) {
                 // Merge into
-                console.log('Merging new audit log into existing log', options.mergeInto.id);
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Merging new audit log into existing log',
+                });
 
                 if (!options.mergeInto.description) {
                     options.mergeInto.description = log.description;
@@ -304,7 +310,10 @@ export class ModelLogger<ModelType extends typeof Model, M extends InstanceType<
             try {
                 log.validate();
             } catch (e) {
-                console.error('AuditLog dit not pass validation', log);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'AuditLog dit not pass validation',
+                });
             }
 
             const saved = await log.save();
@@ -323,7 +332,7 @@ export class ModelLogger<ModelType extends typeof Model, M extends InstanceType<
             if (Database.instance.isInTransaction() && DatabaseInstance.isDeadlockError(e)) {
                 throw e;
             }
-            console.error('Failed to save log', e, log);
+            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to save log' });
         }
         return false;
     }

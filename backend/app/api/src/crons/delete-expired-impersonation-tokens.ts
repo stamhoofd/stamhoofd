@@ -1,5 +1,8 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { registerCron } from '@stamhoofd/crons';
 import { ImpersonationToken } from '@stamhoofd/models';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 let lastRunDate: number | null = null;
 
@@ -25,7 +28,11 @@ export async function deleteExpiredImpersonationTokens() {
     }
 
     const tokens = await ImpersonationToken.deleteExpired();
-    console.debug(`Deleted ${tokens} expired impersonation tokens.`);
+    logger.emit({
+        severityNumber: SeverityNumber.DEBUG,
+        body: 'Deleted expired impersonation tokens',
+        attributes: { deletedCount: tokens },
+    });
 
     lastRunDate = now.getDate();
 }

@@ -1,5 +1,8 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { UitpasOrganizerResponse, UitpasOrganizersResponse } from '@stamhoofd/structures';
 import { SimpleError } from '@stamhoofd/common-errors';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type OrganizersResponse = {
     totalItems: number;
@@ -27,7 +30,10 @@ function assertIsOrganizersResponse(json: unknown): asserts json is OrganizersRe
                 typeof member.name === 'string',
         )
     ) {
-        console.error('Invalid response when searching for UiTPAS organizers:', json);
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Invalid response when searching for UiTPAS organizers',
+        });
         throw new SimpleError({
             code: 'invalid_response_searching_uitpas_organizers',
             message: 'Invalid response when searching for UiTPAS organizers',
@@ -70,7 +76,12 @@ export async function searchUitpasOrganizers(
         });
     });
     if (!response.ok) {
-        console.log(response.status, response.statusText, await response.text());
+        await response.body?.cancel().catch(() => undefined);
+        logger.emit({
+            body: 'UiTPAS organizer search failed',
+            severityNumber: SeverityNumber.WARN,
+            attributes: { statusCode: response.status },
+        });
         throw new SimpleError({
             code: 'unsuccessful_response_searching_uitpas_organizers',
             message: 'Unsuccessful response when searching for UiTPAS organizers',

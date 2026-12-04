@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Formatter } from '@stamhoofd/utility';
 import basex from 'base-x';
@@ -5,6 +6,8 @@ import crypto from 'crypto';
 import fs from 'node:fs';
 import type { Writable } from 'node:stream';
 import type { Readable } from 'stream';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
 const baseEncoder = basex(ALPHABET);
@@ -46,7 +49,10 @@ export class FileCache {
         const s = fs.createWriteStream(folder + '/' + fileName, 'binary');
 
         s.on('close', () => {
-            console.log('FileCache closed file: File written to disk', folder + '/' + fileName);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'FileCache closed file: File written to disk',
+            });
         });
 
         return {

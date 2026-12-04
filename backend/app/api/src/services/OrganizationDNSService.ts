@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { GetEmailIdentityCommandOutput } from '@aws-sdk/client-sesv2';
 import {
     CreateEmailIdentityCommand,
@@ -12,6 +13,8 @@ import { validateDNSRecords } from '@stamhoofd/models/helpers/DNSValidator.js';
 import { DNSRecordStatus, EmailTemplateType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { OrganizationEmailService } from './OrganizationEmailService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class OrganizationDNSService {
     static async updateDNSRecords(organization: Organization) {
@@ -41,12 +44,10 @@ export class OrganizationDNSService {
                     organization.registerDomain = organization.privateMeta.pendingRegisterDomain;
                     organization.privateMeta.pendingRegisterDomain = null;
 
-                    console.log(
-                        'Did set register domain for ' +
-                            organization.id +
-                            ' to ' +
-                            organization.registerDomain,
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'Set organization registration domain',
+                    });
                 }
             } else {
                 // Clear register domain
@@ -57,11 +58,10 @@ export class OrganizationDNSService {
                         organization.registerDomain;
                     organization.registerDomain = null;
 
-                    console.log(
-                        'Cleared register domain for ' +
-                            organization.id +
-                            ' because of invalid non txt records',
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'Cleared register domain for because of invalid non txt records',
+                    });
                 }
             }
         }
@@ -86,9 +86,10 @@ export class OrganizationDNSService {
             await organization.save();
 
             if (wasUnstable && !organization.serverMeta.isDNSUnstable) {
-                console.warn(
-                    'DNS settings became stable for ' + organization.name + ' ' + organization.id,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Organization DNS settings became stable',
+                });
 
                 await OrganizationEmailService.sendEmailTemplate(organization, {
                     type: EmailTemplateType.OrganizationStableDNS,
@@ -134,9 +135,10 @@ export class OrganizationDNSService {
 
             if (!wasDNSUnstable && organization.serverMeta.isDNSUnstable) {
                 // DNS became instable
-                console.warn(
-                    'DNS settings became instable for ' + organization.name + ' ' + organization.id,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Organization DNS settings became unstable',
+                });
 
                 await OrganizationEmailService.sendEmailTemplate(organization, {
                     type: EmailTemplateType.OrganizationUnstableDNS,
@@ -165,7 +167,7 @@ export class OrganizationDNSService {
         ];
     }
 
-    static async deleteAWSMailIdenitity(organization: Organization, mailDomain: string) {
+    static async deleteAWSMailIdenitity(_organization: Organization, mailDomain: string) {
         // Protect specific domain names
         if (this.forbiddenEmailDomains.includes(mailDomain.toLowerCase())) {
             return;
@@ -186,37 +188,29 @@ export class OrganizationDNSService {
             const result = await client.send(cmd);
 
             if (result.VerifiedForSendingStatus === true) {
-                console.log(
-                    'Cant delete AWS mail idenitiy @' +
-                        organization.id +
-                        ' for ' +
-                        mailDomain +
-                        ': already validated and might be in use by other organizations',
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Skipping deletion of a verified AWS mail identity that might be shared',
+                });
                 return;
             }
 
-            console.log('Deleting AWS mail identity @' + organization.id + ' for ' + mailDomain);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Deleting AWS mail identity',
+            });
 
             const deleteCmd = new DeleteEmailIdentityCommand({
                 EmailIdentity: mailDomain,
             });
 
             await client.send(deleteCmd);
-            console.log(
-                'Deleted AWS mail idenitiy @' +
-                    organization.id +
-                    ' for ' +
-                    organization.privateMeta.mailDomain,
-            );
+            logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Deleted AWS mail identity' });
         } catch (e) {
-            console.error(
-                'Could not delete AWS email identitiy @' +
-                    organization.id +
-                    ' for ' +
-                    organization.privateMeta.mailDomain,
-            );
-            console.error(e);
+            logger.emit({
+                body: 'Failed to delete AWS mail identity',
+                severityNumber: SeverityNumber.ERROR,
+            });
         }
     }
 
@@ -238,9 +232,10 @@ export class OrganizationDNSService {
                 'stamhoofd.email',
             ].includes(organization.privateMeta.mailDomain)
         ) {
-            console.error(
-                'Tried to validate AWS mail identity with protected domains @' + organization.id,
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Tried to validate AWS mail identity with protected domains @',
+            });
             organization.privateMeta.mailDomainActive = false;
             return;
         }
@@ -265,39 +260,35 @@ export class OrganizationDNSService {
             existing = await client.send(cmd);
             exists = true;
 
-            console.log(
-                'AWS mail idenitiy exists already: just checking the verification status in AWS @' +
-                    organization.id,
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'AWS mail idenitiy exists already: just checking the verification status in AWS @',
+            });
 
             if (existing.ConfigurationSetName !== expectedConfigurationSetName) {
                 // Not allowed to use this identity
                 organization.privateMeta.mailDomainActive = false;
-                console.error(
-                    'Organization is not allowed to use email identity ' +
-                        organization.privateMeta.mailDomain +
-                        ' @' +
-                        organization.id +
-                        ', got ' +
-                        existing.ConfigurationSetName,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Organization is not allowed to use email identity @ , got',
+                });
                 return;
             }
 
             organization.privateMeta.mailDomainActive = existing.VerifiedForSendingStatus ?? false;
 
             if (existing.VerifiedForSendingStatus !== true) {
-                console.error('Not validated @' + organization.id);
+                logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Not validated @' });
             }
 
             if (
                 existing.VerifiedForSendingStatus !== true &&
                 existing.DkimAttributes?.Status === 'FAILED'
             ) {
-                console.error(
-                    'AWS failed to verify DKIM records. Triggering a forced recheck @' +
-                        organization.id,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'AWS failed to verify DKIM records. Triggering a forced recheck @',
+                });
 
                 const deleteCmd = new DeleteEmailIdentityCommand({
                     EmailIdentity: organization.privateMeta.mailDomain,
@@ -308,11 +299,17 @@ export class OrganizationDNSService {
                 exists = false;
             }
         } catch (e) {
-            console.error(e);
+            logger.emit({
+                body: 'Failed to verify AWS mail identity',
+                severityNumber: SeverityNumber.ERROR,
+            });
         }
 
         if (!exists) {
-            console.log('Creating email identity in AWS SES...');
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Creating email identity in AWS SES',
+            });
 
             const cmd = new CreateEmailIdentityCommand({
                 EmailIdentity: organization.privateMeta.mailDomain,
@@ -355,12 +352,10 @@ export class OrganizationDNSService {
                             organization.privateMeta.mailFromDomain)))
         ) {
             // Also set a from domain, to fix SPF
-            console.log(
-                'Setting mail from domain: ' +
-                    organization.privateMeta.mailFromDomain +
-                    ' for ' +
-                    organization.id,
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Setting AWS MAIL FROM domain',
+            });
 
             const cmd = new PutEmailIdentityMailFromAttributesCommand({
                 EmailIdentity: organization.privateMeta.mailDomain,

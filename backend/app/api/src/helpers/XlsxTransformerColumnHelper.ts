@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { XlsxTransformerColumn, XlsxTransformerConcreteColumn } from '@stamhoofd/excel-writer';
 import { isXlsxTransformerConcreteColumn } from '@stamhoofd/excel-writer';
 import type {
@@ -11,6 +12,8 @@ import type {
 } from '@stamhoofd/structures';
 import { CountryHelper, ParentTypeHelper, RecordCategory, RecordType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class XlsxTransformerColumnHelper {
     static formatBoolean(value: boolean | undefined | null): string {
@@ -286,7 +289,10 @@ export class XlsxTransformerColumnHelper {
 
                     if (!recordSetting || !recordCategory) {
                         // Will throw a proper error itself
-                        console.log('recordSetting not found');
+                        logger.emit({
+                            severityNumber: SeverityNumber.INFO,
+                            body: 'recordSetting not found',
+                        });
                         return;
                     }
 

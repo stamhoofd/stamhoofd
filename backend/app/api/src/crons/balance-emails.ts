@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { registerTenantCron } from './helpers/registerTenantCron.js';
 import { CachedBalance, Email, EmailRecipient, Organization, User } from '@stamhoofd/models';
 import type { IterableSQLSelect } from '@stamhoofd/node-sql';
@@ -12,6 +13,8 @@ import {
 import { ContextInstance } from '../helpers/Context.js';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import { EmailSendService } from '../services/EmailSendService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 registerTenantCron('balanceEmails', balanceEmails);
 
@@ -42,7 +45,7 @@ async function balanceEmails() {
 
     // Get the next x organization to send e-mails for
     if (savedIterator === null) {
-        console.debug('Starting new iterator');
+        logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Starting new iterator' });
         savedIterator = Organization.select().limit(10).all();
     }
 
@@ -230,7 +233,10 @@ async function sendTemplate({
     });
 
     if (!(await model.setFromTemplate(templateType, { keepTranslations: true }))) {
-        console.warn('Skipped organization: email template not found', organization.id);
+        logger.emit({
+            severityNumber: SeverityNumber.WARN,
+            body: 'Skipped organization: email template not found',
+        });
         return;
     }
 
@@ -243,7 +249,10 @@ async function sendTemplate({
         });
 
         if (!upToDate) {
-            console.log('No recipients found for organization', organization.name, organization.id);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'No recipients found for organization',
+            });
         } else {
             const now = new Date();
             now.setMilliseconds(0);
@@ -255,7 +264,10 @@ async function sendTemplate({
                 .allBatched()) {
                 const balanceItemIds = batch.flatMap((b) => (b.objectId ? [b.objectId] : []));
 
-                console.log('Marking balances as reminded...');
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Marking balances as reminded',
+                });
                 await CachedBalance.update()
                     .set('lastReminderEmail', now)
                     .set('lastReminderAmountOpen', SQL.column('amountOpen'))
@@ -273,11 +285,9 @@ async function sendTemplate({
             }
         }
     } catch (e) {
-        console.error(
-            'Error sending email for organization',
-            e,
-            organization.name,
-            organization.id,
-        );
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Error sending email for organization',
+        });
     }
 }

@@ -1,9 +1,12 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { Payment, StripeAccount } from '@stamhoofd/models';
 import { Organization, Platform } from '@stamhoofd/models';
 import { PaymentMethod, PaymentProvider, STPackageType } from '@stamhoofd/structures';
 import { VATService } from '../services/VATService.js';
 import { STMath } from '@stamhoofd/utility';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 const CACHE_TIMEOUT = 1000 * 60 * 5; // 5 minutes
 
@@ -105,7 +108,10 @@ export class ServiceFeeHelper {
                     : organization.meta.packages.packages.get(STPackageType.Members);
             const fees = packageStatus?.activeServiceFees;
 
-            console.log('Service fee settings for payment', payment.id, type, 'are', fees);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Service fee settings for payment',
+            });
 
             if (fees && (fees.fixed > 0 || fees.percentage > 0)) {
                 serviceFee = itemPrices.reduce((total, price) => {
@@ -134,7 +140,7 @@ export class ServiceFeeHelper {
         // Round service fee to 2 decimal places
         serviceFee = Math.round(serviceFee / 100) * 100;
 
-        console.log('Service fee for payment', payment.id, type, 'is', serviceFee);
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Service fee for payment' });
         if (payment.provider === PaymentProvider.Stripe && payment.stripeAccountId) {
             payment.serviceFeePayout = serviceFee;
         } else {
@@ -200,15 +206,9 @@ export class ServiceFeeHelper {
         if (payment.provider === PaymentProvider.Buckaroo) {
             // We'll need to charge
             payment.transferFeeManual = payment.transferFee;
-            console.log(
-                'Transfer fee for payment',
-                payment.id,
-                'is',
-                payment.transferFee,
-                '(manually charged)',
-            );
+            logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Transfer fee for payment' });
         } else {
-            console.log('Transfer fee for payment', payment.id, 'is', payment.transferFee);
+            logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Transfer fee for payment' });
         }
     }
 }

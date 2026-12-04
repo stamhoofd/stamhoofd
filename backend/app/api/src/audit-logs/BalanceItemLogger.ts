@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { BalanceItem, Member, Organization, User } from '@stamhoofd/models';
 import {
     AuditLogReplacement,
@@ -7,6 +8,8 @@ import {
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { getDefaultGenerator, ModelLogger } from './ModelLogger.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 const defaultGenerator = getDefaultGenerator({
     created: AuditLogType.BalanceItemAdded,
@@ -70,7 +73,10 @@ export const BalanceItemLogger = new ModelLogger(BalanceItem, {
 
         const payer = await getPayerReplacement(event.model);
         if (!payer) {
-            console.log('No payer found for BalanceItem', event.model.id);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'No payer found for BalanceItem',
+            });
             return;
         }
 

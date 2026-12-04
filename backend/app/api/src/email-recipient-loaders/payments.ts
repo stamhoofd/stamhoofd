@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { RecipientLoader } from '@stamhoofd/models';
 import {
     BalanceItem,
@@ -31,6 +32,8 @@ import {
     getEmailReplacementsForPayment,
 } from '../email-replacements/getEmailReplacementsForPayment.js';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type BeforeFetchAllResult = {
     doesIncludePaymentWithoutOrders: boolean;
@@ -238,7 +241,10 @@ async function getRecipients(
             balanceItemMemberIds.size +
             balanceItemOrderIds.size;
         if (totalRecipientsForPayment > 1) {
-            console.warn('Multiple recipients found for payment: ', payment.id);
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'Multiple recipients found for payment',
+            });
         }
 
         if (balanceItemOrganizationIds.size > 0) {
@@ -394,12 +400,10 @@ async function getOrganizationRecipients(
             );
 
             if (users.length === 0) {
-                console.warn(
-                    'No admins found for organization with id ',
-                    organizationId,
-                    ' while fetching email recipients for payment with id ',
-                    payment.id,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'No organization administrators found',
+                });
                 continue;
             }
 

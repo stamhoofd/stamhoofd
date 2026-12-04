@@ -1,6 +1,9 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { registerTenantCron } from './helpers/registerTenantCron.js';
 import { CachedBalance } from '@stamhoofd/models';
 import { ReceivableBalanceType } from '@stamhoofd/structures';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 registerTenantCron('updateCachedBalances', updateCachedBalances);
 
@@ -57,7 +60,11 @@ async function updateCachedBalances() {
     for (const [objectType, organizationMap] of objectTypeMemberFirst) {
         for (const [organizationId, balances] of organizationMap) {
             const ids = balances.map((b) => b.objectId);
-            console.log('Updating', ids.length, objectType, 'for', organizationId);
+            logger.emit({
+                body: 'Updating cached balances',
+                severityNumber: SeverityNumber.INFO,
+                attributes: { idsCount: ids.length },
+            });
             await CachedBalance.updateForObjects(organizationId, ids, objectType);
         }
     }

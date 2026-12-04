@@ -1,8 +1,11 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { registerCron } from '@stamhoofd/crons';
 import { MolliePayment, MollieToken, Organization, Payment } from '@stamhoofd/models';
 import { MollieService } from '../services/MollieService.js';
 import { PaymentService } from '../services/PaymentService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 registerCron('mollie-chargebacks', checkMollieChargebacks);
 
@@ -19,7 +22,7 @@ export async function checkMollieChargebacks() {
 
 export async function doCheckMollieChargebacks(checkAll = false) {
     if (STAMHOOFD.environment !== 'development') {
-        console.log('Checking Mollie chargebacks');
+        logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Checking Mollie chargebacks' });
     }
 
     // Loop all mollie tokens
@@ -37,7 +40,10 @@ export async function doCheckMollieChargebacks(checkAll = false) {
 
 export async function checkMollieChargebacksFor(service: MollieService, checkAll = false) {
     if (STAMHOOFD.environment !== 'development') {
-        console.log('Checking organization chargebacks', service.sellingOrganization.id);
+        logger.emit({
+            severityNumber: SeverityNumber.DEBUG,
+            body: 'Checking organization chargebacks',
+        });
     }
 
     // Check last 3 days
@@ -82,21 +88,27 @@ export async function checkMollieChargebacksFor(service: MollieService, checkAll
                             molliePayment.mollieId = chargeback.id;
                             await molliePayment.save();
                         } catch (error) {
-                            console.error(
-                                'Failed to register Mollie chargeback',
-                                payment.id,
-                                errorDiagnostics(error),
-                            );
+                            logger.emit({
+                                severityNumber: SeverityNumber.ERROR,
+                                body: 'Failed to register Mollie chargeback',
+                                attributes: { errorType: errorDiagnostics(error).errorType },
+                            });
                         }
                     }
                 } else {
-                    console.error('Mollie chargeback payment not found');
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Mollie chargeback payment not found',
+                    });
                 }
             }
         }
     }
 
     if (STAMHOOFD.environment !== 'development') {
-        console.log('Finished checking organization chargebacks', service.sellingOrganization.id);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Finished checking organization chargebacks',
+        });
     }
 }

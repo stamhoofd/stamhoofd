@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Database } from '@stamhoofd/node-database';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Token, User, UserSession } from '@stamhoofd/models';
@@ -19,6 +20,8 @@ import crypto from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 
 import { getSessionContextRequest } from '../helpers/ContextStorage.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_SESSIONS = 15;
@@ -223,10 +226,10 @@ export class SessionService {
                 await session.delete();
                 return undefined;
             }
-            console.error(
-                'Detected an expired refresh token, deleting all sessions and tokens for user',
-                token.userId,
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Detected an expired refresh token, deleting all sessions and tokens for user',
+            });
             await UserSession.delete().where('userId', token.userId).delete();
             await Token.delete().where('userId', token.userId).delete();
             return undefined;

@@ -1,5 +1,8 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { registerTenantCron } from './helpers/registerTenantCron.js';
 import { MFAToken, WebauthnChallenge } from '@stamhoofd/models';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 let lastRunDate: number | null = null;
 
@@ -29,9 +32,11 @@ export async function deleteExpiredMFATokens() {
     const tokens = await MFAToken.deleteExpired();
     const challenges = await WebauthnChallenge.deleteExpired();
 
-    console.debug(
-        `Deleted ${tokens} expired MFA tokens and ${challenges} expired WebAuthn challenges.`,
-    );
+    logger.emit({
+        severityNumber: SeverityNumber.DEBUG,
+        body: 'Deleted expired MFA tokens and WebAuthn challenges',
+        attributes: { tokenCount: tokens, challengeCount: challenges },
+    });
 
     lastRunDate = now.getDate();
 }
