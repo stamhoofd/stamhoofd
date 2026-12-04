@@ -26,14 +26,14 @@ as uncaught errors.
 
 ## OTLP configuration
 
-Set `OTEL_EXPORTER_OTLP_ENDPOINT` or signal-specific traces/logs endpoint variables
+The [API launcher](../application/README.md) selects its log output independently: the production entry requires `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` and the development entry renders logs locally. For the other services, set `OTEL_EXPORTER_OTLP_ENDPOINT` or signal-specific traces/logs endpoint variables
 at runtime to enable export. The SDK uses HTTP/protobuf and standard OTLP headers.
 `OTEL_SERVICE_NAME` overrides the service name. From `OTEL_RESOURCE_ATTRIBUTES`,
 only `service.version` and `deployment.environment.name` are retained. Instance
 identity is generated per process. Exporters use 1.5-second request deadlines;
 SDK shutdown is idempotent and bounded to two seconds.
 
-The initial pilot exports only this package's named lifecycle/server spans and
+The default integration exports only this package's named lifecycle/server spans and
 fixed lifecycle/error log identifiers. Export adapters strip unapproved attributes,
 span events, links, and status messages. Route attributes must come from registered
 framework route templates, never request URLs. No automatic console, HTTP, SQL,

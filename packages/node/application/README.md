@@ -18,3 +18,18 @@ export default {
 ```
 
 `ready(server)` waits until the server is listening. A worker can call `ready()` without a server. Call `close()` after graceful cleanup. If startup throws, the runner records the failure, flushes telemetry and rethrows.
+
+## One API, two runners
+
+A backend exports its application from `src/application.ts` (see the [API example](../../../backend/app/api/src/application.ts)). Both runners load the default export from the compiled module. Neither runner depends on the API.
+
+```sh
+# Equivalent commands, from the app's directory with the chosen runner on PATH:
+stam-run-development ./dist/src/application.js
+stam-run-production ./dist/src/application.js
+```
+
+- **`stam dev backend`** resolves the [development executable](../application-development/bin/run.js) from the CLI's own dependencies and runs it inside the supervised child. Logs go to the terminal, even when OTLP endpoints are set.
+- **DevOps / PM2** executes the [production executable](../application-production/bin/run.js) from the deployed workspace, with the service's Node heap flags and working directory. It exports WARN and higher log records to `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`. Set `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_ENDPOINT` to enable traces. Producers own the fields they emit; the collector owns forwarding to Better Stack.
+
+To migrate another backend, default-export its `Application` and ensure its build produces `dist/src/application.js`. There are no per-service launcher files, manifests, or runner-selection flags. Both commands expect this path; they do not fall back to `dist/index.js`.
