@@ -48,7 +48,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
 }
 const code = await new Promise<number>((resolve) => {
     child.once('error', (error) => {
-        console.error(error);
+        process.stderr.write(`Could not start the supervised process: ${error.message}\n`);
         resolve(1);
     });
     child.once('close', code => resolve(code ?? 1));

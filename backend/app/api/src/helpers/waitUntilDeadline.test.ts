@@ -1,20 +1,32 @@
+import { logs, SeverityNumber, type LogRecord } from '@opentelemetry/api';
 import { sleep } from '@stamhoofd/utility';
-import { vi } from 'vitest';
-
 import { waitUntilDeadline } from './waitUntilDeadline.js';
 
 describe('Helper.waitUntilDeadline', () => {
-    let errors: string[];
+    let errors: string[] = [];
 
-    beforeEach(() => {
-        errors = [];
-        vi.spyOn(console, 'error').mockImplementation((message: unknown) => {
-            errors.push(typeof message === 'string' ? message : String(message));
+    beforeAll(() => {
+        logs.setGlobalLoggerProvider({
+            getLogger: () => ({
+                enabled: () => true,
+                emit(record: LogRecord) {
+                    if (
+                        (record.severityNumber ?? 0) >= SeverityNumber.WARN &&
+                        typeof record.body === 'string'
+                    ) {
+                        errors.push(record.body);
+                    }
+                },
+            }),
         });
     });
 
-    afterEach(() => {
-        vi.restoreAllMocks();
+    beforeEach(() => {
+        errors = [];
+    });
+
+    afterAll(() => {
+        logs.disable();
     });
 
     const deadlineIn = (ms: number) => new Date(Date.now() + ms);
@@ -51,7 +63,7 @@ describe('Helper.waitUntilDeadline', () => {
             description: 'work',
         });
 
-        expect(errors).toContain('Failed to wait for work:');
+        expect(errors).toContain('Failed to wait for work');
         expect(errors).not.toContain('Gave up waiting for work to finish');
     });
 });

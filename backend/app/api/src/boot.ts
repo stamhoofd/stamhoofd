@@ -10,7 +10,7 @@ import { Version } from '@stamhoofd/structures';
 import { sleep } from '@stamhoofd/utility';
 
 import { AutoEncoder } from '@stamhoofd/common-encoding';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import { markAllSeedsFinished, startCrons, stopCrons, waitForCrons } from '@stamhoofd/crons';
 import { AuditLog, Platform } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
@@ -33,6 +33,8 @@ import { UniqueMemberNumberService } from './services/UniqueMemberNumberService.
 import { UniqueUserService } from './services/UniqueUserService.js';
 import { QueryableModel, SQLLogger } from '@stamhoofd/node-sql';
 import { WebshopCrowdfundingService } from './services/WebshopCrowdfundingService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 // Set version of saved structures
 Column.setJSONVersion(Version);
@@ -59,16 +61,34 @@ const MAXIMUM_SHUTDOWN_WAIT = 29 * 1000;
 
 const seeds = async (options: { shutdown: () => Promise<void> }) => {
     if (await checkReadOnly()) {
-        console.error('[SEEDS] MySQL is in read-only mode: Seeds are disabled.');
+        logger.emit({
+            body: 'Skipped seeds while database is read-only',
+            severityNumber: SeverityNumber.WARN,
+            attributes: { reason: 'database-read-only' },
+        });
         return;
     }
 
     try {
         // Internal
         await AuditLogService.disable(async () => {
-            if (!(await Migration.runAll(import.meta.dirname + '/seeds'))) {
-                console.error('[SEEDS] Seeds failed!');
-
+            if (
+                !(await Migration.runAll(import.meta.dirname + '/seeds', {
+                    output: {
+                        log() {},
+                        error(_message, cause) {
+                            logger.emit({
+                                body: 'Seed migration failed',
+                                severityNumber: SeverityNumber.ERROR,
+                                attributes:
+                                    cause === undefined
+                                        ? undefined
+                                        : { errorType: errorDiagnostics(cause).errorType },
+                            });
+                        },
+                    },
+                }))
+            ) {
                 if (STAMHOOFD.environment === 'test' || STAMHOOFD.environment === 'development') {
                     await options.shutdown();
                 }
@@ -77,28 +97,31 @@ const seeds = async (options: { shutdown: () => Promise<void> }) => {
             }
         });
     } catch (e) {
-        console.error('Failed to run seeds:');
-        console.error(e);
+        logger.emit({
+            body: 'Failed to run seeds',
+            severityNumber: SeverityNumber.ERROR,
+            attributes: { errorType: errorDiagnostics(e).errorType },
+        });
     }
 };
 const bootTime = process.hrtime();
-
-function productionLog(message: string) {
-    if (STAMHOOFD.environment !== 'development') {
-        console.log(message);
-    }
-}
 
 export const boot = async (options: { killProcess: boolean; lifecycle?: ApplicationLifecycle }) => {
     const lifecycle = options.lifecycle ?? new ApplicationLifecycle('api');
     // Make sure we use the current environment for connecting to the database
     await Database.reload({});
 
-    productionLog('Running server at v' + Version);
-    productionLog('Running server at port ' + STAMHOOFD.PORT);
-    productionLog('Database configuration loaded');
+    logger.emit({
+        body: 'Loaded API configuration',
+        severityNumber: SeverityNumber.DEBUG,
+        attributes: { version: Version, port: STAMHOOFD.PORT ?? 9090 },
+    });
     if (!process.env.STAM_DEV_SESSION || process.env.STAM_DEV_VERBOSE === '1') {
-        console.debug('Node version is: ' + process.version);
+        logger.emit({
+            body: 'Loaded Node runtime',
+            severityNumber: SeverityNumber.DEBUG,
+            attributes: { nodeVersion: process.version },
+        });
     }
 
     AutoEncoder.skipDefaultValuesVersion = 10000; // todo
@@ -109,12 +132,12 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     await BootChecksService.checkDatabaseCollation();
 
     // Init platform shared struct: otherwise permissions won't work with missing responsibilities
-    productionLog('Loading platform...');
+    logger.emit({ body: 'Loading platform', severityNumber: SeverityNumber.DEBUG });
     await Platform.loadCaches();
 
     const router = new Router();
 
-    productionLog('Loading endpoints...');
+    logger.emit({ body: 'Loading endpoints', severityNumber: SeverityNumber.DEBUG });
 
     // Note: we should load endpoints one by once to have a reliable order of url matching
     await router.loadAllEndpoints(import.meta.dirname + '/endpoints/global/*');
@@ -131,7 +154,6 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
 
     router.endpoints.push(new CORSPreflightEndpoint());
 
-    productionLog('Creating router...');
     const routerServer = new RouterServer(router);
     routerServer.verbose = false;
 
@@ -165,7 +187,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     // Add CORS headers
     routerServer.addResponseMiddleware(CORSMiddleware);
 
-    productionLog('Loading loaders...');
+    logger.emit({ body: 'Loading data loaders', severityNumber: SeverityNumber.DEBUG });
 
     // Register Excel loaders
     await import('./excel-loaders/index.js');
@@ -184,15 +206,22 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     // Before the first request: every audit log stores the IP address of its request
     AuditLog.requestIpResolver = () => AuditLogService.getRequestIp();
 
-    productionLog('Opening port...');
     routerServer.listen(STAMHOOFD.PORT ?? 9090);
 
     const hrend = process.hrtime(bootTime);
-    productionLog(
-        '🟢 HTTP server started in ' + Math.ceil(hrend[0] * 1000 + hrend[1] / 1000000) + 'ms',
-    );
+    logger.emit({
+        body: 'Opening API listener',
+        severityNumber: SeverityNumber.DEBUG,
+        attributes: { elapsedMs: Math.ceil(hrend[0] * 1000 + hrend[1] / 1000000) },
+    });
 
-    resumeEmails().catch(console.error);
+    resumeEmails().catch((error) => {
+        logger.emit({
+            body: 'Failed to resume pending emails',
+            severityNumber: SeverityNumber.ERROR,
+            attributes: { errorType: errorDiagnostics(error).errorType },
+        });
+    });
 
     if (STAMHOOFD.environment !== 'development' && STAMHOOFD.environment !== 'test') {
         // Tune SQL slow-query logging based on CPU load: under heavy load timings are unreliable,
@@ -230,7 +259,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
 
         shuttingDown = true;
         QueryableModel.shutdownMigrations = true;
-        productionLog('Shutting down...');
+        logger.emit({ body: 'Shutting down API', severityNumber: SeverityNumber.INFO });
         // Disable keep alive
         routerServer.defaultHeaders = Object.assign(routerServer.defaultHeaders, {
             Connection: 'close',
@@ -244,17 +273,24 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
 
         if (STAMHOOFD.environment === 'development') {
             setTimeout(() => {
-                console.error('Forcing exit after 5 seconds');
-                process.exit(1);
+                logger.emit({
+                    eventName: 'application.shutdown.forced',
+                    severityNumber: SeverityNumber.FATAL,
+                    attributes: { timeoutMs: 5000 },
+                });
+                void lifecycle.close().finally(() => process.exit(1));
             }, 5000);
         }
 
         try {
             await routerServer.close();
-            productionLog('HTTP server stopped');
+            logger.emit({ body: 'HTTP server stopped', severityNumber: SeverityNumber.INFO });
         } catch (err) {
-            console.error('Failed to stop HTTP server:');
-            console.error(err);
+            logger.emit({
+                body: 'Failed to stop HTTP server',
+                severityNumber: SeverityNumber.ERROR,
+                attributes: { errorType: errorDiagnostics(err).errorType },
+            });
         }
         const shutdownError = new SimpleError({
             code: 'SHUTDOWN',
@@ -278,9 +314,11 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
         await waitUntilDeadline(
             (async () => {
                 while (Email.currentQueue.length > 0) {
-                    console.log(
-                        `${Email.currentQueue.length} emails still in queue. Waiting 500ms...`,
-                    );
+                    logger.emit({
+                        body: 'Waiting for queued email before shutdown',
+                        severityNumber: SeverityNumber.DEBUG,
+                        attributes: { queueLength: Email.currentQueue.length },
+                    });
                     await sleep(500);
                 }
             })(),
@@ -289,10 +327,16 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
 
         try {
             await Database.end();
-            productionLog('MySQL connections closed');
+            logger.emit({
+                body: 'Closed database connections',
+                severityNumber: SeverityNumber.INFO,
+            });
         } catch (err) {
-            console.error('Failed to close MySQL connection:');
-            console.error(err);
+            logger.emit({
+                body: 'Failed to close database connections',
+                severityNumber: SeverityNumber.ERROR,
+                attributes: { errorType: errorDiagnostics(err).errorType },
+            });
         }
 
         // Should not be needed, but added for security as sometimes a promise hangs somewhere
@@ -303,21 +347,23 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     };
 
     if (options.killProcess) {
-        process.on('SIGTERM', () => {
-            productionLog('SIGTERM signal received.');
-            shutdown().catch((e) => {
-                console.error(e);
-                process.exit(1);
+        const handleSignal = (signal: NodeJS.Signals) => {
+            logger.emit({
+                body: 'Received shutdown signal',
+                severityNumber: SeverityNumber.INFO,
+                attributes: { signal },
             });
-        });
-
-        process.on('SIGINT', () => {
-            productionLog('SIGINT signal received.');
-            shutdown().catch((e) => {
-                console.error(e);
-                process.exit(1);
+            void shutdown().catch(async (error) => {
+                logger.emit({
+                    eventName: 'application.shutdown.failed',
+                    severityNumber: SeverityNumber.FATAL,
+                    attributes: { signal, errorType: errorDiagnostics(error).errorType },
+                });
+                await lifecycle.close().finally(() => process.exit(1));
             });
-        });
+        };
+        process.on('SIGTERM', handleSignal);
+        process.on('SIGINT', handleSignal);
     }
 
     // Register crons
@@ -334,8 +380,15 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     UitpasService.listen();
 
     startCrons();
-    seeds({ shutdown }).catch(console.error);
+    seeds({ shutdown }).catch((error) => {
+        logger.emit({
+            body: 'Failed to run seeds',
+            severityNumber: SeverityNumber.ERROR,
+            attributes: { errorType: errorDiagnostics(error).errorType },
+        });
+    });
 
     await lifecycle.ready(routerServer.server);
     return { shutdown };
 };
+import { logs, SeverityNumber } from '@opentelemetry/api';

@@ -1,3 +1,8 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import { errorDiagnostics } from '@stamhoofd/common-errors';
+
+const logger = logs.getLogger('@stamhoofd/backend');
+
 /**
  * Waits for `promise`, but gives up at `deadline`: a shutdown may not hang on work that never
  * checks its abort signal, or that is stuck on a network call. What is left behind runs again after
@@ -15,8 +20,12 @@ export async function waitUntilDeadline(
         promise
             .then(() => false)
             .catch((error) => {
-                console.error('Failed to wait for ' + description + ':');
-                console.error(error);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: `Failed to wait for ${description}`,
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
+
                 return false;
             }),
         new Promise<boolean>((resolve) => {
@@ -28,6 +37,9 @@ export async function waitUntilDeadline(
     clearTimeout(timer);
 
     if (timedOut) {
-        console.error('Gave up waiting for ' + description + ' to finish');
+        logger.emit({
+            severityNumber: SeverityNumber.WARN,
+            body: `Gave up waiting for ${description} to finish`,
+        });
     }
 }

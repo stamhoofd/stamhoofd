@@ -1,4 +1,5 @@
 import '#nitro-internal-pollyfills';
+import { writeSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { runApplication } from '@stamhoofd/node-observability';
 
@@ -17,6 +18,6 @@ runApplication('docs', async (lifecycle) => {
     trapUnhandledNodeErrors();
     await lifecycle.ready(server);
 }).catch(() => {
-    console.error('Docs server initialization failed.');
+    writeSync(process.stderr.fd, 'Docs server initialization failed.\n');
     process.exit(1);
 });

@@ -80,7 +80,7 @@ export async function runTurbo(args: string[], { bufferOutput = false }: { buffe
     try {
         const code = await new Promise<number>((resolve) => {
             child.once('error', (error) => {
-                console.error(error);
+                write('stderr', `Could not start Turbo: ${error.message}\n`);
                 resolve(1);
             });
             child.once('close', code => resolve(code ?? 1));

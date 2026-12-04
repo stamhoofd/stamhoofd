@@ -1,9 +1,12 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { waitForListening, type ApplicationLifecycle } from '@stamhoofd/node-application';
 import { CORSPreflightEndpoint, Router, RouterServer } from '@stamhoofd/node-endpoints';
 import { CORSMiddleware, LogMiddleware } from '@stamhoofd/backend-middleware';
 import { startCrons, stopCrons, waitForCrons } from '@stamhoofd/crons';
 import { cleanBackups } from './helpers/backup.js';
+
+const logger = logs.getLogger('@stamhoofd/backend-backup');
 
 // Set timezone!
 process.env.TZ = 'UTC';
@@ -15,7 +18,7 @@ if (new Date().getTimezoneOffset() !== 0) {
 }
 
 export const boot = async (lifecycle: ApplicationLifecycle) => {
-    console.log('Started Backup.');
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Started Backup' });
     const router = new Router();
     await router.loadEndpoints(import.meta.dirname + '/endpoints');
     router.endpoints.push(new CORSPreflightEndpoint());
@@ -45,7 +48,7 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
     const shutdown = async () => {
         if (shuttingDown) return;
         shuttingDown = true;
-        console.log('Shutting down...');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Shutting down' });
         // Disable keep alive
         routerServer.defaultHeaders = Object.assign(routerServer.defaultHeaders, {
             Connection: 'close',
@@ -59,9 +62,13 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
 
         try {
             await routerServer.close();
-            console.log('HTTP server stopped');
+            logger.emit({ severityNumber: SeverityNumber.INFO, body: 'HTTP server stopped' });
         } catch (error) {
-            console.error('Failed to stop HTTP server:', errorDiagnostics(error));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to stop HTTP server',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
         }
 
         await waitForCrons();
@@ -71,21 +78,24 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
         process.exit(0);
     };
 
-    process.on('SIGTERM', () => {
-        console.info('SIGTERM signal received.');
-        shutdown().catch((error) => {
-            console.error('Shutdown failed', errorDiagnostics(error));
-            process.exit(1);
+    const handleSignal = (signal: NodeJS.Signals) => {
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Received shutdown signal',
+            attributes: { signal },
         });
-    });
-
-    process.on('SIGINT', () => {
-        console.info('SIGINT signal received.');
-        shutdown().catch((error) => {
-            console.error('Shutdown failed', errorDiagnostics(error));
-            process.exit(1);
+        void shutdown().catch(async (error) => {
+            logger.emit({
+                eventName: 'application.shutdown.failed',
+                severityNumber: SeverityNumber.FATAL,
+                body: 'Shutdown failed',
+                attributes: { signal, errorType: errorDiagnostics(error).errorType },
+            });
+            await lifecycle.close().finally(() => process.exit(1));
         });
-    });
+    };
+    process.on('SIGTERM', handleSignal);
+    process.on('SIGINT', handleSignal);
 
     if (routerServer.server) await waitForListening(routerServer.server);
 

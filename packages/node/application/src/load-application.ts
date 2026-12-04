@@ -1,8 +1,19 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { shutdownTelemetry } from './telemetry.js';
+import { writeSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import type { Application } from './application.js';
+
+const logger = logs.getLogger('@stamhoofd/node-application');
+
+function writeFatalDiagnostic(message: string, error: unknown) {
+    try {
+        writeSync(process.stderr.fd, `${message} ${JSON.stringify(errorDiagnostics(error))}\n`);
+    } catch {
+        // A closed diagnostic stream must not prevent telemetry from flushing.
+    }
+}
 
 /** Loads the local module chosen by the launcher, relative to the app's working directory. */
 async function loadApplication(path: string): Promise<Application> {
@@ -26,17 +37,17 @@ export async function runApplicationCommand(run: (application: Application) => P
     try {
         application = await loadApplication(process.argv[2]);
     } catch (error) {
-        console.error(
+        writeFatalDiagnostic(
             'Could not load the application module. Expected a default export with name and start.',
-            errorDiagnostics(error),
+            error,
         );
         process.exit(1);
     }
     process.once('unhandledRejection', (error) => {
-        console.error('Fatal unhandled rejection', errorDiagnostics(error));
-        logs.getLogger('@stamhoofd/node-application').emit({
+        writeFatalDiagnostic('Fatal unhandled rejection', error);
+        logger.emit({
             eventName: 'application.unhandled',
-            severityNumber: SeverityNumber.ERROR,
+            severityNumber: SeverityNumber.FATAL,
         });
         void shutdownTelemetry().finally(() => process.exit(1));
     });
@@ -44,7 +55,7 @@ export async function runApplicationCommand(run: (application: Application) => P
         await run(application);
     } catch (error) {
         // runApplication has already recorded and flushed the startup failure.
-        console.error('Application startup failed', errorDiagnostics(error));
+        writeFatalDiagnostic('Application startup failed', error);
         process.exit(1);
     }
 }
