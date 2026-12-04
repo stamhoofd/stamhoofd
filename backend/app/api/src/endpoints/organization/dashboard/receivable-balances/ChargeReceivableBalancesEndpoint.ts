@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
@@ -21,6 +22,8 @@ import { PaymentMandateService } from '../../../../services/PaymentMandateServic
 import { BalanceItemService } from '../../../../services/BalanceItemService.js';
 import { QueueHandler } from '@stamhoofd/queues';
 import { OrganizationAdminService } from '../../../../services/OrganizationAdminService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -79,7 +82,10 @@ export class ChargeReceivableBalancesEndpoint extends Endpoint<Params, Query, Bo
                 );
 
                 if (items.length === 0) {
-                    console.log('Nothing to charge for', cachedBalance.id);
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'No outstanding balance to charge',
+                    });
                     continue;
                 }
 
@@ -99,11 +105,10 @@ export class ChargeReceivableBalancesEndpoint extends Endpoint<Params, Query, Bo
                     STAMHOOFD.userMode === 'organization'
                 ) {
                     // Skip too small payments for Stamhoofd
-                    console.error(
-                        'Skipped charging too small payment for',
-                        cachedBalance.objectId,
-                        cachedBalance.objectType,
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Skipped charging balance below the minimum payment amount',
+                    });
                     continue;
                 }
 
@@ -112,7 +117,10 @@ export class ChargeReceivableBalancesEndpoint extends Endpoint<Params, Query, Bo
                 if (cachedBalance.objectType === ReceivableBalanceType.organization) {
                     const p = await Organization.getByID(cachedBalance.objectId);
                     if (!p || !(await Context.auth.hasFullAccess(p))) {
-                        console.error('Unexpected missing paying organization id', cachedBalance);
+                        logger.emit({
+                            severityNumber: SeverityNumber.ERROR,
+                            body: 'Unexpected missing paying organization id',
+                        });
                         continue;
                     }
                     payingOrganization = p;
@@ -124,7 +132,10 @@ export class ChargeReceivableBalancesEndpoint extends Endpoint<Params, Query, Bo
                 ) {
                     const p = await User.getByID(cachedBalance.objectId);
                     if (!p || !Context.auth.checkScope(p.organizationId)) {
-                        console.error('Unexpected missing customer user id', cachedBalance);
+                        logger.emit({
+                            severityNumber: SeverityNumber.ERROR,
+                            body: 'Unexpected missing customer user id',
+                        });
                         continue;
                     }
                     customerUser = p;
@@ -138,7 +149,10 @@ export class ChargeReceivableBalancesEndpoint extends Endpoint<Params, Query, Bo
 
                 if (!mandates.find((m) => m.isDefault)) {
                     // Not possible
-                    console.error('No mandates found for', cachedBalance.id);
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'No payment mandates found',
+                    });
                     continue;
                 }
 
@@ -148,7 +162,10 @@ export class ChargeReceivableBalancesEndpoint extends Endpoint<Params, Query, Bo
                 );
 
                 if (!mandate) {
-                    console.error('No usable mandate found for', cachedBalance.id);
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'No usable payment mandate found',
+                    });
                     continue;
                 }
 

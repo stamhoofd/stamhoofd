@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -34,6 +35,8 @@ import { Context } from '../../../../helpers/Context.js';
 import { RecordAnswerHelper } from '../../../../helpers/RecordAnswerHelper.js';
 import { SetupStepUpdater } from '../../../../helpers/SetupStepUpdater.js';
 import { GroupService } from '../../../../services/GroupService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -315,7 +318,12 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
             }
 
             if (shouldUpdateSetupSteps) {
-                SetupStepUpdater.updateForOrganization(organization).catch(console.error);
+                SetupStepUpdater.updateForOrganization(organization).catch(() =>
+                    logger.emit({
+                        body: 'Failed to update organization setup steps for registration period',
+                        severityNumber: SeverityNumber.ERROR,
+                    }),
+                );
             }
 
             periods.push(organizationPeriod);
@@ -449,7 +457,7 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
                 );
             } catch (e) {
                 // Can happen when a group is no longer valid anymore when duplicating a period
-                console.error('Error creating group', s.id, e);
+                logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Error creating group' });
             }
         }
         const groups = await Group.getAll(organization.id, organizationPeriod.periodId);
@@ -778,7 +786,11 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
                 .set('periodId', model.periodId)
                 .where('groupId', model.id)
                 .update();
-            console.log(`Moved ${changedRows} registrations to period ${model.periodId}`);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Moved registrations to period',
+                attributes: { changedRows: changedRows },
+            });
         }
 
         model.settings.throwIfInvalidPrices();
@@ -930,15 +942,10 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
                 organizationId,
                 organizationPermissions.patch(patch),
             );
-            console.log(
-                'Automatically granted author full permissions to resource',
-                'group',
-                model.id,
-                'user',
-                user.id,
-                'patch',
-                patch.encode({ version: Version }),
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Automatically granted author full permissions to resource',
+            });
             await user.save();
 
             // Check if current user has permissions to this new group -> else fail with error

@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
@@ -15,6 +16,8 @@ import { Formatter, isReservedWebshopPathSegment } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 
 import { Context } from '../../../../helpers/Context.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -101,7 +104,10 @@ export class CreateWebshopEndpoint extends Endpoint<Params, Query, Body, Respons
                 const maxDomain = [...counters.entries()].reduce((a, e) =>
                     e[1] > a[1] ? e : a,
                 )[0];
-                console.log('Choosing default domain for new webshop: ', maxDomain);
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Choosing default domain for new webshop',
+                });
 
                 webshop.domain = maxDomain;
                 webshop.domainUri = Formatter.slug(webshop.meta.name);
@@ -180,7 +186,7 @@ export class CreateWebshopEndpoint extends Endpoint<Params, Query, Body, Respons
             isReservedWebshopPathSegment(webshop.uri) ||
             (await Webshop.getByURI(webshop.uri)) !== undefined
         ) {
-            console.log('Webshop already exists', webshop.uri);
+            logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Webshop already exists' });
 
             let suffix = '';
             if (tried < possibleSuffixes.length) {
@@ -195,7 +201,10 @@ export class CreateWebshopEndpoint extends Endpoint<Params, Query, Body, Respons
 
             tried++;
             if (tried > 15) {
-                console.log('Failed to generate unique webshop uri');
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Failed to generate unique webshop uri',
+                });
 
                 throw new SimpleError({
                     code: 'failed_to_generate_unique_uri',
@@ -227,15 +236,10 @@ export class CreateWebshopEndpoint extends Endpoint<Params, Query, Body, Respons
                 organization.id,
                 organizationPermissions.patch(patch),
             );
-            console.log(
-                'Automatically granted author full permissions to resource',
-                'webshop',
-                webshop.id,
-                'user',
-                user.id,
-                'patch',
-                patch.encode({ version: Version }),
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Automatically granted author full permissions to resource',
+            });
             await user.save();
         }
 
@@ -271,7 +275,7 @@ export class CreateWebshopEndpoint extends Endpoint<Params, Query, Body, Respons
             (webshop.domainUri && isReservedWebshopPathSegment(webshop.domainUri)) ||
             (await Webshop.getByDomain(webshop.domain, webshop.domainUri)) !== undefined
         ) {
-            console.log('Webshop already exists', webshop.domainUri);
+            logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Webshop already exists' });
 
             if (tried < possibleSuffixes.length) {
                 webshop.domainUri = original + possibleSuffixes[tried];
@@ -284,7 +288,10 @@ export class CreateWebshopEndpoint extends Endpoint<Params, Query, Body, Respons
             tried++;
 
             if (tried > 15) {
-                console.log('Failed to generate unique webshop domainUri');
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Failed to generate unique webshop domainUri',
+                });
 
                 throw new SimpleError({
                     code: 'failed_to_generate_unique_domainUri',

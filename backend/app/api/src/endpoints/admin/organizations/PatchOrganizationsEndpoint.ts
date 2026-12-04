@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type {
     AutoEncoderPatchType,
     Decoder,
@@ -26,6 +27,8 @@ import { Context } from '../../../helpers/Context.js';
 import { TagHelper } from '../../../helpers/TagHelper.js';
 import { SQL } from '@stamhoofd/node-sql';
 import { isAbortedError, isCanceledError } from '@stamhoofd/queues';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -259,7 +262,10 @@ export class PatchOrganizationsEndpoint extends Endpoint<Params, Query, Body, Re
             try {
                 await organization.save();
             } catch (e) {
-                console.error(e);
+                logger.emit({
+                    body: 'Failed to update organization',
+                    severityNumber: SeverityNumber.ERROR,
+                });
                 throw new SimpleError({
                     code: 'creating_organization',
                     message:

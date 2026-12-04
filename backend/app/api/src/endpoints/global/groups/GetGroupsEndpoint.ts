@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import type {
@@ -21,6 +22,8 @@ import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructure
 import { Context } from '../../../helpers/Context.js';
 import { groupFilterCompilers } from '../../../sql-filters/groups.js';
 import { groupSorters } from '../../../sql-sorters/groups.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = LimitedFilteredRequest;
@@ -112,7 +115,10 @@ export class GetGroupsEndpoint extends Endpoint<Params, Query, Body, ResponseBod
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
-                console.error('Found infinite loading loop for', requestQuery);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Pagination did not advance while listing groups',
+                });
                 next = undefined;
             }
         }

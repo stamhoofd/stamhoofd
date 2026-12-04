@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { ManyToOneRelation } from '@stamhoofd/node-database';
 import type { Decoder } from '@stamhoofd/common-encoding';
@@ -53,6 +54,8 @@ import { BalanceItemService } from '../../../services/BalanceItemService.js';
 import { GroupService } from '../../../services/GroupService.js';
 import { PaymentService } from '../../../services/PaymentService.js';
 import { RegistrationService } from '../../../services/RegistrationService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 type Params = Record<string, never>;
 type Query = undefined;
 type Body = IDRegisterCheckout;
@@ -878,12 +881,10 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             registrations.push(registration);
         }
 
-        console.log(
-            'Registering members using whoWillPayNow',
-            whoWillPayNow,
-            checkout.paymentMethod,
-            totalPrice,
-        );
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Registering members using whoWillPayNow',
+        });
 
         // Create negative balance items
         for (const { registration: registrationStruct, cancellationFeePercentage } of [
@@ -1229,7 +1230,10 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             try {
                 await Group.freeStockReservations(groupId, stock);
             } catch (e) {
-                console.error('Failed to free the stock of a failed checkout', groupId, e);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to free the stock of a failed checkout',
+                });
             }
         }
     }
@@ -1299,7 +1303,10 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
                 // The next checkout of these members can start as soon as this one returns
                 await BalanceItemService.flushCaches(context.organization.id);
             } catch (cleanupError) {
-                console.error('Failed to clean up after a failed checkout', cleanupError);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to clean up after a failed checkout',
+                });
             }
             throw e;
         }
@@ -1308,7 +1315,10 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             await this.updateOccupancy(groups, changedRegistrations);
         } catch (e) {
             // The occupancy is only informative: the checkout itself succeeded
-            console.error('Failed to update the occupancy after a checkout', e);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to update the occupancy after a checkout',
+            });
         }
 
         // Flush caches so data is up to date in response
@@ -1376,7 +1386,10 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             await this.freeReservations(registrations);
         } catch (e) {
             // The original error is more useful to the caller; the reservations expire on their own
-            console.error('Failed to free the reservations of a failed checkout', e);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to free the reservations of a failed checkout',
+            });
         }
     }
 
@@ -1404,7 +1417,10 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
                 await RegistrationService.freeReservation(id);
             } catch (e) {
                 // It keeps its reservation, which is freed when it expires
-                console.error('Failed to free the reservation of a failed checkout', id, e);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to free the reservation of a failed checkout',
+                });
             }
         }
     }

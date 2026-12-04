@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type {
     AutoEncoderPatchType,
     Decoder,
@@ -14,6 +15,8 @@ import { DocumentStatus, DocumentTemplatePrivate } from '@stamhoofd/structures';
 import { SQL, SQLWhereSign } from '@stamhoofd/node-sql';
 import { Context } from '../../../../helpers/Context.js';
 import { DocumentTemplateAutomaticUpdates } from '../../../../helpers/DocumentTemplateAutomaticUpdates.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -76,7 +79,12 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
             await template.save();
 
             // todo: Generate documents (maybe in background)
-            template.buildAll().catch(console.error);
+            template.buildAll().catch(() =>
+                logger.emit({
+                    body: 'Failed to rebuild documents for template',
+                    severityNumber: SeverityNumber.ERROR,
+                }),
+            );
 
             // Return in response
             updatedTemplates.push(template.getPrivateStructure());

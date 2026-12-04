@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { SQLResultNamespacedRow } from '@stamhoofd/node-database';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
@@ -21,6 +22,8 @@ import {
     notificationJoin,
 } from '../../../sql-filters/notifications.js';
 import { notificationSorters } from '../../../sql-sorters/notifications.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = LimitedFilteredRequest;
@@ -54,11 +57,10 @@ export class GetNotificationsEndpoint extends Endpoint<Params, Query, Body, Resp
             const notification = Notification.fromRow(row[Notification.table]);
 
             if (!recipient || !notification) {
-                console.error(
-                    'Could not transform row',
-                    row,
-                    'into notification models, check if the primary keys are returned in the query',
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Could not transform row',
+                });
                 throw new Error('Missing data for notification');
             }
 

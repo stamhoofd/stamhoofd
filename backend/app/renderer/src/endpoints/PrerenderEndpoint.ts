@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
@@ -7,6 +8,8 @@ import { AutoEncoder, field, URLDecoder } from '@stamhoofd/common-encoding';
 import { TrustedIPWhitelist } from '../classes/TrustedIPWhitelist.js';
 import { TTLFileCache } from '../helpers/TTLFileCache.js';
 import { HtmlToPdfEndpoint } from './HtmlToPdfEndpoint.js';
+
+const logger = logs.getLogger('@stamhoofd/backend-renderer');
 
 type Params = Record<string, never>;
 type Body = undefined;
@@ -52,13 +55,13 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
         // a separate copy of the same page for every unique tracking value.
         const url = PrerenderEndpoint.stripTrackingParams(request.query.url.href);
 
-        console.log('Prerendering page');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Prerendering page' });
 
         let data: Data | null = null;
         try {
             data = await PrerenderEndpoint.getUrlHtml(url, { retryCount: 2, startDate: new Date() });
         } catch (error) {
-            console.error('Prerender failed', errorDiagnostics(error));
+            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Prerender failed', attributes: { errorType: errorDiagnostics(error).errorType } });
         }
         if (!data) {
             throw new SimpleError({
@@ -184,10 +187,10 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                 if (typeof d === 'object' && d !== null && 'html' in d && 'statusCode' in d && 'headers' in d) {
                     return d;
                 } else {
-                    console.error('Invalid cached prerender data');
+                    logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Invalid cached prerender data' });
                 }
             } catch (error) {
-                console.error('Prerender cache read failed', errorDiagnostics(error));
+                logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Prerender cache read failed', attributes: { errorType: errorDiagnostics(error).errorType } });
             }
         }
 
@@ -212,12 +215,12 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                 ]);
                 page.on('request', (req) => {
                     if (BLOCKED_RESOURCE_TYPES.has(req.resourceType())) {
-                        req.abort().catch((error) =>
-                            console.error('Browser request abort failed', errorDiagnostics(error)),
+                        req.abort().catch(error =>
+                            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Browser request abort failed', attributes: { errorType: errorDiagnostics(error).errorType } }),
                         );
                     } else {
-                        req.continue().catch((error) =>
-                            console.error('Browser request continuation failed', errorDiagnostics(error)),
+                        req.continue().catch(error =>
+                            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Browser request continuation failed', attributes: { errorType: errorDiagnostics(error).errorType } }),
                         );
                     }
                 });
@@ -255,7 +258,7 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                         metaLocation = dmetaLocation;
                     } else {
                         // something went wrong...
-                        console.error('Missing Location header');
+                        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Missing Location header' });
                         effectiveStatus = 500;
                     }
                 }
@@ -302,7 +305,7 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                     headers: cleanedHeaders,
                 };
             } catch (error) {
-                console.error('Failed to render URL', errorDiagnostics(error));
+                logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to render URL', attributes: { errorType: errorDiagnostics(error).errorType } });
                 return null;
             }
         });

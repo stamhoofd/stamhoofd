@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { StripeAccount } from '@stamhoofd/models';
@@ -8,6 +9,8 @@ import { Context } from '../../../../helpers/Context.js';
 import { StripeHelper } from '../../../../helpers/StripeHelper.js';
 import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import { AuditLogService } from '../../../../services/AuditLogService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = { id: string };
 type Body = undefined;
@@ -60,7 +63,11 @@ export class DeleteStripeAccountEndpoint extends Endpoint<Params, Query, Body, R
         try {
             await stripe.accounts.del(model.accountId);
         } catch (error) {
-            console.error('Failed to delete Stripe account', errorDiagnostics(error));
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to delete Stripe account',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
         }
 
         // If that succeeded

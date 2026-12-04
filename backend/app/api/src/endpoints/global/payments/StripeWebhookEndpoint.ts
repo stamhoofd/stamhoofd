@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { AnyDecoder, AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
@@ -15,6 +16,8 @@ import { StripeHelper } from '../../../helpers/StripeHelper.js';
 import { PaymentService } from '../../../services/PaymentService.js';
 import { AuditLog, AuditLogSource } from '@stamhoofd/structures';
 import { AuditLogService } from '../../../services/AuditLogService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 class Body extends AutoEncoder {
@@ -94,7 +97,11 @@ export class StripeWebookEndpoint extends Endpoint<Params, Query, Body, Response
         // Check type
         switch (request.body.type) {
             case 'account.updated': {
-                console.log('Received Stripe webhook', request.body.type);
+                logger.emit({
+                    severityNumber: SeverityNumber.DEBUG,
+                    body: 'Received Stripe webhook',
+                    attributes: { type: request.body.type },
+                });
                 const account = request.body.data.object;
                 if (account && account.id) {
                     const id = account.id as string;
@@ -108,7 +115,10 @@ export class StripeWebookEndpoint extends Endpoint<Params, Query, Body, Response
                             },
                         );
                     } else {
-                        console.warn('Stripe webhook account not found');
+                        logger.emit({
+                            severityNumber: SeverityNumber.WARN,
+                            body: 'Stripe webhook account not found',
+                        });
                     }
                 }
                 break;
@@ -121,7 +131,11 @@ export class StripeWebookEndpoint extends Endpoint<Params, Query, Body, Response
             case 'payment_intent.processing':
             case 'payment_intent.requires_action':
             case 'payment_intent.succeeded': {
-                console.log('Received Stripe webhook', request.body.type);
+                logger.emit({
+                    severityNumber: SeverityNumber.DEBUG,
+                    body: 'Received Stripe webhook',
+                    attributes: { type: request.body.type },
+                });
                 const intentId = request.body.data.object.id;
 
                 if (intentId && typeof intentId === 'string') {
@@ -133,7 +147,11 @@ export class StripeWebookEndpoint extends Endpoint<Params, Query, Body, Response
             case 'checkout.session.async_payment_succeeded':
             case 'checkout.session.completed':
             case 'checkout.session.expired': {
-                console.log('Received Stripe webhook', request.body.type);
+                logger.emit({
+                    severityNumber: SeverityNumber.DEBUG,
+                    body: 'Received Stripe webhook',
+                    attributes: { type: request.body.type },
+                });
                 const checkoutId = request.body.data.object.id;
                 const [model] = await StripeCheckoutSession.where(
                     { stripeSessionId: checkoutId },
@@ -142,7 +160,10 @@ export class StripeWebookEndpoint extends Endpoint<Params, Query, Body, Response
                 if (model && model.organizationId) {
                     await this.checkDebounced(model.paymentId, model.organizationId);
                 } else {
-                    console.warn('Stripe checkout session not found');
+                    logger.emit({
+                        severityNumber: SeverityNumber.WARN,
+                        body: 'Stripe checkout session not found',
+                    });
                 }
                 break;
             }
@@ -159,17 +180,27 @@ export class StripeWebookEndpoint extends Endpoint<Params, Query, Body, Response
             case 'charge.refund.updated':
             case 'charge.refund.succeeded':
             case 'charge.updated': {
-                console.log('Received Stripe webhook', request.body.type);
+                logger.emit({
+                    severityNumber: SeverityNumber.DEBUG,
+                    body: 'Received Stripe webhook',
+                    attributes: { type: request.body.type },
+                });
                 const intentId = request.body.data.object.payment_intent;
                 if (intentId && typeof intentId === 'string') {
                     await this.updateIntent(intentId);
                 } else {
-                    console.warn('Received charge event without payment intent');
+                    logger.emit({
+                        severityNumber: SeverityNumber.WARN,
+                        body: 'Received charge event without payment intent',
+                    });
                 }
                 break;
             }
             default: {
-                console.log('Unhandled Stripe webhook type');
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Unhandled Stripe webhook type',
+                });
                 break;
             }
         }
@@ -187,7 +218,10 @@ export class StripeWebookEndpoint extends Endpoint<Params, Query, Body, Response
                     if (organization) {
                         await PaymentService.pollStatus(paymentId, organization);
                     } else {
-                        console.warn('Stripe payment organization not found');
+                        logger.emit({
+                            severityNumber: SeverityNumber.WARN,
+                            body: 'Stripe payment organization not found',
+                        });
                     }
                 },
                 1000,
@@ -206,7 +240,10 @@ export class StripeWebookEndpoint extends Endpoint<Params, Query, Body, Response
         if (model && model.organizationId) {
             await this.checkDebounced(model.paymentId, model.organizationId);
         } else {
-            console.warn('Stripe payment intent not found');
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'Stripe payment intent not found',
+            });
         }
     }
 }

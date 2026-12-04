@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
@@ -10,6 +11,8 @@ import { Formatter } from '@stamhoofd/utility';
 import { AuthenticatedStructures } from '../../../../helpers/AuthenticatedStructures.js';
 import { Context } from '../../../../helpers/Context.js';
 import { OrganizationDNSService } from '../../../../services/OrganizationDNSService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -53,7 +56,7 @@ export class SetOrganizationDomainEndpoint extends Endpoint<Params, Query, Body,
             (organization.privateMeta.pendingMailDomain ?? organization.privateMeta.mailDomain) !==
                 request.body.mailDomain // changed pending domain
         ) {
-            console.log('Domains changed');
+            logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Domains changed' });
 
             // Validate domains
 
@@ -234,7 +237,12 @@ export class SetOrganizationDomainEndpoint extends Endpoint<Params, Query, Body,
                     OrganizationDNSService.deleteAWSMailIdenitity(
                         organization,
                         oldMailDomain,
-                    ).catch(console.error);
+                    ).catch(() =>
+                        logger.emit({
+                            body: 'Failed to update organization domain settings',
+                            severityNumber: SeverityNumber.ERROR,
+                        }),
+                    );
                 }
 
                 if (
@@ -250,11 +258,14 @@ export class SetOrganizationDomainEndpoint extends Endpoint<Params, Query, Body,
             await organization.save();
         } else {
             // Validate DNS-records if not empty
-            console.log('Validating domains');
+            logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Validating domains' });
             await OrganizationDNSService.updateDNSRecords(organization);
         }
 
-        console.log('Done.');
+        logger.emit({
+            body: 'Updated organization domain settings',
+            severityNumber: SeverityNumber.INFO,
+        });
 
         errors.throwIfNotEmpty();
         return new Response(await AuthenticatedStructures.organization(organization));

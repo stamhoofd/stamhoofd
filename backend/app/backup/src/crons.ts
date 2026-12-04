@@ -1,6 +1,9 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { registerCron } from '@stamhoofd/crons';
 import { backup, backupBinlogs, cleanBackups, cleanBinaryLogBackups } from './helpers/backup.js';
 import { Formatter } from '@stamhoofd/utility';
+
+const logger = logs.getLogger('@stamhoofd/backend-backup');
 
 let lastFullBackup: Date | null = null;
 const backupStartTime = '02:00';
@@ -18,15 +21,15 @@ async function createBackups() {
         return;
     }
 
-    console.log('Creating full backup...');
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Creating full backup' });
     await backup();
 
-    console.log('Full backup created');
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Full backup created' });
     lastFullBackup = now;
 }
 
 async function backupBinLogs() {
-    console.log('Backing up binlogs...');
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Backing up binlogs' });
     await backupBinlogs();
 }
 
@@ -37,7 +40,7 @@ async function clean() {
     const now = new Date();
 
     if (now.getTime() - lastClean.getTime() > cleanInterval) {
-        console.log('Cleaning backups...');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Cleaning backups' });
         await cleanBackups();
         await cleanBinaryLogBackups();
         lastClean = now;

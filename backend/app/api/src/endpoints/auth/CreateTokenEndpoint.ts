@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
@@ -35,6 +36,8 @@ import { mfaVerificationRateLimiter, TwoFactorHelper } from '../../helpers/TwoFa
 import { WebauthnHelper } from '../../helpers/WebauthnHelper.js';
 import { SessionService } from '../../services/SessionService.js';
 import { VerificationCodeService } from '../../services/VerificationCodeService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -163,10 +166,11 @@ export class CreateTokenEndpoint extends Endpoint<Params, Query, Body, ResponseB
                     const code = await EmailVerificationCode.createFor(user, user.email);
                     VerificationCodeService.send(code, user, organization, request.i18n).catch(
                         (error) =>
-                            console.error(
-                                'Failed to send login verification',
-                                errorDiagnostics(error),
-                            ),
+                            logger.emit({
+                                severityNumber: SeverityNumber.ERROR,
+                                body: 'Failed to send login verification',
+                                attributes: { errorType: errorDiagnostics(error).errorType },
+                            }),
                     );
 
                     throw new SimpleError({

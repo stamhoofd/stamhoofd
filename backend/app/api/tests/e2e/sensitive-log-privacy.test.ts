@@ -1,5 +1,4 @@
-import { inspect } from 'node:util';
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs, SeverityNumber, type LogRecord } from '@opentelemetry/api';
 import { I18n } from '@stamhoofd/backend-i18n';
 import { Email, EmailMocker } from '@stamhoofd/email';
 import {
@@ -23,17 +22,24 @@ import { StripeHelper } from '../../src/helpers/StripeHelper.js';
 import { VerificationCodeService } from '../../src/services/VerificationCodeService.js';
 import { testServer } from '../helpers/TestServer.js';
 
-let output: string[];
+let records: LogRecord[] = [];
+
+function output() {
+    return JSON.stringify(records);
+}
+
+beforeAll(() => {
+    logs.setGlobalLoggerProvider({
+        getLogger: () => ({ emit: (record) => records.push(record), enabled: () => true }),
+    });
+});
 
 beforeEach(() => {
-    output = [];
-    for (const level of ['log', 'warn', 'error'] as const) {
-        vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
-            output.push(
-                args.map((value) => (typeof value === 'string' ? value : inspect(value))).join(' '),
-            );
-        });
-    }
+    records = [];
+});
+
+afterAll(() => {
+    logs.disable();
 });
 
 afterEach(() => {
@@ -76,8 +82,10 @@ it('rotates Mollie credentials and preserves provider errors without logging eit
         'canary-provider-text',
     );
     provider.done();
-    expect(output.join('\n')).toContain('Mollie request failed 400');
-    expect(output.join('\n')).not.toContain('canary-');
+    expect(records).toContainEqual(
+        expect.objectContaining({ body: 'Mollie request failed', attributes: { statusCode: 400 } }),
+    );
+    expect(output()).not.toContain('canary-');
 });
 
 it('still sends Buckaroo payment fields without logging the payload or upstream errors', async () => {
@@ -124,59 +132,53 @@ it('still sends Buckaroo payment fields without logging the payload or upstream 
     });
     await expect(helper.createTest()).resolves.toBe(false);
     provider.done();
-    expect(output.join('\n')).toContain('Buckaroo test payment failed');
-    expect(output.join('\n')).not.toMatch(/canary-|192\.0\.2\.77|7345\.67/);
+    expect(output()).toContain('Buckaroo test payment failed');
+    expect(output()).not.toMatch(/canary-|192\.0\.2\.77|7345\.67/);
 });
 
 it('delivers the original SMTP error to the callback and emits only the mail type', async () => {
     TestUtils.setEnvironment('WHITELISTED_EMAIL_DESTINATIONS', ['*']);
     TestUtils.setEnvironment('environment', 'development');
-    const emit = vi.fn();
-    logs.setGlobalLoggerProvider({ getLogger: () => ({ emit, enabled: () => true }) });
-    try {
-        const failure = new Error('canary-smtp-error');
-        const recipient = 'canary-recipient@example.com';
-        const broadcast = EmailMocker.broadcast;
-        broadcast.succeedNext();
-        broadcast.failNext(failure);
+    const failure = new Error('canary-smtp-error');
+    const recipient = 'canary-recipient@example.com';
+    const broadcast = EmailMocker.broadcast;
+    broadcast.succeedNext();
+    broadcast.failNext(failure);
 
-        for (const expected of [null, failure]) {
-            const result = await new Promise<unknown>((resolve) => {
-                Email.send({
-                    from: { email: 'sender@example.com' },
-                    to: [{ email: recipient }],
-                    subject: 'canary-subject',
-                    text: 'canary-content',
-                    headers: new Map([['X-Test', 'canary-header']]),
-                    retryCount: 2,
-                    type: 'broadcast',
-                    callback: resolve,
-                });
+    for (const expected of [null, failure]) {
+        const result = await new Promise<unknown>((resolve) => {
+            Email.send({
+                from: { email: 'sender@example.com' },
+                to: [{ email: recipient }],
+                subject: 'canary-subject',
+                text: 'canary-content',
+                headers: new Map([['X-Test', 'canary-header']]),
+                retryCount: 2,
+                type: 'broadcast',
+                callback: resolve,
             });
-            expect(result).toBe(expected);
-        }
-        await Email.wait();
-
-        expect(broadcast.sentEmails[0]).toMatchObject({
-            to: recipient,
-            headers: { 'X-Test': 'canary-header' },
-            text: 'canary-content',
         });
-        expect(output.join('\n')).toContain('Email sent broadcast');
-        expect(output.join('\n')).toContain('Failed to send email');
-        expect(output.join('\n')).not.toContain('canary-');
-        expect(emit.mock.calls).toEqual([
-            [
-                {
-                    eventName: 'email.delivery.failed',
-                    severityNumber: SeverityNumber.ERROR,
-                    attributes: { type: 'broadcast' },
-                },
-            ],
-        ]);
-    } finally {
-        logs.disable();
+        expect(result).toBe(expected);
     }
+    await Email.wait();
+
+    expect(broadcast.sentEmails[0]).toMatchObject({
+        to: recipient,
+        headers: { 'X-Test': 'canary-header' },
+        text: 'canary-content',
+    });
+    expect(records).toContainEqual(
+        expect.objectContaining({ body: 'Email sent', attributes: { type: 'broadcast' } }),
+    );
+    expect(output()).toContain('Failed to send email');
+    expect(output()).not.toContain('canary-');
+    expect(records.filter((record) => record.eventName === 'email.delivery.failed')).toEqual([
+        {
+            eventName: 'email.delivery.failed',
+            severityNumber: SeverityNumber.ERROR,
+            attributes: { type: 'broadcast' },
+        },
+    ]);
 });
 
 it('logs verification resend outcomes without logging the tokens', async () => {
@@ -190,9 +192,9 @@ it('logs verification resend outcomes without logging the tokens', async () => {
     await VerificationCodeService.resend(null, 'canary-token-unknown', i18n);
     await VerificationCodeService.resend(null, 'canary-token-expired', i18n);
     expect(where).toHaveBeenCalledTimes(2);
-    expect(output.join('\n')).toContain('Verification resend skipped: unknown token');
-    expect(output.join('\n')).toContain('Verification resend skipped: expired token');
-    expect(output.join('\n')).not.toContain('canary-');
+    expect(output()).toContain('Verification resend skipped: unknown token');
+    expect(output()).toContain('Verification resend skipped: expired token');
+    expect(output()).not.toContain('canary-');
 });
 
 it('handles signed Stripe webhooks without logging payloads or unrecognized event types', async () => {
@@ -215,9 +217,14 @@ it('handles signed Stripe webhooks without logging payloads or unrecognized even
         await testServer.test(endpoint, request);
     }
 
-    expect(output.join('\n')).toContain('Received Stripe webhook charge.updated');
-    expect(output.join('\n')).toContain('Unhandled Stripe webhook type');
-    expect(output.join('\n')).not.toContain('canary-');
+    expect(records).toContainEqual(
+        expect.objectContaining({
+            body: 'Received Stripe webhook',
+            attributes: { type: 'charge.updated' },
+        }),
+    );
+    expect(output()).toContain('Unhandled Stripe webhook type');
+    expect(output()).not.toContain('canary-');
 });
 
 it('does not log parent information when access to a duplicate member is denied', async () => {
@@ -248,5 +255,5 @@ it('does not log parent information when access to a duplicate member is denied'
         ),
     ).rejects.toBe(denied);
     expect(checkAccess).toHaveBeenCalledWith(duplicate, null, 'put');
-    expect(output.join('\n')).not.toContain('canary-');
+    expect(output()).not.toContain('canary-');
 });

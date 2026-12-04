@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type {
     AutoEncoderPatchType,
     Decoder,
@@ -16,6 +17,8 @@ import { Formatter, isReservedWebshopPathSegment } from '@stamhoofd/utility';
 import { Context } from '../../../../helpers/Context.js';
 import { RecordAnswerHelper } from '../../../../helpers/RecordAnswerHelper.js';
 import { WebshopCrowdfundingService } from '../../../../services/WebshopCrowdfundingService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = { id: string };
 type Query = undefined;
@@ -154,11 +157,10 @@ export class PatchWebshopEndpoint extends Endpoint<Params, Query, Body, Response
                         if (hasOwnActiveWebshop) {
                             // Automatically update the dns records already.
                             // This domain was already used, so no risk of making DNS-caches dirty
-                            console.log(
-                                'Automatically updating dns records for',
-                                cleaned,
-                                'during patch',
-                            );
+                            logger.emit({
+                                severityNumber: SeverityNumber.INFO,
+                                body: 'Automatically updating webshop DNS records',
+                            });
                             await webshop.updateDNSRecords();
                         }
 

@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type {
     AutoEncoderPatchType,
     Decoder,
@@ -25,6 +26,8 @@ import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructure
 import { Context } from '../../../helpers/Context.js';
 import { AuditLogService } from '../../../services/AuditLogService.js';
 import { PatchOrganizationRegistrationPeriodsEndpoint } from '../../organization/dashboard/registration-periods/PatchOrganizationRegistrationPeriodsEndpoint.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -130,7 +133,10 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
 
             if (event.organizationId === null && event.meta.groups !== null) {
                 event.meta.groups = null;
-                console.error('Removed groups because organizationId is null for new event');
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Removed groups because organizationId is null for new event',
+                });
             }
 
             if (event.meta.groups && event.meta.groups.length === 0) {
@@ -402,7 +408,10 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
     static validateOrCorrectEventMeta(event: Event) {
         if (event.organizationId === null && event.meta.groups !== null) {
             event.meta.groups = null;
-            console.error('Removed groups because organizationId is null for event', event.id);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Removed groups because organizationId is null for event',
+            });
         }
 
         if (event.meta.groups && event.meta.groups.length === 0) {
@@ -494,7 +503,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
 
                 const days = end.diff(start, 'days').days + 1;
 
-                console.log('Detected days:', days);
+                logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Detected days' });
 
                 if (type.minimumDays !== null && days < type.minimumDays) {
                     throw new SimpleError({
@@ -535,7 +544,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
                     event.startDate,
                     event.organizationId,
                 );
-                console.log('event.startDate', event.startDate);
+
                 if (currentPeriod) {
                     const count = await SQL.select()
                         .from(SQL.table(Event.table))

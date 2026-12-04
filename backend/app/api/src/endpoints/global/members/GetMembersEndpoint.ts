@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
@@ -22,6 +23,8 @@ import { memberFilterCompilers } from '../../../sql-filters/members.js';
 import { memberSorters } from '../../../sql-sorters/members.js';
 import { getMemberScopeFilter } from './helpers/getMemberScopeFilter.js';
 import { validateGroupFilter } from './helpers/validateGroupFilter.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = LimitedFilteredRequest;
@@ -145,7 +148,11 @@ export class GetMembersEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                     };
                 }
             } catch (error) {
-                console.error('Failed to parse search as a phone number', errorDiagnostics(error));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to parse search as a phone number',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
             }
         }
 
@@ -226,7 +233,10 @@ export class GetMembersEndpoint extends Endpoint<Params, Query, Body, ResponseBo
 
         for (const member of members) {
             if (!(await Context.auth.canAccessMember(member, permissionLevel))) {
-                console.error('Unexpected member returned', member.id);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Unexpected member returned',
+                });
                 throw Context.auth.error();
             }
         }
@@ -250,7 +260,10 @@ export class GetMembersEndpoint extends Endpoint<Params, Query, Body, ResponseBo
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
-                console.error('Found infinite member pagination loop');
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Found infinite member pagination loop',
+                });
                 next = undefined;
             }
         }

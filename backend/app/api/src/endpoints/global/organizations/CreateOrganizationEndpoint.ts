@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Model } from '@stamhoofd/node-database';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
@@ -32,6 +33,8 @@ import { ReferralService } from '../../../services/ReferralService.js';
 import { VerificationCodeService } from '../../../services/VerificationCodeService.js';
 import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructures.js';
 import { Context } from '../../../helpers/Context.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -144,7 +147,10 @@ export class CreateOrganizationEndpoint extends Endpoint<Params, Query, Body, Re
         try {
             await organization.save();
         } catch (e) {
-            console.error(e);
+            logger.emit({
+                body: 'Failed to provision organization',
+                severityNumber: SeverityNumber.ERROR,
+            });
             throw new SimpleError({
                 code: 'creating_organization',
                 message:
@@ -195,7 +201,12 @@ export class CreateOrganizationEndpoint extends Endpoint<Params, Query, Body, Re
             .update();
 
         const code = await EmailVerificationCode.createFor(user, user.email);
-        VerificationCodeService.send(code, user, organization, request.i18n).catch(console.error);
+        VerificationCodeService.send(code, user, organization, request.i18n).catch(() =>
+            logger.emit({
+                body: 'Failed to send organization verification email',
+                severityNumber: SeverityNumber.ERROR,
+            }),
+        );
 
         for (const email of delayEmails) {
             Email.send({

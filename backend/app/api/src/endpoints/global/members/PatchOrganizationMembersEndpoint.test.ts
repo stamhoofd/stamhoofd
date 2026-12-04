@@ -1,3 +1,4 @@
+import { logs, type LogRecord } from '@opentelemetry/api';
 import { Column, Database } from '@stamhoofd/node-database';
 import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray, PatchMap } from '@stamhoofd/common-encoding';
@@ -68,6 +69,20 @@ import { PatchOrganizationMembersEndpoint } from './PatchOrganizationMembersEndp
 import { SessionService } from '../../../services/SessionService.js';
 import { MemberUserSyncer } from '../../../helpers/MemberUserSyncer.js';
 import { hasTemporaryMemberAccess } from '../../../helpers/TemporaryMemberAccess.js';
+
+const emit = vi.fn<(record: LogRecord) => void>();
+
+beforeAll(() => {
+    logs.setGlobalLoggerProvider({ getLogger: () => ({ emit, enabled: () => true }) });
+});
+
+beforeEach(() => {
+    emit.mockClear();
+});
+
+afterAll(() => {
+    logs.disable();
+});
 
 const baseUrl = '/organization/members';
 const endpoint = new PatchOrganizationMembersEndpoint();
@@ -7031,15 +7046,17 @@ describe('Endpoint.PatchOrganizationMembersEndpoint', () => {
             const freeStock = vi
                 .spyOn(Group, 'freeStockReservations')
                 .mockRejectedValueOnce(new Error('Failed to free stock'));
-            const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
 
             try {
                 await deleteMembers([member], organization, token);
                 expect(freeStock).toHaveBeenCalledOnce();
-                expect(logError).toHaveBeenCalled();
+                expect(emit).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        body: 'Failed to free the stock of deleted registration',
+                    }),
+                );
             } finally {
                 freeStock.mockRestore();
-                logError.mockRestore();
             }
 
             expect(await Member.getByID(member.id)).toBeUndefined();

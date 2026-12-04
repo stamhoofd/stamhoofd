@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
@@ -8,6 +9,8 @@ import { TicketOrder, TicketPublic } from '@stamhoofd/structures';
 
 import { Context } from '../../../helpers/Context.js';
 import { WebshopAuthHelper } from './WebshopAuthHelper.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 type Params = { id: string };
 
 class Query extends AutoEncoder {
@@ -85,9 +88,10 @@ export class GetTicketsEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                 order.webshopId !== request.params.id ||
                 order.organizationId !== organization.id
             ) {
-                console.error(
-                    'Error: missing order ' + ticket.orderId + ' for ticket ' + ticket.id,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Error: missing order for ticket',
+                });
                 throw new SimpleError({
                     code: 'not_found',
                     message: 'Ticket not found',
@@ -104,9 +108,10 @@ export class GetTicketsEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                     const item = order.data.cart.items.find((i) => i.id === ticket.itemId);
 
                     if (!item) {
-                        console.error(
-                            'Error: missing item ' + ticket.itemId + ' for ticket ' + ticket.id,
-                        );
+                        logger.emit({
+                            severityNumber: SeverityNumber.ERROR,
+                            body: 'Error: missing item for ticket',
+                        });
                         throw new SimpleError({
                             code: 'not_found',
                             message: 'Ticket not found',

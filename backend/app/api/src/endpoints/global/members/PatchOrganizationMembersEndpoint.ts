@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { OneToManyRelation } from '@stamhoofd/node-database';
 import type {
     AutoEncoderPatchType,
@@ -69,6 +70,8 @@ import { PlatformMembershipService } from '../../../services/PlatformMembershipS
 import { shouldCheckIfMemberIsDuplicateForPatch } from './shouldCheckIfMemberIsDuplicate.js';
 import { throwIfDrasticMemberDetailsChange } from './throwIfDrasticMemberDetailsChange.js';
 import { mergeMemberDetails, mergeTwoMembers } from '../../../helpers/MemberMerger.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -919,11 +922,11 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
                     try {
                         await MemberNumberService.assignMemberNumber(member, membership);
                     } catch (error) {
-                        console.error(
-                            'Failed to assign member number',
-                            member.id,
-                            errorDiagnostics(error),
-                        );
+                        logger.emit({
+                            severityNumber: SeverityNumber.ERROR,
+                            body: 'Failed to assign member number',
+                            attributes: { errorType: errorDiagnostics(error).errorType },
+                        });
                         // If the assignment of the member number fails the membership is not created but the member is registered
                         continue;
                     }
@@ -1068,13 +1071,23 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
                 for (const id of updateMembershipsForOrganizations) {
                     await MembershipCharger.updatePrices(id);
                 }
-            }).catch(console.error);
+            }).catch(() =>
+                logger.emit({
+                    body: 'Failed to update organization membership prices',
+                    severityNumber: SeverityNumber.ERROR,
+                }),
+            );
         }
 
         if (shouldUpdateSetupSteps && organization) {
             SetupStepUpdater.updateForOrganization(organization, {
                 types: [SetupStepType.Responsibilities],
-            }).catch(console.error);
+            }).catch(() =>
+                logger.emit({
+                    body: 'Failed to update organization responsibility setup steps',
+                    severityNumber: SeverityNumber.ERROR,
+                }),
+            );
         }
 
         const r = await AuthenticatedStructures.membersBlob(members);
@@ -1362,7 +1375,7 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
             }
         }
 
-        console.log('checkSecurityCode: security code is correct - for ' + member.id);
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Member security code accepted' });
 
         // Grant temporary access to this member without needing to enter the security code again
         await Context.auth.temporarilyGrantMemberAccess(member, PermissionLevel.Full);
@@ -1434,7 +1447,10 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
                 (await this.canMergeWithoutSecurityCode(member, Context.auth.user.email))) ||
             (await Context.auth.canAccessMember(member, PermissionLevel.Write))
         ) {
-            console.log('checkSecurityCode: without security code: allowed for ' + member.id);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Member access permitted without security code',
+            });
         } else if (securityCode) {
             await this.checkSecurityCode(member, securityCode);
         } else {

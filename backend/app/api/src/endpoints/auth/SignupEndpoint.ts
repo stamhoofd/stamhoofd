@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
@@ -16,6 +17,8 @@ import {
 import { Context } from '../../helpers/Context.js';
 import { PasswordForgotService } from '../../services/PasswordForgotService.js';
 import { VerificationCodeService } from '../../services/VerificationCodeService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -73,7 +76,10 @@ export class SignupEndpoint extends Endpoint<Params, Query, Body, ResponseBody> 
         if (!user) {
             if (!u) {
                 // Fail silently because user did exist, and we don't want to expose that the user doesn't exists
-                console.error('Registration failed without an existing user');
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Registration failed without an existing user',
+                });
 
                 throw new SimpleError({
                     code: 'unexpected_error',
@@ -123,7 +129,11 @@ export class SignupEndpoint extends Endpoint<Params, Query, Body, ResponseBody> 
                         type: 'transactional',
                     });
                 })().catch((error) =>
-                    console.error('Failed to send signup notification', errorDiagnostics(error)),
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to send signup notification',
+                        attributes: { errorType: errorDiagnostics(error).errorType },
+                    }),
                 );
             } else {
                 // This is safe, because we are the first one. There is no password yet.
@@ -147,7 +157,11 @@ export class SignupEndpoint extends Endpoint<Params, Query, Body, ResponseBody> 
 
         if (sendCode) {
             VerificationCodeService.send(code, user, organization, request.i18n).catch((error) =>
-                console.error('Failed to send signup verification', errorDiagnostics(error)),
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to send signup verification',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                }),
             );
         }
 

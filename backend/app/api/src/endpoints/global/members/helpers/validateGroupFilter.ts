@@ -1,9 +1,12 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { FilterWrapperMarker, unwrapFilterRecursively } from '@stamhoofd/structures';
 import { Context } from '../../../../helpers/Context.js';
 import { StamhoofdFilterAccessHelper } from '../../../../helpers/StamhoofdFilterAccessHelper.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export async function validateGroupFilter({
     filter,
@@ -43,10 +46,10 @@ export async function validateGroupFilter({
     const groupIds = StamhoofdFilterAccessHelper.getGroupIdsFromFilter(unwrapped.markerValue);
     const groups = await Context.auth.getGroups(groupIds as string[]);
 
-    console.log(
-        'Fetching members for groups before',
-        groups.map((g) => g.settings.name.toString()),
-    );
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: 'Fetching members to validate group filter',
+    });
 
     for (const group of groups) {
         if (!(await Context.auth.canAccessGroup(group, permissionLevel))) {

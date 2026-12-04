@@ -1,6 +1,9 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Country } from '@stamhoofd/types/Country';
 import { IPRangeSet } from '@stamhoofd/utility/IPRange.js';
 import { readFile } from 'fs/promises';
+
+const logger = logs.getLogger('@stamhoofd/redirecter');
 
 export class Geolocator {
     static shared = new Geolocator();
@@ -16,7 +19,10 @@ export class Geolocator {
 
         const text = await readFile(file, { encoding: 'utf-8' });
         set.addText(text, () => {
-            console.error('Failed to parse geolocation range');
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to parse geolocation range',
+            });
         });
     }
 
