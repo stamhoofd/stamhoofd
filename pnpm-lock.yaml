@@ -690,6 +690,9 @@ importers:
       '@stamhoofd/logging':
         specifier: workspace:*
         version: link:../../shared/logging
+      '@stamhoofd/node-application':
+        specifier: workspace:*
+        version: link:../../../packages/node/application
       '@stamhoofd/node-database':
         specifier: workspace:*
         version: link:../../../packages/node/database
@@ -745,6 +748,9 @@ importers:
       '@stamhoofd/backend-middleware':
         specifier: workspace:*
         version: link:../../shared/middleware
+      '@stamhoofd/node-application':
+        specifier: workspace:*
+        version: link:../../../packages/node/application
       '@stamhoofd/node-database':
         specifier: workspace:*
         version: link:../../../packages/node/database
@@ -803,6 +809,9 @@ importers:
       '@stamhoofd/logging':
         specifier: workspace:*
         version: link:../../shared/logging
+      '@stamhoofd/node-application':
+        specifier: workspace:*
+        version: link:../../../packages/node/application
       '@stamhoofd/node-database':
         specifier: workspace:*
         version: link:../../../packages/node/database
@@ -812,9 +821,6 @@ importers:
       '@stamhoofd/node-logging':
         specifier: workspace:*
         version: link:../../../packages/node/logging
-      '@stamhoofd/node-observability':
-        specifier: workspace:*
-        version: link:../../../packages/node/observability
       '@stamhoofd/queues':
         specifier: workspace:*
         version: link:../../shared/queues
@@ -882,15 +888,15 @@ importers:
       '@stamhoofd/models':
         specifier: workspace:*
         version: link:../../shared/models
+      '@stamhoofd/node-application':
+        specifier: workspace:*
+        version: link:../../../packages/node/application
       '@stamhoofd/node-database':
         specifier: workspace:*
         version: link:../../../packages/node/database
       '@stamhoofd/node-logging':
         specifier: workspace:*
         version: link:../../../packages/node/logging
-      '@stamhoofd/node-observability':
-        specifier: workspace:*
-        version: link:../../../packages/node/observability
       '@stamhoofd/node-sql':
         specifier: workspace:*
         version: link:../../../packages/node/sql

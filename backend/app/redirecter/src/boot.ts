@@ -1,3 +1,4 @@
+import type { ApplicationLifecycle } from '@stamhoofd/node-application';
 import { Router, RouterServer } from '@stamhoofd/node-endpoints';
 import { LogMiddleware } from '@stamhoofd/backend-middleware';
 import { Country } from '@stamhoofd/types/Country';
@@ -18,7 +19,7 @@ if (new Date().getTimezoneOffset() !== 0) {
     throw new Error('Process should always run in UTC timezone');
 }
 
-const start = async () => {
+export const boot = async (lifecycle: ApplicationLifecycle) => {
     await Geolocator.shared.load(import.meta.dirname + '/data/belgium.csv', Country.Belgium);
 
     // Netherlands not needed, because it is the current default
@@ -37,7 +38,10 @@ const start = async () => {
     routerServer.addRequestMiddleware(LogMiddleware);
     routerServer.addResponseMiddleware(LogMiddleware);
 
+    let shuttingDown = false;
     const shutdown = async () => {
+        if (shuttingDown) return;
+        shuttingDown = true;
         console.log('Shutting down...');
         // Disable keep alive
         routerServer.defaultHeaders = Object.assign(routerServer.defaultHeaders, {
@@ -55,6 +59,8 @@ const start = async () => {
             console.error('Failed to stop HTTP server:');
             console.error(err);
         }
+
+        await lifecycle.close();
 
         // Should not be needed, but added for security as sometimes a promise hangs somewhere
         process.exit(0);
@@ -75,9 +81,5 @@ const start = async () => {
             process.exit(1);
         });
     });
+    await lifecycle.ready(routerServer.server);
 };
-
-start().catch((error) => {
-    console.error('unhandledRejection', error);
-    process.exit(1);
-});

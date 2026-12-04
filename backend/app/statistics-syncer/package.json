@@ -7,14 +7,15 @@
         "directory": "backend/app/statistics-syncer"
     },
     "type": "module",
-    "main": "./dist/index.js",
+    "main": "./dist/src/application.js",
     "exports": {
         ".": {
-            "types": "./dist-types/index.d.ts",
-            "require": "./dist/index.js"
+            "types": "./dist-types/src/application.d.ts",
+            "import": "./dist/src/application.js",
+            "require": "./dist/src/application.js"
         }
     },
-    "types": "./dist-types/index.d.ts",
+    "types": "./dist-types/src/application.d.ts",
     "files": [
         "dist",
         "dist-types",
@@ -29,7 +30,7 @@
         "clear": "rm -rf ./dist && rm -f *.tsbuildinfo .cache/*.tsbuildinfo",
         "lint": "oxlint . --quiet --type-aware --threads 2",
         "migrations": "pnpm run build:full && node ./dist/migrations.js",
-        "start": "pnpm run build && node --enable-source-maps ./dist/index.js",
+        "start": "pnpm run build && node --enable-source-maps ../../../packages/node/application-production/bin/run.js ./dist/src/application.js",
         "typecheck": "tsc --project tsconfig.test.json --noEmit --composite false --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo",
         "test": "vitest",
         "test:coverage": "vitest --coverage"
@@ -37,9 +38,9 @@
     "dependencies": {
         "@stamhoofd/common-encoding": "workspace:*",
         "@stamhoofd/common-errors": "workspace:*",
+        "@stamhoofd/node-application": "workspace:*",
         "@stamhoofd/node-database": "workspace:*",
         "@stamhoofd/node-logging": "workspace:*",
-        "@stamhoofd/node-observability": "workspace:*",
         "@stamhoofd/backend-env": "workspace:*",
         "@stamhoofd/crons": "workspace:*",
         "@stamhoofd/logging": "workspace:*",
