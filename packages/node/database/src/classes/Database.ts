@@ -1,3 +1,4 @@
+import { errorDiagnostics } from '@stamhoofd/common-errors';
 import fs from 'fs';
 import { AsyncLocalStorage } from 'async_hooks';
 import mysql from 'mysql2/promise';
@@ -255,7 +256,7 @@ export class DatabaseInstance {
                     await this.withCallerStack(() => connection.rollback());
                 } catch (e) {
                     broken = true;
-                    console.error('Failed to rollback transaction', e);
+                    console.error('Failed to rollback transaction', errorDiagnostics(e));
                 }
                 running.state = 'rolledBack';
                 throw error;
@@ -294,7 +295,10 @@ export class DatabaseInstance {
             try {
                 await handler();
             } catch (e) {
-                console.error('Failed to run a handler after the commit of a transaction', e);
+                console.error(
+                    'Failed to run a handler after the commit of a transaction',
+                    errorDiagnostics(e),
+                );
             }
         }
         return result;
@@ -312,23 +316,20 @@ export class DatabaseInstance {
         return process.hrtime();
     }
 
-    logQuery(q, hrstart: [number, number]) {
+    logQuery(_q: unknown, hrstart: [number, number]) {
         if (this.debug) {
             const hrend = process.hrtime(hrstart);
             console.warn(
-                q.sql.replace(/\n+ +/g, '\n'),
+                'SQL query',
                 'started at ' + (hrend[0] * 1000 + hrend[1] / 1000000) + 'ms',
             );
         }
     }
 
-    finishQuery(q, hrstart: [number, number]) {
+    finishQuery(_q: unknown, hrstart: [number, number]) {
         if (this.debug) {
             const hrend = process.hrtime(hrstart);
-            console.log(
-                q.sql.replace(/\s+/g, ' '),
-                'in ' + (hrend[0] * 1000 + hrend[1] / 1000000) + 'ms',
-            );
+            console.log('SQL query', 'in ' + (hrend[0] * 1000 + hrend[1] / 1000000) + 'ms');
         }
     }
 
