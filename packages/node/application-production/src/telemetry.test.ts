@@ -1,0 +1,172 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { ROOT_CONTEXT, SpanKind } from '@opentelemetry/api';
+import { SamplingDecision, TraceIdRatioBasedSampler } from '@opentelemetry/sdk-trace';
+import { afterEach, expect, it, vi } from 'vitest';
+import { productionSampler } from './traces.js';
+
+const entry = new URL('../dist/index.js', import.meta.url).href;
+
+afterEach(() => vi.unstubAllEnvs());
+
+it.each([undefined, '', 'invalid', '-1', '1.01', 'Infinity'])(
+    'uses the default 10%% root ratio for sampler argument %s',
+    (argument) => {
+        vi.stubEnv('OTEL_TRACES_SAMPLER', undefined);
+        vi.stubEnv('OTEL_TRACES_SAMPLER_ARG', argument);
+        const sampler = productionSampler();
+        const expected = new TraceIdRatioBasedSampler(0.1);
+        for (const suffix of ['00000001', '19999998', '19999999', 'ffffffff']) {
+            const traceId = suffix.padStart(32, '0');
+            expect(
+                sampler.shouldSample(ROOT_CONTEXT, traceId, 'test', SpanKind.INTERNAL, {}, [])
+                    .decision,
+            ).toBe(expected.shouldSample(ROOT_CONTEXT, traceId).decision);
+        }
+    },
+);
+
+it.each([
+    ['parentbased_always_on', '0', SamplingDecision.RECORD_AND_SAMPLED],
+    ['parentbased_always_off', '1', SamplingDecision.NOT_RECORD],
+] as const)('supports %s regardless of the configured ratio', (mode, argument, decision) => {
+    vi.stubEnv('OTEL_TRACES_SAMPLER', mode);
+    vi.stubEnv('OTEL_TRACES_SAMPLER_ARG', argument);
+    expect(
+        productionSampler().shouldSample(
+            ROOT_CONTEXT,
+            '12345678901234567890123456789012',
+            'test',
+            SpanKind.INTERNAL,
+            {},
+            [],
+        ).decision,
+    ).toBe(decision);
+});
+
+async function receiveTelemetry(
+    environment: (endpoint: string) => NodeJS.ProcessEnv,
+    stall = false,
+) {
+    const requests: { path: string; body: string }[] = [];
+    const server = createServer((req, res) => {
+        const chunks: Buffer[] = [];
+        req.on('data', (chunk: Buffer) => chunks.push(chunk));
+        req.on('end', () => {
+            requests.push({ path: req.url ?? '', body: Buffer.concat(chunks).toString('utf8') });
+            if (!stall) res.writeHead(200, { 'Content-Type': 'application/x-protobuf' }).end();
+        });
+    }).listen(0, '127.0.0.1');
+    try {
+        await once(server, 'listening');
+        const address = server.address();
+        if (!address || typeof address === 'string') throw new Error('Expected TCP listener');
+        const child = spawn(
+            process.execPath,
+            [
+                '--input-type=module',
+                '-e',
+                `
+                import { logs, ROOT_CONTEXT, SeverityNumber, trace, TraceFlags } from '@opentelemetry/api';
+                import { runProduction } from '${entry}';
+
+                await runProduction({
+                    name: 'production-telemetry-test',
+                    async start(lifecycle) {
+                        await lifecycle.ready();
+                        const tracer = trace.getTracer('test');
+                        const logger = logs.getLogger('test');
+                        tracer.startSpan('test.root', {}, ROOT_CONTEXT).end();
+                        for (const [parent, traceFlags] of [
+                            ['sampled', TraceFlags.SAMPLED],
+                            ['dropped', TraceFlags.NONE],
+                        ]) {
+                            const parentContext = trace.setSpanContext(ROOT_CONTEXT, {
+                                traceId: '12345678901234567890123456789012',
+                                spanId: '1234567890123456',
+                                traceFlags,
+                                isRemote: true,
+                            });
+                            tracer.startActiveSpan('test.' + parent + '.child', {}, parentContext, span => {
+                                if (parent === 'dropped') {
+                                    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'test.info' });
+                                    logger.emit({ severityNumber: SeverityNumber.WARN, body: 'test.warning' });
+                                    logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'test.error' });
+                                }
+                                span.end();
+                            });
+                        }
+                        const start = performance.now();
+                        await lifecycle.close();
+                        if (performance.now() - start > 2500) throw new Error('Telemetry flush exceeded its deadline');
+                    },
+                });
+            `,
+            ],
+            {
+                env: environment(`http://127.0.0.1:${address.port}`),
+                signal: AbortSignal.timeout(8000),
+            },
+        );
+        let stderr = '';
+        child.stderr.on('data', (chunk: Buffer) => {
+            stderr += chunk.toString();
+        });
+        expect((await once(child, 'close'))[0], stderr).toBe(0);
+        return requests;
+    } finally {
+        await new Promise<void>((resolve) => {
+            server.close(() => resolve());
+            server.closeAllConnections();
+        });
+    }
+}
+
+it('exports WARN and ERROR independently of sampling and keeps a sampled parent at root ratio 0', async () => {
+    const requests = await receiveTelemetry((endpoint) => ({
+        OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `${endpoint}/traces`,
+        OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: `${endpoint}/logs`,
+        OTEL_TRACES_SAMPLER_ARG: '0',
+    }));
+    expect(requests.map((request) => request.path).sort()).toEqual(['/logs', '/traces']);
+    const traces = requests.find((request) => request.path === '/traces')?.body;
+    expect(traces).toContain('test.sampled.child');
+    expect(traces).not.toContain('test.dropped.child');
+    expect(traces).not.toContain('test.root');
+    const logs = requests.find((request) => request.path === '/logs')?.body;
+    expect(logs).toContain('test.warning');
+    expect(logs).toContain('test.error');
+    expect(logs).not.toContain('test.info');
+});
+
+it('keeps an unsampled parent at root ratio 1 and exports traces alone through the generic endpoint', async () => {
+    const requests = await receiveTelemetry((endpoint) => ({
+        OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
+        OTEL_TRACES_SAMPLER: 'parentbased_traceidratio',
+        OTEL_TRACES_SAMPLER_ARG: '1',
+    }));
+    expect(requests.map((request) => request.path)).toEqual(['/v1/traces']);
+    expect(requests[0].body).toContain('test.root');
+    expect(requests[0].body).toContain('test.sampled.child');
+    expect(requests[0].body).not.toContain('test.dropped.child');
+});
+
+it('exports logs alone with only the log endpoint configured', async () => {
+    const requests = await receiveTelemetry((endpoint) => ({
+        OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: `${endpoint}/logs`,
+    }));
+    expect(requests.map((request) => request.path)).toEqual(['/logs']);
+    expect(requests[0].body).toContain('test.warning');
+});
+
+it('bounds shutdown when the collector accepts requests but does not respond', async () => {
+    const requests = await receiveTelemetry(
+        (endpoint) => ({
+            OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
+            OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: `${endpoint}/v1/logs`,
+        }),
+        true,
+    );
+    expect(requests.map((request) => request.path).sort()).toEqual(['/v1/logs', '/v1/traces']);
+}, 10000);

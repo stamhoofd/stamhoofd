@@ -30,7 +30,7 @@ stam-run-production ./dist/src/application.js
 ```
 
 - **`stam dev backend`** resolves the [development executable](../application-development/bin/run.js) from the CLI's own dependencies and runs it inside the supervised child. Logs go to the terminal, even when OTLP endpoints are set.
-- **DevOps / PM2** executes the [production executable](../application-production/bin/run.js) from the deployed workspace, with the service's Node heap flags and working directory. It exports WARN and higher log records to `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`. Set `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_ENDPOINT` to enable traces. Producers own the fields they emit; the collector owns forwarding to Better Stack.
+- **DevOps / PM2** executes the [production executable](../application-production/bin/run.js) from the deployed workspace, with the service's Node heap flags and working directory.
 
 To migrate another backend, default-export its `Application` and ensure its build produces `dist/src/application.js`. There are no per-service launcher files, manifests, or runner-selection flags. Both commands expect this path; they do not fall back to `dist/index.js`.
 
@@ -39,3 +39,19 @@ The runtime emits `application.ready` and `application.stopped` at INFO and `app
 The executable also reports unexpected startup failures and unhandled rejections
 to the optional exception sink. Fatal exit waits at most 1.5 seconds for that
 submission, independently of the telemetry flush.
+
+## Production OTLP configuration
+
+Both signals use HTTP/protobuf and are enabled independently:
+
+| Variable                             | Behavior                                                                                                                                                                           |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Explicit collector trace URL, including the path (e.g. `http://127.0.0.1:4318/v1/traces`).                                                                                         |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`        | Collector base URL used for traces if the trace-specific URL is unset. The exporter appends `/v1/traces`.                                                                          |
+| `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`   | Explicit collector log URL (e.g. `http://127.0.0.1:4318/v1/logs`). Sends WARN and higher, including records emitted inside unsampled spans.                                        |
+| `OTEL_TRACES_SAMPLER`                | Defaults to `parentbased_traceidratio`. `parentbased_always_on` and `parentbased_always_off` override the decision for roots only. Child spans follow their parent's sampled flag. |
+| `OTEL_TRACES_SAMPLER_ARG`            | Root ratio between `0` and `1`, inclusive. Unset, blank or invalid values use `0.1` (10%).                                                                                         |
+
+Export requests have a 1.5-second timeout per signal; application shutdown waits up to
+two seconds for both exporters to flush. For production, set the endpoints to the
+collector. The collector owns onward routing and vendor credentials.

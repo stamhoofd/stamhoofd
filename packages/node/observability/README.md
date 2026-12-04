@@ -26,7 +26,7 @@ as uncaught errors.
 
 ## OTLP configuration
 
-The [backend runners](../application/README.md) select log output for all five backend services: the production runner requires `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` and the development runner renders logs locally. For the docs integration, set `OTEL_EXPORTER_OTLP_ENDPOINT` or signal-specific traces/logs endpoint variables
+The [backend runners](../application/README.md#production-otlp-configuration) have their own OTLP and trace sampling configuration. For the docs integration, set `OTEL_EXPORTER_OTLP_ENDPOINT` or signal-specific traces/logs endpoint variables
 at runtime to enable export. The SDK uses HTTP/protobuf and standard OTLP headers.
 `OTEL_SERVICE_NAME` overrides the service name. From `OTEL_RESOURCE_ATTRIBUTES`,
 only `service.version` and `deployment.environment.name` are retained. Instance
