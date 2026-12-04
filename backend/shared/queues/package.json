@@ -26,6 +26,9 @@
         "@stamhoofd/common-errors": "workspace:*"
     },
     "devDependencies": {
+        "@opentelemetry/context-async-hooks": "3.1.1",
+        "@opentelemetry/sdk-logs": "3.1.1",
+        "@opentelemetry/sdk-trace": "3.1.1",
         "oxlint-plugin-stamhoofd": "workspace:*",
         "@stamhoofd/types": "workspace:*",
         "vitest": "4.1.12"

@@ -1,0 +1,76 @@
+import { context, propagation, SpanStatusCode, trace } from '@opentelemetry/api';
+import { registerCron, startCrons, stopCrons } from '@stamhoofd/crons';
+import { initializeTelemetry } from '@stamhoofd/node-application';
+import { Database } from '@stamhoofd/node-database';
+import { expect, it, vi } from 'vitest';
+
+it('runs a scheduled job in an independent trace and records a bounded failure', async () => {
+    let completed: unknown;
+    const databaseSpans: { name: string; parentSpanId?: string }[] = [];
+    const telemetry = initializeTelemetry('cron-test', {
+        traces: () => ({
+            /** Captures completed spans only. */
+            onStart() {},
+            /** Records the scheduled worker and its database operations for parentage assertions. */
+            onEnd(span) {
+                if (span.name === 'mysql.acquire' || span.name === 'mysql.execute') {
+                    databaseSpans.push({
+                        name: span.name,
+                        parentSpanId: span.parentSpanContext?.spanId,
+                    });
+                }
+                if (span.name === 'cron.execute' && span.attributes.worker === 'test_worker') {
+                    completed = {
+                        spanId: span.spanContext().spanId,
+                        parentSpanId: span.parentSpanContext?.spanId,
+                        status: span.status,
+                        attributes: span.attributes,
+                        events: span.events,
+                    };
+                }
+            },
+            /** Nothing is buffered: completed spans are recorded synchronously. */
+            async forceFlush() {},
+            /** The in-memory recorder holds no transport resources. */
+            async shutdown() {},
+        }),
+    });
+    vi.stubGlobal('STAMHOOFD', { ...STAMHOOFD, environment: 'development', CRONS_DISABLED: false });
+    let activeSpanId: string | undefined;
+    try {
+        registerCron('test_worker', async () => {
+            await Database.statement('SELECT 1');
+            activeSpanId = trace.getActiveSpan()?.spanContext().spanId;
+            throw new Error('private cron error');
+        });
+        trace.getTracer('cron-test').startActiveSpan('startup', (startup) => {
+            try {
+                startCrons({ allowReadOnly: true, allowBeforeSeeds: true });
+            } finally {
+                startup.end();
+            }
+        });
+
+        await vi.waitFor(() => {
+            expect(activeSpanId).toBeDefined();
+            expect(completed).toEqual({
+                spanId: activeSpanId,
+                parentSpanId: undefined,
+                status: { code: SpanStatusCode.ERROR },
+                attributes: { worker: 'test_worker', 'error.type': 'execution' },
+                events: [],
+            });
+            expect(databaseSpans.filter((span) => span.parentSpanId === activeSpanId)).toEqual([
+                { name: 'mysql.acquire', parentSpanId: activeSpanId },
+                { name: 'mysql.execute', parentSpanId: activeSpanId },
+            ]);
+        });
+    } finally {
+        stopCrons();
+        vi.unstubAllGlobals();
+        await telemetry.shutdown();
+        trace.disable();
+        context.disable();
+        propagation.disable();
+    }
+});

@@ -1,8 +1,9 @@
 import { Database } from '@stamhoofd/node-database';
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs, ROOT_CONTEXT, SeverityNumber, SpanStatusCode, trace } from '@opentelemetry/api';
 import { sleep } from '@stamhoofd/utility';
 
 const logger = logs.getLogger('@stamhoofd/crons');
+const tracer = trace.getTracer('@stamhoofd/crons');
 
 export type CronJobDefinition = {
     name: string;
@@ -80,17 +81,27 @@ function areCronsRunning(): string | false {
 }
 
 async function runJob(job: CronJobDefinition) {
-    try {
-        await job.method();
-    } catch {
-        logger.emit({
-            eventName: 'worker.failed',
-            severityNumber: SeverityNumber.ERROR,
-            attributes: { worker: job.name },
-        });
-    } finally {
-        job.running = false;
-    }
+    await tracer.startActiveSpan(
+        'cron.execute',
+        { attributes: { worker: job.name } },
+        ROOT_CONTEXT,
+        async (span) => {
+            try {
+                await job.method();
+            } catch {
+                span.setAttribute('error.type', 'execution');
+                span.setStatus({ code: SpanStatusCode.ERROR });
+                logger.emit({
+                    eventName: 'worker.failed',
+                    severityNumber: SeverityNumber.ERROR,
+                    attributes: { worker: job.name },
+                });
+            } finally {
+                job.running = false;
+                span.end();
+            }
+        },
+    );
 }
 
 async function crons(options: { allowReadOnly: boolean; allowBeforeSeeds: boolean }) {
