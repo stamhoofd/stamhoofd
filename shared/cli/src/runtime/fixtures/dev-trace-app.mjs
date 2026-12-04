@@ -1,0 +1,79 @@
+import {
+    context,
+    logs,
+    propagation,
+    SeverityNumber,
+    SpanKind,
+    SpanStatusCode,
+    trace,
+} from '@opentelemetry/api';
+import { createServer } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const tracer = trace.getTracer('fixture');
+const logger = logs.getLogger('fixture');
+
+export default {
+    name: 'api',
+    async start(lifecycle) {
+        const server = createServer((request, response) => {
+            const patch = request.method === 'PATCH';
+            const parent = propagation.extract(context.active(), request.headers);
+            void tracer.startActiveSpan(
+                'http.server.request',
+                {
+                    kind: SpanKind.SERVER,
+                    attributes: {
+                        'http.request.method': request.method,
+                        'http.route': '/invoices',
+                        'http.response.status_code': patch ? 503 : 200,
+                        'url.full': 'private-url',
+                    },
+                },
+                parent,
+                async (root) => {
+                    await tracer.startActiveSpan('mysql.execute', async (span) => {
+                        span.setAttribute('db.operation.name', 'SELECT');
+                        span.setAttribute('stamhoofd.db.tables', ['invoices']);
+                        span.setAttribute('db.query.text', 'private-query');
+                        if (patch) {
+                            logger.emit({
+                                severityNumber: SeverityNumber.WARN,
+                                body: 'Slow invoice lookup',
+                            });
+                            logger.emit({
+                                severityNumber: SeverityNumber.ERROR,
+                                eventName: 'invoices.lookup.failed',
+                                body: 'Invoice lookup failed',
+                            });
+                            span.setStatus({ code: SpanStatusCode.ERROR });
+                            root.setStatus({ code: SpanStatusCode.ERROR });
+                        } else {
+                            logger.emit({ body: 'Invoices loaded' });
+                        }
+                        await delay(patch ? 30 : 15);
+                        span.end();
+                    });
+                    root.end();
+                    response.writeHead(patch ? 503 : 200).end();
+                },
+            );
+        });
+        server.listen(0, '127.0.0.1');
+        await lifecycle.ready(server);
+        try {
+            const url = `http://127.0.0.1:${server.address().port}/invoices?private-url`;
+            await Promise.all(
+                ['GET', 'PATCH'].map(async (method) => {
+                    const response = await fetch(url, { method });
+                    await response.arrayBuffer();
+                }),
+            );
+        } finally {
+            await new Promise((resolve, reject) =>
+                server.close((error) => (error ? reject(error) : resolve())),
+            );
+            await lifecycle.close();
+        }
+    },
+};

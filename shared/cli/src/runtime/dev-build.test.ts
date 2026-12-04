@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import type { DevEvent } from '@stamhoofd/node-dev-tools/events';
-import { openDevEventChannel } from './dev-event-channel.js';
+import { openDevEventChannel } from '@stamhoofd/node-dev-tools/channel';
 import { buildPorts } from '../context/ports.js';
 import type { CliContext } from '../context/create-context.js';
 

@@ -1,5 +1,6 @@
 import net from 'node:net';
 import { randomUUID } from 'node:crypto';
+import type { DevSpan } from './spans.js';
 
 /** Application owners understood by the development footer. */
 export type DevApp = 'shared' | 'dashboard' | 'api' | 'docs' | 'webshop' | 'renderer' | 'stats';
@@ -65,9 +66,9 @@ function validateDevEvent(value: Record<string, unknown>): boolean {
  * STAM_DEV_PROCESS_ID and STAM_DEV_GENERATION share a supervisor's identity;
  * otherwise fresh values are generated. STAM_DEV_TRACEPARENT supplies trace context.
  * @returns An emitter whose close method must be awaited during graceful shutdown.
- * @remarks Missing configuration makes emission a no-op. Socket failure or a queued
- * backlog above four frames permanently disables this emitter; oversized frames
- * are dropped. There is no retry or acknowledgement. The socket is unreferenced
+ * @remarks Missing configuration makes emission a no-op. Socket failure disables
+ * the emitter. Oversized frames and frames exceeding the pending-byte budget
+ * are dropped. Use separate emitters for spans and lifecycle events. The socket is unreferenced
  * so telemetry cannot keep an application alive. No working-directory requirement.
  */
 export function createDevEmitter(app: DevApp, env: NodeJS.ProcessEnv = process.env) {
@@ -80,6 +81,25 @@ export function createDevEmitter(app: DevApp, env: NodeJS.ProcessEnv = process.e
     let sequence = 0;
     let socket: net.Socket | undefined;
     let closed = false;
+    function write(frame: object) {
+        if (closed || !env.STAM_DEV_SOCKET || !env.STAM_DEV_SESSION) return;
+        const line = JSON.stringify(frame) + '\n';
+        const size = Buffer.byteLength(line);
+        if (size > maxEventBytes) return;
+        if (!socket) {
+            socket = net.createConnection(env.STAM_DEV_SOCKET);
+            socket.unref();
+            socket.on('error', () => {
+                closed = true;
+                socket?.destroy();
+            });
+            socket.on('close', () => {
+                closed = true;
+            });
+        }
+        if (socket.writableLength + size > maxEventBytes * 4) return;
+        socket.write(line);
+    }
     return {
         /**
          * Queues an event without waiting for delivery.
@@ -87,26 +107,11 @@ export function createDevEmitter(app: DevApp, env: NodeJS.ProcessEnv = process.e
          * @param fields - Build events must supply cycleId; other events must omit it.
          */
         emit(event: DevEventName, fields: Pick<DevEvent, 'cycleId' | 'errors' | 'failed' | 'startupOwner'> = {}) {
-            if (closed || !env.STAM_DEV_SOCKET || !env.STAM_DEV_SESSION) return;
-            const line = JSON.stringify({ ...fields, ...identity, event, time: process.hrtime.bigint().toString(), sequence: ++sequence }) + '\n';
-            if (Buffer.byteLength(line) > maxEventBytes) return;
-            if (!socket) {
-                socket = net.createConnection(env.STAM_DEV_SOCKET);
-                socket.unref();
-                socket.on('error', () => {
-                    closed = true;
-                    socket?.destroy();
-                });
-                socket.on('close', () => {
-                    closed = true;
-                });
-            }
-            if (socket.writableLength + Buffer.byteLength(line) > maxEventBytes * 4) {
-                closed = true;
-                socket.destroy();
-                return;
-            }
-            socket.write(line);
+            write({ ...fields, ...identity, event, time: process.hrtime.bigint().toString(), sequence: ++sequence });
+        },
+        /** Queues one finished span on a dedicated, best-effort trace connection. */
+        span(span: DevSpan) {
+            write({ version: 1, session: identity.session, span });
         },
         /** Stops further emission and drains the connection, destroying it after 250 ms. */
         async close() {

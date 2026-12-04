@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { backendDevCommand } from './dev-commands.js';
 import type { DevEvent } from '@stamhoofd/node-dev-tools/events';
 import { expect, it } from 'vitest';
-import { openDevEventChannel } from './dev-event-channel.js';
+import { openDevEventChannel } from '@stamhoofd/node-dev-tools/channel';
 
 it('compiles, restarts and shuts down a backend using the CLI-owned watch command', async () => {
     const root = resolve(import.meta.dirname, '../../../..');
