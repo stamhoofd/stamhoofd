@@ -3,6 +3,7 @@ import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { Invoice } from '@stamhoofd/models';
 import { Image, InvoicedBalanceItem, Organization, Payment } from '@stamhoofd/models';
+import { putObject } from '@stamhoofd/node-s3';
 import {
     File,
     getPeppolCategoryCode,
@@ -408,7 +409,7 @@ export class InvoiceXMlService {
             ContentType: 'application/xml',
             ACL: 'private',
         });
-        await Image.getS3Client().send(cmd);
+        await putObject(Image.getS3Client(), cmd);
 
         // Sign the structure so it is accessible
         if (!(await fileStruct.sign())) {

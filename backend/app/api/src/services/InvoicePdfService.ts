@@ -5,6 +5,7 @@ import { signInternal } from '@stamhoofd/backend-env';
 import type { Invoice } from '@stamhoofd/models';
 import { Image, InvoicedBalanceItem, Organization, Payment, Platform } from '@stamhoofd/models';
 import { render } from '@stamhoofd/models/helpers/Handlebars.js';
+import { putObject } from '@stamhoofd/node-s3';
 import type { Address } from '@stamhoofd/structures';
 import {
     CountryHelper,
@@ -255,7 +256,7 @@ export class InvoicePdfService {
             ContentType: 'application/pdf',
             ACL: 'private',
         });
-        await Image.getS3Client().send(cmd);
+        await putObject(Image.getS3Client(), cmd);
 
         // Sign the structure so it is accessible
         if (!(await fileStruct.sign())) {

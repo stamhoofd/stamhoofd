@@ -3,6 +3,7 @@ import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3'; // ES Modules i
 import { column } from '@stamhoofd/node-database';
 import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
+import { putObject } from '@stamhoofd/node-s3';
 import { QueryableModel } from '@stamhoofd/node-sql';
 import type { ResolutionRequest } from '@stamhoofd/structures';
 import { File, Resolution, ResolutionFit, supportedImageTypes } from '@stamhoofd/structures';
@@ -251,7 +252,7 @@ export class Image extends QueryableModel {
                 ACL: isPrivateFile ? 'private' : 'public-read',
             });
 
-            uploadPromises.push(client.send(cmd));
+            uploadPromises.push(putObject(client, cmd));
 
             const _file = new File({
                 id: fileId,
@@ -311,7 +312,7 @@ export class Image extends QueryableModel {
             ContentDisposition: 'attachment',
             ACL: 'private',
         });
-        uploadPromises.push(client.send(cmd));
+        uploadPromises.push(putObject(client, cmd));
 
         await Promise.all(uploadPromises);
         await image.save();

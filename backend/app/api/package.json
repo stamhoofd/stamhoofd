@@ -98,6 +98,7 @@
         "@stamhoofd/object-differ": "workspace:*",
         "@stamhoofd/queues": "workspace:*",
         "@stamhoofd/node-sql": "workspace:*",
+        "@stamhoofd/node-s3": "workspace:*",
         "@stamhoofd/structures": "workspace:*",
         "@stamhoofd/types": "workspace:*",
         "@stamhoofd/utility": "workspace:*",
