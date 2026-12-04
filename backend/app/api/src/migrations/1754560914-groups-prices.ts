@@ -20,12 +20,14 @@ const UNNASSIGNED_KEY = 'unassigned';
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 
     if (STAMHOOFD.platformName.toLowerCase() !== 'stamhoofd') {
-        console.log('skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName);
+        Migration.output.log(
+            'skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName,
+        );
         return;
     }
 
@@ -42,7 +44,7 @@ export async function migratePrices() {
 
         if (allGroups.every((g) => g.settings.prices.length > 0)) {
             // already migrated
-            console.log('Skipping period (already migrated): ' + period.id);
+            Migration.output.log('Skipping period (already migrated): ' + period.id);
             continue;
         }
 

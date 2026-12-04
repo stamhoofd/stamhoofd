@@ -1,7 +1,13 @@
 import chalk from 'chalk';
 
 import type { MigrationOutput } from '@stamhoofd/node-database';
-import { Column, Database, DatabaseInstance, Migration } from '@stamhoofd/node-database';
+import {
+    Column,
+    Database,
+    DatabaseInstance,
+    Migration,
+    terminalMigrationOutput,
+} from '@stamhoofd/node-database';
 import { Version } from '@stamhoofd/structures';
 import path from 'path';
 
@@ -36,7 +42,7 @@ const start = async (output: MigrationOutput) => {
     let killSignalReceived = false;
     const handler = () => {
         // Ignore
-        console.error('Ignoring SIGTERM signal during migration');
+        output.error('Ignoring shutdown signal during migration');
         killSignalReceived = true;
         QueryableModel.shutdownMigrations = true;
     };
@@ -75,7 +81,7 @@ const start = async (output: MigrationOutput) => {
         }
 
         if (killSignalReceived) {
-            console.error(chalk.red('Killing process due to received signal during migration'));
+            output.error(chalk.red('Killing process due to received signal during migration'));
             process.exit(1);
         }
 
@@ -91,7 +97,7 @@ const start = async (output: MigrationOutput) => {
 /** Manual and production migrations stay verbose; test callers can opt out of successful output. */
 export async function run({ verbose = true }: { verbose?: boolean } = {}) {
     await withMigrationOutput(start, verbose).catch((error) => {
-        console.error('unhandledRejection', error);
+        terminalMigrationOutput.error('Failed to run migrations', error);
         process.exit(1);
     });
 }

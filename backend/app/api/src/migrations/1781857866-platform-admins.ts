@@ -47,7 +47,7 @@ export class Admin extends QueryableModel {
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 
@@ -63,7 +63,7 @@ export default new Migration(async () => {
         await Admin.select().first(false);
     } catch (e) {
         if (e.code === 'ER_NO_SUCH_TABLE') {
-            console.error('Migration skipped: admins table does not exist');
+            Migration.output.error('Migration skipped: admins table does not exist');
             return;
         }
         throw e;
@@ -79,11 +79,13 @@ export default new Migration(async () => {
             continue;
         }
 
-        console.log('Converting Platform Admin ', email);
+        Migration.output.log('Converting platform administrator');
 
         // Delete all existing users with this email address
         const deleted = await User.delete().where('email', email);
-        console.log('Deleted ' + deleted.affectedRows + ' users to migrate to new platform user');
+        Migration.output.log(
+            'Deleted ' + deleted.affectedRows + ' users to migrate to new platform user',
+        );
 
         const user = new User();
         user.email = email;
@@ -102,6 +104,6 @@ export default new Migration(async () => {
 
         await user.save();
 
-        console.log('Created Platform Admin ', email);
+        Migration.output.log('Created platform administrator');
     }
 });

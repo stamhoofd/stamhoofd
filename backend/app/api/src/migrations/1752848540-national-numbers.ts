@@ -27,12 +27,14 @@ enum RrnTypes {
 // IMPORTANT: should be executed before the records-configuration-group-filter migration
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 
     if (STAMHOOFD.platformName.toLowerCase() !== 'stamhoofd') {
-        console.log('skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName);
+        Migration.output.log(
+            'skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName,
+        );
         return;
     }
 
@@ -55,7 +57,7 @@ async function migrateNationalNumbers(dryRun = false, doLog = false) {
     }
 
     if (doLog) {
-        console.log(
+        Migration.output.log(
             'Migrated national numbers for organizations with id: ' +
                 Array.from(organizationsWithNumbers)
                     .map((x) => `"${x}"`)
@@ -225,7 +227,7 @@ function getType(record: RecordSettings, doLog: boolean): RrnTypes {
     }
 
     if (doLog) {
-        console.log('Unknown rrn type: ', record.name.toString());
+        Migration.output.log('Unrecognized national number record type');
     }
 
     return RrnTypes.Unknown;
@@ -289,13 +291,13 @@ function setRemainingNumbers(
                 if (existing) {
                     if (existing.nationalRegisterNumber !== null) {
                         if (doLog) {
-                            console.log(
+                            Migration.output.log(
                                 `Debtor is existing parent, but parent already has rrn (memberId: ${member.id})`,
                             );
                         }
                     } else {
                         if (doLog) {
-                            console.log(
+                            Migration.output.log(
                                 `Debtor is existing parent, but parent does not have rrn -> set (memberId: ${member.id})`,
                             );
                         }
@@ -305,7 +307,7 @@ function setRemainingNumbers(
 
                     if (existing.address === null && debtor.address !== null) {
                         if (doLog) {
-                            console.log(
+                            Migration.output.log(
                                 `Debtor has address, but parent does not -> set address (memberId: ${member.id})`,
                             );
                         }
@@ -314,7 +316,7 @@ function setRemainingNumbers(
                     }
                 } else {
                     if (doLog) {
-                        console.log(`Added debtor as parent, memberId: ${member.id})`);
+                        Migration.output.log(`Added debtor as parent (member ID: ${member.id})`);
                     }
                     member.details.parents.push(debtor);
                     numbersThatCouldNotBeSet.delete(nr);
@@ -322,7 +324,7 @@ function setRemainingNumbers(
             }
         } else {
             if (doLog) {
-                console.log(`Multiple debtors found for member with id: ${member.id}`);
+                Migration.output.log(`Multiple debtors found for member with id: ${member.id}`);
             }
         }
     }
@@ -406,14 +408,14 @@ function setRemainingNumbers(
         }
 
         if (doLog) {
-            console.log('added parents', `(memberId: ${member.id})`);
+            Migration.output.log(`Added parents (member ID: ${member.id})`);
         }
     }
 }
 
 function rrnTypeToParentType(type: RrnTypes): ParentType | null {
     if (type === RrnTypes.Member) {
-        console.error('rrn type is member');
+        Migration.output.error('rrn type is member');
         return null;
     }
 

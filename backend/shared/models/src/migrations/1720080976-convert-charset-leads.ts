@@ -7,18 +7,18 @@ import { Database, Migration } from '@stamhoofd/node-database';
  * todo: will we keep the leads table after the migration?
  */
 export default new Migration(async () => {
-    process.stdout.write('\n');
+    Migration.output.log('');
 
     if (
         STAMHOOFD.userMode === 'platform' &&
         (STAMHOOFD.environment === 'production' || STAMHOOFD.environment === 'staging')
     ) {
-        console.log('Skipped update leads charset for userMode platform in production.');
+        Migration.output.log('Skipped update leads charset for userMode platform in production.');
         return Promise.resolve();
     }
 
     const hasTable = await tableExists('leads');
-    console.log('Has leads table: ' + hasTable);
+    Migration.output.log('Has leads table: ' + hasTable);
 
     if (hasTable) {
         await convertTable('leads');
@@ -51,7 +51,7 @@ async function convertTable(name: string): Promise<void> {
     await Database.beginTransaction(async () => {
         await Database.statement('set foreign_key_checks=0;');
 
-        console.log('Start converting charset of table: ' + name);
+        Migration.output.log('Start converting charset of table: ' + name);
         await Database.statement(
             'ALTER TABLE `' +
                 name +

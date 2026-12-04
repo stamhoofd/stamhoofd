@@ -3,14 +3,14 @@ import { Platform } from '@stamhoofd/models';
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 
     const platform = await Platform.getForEditing();
 
     if (!platform.config.featureFlags.includes('uitpas')) {
-        console.log('Platform does not have the uitpas feature flag, nothing to migrate');
+        Migration.output.log('Platform does not have the uitpas feature flag, nothing to migrate');
         return;
     }
 
@@ -21,5 +21,5 @@ export default new Migration(async () => {
     await platform.save();
     await Platform.clearCache();
 
-    console.log('Removed the uitpas feature flag from the platform config');
+    Migration.output.log('Removed the uitpas feature flag from the platform config');
 });

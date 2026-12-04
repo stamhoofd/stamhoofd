@@ -6,10 +6,10 @@ export default new Migration(async () => {
         STAMHOOFD.environment !== 'development' &&
         STAMHOOFD.platformName.toLowerCase() !== 'stamhoofd'
     ) {
-        console.log('Skipped');
+        Migration.output.log('Skipped');
         return;
     }
 
-    console.log('Deleting all default email templates');
+    Migration.output.log('Deleting all default email templates');
     await EmailTemplate.delete().where('organizationId', null);
 });

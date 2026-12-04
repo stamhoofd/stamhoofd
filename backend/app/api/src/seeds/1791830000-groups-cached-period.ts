@@ -24,7 +24,7 @@ export async function fillGroupCachedPeriods() {
             }
             const period = periods.get(group.periodId);
             if (!period) {
-                console.error(
+                Migration.output.error(
                     `No period found for group ${group.id} (periodId: ${group.periodId})`,
                 );
                 return;
@@ -38,7 +38,7 @@ export async function fillGroupCachedPeriods() {
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 

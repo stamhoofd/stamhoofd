@@ -104,6 +104,10 @@ table:
 await Migration.runAll(__dirname + '/migrations', { database: statistics });
 ```
 
+Use `Migration.output.log(message)` and `Migration.output.error(message, cause)`
+for operator messages inside migration bodies. They use the runner's `output`
+option, so callers can stream progress, buffer it, or keep it quiet.
+
 ## Running tests
 
 To run tests, make sure you create a .env file first. Setup a test database and run the migrations first.

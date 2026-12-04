@@ -12,8 +12,8 @@ export async function initPublishedAtForPublishedDocuments() {
 }
 
 export default new Migration(async () => {
-    process.stdout.write('\n');
-    console.log('Start init published at for published documents.');
+    Migration.output.log('');
+    Migration.output.log('Start init published at for published documents.');
     await initPublishedAtForPublishedDocuments();
 
     return Promise.resolve();

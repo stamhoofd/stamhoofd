@@ -26,12 +26,14 @@ import { GroupService } from '../services/GroupService.js';
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 
     if (STAMHOOFD.platformName.toLowerCase() !== 'stamhoofd') {
-        console.log('skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName);
+        Migration.output.log(
+            'skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName,
+        );
         return;
     }
 
@@ -62,7 +64,7 @@ async function start(dryRun: boolean) {
                 return;
             }
 
-            console.log('Organization: ' + organization.name);
+            Migration.output.log('Migrating organization registration periods');
 
             // sort groups by start date
             groups.sort((a, b) => a.settings.startDate.getTime() - b.settings.startDate.getTime());

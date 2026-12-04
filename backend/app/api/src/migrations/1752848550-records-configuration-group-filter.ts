@@ -33,12 +33,14 @@ export async function startMigration(dryRun = false) {
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 
     if (STAMHOOFD.platformName.toLowerCase() !== 'stamhoofd') {
-        console.log('skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName);
+        Migration.output.log(
+            'skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName,
+        );
         return;
     }
 
@@ -632,8 +634,8 @@ class GroupsPropertyFiltersTracker {
             try {
                 StamhoofdFilterHelper.throwIfHasOrFilter(filter, ['registrations']);
             } catch (e) {
-                console.error('Error:', e);
-                console.error(`${type}: ${JSON.stringify(filter)}`);
+                Migration.output.error('Error:', e);
+                Migration.output.error('Unsupported configuration filter');
                 throw e;
             }
         });
@@ -1017,7 +1019,7 @@ class PropertyChangesLoggerHelper {
             // fs.appendFileSync(PropertyChangesLoggerHelper.FILE_PATH, text);
             throw new Error('not implemented');
         } catch (err) {
-            console.error('Error writing file:', err);
+            Migration.output.error('Error writing file:', err);
         }
     }
 
@@ -1172,13 +1174,12 @@ class OrganizationHandler {
                 messagesToSkip.some((m) => e?.message?.includes?.(m)) ||
                 testSkip.has(organization.id + name)
             ) {
-                console.error('ignored error:');
-                console.error(e);
+                Migration.output.error('ignored error:');
+                Migration.output.error('Migration step failed', e);
                 return;
             }
 
-            console.error('organization:', organization.id);
-            console.error('name:', name);
+            Migration.output.error(`organization: ${organization.id}`);
 
             throw e;
         }
@@ -1192,8 +1193,8 @@ class OrganizationHandler {
                         continue;
                     }
                 } catch (e) {
-                    console.error('Error:', e);
-                    console.error('key:', key);
+                    Migration.output.error('Error:', e);
+
                     throw e;
                 }
 

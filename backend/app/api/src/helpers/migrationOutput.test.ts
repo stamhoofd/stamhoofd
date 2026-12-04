@@ -6,11 +6,13 @@ describe('migration output', () => {
 
     beforeEach(() => {
         messages = [];
-        vi.spyOn(console, 'log').mockImplementation((message: string) => {
-            messages.push(`stdout: ${message}`);
+        vi.spyOn(process.stdout, 'write').mockImplementation((message) => {
+            messages.push(`stdout: ${String(message).trimEnd()}`);
+            return true;
         });
-        vi.spyOn(console, 'error').mockImplementation((message: string) => {
-            messages.push(`stderr: ${message}`);
+        vi.spyOn(process.stderr, 'write').mockImplementation((message) => {
+            messages.push(`stderr: ${String(message).trimEnd()}`);
+            return true;
         });
     });
 
@@ -85,10 +87,10 @@ describe('migration output', () => {
             output.log('[Migration] Running other.sql');
             output.error('[Migration] other.sql failed');
         }, false);
-        console.log('SSO server started.');
+        process.stdout.write('SSO server started.\n');
         finish();
         await migration;
-        console.log('Running tests.');
+        process.stdout.write('Running tests.\n');
 
         expect(messages).toEqual([
             'stdout: [Migration] Running other.sql',

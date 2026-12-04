@@ -25,7 +25,7 @@ export async function splitSharedEventWaitingLists() {
 
     const sharedWaitingListIds = rows.map((row) => row[Group.table]['waitingListId'] as string);
     if (sharedWaitingListIds.length === 0) {
-        console.log('No shared event waiting lists found');
+        Migration.output.log('No shared event waiting lists found');
         return;
     }
 
@@ -56,7 +56,7 @@ export async function splitSharedEventWaitingLists() {
             .count();
 
         if (registrationCount > 0) {
-            console.log(
+            Migration.output.log(
                 `Skipped waiting list ${waitingList.id}: ${registrationCount} registrations, used by ${groups.length} events`,
             );
             continue;
@@ -69,7 +69,7 @@ export async function splitSharedEventWaitingLists() {
             for (const group of groups) {
                 const event = await Event.getByID(group.eventId!);
                 if (!event) {
-                    console.log(
+                    Migration.output.log(
                         `Skipped group ${group.id} of waiting list ${waitingList.id}: event ${group.eventId} not found`,
                     );
                     continue;
@@ -87,7 +87,7 @@ export async function splitSharedEventWaitingLists() {
             }
         });
 
-        console.log(
+        Migration.output.log(
             `Split waiting list ${waitingList.id} (organization ${waitingList.organizationId}): created ${copies} copies for ${groups.length} events`,
         );
     }
@@ -116,7 +116,7 @@ async function copyWaitingList(waitingList: Group, group: Group, event: Event) {
 }
 
 export default new Migration(async () => {
-    process.stdout.write('\n');
-    console.log('Start splitting shared event waiting lists.');
+    Migration.output.log('');
+    Migration.output.log('Start splitting shared event waiting lists.');
     await splitSharedEventWaitingLists();
 });

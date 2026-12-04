@@ -4,11 +4,11 @@ import { RegistrationPeriodService } from '@stamhoofd/models/services/Registrati
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment == 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 
-    process.stdout.write('\n');
+    Migration.output.log('');
 
     if (STAMHOOFD.userMode === 'platform') {
         await RegistrationPeriodService.updatePreviousNextPeriods(null);
@@ -17,14 +17,14 @@ export default new Migration(async () => {
             await RegistrationPeriodService.updatePreviousNextPeriods(organization.id);
         }
     }
-    console.log('Updated periods');
+    Migration.output.log('Updated periods');
 
     // Now update platform
     const platform = await Platform.getForEditing();
     await platform.setPreviousPeriodId();
     await platform.save();
 
-    console.log('Updated platform');
+    Migration.output.log('Updated platform');
 
     // Do something here
     return Promise.resolve();

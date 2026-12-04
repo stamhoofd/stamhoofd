@@ -8,7 +8,7 @@ import { STPackageService } from '../services/STPackageService.js';
 export default new Migration(async () => {
     const platform = await Platform.getForEditing();
     if (platform.membershipOrganizationId) {
-        console.log('Membership organization already created.');
+        Migration.output.log('Membership organization already created.');
         return;
     }
 
@@ -40,7 +40,7 @@ export default new Migration(async () => {
     }
     await registrationPeriod.save();
 
-    console.log('Creating membership organization...');
+    Migration.output.log('Creating membership organization...');
     const organization = new Organization();
     organization.name = STAMHOOFD.platformName;
     organization.uri = Formatter.slug(STAMHOOFD.platformName);

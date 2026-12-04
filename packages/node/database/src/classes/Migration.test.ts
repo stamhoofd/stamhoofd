@@ -9,6 +9,7 @@ describe('Migration.runAll', () => {
     const migrationFile = '1773930130-scoped-test-table.sql';
     let other: DatabaseInstance;
     let ranSuccessfully: boolean;
+    const output: string[] = [];
 
     async function withoutSelectedDatabase(
         handler: (instance: DatabaseInstance) => Promise<void>,
@@ -39,7 +40,30 @@ describe('Migration.runAll', () => {
         });
         other = new DatabaseInstance({ database: databaseName });
 
-        ranSuccessfully = await Migration.runAll(folder, { database: other });
+        const getMigration = Migration.getMigration.bind(Migration);
+        const migrationLoader = vi
+            .spyOn(Migration, 'getMigration')
+            .mockImplementation(async (file) => {
+                const migration = await getMigration(file);
+                if (file.endsWith(migrationFile) && migration) {
+                    return new Migration(async () => {
+                        await migration.up();
+                        Migration.output.log('Created scoped test table');
+                    });
+                }
+                return migration;
+            });
+        try {
+            ranSuccessfully = await Migration.runAll(folder, {
+                database: other,
+                output: {
+                    log: (message) => output.push(message),
+                    error: (message) => output.push(message),
+                },
+            });
+        } finally {
+            migrationLoader.mockRestore();
+        }
     });
 
     afterAll(async () => {
@@ -67,6 +91,13 @@ describe('Migration.runAll', () => {
             { nestTables: false },
         );
         expect(defaultRows).toHaveLength(0);
+    });
+
+    test('Routes migration body output between the runner progress messages', () => {
+        const index = output.indexOf('Created scoped test table');
+        expect(index).toBeGreaterThan(0);
+        expect(output[index - 1]).toBe(`[Migration] Running ${migrationFile}`);
+        expect(output[index + 1]).toBe(`[Migration] ✓ Migration ${migrationFile} ran successfully`);
     });
 
     test('Runs nothing a second time, so it can run against a database that is up to date', async () => {

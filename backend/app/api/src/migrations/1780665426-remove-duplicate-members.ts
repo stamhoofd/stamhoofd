@@ -19,12 +19,12 @@ type MergeType = {
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 
     if (STAMHOOFD.platformName.toLowerCase() !== 'stamhoofd') {
-        console.log('skipped for platform (already ran): ' + STAMHOOFD.platformName);
+        Migration.output.log('skipped for platform (already ran): ' + STAMHOOFD.platformName);
         return;
     }
 
@@ -76,11 +76,8 @@ export default new Migration(async () => {
 
     for (const duplicate of duplicates) {
         if (mergedIntoSet.has(duplicate.b.id)) {
-            console.log(
-                'Found chained duplicate in wrong order',
-                duplicate.a.id,
-                'and',
-                duplicate.b.id,
+            Migration.output.log(
+                `Found chained duplicate in wrong order ${duplicate.a.id} and ${duplicate.b.id}`,
             );
             continue; // Already merged this one
         }
@@ -90,21 +87,13 @@ export default new Migration(async () => {
         }
 
         if (deletedSet.has(duplicate.a.id)) {
-            console.log('Skipping duplicate', duplicate.a.id, 'because it was already deleted');
+            Migration.output.log(
+                `Skipping duplicate ${duplicate.a.id} because it was already deleted`,
+            );
             continue; // Already deleted this one
         }
 
-        console.log(
-            'Found duplicate member',
-            duplicate.a.id,
-            duplicate.a.createdAt,
-            'and',
-            duplicate.b.id,
-            duplicate.b.createdAt,
-            'with name',
-            duplicate.a.firstName,
-            duplicate.a.lastName,
-        );
+        Migration.output.log(`Found duplicate member ${duplicate.a.id} and ${duplicate.b.id}`);
         deletedSet.add(duplicate.b.id);
         mergedIntoSet.add(duplicate.a.id);
 
@@ -113,12 +102,7 @@ export default new Migration(async () => {
         const [memberB] = await Member.getBlobByIds(duplicate.b.id);
 
         if (memberA.details.name !== memberB.details.name) {
-            console.warn(
-                'Member names do not match',
-                memberA.details.name,
-                'and',
-                memberB.details.name,
-            );
+            Migration.output.error('Member names do not match');
             continue; // Names do not match, cannot merge
         }
 
@@ -126,17 +110,12 @@ export default new Migration(async () => {
             memberA.details.birthDayFormatted === null ||
             memberA.details.birthDayFormatted !== memberB.details.birthDayFormatted
         ) {
-            console.warn(
-                'Member birthday do not match',
-                memberA.details.birthDayFormatted,
-                'and',
-                memberB.details.birthDayFormatted,
-            );
+            Migration.output.error('Member birthday do not match');
             continue; // Names do not match, cannot merge
         }
 
         if (!shouldCheckIfMemberIsDuplicate(memberA)) {
-            console.log('Skipping merge because not eligible for duplicate check');
+            Migration.output.log('Skipping merge because not eligible for duplicate check');
             continue;
         }
 

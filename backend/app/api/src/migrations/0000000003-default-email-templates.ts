@@ -8,12 +8,12 @@ export default new Migration(async () => {
         .where('organizationId', null)
         .first(false);
     if (firstEmailTemplate) {
-        console.log('Skipped, email templates already exist');
+        Migration.output.log('Skipped, email templates already exist');
         return;
     }
 
     // Insert defaults
-    console.log('Inserting default email templates');
+    Migration.output.log('Inserting default email templates');
     const sqlStatement = await fs.readFile(
         import.meta.dirname + '/data/default-email-templates.sql',
         { encoding: 'utf-8' },

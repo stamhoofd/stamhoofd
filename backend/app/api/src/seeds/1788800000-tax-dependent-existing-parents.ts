@@ -30,7 +30,7 @@ export function markSingleTaxDependentParent(member: Member): boolean {
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 
@@ -52,7 +52,7 @@ export default new Migration(async () => {
         },
     });
 
-    console.log(
+    Migration.output.log(
         'Marked a tax dependent parent for ' + updated + ' of ' + result.total + ' members',
     );
 });

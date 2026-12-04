@@ -13,11 +13,11 @@ import { FEE_PAYMENT_REFERENCE_PREFIX } from '../services/ApplicationFeeService.
  */
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        console.log('skipped in tests');
+        Migration.output.log('skipped in tests');
         return;
     }
 
-    console.log('Start fixing paidAt of application fee payments.');
+    Migration.output.log('Start fixing paidAt of application fee payments.');
 
     let fixed = 0;
     let skipped = 0;
@@ -39,7 +39,7 @@ export default new Migration(async () => {
             for (const payment of payments) {
                 const day = parseDay(payment.reference);
                 if (!day) {
-                    console.warn('Unparsable reference, skipping', payment.id, payment.reference);
+                    Migration.output.error(`Unparsable reference, skipping ${payment.id}`);
                     skipped++;
                     continue;
                 }
@@ -48,10 +48,8 @@ export default new Migration(async () => {
                     .filter((b) => b.paymentId === payment.id)
                     .map((b) => b.balanceItemId);
                 if (itemIds.length < 1 || itemIds.length > 2) {
-                    console.warn(
-                        'Unexpected number of balance items, skipping',
-                        payment.id,
-                        itemIds.length,
+                    Migration.output.error(
+                        `Unexpected number of balance items, skipping ${payment.id} ${itemIds.length}`,
                     );
                     skipped++;
                     continue;
@@ -86,7 +84,7 @@ export default new Migration(async () => {
         },
     });
 
-    console.log(
+    Migration.output.log(
         `Finished fixing paidAt of application fee payments: ${fixed} fixed, ${skipped} skipped of ${result.total} payments.`,
     );
 });
