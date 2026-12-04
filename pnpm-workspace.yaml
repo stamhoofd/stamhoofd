@@ -17,6 +17,8 @@ packages:
     - 'packages/node/logging'
     - 'packages/node/dev-tools'
     - 'packages/node/application'
+    - 'packages/node/application-development'
+    - 'packages/node/application-production'
     - 'packages/node/observability'
     - 'packages/node/nuxt-observability'
     - 'packages/node/opentelemetry-terminal'
