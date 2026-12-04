@@ -70,11 +70,20 @@ export class PatchDocumentEndpoint extends Endpoint<Params, Query, Body, Respons
                 document.data.patchOrPut(patch.data);
             }
 
-            if (
-                patch.status &&
-                (document.status !== DocumentStatus.MissingData ||
-                    patch.status === DocumentStatus.Deleted)
-            ) {
+            if (patch.status === DocumentStatus.Deleted) {
+                const template = await this.getTemplate(document);
+                await template.deleteDocument(document);
+                if (document.existsInDatabase) {
+                    updatedDocuments.push(document.getStructure());
+                }
+                continue;
+            }
+
+            if (patch.status && document.status === DocumentStatus.Deleted) {
+                await this.checkRestorable(document);
+            }
+
+            if (patch.status && document.status !== DocumentStatus.MissingData) {
                 document.status = patch.status;
             }
 
@@ -82,15 +91,7 @@ export class PatchDocumentEndpoint extends Endpoint<Params, Query, Body, Respons
                 document.status === DocumentStatus.Draft ||
                 document.status === DocumentStatus.Published
             ) {
-                const template = await DocumentTemplate.getByID(document.templateId);
-                if (!template) {
-                    throw new SimpleError({
-                        code: 'not_found',
-                        message: 'Document not found',
-                        human: $t('%EL'),
-                    });
-                }
-
+                const template = await this.getTemplate(document);
                 document.status = template.status;
             }
 
@@ -162,5 +163,46 @@ export class PatchDocumentEndpoint extends Endpoint<Params, Query, Body, Respons
         }
 
         return new Response(updatedDocuments);
+    }
+
+    /**
+     * A registration that matches again after a deletion gets a new document. Restoring the deleted one
+     * next to it would give the registration two active documents (for example two numbered certificates).
+     */
+    private async checkRestorable(document: Document) {
+        if (!document.registrationId) {
+            return;
+        }
+        const others = await Document.where(
+            {
+                templateId: document.templateId,
+                registrationId: document.registrationId,
+                status: { sign: '!=', value: DocumentStatus.Deleted },
+                id: { sign: '!=', value: document.id },
+            },
+            { limit: 1 },
+        );
+        if (others.length > 0) {
+            throw new SimpleError({
+                code: 'document_replaced',
+                message: 'This registration already has another document for the same template',
+                human: $t(
+                    'Dit document kan niet teruggezet worden omdat er voor deze inschrijving intussen al een nieuw document werd aangemaakt.',
+                ),
+                field: 'status',
+            });
+        }
+    }
+
+    private async getTemplate(document: Document) {
+        const template = await DocumentTemplate.getByID(document.templateId);
+        if (!template) {
+            throw new SimpleError({
+                code: 'not_found',
+                message: 'Document not found',
+                human: $t('%EL'),
+            });
+        }
+        return template;
     }
 }

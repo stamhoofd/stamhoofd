@@ -20,17 +20,20 @@ export class DocumentActionBuilder {
     navigationActions: NavigationActions;
     template: DocumentTemplatePrivate;
     addDocument?: (document: DocumentStruct) => void;
+    onDocumentsDeleted?: () => void;
     $context: SessionContext;
 
     constructor(settings: {
         navigationActions: NavigationActions;
         template: DocumentTemplatePrivate;
         addDocument?: (document: DocumentStruct) => void;
+        onDocumentsDeleted?: () => void;
         $context: SessionContext;
     }) {
         this.navigationActions = settings.navigationActions;
         this.template = settings.template;
         this.addDocument = settings.addDocument;
+        this.onDocumentsDeleted = settings.onDocumentsDeleted;
         this.$context = settings.$context;
     }
 
@@ -213,6 +216,7 @@ export class DocumentActionBuilder {
                     originalDocument.deepSet(d);
                 }
             }
+            this.onDocumentsDeleted?.();
             new Toast(documents.length === 1 ? $t('%KN') : $t('%KF', { count: documents.length.toString() }), 'success').show();
         } catch (e) {
             Toast.fromError(e).show();
