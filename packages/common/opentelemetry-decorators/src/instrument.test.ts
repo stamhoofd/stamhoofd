@@ -1,3 +1,4 @@
+import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
@@ -90,4 +91,26 @@ it('ends failed spans and preserves errors without recording their secret-bearin
     expect(span.status.code).toBe(2);
     expect(span.events).toEqual([]);
     expect(span.status.message).toBeUndefined();
+});
+
+it('uses the service tracer for both successful and failed operations', async () => {
+    const options = { tracer: trace.getTracer('statistics') };
+    const error = new Error('private details');
+    expect(await withSpan('success', async () => 42, options)).toBe(42);
+    await expect(
+        withSpan(
+            'failure',
+            async () => {
+                throw error;
+            },
+            options,
+        ),
+    ).rejects.toBe(error);
+    const [success, failure] = exporter.getFinishedSpans();
+    expect(success.instrumentationScope.name).toBe('statistics');
+    expect(success.attributes).toEqual({});
+    expect(failure.instrumentationScope.name).toBe('statistics');
+    expect(failure.attributes).toEqual({});
+    expect(failure.status).toEqual({ code: SpanStatusCode.ERROR });
+    expect(failure.events).toEqual([]);
 });

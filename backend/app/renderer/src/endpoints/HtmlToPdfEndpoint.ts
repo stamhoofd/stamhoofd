@@ -1,4 +1,4 @@
-import { isSpanContextValid, logs, SeverityNumber, TraceFlags } from '@opentelemetry/api';
+import { isSpanContextValid, logs, SeverityNumber, SpanStatusCode, TraceFlags, trace } from '@opentelemetry/api';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
@@ -17,6 +17,8 @@ import { FileCache } from '../helpers/FileCache.js';
 import { htmlToPdfRoute } from '../helpers/traceRendererHttpRequest.js';
 
 const logger = logs.getLogger('@stamhoofd/backend-renderer');
+
+const tracer = trace.getTracer('@stamhoofd/backend-renderer');
 
 type Params = Record<string, never>;
 type Body = undefined;
@@ -233,36 +235,43 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
         }
     }
 
-    /**
-     * This will move to a different external service
-     */
     async htmlToPdf(html: string, options: { retryCount: number; startDate: Date }): Promise<Uint8Array | null> {
-        const response = await HtmlToPdfEndpoint.useBrowser(async (browser) => {
-            try {
-                // Create a new page
-                const page = await browser.newPage();
-                await page.setJavaScriptEnabled(false);
-                await page.emulateMediaType('screen');
-                await page.setContent(html, { waitUntil: 'load' });
+        const response = await HtmlToPdfEndpoint.useBrowser(browser =>
+            tracer.startActiveSpan('pdf.render', async (span) => {
+                try {
+                    const retry = 2 - options.retryCount;
+                    if (Number.isInteger(retry) && retry >= 0 && retry <= 2) {
+                        span.setAttribute('retry.count', retry);
+                    }
+                    // Create a new page
+                    const page = await browser.newPage();
+                    await page.setJavaScriptEnabled(false);
+                    await page.emulateMediaType('screen');
+                    await page.setContent(html, { waitUntil: 'load' });
 
-                // Downlaod the PDF
-                const pdf = await page.pdf({
-                    // path: directory + this.id + '.pdf',
-                    margin: { top: '50px', right: '50px', bottom: '50px', left: '50px' },
-                    printBackground: true,
-                    format: 'A4',
-                    preferCSSPageSize: true,
-                    displayHeaderFooter: false,
-                });
-                await page.close();
+                    // Downlaod the PDF
+                    const pdf = await page.pdf({
+                        // path: directory + this.id + '.pdf',
+                        margin: { top: '50px', right: '50px', bottom: '50px', left: '50px' },
+                        printBackground: true,
+                        format: 'A4',
+                        preferCSSPageSize: true,
+                        displayHeaderFooter: false,
+                    });
+                    await page.close();
 
-                logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Rendered document pdf' });
-                return pdf;
-            } catch (error) {
-                logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to render document pdf', attributes: { errorType: errorDiagnostics(error).errorType } });
-                return null;
-            }
-        });
+                    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Rendered document pdf' });
+                    return pdf;
+                } catch (error) {
+                    span.setAttribute('error.type', 'render');
+                    span.setStatus({ code: SpanStatusCode.ERROR });
+                    logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to render document pdf', attributes: { errorType: errorDiagnostics(error).errorType } });
+                    return null;
+                } finally {
+                    span.end();
+                }
+            }),
+        );
         if (response === null && options.retryCount > 0 && new Date().getTime() - options.startDate.getTime() < 15000) {
             // Retry
             return await this.htmlToPdf(html, { ...options, retryCount: options.retryCount - 1 });

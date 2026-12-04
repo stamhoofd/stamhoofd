@@ -1,4 +1,5 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs, SeverityNumber, trace } from '@opentelemetry/api';
+import { instrument, withSpan } from '@stamhoofd/common-opentelemetry-decorators';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type {
     AuditLog,
@@ -87,6 +88,7 @@ import { Context } from './Context.js';
 import { fillRecipientReplacements } from './EmailBuilder.js';
 import { TwoFactorHelper } from './TwoFactorHelper.js';
 
+const tracer = trace.getTracer('@stamhoofd/backend');
 const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
@@ -271,6 +273,8 @@ export class AuthenticatedStructures {
         return structs;
     }
 
+    /** Loads period data in batches and assembles the registration periods visible to the caller. */
+    @instrument('organization.period_groups', { tracer })
     static async organizationRegistrationPeriods(
         organizationRegistrationPeriods: OrganizationRegistrationPeriod[],
         periods?: RegistrationPeriod[],
@@ -393,6 +397,8 @@ export class AuthenticatedStructures {
         });
     }
 
+    /** Assembles organization responses with their registration periods and accessible webshops. */
+    @instrument('organization.assemble', { tracer })
     static async organizations(organizations: Organization[]): Promise<OrganizationStruct[]> {
         if (organizations.length === 0) {
             return [];
@@ -505,37 +511,48 @@ export class AuthenticatedStructures {
             }
         }
 
-        // Get webshop previews
-        const webshops =
-            organizationIdsToGetWebshopsFor.length > 0
-                ? await Webshop.where(
-                      {
-                          organizationId: {
-                              sign: 'IN',
-                              value: organizationIdsToGetWebshopsFor,
-                          },
-                      },
-                      { select: Webshop.selectColumnsWithout(undefined, 'products', 'categories') },
-                  )
-                : [];
+        const webshopPreviews = await withSpan(
+            'organization.webshop_previews',
+            async () => {
+                const webshops =
+                    organizationIdsToGetWebshopsFor.length > 0
+                        ? await Webshop.where(
+                              {
+                                  organizationId: {
+                                      sign: 'IN',
+                                      value: organizationIdsToGetWebshopsFor,
+                                  },
+                              },
+                              {
+                                  select: Webshop.selectColumnsWithout(
+                                      undefined,
+                                      'products',
+                                      'categories',
+                                  ),
+                              },
+                          )
+                        : [];
 
-        const webshopPreviews = new Map<string, WebshopPreview[]>();
+                const previews = new Map<string, WebshopPreview[]>();
+                for (const w of webshops) {
+                    if (!(await Context.auth.canAccessWebshop(w))) {
+                        continue;
+                    }
 
-        for (const w of webshops) {
-            if (!(await Context.auth.canAccessWebshop(w))) {
-                continue;
-            }
+                    const organizationId = w.organizationId;
+                    const array = previews.get(organizationId);
+                    const preview = await this.webshopPreview(w);
 
-            const organizationId = w.organizationId;
-            const array = webshopPreviews.get(organizationId);
-            const preview = await this.webshopPreview(w);
-
-            if (array) {
-                array.push(preview);
-            } else {
-                webshopPreviews.set(organizationId, [preview]);
-            }
-        }
+                    if (array) {
+                        array.push(preview);
+                    } else {
+                        previews.set(organizationId, [preview]);
+                    }
+                }
+                return previews;
+            },
+            { tracer },
+        );
 
         // Create organization structs
         const results: OrganizationStruct[] = [];

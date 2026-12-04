@@ -81,6 +81,7 @@
         "@opentelemetry/api": "1.10.0",
         "@stamhoofd/common-encoding": "workspace:*",
         "@stamhoofd/common-errors": "workspace:*",
+        "@stamhoofd/common-opentelemetry-decorators": "workspace:*",
         "@stamhoofd/node-database": "workspace:*",
         "@stamhoofd/node-endpoints": "workspace:*",
         "@simplewebauthn/server": "13.3.3",
