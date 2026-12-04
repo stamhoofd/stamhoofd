@@ -569,6 +569,11 @@ export class AuthenticatedStructures {
                 });
             }
 
+            if (Context.optionalAuth?.hasPlatformFullAccess()) {
+                result.anonymizeAfter = organization.anonymizeAfter;
+                result.anonymizedAt = organization.anonymizedAt;
+            }
+
             results.push(result);
         }
 
@@ -580,6 +585,10 @@ export class AuthenticatedStructures {
 
         for (const organization of organizations) {
             const base = organization.getBaseStructure();
+            if (Context.auth.hasPlatformFullAccess()) {
+                base.anonymizeAfter = organization.anonymizeAfter;
+                base.anonymizedAt = organization.anonymizedAt;
+            }
             structs.push(base);
         }
 

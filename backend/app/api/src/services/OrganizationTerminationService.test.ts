@@ -204,7 +204,7 @@ describe('OrganizationTerminationService', () => {
 
             const saved = await reload(organization);
             expect(saved.active).toBe(false);
-            expect(saved.terminatedAt).not.toBeNull();
+            expect(saved.anonymizeAfter).not.toBeNull();
             expect(saved.anonymizedAt).toBeNull();
         });
 
@@ -234,7 +234,7 @@ describe('OrganizationTerminationService', () => {
             const saved = await reload(organization);
             expect(saved.active).toBe(true);
             expect(saved.inactivityNoticeAt).toBeNull();
-            expect(saved.terminatedAt).toBeNull();
+            expect(saved.anonymizeAfter).toBeNull();
         });
     });
 
@@ -302,7 +302,7 @@ describe('OrganizationTerminationService', () => {
 
             const saved = await reload(organization);
             expect(saved.active).toBe(true);
-            expect(saved.terminatedAt).toBeNull();
+            expect(saved.anonymizeAfter).toBeNull();
         });
 
         test('anonymizes no organization', async () => {
@@ -333,6 +333,20 @@ describe('OrganizationTerminationService', () => {
 
             expect((await reload(organization)).anonymizedAt).not.toBeNull();
             expect(await Member.getByID(member.id)).toBeUndefined();
+        });
+
+        test('keeps the data of an inactive organization without anonymization date', async () => {
+            const { organization } = await createOrganization({ adminLastActiveAt: null });
+            const member = await new MemberFactory({ organization }).create();
+            organization.active = false;
+            await organization.save();
+
+            await OrganizationTerminationService.anonymizeTerminatedOrganizations(
+                new Date(now.getTime() + 3 * YEAR),
+            );
+
+            expect((await reload(organization)).anonymizedAt).toBeNull();
+            expect(await Member.getByID(member.id)).toBeDefined();
         });
 
         test('keeps the data during the first 30 days after the termination', async () => {
@@ -374,7 +388,7 @@ describe('OrganizationTerminationService', () => {
                         if (other.id !== organization.id) {
                             const current = await reload(other);
                             current.active = true;
-                            current.terminatedAt = null;
+                            current.anonymizeAfter = null;
                             await current.save();
                         }
                     }
