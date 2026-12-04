@@ -50,9 +50,9 @@ Please check our [README.md](https://github.com/stamhoofd/stamhoofd)
 
 [Storing data in the database](../packages/node/database/docs/models.md)
 
-[Context-aware logging](../packages/node/logging/README.md)
-
 ## Common patterns
+
+[Observability in Stamhoofd: choosing between logs, traces and metrics](observability.md)
 
 [OpenTelemetry decorators](../packages/common/opentelemetry-decorators/README.md)
 
@@ -64,7 +64,7 @@ Please check our [README.md](https://github.com/stamhoofd/stamhoofd)
 
 [Development lifecycle adapters](../packages/node/dev-tools/README.md)
 
-[Application observability](../packages/node/observability/README.md)
+[Node observability SDK setup and configuration](../packages/node/observability/README.md)
 
 ---
 
