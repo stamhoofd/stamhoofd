@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import {
     DeleteObjectCommand,
     HeadObjectCommand,
@@ -10,7 +11,6 @@ import { Database } from '@stamhoofd/node-database';
 import { AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import { QueueHandler } from '@stamhoofd/queues';
 import { Formatter } from '@stamhoofd/utility';
-import chalk from 'chalk';
 import { exec } from 'child_process';
 import fs from 'fs';
 import { DateTime } from 'luxon';
@@ -18,6 +18,8 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import path from 'path';
 import util from 'util';
+
+const logger = logs.getLogger('@stamhoofd/backend-backup');
 const execPromise = util.promisify(exec);
 
 // Normally we'll have ±24 binary logs per day (if max size is set to 50MB)
@@ -106,7 +108,7 @@ export function getHealth(): BackupHealth {
 }
 
 export async function cleanBackups() {
-    console.log('Cleaning backups...');
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Cleaning backups' });
 
     const client = getS3Client();
 
@@ -123,7 +125,7 @@ export async function cleanBackups() {
         const filename = path.basename(file.key);
         if (filename.startsWith(BACKUP_PREFIX) && filename.endsWith('.gz.enc')) {
             if (filename < boundaryFileName) {
-                console.log('Deleting old backup');
+                logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Deleting old backup' });
 
                 await client.send(
                     new DeleteObjectCommand({
@@ -141,7 +143,10 @@ export async function cleanBackups() {
 
     if (!LAST_BACKUP && lastBackup) {
         // Read timestamp from last backup file
-        console.log('Setting last backup timestamp from stored backup');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Setting last backup timestamp from stored backup',
+        });
         LAST_BACKUP = {
             date: getBackupFileDate(path.basename(lastBackup.key)),
             size: lastBackup.size,
@@ -150,7 +155,7 @@ export async function cleanBackups() {
 }
 
 export async function cleanBinaryLogBackups() {
-    console.log('Cleaning binary log backups...');
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Cleaning binary log backups' });
 
     const client = getS3Client();
 
@@ -162,15 +167,19 @@ export async function cleanBinaryLogBackups() {
     const numberToDelete = allBackups.length - MAX_BINARY_LOGS;
 
     if (numberToDelete <= 0) {
-        console.log('No binary logs to delete');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'No binary logs to delete' });
         return;
     }
 
-    console.log('Found ' + allBackups.length + ' binary logs, deleting ' + numberToDelete);
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: 'Cleaning up excess binary logs',
+        attributes: { backupCount: allBackups.length, deleteCount: numberToDelete },
+    });
 
     for (let i = 0; i < numberToDelete; i++) {
         const file = allBackups[i];
-        console.log('Deleting old binary log');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Deleting old binary log' });
 
         await client.send(
             new DeleteObjectCommand({
@@ -288,16 +297,7 @@ export function getBackupFileDate(filename: string) {
     const hour = parseInt(dateString.substring(11, 13));
     const minute = parseInt(dateString.substring(14, 16));
 
-    console.log(
-        'Found date ',
-        {
-            year,
-            month,
-            day,
-            hour,
-            minute,
-        },
-    );
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Found date' });
 
     // Convert Brussels timeezone string to date object
     const date = DateTime.fromObject(
@@ -322,7 +322,7 @@ export function getBackupFileDate(filename: string) {
 
 export async function backup() {
     if (QueueHandler.isRunning('backup')) {
-        console.log('Backup already running');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Backup already running' });
         return;
     }
     await QueueHandler.schedule('backup', async () => {
@@ -380,9 +380,9 @@ export async function backup() {
         }
 
         // Delete backups folder
-        console.log('Deleting old backups...');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Deleting old backups' });
         await execPromise('rm -rf ' + escapeShellArg(localBackupFolder));
-        console.log('Deleted old backups');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Deleted old backups' });
 
         // Assert disk space
         const availableDiskSpace = (await diskSpace()) / 1000 / 1000 / 1000;
@@ -412,17 +412,17 @@ export async function backup() {
             ' > ' +
             escapeShellArg(tmpFile);
 
-        console.log('Creating MySQL dump...');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Creating MySQL dump' });
         await execPromise(cmd);
 
-        console.log('MySQL dump created');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'MySQL dump created' });
 
         // gzipping
         const cmd2 = `gzip -c ${escapeShellArg(tmpFile)} > ${escapeShellArg(compressedFile)}`;
-        console.log('Compressing dump...');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Compressing dump' });
 
         await execPromise(cmd2);
-        console.log('MySQL dump compressed');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'MySQL dump compressed' });
 
         // Delete the uncompressed file
         await execPromise('rm ' + escapeShellArg(tmpFile));
@@ -431,9 +431,9 @@ export async function backup() {
         const encryptedFile = compressedFile + '.enc';
         const cmd3 = `gpg --recipient ${escapeShellArg(STAMHOOFD.keyFingerprint)} --encrypt --output ${escapeShellArg(encryptedFile)} ${escapeShellArg(compressedFile)}`;
 
-        console.log('Encrypting dump...');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Encrypting dump' });
         await execPromise(cmd3);
-        console.log('MySQL dump encrypted');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'MySQL dump encrypted' });
 
         // Delete the compressed file
         await execPromise('rm ' + escapeShellArg(compressedFile));
@@ -446,7 +446,10 @@ export async function backup() {
         const key = objectStoragePath + '/' + encryptedFile.split('/').pop();
         const fileSize = fs.statSync(encryptedFile).size;
 
-        console.log('Uploading backup to object storage...');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Uploading backup to object storage',
+        });
 
         const upload = new Upload({
             client,
@@ -470,9 +473,15 @@ export async function backup() {
             const percentage = Math.floor((progress.loaded / fileSize) * 100);
             if (percentage > lastLoggedPercentage) {
                 lastLoggedPercentage = percentage;
-                console.log(
-                    `Uploaded ${percentage}% (${Formatter.fileSize(progress.loaded)} of ${Formatter.fileSize(fileSize)})`,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Uploading backup',
+                    attributes: {
+                        percentage,
+                        uploadedBytes: progress.loaded,
+                        totalBytes: fileSize,
+                    },
+                });
             }
         });
 
@@ -482,7 +491,10 @@ export async function backup() {
             throw new Error('Failed to upload backup');
         }
 
-        console.log(chalk.green('✓ Backup uploaded to object storage'));
+        logger.emit({
+            body: 'Uploaded backup to object storage',
+            severityNumber: SeverityNumber.INFO,
+        });
 
         LAST_BACKUP = {
             date: new Date(),
@@ -507,14 +519,15 @@ export async function backupBinlogs() {
     const [rows] = await Database.select('SHOW BINARY LOGS');
 
     if (rows.length > MAX_BINARY_LOGS) {
-        console.error(
-            chalk.bold(
-                chalk.red(
-                    'Warning: MAX_BINARY_LOGS is larger than the binary logs stored on the system. Please check the MySQL configuration.',
-                ),
-            ),
-        );
-        console.error('Found ' + rows.length + ' binlogs. Increasing binary logs max size.');
+        logger.emit({
+            body: 'MAX_BINARY_LOGS exceeds the binary logs available in MySQL',
+            severityNumber: SeverityNumber.ERROR,
+        });
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Found binlogs. Increasing binary logs max size',
+            attributes: { rowsCount: rows.length },
+        });
         MAX_BINARY_LOGS = rows.length;
     }
 
@@ -567,7 +580,7 @@ export async function uploadBinaryLog(
 
         if (allBinaryLogs.find((f) => f.key === key)) {
             // Delete partial if found
-            await deletePartial(client, uploadedName, binaryLogPath, gzip, allBinaryLogs);
+            await deletePartial(client, uploadedName, gzip, allBinaryLogs);
             return;
         }
 
@@ -580,13 +593,13 @@ export async function uploadBinaryLog(
                     ResponseCacheControl: 'no-cache',
                 }),
             );
-            console.log('Binary log already exists: ' + uploadedName);
+            logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Binary log already exists' });
             return;
         } catch (e) {
             if (e.name !== 'NotFound') {
                 throw e;
             }
-            console.log('Binary log does not exist: ' + uploadedName);
+            logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Binary log does not exist' });
         }
     }
 
@@ -615,9 +628,9 @@ export async function uploadBinaryLog(
         // Compress the binary log
         const compressedFile = binaryLogPathMoved + '.gz';
         const cmd = `gzip -c ${escapeShellArg(binaryLogPathMoved)} > ${escapeShellArg(compressedFile)}`;
-        console.log('Compressing ' + uploadedName + '...');
+        logger.emit({ body: 'Compressing binary log', severityNumber: SeverityNumber.INFO });
         await execPromise(cmd);
-        console.log('Binlog compressed');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Binlog compressed' });
 
         // Delete the uncompressed file
         await execPromise('rm ' + escapeShellArg(binaryLogPathMoved));
@@ -638,15 +651,15 @@ export async function uploadBinaryLog(
 
     const cmd3 = `gpg --recipient ${escapeShellArg(STAMHOOFD.keyFingerprint)} --encrypt --output ${escapeShellArg(encryptedFile)} ${escapeShellArg(binaryLogPathMoved)}`;
 
-    console.log('Encrypting binlog...');
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Encrypting binlog' });
     await execPromise(cmd3);
-    console.log('MySQL binlog encrypted');
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'MySQL binlog encrypted' });
 
     // Delete the compressed file
     await execPromise('rm ' + escapeShellArg(binaryLogPathMoved));
 
     // Calculate MD5
-    console.log('Calculating MD5...');
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Calculating MD5' });
     const md5 = await hashFile(encryptedFile);
 
     // Create read stream
@@ -665,7 +678,10 @@ export async function uploadBinaryLog(
         ContentMD5: md5,
     };
 
-    console.log('Uploading binlog to object storage...');
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: 'Uploading binlog to object storage',
+    });
     const command = new PutObjectCommand(params);
     const response = await client.send(command);
 
@@ -673,20 +689,22 @@ export async function uploadBinaryLog(
         throw new Error('Failed to upload binlog');
     }
 
-    console.log(chalk.green('✓ Binlog uploaded to object storage'));
+    logger.emit({
+        body: 'Uploaded binary log to object storage',
+        severityNumber: SeverityNumber.INFO,
+    });
 
     // Rm encrypted file
     await execPromise('rm ' + escapeShellArg(encryptedFile));
 
     if (!partial) {
-        await deletePartial(client, uploadedName, binaryLogPath, gzip, allBinaryLogs);
+        await deletePartial(client, uploadedName, gzip, allBinaryLogs);
     }
 }
 
 async function deletePartial(
     client: S3Client,
     uploadedName: string,
-    binaryLogPath: string,
     gzip: boolean,
     allBinaryLogs: ObjectStorageFile[],
 ) {
@@ -700,7 +718,10 @@ async function deletePartial(
         '.enc';
     try {
         if (allBinaryLogs.find((f) => f.key === key)) {
-            console.log('Partial binary log is no longer needed. Deleting...');
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Partial binary log is no longer needed. Deleting',
+            });
 
             await client.send(
                 new DeleteObjectCommand({
@@ -709,7 +730,10 @@ async function deletePartial(
                 }),
             );
 
-            console.log('Partial binary log deleted');
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Partial binary log deleted',
+            });
         }
     } catch (e) {
         if (e.name !== 'NotFound') {

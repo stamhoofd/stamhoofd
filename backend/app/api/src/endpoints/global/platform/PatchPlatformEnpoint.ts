@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { isPatchableArray, patchObject } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
@@ -21,6 +22,8 @@ import { RecordAnswerHelper } from '../../../helpers/RecordAnswerHelper.js';
 import { SetupStepUpdater } from '../../../helpers/SetupStepUpdater.js';
 import { TagHelper } from '../../../helpers/TagHelper.js';
 import { PlatformMembershipService } from '../../../services/PlatformMembershipService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -313,7 +316,12 @@ export class PatchPlatformEndpoint extends Endpoint<Params, Query, Body, Respons
 
                     // Update memberships of all members (note: this only updates non-day memberships)
                     await PlatformMembershipService.updateAll();
-                }).catch(console.error);
+                }).catch(() =>
+                    logger.emit({
+                        body: 'Failed to refresh platform memberships and prices',
+                        severityNumber: SeverityNumber.ERROR,
+                    }),
+                );
             }
         }
 
@@ -326,11 +334,19 @@ export class PatchPlatformEndpoint extends Endpoint<Params, Query, Body, Respons
         }
 
         if (shouldMoveToPeriod) {
-            PeriodHelper.moveAllOrganizationsToPeriod(shouldMoveToPeriod).catch(console.error);
+            PeriodHelper.moveAllOrganizationsToPeriod(shouldMoveToPeriod).catch(() =>
+                logger.emit({
+                    body: 'Failed to move organizations to the registration period',
+                    severityNumber: SeverityNumber.ERROR,
+                }),
+            );
         } else if (shouldUpdateSetupSteps) {
             // Do not call this right away when moving to a period, because this needs to happen AFTER moving to the period
-            SetupStepUpdater.updateSetupStepsForAllOrganizationsInCurrentPeriod().catch(
-                console.error,
+            SetupStepUpdater.updateSetupStepsForAllOrganizationsInCurrentPeriod().catch(() =>
+                logger.emit({
+                    body: 'Failed to update organization setup steps',
+                    severityNumber: SeverityNumber.ERROR,
+                }),
             );
         }
 

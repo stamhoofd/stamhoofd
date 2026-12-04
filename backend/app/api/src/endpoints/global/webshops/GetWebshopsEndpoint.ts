@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
@@ -28,6 +29,8 @@ import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructure
 import { Context } from '../../../helpers/Context.js';
 import { webshopFilterCompilers } from '../../../sql-filters/webshops.js';
 import { webshopSorters } from '../../../sql-sorters/webshops.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = LimitedFilteredRequest;
@@ -206,7 +209,10 @@ export class GetWebshopsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
-                console.error('Found infinite loading loop for', requestQuery);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Pagination did not advance while listing webshops',
+                });
                 next = undefined;
             }
         }
@@ -218,11 +224,10 @@ export class GetWebshopsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             );
             if (!organizationModel) {
                 // Skip webshops whose organization cannot be found
-                console.warn(
-                    'Organization not found for webshop',
-                    webshop.id,
-                    webshop.organizationId,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Organization not found for webshop',
+                });
                 continue;
             }
 

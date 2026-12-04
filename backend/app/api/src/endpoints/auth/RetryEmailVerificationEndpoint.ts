@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
@@ -7,6 +8,8 @@ import { PollEmailVerificationRequest, PollEmailVerificationResponse } from '@st
 
 import { Context } from '../../helpers/Context.js';
 import { VerificationCodeService } from '../../services/VerificationCodeService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -41,7 +44,11 @@ export class PollEmailVerificationEndpoint extends Endpoint<Params, Query, Body,
         if (valid) {
             VerificationCodeService.resend(organization, request.body.token, request.i18n).catch(
                 (error) =>
-                    console.error('Failed to resend verification email', errorDiagnostics(error)),
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to resend verification email',
+                        attributes: { errorType: errorDiagnostics(error).errorType },
+                    }),
             );
         }
 

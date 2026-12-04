@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { SQLResultNamespacedRow } from '@stamhoofd/node-database';
@@ -24,6 +25,8 @@ import { Context } from '../../../helpers/Context.js';
 import { UserAccountService } from '../../../services/UserAccountService.js';
 import { userAccountFilterCompilers } from '../../../sql-filters/user-accounts.js';
 import { userAccountSorters } from '../../../sql-sorters/user-accounts.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = LimitedFilteredRequest;
@@ -133,7 +136,10 @@ export class GetUserAccountsEndpoint extends Endpoint<Params, Query, Body, Respo
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
-                console.error('Found infinite loading loop for', requestQuery);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Pagination did not advance while listing user accounts',
+                });
                 next = undefined;
             }
         }

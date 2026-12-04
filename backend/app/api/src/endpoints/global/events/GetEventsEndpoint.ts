@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
@@ -21,6 +22,8 @@ import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructure
 import { Context } from '../../../helpers/Context.js';
 import { eventFilterCompilers } from '../../../sql-filters/events.js';
 import { eventSorters } from '../../../sql-sorters/events.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = LimitedFilteredRequest;
@@ -128,7 +131,10 @@ export class GetEventsEndpoint extends Endpoint<Params, Query, Body, ResponseBod
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
-                console.error('Found infinite loading loop for', requestQuery);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Pagination did not advance while listing events',
+                });
                 next = undefined;
             }
         }

@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import type {
@@ -23,6 +24,8 @@ import { Context } from '../../../helpers/Context.js';
 import { emailRecipientsFilterCompilers } from '../../../sql-filters/email-recipients.js';
 import { emailRecipientSorters } from '../../../sql-sorters/email-recipients.js';
 import { validateEmailRecipientFilter } from './helpers/validateEmailRecipientFilter.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = LimitedFilteredRequest;
@@ -146,7 +149,10 @@ export class GetEmailRecipientsEndpoint extends Endpoint<Params, Query, Body, Re
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
-                console.error('Found infinite loading loop for', requestQuery);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Pagination did not advance while listing email recipients',
+                });
                 next = undefined;
             }
         }

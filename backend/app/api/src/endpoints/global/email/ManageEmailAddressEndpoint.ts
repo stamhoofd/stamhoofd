@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { AutoEncoder, BooleanDecoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
@@ -8,6 +9,8 @@ import { Context } from '../../../helpers/Context.js';
 import { SESv2Client, DeleteSuppressedDestinationCommand } from '@aws-sdk/client-sesv2'; // ES Modules import
 import { RateLimiter } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -212,7 +215,11 @@ export class ManageEmailAddressEndpoint extends Endpoint<Params, Query, Body, Re
                     const command = new DeleteSuppressedDestinationCommand(input);
                     await client.send(command);
                 } catch (error) {
-                    console.error('Error removing from suppression list', errorDiagnostics(error));
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Error removing from suppression list',
+                        attributes: { errorType: errorDiagnostics(error).errorType },
+                    });
                 }
             }
 

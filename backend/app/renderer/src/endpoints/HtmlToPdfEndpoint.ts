@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
@@ -12,6 +13,8 @@ import type { Browser } from 'puppeteer';
 import puppeteer from 'puppeteer';
 
 import { FileCache } from '../helpers/FileCache.js';
+
+const logger = logs.getLogger('@stamhoofd/backend-renderer');
 
 type Params = Record<string, never>;
 type Body = undefined;
@@ -148,7 +151,7 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
         try {
             pdf = await this.htmlToPdf(html, { retryCount: 2, startDate: new Date() });
         } catch (error) {
-            console.error('PDF rendering failed', errorDiagnostics(error));
+            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'PDF rendering failed', attributes: { errorType: errorDiagnostics(error).errorType } });
         }
         if (!pdf) {
             throw new SimpleError({
@@ -168,7 +171,7 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
     static nextBrowserIndex = 0;
 
     static async useBrowser<T>(callback: (browser: Browser) => Promise<T>): Promise<T> {
-        console.log('Requesting browser');
+        logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Requesting browser' });
         this.nextBrowserIndex++;
         if (this.nextBrowserIndex >= this.browsers.length) {
             this.nextBrowserIndex = 0;
@@ -182,7 +185,7 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                 try {
                     await browser.browser.close();
                 } catch (error) {
-                    console.error('Renderer browser close failed', errorDiagnostics(error));
+                    logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Renderer browser close failed', attributes: { errorType: errorDiagnostics(error).errorType } });
                 }
                 this.browsers[this.nextBrowserIndex] = { browser: await puppeteer.launch({}), count: 0 };
             }
@@ -195,7 +198,7 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
         try {
             await browser.close();
         } catch (error) {
-            console.error('Renderer browser close failed', errorDiagnostics(error));
+            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Renderer browser close failed', attributes: { errorType: errorDiagnostics(error).errorType } });
         }
         const i = this.browsers.findIndex(b => b?.browser === browser);
         if (i >= 0) {
@@ -226,10 +229,10 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                 });
                 await page.close();
 
-                console.log('Rendered document pdf');
+                logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Rendered document pdf' });
                 return pdf;
             } catch (error) {
-                console.error('Failed to render document pdf', errorDiagnostics(error));
+                logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to render document pdf', attributes: { errorType: errorDiagnostics(error).errorType } });
                 return null;
             }
         });

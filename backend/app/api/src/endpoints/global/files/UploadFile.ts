@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { PutObjectCommand } from '@aws-sdk/client-s3'; // ES Modules import
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
@@ -17,6 +18,8 @@ import { limiter, organizationLimiter } from './UploadImage.js';
 import type { Organization } from '@stamhoofd/models';
 import { Image } from '@stamhoofd/models';
 import { UploadedFileService } from '../../../services/UploadedFileService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 class Query extends AutoEncoder {
@@ -130,8 +133,7 @@ export class UploadFile extends Endpoint<Params, Query, Body, ResponseBody> {
                     if (request.request.request?.destroyed) {
                         throw new Error('Request destroyed before parsing');
                     }
-                    form.parse(request.request.request, (err, fields, files) => {
-                        console.log('form.parse', err, fields, files);
+                    form.parse(request.request.request, (err, _fields, files) => {
                         if (err) {
                             reject(err);
                             return;
@@ -151,7 +153,10 @@ export class UploadFile extends Endpoint<Params, Query, Body, ResponseBody> {
                         resolve(files.file[0]);
                     });
                 } catch (e) {
-                    console.error(e);
+                    logger.emit({
+                        body: 'Failed to parse file upload',
+                        severityNumber: SeverityNumber.ERROR,
+                    });
                     reject(e);
                 }
             });

@@ -1,7 +1,10 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import { IPRangeSet } from '@stamhoofd/utility/IPRange.js';
 import fs from 'fs/promises';
 import path from 'path';
+
+const logger = logs.getLogger('@stamhoofd/backend-renderer');
 
 /**
  * Guards the /prerender endpoint against being overloaded by (spam) bots by only allowing
@@ -70,7 +73,7 @@ export class TrustedIPWhitelist {
     private parse(text: string): IPRangeSet {
         const set = new IPRangeSet();
         set.addText(text, () => {
-            console.error('[trusted-ips] Invalid IP range');
+            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Invalid IP range' });
         });
         return set;
     }
@@ -116,7 +119,7 @@ export class TrustedIPWhitelist {
             await fs.mkdir(STAMHOOFD.CACHE_PATH, { recursive: true });
             await fs.writeFile(this.cacheFilePath, text, 'utf-8');
         } catch (error) {
-            console.error('[trusted-ips] Failed to persist whitelist cache', errorDiagnostics(error));
+            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to persist whitelist cache', attributes: { errorType: errorDiagnostics(error).errorType } });
         }
     }
 
@@ -139,16 +142,13 @@ export class TrustedIPWhitelist {
                 // Only install and persist a valid, non-empty list.
                 this.set = set;
                 await this.writeCache(text);
-                console.log(`[trusted-ips] Loaded ${set.size} remote trusted IP ranges`);
+                logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Loaded remote trusted IP ranges', attributes: { setCount: set.size } });
                 return;
             }
 
-            console.error('[trusted-ips] Remote whitelist was empty, falling back to local cache');
+            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Remote whitelist was empty, falling back to local cache' });
         } catch (error) {
-            console.error(
-                '[trusted-ips] Failed to fetch remote whitelist, falling back to local cache',
-                errorDiagnostics(error),
-            );
+            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to fetch remote whitelist, falling back to local cache', attributes: { errorType: errorDiagnostics(error).errorType } });
         }
 
         // Fall back to the last known good copy on disk. We keep the current in-memory set until
@@ -158,14 +158,14 @@ export class TrustedIPWhitelist {
             const set = this.parse(cached);
             if (set.size > 0) {
                 this.set = set;
-                console.log(`[trusted-ips] Loaded ${set.size} trusted IP ranges from local cache`);
+                logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Loaded trusted IP ranges from local cache', attributes: { setCount: set.size } });
                 return;
             }
         }
 
         // No usable list at all: block every request (fail-closed). Monitoring should alert on this.
         this.set = new IPRangeSet();
-        console.error('[trusted-ips] No trusted IP whitelist available (remote and cache both failed). Prerender requests will be blocked.');
+        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'No trusted IP whitelist available (remote and cache both failed). Prerender requests will be blocked' });
     }
 
     /**

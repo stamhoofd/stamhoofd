@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { AutoEncoder, DateDecoder, EnumDecoder, field } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
@@ -11,6 +12,8 @@ import { Formatter } from '@stamhoofd/utility';
 
 import { Context } from '../../../../helpers/Context.js';
 import { SettlementExporter } from '../../../../helpers/SettlementExporter.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * payment_settlements grows like payments, so an export can't span an unbounded range.
@@ -131,7 +134,10 @@ export class SettlementsExportEndpoint extends Endpoint<Params, Query, Body, Res
             });
         }).catch((e) => {
             // The request already returned: without this the export just never arrives
-            console.error('Settlements export failed', e);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Settlements export failed',
+            });
 
             Email.send({
                 from: Email.getWebmasterFromEmail(),

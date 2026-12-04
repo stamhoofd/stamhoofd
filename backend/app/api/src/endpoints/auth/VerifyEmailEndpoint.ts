@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
@@ -19,6 +20,8 @@ import { sendEmailTemplate } from '../../helpers/EmailBuilder.js';
 import { TwoFactorHelper } from '../../helpers/TwoFactorHelper.js';
 import { BalanceItemService } from '../../services/BalanceItemService.js';
 import { SessionService } from '../../services/SessionService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -151,11 +154,11 @@ export class VerifyEmailEndpoint extends Endpoint<Params, Query, Body, ResponseB
             // it. Tell the address that is left behind too, so a takeover of the account
             // cannot pass unnoticed by the person who still reads the old mailbox.
             this.sendEmailChangedNotification(user, previousEmail, organization).catch((error) => {
-                console.error(
-                    'Failed to notify the previous address of an email change',
-                    user.id,
-                    errorDiagnostics(error),
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to notify the previous address of an email change',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
             });
         }
 

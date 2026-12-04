@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
@@ -8,6 +9,8 @@ import { RegisterCode, UsedRegisterCode } from '@stamhoofd/models';
 
 import { Context } from '../../../../helpers/Context.js';
 import { ReferralService } from '../../../../services/ReferralService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -56,7 +59,11 @@ export class ApplyRegisterCodeEndpoint extends Endpoint<Params, Query, Body, Res
                     code = codeParam;
                 }
             } catch (error) {
-                console.error('Invalid register code URL', errorDiagnostics(error));
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Invalid register code URL',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
             }
         }
 
@@ -77,7 +84,10 @@ export class ApplyRegisterCodeEndpoint extends Endpoint<Params, Query, Body, Res
             // Already bought something: apply credit to other organization immediately
             const code = await UsedRegisterCode.getFor(organization.id);
             if (code && !code.balanceItemId) {
-                console.log('Rewarding register code for payment');
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Rewarding register code for payment',
+                });
 
                 // Deze code werd nog niet beloond
                 await ReferralService.reward(code);

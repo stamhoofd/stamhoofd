@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type {
     ConvertArrayToPatchableArray,
     Decoder,
@@ -14,6 +15,8 @@ import { RegistrationPeriodService } from '@stamhoofd/models/services/Registrati
 import { SQL } from '@stamhoofd/node-sql';
 import { Context } from '../../../helpers/Context.js';
 import { PeriodHelper } from '../../../helpers/PeriodHelper.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -228,7 +231,12 @@ export class PatchRegistrationPeriodsEndpoint extends Endpoint<Params, Query, Bo
             await model.save();
 
             // Schedule patch of all groups in this period
-            PeriodHelper.updateGroupsInPeriod(model).catch(console.error);
+            PeriodHelper.updateGroupsInPeriod(model).catch(() =>
+                logger.emit({
+                    body: 'Failed to update groups in registration period',
+                    severityNumber: SeverityNumber.ERROR,
+                }),
+            );
 
             periods.push(model);
         }

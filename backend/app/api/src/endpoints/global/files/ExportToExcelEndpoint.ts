@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
@@ -24,6 +25,8 @@ import { sleep } from '@stamhoofd/utility';
 import { Context } from '../../../helpers/Context.js';
 import { fetchToAsyncIterator } from '../../../helpers/fetchToAsyncIterator.js';
 import { FileCache } from '../../../helpers/FileCache.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = { type: string };
 type Query = undefined;
@@ -197,7 +200,10 @@ export class ExportToExcelEndpoint extends Endpoint<Params, Query, Body, Respons
                         filter: request.workbookFilter,
                     });
 
-                    console.log('Done writing excel file');
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'Done writing excel file',
+                    });
 
                     const url =
                         'https://' +

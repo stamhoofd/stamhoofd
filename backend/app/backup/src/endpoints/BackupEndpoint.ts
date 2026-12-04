@@ -55,11 +55,11 @@ export class BackupEndpoint extends Endpoint<Params, Query, Body, ResponseBody> 
         }
 
         backup().catch((error) => {
-            console.error('Backup failed', errorDiagnostics(error));
             logger.emit({
                 eventName: 'worker.failed',
                 severityNumber: SeverityNumber.ERROR,
-                attributes: { worker: 'backup' },
+                body: 'Backup failed',
+                attributes: { worker: 'backup', errorType: errorDiagnostics(error).errorType },
             });
         });
 

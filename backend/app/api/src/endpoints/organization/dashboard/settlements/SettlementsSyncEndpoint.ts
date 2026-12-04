@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import {
     ArrayDecoder,
@@ -17,6 +18,8 @@ import { SettlementsSyncStatus } from '@stamhoofd/structures/settlements/Settlem
 
 import { Context } from '../../../../helpers/Context.js';
 import { SettlementSyncRunner } from '../../../../helpers/SettlementSyncRunner.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 class Body extends AutoEncoder {
@@ -117,7 +120,13 @@ export class SettlementsSyncEndpoint extends Endpoint<Params, Query, Body, Respo
                     (queued) => queued !== item,
                 );
             })
-            .catch((error) => console.error('Settlement sync failed', errorDiagnostics(error)));
+            .catch((error) =>
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Settlement sync failed',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                }),
+            );
 
         return new Response(undefined);
     }

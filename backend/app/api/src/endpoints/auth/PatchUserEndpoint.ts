@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { isPatch } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
@@ -13,6 +14,8 @@ import { Context } from '../../helpers/Context.js';
 import { MemberUserSyncer } from '../../helpers/MemberUserSyncer.js';
 import { SessionService } from '../../services/SessionService.js';
 import { VerificationCodeService } from '../../services/VerificationCodeService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = { id: string };
 type Query = undefined;
@@ -293,10 +296,11 @@ export class PatchUserEndpoint extends Endpoint<Params, Query, Body, ResponseBod
             const code = await EmailVerificationCode.createFor(editUser, newEmail);
             VerificationCodeService.send(code, editUser, organization, request.i18n, false).catch(
                 (error) =>
-                    console.error(
-                        'Failed to send address change verification',
-                        errorDiagnostics(error),
-                    ),
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to send address change verification',
+                        attributes: { errorType: errorDiagnostics(error).errorType },
+                    }),
             );
 
             throw new SimpleError({

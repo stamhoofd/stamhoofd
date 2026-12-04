@@ -1,9 +1,12 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Email } from '@stamhoofd/models';
 import type { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import type { StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
 import { FilterWrapperMarker, unwrapFilter, unwrapFilterRecursively } from '@stamhoofd/structures';
 import { Context } from '../../../../helpers/Context.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export async function validateEmailRecipientFilter({
     filter,
@@ -59,10 +62,7 @@ export async function validateEmailRecipientFilter({
 
     const emails = await Email.getByIDs(...(emailIds as string[]));
 
-    console.log(
-        'Fetching recipients for emails',
-        emails.map((g) => g.subject),
-    );
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Fetching recipients for emails' });
 
     for (const email of emails) {
         if (!(await Context.auth.canAccessEmail(email, permissionLevel))) {

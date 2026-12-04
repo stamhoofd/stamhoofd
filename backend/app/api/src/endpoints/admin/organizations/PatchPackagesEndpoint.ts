@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
@@ -10,6 +11,8 @@ import {
 } from '@stamhoofd/structures';
 import { Context } from '../../../helpers/Context.js';
 import { STPackageService } from '../../../services/STPackageService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -84,7 +87,10 @@ export class PatchPackagesEndpoint extends Endpoint<Params, Query, Body, Respons
                 if (item) {
                     item.status = BalanceItemStatus.Due;
                     await item.save();
-                    console.log('Charged', item.id);
+                    logger.emit({
+                        body: 'Charged organization package fee',
+                        severityNumber: SeverityNumber.INFO,
+                    });
                 }
             }
 
@@ -110,7 +116,10 @@ export class PatchPackagesEndpoint extends Endpoint<Params, Query, Body, Respons
                 if (item) {
                     item.status = BalanceItemStatus.Due;
                     await item.save();
-                    console.log('Charged', item.id);
+                    logger.emit({
+                        body: 'Charged organization package fee',
+                        severityNumber: SeverityNumber.INFO,
+                    });
                 }
             }
         }
