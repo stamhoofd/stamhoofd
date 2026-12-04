@@ -67,6 +67,24 @@ export class BaseOrganization extends AutoEncoder {
     language: Language | null = null;
 
     /**
+     * Default number of days between deactivating an organization and anonymizing it.
+     */
+    static readonly defaultAnonymizeAfterDays = 30;
+
+    /**
+     * The data of an inactive organization is anonymized in the first night after this moment.
+     * An inactive organization without this date keeps its data.
+     */
+    @field({ decoder: DateDecoder, nullable: true, ...NextVersion })
+    anonymizeAfter: Date | null = null;
+
+    /**
+     * Readonly. When the data of the organization was anonymized.
+     */
+    @field({ decoder: DateDecoder, nullable: true, ...NextVersion })
+    anonymizedAt: Date | null = null;
+
+    /**
      * Return default locale confiruation
      */
     get i18n() {

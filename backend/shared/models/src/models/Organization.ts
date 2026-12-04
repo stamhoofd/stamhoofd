@@ -142,10 +142,11 @@ export class Organization extends QueryableModel {
     inactivityNoticeAt: Date | null = null;
 
     /**
-     * When the organization was terminated. Its data is anonymized some time after this date.
+     * The data of an inactive organization is anonymized in the first night after this moment.
+     * An inactive organization without this date keeps its data.
      */
     @column({ type: 'datetime', nullable: true })
-    terminatedAt: Date | null = null;
+    anonymizeAfter: Date | null = null;
 
     @column({ type: 'datetime', nullable: true })
     anonymizedAt: Date | null = null;

@@ -39,6 +39,8 @@ import {
     Permissions,
     Product,
     ProductPrice,
+    RecordSettings,
+    RecordTextAnswer,
     STInvoiceMeta,
     TranslatedString,
     UitpasNumberAndPrice,
@@ -190,6 +192,12 @@ describe('OrganizationAnonymizationService', () => {
         organization.privateMeta.emails.push(
             OrganizationEmail.create({ name: 'Ada', email: 'ada@example.org' }),
         );
+        // An answer to a questionnaire of the platform
+        const answer = RecordTextAnswer.create({
+            settings: RecordSettings.create({ name: TranslatedString.create('Contactpersoon') }),
+            value: 'Ada Lovelace',
+        });
+        organization.privateMeta.recordAnswers.set(answer.settings.id, answer);
         await organization.save();
 
         const data = await createData(organization);
@@ -241,6 +249,7 @@ describe('OrganizationAnonymizationService', () => {
         expect(saved.anonymizedAt).not.toBeNull();
         expect(saved.registerDomain).toBeNull();
         expect(saved.privateMeta.emails).toHaveLength(0);
+        expect(saved.privateMeta.recordAnswers.size).toBe(0);
     });
 
     test('does not touch other organizations', async () => {

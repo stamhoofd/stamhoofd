@@ -27,6 +27,7 @@ import { TestUtils } from '@stamhoofd/test-utils';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { initPlatformAdmin } from '../../../../tests/init/index.js';
 import { initMembershipOrganization } from '../../../../tests/init/initMembershipOrganization.js';
+import { SessionService } from '../../../services/SessionService.js';
 import { GetOrganizationsEndpoint } from './GetOrganizationsEndpoint.js';
 
 const baseUrl = '/admin/organizations';
@@ -93,6 +94,38 @@ describe('Endpoint.GetOrganizationsEndpoint', () => {
         }).create();
 
         expect(await search('Bombilcious Tennis Club', adminToken)).toContain(organization.id);
+    });
+
+    test('Only returns the anonymization date to platform administrators with full access', async () => {
+        const anonymizeAfter = new Date('2027-03-01T00:00:00Z');
+        const organization = await new OrganizationFactory({
+            name: 'Planned Anonymization Club',
+        }).create();
+        organization.active = false;
+        organization.anonymizeAfter = anonymizeAfter;
+        await organization.save();
+
+        const getOrganization = async (token: Token) => {
+            const request = Request.get({
+                path: baseUrl,
+                host: '',
+                query: new LimitedFilteredRequest({ search: organization.name, limit: 100 }),
+                headers: { authorization: 'Bearer ' + token.accessToken },
+            });
+            const response = await testServer.test(endpoint, request);
+            return response.body.results.find((o) => o.id === organization.id);
+        };
+
+        const { adminToken } = await initPlatformAdmin();
+        expect((await getOrganization(adminToken))?.anonymizeAfter).toEqual(anonymizeAfter);
+
+        const limitedAdmin = await new UserFactory({
+            globalPermissions: Permissions.create({ level: PermissionLevel.Read }),
+        }).create();
+        const limitedToken = await SessionService.createSession(limitedAdmin);
+        const limited = await getOrganization(limitedToken);
+        expect(limited).toBeDefined();
+        expect(limited!.anonymizeAfter).toBeNull();
     });
 
     test('Searches organizations by uri', async () => {

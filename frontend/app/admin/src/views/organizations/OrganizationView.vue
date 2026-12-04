@@ -20,6 +20,24 @@
                 {{ $t('%Gm') }}
             </p>
 
+            <!-- Only platform administrators with full access receive these dates -->
+            <template v-if="auth.hasPlatformFullAccess()">
+                <p v-if="organization.anonymizedAt" class="info-box">
+                    {{ $t('De gegevens van deze vereniging zijn geanonimiseerd op {date}.', { date: Formatter.date(organization.anonymizedAt, true) }) }}
+                </p>
+                <template v-else-if="!organization.active && STAMHOOFD.userMode === 'organization'">
+                    <p v-if="organization.anonymizeAfter" class="warning-box" data-testid="anonymization-planned">
+                        {{ $t('De gegevens van deze vereniging worden definitief verwijderd vanaf {date}.', { date: Formatter.date(organization.anonymizeAfter, true) }) }}
+                        <template v-if="!automaticDeletionsEnabled">
+                            {{ $t('De automatische verwijderingen zijn nog niet ingeschakeld: tot dan wordt dit enkel gelogd.') }}
+                        </template>
+                    </p>
+                    <p v-else class="warning-box" data-testid="anonymization-not-planned">
+                        {{ $t('De gegevens van deze vereniging blijven bewaard. Stel een anonimisatiedatum in om een anonimisatie in te plannen.') }}
+                    </p>
+                </template>
+            </template>
+
             <STList class="info">
                 <STListItem>
                     <h3 class="style-definition-label">
@@ -233,6 +251,7 @@ import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { appToUri, Organization } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 
 import ViewOrganizationRecordCategoriesBox from './components/ViewOrganizationRecordCategoriesBox.vue';
@@ -302,6 +321,7 @@ const setupSteps = computed(() => props.organization.period.setupSteps);
 const auth = useAuth();
 
 const deleting = ref(false);
+const automaticDeletionsEnabled = computed(() => platform.value.config.featureFlags.includes('automatic-deletions'));
 const hasWrite = computed(() => auth.getPermissionsForOrganization(props.organization)?.hasFullAccess() ?? false);
 
 async function editOrganization() {
