@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Dev from './index.js';
 import { DevTarget, runDev } from '../../workflows/start-dev.js';
 import { showHelp } from '../../runtime/show-help.js';
@@ -21,6 +21,7 @@ vi.mock('../../workflows/setup-node.js', () => ({
 describe('Dev command', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        vi.stubEnv('STAM_DEV_CAPTURE', undefined);
         vi.mocked(checkNodeVersion).mockResolvedValue({
             ok: true,
             current: 'v22.22.3',
@@ -28,6 +29,7 @@ describe('Dev command', () => {
             details: 'v22.22.3 matches .nvmrc',
         });
     });
+    afterEach(() => vi.unstubAllEnvs());
 
     it('shows help when no target is provided', async () => {
         const command = createCommand({
@@ -72,9 +74,16 @@ describe('Dev command', () => {
     });
 
     it('passes explicit flags through to backend runs', async () => {
+        vi.stubEnv('STAM_DEV_CAPTURE', 'GET /health');
         const command = createCommand({
             args: { target: DevTarget.Backend },
-            flags: { services: false, stripe: true, open: true },
+            flags: {
+                services: false,
+                stripe: true,
+                open: true,
+                'trace-filter': 'PATCH /invoices',
+                'trace-detail': 'full',
+            },
         });
 
         await command.run();
@@ -83,7 +92,34 @@ describe('Dev command', () => {
             services: false,
             stripe: true,
             open: true,
+            traceFilter: 'PATCH /invoices',
+            traceDetail: 'full',
         });
+    });
+
+    it('uses the environment selector when no flag is given', async () => {
+        vi.stubEnv('STAM_DEV_CAPTURE', 'statistics.cycle');
+        await createCommand({
+            args: { target: DevTarget.Instance },
+            flags: { services: false, stripe: false, open: false },
+        }).run();
+        expect(runDev).toHaveBeenCalledWith(
+            { context: 'dev' },
+            DevTarget.Instance,
+            expect.objectContaining({ traceFilter: 'statistics.cycle' }),
+        );
+    });
+
+    it.each([
+        [DevTarget.Backend, 'unknown.selector', /Unsupported trace selector/],
+        [DevTarget.Frontend, 'GET /health', /requires the all, instance, or backend target/],
+    ] as const)('rejects unsupported selectors for %s', async (target, selector, message) => {
+        const command = createCommand({
+            args: { target },
+            flags: { services: false, stripe: false, open: false, 'trace-filter': selector },
+        });
+        await expect(command.run()).rejects.toThrow(message);
+        expect(runDev).not.toHaveBeenCalled();
     });
 
     it('stops before creating a development context when Node.js is wrong', async () => {
@@ -108,7 +144,13 @@ describe('Dev command', () => {
 
 function createCommand(parseResult: {
     args: { target: DevTarget | undefined };
-    flags: { services: boolean | undefined; stripe: boolean; open: boolean };
+    flags: {
+        services: boolean | undefined;
+        stripe: boolean;
+        open: boolean;
+        'trace-filter'?: string;
+        'trace-detail'?: string;
+    };
 }): Dev {
     const command = new Dev([], {} as any);
     (command as any).config = {};

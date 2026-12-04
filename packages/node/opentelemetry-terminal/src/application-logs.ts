@@ -1,11 +1,12 @@
-import { SeverityNumber } from '@opentelemetry/api';
+import { SeverityNumber, trace } from '@opentelemetry/api';
 import type { LogRecordProcessor } from '@opentelemetry/sdk-logs';
 import { writeLogLine } from './log-line.js';
+import { traceReference } from './trace-reference.js';
 
 /** Renders each application record on its process output stream. */
 export const terminalLogs: LogRecordProcessor = {
     onEmit(record) {
-        const severity = record.severityNumber ?? SeverityNumber.INFO;
+        const severity = record.severityNumber || SeverityNumber.INFO;
         const level =
             severity >= SeverityNumber.ERROR
                 ? 'ERROR'
@@ -14,12 +15,15 @@ export const terminalLogs: LogRecordProcessor = {
                   : severity >= SeverityNumber.INFO
                     ? 'INFO'
                     : 'DEBUG';
-        const message = record.body ?? record.eventName ?? '';
-        writeLogLine(
-            level,
-            typeof message === 'string' ? message : JSON.stringify(message),
-            record.attributes,
-        );
+        const body = typeof record.body === 'string' ? record.body : JSON.stringify(record.body);
+        const scope = record.spanContext;
+        const reference =
+            scope && trace.isSpanContextValid(scope) ? traceReference(scope.traceId) : '';
+        const name = record.eventName;
+        const message = [reference, name, body !== name ? body : undefined]
+            .filter(Boolean)
+            .join(' ');
+        writeLogLine(level, message, record.attributes);
     },
     async forceFlush() {},
     async shutdown() {},

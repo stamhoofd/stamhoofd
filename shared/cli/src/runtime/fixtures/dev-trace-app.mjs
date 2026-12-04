@@ -16,6 +16,13 @@ const logger = logs.getLogger('fixture');
 export default {
     name: 'api',
     async start(lifecycle) {
+        logger.emit({ body: 'Waiting for invoice requests' });
+        tracer.startActiveSpan('fixture.unfinished', () => {
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'Unfinished background work',
+            });
+        });
         const server = createServer((request, response) => {
             const patch = request.method === 'PATCH';
             const parent = propagation.extract(context.active(), request.headers);
@@ -25,7 +32,9 @@ export default {
                     kind: SpanKind.SERVER,
                     attributes: {
                         'http.request.method': request.method,
-                        'http.route': '/invoices',
+                        ...(patch
+                            ? { 'http.route': '/invoices' }
+                            : { 'stamhoofd.endpoint.name': 'GetInvoicesEndpoint' }),
                         'http.response.status_code': patch ? 503 : 200,
                         'url.full': 'private-url',
                     },
@@ -54,6 +63,14 @@ export default {
                         await delay(patch ? 30 : 15);
                         span.end();
                     });
+                    if (patch) {
+                        const client = tracer.startSpan('http.client.renderer', {
+                            kind: SpanKind.CLIENT,
+                        });
+                        client.setAttribute('http.response.status_code', 502);
+                        client.setStatus({ code: SpanStatusCode.ERROR });
+                        client.end();
+                    }
                     root.end();
                     response.writeHead(patch ? 503 : 200).end();
                 },

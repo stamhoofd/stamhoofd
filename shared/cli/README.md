@@ -219,6 +219,18 @@ the CLI's `dist` so shared CLI rebuilds cannot remove it before the apps start.
 
 #### Development logs and status
 
+The `all`, `instance`, and `backend` targets show a compact local trace waterfall
+for backend requests and jobs, with failure branches and the most significant
+timings. Application logs print immediately, tagged with the same `#trace` as
+their waterfall when they have a trace context. Logs without one are still
+printed. Development telemetry stays local even if OTLP endpoints are configured.
+
+Use `--trace-detail summary|compact|full` to change the presentation, and
+`--trace-filter` (or `STAM_DEV_CAPTURE`) to select a request or job, for example
+`stam dev backend --trace-filter 'PATCH /invoices' --trace-detail full`.
+`--quiet` keeps traces with failures, warnings or known omissions. Neither
+selector nor detail changes application logs or what the process captures.
+
 Development lifecycle transport and typed producer adapters live in
 `packages/node/dev-tools`. The CLI bootstrap prepares this independent package;
 the docs target prepares its observability dependencies too. Its output survives CLI rebuilds.

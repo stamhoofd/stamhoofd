@@ -7,6 +7,7 @@ import { withCliTelemetry } from './runtime/telemetry.js';
 
 export abstract class BaseCommand extends Command {
     static verbosity: RunVerbosity = RunVerbosity.Command;
+    static exportCommandTraces = true;
 
     private commandInput?: Parser.ParserOutput<any, any, any>;
 
@@ -23,6 +24,7 @@ export abstract class BaseCommand extends Command {
             `stam.${(this.id ?? command.name).replaceAll(':', '.')}`,
             verbosity,
             () => super._run<T>(),
+            command.exportCommandTraces,
         );
     }
 

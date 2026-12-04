@@ -166,7 +166,12 @@ export class TerminalRenderer implements SpanProcessor {
     readonly log: LogSink = (level, message, fields) => {
         if (this.closed) return false;
         const verbosity = this.options.verbosity ?? 'normal';
-        if (verbosity === 'quiet' && level !== 'warn' && level !== 'error') return;
+        // Continuous plain output may contain application warnings on either stream.
+        const plainOutput =
+            fields['diagnostic.output.style'] === 'plain' &&
+            (fields['diagnostic.kind'] === 'stdout' || fields['diagnostic.kind'] === 'stderr');
+        if (verbosity === 'quiet' && !plainOutput && level !== 'warn' && level !== 'error')
+            return false;
         if (level === 'debug' && verbosity !== 'verbose') return;
         if (fields['operation.progress'] === true && typeof fields.span_id === 'string') {
             const operation = this.operations.get(fields.span_id);

@@ -1,16 +1,18 @@
 import path from 'node:path';
-import { Args } from '@oclif/core';
+import { Args, Flags } from '@oclif/core';
 import { withSpan } from '@stamhoofd/common-opentelemetry-decorators';
 import { BaseCommand } from '../../base-command.js';
 import { openFlag, servicesOptionFlag, stripeFlag } from '../../command-flags.js';
 import { getProjectPath } from '../../context/project-path.js';
 import { showHelp } from '../../runtime/show-help.js';
+import { devCaptureSelectors, traceDetails } from '../../runtime/dev-trace-view.js';
 import { checkNodeVersion, printNodeVersionStatus } from '../../workflows/setup-node.js';
 import { DevTarget, runDev } from '../../workflows/start-dev.js';
 
 const devTargets = Object.values(DevTarget);
 
 export default class Dev extends BaseCommand {
+    static override exportCommandTraces = false;
     static summary = 'Run local development targets';
     static description =
         'Use this to start the full stack, only the backend, only the frontend, or a single inferred local instance.';
@@ -34,6 +36,15 @@ export default class Dev extends BaseCommand {
         services: servicesOptionFlag,
         stripe: stripeFlag,
         open: openFlag,
+        'trace-filter': Flags.string({
+            description: `Show every matching local request or job (also STAM_DEV_CAPTURE). Choices: ${devCaptureSelectors.join(', ')}`,
+        }),
+        'trace-detail': Flags.option({
+            options: traceDetails,
+            default: 'compact',
+            description:
+                'Local traces: one-line summary, compact timing and problem branches, or full waterfall',
+        })(),
     };
 
     async run(): Promise<void> {
@@ -45,6 +56,17 @@ export default class Dev extends BaseCommand {
         }
 
         const target = parseDevTarget(args.target);
+        const traceFilter = flags['trace-filter'] ?? process.env.STAM_DEV_CAPTURE;
+        if (traceFilter !== undefined) {
+            if (!devCaptureSelectors.includes(traceFilter)) {
+                this.error(
+                    `Unsupported trace selector. Choices: ${devCaptureSelectors.join(', ')}.`,
+                );
+            }
+            if (target === DevTarget.Frontend || target === DevTarget.Docs) {
+                this.error('--trace-filter requires the all, instance, or backend target.');
+            }
+        }
         const rootDir = path.resolve(getProjectPath());
         const nodeCheck = await checkNodeVersion(rootDir);
         if (!nodeCheck.ok) {
@@ -61,6 +83,8 @@ export default class Dev extends BaseCommand {
             services: flags.services ?? target !== DevTarget.Frontend,
             stripe: flags.stripe,
             open: flags.open,
+            traceFilter,
+            traceDetail: flags['trace-detail'],
         });
     }
 }

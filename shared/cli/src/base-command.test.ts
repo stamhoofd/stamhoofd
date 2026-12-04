@@ -85,6 +85,7 @@ it('parses once, resolves verbosity and encloses command cleanup without creatin
         'stam.test.lifecycle',
         RunVerbosity.Output,
         expect.any(Function),
+        true,
     );
     expect(cleanup).toHaveBeenCalledOnce();
     expect(createContext).not.toHaveBeenCalled();

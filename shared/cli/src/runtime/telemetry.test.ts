@@ -71,6 +71,14 @@ it('shuts down telemetry when the command fails', async () => {
     expect(mocks.shutdown).toHaveBeenCalledOnce();
 });
 
+it('allows the development command to keep its own spans local with OTLP configured', async () => {
+    vi.stubEnv('OTEL_EXPORTER_OTLP_ENDPOINT', 'http://127.0.0.1:4318');
+    await withCliTelemetry('stam.dev', RunVerbosity.Command, async () => {}, false);
+    expect(NodeSDK).toHaveBeenCalledWith(
+        expect.objectContaining({ spanProcessors: [expect.anything()] }),
+    );
+});
+
 it('reuses the SDK, terminal and cancellation scope in nested commands', async () => {
     await withCliTelemetry('parent', RunVerbosity.Command, async () => {
         const parent = getCliTelemetry();

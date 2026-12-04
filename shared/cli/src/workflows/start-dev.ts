@@ -1,12 +1,8 @@
-import {
-    hasLogSink,
-    log,
-    markSpanFailed,
-    withSpan,
-} from '@stamhoofd/common-opentelemetry-decorators';
+import { markSpanFailed, withSpan } from '@stamhoofd/common-opentelemetry-decorators';
 import { context as otelContext, propagation } from '@opentelemetry/api';
 import { openDevEventChannel } from '@stamhoofd/node-dev-tools/channel';
 import { DevLifecycle } from '../runtime/dev-lifecycle.js';
+import { startDevTraceView, type TraceDetail } from '../runtime/dev-trace-view.js';
 import { processError } from '@stamhoofd/node-opentelemetry-process';
 import { execResult } from '../runtime/process.js';
 import { getCliTelemetry, withCliCleanup } from '../runtime/telemetry.js';
@@ -21,7 +17,8 @@ import { DevStatus, formatDevStatus } from '../runtime/dev-status.js';
 import { createLiveOutput } from '../runtime/live-output.js';
 import { removeInstanceManifest, writeInstanceManifest } from '../runtime/manifest-store.js';
 import { sharedBuildReadyCommand, sharedBuildWatchCommand } from '../runtime/monorepo-runner.js';
-import { setActiveOutputTarget } from '../runtime/output-target.js';
+import { OutputStream, setActiveOutputTarget } from '../runtime/output-target.js';
+import { RunVerbosity } from '../runtime/verbosity.js';
 import { openUrl } from '../runtime/ux.js';
 import { CaddyService } from '../services/definitions/caddy-service.js';
 import { startServices, stopServices } from '../services/manager.js';
@@ -46,10 +43,42 @@ enum PrerequisiteState {
     Missing = 'missing',
 }
 
+/** Owns the local transport and its view for the lifetime of the supervised children. */
+export async function openDevSession(
+    target: DevTarget,
+    filter: string | undefined,
+    receive: Parameters<typeof openDevEventChannel>[0],
+    traceparent: string | undefined,
+    write: (block: string) => void,
+    presentation: { detail?: TraceDetail; quiet?: boolean } = {},
+) {
+    const capture = target !== DevTarget.Docs && target !== DevTarget.Frontend;
+    const channel = await openDevEventChannel(receive, traceparent, capture);
+    const stop = capture
+        ? startDevTraceView(channel.env.STAM_DEV_SESSION, write, { ...presentation, filter })
+        : undefined;
+    return {
+        env: channel.env,
+        async close() {
+            try {
+                stop?.();
+            } finally {
+                await channel.close();
+            }
+        },
+    };
+}
+
 export async function runDev(
     context: CliContext,
     target: DevTarget,
-    options: { services: boolean; stripe: boolean; open?: boolean },
+    options: {
+        services: boolean;
+        stripe: boolean;
+        open?: boolean;
+        traceFilter?: string;
+        traceDetail?: TraceDetail;
+    },
 ): Promise<void> {
     let startedServices = false;
     let startedStripe = false;
@@ -68,7 +97,7 @@ export async function runDev(
     };
     const status = new DevStatus(devApps(target, domains, ports), setStatus);
     const lifecycle = new DevLifecycle((event) => status.event(event));
-    let channel: Awaited<ReturnType<typeof openDevEventChannel>> | undefined;
+    let channel: Awaited<ReturnType<typeof openDevSession>> | undefined;
 
     const refreshSetupState = (): Promise<boolean> =>
         withSpan(
@@ -217,9 +246,13 @@ export async function runDev(
         monitoring = true;
         const carrier: Record<string, string> = {};
         propagation.inject(otelContext.active(), carrier);
-        channel = await openDevEventChannel(
+        channel = await openDevSession(
+            target,
+            options.traceFilter,
             (event) => lifecycle.receive(event),
             carrier.traceparent,
+            (block) => output.write(block, OutputStream.Stderr),
+            { detail: options.traceDetail, quiet: context.verbosity === RunVerbosity.Quiet },
         );
         status.start();
         const names =
@@ -244,6 +277,9 @@ export async function runDev(
                     ...buildBackendEnv(context),
                     ...stripeEnv,
                     ...channel.env,
+                    OTEL_EXPORTER_OTLP_ENDPOINT: '',
+                    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: '',
+                    OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: '',
                     STAM_DEV_VERBOSE: context.verbose ? '1' : '0',
                     STAM_DEV_API_INSPECT_PORT: String(ports.apiInspector),
                     STAM_DEV_STATS_INSPECT_PORT: String(ports.statsInspector),
@@ -268,7 +304,8 @@ export async function runDev(
                     ) {
                         status.observe(fields['diagnostic.kind'], message);
                     }
-                    if (hasLogSink()) return log(level, message, fields);
+                    const renderer = getCliTelemetry()?.renderer;
+                    if (renderer) return renderer.log(level, message, fields);
                     if (fields['diagnostic.kind'] === 'command') return false;
                     output.write(message);
                     return true;
