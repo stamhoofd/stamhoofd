@@ -80,6 +80,17 @@ export type StatisticsEnvironment = {
  * The specific backend environment values, only available in the backend services
  */
 export type BackendSpecificEnvironment = {
+    /**
+     * Overrides `domains.rendererApi` for API-to-renderer PDF requests. Supply a host
+     * and optional port, without a scheme or path. Browsers still use `domains.rendererApi`.
+     *
+     * In local development, `stam` sets this to `127.0.0.1:<renderer-port>` so the
+     * API can send signed trace headers over HTTP. Those headers are only sent over
+     * HTTPS or to a loopback address, so using the development hostname over HTTP
+     * would start a separate trace in the renderer.
+     */
+    readonly RENDERER_INTERNAL_AUTHORITY?: string;
+
     // Database
     readonly PORT: number;
 

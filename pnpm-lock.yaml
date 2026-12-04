@@ -666,6 +666,9 @@ importers:
         specifier: 14.0.3
         version: 14.0.3
     devDependencies:
+      '@opentelemetry/sdk-trace':
+        specifier: 3.1.1
+        version: 3.1.1(@opentelemetry/api@1.10.0)
       '@stamhoofd/test-utils':
         specifier: workspace:*
         version: link:../../../shared/test-utils
@@ -888,6 +891,9 @@ importers:
         specifier: 25.19.0
         version: 25.19.0(yauzl@2.10.0)
     devDependencies:
+      '@opentelemetry/sdk-trace':
+        specifier: 3.1.1
+        version: 3.1.1(@opentelemetry/api@1.10.0)
       '@stamhoofd/test-utils':
         specifier: workspace:*
         version: link:../../../shared/test-utils

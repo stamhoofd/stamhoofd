@@ -15,6 +15,7 @@ import {
     defaultDomain,
     localFilesAccessKey,
     localFilesSecretKey,
+    localhostPort,
     localIpv4Host,
     localPrimaryBucket,
     maildevPassword,
@@ -213,6 +214,9 @@ function buildAppEnvironment(
     return {
         ...shared,
         PORT: backendPort(service.backend, ports),
+        ...(service.backend === BackendApp.Api && {
+            RENDERER_INTERNAL_AUTHORITY: localhostPort(ports.renderer),
+        }),
         DB_HOST: backendEnv.DB_HOST!,
         DB_USER: backendEnv.DB_USER!,
         DB_PASS: backendEnv.DB_PASS!,
