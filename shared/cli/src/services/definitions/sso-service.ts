@@ -21,6 +21,10 @@ type SsoStartOptions = {
      * Without them, the server has no Belcotax realm.
      */
     belcotaxRedirectUris?: string[];
+    /**
+     * Adds a copy of every Belcotax representative per Playwright worker
+     */
+    belcotaxWorkerCount?: number;
     background?: boolean;
 };
 
@@ -74,6 +78,7 @@ export class SsoService extends DockerService<SsoStartOptions, SsoPrepared> {
             importDir: await writeKeycloakRealm(context, options.redirectUris, {
                 dirName: this.variant ? `keycloak-${this.variant.name}` : undefined,
                 belcotaxRedirectUris: options.belcotaxRedirectUris,
+                belcotaxWorkerCount: options.belcotaxWorkerCount,
             }),
         };
     }
