@@ -1,4 +1,7 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
+import { subscribeDevSpans } from '@stamhoofd/node-dev-tools/spans';
 import { DevTarget, devApps, runDev } from './start-dev.js';
 import { execResult } from '../runtime/process.js';
 import { removeInstanceManifest } from '../runtime/manifest-store.js';
@@ -6,6 +9,9 @@ import { startServices, stopServices } from '../services/manager.js';
 import { sharedServicesRunning } from '../services/shared-services.js';
 import { CaddyService } from '../services/definitions/caddy-service.js';
 import type { CliContext } from '../context/create-context.js';
+import { shellQuote } from '../runtime/dev-commands.js';
+import { getCliTelemetry, withCliTelemetry } from '../runtime/telemetry.js';
+import { RunVerbosity } from '../runtime/verbosity.js';
 
 const output = vi.hoisted(() => ({
     setStatus: vi.fn(),
@@ -60,6 +66,7 @@ vi.mock('../runtime/live-output.js', () => ({ createLiveOutput: () => output }))
 
 const context = { rootDir: '/repo', env: 'stamhoofd' } as CliContext;
 beforeEach(() => vi.clearAllMocks());
+afterEach(() => vi.unstubAllEnvs());
 
 it('treats cancellation as a normal session stop and removes its manifest before reloading routes', async () => {
     vi.mocked(execResult).mockResolvedValueOnce({
@@ -121,6 +128,9 @@ it('attributes process logs without swallowing their contents', async () => {
         );
         expect(options?.env).toMatchObject({
             STAM_DEV_VERBOSE: '0',
+            OTEL_EXPORTER_OTLP_ENDPOINT: '',
+            OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: '',
+            OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: '',
             PNPM_CONFIG_LOGLEVEL: 'warn',
             CONSOLA_LEVEL: '1',
         });
@@ -138,6 +148,122 @@ it('attributes process logs without swallowing their contents', async () => {
     expect(output.write).toHaveBeenCalledWith('[docs] WARN example\n');
     expect(output.stop).toHaveBeenCalledWith();
 });
+
+it.each([
+    ['normal with CLI SDK disabled', RunVerbosity.Command, undefined, 'true'],
+    ['normal', RunVerbosity.Command, undefined, 'false'],
+    ['quiet', RunVerbosity.Quiet, undefined, 'false'],
+    ['full', RunVerbosity.Command, 'full', 'false'],
+] as const)(
+    'renders concurrent requests and one copy of each log in a %s backend session',
+    async (_mode, verbosity, traceDetail, cliSdkDisabled) => {
+        vi.stubEnv('OTEL_SDK_DISABLED', cliSdkDisabled);
+        const { execResult: execute } =
+            await vi.importActual<typeof import('../runtime/process.js')>('../runtime/process.js');
+        const resolve = (id: string) => fileURLToPath(import.meta.resolve(id));
+        const fixture = (service: string) =>
+            fileURLToPath(new URL(`../runtime/fixtures/dev-trace-${service}.mjs`, import.meta.url));
+        const text = () =>
+            stripVTControlCharacters(
+                output.write.mock.calls.map(([chunk]) => String(chunk)).join(''),
+            );
+        vi.mocked(execResult).mockImplementationOnce(async (_command, args, options) => {
+            const session = options?.env?.STAM_DEV_SESSION;
+            if (!session) throw new Error('Missing development session');
+            expect(options?.env?.STAM_DEV_TRACE_VIEW).toBe('1');
+            expect(args).toContain('shared,apps');
+            const spans = subscribeDevSpans(session);
+            const launch = (app: string, module: string, parent?: string) => {
+                const child = [
+                    process.execPath,
+                    resolve('@stamhoofd/node-dev-tools/supervise'),
+                    app,
+                    process.execPath,
+                    resolve('@stamhoofd/node-application-development/bin'),
+                    fixture(module),
+                ]
+                    .map(shellQuote)
+                    .join(' ');
+                return execute(
+                    process.execPath,
+                    [resolve('@stamhoofd/node-dev-tools/concurrently'), 'apps', child],
+                    {
+                        ...options,
+                        cwd: process.cwd(),
+                        env: {
+                            ...options?.env,
+                            OTEL_SDK_DISABLED: 'false',
+                            FIXTURE_PARENT: parent,
+                        },
+                    },
+                );
+            };
+            try {
+                expect((await launch('api', 'app')).code).toBe(0);
+                await expect.poll(() => text()).toContain('PATCH /invoices');
+                const client = spans
+                    .snapshot()
+                    .flat()
+                    .find((span) => span.name === 'http.client.renderer')!;
+                return await launch(
+                    'renderer',
+                    'renderer',
+                    `00-${client.traceId}-${client.spanId}-01`,
+                );
+            } finally {
+                spans.close();
+            }
+        });
+        await withCliTelemetry(
+            'stam.dev',
+            verbosity,
+            async () => {
+                vi.spyOn(getCliTelemetry()!.terminal, 'write').mockImplementation((chunk) => {
+                    output.write(chunk);
+                    return true;
+                });
+                await runDev({ ...context, rootDir: process.cwd(), verbosity }, DevTarget.Backend, {
+                    services: false,
+                    stripe: false,
+                    traceDetail,
+                });
+            },
+            false,
+        );
+        const combined = text();
+        const lines = combined.split('\n');
+        const warning = lines.filter((line) => line.includes('Slow invoice lookup'));
+        expect(warning).toHaveLength(1);
+        const traceId = warning[0].match(/\[apps\] WARN (#\w+) Slow invoice lookup/)?.[1];
+        expect(traceId).toMatch(/^#[0-9a-f]{8}$/);
+        expect(lines.filter((line) => line.includes('Unfinished background work'))).toEqual([
+            expect.stringMatching(/\[apps\] WARN #[0-9a-f]{8} Unfinished background work/),
+        ]);
+        expect(combined).not.toContain('fixture.unfinished');
+        expect(lines.filter((line) => line.includes('Invoice lookup failed'))).toEqual([
+            expect.stringContaining(
+                `ERROR ${traceId} invoices.lookup.failed Invoice lookup failed`,
+            ),
+        ]);
+        expect(lines.filter((line) => line.includes('Waiting for invoice requests'))).toEqual([
+            expect.stringContaining('[apps] INFO Waiting for invoice requests'),
+        ]);
+        const info = lines.find((line) => line.includes('Invoices loaded'));
+        expect(info).toMatch(/INFO #[0-9a-f]{8} Invoices loaded/);
+        expect(info).not.toContain(traceId!);
+        expect(combined.includes('GET GetInvoicesEndpoint')).toBe(verbosity !== RunVerbosity.Quiet);
+        const lateBlock = output.write.mock.calls
+            .map(([chunk]) => String(chunk))
+            .findLast((chunk) => chunk.includes('Render PDF'));
+        expect(lateBlock).toContain(traceId);
+        expect(lateBlock).toContain('PATCH /invoices');
+        expect(lateBlock).toMatch(
+            /Call renderer.*\n {3}[│ ] {2}└─ → renderer {2}POST \/html-to-pdf/,
+        );
+        expect(lateBlock).not.toContain('GET GetInvoicesEndpoint');
+        expect(combined).not.toContain('private-');
+    },
+);
 
 it('lists only selected apps in the requested order, retaining links for short labels', () => {
     const domains = {

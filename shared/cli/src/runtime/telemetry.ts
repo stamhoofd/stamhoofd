@@ -14,6 +14,7 @@ export async function withCliTelemetry<T>(
     name: string,
     verbosity: RunVerbosity,
     callback: () => Promise<T>,
+    exportTraces = true,
 ): Promise<T> {
     if (invocation.getStore()) return withSpan(name, callback);
     const output = new Terminal({ stdout: process.stderr, stderr: process.stdout });
@@ -52,8 +53,9 @@ export async function withCliTelemetry<T>(
             metricReaders: [],
             spanProcessors: [
                 terminal,
-                ...(process.env.OTEL_EXPORTER_OTLP_ENDPOINT ||
-                process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+                ...(exportTraces &&
+                (process.env.OTEL_EXPORTER_OTLP_ENDPOINT ||
+                    process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT)
                     ? [
                           new BatchSpanProcessor({
                               exporter: new OTLPTraceExporter({ timeoutMillis: 1500 }),

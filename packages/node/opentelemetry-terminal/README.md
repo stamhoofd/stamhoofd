@@ -95,6 +95,12 @@ false and produces no output.
 `forceFlush()` is a no-op: rendering is synchronous, and any prompt buffering is
 owned by the terminal coordinator rather than the span processor.
 
+`createTraceView` formats completed spans as a summary or a tree with a timeline.
+The caller owns the span transport and bounded retention. The `application-logs`
+entry point shows SDK log records once on process output using their severity,
+event name and body. Records with a valid span context use the same trace
+reference as the waterfall; unscoped logs are displayed without a reference.
+
 Run `pnpm stam test opentelemetry-terminal` and `pnpm stam test terminal` for
 renderer and terminal-coordination verification. Public API contracts are available
 as TSDoc in `src/terminal.ts`.

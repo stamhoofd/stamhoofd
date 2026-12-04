@@ -8,6 +8,28 @@ import { Terminal } from '@stamhoofd/node-terminal';
 
 afterEach(() => vi.unstubAllEnvs());
 
+it('keeps app warnings on both plain output streams in quiet mode', async () => {
+    const stream = new PassThrough();
+    let output = '';
+    stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
+    const renderer = new TerminalRenderer({
+        stream: stream as unknown as NodeJS.WriteStream,
+        verbosity: 'quiet',
+    });
+    try {
+        renderer.log('info', 'ordinary command diagnostic', {});
+        for (const kind of ['stdout', 'stderr']) {
+            renderer.log('info', `WARN from ${kind}\n`, {
+                'diagnostic.kind': kind,
+                'diagnostic.output.style': 'plain',
+            });
+        }
+        expect(output).toBe('WARN from stdout\nWARN from stderr\n');
+    } finally {
+        await renderer.shutdown();
+    }
+});
+
 it('keeps high-frequency progress out of CI output and includes final span summaries', async () => {
     const stream = new PassThrough();
     let output = '';
