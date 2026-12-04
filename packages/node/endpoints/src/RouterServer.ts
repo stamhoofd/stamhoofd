@@ -140,6 +140,9 @@ export class RouterServer {
         try {
             let request: Request;
             try {
+                for (const middleware of this.requestMiddlewares) {
+                    middleware.onHttpRequestStart?.(req, res);
+                }
                 request = Request.fromHttp(req);
             } catch (e) {
                 console.error(e);
