@@ -8,6 +8,7 @@ import {
 } from '@aws-sdk/client-s3'; // ES Modules import
 import { Upload } from '@aws-sdk/lib-storage';
 import { Database } from '@stamhoofd/node-database';
+import { putObject } from '@stamhoofd/node-s3';
 import { AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import { QueueHandler } from '@stamhoofd/queues';
 import { Formatter } from '@stamhoofd/utility';
@@ -683,7 +684,7 @@ export async function uploadBinaryLog(
         body: 'Uploading binlog to object storage',
     });
     const command = new PutObjectCommand(params);
-    const response = await client.send(command);
+    const response = await putObject(client, command);
 
     if (response.$metadata.httpStatusCode !== 200) {
         throw new Error('Failed to upload binlog');

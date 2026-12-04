@@ -39,6 +39,7 @@
         "@stamhoofd/common-errors": "workspace:*",
         "@stamhoofd/node-application": "workspace:*",
         "@stamhoofd/node-database": "workspace:*",
+        "@stamhoofd/node-s3": "workspace:*",
         "@stamhoofd/node-endpoints": "workspace:*",
         "@stamhoofd/backend-env": "workspace:*",
         "@stamhoofd/backend-middleware": "workspace:*",

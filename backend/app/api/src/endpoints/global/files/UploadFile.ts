@@ -2,6 +2,7 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import { PutObjectCommand } from '@aws-sdk/client-s3'; // ES Modules import
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
+import { putObject } from '@stamhoofd/node-s3';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { File } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
@@ -277,7 +278,7 @@ export class UploadFile extends Endpoint<Params, Query, Body, ResponseBody> {
             ContentDisposition: uploadType.canRenderInline ? 'inline' : 'attachment',
             ACL: request.query.isPrivate ? 'private' : 'public-read',
         });
-        await Image.getS3Client().send(cmd);
+        await putObject(Image.getS3Client(), cmd);
         await UploadedFileService.register(fileStruct, {
             organizationId: organization?.id ?? null,
             userId: user?.id ?? null,
