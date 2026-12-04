@@ -40,6 +40,7 @@ describe('SsoStart command', () => {
         expect(CaddyService.reload).toHaveBeenCalledWith(createContext());
         expect(ssoService.start).toHaveBeenCalledWith(createContext(), {
             redirectUris: [redirectUri],
+            belcotaxRedirectUris: [expect.stringMatching(/^https:\/\/api\.\S+\/oauth\/belcotax$/)],
             background: false,
         });
     });
@@ -55,13 +56,41 @@ describe('SsoStart command', () => {
         expect(startServices).toHaveBeenCalledWith(createContext(), sharedServiceDefinitions);
         expect(ssoService.start).toHaveBeenCalledWith(createContext(), {
             redirectUris: [redirectUri],
+            belcotaxRedirectUris: [expect.stringMatching(/^https:\/\/api\.\S+\/oauth\/belcotax$/)],
             background: true,
         });
+    });
+
+    it('starts without a redirect URI for the Belcotax realm only', async () => {
+        const command = createCommand({ args: {}, flags: { background: true } });
+        vi.spyOn(command, 'log').mockImplementation(() => undefined);
+
+        await command.run();
+
+        expect(ssoService.start).toHaveBeenCalledWith(createContext(), {
+            redirectUris: [],
+            belcotaxRedirectUris: [expect.stringMatching(/^https:\/\/api\.\S+\/oauth\/belcotax$/)],
+            background: true,
+        });
+    });
+
+    it('refuses a redirect URI that is not an SSO callback', async () => {
+        const command = createCommand({
+            args: { redirectUri: 'https://example.api.stamhoofd/oauth/belcotax' },
+            flags: { background: true },
+        });
+        vi.spyOn(command, 'log').mockImplementation(() => undefined);
+        vi.spyOn(command, 'error').mockImplementation((message) => {
+            throw new Error(String(message));
+        });
+
+        await expect(command.run()).rejects.toThrow('/openid/callback');
+        expect(ssoService.start).not.toHaveBeenCalled();
     });
 });
 
 function createCommand(parseResult: {
-    args: { redirectUri: string };
+    args: { redirectUri?: string };
     flags: { background: boolean };
 }): SsoStart {
     const command = new SsoStart([], {} as any);
