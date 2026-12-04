@@ -36,12 +36,6 @@ import { UniqueUserService } from './services/UniqueUserService.js';
 import { QueryableModel, SQLLogger } from '@stamhoofd/node-sql';
 import { WebshopCrowdfundingService } from './services/WebshopCrowdfundingService.js';
 
-process.on('unhandledRejection', (error: Error) => {
-    console.error('unhandledRejection');
-    console.error(error.message, error.stack);
-    process.exit(1);
-});
-
 // Set version of saved structures
 Column.setJSONVersion(Version);
 
@@ -149,7 +143,6 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     const routerServer = new RouterServer(router);
     routerServer.verbose = false;
 
-    // Keep request prefixes on local diagnostics
     routerServer.addRequestMiddleware(LogMiddleware);
 
     routerServer.addResponseMiddleware(FileSignService);

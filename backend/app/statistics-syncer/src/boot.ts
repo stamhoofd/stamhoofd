@@ -6,12 +6,6 @@ import { Version } from '@stamhoofd/structures';
 import { endStatisticsConnection } from './database.js';
 import { statisticsLanguage } from './rows.js';
 
-process.on('unhandledRejection', (error: Error) => {
-    console.error('unhandledRejection');
-    console.error(error.message, error.stack);
-    process.exit(1);
-});
-
 // Set version of saved structures
 Column.setJSONVersion(Version);
 

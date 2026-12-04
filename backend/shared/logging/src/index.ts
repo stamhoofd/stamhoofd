@@ -5,10 +5,6 @@ export function loadLogger() {
 
     logger.hideTags('silent-seed');
 
-    // CRONS
-    logger.addClassStyle(['crons', 'tag'], ['magenta']);
-    logger.addClassAfterStyle(['crons', 'tag'], ['dim']);
-
     // Migrations and seeds
     logger.addClassStyle(['migration', 'prefix'], ['yellow']);
     logger.addClassStyle(['migration', 'name'], ['bold']);

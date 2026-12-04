@@ -4,12 +4,6 @@ import { LogMiddleware } from '@stamhoofd/backend-middleware';
 import { Country } from '@stamhoofd/types/Country';
 import { Geolocator } from './classes/Geolocator.js';
 
-process.on('unhandledRejection', (error: Error) => {
-    console.error('unhandledRejection');
-    console.error(error.message, error.stack);
-    process.exit(1);
-});
-
 // Set timezone!
 process.env.TZ = 'UTC';
 Error.stackTraceLimit = 50;

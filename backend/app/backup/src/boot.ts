@@ -5,12 +5,6 @@ import { startCrons, stopCrons, waitForCrons } from '@stamhoofd/crons';
 import { loadLogger } from '@stamhoofd/logging';
 import { cleanBackups } from './helpers/backup.js';
 
-process.on('unhandledRejection', (error: Error) => {
-    console.error('unhandledRejection');
-    console.error(error.message, error.stack);
-    process.exit(1);
-});
-
 // Set timezone!
 process.env.TZ = 'UTC';
 Error.stackTraceLimit = 50;

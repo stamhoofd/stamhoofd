@@ -3,11 +3,10 @@ import type { LogRecordExporter } from '@opentelemetry/sdk-logs';
 import type { Attributes } from '@opentelemetry/api';
 
 const spanNames = new Set(['application.startup', 'application.shutdown', 'http.server.request']);
-const logBodies = new Set([
+const lifecycleEvents = new Set([
     'application.ready',
     'application.startup.failed',
     'application.stopped',
-    'http.server.failed',
 ]);
 
 /** Only explicitly selected server fields cross the export boundary. */
@@ -85,18 +84,19 @@ export function sanitizedLogExporter(destination: LogRecordExporter): LogRecordE
                 records
                     .filter(
                         (record) =>
-                            record.instrumentationScope.name === '@stamhoofd/node-observability' &&
-                            typeof record.body === 'string' &&
-                            logBodies.has(record.body),
+                            (record.instrumentationScope.name === '@stamhoofd/node-application' &&
+                                lifecycleEvents.has(record.eventName ?? '')) ||
+                            (record.instrumentationScope.name === '@stamhoofd/node-observability' &&
+                                record.eventName === 'http.server.failed'),
                     )
                     .map((record) => ({
                         hrTime: record.hrTime,
                         hrTimeObserved: record.hrTimeObserved,
                         spanContext: record.spanContext,
                         severityNumber: record.severityNumber,
-                        body: record.body,
+                        eventName: record.eventName,
                         resource: record.resource,
-                        instrumentationScope: { name: '@stamhoofd/node-observability' },
+                        instrumentationScope: { name: record.instrumentationScope.name },
                         attributes: attributes(record.attributes),
                         droppedAttributesCount: record.droppedAttributesCount,
                     })),
