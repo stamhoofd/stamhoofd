@@ -9,7 +9,7 @@ import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Document, DocumentTemplate } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { DocumentTemplatePrivate } from '@stamhoofd/structures';
+import { DocumentStatus, DocumentTemplatePrivate } from '@stamhoofd/structures';
 
 import { SQL, SQLWhereSign } from '@stamhoofd/node-sql';
 import { Context } from '../../../../helpers/Context.js';
@@ -113,6 +113,20 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
             }
 
             if (patch.status) {
+                // Members may already have downloaded the published documents, so they must not disappear again
+                if (
+                    template.status === DocumentStatus.Published &&
+                    patch.status !== DocumentStatus.Published
+                ) {
+                    throw new SimpleError({
+                        code: 'document_template_already_published',
+                        field: 'status',
+                        message: 'A published document template cannot be unpublished',
+                        human: $t(
+                            'Een gepubliceerd document kan niet meer terug naar klad worden gezet.',
+                        ),
+                    });
+                }
                 template.status = patch.status;
             }
 
