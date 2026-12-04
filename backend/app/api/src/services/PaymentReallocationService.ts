@@ -60,10 +60,23 @@ export const PaymentReallocationService = {
         // balance queues can start it from inside a locked payment change: leave that context,
         // otherwise its locks would count as already held.
         await QueueHandler.outsideQueues(async () => {
-            const ids = (
-                await CachedBalance.balanceForObjects(organizationId, [objectId], type)
-            ).map((b) => b.id);
+            const balanceItems = await CachedBalance.balanceForObjects(
+                organizationId,
+                [objectId],
+                type,
+            );
 
+            // Most balance updates have nothing to reallocate. Registrations lock their whole
+            // organization, so check this before locking, or every balance update of the
+            // organization waits for the others. Skipping on data that is about to change is safe:
+            // every change that can make a reallocation necessary schedules a new balance update.
+            // Changing the relations or the type of a balance item doesn't schedule one by itself:
+            // code that does that schedules it (as MemberMerger does).
+            if (!needsReallocation(balanceItems.filter((b) => b.isAfterDueDate))) {
+                return;
+            }
+
+            const ids = balanceItems.map((b) => b.id);
             await operations.runLocked(ids, async () => {
                 await reallocateLocked(organizationId, objectId, type, new Set(ids), operations);
             });
@@ -216,26 +229,11 @@ export const PaymentReallocationService = {
 };
 
 /**
- * Only call this while holding the locks of lockedIds (see reallocate). Balance items that were
- * added after locking are left for the next reallocation.
+ * The due balance items that have canceled variants with payments, which reallocation merges into them
  */
-async function reallocateLocked(
-    organizationId: string,
-    objectId: string,
-    type: ReceivableBalanceType,
-    lockedIds: Set<string>,
-    operations: ReallocationOperations,
-) {
-    const loadBalanceItems = async () =>
-        (await CachedBalance.balanceForObjects(organizationId, [objectId], type)).filter(
-            (b) => b.isAfterDueDate && lockedIds.has(b.id),
-        );
+function findMerges(balanceItems: BalanceItem[]) {
+    const merges: { balanceItem: BalanceItem; similarCanceledItems: BalanceItem[] }[] = [];
 
-    let balanceItems = await loadBalanceItems();
-
-    const didMerge: BalanceItem[] = [];
-
-    // First try to merge balance items that are the same and have canceled variants
     for (const balanceItem of balanceItems) {
         if (balanceItem.status !== BalanceItemStatus.Due) {
             continue;
@@ -263,9 +261,48 @@ async function reallocateLocked(
         );
 
         if (similarCanceledItems.length) {
-            await PaymentReallocationService.mergeBalanceItems(balanceItem, similarCanceledItems);
-            didMerge.push(balanceItem, ...similarCanceledItems);
+            merges.push({ balanceItem, similarCanceledItems });
         }
+    }
+    return merges;
+}
+
+/**
+ * Whether reallocateLocked may change anything for these balance items: it merges them, or moves
+ * payments from balance items with a negative open amount to ones with a positive open amount.
+ * When those don't match, it still locks without changing anything.
+ */
+function needsReallocation(balanceItems: BalanceItem[]) {
+    if (findMerges(balanceItems).length) {
+        return true;
+    }
+    return balanceItems.some((b) => b.priceOpen < 0) && balanceItems.some((b) => b.priceOpen > 0);
+}
+
+/**
+ * Only call this while holding the locks of lockedIds (see reallocate). Balance items that were
+ * added after locking are left for the next reallocation.
+ */
+async function reallocateLocked(
+    organizationId: string,
+    objectId: string,
+    type: ReceivableBalanceType,
+    lockedIds: Set<string>,
+    operations: ReallocationOperations,
+) {
+    const loadBalanceItems = async () =>
+        (await CachedBalance.balanceForObjects(organizationId, [objectId], type)).filter(
+            (b) => b.isAfterDueDate && lockedIds.has(b.id),
+        );
+
+    let balanceItems = await loadBalanceItems();
+
+    const didMerge: BalanceItem[] = [];
+
+    // First try to merge balance items that are the same and have canceled variants
+    for (const { balanceItem, similarCanceledItems } of findMerges(balanceItems)) {
+        await PaymentReallocationService.mergeBalanceItems(balanceItem, similarCanceledItems);
+        didMerge.push(balanceItem, ...similarCanceledItems);
     }
 
     if (didMerge.length) {

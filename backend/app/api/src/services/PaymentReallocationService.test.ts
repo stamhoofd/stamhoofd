@@ -1029,6 +1029,11 @@ describe('PaymentReallocationService', () => {
             );
         }
 
+        beforeEach(async () => {
+            // Earlier balance changes would otherwise reallocate in the background during a test
+            await BalanceItemService.flushAll();
+        });
+
         afterEach(() => {
             vi.restoreAllMocks();
         });
@@ -1072,9 +1077,21 @@ describe('PaymentReallocationService', () => {
             await expectItem(due, { priceOpen: 0, paid: [30_00] });
         });
 
-        it('Leaves balance items that were added after locking for the next reallocation', async () => {
+        it('Leaves balance items that were added after locking out of the reallocation', async () => {
             const memberId = (await getMember()).id;
             const canceled = await createCanceled(memberId);
+            // A worse match than the added balance item: it has another price
+            const other = await createItem({
+                unitPrice: 30_00,
+                amount: 1,
+                paid: [],
+                priceOpen: 30_00,
+                objectId: memberId,
+                relations: {
+                    ...relations,
+                    [BalanceItemRelationType.GroupPrice]: 'otherprice',
+                },
+            });
 
             let release!: () => void;
             const released = new Promise<void>((resolve) => (release = resolve));
@@ -1085,17 +1102,72 @@ describe('PaymentReallocationService', () => {
             let added: BalanceItem;
             try {
                 await vi.waitFor(() =>
-                    expect(runLocked).toHaveBeenCalledWith([canceled.id], expect.anything()),
+                    expect(runLocked).toHaveBeenCalledWith(
+                        expect.arrayContaining([canceled.id, other.id]),
+                        expect.anything(),
+                    ),
                 );
                 added = await createDue(memberId);
             } finally {
                 release();
             }
             await Promise.all([paymentChange, reallocation]);
+
             await expectItem(added, { priceOpen: 30_00, paid: [] });
+            await expectItem(other, { priceOpen: 0 });
+        });
+
+        it('Does not wait for the locks when there is nothing to reallocate', async () => {
+            const memberId = (await getMember()).id;
+            const due = await createDue(memberId);
+
+            // Holds the organization lock, like a payment change of another member
+            const otherMemberItem = await createDue((await getMember()).id);
+            let release!: () => void;
+            const released = new Promise<void>((resolve) => (release = resolve));
+            const paymentChange = BalanceItemService.runLocked(
+                [otherMemberItem.id],
+                () => released,
+            );
+
+            const runLocked = vi.spyOn(BalanceItemService, 'runLocked');
+            const reallocation = reallocate(memberId);
+            let result: string;
+            try {
+                result = await Promise.race([
+                    reallocation.then(() => 'finished'),
+                    sleep(5_000).then(() => 'waiting for the lock'),
+                ]);
+            } finally {
+                release();
+            }
+            await Promise.all([paymentChange, reallocation]);
+
+            expect(result).toBe('finished');
+            expect(runLocked).not.toHaveBeenCalledWith(
+                expect.arrayContaining([due.id]),
+                expect.anything(),
+            );
+            await expectItem(due, { priceOpen: 30_00, paid: [] });
+        });
+
+        it('Merges when no balance item has a positive open amount', async () => {
+            const memberId = (await getMember()).id;
+            const canceled = await createCanceled(memberId);
+            // Fully covered by a pending payment
+            const due = await createItem({
+                unitPrice: 30_00,
+                amount: 1,
+                pending: [30_00],
+                priceOpen: 0,
+                objectId: memberId,
+                relations,
+            });
 
             await reallocate(memberId);
-            await expectItem(added, { priceOpen: 0, paid: [30_00] });
+
+            await expectItem(canceled, { priceOpen: 0, paid: [] });
+            await expectItem(due, { paid: [30_00], pending: [30_00] });
         });
     });
 });
