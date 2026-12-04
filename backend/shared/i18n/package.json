@@ -33,7 +33,6 @@
     },
     "dependencies": {
         "@stamhoofd/node-endpoints": "workspace:*",
-        "@stamhoofd/node-logging": "workspace:*",
         "@stamhoofd/locales": "workspace:*",
         "@stamhoofd/structures": "workspace:*",
         "@stamhoofd/types": "workspace:*"

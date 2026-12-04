@@ -1,95 +1,100 @@
-import { logger } from '@stamhoofd/node-logging';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withMigrationOutput } from './migrationOutput.js';
 
 describe('migration output', () => {
-    const stdout = logger.stdout;
-    const stderr = logger.stderr;
     let messages: string[];
 
     beforeEach(() => {
         messages = [];
-        logger.stdout = { write: (message) => messages.push(message), clearLine: vi.fn() };
-        logger.stderr = { write: (message) => messages.push(message), clearLine: vi.fn() };
+        vi.spyOn(console, 'log').mockImplementation((message: string) => {
+            messages.push(`stdout: ${message}`);
+        });
+        vi.spyOn(console, 'error').mockImplementation((message: string) => {
+            messages.push(`stderr: ${message}`);
+        });
     });
 
     afterEach(() => {
-        logger.stdout = stdout;
-        logger.stderr = stderr;
+        vi.restoreAllMocks();
     });
 
     it('hides successful migration output by default', async () => {
-        await withMigrationOutput(async () => {
-            logger.log('[Migration] Running example.sql');
+        await withMigrationOutput(async (output) => {
+            output.log('[Migration] Running example.sql');
             await Promise.resolve();
-            logger.log('[Migration] Migration example.sql ran successfully');
+            output.log('[Migration] Migration example.sql ran successfully');
         }, false);
 
         expect(messages).toEqual([]);
     });
 
     it('streams migration output in verbose mode', async () => {
-        await withMigrationOutput(async () => {
-            logger.log('[Migration] Running example.sql');
-            expect(messages).toEqual(['[Migration] Running example.sql\n']);
+        await withMigrationOutput(async (output) => {
+            output.log('[Migration] Running example.sql');
+            expect(messages).toEqual(['stdout: [Migration] Running example.sql']);
         }, true);
     });
 
     it('replays buffered output before a migration error without duplicating it', async () => {
         const error = new Error('Migration failed');
-        const originalStdout = logger.stdout;
-        const originalStderr = logger.stderr;
 
         await expect(
-            withMigrationOutput(async () => {
-                logger.log('[Migration] Running example.sql');
-                logger.error('[Migration] example.sql failed: invalid SQL');
+            withMigrationOutput(async (output) => {
+                output.log('[Migration] Running example.sql');
+                output.error('[Migration] example.sql failed: invalid SQL');
                 throw error;
             }, false),
         ).rejects.toBe(error);
 
         expect(messages).toEqual([
-            '[Migration] Running example.sql\n',
-            '[Migration] example.sql failed: invalid SQL\n',
+            'stdout: [Migration] Running example.sql',
+            'stderr: [Migration] example.sql failed: invalid SQL',
         ]);
-        expect(logger.stdout).toBe(originalStdout);
-        expect(logger.stderr).toBe(originalStderr);
     });
 
     it('replays output when a migration throws without logging an error', async () => {
         await expect(
-            withMigrationOutput(async () => {
-                logger.log('[Migration] Running example.sql');
+            withMigrationOutput(async (output) => {
+                output.log('[Migration] Running example.sql');
                 throw new Error('Connection lost');
             }, false),
         ).rejects.toThrow('Connection lost');
 
-        expect(messages).toEqual(['[Migration] Running example.sql\n']);
+        expect(messages).toEqual(['stdout: [Migration] Running example.sql']);
     });
 
     it('never hides errors even if the callback completes successfully', async () => {
-        await withMigrationOutput(async () => {
-            logger.error('Migration warning');
+        await withMigrationOutput(async (output) => {
+            output.error('Migration warning');
         }, false);
 
-        expect(messages).toEqual(['Migration warning\n']);
+        expect(messages).toEqual(['stderr: Migration warning']);
     });
 
-    it('does not swallow concurrent setup output and restores logging after success', async () => {
+    it('keeps concurrent migrations and setup output independent', async () => {
         let finish!: () => void;
         const pending = new Promise<void>((resolve) => {
             finish = resolve;
         });
-        const migration = withMigrationOutput(async () => {
-            logger.log('[Migration] Running example.sql');
+        const migration = withMigrationOutput(async (output) => {
+            output.log('[Migration] Running example.sql');
             await pending;
         }, false);
 
-        logger.log('SSO server started.');
+        await withMigrationOutput(async (output) => {
+            output.log('[Migration] Running other.sql');
+            output.error('[Migration] other.sql failed');
+        }, false);
+        console.log('SSO server started.');
         finish();
         await migration;
-        logger.log('Running tests.');
+        console.log('Running tests.');
 
-        expect(messages).toEqual(['SSO server started.\n', 'Running tests.\n']);
+        expect(messages).toEqual([
+            'stdout: [Migration] Running other.sql',
+            'stderr: [Migration] other.sql failed',
+            'stdout: SSO server started.',
+            'stdout: Running tests.',
+        ]);
     });
 });

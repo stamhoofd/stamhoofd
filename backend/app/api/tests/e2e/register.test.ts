@@ -1352,7 +1352,7 @@ describe('E2E.Register', () => {
             expect(response.body).toBeDefined();
             expect(response.body.registrations.length).toBe(1);
 
-            await PlatformMembershipService.updateMembershipsForId(member.id, false);
+            await PlatformMembershipService.updateMembershipsForId(member.id);
 
             const familyAfter = await getMemberFamily(member.id, organization, token);
             expect(familyAfter).toBeDefined();

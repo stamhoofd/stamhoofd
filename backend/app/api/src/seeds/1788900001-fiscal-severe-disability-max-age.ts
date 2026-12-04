@@ -1,5 +1,4 @@
 import { Migration } from '@stamhoofd/node-database';
-import { logger } from '@stamhoofd/node-logging';
 import { DocumentTemplate } from '@stamhoofd/models';
 import { SeedTools } from '../helpers/SeedTools.js';
 
@@ -28,23 +27,21 @@ export default new Migration(async () => {
 
     let updated = 0;
 
-    const result = await logger.setContext({ tags: ['silent-seed', 'seed'] }, async () => {
-        return await SeedTools.loop({
-            query: DocumentTemplate.select(),
-            batchSize: 100,
-            action: async (template) => {
-                if (!correctSevereDisabilityMaxAge(template)) {
-                    return;
-                }
+    const result = await SeedTools.loop({
+        query: DocumentTemplate.select(),
+        batchSize: 100,
+        action: async (template) => {
+            if (!correctSevereDisabilityMaxAge(template)) {
+                return;
+            }
 
-                await template.save({
-                    forceSave: true,
-                    skipMarkSaved: true,
-                    skipSendEvents: true,
-                });
-                updated++;
-            },
-        });
+            await template.save({
+                forceSave: true,
+                skipMarkSaved: true,
+                skipSendEvents: true,
+            });
+            updated++;
+        },
     });
 
     console.log(

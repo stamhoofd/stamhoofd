@@ -14,7 +14,6 @@ packages:
     - 'packages/node/endpoints'
     - 'packages/node/database'
     - 'packages/node/sql'
-    - 'packages/node/logging'
     - 'packages/node/dev-tools'
     - 'packages/node/application'
     - 'packages/node/application-development'

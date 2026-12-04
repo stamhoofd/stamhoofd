@@ -1,7 +1,6 @@
 import { Column } from '@stamhoofd/node-database';
 import type { ResponseMiddleware, RouterServer } from '@stamhoofd/node-endpoints';
 import { EncodedResponse, Router } from '@stamhoofd/node-endpoints';
-import { logger } from '@stamhoofd/node-logging';
 
 import { AutoEncoder } from '@stamhoofd/common-encoding';
 import type { Request } from '@stamhoofd/node-endpoints';
@@ -24,7 +23,7 @@ export function loadDebugFunctions({ routerServer }: { routerServer: RouterServe
 }
 
 export function loadRequestQueries({ routerServer }: { routerServer: RouterServer }) {
-    SQLLogger.customLoggers.push((_query, _params, elapsedTimeMs) => {
+    SQLLogger.timingListeners.push((elapsedTimeMs) => {
         const context = ContextInstance.optional;
         if (context) {
             context.queryDurations.push(elapsedTimeMs);
@@ -35,9 +34,11 @@ export function loadRequestQueries({ routerServer }: { routerServer: RouterServe
             const context = (request as any)._context as ContextInstance | undefined;
 
             if (context && request.method !== 'OPTIONS') {
-                logger.log(
+                console.log(
                     ' - Queries ' +
-                        context.queryDurations.map((ms) => `\n- ${ms.toFixed(2)}ms`).join(''),
+                        context.queryDurations
+                            .map((time, index) => `\n- Query ${index + 1} (${time.toFixed(2)}ms)`)
+                            .join(''),
                 );
             }
         },
@@ -242,7 +243,7 @@ export function loadTimers({ routerServer }: { routerServer: RouterServer }) {
             const context = (request as any)._context as ContextInstance | undefined;
 
             if (context && request.method !== 'OPTIONS') {
-                logger.log(
+                console.log(
                     ' - Timers: ' +
                         Array.from(context.timers.entries())
                             .sort((a, b) => {

@@ -3,7 +3,6 @@ import { waitForListening, type ApplicationLifecycle } from '@stamhoofd/node-app
 import { CORSPreflightEndpoint, Router, RouterServer } from '@stamhoofd/node-endpoints';
 import { CORSMiddleware, LogMiddleware } from '@stamhoofd/backend-middleware';
 import { startCrons, stopCrons, waitForCrons } from '@stamhoofd/crons';
-import { loadLogger } from '@stamhoofd/logging';
 import { cleanBackups } from './helpers/backup.js';
 
 // Set timezone!
@@ -17,7 +16,6 @@ if (new Date().getTimezoneOffset() !== 0) {
 
 export const boot = async (lifecycle: ApplicationLifecycle) => {
     console.log('Started Backup.');
-    loadLogger();
     const router = new Router();
     await router.loadEndpoints(import.meta.dirname + '/endpoints');
     router.endpoints.push(new CORSPreflightEndpoint());

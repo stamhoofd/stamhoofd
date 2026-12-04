@@ -41,7 +41,6 @@
         "lint": "oxlint . --quiet --type-aware --threads 2"
     },
     "dependencies": {
-        "@stamhoofd/node-logging": "workspace:*",
         "@stamhoofd/common-encoding": "workspace:*",
         "mysql2": "3.25.0",
         "tslib": "2.9.1"

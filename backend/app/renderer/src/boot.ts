@@ -3,7 +3,6 @@ import { CORSPreflightEndpoint, Router, RouterServer } from '@stamhoofd/node-end
 import type { ApplicationLifecycle } from '@stamhoofd/node-application';
 import { I18n } from '@stamhoofd/backend-i18n';
 import { CORSMiddleware, LogMiddleware } from '@stamhoofd/backend-middleware';
-import { loadLogger } from '@stamhoofd/logging';
 import { CpuService } from '@stamhoofd/logging/CpuService';
 import { MemoryService } from '@stamhoofd/logging/MemoryService';
 import { TrustedIPWhitelist } from './classes/TrustedIPWhitelist.js';
@@ -18,8 +17,9 @@ if (new Date().getTimezoneOffset() !== 0) {
 }
 
 export const boot = async (lifecycle: ApplicationLifecycle) => {
-    loadLogger();
-    console.debug('Started Renderer.');
+    if (!process.env.STAM_DEV_SESSION || process.env.STAM_DEV_VERBOSE === '1') {
+        console.debug('Started Renderer.');
+    }
     await I18n.load();
 
     // Load the trusted IP whitelist that guards the /prerender endpoint (no-op when not configured).

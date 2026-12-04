@@ -2,7 +2,6 @@ import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { Column, Database } from '@stamhoofd/node-database';
 import { ApplicationLifecycle } from '@stamhoofd/node-application';
 import { startCrons, stopCrons, waitForCrons } from '@stamhoofd/crons';
-import { loadLogger } from '@stamhoofd/logging';
 import { Version } from '@stamhoofd/structures';
 import { endStatisticsConnection } from './database.js';
 import { statisticsLanguage } from './rows.js';
@@ -32,8 +31,9 @@ function loadGlobalTranslateFunction() {
 
 export const boot = async (options: { killProcess: boolean; lifecycle?: ApplicationLifecycle }) => {
     const lifecycle = options.lifecycle ?? new ApplicationLifecycle('stats');
-    loadLogger();
-    console.debug('Started Statistics.');
+    if (!process.env.STAM_DEV_SESSION || process.env.STAM_DEV_VERBOSE === '1') {
+        console.debug('Started Statistics.');
+    }
 
     loadGlobalTranslateFunction();
 

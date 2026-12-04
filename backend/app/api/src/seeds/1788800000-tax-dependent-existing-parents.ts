@@ -1,5 +1,4 @@
 import { Migration } from '@stamhoofd/node-database';
-import { logger } from '@stamhoofd/node-logging';
 import { Member } from '@stamhoofd/models';
 import { NationalRegisterNumberOptOut } from '@stamhoofd/structures';
 import { SeedTools } from '../helpers/SeedTools.js';
@@ -37,22 +36,20 @@ export default new Migration(async () => {
 
     let updated = 0;
 
-    const result = await logger.setContext({ tags: ['silent-seed', 'seed'] }, async () => {
-        return await SeedTools.loop({
-            query: Member.select(),
-            batchSize: 100,
-            action: async (member) => {
-                if (!markSingleTaxDependentParent(member)) {
-                    return;
-                }
+    const result = await SeedTools.loop({
+        query: Member.select(),
+        batchSize: 100,
+        action: async (member) => {
+            if (!markSingleTaxDependentParent(member)) {
+                return;
+            }
 
-                await member.save({
-                    skipMarkSaved: true,
-                    skipSendEvents: true,
-                });
-                updated++;
-            },
-        });
+            await member.save({
+                skipMarkSaved: true,
+                skipSendEvents: true,
+            });
+            updated++;
+        },
     });
 
     console.log(
