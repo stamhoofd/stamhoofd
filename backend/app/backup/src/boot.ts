@@ -1,3 +1,4 @@
+import { waitForListening, type ApplicationLifecycle } from '@stamhoofd/node-application';
 import { CORSPreflightEndpoint, Router, RouterServer } from '@stamhoofd/node-endpoints';
 import { CORSMiddleware, LogMiddleware } from '@stamhoofd/backend-middleware';
 import { startCrons, stopCrons, waitForCrons } from '@stamhoofd/crons';
@@ -19,7 +20,7 @@ if (new Date().getTimezoneOffset() !== 0) {
     throw new Error('Process should always run in UTC timezone');
 }
 
-const start = async () => {
+export const boot = async (lifecycle: ApplicationLifecycle) => {
     console.log('Started Backup.');
     loadLogger();
     const router = new Router();
@@ -44,10 +45,14 @@ const start = async () => {
     }
 
     if (STAMHOOFD.environment === 'development') {
+        await lifecycle.ready(routerServer.server);
         return;
     }
 
+    let shuttingDown = false;
     const shutdown = async () => {
+        if (shuttingDown) return;
+        shuttingDown = true;
         console.log('Shutting down...');
         // Disable keep alive
         routerServer.defaultHeaders = Object.assign(routerServer.defaultHeaders, {
@@ -60,13 +65,6 @@ const start = async () => {
 
         stopCrons();
 
-        if (STAMHOOFD.environment === 'development') {
-            setTimeout(() => {
-                console.error('Forcing exit after 5 seconds');
-                process.exit(1);
-            }, 5000);
-        }
-
         try {
             await routerServer.close();
             console.log('HTTP server stopped');
@@ -76,6 +74,7 @@ const start = async () => {
         }
 
         await waitForCrons();
+        await lifecycle.close();
 
         // Should not be needed, but added for security as sometimes a promise hangs somewhere
         process.exit(0);
@@ -97,15 +96,13 @@ const start = async () => {
         });
     });
 
+    if (routerServer.server) await waitForListening(routerServer.server);
+
     // Register crons
     await import('./crons.js');
     startCrons({ allowReadOnly: true, allowBeforeSeeds: true });
 
     // Clean backups on boot (bit faster to retrieve the timestamp of the last backup for the health endpoint)
     await cleanBackups();
+    await lifecycle.ready();
 };
-
-start().catch((error) => {
-    console.error('unhandledRejection', error);
-    process.exit(1);
-});

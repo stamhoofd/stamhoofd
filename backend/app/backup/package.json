@@ -7,14 +7,15 @@
         "directory": "backend/app/backup"
     },
     "type": "module",
-    "main": "./dist/index.js",
+    "main": "./dist/src/application.js",
     "exports": {
         ".": {
-            "types": "./dist-types/index.d.ts",
-            "require": "./dist/index.js"
+            "types": "./dist-types/src/application.d.ts",
+            "import": "./dist/src/application.js",
+            "require": "./dist/src/application.js"
         }
     },
-    "types": "./dist-types/index.d.ts",
+    "types": "./dist-types/src/application.d.ts",
     "files": [
         "dist",
         "dist-types",
@@ -28,13 +29,14 @@
         "build:full": "pnpm run clear && pnpm run build",
         "clear": "rm -rf ./dist && rm -f *.tsbuildinfo .cache/*.tsbuildinfo",
         "lint": "oxlint . --quiet --type-aware --threads 2",
-        "start": "pnpm run build && node --enable-source-maps ./dist/index.js"
+        "start": "pnpm run build && node --enable-source-maps ../../../packages/node/application-production/bin/run.js ./dist/src/application.js"
     },
     "dependencies": {
         "@aws-sdk/client-s3": "3.1180.0",
         "@aws-sdk/lib-storage": "3.1180.0",
         "@stamhoofd/common-encoding": "workspace:*",
         "@stamhoofd/common-errors": "workspace:*",
+        "@stamhoofd/node-application": "workspace:*",
         "@stamhoofd/node-database": "workspace:*",
         "@stamhoofd/node-endpoints": "workspace:*",
         "@stamhoofd/node-logging": "workspace:*",

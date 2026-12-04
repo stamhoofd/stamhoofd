@@ -5,6 +5,6 @@
         "rootDir": ".",
         "outDir": "dist"
     },
-    "include": ["./index.ts", "./migrations.ts", "./src", "./stamhoofd.d.ts"],
+    "include": ["./src", "./stamhoofd.d.ts"],
     "exclude": ["./src/**/*.spec.ts", "./src/**/*.test.ts"]
 }

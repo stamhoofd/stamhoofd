@@ -2,7 +2,7 @@
     "extends": ["../../../tsconfig.base.json", "../../../tsconfig.runtime.json"],
     "compilerOptions": {
         "tsBuildInfoFile": ".cache/build.tsbuildinfo",
-        "rootDir": "./src",
+        "rootDir": ".",
         "outDir": "dist"
     },
     "include": ["./src", "./stamhoofd.d.ts"],
