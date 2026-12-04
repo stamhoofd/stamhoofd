@@ -26,6 +26,15 @@ logger.emit({
 
 Leave SQL, bindings and user data out of both forms. A message-only log is not inherently local: [backend output configuration](../packages/node/observability/README.md#otlp-configuration) determines where records appear.
 
+Use a fixed `eventName` when the identity of the event matters to a consumer or
+query, such as filtering slow database queries. For routine progress and
+diagnostics, emit a readable `body` with severity and any safe, bounded attributes.
+
+Migration commands write operator output through `MigrationOutput`. A quiet run
+discards successful progress and replays it on failure. Startup seeds keep progress
+quiet. The opt-in development timing reports (`LOG_REQUEST_QUERIES` and `LOG_TIMERS`)
+write locally; they list timing measurements without SQL or bindings.
+
 ### Mail, payments and authentication
 
 Choose log fields where the outcome is known. For example, `email.delivery.failed`
@@ -34,9 +43,10 @@ records the queue role and whether parsing or handling failed. Exclude message c
 addresses, headers, payment amounts, provider fields, tokens and application IDs from
 these OpenTelemetry records.
 
-Local diagnostics can include an internal database ID and a provider's HTTP status.
-For exceptions, use `errorDiagnostics(error)` from `@stamhoofd/common-errors`. Do not
-print SDK responses, raw exceptions, request URLs, signed values or loaded models.
+Provider HTTP status and fixed classifications such as error type are useful log
+attributes. Use `errorDiagnostics(error)` from `@stamhoofd/common-errors` to extract
+them from exceptions. Do not print SDK responses, raw exceptions, request URLs,
+signed values or loaded models.
 Delivery callbacks and provider callers still get the original errors; these paths
 are separate from logging.
 

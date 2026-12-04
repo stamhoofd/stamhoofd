@@ -261,6 +261,23 @@ export default {
         backend: [
             ...baseRules,
             ...node,
+            {
+                files: ['**/src/**/*.{js,mjs,cjs,ts,mts,cts}', '**/migrations.{js,mjs,cjs,ts,mts,cts}'],
+                rules: {
+                    'no-restricted-globals': ['error', {
+                        globals: [{
+                            name: 'console',
+                            message: 'See contributing/observability.md for backend logging guidance.',
+                        }],
+                        checkGlobalObject: true,
+                        globalObjects: ['global'],
+                    }],
+                },
+            },
+            {
+                files: ['**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts}', '**/{tests,__tests__,fixtures,__fixtures__}/**'],
+                rules: { 'no-restricted-globals': 'off' },
+            },
         ],
         shared: [
             ...baseRules,
