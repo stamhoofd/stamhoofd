@@ -2,10 +2,9 @@ import { Column } from '@stamhoofd/node-database';
 import type { ResponseMiddleware, RouterServer } from '@stamhoofd/node-endpoints';
 import { EncodedResponse, Router } from '@stamhoofd/node-endpoints';
 import { logger } from '@stamhoofd/node-logging';
-import { requestPrefix } from '@stamhoofd/backend-middleware';
 
 import { AutoEncoder } from '@stamhoofd/common-encoding';
-import type { Request, Response } from '@stamhoofd/node-endpoints';
+import type { Request } from '@stamhoofd/node-endpoints';
 import { SQLLogger } from '@stamhoofd/node-sql';
 import { ContextInstance } from './helpers/Context.js';
 
@@ -32,13 +31,11 @@ export function loadRequestQueries({ routerServer }: { routerServer: RouterServe
         }
     });
     const LogQueriesMiddleware: ResponseMiddleware = {
-        handleResponse(request: Request, response: Response, error?: Error) {
-            const prefix = !error ? [] : requestPrefix(request, 'error');
+        handleResponse(request: Request) {
             const context = (request as any)._context as ContextInstance | undefined;
 
             if (context && request.method !== 'OPTIONS') {
                 logger.log(
-                    ...prefix,
                     ' - Queries ' +
                         context.queries
                             .map((q) => `\n- ${q.query} (${q.time?.toFixed(2) ?? '-'}ms)`)
@@ -243,13 +240,11 @@ export function loadTimers({ routerServer }: { routerServer: RouterServer }) {
 
     // Add middleware to log timers
     const LogTimersMiddleware: ResponseMiddleware = {
-        handleResponse(request: Request, response: Response, error?: Error) {
-            const prefix = !error ? [] : requestPrefix(request, 'error');
+        handleResponse(request: Request) {
             const context = (request as any)._context as ContextInstance | undefined;
 
             if (context && request.method !== 'OPTIONS') {
                 logger.log(
-                    ...prefix,
                     ' - Timers: ' +
                         Array.from(context.timers.entries())
                             .sort((a, b) => {

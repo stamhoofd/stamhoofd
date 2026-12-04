@@ -40,7 +40,6 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
 
     // Send the app version along
     routerServer.addRequestMiddleware(LogMiddleware);
-    routerServer.addResponseMiddleware(LogMiddleware);
 
     // Add CORS headers
     routerServer.addResponseMiddleware(CORSMiddleware);

@@ -18,17 +18,19 @@
     "scripts": {
         "build": "tsc --build tsconfig.build.json",
         "build:types": "tsc --project tsconfig.types.json",
-        "lint": "oxlint . --quiet --type-aware --threads 2"
+        "lint": "oxlint . --quiet --type-aware --threads 2",
+        "test": "vitest run"
     },
     "dependencies": {
         "@stamhoofd/common-errors": "workspace:*",
         "@stamhoofd/node-endpoints": "workspace:*",
-        "@stamhoofd/node-logging": "workspace:*",
-        "@stamhoofd/structures": "workspace:*"
+        "@stamhoofd/structures": "workspace:*",
+        "@opentelemetry/api": "1.10.0"
     },
     "devDependencies": {
         "oxlint-plugin-stamhoofd": "workspace:*",
-        "@stamhoofd/types": "workspace:*"
+        "@stamhoofd/types": "workspace:*",
+        "vitest": "4.1.12"
     },
     "license": "UNLICENCED",
     "publishConfig": {

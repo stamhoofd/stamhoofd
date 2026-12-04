@@ -97,6 +97,7 @@ export const unitTestPackages: UnitTestPackage[] = [
     { name: 'errors', path: 'packages/common/errors', needsDatabase: false },
     { name: 'encoding', path: 'packages/common/encoding', needsDatabase: false },
     { name: 'common-networking', path: 'packages/common/networking', needsDatabase: false },
+    { name: 'backend-middleware', path: 'backend/shared/middleware', needsDatabase: false },
     { name: 'database', path: 'packages/node/database', needsDatabase: true },
     { name: 'node-logging', path: 'packages/node/logging', needsDatabase: false },
     { name: 'navigation', path: 'packages/browser/navigation', needsDatabase: false },
