@@ -13,9 +13,10 @@ Run `pnpm stam test database`, `pnpm stam check lint @stamhoofd/node-database`, 
 `pnpm stam check typecheck @stamhoofd/node-database` from the repository root.
 
 The managed test runner owns MySQL. Tests use the shared test environment and
-the library's fixture migrations. Builds retain the bundled ESM/CommonJS
-implementation and shims needed by migration discovery; declarations are emitted
-separately into `dist-types`. Migration SQL and `@stamhoofd/node-database/data/*` exports
+the library's fixture migrations. The package ships one bundled ESM build with
+the shims needed by migration discovery. On the repository's Node version,
+both `import` and `require()` load that build. Declarations are emitted into
+`dist-types`, and migration SQL and `@stamhoofd/node-database/data/*` exports
 remain available.
 
 ## Example
@@ -107,6 +108,17 @@ await Migration.runAll(__dirname + '/migrations', { database: statistics });
 Use `Migration.output.log(message)` and `Migration.output.error(message, cause)`
 for operator messages inside migration bodies. They use the runner's `output`
 option, so callers can stream progress, buffer it, or keep it quiet.
+
+## Tracing
+
+Pool checkout (`mysql.acquire`) and driver calls (`mysql.execute`) are separate
+spans. They share the active parent when there is one; otherwise each starts a
+new trace. Queries on an existing connection skip checkout.
+Spans contain fixed MySQL operation names and failure categories, without SQL,
+bindings, connection details, or error text. Recording execution spans can
+also include distinct physical table names supplied by the SQL builder.
+See [SQL builder tracing](../sql/README.md#tracing-built-queries) and
+the [observability guide](../../../contributing/observability.md#traces-which-operation-took-time).
 
 ## Running tests
 

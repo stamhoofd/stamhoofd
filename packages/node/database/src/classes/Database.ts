@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs, SeverityNumber, SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import fs from 'fs';
 import { AsyncLocalStorage } from 'async_hooks';
@@ -6,10 +6,19 @@ import mysql from 'mysql2/promise';
 import type { DatabaseStoredValue } from './DatabaseStoredValue.js';
 
 const logger = logs.getLogger('@stamhoofd/node-database');
+const tracer = trace.getTracer('@stamhoofd/node-database');
 export type SQLResultRow = Record<string, DatabaseStoredValue>;
 export type SQLResultNamespacedRow = Record<string, SQLResultRow>;
 
-type SelectOptions = { connection?: mysql.PoolConnection; nestTables?: boolean };
+type SelectOptions = {
+    connection?: mysql.PoolConnection;
+    nestTables?: boolean;
+    traceTables?: TraceTables;
+};
+/** Reads structured table names lazily so unsampled queries skip metadata collection. */
+type TraceTables = () => readonly string[];
+type QueryOperation = 'select' | 'insert' | 'update' | 'delete' | 'statement';
+
 export type PoolOptions = {
     debug?: boolean;
     host?: string;
@@ -175,7 +184,7 @@ export class DatabaseInstance {
 
     async getConnection(): Promise<mysql.PoolConnection> {
         // Todo: use the settings here to provide a good connection pool
-        return await this.withCallerStack(() => this.pool.getConnection());
+        return await this.traceOperation('acquire', () => this.pool.getConnection());
     }
 
     /// Returns the connection of the transaction that is running in the current async context, if any.
@@ -263,7 +272,7 @@ export class DatabaseInstance {
         let broken = false;
         let result: T;
         try {
-            await this.withCallerStack(() => connection.beginTransaction());
+            await this.traceOperation('begin', () => connection.beginTransaction());
 
             try {
                 result = await this.transactionStorage.run(running, transaction);
@@ -271,7 +280,7 @@ export class DatabaseInstance {
                 running.state = 'rollingBack';
                 running.afterCommit = [];
                 try {
-                    await this.withCallerStack(() => connection.rollback());
+                    await this.traceOperation('rollback', () => connection.rollback());
                 } catch (e) {
                     broken = true;
                     const { errorType, code } = errorDiagnostics(e);
@@ -287,7 +296,7 @@ export class DatabaseInstance {
 
             running.state = 'committing';
             try {
-                await this.withCallerStack(() => connection.commit());
+                await this.traceOperation('commit', () => connection.commit());
             } catch (error) {
                 broken = true;
                 running.state = 'commitFailed';
@@ -366,9 +375,42 @@ export class DatabaseInstance {
     /// Without the trace option of mysql2 (see createPool), a mysql2 error has the stack of mysql2
     /// itself. Capturing it again here gives the stack of the code that called mysql2: async stack
     /// traces include the callers that are awaiting it.
-    private async withCallerStack<T>(run: () => Promise<T>): Promise<T> {
+    /** Measures pool checkout or driver work without recording statement text or bound values. */
+    private async traceOperation<T>(
+        operation: QueryOperation | 'acquire' | 'begin' | 'commit' | 'rollback',
+        run: () => Promise<T>,
+        traceTables?: TraceTables,
+    ): Promise<T> {
         try {
-            return await run();
+            const acquire = operation === 'acquire';
+            return await tracer.startActiveSpan(
+                acquire ? 'mysql.acquire' : 'mysql.execute',
+                {
+                    kind: SpanKind.CLIENT,
+                    attributes: { 'db.system.name': 'mysql', 'db.operation.name': operation },
+                },
+                async (span) => {
+                    try {
+                        if (traceTables && span.isRecording()) {
+                            try {
+                                const tables = traceTables();
+                                if (tables.length > 0) {
+                                    span.setAttribute('stamhoofd.db.tables', tables);
+                                }
+                            } catch {
+                                // Optional trace metadata must not affect query execution.
+                            }
+                        }
+                        return await run();
+                    } catch (error) {
+                        span.setAttribute('error.type', acquire ? 'pool' : 'execution');
+                        span.setStatus({ code: SpanStatusCode.ERROR });
+                        throw error;
+                    } finally {
+                        span.end();
+                    }
+                },
+            );
         } catch (error) {
             if (error instanceof Error) {
                 Error.captureStackTrace(error);
@@ -378,10 +420,12 @@ export class DatabaseInstance {
     }
 
     private async query(
+        operation: QueryOperation,
         connection: mysql.PoolConnection,
         options: mysql.QueryOptions,
+        traceTables?: TraceTables,
     ): Promise<[any, mysql.FieldPacket[] | undefined]> {
-        return await this.withCallerStack(() => connection.query(options));
+        return await this.traceOperation(operation, () => connection.query(options), traceTables);
     }
 
     select(
@@ -402,11 +446,12 @@ export class DatabaseInstance {
         const explicitConnection = options.connection ?? this.getTransactionConnection();
         const connection: mysql.PoolConnection = explicitConnection ?? (await this.getConnection());
         try {
-            const q = await this.query(connection, {
-                sql: query,
-                nestTables: options.nestTables ?? true,
-                values: values,
-            });
+            const q = await this.query(
+                'select',
+                connection,
+                { sql: query, nestTables: options.nestTables ?? true, values },
+                options.traceTables,
+            );
             return [
                 q[0] as (SQLResultNamespacedRow | SQLResultRow)[],
                 q[1] as mysql.FieldPacket[] | undefined,
@@ -422,11 +467,12 @@ export class DatabaseInstance {
         query: string,
         values?: any,
         useConnection?: mysql.PoolConnection,
+        traceTables?: TraceTables,
     ): Promise<[{ insertId: any; affectedRows: number }, mysql.FieldPacket[] | undefined]> {
         const explicitConnection = useConnection ?? this.getTransactionConnection();
         const connection: mysql.PoolConnection = explicitConnection ?? (await this.getConnection());
         try {
-            const q = await this.query(connection, { sql: query, values: values });
+            const q = await this.query('insert', connection, { sql: query, values }, traceTables);
             return [
                 q[0] as { insertId: any; affectedRows: number },
                 q[1] as mysql.FieldPacket[] | undefined,
@@ -442,6 +488,7 @@ export class DatabaseInstance {
         query: string,
         values?: any,
         useConnection?: mysql.PoolConnection,
+        traceTables?: TraceTables,
     ): Promise<
         [
             { /** @deprecated */ changedRows: number; affectedRows: number },
@@ -451,7 +498,7 @@ export class DatabaseInstance {
         const explicitConnection = useConnection ?? this.getTransactionConnection();
         const connection: mysql.PoolConnection = explicitConnection ?? (await this.getConnection());
         try {
-            const q = await this.query(connection, { sql: query, values: values });
+            const q = await this.query('update', connection, { sql: query, values }, traceTables);
             return [
                 q[0] as { changedRows: number; affectedRows: number },
                 q[1] as mysql.FieldPacket[] | undefined,
@@ -467,11 +514,12 @@ export class DatabaseInstance {
         query: string,
         values?: any,
         useConnection?: mysql.PoolConnection,
+        traceTables?: TraceTables,
     ): Promise<[{ affectedRows: number }, mysql.FieldPacket[] | undefined]> {
         const explicitConnection = useConnection ?? this.getTransactionConnection();
         const connection: mysql.PoolConnection = explicitConnection ?? (await this.getConnection());
         try {
-            const q = await this.query(connection, { sql: query, values: values });
+            const q = await this.query('delete', connection, { sql: query, values }, traceTables);
             return [q[0] as { affectedRows: number }, q[1] as mysql.FieldPacket[] | undefined];
         } finally {
             if (!explicitConnection) {
@@ -488,7 +536,7 @@ export class DatabaseInstance {
         const explicitConnection = useConnection ?? this.getTransactionConnection();
         const connection: mysql.PoolConnection = explicitConnection ?? (await this.getConnection());
         try {
-            const q = await this.query(connection, { sql: query, values: values });
+            const q = await this.query('statement', connection, { sql: query, values: values });
             return [q[0] as any, q[1] as any];
         } finally {
             if (!explicitConnection) {

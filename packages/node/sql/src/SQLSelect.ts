@@ -9,6 +9,7 @@ import type {
 } from './SQLExpression.js';
 import { joinSQLQuery, normalizeSQLQuery } from './SQLExpression.js';
 import {
+    queryTables,
     SQLAlias,
     SQLColumnExpression,
     SQLCount,
@@ -60,6 +61,22 @@ export class SQLSelect<T extends object = SQLResultNamespacedRow>
     extends Whereable(Orderable(SQLSelectBase))
     implements SQLExpression
 {
+    /** Combines explicit joins with additional joins required by filters for both SQL generation and tracing. */
+    private get effectiveJoins() {
+        if (!this._where) {
+            return this._joins;
+        }
+        const filterJoins = [...new Set(this._where.getJoins())].filter(
+            (join) => !this._joins.includes(join),
+        );
+        return this._joins.concat(filterJoins);
+    }
+
+    /** Returns physical names from the SELECT source and all effective joins. */
+    override get tableNames() {
+        return queryTables(this._from, this.effectiveJoins);
+    }
+
     _columns: SQLExpression[];
     _from: SQLNamedExpression;
 
@@ -187,13 +204,7 @@ export class SQLSelect<T extends object = SQLResultNamespacedRow>
         query.push(this._from.getSQL(options));
 
         // Joins
-        query.push(...this._joins.map((j) => j.getSQL(options)));
-        if (this._where) {
-            const whereJoins = [...new Set(this._where.getJoins())].filter(
-                (j) => !this._joins.includes(j),
-            );
-            query.push(...whereJoins.map((j) => j.getSQL(options)));
-        }
+        query.push(...this.effectiveJoins.map((j) => j.getSQL(options)));
 
         // Where
         if (this._where) {
@@ -270,7 +281,10 @@ export class SQLSelect<T extends object = SQLResultNamespacedRow>
         }
 
         const [rows] = await SQLLogger.log(
-            Database.select(query, params, { nestTables: true }),
+            Database.select(query, params, {
+                nestTables: true,
+                traceTables: () => this.tableNames,
+            }),
             query,
             params,
         );
@@ -332,7 +346,10 @@ export class SQLSelect<T extends object = SQLResultNamespacedRow>
         const { query, params } = normalizeSQLQuery(this.getSQL());
 
         const [rows] = await SQLLogger.log(
-            Database.select(query, params, { nestTables: true }),
+            Database.select(query, params, {
+                nestTables: true,
+                traceTables: () => this.tableNames,
+            }),
             query,
             params,
         );
@@ -367,7 +384,10 @@ export class SQLSelect<T extends object = SQLResultNamespacedRow>
         // console.log(query, params);
 
         const [rows] = await SQLLogger.log(
-            Database.select(query, params, { nestTables: true }),
+            Database.select(query, params, {
+                nestTables: true,
+                traceTables: () => this.tableNames,
+            }),
             query,
             params,
         );

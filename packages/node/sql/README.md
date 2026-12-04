@@ -15,6 +15,14 @@ Errors that can reach end users are `SimpleError`s with a `code` and an English 
 
 The Stamhoofd API does this in `HumanErrorMessageMiddleware`. Other codes, such as `empty_sort` and `invalid_filter`, indicate a bug in the caller and need no translation.
 
+## Tracing built queries
+
+Builders supply structured table sources to the database's execution spans.
+`stamhoofd.db.tables` contains distinct physical table names in FROM/JOIN order,
+including filter joins and structured subquery sources. Aliases, raw SQL, and
+sources without a physical name such as JSON tables do not supply labels.
+See [database tracing](../database/README.md#tracing).
+
 ## Tests
 
 Run `pnpm stam test sql` from the repository root. It starts the managed test MySQL.

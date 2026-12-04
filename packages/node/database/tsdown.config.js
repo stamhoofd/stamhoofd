@@ -2,7 +2,7 @@ import { defineConfig } from 'tsdown';
 
 export default defineConfig({
     entry: ['index.ts', 'src/classes/data/*.ts'],
-    format: ['cjs', 'esm'],
+    format: 'esm',
     unbundle: false, // SHIMS IS NOT COMPATIBLE WITH UNBUNDLE:TRUE!
     dts: false,
     sourcemap: true,
