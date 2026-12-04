@@ -174,4 +174,49 @@ describe('GetDocumentHtml renderer grants', () => {
         const response = await testServer.test(endpoint, request());
         expect(response.body.toString()).toBe('<html>Document</html>');
     });
+
+    /**
+     * A deleted template keeps its documents for the admins, but the member portal no longer shows them
+     */
+    test('a member cannot fetch a document of a deleted template', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const group = await new GroupFactory({ organization }).create();
+        const user = await new UserFactory({ organization }).create();
+        const member = await new MemberFactory({ organization, user }).create();
+        const token = await SessionService.createSession(user);
+
+        const template = await new DocumentTemplateFactory({
+            groups: [group],
+            status: DocumentStatus.Published,
+        }).create();
+
+        const document = new Document();
+        document.organizationId = organization.id;
+        document.templateId = template.id;
+        document.memberId = member.id;
+        document.status = DocumentStatus.Published;
+        document.data = DocumentData.create({ name: 'Test document' });
+        await document.save();
+
+        vi.spyOn(DocumentRenderService, 'getRenderedHtml').mockResolvedValue(
+            '<html>Document</html>',
+        );
+        const request = () =>
+            Request.get({
+                path: `/documents/${document.id}/html`,
+                host: organization.getApiHost(),
+                headers: { authorization: `Bearer ${token.accessToken}` },
+            });
+        const endpoint = new GetDocumentHtml();
+
+        const response = await testServer.test(endpoint, request());
+        expect(response.body.toString()).toBe('<html>Document</html>');
+
+        template.deletedAt = new Date();
+        await template.save();
+        vi.mocked(DocumentRenderService.getRenderedHtml).mockClear();
+
+        await expect(testServer.test(endpoint, request())).rejects.toThrow();
+        expect(DocumentRenderService.getRenderedHtml).not.toHaveBeenCalled();
+    });
 });

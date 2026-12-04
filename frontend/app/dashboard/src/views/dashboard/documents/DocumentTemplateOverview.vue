@@ -16,20 +16,29 @@
                 </I18nComponent>
             </p>
 
-            <p v-if="isLocked" class="info-box">
-                {{ $t('%1Uc') }}
+            <p v-if="isDeleted" class="error-box with-button">
+                {{ $t('Verwijderd. Leden zien deze documenten niet meer en ze worden niet meer automatisch gewijzigd.') }}
+                <button class="button text" type="button" :disabled="restoring" @click="restoreTemplate">
+                    {{ $t('Terugzetten') }}
+                </button>
             </p>
 
-            <p v-if="isDraft" class="warning-box">
-                {{ $t('%KX') }}
-            </p>
-            <p v-else class="success-box">
-                {{ $t('%KY') }}
-            </p>
+            <template v-else>
+                <p v-if="isLocked" class="info-box">
+                    {{ $t('%1Uc') }}
+                </p>
 
-            <p v-if="!isLocked && !isDraft && template.updatesEnabled" class="warning-box">
-                {{ $t('%KZ') }}
-            </p>
+                <p v-if="isDraft" class="warning-box">
+                    {{ $t('%KX') }}
+                </p>
+                <p v-else class="success-box">
+                    {{ $t('%KY') }}
+                </p>
+
+                <p v-if="!isLocked && !isDraft && template.updatesEnabled" class="warning-box">
+                    {{ $t('%KZ') }}
+                </p>
+            </template>
 
             <STList class="illustration-list">
                 <STListItem :selectable="true" class="left-center" @click="$navigate(Routes.Documents)">
@@ -47,7 +56,7 @@
                     </template>
                 </STListItem>
 
-                <STListItem v-if="(isDraft || template.updatesEnabled) && !isLocked" :selectable="true" class="left-center" @click="$navigate(Routes.Settings)">
+                <STListItem v-if="(isDraft || template.updatesEnabled) && !isLocked && !isDeleted" :selectable="true" class="left-center" @click="$navigate(Routes.Settings)">
                     <template #left>
                         <img src="@stamhoofd/assets/images/illustrations/edit-data.svg">
                     </template>
@@ -63,7 +72,7 @@
                 </STListItem>
             </STList>
 
-            <template v-if="canAlterUpdates && !isLocked">
+            <template v-if="canAlterUpdates && !isLocked && !isDeleted">
                 <hr>
                 <h2>{{ $t('%Kc') }}</h2>
                 <p>{{ $t('%4C') }}</p>
@@ -73,7 +82,7 @@
                 </Checkbox>
             </template>
 
-            <ActionButtonsBox :title="$t('%16X')" :actions="documentTemplateActions" />
+            <ActionButtonsBox v-if="!isDeleted" :title="$t('%16X')" :actions="documentTemplateActions" />
         </main>
     </div>
 </template>
@@ -151,6 +160,25 @@ defineRoutes([
 
 const isDraft = computed(() => props.template.status === DocumentStatus.Draft);
 const isLocked = computed(() => props.template.isLocked);
+const isDeleted = computed(() => props.template.deletedAt !== null);
+
+const restoring = ref(false);
+
+async function restoreTemplate() {
+    if (restoring.value) {
+        return;
+    }
+
+    if (!(await CenteredMessage.confirm($t('Dit document terugzetten?'), $t('Terugzetten'), $t('Het document wordt opnieuw gepubliceerd en leden kunnen de documenten weer bekijken. Ze worden ook weer automatisch bijgewerkt, tenzij de periode daarvoor al voorbij is.')))) {
+        return;
+    }
+
+    restoring.value = true;
+    await patchTemplate(DocumentTemplatePrivate.patch({
+        deletedAt: null,
+    }));
+    restoring.value = false;
+}
 
 async function publishTemplate() {
     if (publishing.value) {
@@ -255,12 +283,18 @@ async function deleteTemplate() {
         return;
     }
 
-    if (!(await CenteredMessage.confirm({
-        title: $t('%Zmn', { name: props.template.settings.name }),
-        confirmText: $t('%CJ'),
-        description: $t('%a2Z'),
-        availabilityDelay: 2_000,
-    }))) {
+    if (!(await CenteredMessage.confirm(isDraft.value
+        ? {
+                title: $t('%Zmn', { name: props.template.settings.name }),
+                confirmText: $t('%CJ'),
+                description: $t('%a2Z'),
+                availabilityDelay: 2_000,
+            }
+        : {
+                title: $t('%Zn2', { name: props.template.settings.name }),
+                confirmText: $t('%CJ'),
+                description: $t('Leden zien de documenten niet meer en ze worden niet meer automatisch gewijzigd. Je kan het document later terugzetten.'),
+            }))) {
         return;
     }
     deleting.value = true;
@@ -434,11 +468,11 @@ const documentTemplateActions = computed<ActionButton[]>(() => [
     },
     {
         name: $t('%Ki'),
-        description: $t('%Kj'),
+        description: isDraft.value ? $t('%Kj') : $t('Leden zien de documenten niet meer. Je kan het document later terugzetten.'),
         icon: 'file-pdf',
         iconClass: 'error',
         asideIcon: 'trash stroke small',
-        enabled: isDraft.value || isLocked.value,
+        enabled: true,
         action: deleteTemplate,
     },
 ]);
