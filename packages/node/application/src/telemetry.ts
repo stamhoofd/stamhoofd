@@ -1,0 +1,93 @@
+import { context, logs, propagation, trace } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import {
+    CompositePropagator,
+    W3CBaggagePropagator,
+    W3CTraceContextPropagator,
+    getBooleanFromEnv,
+} from '@opentelemetry/core';
+import { type SpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace';
+import { LoggerProvider, type LogRecordProcessor } from '@opentelemetry/sdk-logs';
+import { resourceFromAttributes } from '@opentelemetry/resources';
+import { randomUUID } from 'node:crypto';
+
+let runtime: { shutdown(): Promise<void> } | undefined;
+
+/**
+ * Initializes one process-owned SDK before application instrumentation runs.
+ * Export is opt-in through OTLP endpoint variables. Uses HTTP/protobuf, with no
+ * automatic request, console, host, or process instrumentation. Credentials are
+ * read by the exporters at runtime. Shutdown is idempotent and bounded to 2s.
+ */
+export function initializeTelemetry(
+    service: string,
+    processors: {
+        logs?: () => LogRecordProcessor | undefined;
+        traces?: () => SpanProcessor | undefined;
+    } = {},
+): { shutdown(): Promise<void> } {
+    if (runtime) return runtime;
+    const providers: (TracerProvider | LoggerProvider)[] = [];
+    let shutdown: Promise<void> | undefined;
+    const resource: Record<string, string> = {
+        'service.name': process.env.OTEL_SERVICE_NAME || service,
+        'service.instance.id': randomUUID(),
+    };
+    for (const field of (process.env.OTEL_RESOURCE_ATTRIBUTES ?? '').split(',')) {
+        const separator = field.indexOf('=');
+        const key = field.slice(0, separator).trim();
+        if (['service.version', 'deployment.environment.name'].includes(key))
+            resource[key] = field.slice(separator + 1).trim();
+    }
+    try {
+        if (!getBooleanFromEnv('OTEL_SDK_DISABLED')) {
+            const sdkResource = resourceFromAttributes(resource);
+            context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+            propagation.setGlobalPropagator(
+                new CompositePropagator({
+                    propagators: [new W3CTraceContextPropagator(), new W3CBaggagePropagator()],
+                }),
+            );
+            const spanProcessor = processors.traces?.();
+            if (spanProcessor) {
+                const provider = new TracerProvider({
+                    resource: sdkResource,
+                    spanProcessors: [spanProcessor],
+                });
+                providers.push(provider);
+                trace.setGlobalTracerProvider(provider);
+            }
+            const processor = processors.logs?.();
+            if (processor) {
+                const provider = new LoggerProvider({
+                    resource: sdkResource,
+                    processors: [processor],
+                });
+                providers.push(provider);
+                logs.setGlobalLoggerProvider(provider);
+            }
+        }
+    } catch {
+        console.warn('Application telemetry could not be initialized.');
+    }
+    runtime = {
+        shutdown() {
+            return (shutdown ??= (async () => {
+                let timer: NodeJS.Timeout | undefined;
+                try {
+                    await Promise.race([
+                        Promise.all(providers.map((provider) => provider.shutdown())),
+                        new Promise<void>((resolve) => {
+                            timer = setTimeout(resolve, 2000);
+                        }),
+                    ]);
+                } catch {
+                    console.warn('Application telemetry could not be flushed.');
+                } finally {
+                    if (timer) clearTimeout(timer);
+                }
+            })());
+        },
+    };
+    return runtime;
+}
