@@ -13,6 +13,7 @@ import { DocumentStatus, DocumentTemplatePrivate } from '@stamhoofd/structures';
 
 import { SQL, SQLWhereSign } from '@stamhoofd/node-sql';
 import { Context } from '../../../../helpers/Context.js';
+import { DocumentTemplateAutomaticUpdates } from '../../../../helpers/DocumentTemplateAutomaticUpdates.js';
 
 type Params = Record<string, never>;
 type Query = undefined;
@@ -91,6 +92,27 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
             }
 
             let shouldCheckIfAlreadyHasFiscalDocument = false;
+            const isRestoring = template.deletedAt !== null;
+
+            if (isRestoring) {
+                if (patch.deletedAt !== null) {
+                    throw new SimpleError({
+                        code: 'document_template_deleted',
+                        message: 'Document template is deleted',
+                        human: $t(
+                            'Dit document is verwijderd. Zet het eerst terug om het te wijzigen.',
+                        ),
+                    });
+                }
+
+                template.deletedAt = null;
+                template.status = DocumentStatus.Published;
+                // The cron that stops automatic changes skipped the template while it was deleted
+                template.updatesEnabled = !DocumentTemplateAutomaticUpdates.hasEnded(
+                    template,
+                    new Date(),
+                );
+            }
 
             if (patch.isLocked !== undefined) {
                 template.isLocked = patch.isLocked;
@@ -146,11 +168,14 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
                 template.year = patch.year;
             }
 
-            if (shouldCheckIfAlreadyHasFiscalDocument) {
-                await this.throwErrorIfAddMoreThanOneFiscalDocumentInYear(template);
+            if (shouldCheckIfAlreadyHasFiscalDocument || isRestoring) {
+                await this.throwErrorIfAddMoreThanOneFiscalDocumentInYear(template, {
+                    isRestoring,
+                });
             }
 
-            await template.save();
+            // Deleting a locked template is allowed, so restoring it has to be as well
+            await template.save({ forceSave: isRestoring });
 
             if (patch.isLocked !== undefined) {
                 await Document.update()
@@ -179,7 +204,18 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
                 });
             }
 
-            await template.delete();
+            if (template.deletedAt) {
+                continue;
+            }
+
+            if (template.status === DocumentStatus.Draft) {
+                await template.delete();
+                continue;
+            }
+
+            // Members may already have downloaded these documents, so they are kept and the template can be restored
+            template.deletedAt = new Date();
+            await template.save({ forceSave: true });
         }
 
         return new Response(updatedTemplates);
@@ -187,6 +223,7 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
 
     private async throwErrorIfAddMoreThanOneFiscalDocumentInYear(
         template: DocumentTemplate,
+        { isRestoring = false }: { isRestoring?: boolean } = {},
     ): Promise<void> {
         if (template.privateSettings.templateDefinition.type !== 'fiscal') {
             return;
@@ -196,6 +233,7 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
             .from(SQL.table(DocumentTemplate.table))
             .where(SQL.column('organizationId'), template.organizationId)
             .where(SQL.column('year'), template.year)
+            .where(SQL.column('deletedAt'), null)
             .where(
                 SQL.jsonExtract(SQL.column('privateSettings'), '$.value.templateDefinition.type'),
                 'fiscal',
@@ -209,6 +247,18 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
         const result = await query.limit(1).count();
 
         if (result > 0) {
+            if (isRestoring) {
+                throw new SimpleError({
+                    code: 'double_fiscal_document',
+                    field: 'year',
+                    message:
+                        'This year already has another fiscal document, so this one can not be restored',
+                    human: $t(
+                        'Je kan dit document niet terugzetten omdat er al een ander fiscaal attest voor {year} is. Verwijder dat eerst.',
+                        { year: template.year.toString() },
+                    ),
+                });
+            }
             throw new SimpleError({
                 code: 'double_fiscal_document',
                 field: 'year',

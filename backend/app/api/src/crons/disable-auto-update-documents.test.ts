@@ -158,6 +158,38 @@ describe('cron.disable-auto-update-documents', () => {
             }
         });
     });
+
+    /**
+     * A deleted template is left as it was when it was deleted
+     */
+    it('should not change deleted templates', async () => {
+        const fiscal = await createDocument({
+            status: DocumentStatus.Published,
+            publishedAt: new Date(2025, 0, 1),
+            createdAt: new Date(2024, 11, 15),
+            year: 2024,
+            type: 'fiscal',
+            updatesEnabled: true,
+        });
+        const participation = await createDocument({
+            status: DocumentStatus.Published,
+            publishedAt: new Date(2025, 2, 17),
+            createdAt: new Date(2024, 11, 15),
+            year: 2024,
+            type: 'participation',
+            updatesEnabled: true,
+        });
+        for (const template of [fiscal, participation]) {
+            template.deletedAt = new Date(2025, 0, 2);
+            await template.save();
+        }
+
+        expect(await disableAutoUpdateForFiscalDocuments(new Date(2025, 2, 1))).toBe(true);
+        await disableAutoUpdateForOtherDocuments(new Date(2025, 5, 15));
+
+        expect((await DocumentTemplate.getByID(fiscal.id))!.updatesEnabled).toBe(true);
+        expect((await DocumentTemplate.getByID(participation.id))!.updatesEnabled).toBe(true);
+    });
 });
 
 async function createDocument({

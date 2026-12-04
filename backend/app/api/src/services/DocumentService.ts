@@ -33,7 +33,7 @@ export class DocumentService {
             return;
         }
 
-        if (!template.updatesEnabled) {
+        if (!template.updatesEnabled || template.deletedAt) {
             console.log('No updates enabled when updating document', document.id);
             // Keep the document's answers when template updates are disabled.
             await template.updateDocumentWithAnswers(document, document.data.fieldAnswers);
@@ -95,6 +95,7 @@ export class DocumentService {
             const templates = await DocumentTemplate.where({
                 updatesEnabled: 1,
                 isLocked: 0,
+                deletedAt: null,
                 organizationId: registration.organizationId,
             });
 
@@ -122,6 +123,7 @@ export class DocumentService {
             const templates = await DocumentTemplate.where({
                 updatesEnabled: 1,
                 isLocked: 0,
+                deletedAt: null,
                 organizationId,
             });
 
@@ -147,6 +149,7 @@ export class DocumentService {
             const templates = await DocumentTemplate.where({
                 updatesEnabled: 1,
                 isLocked: 0,
+                deletedAt: null,
                 organizationId,
             });
 

@@ -1,3 +1,4 @@
+import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { DocumentStatus, DocumentStatusHelper, FilterWrapperMarker } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { useAppContext } from '#context/appContext.ts';
@@ -7,6 +8,14 @@ import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from '../Mu
 import { NumberFilterBuilder } from '../NumberUIFilter';
 import { StringFilterBuilder } from '../StringUIFilter';
 import type { UIFilter, UIFilterBuilder } from '../UIFilter';
+import { simpleBooleanFilterFactory } from './helpers';
+
+const deletedFilter: StamhoofdFilter = { deletedAt: { $neq: null } };
+
+/**
+ * Deleted templates are hidden unless the admin removes this filter
+ */
+export const notDeletedDocumentTemplatesFilter: StamhoofdFilter = { $not: deletedFilter };
 
 export function useDocumentTemplateUIFilterBuilders(): UIFilterBuilder<UIFilter>[] {
     const app = useAppContext();
@@ -69,6 +78,14 @@ export function useDocumentTemplateUIFilterBuilders(): UIFilterBuilder<UIFilter>
                     $in: FilterWrapperMarker,
                 },
             },
+        }),
+        simpleBooleanFilterFactory({
+            name: $t('Verwijderd'),
+            optionNames: {
+                true: $t('%wo'),
+                false: $t('%18s'),
+            },
+            filterIfTrue: deletedFilter,
         }),
     ];
 
