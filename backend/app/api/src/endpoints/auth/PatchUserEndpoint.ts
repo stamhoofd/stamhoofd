@@ -2,7 +2,7 @@ import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { isPatch } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import { EmailVerificationCode, Member, PasswordToken, Platform, User } from '@stamhoofd/models';
 import type { UserWithMembers } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -292,7 +292,11 @@ export class PatchUserEndpoint extends Endpoint<Params, Query, Body, ResponseBod
             // that already uses this address.
             const code = await EmailVerificationCode.createFor(editUser, newEmail);
             VerificationCodeService.send(code, editUser, organization, request.i18n, false).catch(
-                console.error,
+                (error) =>
+                    console.error(
+                        'Failed to send address change verification',
+                        errorDiagnostics(error),
+                    ),
             );
 
             throw new SimpleError({

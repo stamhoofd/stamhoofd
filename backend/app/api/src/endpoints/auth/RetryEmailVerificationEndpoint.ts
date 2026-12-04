@@ -1,4 +1,5 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
+import { errorDiagnostics } from '@stamhoofd/common-errors';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { EmailVerificationCode } from '@stamhoofd/models';
@@ -39,7 +40,8 @@ export class PollEmailVerificationEndpoint extends Endpoint<Params, Query, Body,
 
         if (valid) {
             VerificationCodeService.resend(organization, request.body.token, request.i18n).catch(
-                console.error,
+                (error) =>
+                    console.error('Failed to resend verification email', errorDiagnostics(error)),
             );
         }
 

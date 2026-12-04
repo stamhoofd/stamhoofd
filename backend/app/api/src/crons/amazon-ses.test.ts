@@ -61,6 +61,31 @@ describe('SES header normalization', () => {
         expect(readHeaders(null)).toEqual(new Map());
         expect(readHeaders({})).not.toBe(first);
     });
+
+    test('does not log malformed mail headers or exception messages', () => {
+        const info = vi.spyOn(console, 'log').mockImplementation(() => {});
+        const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            expect(readHeaders({ mail: { headers: 'private-header' } })).toEqual(new Map());
+            expect(
+                readHeaders({
+                    get mail() {
+                        throw new Error('private-address');
+                    },
+                }),
+            ).toEqual(new Map());
+
+            expect(info.mock.calls).toEqual([['[AWS] Missing mail headers']]);
+            expect(warning).toHaveBeenCalledWith(
+                '[AWS] Failed to read headers',
+                expect.objectContaining({ errorType: 'Error' }),
+            );
+            expect(JSON.stringify(warning.mock.calls)).not.toContain('private-address');
+        } finally {
+            info.mockRestore();
+            warning.mockRestore();
+        }
+    });
 });
 
 describe('SES recipient email addresses', () => {

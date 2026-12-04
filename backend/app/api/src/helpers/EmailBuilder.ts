@@ -20,7 +20,7 @@ import {
 import type { Language } from '@stamhoofd/types/Language';
 import { Formatter } from '@stamhoofd/utility';
 
-import { SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import { I18n } from '@stamhoofd/backend-i18n/I18n';
 import type { SQLWhere } from '@stamhoofd/node-sql';
 import { SQL } from '@stamhoofd/node-sql';
@@ -526,8 +526,8 @@ export async function getEmailBuilder(
                 ['List-Unsubscribe-Post', 'List-Unsubscribe=One-Click'],
             ]);
             cleaned.push(recipient);
-        } catch (e) {
-            console.error(e);
+        } catch (error) {
+            console.error('Failed to prepare email recipient', errorDiagnostics(error));
         }
     }
 
@@ -1074,7 +1074,6 @@ export async function fillRecipientReplacements(
                 } else {
                     if (recipient.email) {
                         const emailEscaped = `<strong>${Formatter.escapeHtml(recipient.email)}</strong>`;
-                        console.log('No user found for email', recipient.email);
                         recipient.replacements.push(
                             Replacement.create({
                                 token: 'loginDetails',

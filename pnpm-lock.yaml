@@ -521,6 +521,9 @@ importers:
       '@bwip-js/node':
         specifier: 4.11.4
         version: 4.11.4
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@simplewebauthn/server':
         specifier: 13.3.3
         version: 13.3.3
@@ -983,6 +986,9 @@ importers:
 
   backend/shared/email:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/backend-i18n':
         specifier: workspace:*
         version: link:../i18n

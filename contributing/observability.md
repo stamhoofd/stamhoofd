@@ -26,6 +26,20 @@ logger.emit({
 
 Leave SQL, bindings and user data out of both forms. A message-only log is not inherently local: [backend output configuration](../packages/node/observability/README.md#otlp-configuration) determines where records appear.
 
+### Mail, payments and authentication
+
+Choose log fields where the outcome is known. For example, `email.delivery.failed`
+records the delivery type after retries are exhausted, and `ses.notification.failed`
+records the queue role and whether parsing or handling failed. Exclude message content,
+addresses, headers, payment amounts, provider fields, tokens and application IDs from
+these OpenTelemetry records.
+
+Local diagnostics can include an internal database ID and a provider's HTTP status.
+For exceptions, use `errorDiagnostics(error)` from `@stamhoofd/common-errors`. Do not
+print SDK responses, raw exceptions, request URLs, signed values or loaded models.
+Delivery callbacks and provider callers still get the original errors; these paths
+are separate from logging.
+
 ## Traces: which operation took time?
 
 A span measures one operation within a trace. Keep it active while the work runs so nested operations can appear as child spans.

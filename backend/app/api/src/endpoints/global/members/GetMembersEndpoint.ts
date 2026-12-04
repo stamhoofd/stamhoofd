@@ -1,7 +1,7 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import { Member } from '@stamhoofd/models';
 import { SQL, applySQLSorter, compileToSQLFilter } from '@stamhoofd/node-sql';
 import type { CountFilteredRequest, MembersBlob, StamhoofdFilter } from '@stamhoofd/structures';
@@ -144,8 +144,8 @@ export class GetMembersEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                         ],
                     };
                 }
-            } catch (e) {
-                console.error('Failed to parse phone number', search, e);
+            } catch (error) {
+                console.error('Failed to parse search as a phone number', errorDiagnostics(error));
             }
         }
 
@@ -226,12 +226,7 @@ export class GetMembersEndpoint extends Endpoint<Params, Query, Body, ResponseBo
 
         for (const member of members) {
             if (!(await Context.auth.canAccessMember(member, permissionLevel))) {
-                console.error(
-                    'Unexpected member returned',
-                    member.id,
-                    requestQuery,
-                    query.getSQL(),
-                );
+                console.error('Unexpected member returned', member.id);
                 throw Context.auth.error();
             }
         }
@@ -255,7 +250,7 @@ export class GetMembersEndpoint extends Endpoint<Params, Query, Body, ResponseBo
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
-                console.error('Found infinite loading loop for', requestQuery);
+                console.error('Found infinite member pagination loop');
                 next = undefined;
             }
         }

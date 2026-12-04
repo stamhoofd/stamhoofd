@@ -22,7 +22,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { AnyDecoder, ArrayDecoder, EnumDecoder, MapDecoder } from '@stamhoofd/common-encoding';
-import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
+import { errorDiagnostics, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { I18n } from '@stamhoofd/backend-i18n/I18n';
 import type { EmailInterfaceRecipient } from '@stamhoofd/email';
 import type { QueueHandlerOptions } from '@stamhoofd/queues';
@@ -644,7 +644,13 @@ export class Email extends QueryableModel {
             object.timer = setTimeout(
                 () => {
                     object.timer = null;
-                    this.checkNeedsNotificationCountUpdate(emailId).catch(console.error);
+                    this.checkNeedsNotificationCountUpdate(emailId).catch((error) => {
+                        console.error(
+                            'Failed to update email notification counts',
+                            emailId,
+                            errorDiagnostics(error),
+                        );
+                    });
                 },
                 1 * 60 * 1000,
             );
@@ -675,12 +681,16 @@ export class Email extends QueryableModel {
 
             const result = await query.fetch();
             if (result.length !== 1) {
-                console.error('Unexpected result', result);
+                console.error(
+                    'Unexpected number of rows for email notification counts',
+                    emailId,
+                    result.length,
+                );
                 return;
             }
             const row = result[0]['data'];
             if (!row) {
-                console.error('Unexpected result row', result);
+                console.error('Missing counts for email notifications', emailId);
                 return;
             }
 
@@ -693,7 +703,7 @@ export class Email extends QueryableModel {
                 typeof softBounces !== 'number' ||
                 typeof complaints !== 'number'
             ) {
-                console.error('Unexpected result values', row);
+                console.error('Non-numeric email notification counts', emailId);
                 return;
             }
 
@@ -812,8 +822,7 @@ export class Email extends QueryableModel {
                 if (isAbortedError(e)) {
                     return;
                 }
-                console.error('Failed to update count for email', id);
-                console.error(e);
+                console.error('Failed to update count for email', id, errorDiagnostics(e));
 
                 // Check if we have a more reliable emailRecipientsCount in the meantime
                 upToDate = await Email.getByID(id);
@@ -828,7 +837,9 @@ export class Email extends QueryableModel {
                 upToDate.emailRecipientsCount = null;
                 await upToDate.save();
             }
-        }).catch(console.error);
+        }).catch((error) => {
+            console.error('Failed to process recipient count update', id, errorDiagnostics(error));
+        });
     }
 
     getLanguages() {

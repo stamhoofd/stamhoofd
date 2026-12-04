@@ -175,7 +175,7 @@ export class GetAdminEmailsEndpoint extends Endpoint<Params, Query, Body, Respon
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
-                console.error('Found infinite loading loop for', requestQuery);
+                console.error('Found infinite admin email pagination loop');
                 next = undefined;
             }
         }

@@ -150,7 +150,7 @@ export class GetUserEmailsEndpoint extends Endpoint<Params, Query, Body, Respons
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
-                console.error('Found infinite loading loop for', requestQuery);
+                console.error('Found infinite user email pagination loop');
                 next = undefined;
             }
         }

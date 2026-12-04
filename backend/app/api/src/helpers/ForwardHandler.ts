@@ -29,12 +29,7 @@ export class ForwardHandler {
         const from = parsed.from?.value[0]?.address;
 
         if (from && from.endsWith('amazonses.com') && organization) {
-            console.log(
-                'Bounce e-mails from AWS SES for organizations are not forwarded. Received from ' +
-                    from +
-                    ', to ' +
-                    email,
-            );
+            console.log('Bounce emails from AWS SES for organizations are not forwarded');
             return;
         }
 
@@ -46,12 +41,7 @@ export class ForwardHandler {
                 const model = await EmailAddress.getByID(id);
 
                 if (model) {
-                    console.log(
-                        '[Unsubscribe] Received an unsubscribe request for ' +
-                            model.email +
-                            ' from ' +
-                            from,
-                    );
+                    console.log('[Unsubscribe] Received an unsubscribe request');
                     if (model.unsubscribedAll) {
                         // Ignore
                         return;
@@ -60,10 +50,7 @@ export class ForwardHandler {
                     await model.save();
                 } else {
                     console.error(
-                        '[Unsubscribe] Received an unsubscribe request for unknown ID ' +
-                            id +
-                            ' from ' +
-                            from,
+                        '[Unsubscribe] Received an unsubscribe request for an unknown address',
                     );
 
                     // Forward
@@ -86,15 +73,7 @@ export class ForwardHandler {
             receipt.virusVerdict.status !== 'PASS' ||
             !(receipt.spfVerdict.status == 'PASS' || receipt.dkimVerdict.status == 'PASS')
         ) {
-            console.error(
-                'Received spam or virus e-mail. Ignoring',
-                'to',
-                recipients,
-                'from',
-                email,
-                'subject',
-                parsed.subject,
-            );
+            console.warn('Email forwarding skipped: failed spam, virus or sender verification');
             return;
         }
 
@@ -147,7 +126,7 @@ export class ForwardHandler {
             return doBounce();
         }
 
-        console.log('Forward to', defaultEmail);
+        console.log('Forwarding email', { recipientCount: defaultEmail.length });
 
         let html: string | undefined = undefined;
 
