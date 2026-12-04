@@ -1,0 +1,41 @@
+{
+    "name": "@stamhoofd/node-application-development",
+    "version": "2.163.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/stamhoofd/stamhoofd.git",
+        "directory": "packages/node/application-development"
+    },
+    "type": "module",
+    "files": [
+        "bin",
+        "dist",
+        "dist-types"
+    ],
+    "exports": {
+        ".": {
+            "types": "./dist-types/index.d.ts",
+            "import": "./dist/index.js"
+        },
+        "./bin": "./bin/run.js"
+    },
+    "scripts": {
+        "build": "tsc --build tsconfig.build.json",
+        "build:types": "tsc --project tsconfig.types.json",
+        "lint": "oxlint . --quiet --type-aware --threads 2",
+        "typecheck": "tsc --project tsconfig.build.json --noEmit --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo"
+    },
+    "dependencies": {
+        "@stamhoofd/node-application": "workspace:*",
+        "@stamhoofd/node-opentelemetry-terminal": "workspace:*"
+    },
+    "devDependencies": {
+        "oxlint-plugin-stamhoofd": "workspace:*"
+    },
+    "publishConfig": {
+        "access": "public"
+    },
+    "bin": {
+        "stam-run-development": "./bin/run.js"
+    }
+}

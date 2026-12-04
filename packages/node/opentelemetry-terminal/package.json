@@ -17,6 +17,10 @@
         ".": {
             "types": "./dist-types/index.d.ts",
             "default": "./dist/index.js"
+        },
+        "./application-logs": {
+            "types": "./dist-types/src/application-logs.d.ts",
+            "default": "./dist/src/application-logs.js"
         }
     },
     "scripts": {
@@ -32,7 +36,8 @@
         "@opentelemetry/api": "1.10.0",
         "@opentelemetry/sdk-trace": "3.1.1",
         "@stamhoofd/node-terminal": "workspace:*",
-        "tslib": "2.9.1"
+        "tslib": "2.9.1",
+        "@opentelemetry/sdk-logs": "3.1.1"
     },
     "devDependencies": {
         "oxlint-plugin-stamhoofd": "workspace:*",
