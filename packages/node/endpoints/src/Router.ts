@@ -3,7 +3,7 @@ import { promises as fs } from 'fs';
 import type http from 'http';
 
 import { Response } from './Response.js';
-import { Endpoint } from './Endpoint.js';
+import { Endpoint, type OnRouteMatch } from './Endpoint.js';
 import type { Request } from './Request.js';
 import type { DecodedRequest } from './DecodedRequest.js';
 
@@ -108,16 +108,17 @@ export class Router {
         return null;
     } */
 
-    /** Returns the first matching endpoint and decoded request, or null; does not call handle(). */
+    /** Returns the first matching endpoint and decoded request, or null; reports static route matches before decoding. */
     async decode<Params, Query, Body>(
         request: Request,
         response?: http.ServerResponse,
+        onRouteMatch?: OnRouteMatch,
     ): Promise<{
         request: DecodedRequest<Params, Query, Body>;
         endpoint: Endpoint<Params, Query, Body, any>;
     } | null> {
         for (const endpoint of this.endpoints) {
-            const r = await endpoint.decode(request, response);
+            const r = await endpoint.decode(request, response, onRouteMatch);
             if (r !== null) {
                 return { request: r, endpoint };
             }

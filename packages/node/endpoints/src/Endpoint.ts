@@ -7,6 +7,9 @@ import { EncodedResponse } from './EncodedResponse.js';
 import type { Request } from './Request.js';
 import type { Response } from './Response.js';
 
+/** Receives the class name of a matched endpoint. */
+export type OnRouteMatch = (endpointName: string) => void;
+
 /** A route with independently typed URL parameters, query, request body and response body. */
 export abstract class Endpoint<
     Params,
@@ -51,14 +54,16 @@ export abstract class Endpoint<
 
     /**
      * Checks whether the request matches this endpoint and returns the decoded request if it does.
-     * Next you'll need to pass this to the handle method to get a response.
+     * Reports a static route match before decoding, even if decoding fails.
      */
     async decode(
         request: Request,
         response?: http.ServerResponse,
+        onRouteMatch?: OnRouteMatch,
     ): Promise<DecodedRequest<Params, Query, RequestBody> | null> {
         const [match, params] = this.doesMatch(request, response);
         if (match) {
+            onRouteMatch?.(this.constructor.name);
             if (!params) {
                 throw new Error(
                     "Compiler doesn't optimize for this, but this should not be able to run",

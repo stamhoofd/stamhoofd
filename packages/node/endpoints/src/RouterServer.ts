@@ -11,6 +11,7 @@ import http from 'http';
 import https from 'https';
 
 import { pipeline } from 'node:stream/promises';
+import type { OnRouteMatch } from './Endpoint.js';
 import { EncodedResponse } from './EncodedResponse.js';
 import { isReadableStream } from './isReadableStream.js';
 import { Request } from './Request.js';
@@ -26,12 +27,20 @@ type HttpsOptions = {
     cert: Buffer;
 };
 
+type HandleHttpRequest = (onRouteMatch?: OnRouteMatch) => Promise<void>;
+
 export class RouterServer {
     router: Router;
     server?: http.Server;
     defaultHeaders: http.OutgoingHttpHeaders = {};
     verbose = false;
     httpsOptions: HttpsOptions | null;
+    /** Wraps parsing, middleware, dispatch and writing. The handler can report a static route match. */
+    wrapHttpRequest?: (
+        incoming: http.IncomingMessage,
+        responseWriter: http.ServerResponse,
+        handle: HandleHttpRequest,
+    ) => Promise<void>;
 
     requestMiddlewares: RequestMiddleware[] = [];
     responseMiddlewares: ResponseMiddleware[] = [];
@@ -170,6 +179,18 @@ export class RouterServer {
     }
 
     async requestListener(req: http.IncomingMessage, res: http.ServerResponse) {
+        /** Continues dispatch with the optional match observer supplied by the request wrapper. */
+        const handle: HandleHttpRequest = (onRouteMatch) =>
+            this.handleHttpRequest(req, res, onRouteMatch);
+        return this.wrapHttpRequest ? this.wrapHttpRequest(req, res, handle) : handle();
+    }
+
+    /** Dispatches the request inside the wrapper’s context and reports a matched endpoint before decoding its payload. */
+    private async handleHttpRequest(
+        req: http.IncomingMessage,
+        res: http.ServerResponse,
+        onRouteMatch?: OnRouteMatch,
+    ) {
         try {
             let request: Request;
             try {
@@ -203,7 +224,7 @@ export class RouterServer {
                         }
                     }
 
-                    const decoded = await this.router.decode(request, res);
+                    const decoded = await this.router.decode(request, res, onRouteMatch);
                     let response: Response;
 
                     if (!decoded) {

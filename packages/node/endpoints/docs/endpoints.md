@@ -42,6 +42,8 @@ Use `handleResponse` to set a header or change the reply. If encoding or writing
 
 `TestServer` starts with a Stamhoofd `Request` and invokes the dispatch hooks in memory. Use a real `RouterServer` to test HTTP start, final status, streaming or disconnects.
 
+For context that needs to cover parsing through the response write, set `routerServer.wrapHttpRequest`. The wrapper must invoke `handle()`. It can pass a callback `(endpointName)` to `handle` to receive a matched endpoint's class name before the query and body decoders run. Without a match, the callback is not called.
+
 ---
 
 ## Inputs
