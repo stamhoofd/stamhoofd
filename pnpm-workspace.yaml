@@ -69,6 +69,8 @@ overrides:
     'xcode>uuid': '11.1.1'
     'engine.io-client>ws': '8.23.0'
     'socket.io-adapter>ws': '8.23.0'
+    # maildev 2.2.1 (dev) declares dompurify ^3.1.6.
+    'maildev>dompurify': '3.5.0'
     'fontless>esbuild': '0.28.2'
     '@nuxt/content>zod': '4.6.7'
     'openai>zod': '4.6.7'
