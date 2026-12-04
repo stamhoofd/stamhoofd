@@ -1,7 +1,11 @@
 import { hasLogSink } from '@stamhoofd/common-opentelemetry-decorators';
 import { formatCommandLine, processError, runProcess } from '@stamhoofd/node-opentelemetry-process';
 import type { ProcessOptions, ProcessResult } from '@stamhoofd/node-opentelemetry-process';
-import { getCliTelemetry, withCliInteractiveOperation, withCliPrompt } from './telemetry.js';
+import {
+    getCliTelemetry,
+    withCliInteractiveOperation,
+    withCliPrompt,
+} from './telemetry-context.js';
 
 /** env is a complete environment, matching runProcess. Use run() for legacy merged-env callers. */
 export async function execResult(

@@ -3,7 +3,7 @@ import {
     input as inputPrompt,
     select as selectPrompt,
 } from '@inquirer/prompts';
-import { getCliTelemetry, withCliPrompt } from './telemetry.js';
+import { getCliTelemetry, withCliPrompt } from './telemetry-context.js';
 
 export function confirm(...args: Parameters<typeof confirmPrompt>): Promise<boolean> {
     return withCliPrompt(() =>
