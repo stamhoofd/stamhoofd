@@ -1,5 +1,8 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
 import { AsyncLocalStorage } from 'node:async_hooks';
+
+const logger = logs.getLogger('@stamhoofd/queues');
 
 class Queue {
     name: string;
@@ -100,8 +103,8 @@ export class AbortSignal {
         for (const listener of this.listeners) {
             const promise = listener(this.abortWithError);
             if (promise instanceof Promise) {
-                promise.catch((e) => {
-                    console.error('Error in abort listener', e);
+                promise.catch(() => {
+                    console.error('Error in abort listener');
                 });
             }
         }
@@ -299,8 +302,11 @@ export class QueueHandler {
             this.queues.set(queue, q);
 
             // Run the next item if not already running
-            this.runNext(queue).catch((e) => {
-                console.error('[QUEUE] Fatal error in queue logic', e);
+            this.runNext(queue).catch(() => {
+                logger.emit({
+                    eventName: 'queue.dispatch.failed',
+                    severityNumber: SeverityNumber.ERROR,
+                });
             });
         });
 
@@ -328,9 +334,7 @@ export class QueueHandler {
                     timeout = setTimeout(() => {
                         if (!didResolve) {
                             console.warn(
-                                '[QUEUE] Still waiting for queue',
-                                queue,
-                                'to finish. This might indicate a deadlock or a long-running task.',
+                                '[QUEUE] Still waiting for queue to finish. This might indicate a deadlock or a long-running task.',
                             );
                         }
                     }, 2000);
@@ -376,58 +380,20 @@ export class QueueHandler {
             // console.log("[QUEUE] ("+(q.runCount-1)+"/"+q.parallel+") Resolved "+queue+" ("+q.items.length+" remaining)")
         } catch (e) {
             next.reject(e);
-            if (!isDebouncedError(e) && !isCanceledError(e) && !isAbortedError(e)) {
-                console.log(
-                    '[QUEUE] (' +
-                        (q.runCount - 1) +
-                        '/' +
-                        q.parallel +
-                        ') Rejected ' +
-                        queue +
-                        ' (' +
-                        q.items.length +
-                        ' remaining)',
-                );
-                console.error(e);
-            } else {
-                if (isDebouncedError(e)) {
-                    console.log(
-                        '[QUEUE] (' +
-                            (q.runCount - 1) +
-                            '/' +
-                            q.parallel +
-                            ') Debounced ' +
-                            queue +
-                            ' (' +
-                            q.items.length +
-                            ' remaining)',
-                    );
-                } else if (isCanceledError(e)) {
-                    console.log(
-                        '[QUEUE] (' +
-                            (q.runCount - 1) +
-                            '/' +
-                            q.parallel +
-                            ') Canceled ' +
-                            queue +
-                            ' (' +
-                            q.items.length +
-                            ' remaining)',
-                    );
-                } else if (isAbortedError(e)) {
-                    console.log(
-                        '[QUEUE] (' +
-                            (q.runCount - 1) +
-                            '/' +
-                            q.parallel +
-                            ') Aborted ' +
-                            queue +
-                            ' (' +
-                            q.items.length +
-                            ' remaining)',
-                    );
-                }
-            }
+            let eventName = 'queue.work.failed';
+            if (isDebouncedError(e)) eventName = 'queue.work.debounced';
+            else if (isCanceledError(e)) eventName = 'queue.work.canceled';
+            else if (isAbortedError(e)) eventName = 'queue.work.aborted';
+            logger.emit({
+                eventName,
+                severityNumber:
+                    eventName === 'queue.work.failed' ? SeverityNumber.ERROR : SeverityNumber.INFO,
+                attributes: {
+                    running: q.runCount - 1,
+                    parallel: q.parallel,
+                    waiting: q.items.length,
+                },
+            });
         } finally {
             q.removeAbortSignal(abort);
         }

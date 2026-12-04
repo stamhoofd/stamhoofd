@@ -34,7 +34,7 @@ export function observeRequest(method: string): { finish(status: number, route?:
             if (status >= 500) {
                 span.setStatus({ code: SpanStatusCode.ERROR });
                 logs.getLogger('@stamhoofd/node-observability').emit({
-                    body: 'http.server.failed',
+                    eventName: 'http.server.failed',
                     severityNumber: SeverityNumber.ERROR,
                     context: trace.setSpan(context.active(), span),
                     attributes: { 'http.response.status_code': status },

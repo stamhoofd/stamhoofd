@@ -20,8 +20,8 @@
         "lint": "oxlint . --quiet --type-aware --threads 2"
     },
     "dependencies": {
+        "@opentelemetry/api": "1.10.0",
         "@stamhoofd/node-database": "workspace:*",
-        "@stamhoofd/node-logging": "workspace:*",
         "@stamhoofd/utility": "workspace:*",
         "mysql2": "3.25.0"
     },

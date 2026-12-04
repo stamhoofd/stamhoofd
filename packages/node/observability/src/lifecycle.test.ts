@@ -77,7 +77,7 @@ it('preserves a listener error and never reports readiness after failure', async
     await spanProcessor.forceFlush();
     await logProcessor.forceFlush();
     expect(spans.getFinishedSpans().at(-1)?.status.code).toBe(SpanStatusCode.ERROR);
-    expect(records.getFinishedLogRecords().at(-1)?.body).toBe('application.startup.failed');
+    expect(records.getFinishedLogRecords().at(-1)?.eventName).toBe('application.startup.failed');
     expect(JSON.stringify(records.getFinishedLogRecords())).not.toContain('synthetic-secret');
 });
 
@@ -108,9 +108,9 @@ it('exports only approved fields and fixed messages, retaining real SDK span tim
     span.setStatus({ code: SpanStatusCode.ERROR, message: 'synthetic-secret' });
     span.end();
     tracer.startSpan('synthetic-secret').end();
-    logs.getLogger('@stamhoofd/node-observability').emit({
-        body: 'application.ready',
-        eventName: 'synthetic-secret',
+    logs.getLogger('@stamhoofd/node-application').emit({
+        body: 'synthetic-secret',
+        eventName: 'application.ready',
         severityText: 'synthetic-secret',
         severityNumber: SeverityNumber.INFO,
         attributes: { authorization: 'synthetic-secret' },

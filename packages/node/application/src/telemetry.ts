@@ -91,3 +91,8 @@ export function initializeTelemetry(
     };
     return runtime;
 }
+
+/** Flushes the current process runtime, if initialization has started. */
+export async function shutdownTelemetry() {
+    await runtime?.shutdown();
+}

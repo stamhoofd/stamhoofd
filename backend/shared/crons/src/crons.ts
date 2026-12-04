@@ -1,6 +1,8 @@
 import { Database } from '@stamhoofd/node-database';
-import { logger, StyledText } from '@stamhoofd/node-logging';
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { sleep } from '@stamhoofd/utility';
+
+const logger = logs.getLogger('@stamhoofd/crons');
 
 export type CronJobDefinition = {
     name: string;
@@ -16,6 +18,7 @@ export function markAllSeedsFinished() {
     areSeedsNotFinished = false;
 }
 
+/** Use a fixed worker definition name, never a tenant or job ID. */
 export function registerCron(name: string, method: () => Promise<void>) {
     registeredCronJobs.push({
         name,
@@ -24,42 +27,19 @@ export function registerCron(name: string, method: () => Promise<void>) {
     });
 }
 
-async function run(name: string, handler: () => Promise<void>) {
-    try {
-        await logger.setContext(
-            {
-                prefixes: [new StyledText(`[${name}] `).addClass('crons', 'tag')],
-                tags: ['crons'],
-            },
-            async () => {
-                try {
-                    await handler();
-                } catch (e) {
-                    console.error(new StyledText(e).addClass('error'));
-                }
-            },
-        );
-    } catch (e) {
-        console.error(new StyledText(e).addClass('error'));
-    }
-}
-
 export async function checkReadOnly() {
     // Check if database is in read only mode. If so, skip running cronjobs.
     const [results] = await Database.select("SHOW VARIABLES LIKE 'read_only'");
     if (results.length !== 1) {
         console.error('UNEXPECTED RESULT FOR checking read only mode on the server.');
-        console.error('Received', results);
     } else {
         const result = results[0]['session_variables'];
         if (!result) {
             console.error('UNEXPECTED RESULT FOR checking read only mode on the server.');
-            console.error('Received', results);
         } else {
             const value = result['Value'];
             if (value !== 'ON' && value !== 'OFF') {
                 console.error('UNEXPECTED RESULT FOR checking read only mode on the server.');
-                console.error('Received', results);
             } else {
                 if (value === 'ON') {
                     return true;
@@ -90,30 +70,33 @@ function areCronsRunning(): string | false {
     return false;
 }
 
+async function runJob(job: CronJobDefinition) {
+    try {
+        await job.method();
+    } catch {
+        logger.emit({
+            eventName: 'worker.failed',
+            severityNumber: SeverityNumber.ERROR,
+            attributes: { worker: job.name },
+        });
+    } finally {
+        job.running = false;
+    }
+}
+
 async function crons(options: { allowReadOnly: boolean; allowBeforeSeeds: boolean }) {
     if (STAMHOOFD.CRONS_DISABLED) {
-        console.error(
-            new StyledText('[CRONS] ').addClass('crons', 'tag'),
-            new StyledText(
-                'Crons are disabled. Make sure to enable them in the environment variables.',
-            ).addClass('error'),
-        );
+        console.error('Crons are disabled. Make sure to enable them in the environment variables.');
         return;
     }
 
     if (!options.allowReadOnly && (await checkReadOnly())) {
-        console.error(
-            new StyledText('[CRONS] ').addClass('crons', 'tag'),
-            new StyledText('MySQL is in read-only mode: crons are disabled.').addClass('error'),
-        );
+        console.error('MySQL is in read-only mode: crons are disabled.');
         return;
     }
 
     if (!options.allowBeforeSeeds && areSeedsNotFinished) {
-        console.error(
-            new StyledText('[CRONS] ').addClass('crons', 'tag'),
-            new StyledText('Not all seeds are finished: crons are disabled.').addClass('error'),
-        );
+        console.error('Not all seeds are finished: crons are disabled.');
         return;
     }
 
@@ -127,26 +110,14 @@ async function crons(options: { allowReadOnly: boolean; allowBeforeSeeds: boolea
             continue;
         }
         job.running = true;
-        run(job.name, job.method)
-            .finally(() => {
-                job.running = false;
-            })
-            .catch((e) => {
-                job.running = false;
-                console.error(e);
-            });
+        void runJob(job);
 
         // Prevent starting too many jobs at once
         if (STAMHOOFD.environment !== 'development' && STAMHOOFD.environment !== 'test') {
             await sleep(10 * 1000);
 
             if (!options.allowReadOnly && (await checkReadOnly())) {
-                console.error(
-                    new StyledText('[CRONS] ').addClass('crons', 'tag'),
-                    new StyledText('MySQL is in read-only mode: crons are interrupted.').addClass(
-                        'error',
-                    ),
-                );
+                console.error('MySQL is in read-only mode: crons are interrupted.');
                 return;
             }
         }
@@ -172,13 +143,20 @@ export function startCrons(
         return;
     }
 
+    const dispatch = () => {
+        crons(options).catch(() =>
+            logger.emit({
+                eventName: 'worker.failed',
+                severityNumber: SeverityNumber.ERROR,
+                attributes: { worker: 'cron_dispatch' },
+            }),
+        );
+    };
     cronInterval = setInterval(
-        () => {
-            crons(options).catch(console.error);
-        },
+        dispatch,
         STAMHOOFD.environment === 'development' ? 10 * 1000 : 5 * 60 * 1000,
     );
-    crons(options).catch(console.error);
+    dispatch();
 }
 
 export function stopCrons() {
@@ -198,8 +176,7 @@ export async function waitForCrons() {
             await sleep(2000);
             running = areCronsRunning();
         }
-    } catch (err) {
-        console.error('Failed to wait for crons to finish:');
-        console.error(err);
+    } catch {
+        console.error('Failed to wait for crons to finish');
     }
 }

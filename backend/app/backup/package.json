@@ -32,6 +32,7 @@
         "start": "pnpm run build && node --enable-source-maps ../../../packages/node/application-production/bin/run.js ./dist/src/application.js"
     },
     "dependencies": {
+        "@opentelemetry/api": "1.10.0",
         "@aws-sdk/client-s3": "3.1180.0",
         "@aws-sdk/lib-storage": "3.1180.0",
         "@stamhoofd/common-encoding": "workspace:*",

@@ -4,6 +4,7 @@ import type { Server } from 'node:http';
 import { context, logs, SeverityNumber, SpanStatusCode, trace } from '@opentelemetry/api';
 import type { Span } from '@opentelemetry/api';
 
+const logger = logs.getLogger('@stamhoofd/node-application');
 const lifecycleChannel = channel('stamhoofd.application.lifecycle');
 
 /** Waits for the real listener in every environment; listener errors propagate. */
@@ -74,9 +75,9 @@ export class ApplicationLifecycle {
         await this.flush?.();
     }
 
-    private record(body: string): void {
-        logs.getLogger('@stamhoofd/node-observability').emit({
-            body,
+    private record(eventName: string): void {
+        logger.emit({
+            eventName,
             severityNumber: this.phase === 'failed' ? SeverityNumber.ERROR : SeverityNumber.INFO,
             context:
                 this.phase === 'stopped'

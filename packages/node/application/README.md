@@ -33,3 +33,5 @@ stam-run-production ./dist/src/application.js
 - **DevOps / PM2** executes the [production executable](../application-production/bin/run.js) from the deployed workspace, with the service's Node heap flags and working directory. It exports WARN and higher log records to `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`. Set `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_ENDPOINT` to enable traces. Producers own the fields they emit; the collector owns forwarding to Better Stack.
 
 To migrate another backend, default-export its `Application` and ensure its build produces `dist/src/application.js`. There are no per-service launcher files, manifests, or runner-selection flags. Both commands expect this path; they do not fall back to `dist/index.js`.
+
+The runtime emits `application.ready` and `application.stopped` at INFO and `application.startup.failed` at ERROR. The runner executable also records `application.unhandled` before terminating on an unhandled rejection. Fatal paths flush the provider before exit; process diagnostics do not include the thrown value.

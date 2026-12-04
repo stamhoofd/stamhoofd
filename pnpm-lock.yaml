@@ -699,6 +699,9 @@ importers:
       '@aws-sdk/lib-storage':
         specifier: 3.1180.0
         version: 3.1180.0(@aws-sdk/client-s3@3.1180.0)
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/backend-env':
         specifier: workspace:*
         version: link:../../shared/env
@@ -958,12 +961,12 @@ importers:
 
   backend/shared/crons:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/node-database':
         specifier: workspace:*
         version: link:../../../packages/node/database
-      '@stamhoofd/node-logging':
-        specifier: workspace:*
-        version: link:../../../packages/node/logging
       '@stamhoofd/utility':
         specifier: workspace:*
         version: link:../../../shared/utility
@@ -1196,6 +1199,9 @@ importers:
 
   backend/shared/queues:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/common-errors':
         specifier: workspace:*
         version: link:../../../packages/common/errors
