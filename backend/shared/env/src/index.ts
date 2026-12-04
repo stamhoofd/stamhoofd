@@ -86,7 +86,6 @@ export async function load(settings?: { path?: string; service?: BackendApp }) {
 
     if (settings?.service === BackendApp.Api) {
         if (!STAMHOOFD.domains) {
-            console.error('env', env);
             throw new Error('Expected environment variable domains');
         }
 

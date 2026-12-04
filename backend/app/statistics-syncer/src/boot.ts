@@ -1,3 +1,4 @@
+import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { Column, Database } from '@stamhoofd/node-database';
 import { ApplicationLifecycle } from '@stamhoofd/node-application';
 import { startCrons, stopCrons, waitForCrons } from '@stamhoofd/crons';
@@ -45,8 +46,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
             await endStatisticsConnection();
             await Database.end();
         } catch (error) {
-            console.error('Failed to close the database connections:');
-            console.error(error);
+            console.error('Failed to close the database connections:', errorDiagnostics(error));
         }
 
         // Should not be needed, but added for security as sometimes a promise hangs somewhere
@@ -59,7 +59,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     process.on('SIGTERM', () => {
         console.info('SIGTERM signal received.');
         shutdown().catch((error) => {
-            console.error(error);
+            console.error('Shutdown failed', errorDiagnostics(error));
             process.exit(1);
         });
     });
@@ -67,7 +67,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     process.on('SIGINT', () => {
         console.info('SIGINT signal received.');
         shutdown().catch((error) => {
-            console.error(error);
+            console.error('Shutdown failed', errorDiagnostics(error));
             process.exit(1);
         });
     });

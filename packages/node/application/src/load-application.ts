@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { shutdownTelemetry } from './telemetry.js';
 import { pathToFileURL } from 'node:url';
 import type { Application } from './application.js';
@@ -24,14 +25,15 @@ export async function runApplicationCommand(run: (application: Application) => P
     let application: Application;
     try {
         application = await loadApplication(process.argv[2]);
-    } catch {
+    } catch (error) {
         console.error(
             'Could not load the application module. Expected a default export with name and start.',
+            errorDiagnostics(error),
         );
         process.exit(1);
     }
-    process.once('unhandledRejection', () => {
-        console.error('Fatal unhandled rejection');
+    process.once('unhandledRejection', (error) => {
+        console.error('Fatal unhandled rejection', errorDiagnostics(error));
         logs.getLogger('@stamhoofd/node-application').emit({
             eventName: 'application.unhandled',
             severityNumber: SeverityNumber.ERROR,
@@ -40,9 +42,9 @@ export async function runApplicationCommand(run: (application: Application) => P
     });
     try {
         await run(application);
-    } catch {
+    } catch (error) {
         // runApplication has already recorded and flushed the startup failure.
-        console.error('Application startup failed');
+        console.error('Application startup failed', errorDiagnostics(error));
         process.exit(1);
     }
 }

@@ -104,7 +104,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
 
     productionLog('Running server at v' + Version);
     productionLog('Running server at port ' + STAMHOOFD.PORT);
-    productionLog('Running server on DB ' + process.env.DB_DATABASE); // note, should always use process env here
+    productionLog('Database configuration loaded');
     logger.debug('Node version is: ' + process.version);
 
     AutoEncoder.skipDefaultValuesVersion = 10000; // todo

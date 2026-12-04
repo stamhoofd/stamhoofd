@@ -1,3 +1,4 @@
+import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { waitForListening, type ApplicationLifecycle } from '@stamhoofd/node-application';
 import { CORSPreflightEndpoint, Router, RouterServer } from '@stamhoofd/node-endpoints';
 import { CORSMiddleware, LogMiddleware } from '@stamhoofd/backend-middleware';
@@ -61,9 +62,8 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
         try {
             await routerServer.close();
             console.log('HTTP server stopped');
-        } catch (err) {
-            console.error('Failed to stop HTTP server:');
-            console.error(err);
+        } catch (error) {
+            console.error('Failed to stop HTTP server:', errorDiagnostics(error));
         }
 
         await waitForCrons();
@@ -75,16 +75,16 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
 
     process.on('SIGTERM', () => {
         console.info('SIGTERM signal received.');
-        shutdown().catch((e) => {
-            console.error(e);
+        shutdown().catch((error) => {
+            console.error('Shutdown failed', errorDiagnostics(error));
             process.exit(1);
         });
     });
 
     process.on('SIGINT', () => {
         console.info('SIGINT signal received.');
-        shutdown().catch((e) => {
-            console.error(e);
+        shutdown().catch((error) => {
+            console.error('Shutdown failed', errorDiagnostics(error));
             process.exit(1);
         });
     });
