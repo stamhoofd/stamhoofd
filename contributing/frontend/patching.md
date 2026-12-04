@@ -18,7 +18,3 @@ const name = computed({
     },
 });
 ```
-
-## Full pattern
-
-[UI: Edit views](../patterns/edit-views.md)
