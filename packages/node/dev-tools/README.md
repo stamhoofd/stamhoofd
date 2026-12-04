@@ -18,6 +18,7 @@ environment requirements, working directories, and lifecycle cleanup.
 ## Entry points
 
 - `events`: validated versioned messages and bounded, best-effort socket emission.
+- `channel` and `spans`: a private session receiver and bounded finished-span snapshots.
 - `application`: supervisor-injected bridge from application diagnostics to development events.
 - `vite` and `nuxt`: framework hooks translated into build/readiness transitions.
 - `supervise`: executable wrapper reporting process incarnation and exit.
@@ -30,6 +31,12 @@ Sequence numbers are emitter-local. Supervisor and child share a process identit
 and generation; producer monotonic timestamps order their transitions. Socket
 failure disables delivery without preventing application execution. Close emitters
 to drain final events with a bounded deadline.
+
+The generic development runner sends finished backend spans on a separate
+connection from lifecycle events when `STAM_DEV_TRACE_VIEW=1` is set by the
+session owner. Only the projected span identity, timing, and operation fields
+cross the socket. An unavailable receiver or trace backlog leaves lifecycle and
+terminal logs independent.
 
 Integration coverage lives with the CLI consumers. Run `pnpm stam test cli`,
 `pnpm stam check lint --filter @stamhoofd/node-dev-tools`, and

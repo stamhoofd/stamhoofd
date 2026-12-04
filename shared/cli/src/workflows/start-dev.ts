@@ -5,7 +5,7 @@ import {
     withSpan,
 } from '@stamhoofd/common-opentelemetry-decorators';
 import { context as otelContext, propagation } from '@opentelemetry/api';
-import { openDevEventChannel } from '../runtime/dev-event-channel.js';
+import { openDevEventChannel } from '@stamhoofd/node-dev-tools/channel';
 import { DevLifecycle } from '../runtime/dev-lifecycle.js';
 import { processError } from '@stamhoofd/node-opentelemetry-process';
 import { execResult } from '../runtime/process.js';

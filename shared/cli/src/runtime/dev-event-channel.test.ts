@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { expect, it } from 'vitest';
 import { createDevEmitter, maxEventBytes } from '@stamhoofd/node-dev-tools/events';
 import type { DevEvent } from '@stamhoofd/node-dev-tools/events';
-import { openDevEventChannel } from './dev-event-channel.js';
+import { openDevEventChannel } from '@stamhoofd/node-dev-tools/channel';
 
 it('delivers ordered events from concurrent producers and removes the socket', async () => {
     const events: DevEvent[] = [];

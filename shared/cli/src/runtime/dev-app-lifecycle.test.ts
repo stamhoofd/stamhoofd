@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest';
 import type { DevEvent } from '@stamhoofd/node-dev-tools/events';
 import { devLifecycleModule } from '@stamhoofd/node-dev-tools/nuxt';
 import { devLifecyclePlugin } from '@stamhoofd/node-dev-tools/vite';
-import { openDevEventChannel } from './dev-event-channel.js';
+import { openDevEventChannel } from '@stamhoofd/node-dev-tools/channel';
 
 it.each(['api', 'stats', 'renderer'])('uses the allocated debugger port for %s', async (app) => {
     const supervisor = fileURLToPath(import.meta.resolve('@stamhoofd/node-dev-tools/supervise'));
@@ -91,27 +91,14 @@ it('preloads lifecycle observation without an application dependency on the CLI'
     const events: DevEvent[] = [];
     const channel = await openDevEventChannel((event) => events.push(event));
     const supervisor = fileURLToPath(import.meta.resolve('@stamhoofd/node-dev-tools/supervise'));
-    const application = new URL(
-        '../../../../packages/node/observability/dist/index.js',
-        import.meta.url,
-    ).href;
+    const runner = fileURLToPath(
+        import.meta.resolve('@stamhoofd/node-application-development/bin'),
+    );
+    const fixture = fileURLToPath(new URL('./fixtures/dev-trace-app.mjs', import.meta.url));
     try {
         const child = spawn(
             process.execPath,
-            [
-                supervisor,
-                'api',
-                process.execPath,
-                '--input-type=module',
-                '-e',
-                `
-            import { runApplication } from '${application}';
-            await runApplication('api', async lifecycle => {
-                await lifecycle.ready();
-                await lifecycle.close();
-            });
-        `,
-            ],
+            [supervisor, 'api', process.execPath, runner, fixture],
             { env: { ...process.env, ...channel.env }, stdio: 'ignore' },
         );
         expect((await once(child, 'close'))[0]).toBe(0);

@@ -2993,9 +2993,15 @@ importers:
 
   packages/node/application-development:
     dependencies:
+      '@opentelemetry/sdk-trace':
+        specifier: 3.1.1
+        version: 3.1.1(@opentelemetry/api@1.10.0)
       '@stamhoofd/node-application':
         specifier: workspace:*
         version: link:../application
+      '@stamhoofd/node-dev-tools':
+        specifier: workspace:*
+        version: link:../dev-tools
       '@stamhoofd/node-opentelemetry-terminal':
         specifier: workspace:*
         version: link:../opentelemetry-terminal
