@@ -75,13 +75,13 @@ export class BaseOrganization extends AutoEncoder {
      * The data of an inactive organization is anonymized in the first night after this moment.
      * An inactive organization without this date keeps its data.
      */
-    @field({ decoder: DateDecoder, nullable: true, ...NextVersion })
+    @field({ decoder: DateDecoder, nullable: true, version: 428 })
     anonymizeAfter: Date | null = null;
 
     /**
      * Readonly. When the data of the organization was anonymized.
      */
-    @field({ decoder: DateDecoder, nullable: true, ...NextVersion })
+    @field({ decoder: DateDecoder, nullable: true, version: 428 })
     anonymizedAt: Date | null = null;
 
     /**

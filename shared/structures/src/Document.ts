@@ -273,7 +273,7 @@ export class DocumentTemplatePrivate extends AutoEncoder implements ObjectWithRe
      * Only a published template that still updates its documents is soft deleted; members no longer see its
      * documents and they no longer change. Set by deleting the template, cleared by patching it to null.
      */
-    @field({ decoder: DateDecoder, nullable: true, ...NextVersion })
+    @field({ decoder: DateDecoder, nullable: true, version: 428 })
     deletedAt: Date | null = null;
 
     isRecordEnabled(_record: RecordSettings): boolean {

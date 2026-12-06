@@ -64,7 +64,7 @@ export class MemberResponsibility extends AutoEncoder {
      * Members with this responsibility need their judicial record checked from this age on.
      * 0 means any age; null means not required
      */
-    @field({ decoder: IntegerDecoder, nullable: true, ...NextVersion })
+    @field({ decoder: IntegerDecoder, nullable: true, version: 428 })
     judicialRecordMinimumAge: number | null = null;
 
     get isGroupBased() {
