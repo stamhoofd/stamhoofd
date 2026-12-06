@@ -1,3 +1,4 @@
+import { AutomaticDeletionService } from '../services/AutomaticDeletionService.js';
 import { OrganizationTerminationService } from '../services/OrganizationTerminationService.js';
 import { registerTenantCron } from './helpers/registerTenantCron.js';
 
@@ -24,5 +25,7 @@ export async function terminateInactiveOrganizations() {
     }
 
     lastRunDate = now.getDate();
-    await OrganizationTerminationService.run(now);
+    await OrganizationTerminationService.run(now, {
+        dryRun: await AutomaticDeletionService.isDryRun(),
+    });
 }

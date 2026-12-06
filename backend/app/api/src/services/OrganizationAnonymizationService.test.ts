@@ -440,6 +440,21 @@ describe('OrganizationAnonymizationService', () => {
         expect((await OrganizationModel.getByID(organization.id))!.anonymizedAt).not.toBeNull();
     });
 
+    test('a dry run keeps an organization that a backup brought back', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        await OrganizationAnonymizationService.anonymize(organization);
+
+        // Restore the backup
+        organization.anonymizedAt = null;
+        await organization.save();
+        const member = await new MemberFactory({ organization }).create();
+
+        await replayDeletionLog(new Date(), { dryRun: true });
+
+        expect(await Member.getByID(member.id)).toBeDefined();
+        expect((await OrganizationModel.getByID(organization.id))!.anonymizedAt).toBeNull();
+    });
+
     test('can run again for an organization that is already anonymized', async () => {
         const organization = await new OrganizationFactory({}).create();
         await createData(organization);

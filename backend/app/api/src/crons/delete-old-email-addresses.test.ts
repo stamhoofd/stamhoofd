@@ -26,6 +26,17 @@ describe('cron.delete-old-email-addresses', () => {
         expect(await EmailAddress.getByID(recent.id)).toBeDefined();
     });
 
+    test('counts the addresses it would delete without deleting them', async () => {
+        const now = new Date();
+        await EmailAddress.deleteNotAttemptedForTwoYears(now);
+        const old = await createAddress({ lastAttemptAt: new Date(now.getTime() - 2 * 366 * DAY) });
+        await createAddress({ lastAttemptAt: new Date(now.getTime() - 700 * DAY) });
+
+        expect(await EmailAddress.countNotAttemptedForTwoYears(now)).toBe(1);
+
+        expect(await EmailAddress.getByID(old.id)).toBeDefined();
+    });
+
     test('a new address counts as attempted now', async () => {
         const address = await EmailAddress.getOrCreate(uuidv4() + '@example.org', null);
 

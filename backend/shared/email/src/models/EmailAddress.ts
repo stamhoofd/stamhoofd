@@ -192,11 +192,27 @@ export class EmailAddress extends QueryableModel {
      * Delete addresses we didn't try to email for 2 years.
      */
     static async deleteNotAttemptedForTwoYears(now = new Date()): Promise<number> {
-        const twoYearsAgo = new Date(now);
-        twoYearsAgo.setFullYear(twoYearsAgo.getFullYear() - 2);
-
-        const result = await EmailAddress.delete().where('lastAttemptAt', '<', twoYearsAgo);
+        const result = await EmailAddress.delete().where(
+            'lastAttemptAt',
+            '<',
+            this.getTwoYearsBefore(now),
+        );
 
         return result.affectedRows;
+    }
+
+    /**
+     * The number of addresses deleteNotAttemptedForTwoYears would delete
+     */
+    static async countNotAttemptedForTwoYears(now = new Date()): Promise<number> {
+        return await EmailAddress.select()
+            .where('lastAttemptAt', '<', this.getTwoYearsBefore(now))
+            .count();
+    }
+
+    private static getTwoYearsBefore(now: Date): Date {
+        const twoYearsAgo = new Date(now);
+        twoYearsAgo.setFullYear(twoYearsAgo.getFullYear() - 2);
+        return twoYearsAgo;
     }
 }

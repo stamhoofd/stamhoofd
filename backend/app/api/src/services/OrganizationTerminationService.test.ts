@@ -275,6 +275,51 @@ describe('OrganizationTerminationService', () => {
         });
     });
 
+    describe('dry run', () => {
+        test('sends no notice', async () => {
+            await createTemplate();
+            const { organization, admin } = await createOrganization({
+                adminLastActiveAt: new Date(now.getTime() - 3 * YEAR),
+            });
+
+            await OrganizationTerminationService.run(now, { dryRun: true });
+
+            const emails = (await EmailMocker.getSucceededEmails()).filter((email) =>
+                email.to.includes(admin.email),
+            );
+            expect(emails).toHaveLength(0);
+            expect((await reload(organization)).inactivityNoticeAt).toBeNull();
+        });
+
+        test('terminates no organization', async () => {
+            const { organization } = await createOrganization({
+                adminLastActiveAt: new Date(now.getTime() - 3 * YEAR),
+            });
+            organization.inactivityNoticeAt = new Date(now.getTime() - 32 * DAY);
+            await organization.save();
+
+            await OrganizationTerminationService.run(now, { dryRun: true });
+
+            const saved = await reload(organization);
+            expect(saved.active).toBe(true);
+            expect(saved.terminatedAt).toBeNull();
+        });
+
+        test('anonymizes no organization', async () => {
+            const { organization } = await createOrganization({ adminLastActiveAt: null });
+            const member = await new MemberFactory({ organization }).create();
+            await OrganizationTerminationService.terminate(
+                organization,
+                new Date(now.getTime() - 31 * DAY),
+            );
+
+            await OrganizationTerminationService.run(now, { dryRun: true });
+
+            expect((await reload(organization)).anonymizedAt).toBeNull();
+            expect(await Member.getByID(member.id)).toBeDefined();
+        });
+    });
+
     describe('anonymizeTerminatedOrganizations', () => {
         test('anonymizes an organization 30 days after it was terminated', async () => {
             const { organization } = await createOrganization({ adminLastActiveAt: null });
