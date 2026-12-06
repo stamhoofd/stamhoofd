@@ -1,1 +1,1 @@
-export const WhatsNewCount = 64;
+export const WhatsNewCount = 65;
