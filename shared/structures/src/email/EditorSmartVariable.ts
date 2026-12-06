@@ -424,6 +424,13 @@ export class EditorSmartVariable extends AutoEncoder {
 
         variables.push(
             EditorSmartVariable.create({
+                id: 'terminationDate',
+                name: $t('Datum van stopzetting'),
+            }),
+        );
+
+        variables.push(
+            EditorSmartVariable.create({
                 id: 'packageName',
                 name: $t('%p8'),
             }),

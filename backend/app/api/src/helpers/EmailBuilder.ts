@@ -423,6 +423,10 @@ export async function getEmailBuilder(
     email: EmailBuilderOptions,
 ) {
     const platform = await Platform.getSharedPrivateStruct();
+
+    // Blocked recipients are skipped below and never reach the sender, so register the attempt here
+    await EmailAddress.markAttempt(email.recipients.map((r) => r.email));
+
     // Update recipients
     const cleaned: Recipient[] = [];
     for (const recipient of email.recipients) {

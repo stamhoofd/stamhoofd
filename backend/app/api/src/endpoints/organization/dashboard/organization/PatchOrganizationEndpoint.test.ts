@@ -39,6 +39,7 @@ import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
 import { Language } from '@stamhoofd/types/Language';
 import nock from 'nock';
+import { DeletionLogService } from '../../../../services/DeletionLogService.js';
 import { testServer } from '../../../../../tests/helpers/TestServer.js';
 import { PatchOrganizationEndpoint } from './PatchOrganizationEndpoint.js';
 
@@ -2409,6 +2410,84 @@ describe('Endpoint.PatchOrganization', () => {
             await organization.refresh();
             expect(organization.privateMeta.buckarooSettings?.secret).toEqual('buckaroo-secret');
             expect(organization.privateMeta.buckarooSettings?.key).toEqual('new-website-key');
+        });
+    });
+
+    describe('active', () => {
+        const createPlatformAdminToken = async () => {
+            const user = await new UserFactory({
+                globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            return await SessionService.createSession(user);
+        };
+
+        test('deactivating an organization terminates it and activating it again cancels the termination', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+            const organization = await new OrganizationFactory({}).create();
+            organization.inactivityNoticeAt = new Date();
+            await organization.save();
+            const token = await createPlatformAdminToken();
+
+            await patchOrganization({
+                patch: OrganizationStruct.patch({ id: organization.id, active: false }),
+                organization,
+                token,
+            });
+
+            await organization.refresh();
+            expect(organization.active).toBe(false);
+            expect(organization.terminatedAt).not.toBeNull();
+            expect(organization.inactivityNoticeAt).toBeNull();
+
+            // Anonymizing started and failed
+            await DeletionLogService.add('organization', organization.id);
+
+            await patchOrganization({
+                patch: OrganizationStruct.patch({ id: organization.id, active: true }),
+                organization,
+                token,
+            });
+
+            await organization.refresh();
+            expect(organization.active).toBe(true);
+            expect(organization.terminatedAt).toBeNull();
+            expect(
+                (await DeletionLogService.getAll()).filter((entry) => entry.id === organization.id),
+            ).toHaveLength(0);
+        });
+
+        test('deactivating an organization of a platform only archives it', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const token = await createPlatformAdminToken();
+
+            await patchOrganization({
+                patch: OrganizationStruct.patch({ id: organization.id, active: false }),
+                organization,
+                token,
+            });
+
+            await organization.refresh();
+            expect(organization.active).toBe(false);
+            expect(organization.terminatedAt).toBeNull();
+        });
+
+        test('an anonymized organization cannot be activated again', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            organization.active = false;
+            organization.anonymizedAt = new Date();
+            await organization.save();
+            const token = await createPlatformAdminToken();
+
+            await expect(
+                patchOrganization({
+                    patch: OrganizationStruct.patch({ id: organization.id, active: true }),
+                    organization,
+                    token,
+                }),
+            ).rejects.toThrow(STExpect.simpleError({ code: 'organization_anonymized' }));
+
+            await organization.refresh();
+            expect(organization.active).toBe(false);
         });
     });
 });

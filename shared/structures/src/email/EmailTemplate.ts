@@ -80,6 +80,7 @@ export enum EmailTemplateType {
     OrganizationValidDNS = 'OrganizationValidDNS',
     OrganizationStableDNS = 'OrganizationStableDNS',
     OrganizationDNSSetupComplete = 'OrganizationDNSSetupComplete',
+    OrganizationInactivityNotice = 'OrganizationInactivityNotice',
 
     // Drip emails
     OrganizationDripWelcome = 'OrganizationDripWelcome',
@@ -393,6 +394,8 @@ export class EmailTemplate extends AutoEncoder {
                 return $t('%pY');
             case EmailTemplateType.OrganizationDNSSetupComplete:
                 return $t('%pZ');
+            case EmailTemplateType.OrganizationInactivityNotice:
+                return $t('Stopzetting van een inactieve vereniging');
 
             case EmailTemplateType.OrganizationDripWelcome:
                 return $t('%pa');
@@ -527,6 +530,7 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.OrganizationValidDNS:
             case EmailTemplateType.OrganizationStableDNS:
             case EmailTemplateType.OrganizationDNSSetupComplete:
+            case EmailTemplateType.OrganizationInactivityNotice:
                 return $t('%26');
 
             case EmailTemplateType.OrganizationDripWelcome:
@@ -604,6 +608,7 @@ export class EmailTemplate extends AutoEncoder {
         switch (type) {
             case EmailTemplateType.ChargebackPayingOrganization:
             case EmailTemplateType.AutomaticChargeFailedPayingOrganization:
+            case EmailTemplateType.OrganizationInactivityNotice:
                 return STAMHOOFD.userMode === 'organization';
             case EmailTemplateType.EventNotificationAccepted:
             case EmailTemplateType.EventNotificationPartiallyAccepted:
@@ -719,6 +724,10 @@ export class EmailTemplate extends AutoEncoder {
                 return $t('%q3');
             case EmailTemplateType.OrganizationDNSSetupComplete:
                 return $t('%q4');
+            case EmailTemplateType.OrganizationInactivityNotice:
+                return $t(
+                    'Verwittiging aan de hoofdbeheerders, één maand voor een vereniging wordt stopgezet omdat ze twee jaar inactief is',
+                );
 
             case EmailTemplateType.OrderOnlinePaymentFailed:
                 return $t('%q5');
@@ -1037,6 +1046,10 @@ export class EmailTemplate extends AutoEncoder {
             ].includes(type)
         ) {
             return [...ExampleReplacements.default, ExampleReplacements.all.mailDomain];
+        }
+
+        if (type === EmailTemplateType.OrganizationInactivityNotice) {
+            return [...ExampleReplacements.default, ExampleReplacements.all.terminationDate];
         }
 
         if (type === EmailTemplateType.RegistrationTransferDetails) {

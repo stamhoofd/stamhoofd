@@ -1,0 +1,71 @@
+import { Member, MemberFactory, OrganizationFactory } from '@stamhoofd/models';
+import { Database } from '@stamhoofd/node-database';
+import { vi } from 'vitest';
+import { replayDeletionLog } from '../crons/replay-deletion-log.js';
+import { MemberUserSyncer } from '../helpers/MemberUserSyncer.js';
+import { DeletionLogService } from './DeletionLogService.js';
+import { MemberDeletionService } from './MemberDeletionService.js';
+
+const DAY = 24 * 60 * 60 * 1000;
+
+describe('MemberDeletionService', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    async function createMember() {
+        const organization = await new OrganizationFactory({}).create();
+        const member = await new MemberFactory({ organization }).create();
+        return (await Member.getByIdWithUsersAndRegistrations(member.id))!;
+    }
+
+    test('only logs the members that are deleted when a deletion fails', async () => {
+        const member = await createMember();
+        const otherMember = await createMember();
+        vi.spyOn(MemberUserSyncer, 'onDeleteMember').mockRejectedValue(new Error('Unavailable'));
+
+        await expect(MemberDeletionService.delete([member, otherMember])).rejects.toThrow(
+            'Unavailable',
+        );
+
+        vi.restoreAllMocks();
+
+        // The first member is finished by the replay, the second one was never started
+        expect((await DeletionLogService.getAll()).map((entry) => entry.id)).toEqual([member.id]);
+        await replayDeletionLog(new Date());
+        expect(await Member.getByID(member.id)).toBeUndefined();
+        expect(await Member.getByID(otherMember.id)).toBeDefined();
+    });
+
+    describe('deletion log', () => {
+        test('deletes a member again when a backup brought it back', async () => {
+            const member = await createMember();
+            const otherMember = await createMember();
+            await MemberDeletionService.delete([member]);
+
+            // Restore the backup
+            const restored = await new MemberFactory({}).create();
+            await Database.update('UPDATE `members` SET `id` = ? WHERE `id` = ?', [
+                member.id,
+                restored.id,
+            ]);
+
+            await replayDeletionLog(new Date());
+
+            expect(await Member.getByID(member.id)).toBeUndefined();
+            expect(await Member.getByID(otherMember.id)).toBeDefined();
+        });
+
+        test('forgets a deletion once all backups that contain the member are gone', async () => {
+            const member = await createMember();
+            await MemberDeletionService.delete([member]);
+            expect(await DeletionLogService.getAll()).toHaveLength(1);
+
+            await replayDeletionLog(new Date(Date.now() + 99 * DAY));
+            expect(await DeletionLogService.getAll()).toHaveLength(1);
+
+            await replayDeletionLog(new Date(Date.now() + 101 * DAY));
+            expect(await DeletionLogService.getAll()).toHaveLength(0);
+        });
+    });
+});
