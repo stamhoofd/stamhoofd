@@ -424,9 +424,6 @@ export async function getEmailBuilder(
 ) {
     const platform = await Platform.getSharedPrivateStruct();
 
-    // Blocked recipients are skipped below and never reach the sender, so register the attempt here
-    await EmailAddress.markAttempt(email.recipients.map((r) => r.email));
-
     // Update recipients
     const cleaned: Recipient[] = [];
     for (const recipient of email.recipients) {
@@ -533,6 +530,15 @@ export async function getEmailBuilder(
             console.error(e);
         }
     }
+
+    // The sender registers the attempt for the recipients it gets. The ones that were skipped
+    // above never reach it.
+    const kept = new Set(cleaned.map((recipient) => recipient.email));
+    await EmailAddress.markAttempt(
+        email.recipients
+            .filter((recipient) => !kept.has(recipient.email))
+            .map((recipient) => recipient.email),
+    );
     email.recipients = cleaned;
 
     // The subject and html can differ per recipient language

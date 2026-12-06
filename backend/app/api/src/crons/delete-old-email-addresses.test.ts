@@ -1,5 +1,7 @@
 import { Email, EmailAddress } from '@stamhoofd/email';
+import { Recipient } from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';
+import { getEmailBuilder } from '../helpers/EmailBuilder.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -49,6 +51,23 @@ describe('cron.delete-old-email-addresses', () => {
 
         const saved = await EmailAddress.getByID(address.id);
         expect(saved).toBeDefined();
+        expect(saved!.lastAttemptAt!.getTime()).toBeGreaterThan(now.getTime() - DAY);
+    });
+
+    test('a blocked address that is skipped before it reaches the sender counts as attempted', async () => {
+        const now = new Date();
+        const address = await createAddress({
+            lastAttemptAt: new Date(now.getTime() - 2 * 366 * DAY),
+        });
+
+        await getEmailBuilder(null, {
+            recipients: [Recipient.create({ email: address.email })],
+            from: { email: 'info@example.org' },
+            subject: 'Subject',
+            html: '<p>Text</p>',
+        });
+
+        const saved = await EmailAddress.getByID(address.id);
         expect(saved!.lastAttemptAt!.getTime()).toBeGreaterThan(now.getTime() - DAY);
     });
 });
