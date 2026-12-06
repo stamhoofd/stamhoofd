@@ -60,7 +60,23 @@
 
             <STList>
                 <CheckboxListItem v-model="active" :label="$t('%1H0')" :description="$t(`%Gj`)" />
+                <CheckboxListItem v-if="canPlanAnonymization" v-model="planAnonymization" data-testid="plan-anonymization" :label="$t('Gegevens anonimiseren')" :description="$t('Verwijdert de persoonsgegevens van deze vereniging definitief vanaf een datum die je kiest.')" />
             </STList>
+
+            <template v-if="canPlanAnonymization && anonymizeAfter">
+                <STInputBox :title="$t('Anonimiseren vanaf')" error-fields="anonymizeAfter" :error-box="errors.errorBox">
+                    <DateSelection v-model="anonymizeAfter" :required="true" :time="{hours: 0, minutes: 0}" />
+                </STInputBox>
+                <p class="warning-box">
+                    {{ $t('Vanaf {date} worden alle persoonsgegevens van deze vereniging definitief verwijderd: leden, bestellingen, betalingen, e-mails, logboeken, beheerders en accounts. Dit kan niet ongedaan gemaakt worden. Enkel de boekhoudkundige gegevens blijven bewaard.', { date: Formatter.date(anonymizeAfter, true) }) }}
+                </p>
+            </template>
+            <p v-else-if="canPlanAnonymization" class="info-box">
+                {{ $t('De gegevens van deze vereniging blijven bewaard. Stel een anonimisatiedatum in om een anonimisatie in te plannen.') }}
+            </p>
+            <p v-if="patched.anonymizedAt" class="info-box">
+                {{ $t('De gegevens van deze vereniging zijn geanonimiseerd op {date}.', { date: Formatter.date(patched.anonymizedAt, true) }) }}
+            </p>
         </template>
     </SaveView>
 </template>
@@ -78,14 +94,15 @@ import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import AddressInput from '@stamhoofd/components/inputs/AddressInput.vue';
 import CheckboxListItem from '@stamhoofd/components/inputs/CheckboxListItem.vue';
+import DateSelection from '@stamhoofd/components/inputs/DateSelection.vue';
 import UrlInput from '@stamhoofd/components/inputs/UrlInput.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import FillRecordCategoryBox from '@stamhoofd/components/records/components/FillRecordCategoryBox.vue';
-import type { Organization, OrganizationTag, PatchAnswers } from '@stamhoofd/structures';
+import type { OrganizationTag, PatchAnswers } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import { OrganizationMetaData, OrganizationPrivateMetaData, TagHelper } from '@stamhoofd/structures';
+import { Organization, OrganizationMetaData, OrganizationPrivateMetaData, TagHelper } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref, watch } from 'vue';
 import OrganizationUriInput from './components/OrganizationUriInput.vue';
@@ -138,7 +155,39 @@ const website = computed({
 
 const active = computed({
     get: () => patched.value.active,
-    set: value => addPatch({ active: value }),
+    set: (value) => {
+        if (value) {
+            // An active organization is never anonymized
+            addPatch({ active: true, anonymizeAfter: null });
+        } else {
+            // Keeps the date an inactive organization already had
+            addPatch({ active: false, anonymizeAfter: props.organization.active ? null : props.organization.anonymizeAfter });
+        }
+    },
+});
+
+// A platform archives its organizations, it never anonymizes them
+const canPlanAnonymization = computed(() =>
+    STAMHOOFD.userMode === 'organization' && !props.isNew && !patched.value.active && !patched.value.anonymizedAt,
+);
+
+const anonymizeAfter = computed({
+    get: () => patched.value.anonymizeAfter,
+    set: value => addPatch({ anonymizeAfter: value }),
+});
+
+const planAnonymization = computed({
+    get: () => anonymizeAfter.value !== null,
+    set: (value) => {
+        if (!value) {
+            anonymizeAfter.value = null;
+            return;
+        }
+        anonymizeAfter.value = Formatter.luxon()
+            .plus({ days: Organization.defaultAnonymizeAfterDays })
+            .startOf('day')
+            .toJSDate();
+    },
 });
 
 function patchAnswers(patch: PatchAnswers) {
@@ -225,6 +274,19 @@ async function save() {
                 message: $t('%3A'),
             });
         }
+
+        const plannedAnonymization = patch.value.anonymizeAfter;
+        const isPlanChanged = plannedAnonymization?.getTime() !== props.organization.anonymizeAfter?.getTime();
+        if (plannedAnonymization && isPlanChanged && !await CenteredMessage.confirm({
+            title: $t('Ben je zeker dat je de gegevens van {name} wilt laten verwijderen?', { name: name.value }),
+            description: $t('Vanaf {date} worden alle persoonsgegevens van deze vereniging definitief verwijderd. Dit kan niet ongedaan gemaakt worden.', { date: Formatter.date(plannedAnonymization, true) }),
+            confirmText: $t('Ja, anonimiseren'),
+            availabilityDelay: 2_000,
+        })) {
+            saving.value = false;
+            return;
+        }
+
         await props.saveHandler(patch.value);
 
         // Reload platform in the background

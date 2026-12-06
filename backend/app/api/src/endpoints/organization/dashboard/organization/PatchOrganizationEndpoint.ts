@@ -44,6 +44,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { AuthenticatedStructures } from '../../../../helpers/AuthenticatedStructures.js';
 import { BuckarooHelper } from '../../../../helpers/BuckarooHelper.js';
 import { DeletionLogService } from '../../../../services/DeletionLogService.js';
+import { OrganizationAnonymizationService } from '../../../../services/OrganizationAnonymizationService.js';
 import { Context } from '../../../../helpers/Context.js';
 import { MemberUserSyncer } from '../../../../helpers/MemberUserSyncer.js';
 import { RecordAnswerHelper } from '../../../../helpers/RecordAnswerHelper.js';
@@ -557,6 +558,64 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                 }
             }
 
+            // Removed right before saving: a failure blocks the save, and a validation error
+            // further down keeps the entry
+            let removeFromDeletionLog = false;
+
+            if (
+                request.body.anonymizeAfter !== undefined &&
+                request.body.anonymizeAfter?.getTime() !== organization.anonymizeAfter?.getTime()
+            ) {
+                if (!Context.auth.hasPlatformFullAccess()) {
+                    throw Context.auth.error(
+                        $t(
+                            'Enkel een platform hoofdbeheerder kan de anonimisatie van een vereniging plannen',
+                        ),
+                    );
+                }
+                if (organization.anonymizedAt) {
+                    throw new SimpleError({
+                        code: 'organization_anonymized',
+                        message: 'This organization is anonymized already',
+                        human: $t('De gegevens van deze vereniging zijn al geanonimiseerd.'),
+                    });
+                }
+
+                if (request.body.anonymizeAfter === null) {
+                    // Anonymizing it can have started and failed
+                    removeFromDeletionLog = true;
+                } else if (STAMHOOFD.userMode !== 'organization') {
+                    throw new SimpleError({
+                        code: 'anonymization_not_supported',
+                        message: 'An organization of a platform is archived, not anonymized',
+                        human: $t(
+                            'Een vereniging van een platform kan niet geanonimiseerd worden.',
+                        ),
+                        field: 'anonymizeAfter',
+                    });
+                } else if (request.body.active ?? organization.active) {
+                    throw new SimpleError({
+                        code: 'organization_active',
+                        message: 'Cannot anonymize an active organization',
+                        human: $t(
+                            'Je kan een actieve vereniging niet laten anonimiseren. Zet de vereniging eerst op inactief.',
+                        ),
+                        field: 'anonymizeAfter',
+                    });
+                } else if (await OrganizationAnonymizationService.isSeller(organization)) {
+                    throw new SimpleError({
+                        code: 'organization_is_seller',
+                        message:
+                            'Cannot anonymize an organization that charges other organizations',
+                        human: $t(
+                            'Deze vereniging kan niet geanonimiseerd worden omdat ze aanrekent aan andere verenigingen.',
+                        ),
+                        field: 'anonymizeAfter',
+                    });
+                }
+                organization.anonymizeAfter = request.body.anonymizeAfter;
+            }
+
             if (request.body.active !== undefined) {
                 if (!Context.auth.hasPlatformFullAccess()) {
                     throw Context.auth.error($t('%EZ'));
@@ -573,16 +632,11 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
 
                 if (request.body.active && !organization.active) {
                     // Cancels the termination, also when anonymizing it already started and failed
-                    organization.terminatedAt = null;
+                    organization.anonymizeAfter = null;
                     organization.inactivityNoticeAt = null;
-                    await DeletionLogService.remove({ type: 'organization', id: organization.id });
-                } else if (
-                    !request.body.active &&
-                    organization.active &&
-                    STAMHOOFD.userMode === 'organization'
-                ) {
-                    // A terminated organization is anonymized after some time. On a platform it is only archived.
-                    organization.terminatedAt = new Date();
+                    removeFromDeletionLog = true;
+                } else if (!request.body.active && organization.active) {
+                    // The data is kept, unless an anonymization date was set above
                     organization.inactivityNoticeAt = null;
                 }
                 organization.active = request.body.active;
@@ -686,6 +740,9 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
             }
 
             // Save the organization
+            if (removeFromDeletionLog) {
+                await DeletionLogService.remove({ type: 'organization', id: organization.id });
+            }
             await organization.save();
         } else {
             if (

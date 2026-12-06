@@ -1,6 +1,11 @@
 import { Organization, STPackage, User } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
-import { EmailTemplateType, Recipient, Replacement } from '@stamhoofd/structures';
+import {
+    EmailTemplateType,
+    Organization as OrganizationStruct,
+    Recipient,
+    Replacement,
+} from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { getEmailTemplate, sendEmailTemplate } from '../helpers/EmailBuilder.js';
 import { OrganizationAdminService } from './OrganizationAdminService.js';
@@ -21,7 +26,7 @@ export class OrganizationTerminationService {
     /**
      * Time between the termination and the anonymization. The data has to be gone within 2 months.
      */
-    static readonly anonymizeAfterDays = 30;
+    static readonly anonymizeAfterDays = OrganizationStruct.defaultAnonymizeAfterDays;
 
     /**
      * Limits the amount of announcements we send per run.
@@ -220,18 +225,16 @@ export class OrganizationTerminationService {
 
     static async terminate(organization: Organization, now = new Date()) {
         organization.active = false;
-        organization.terminatedAt = now;
+        organization.anonymizeAfter = new Date(now.getTime() + this.anonymizeAfterDays * day);
         await organization.save();
         console.log('Terminated organization', organization.id, organization.name);
     }
 
     static async anonymizeTerminatedOrganizations(now: Date, options: { dryRun?: boolean } = {}) {
-        const terminatedBefore = new Date(now.getTime() - this.anonymizeAfterDays * day);
-
         for await (const organization of Organization.select()
             .where('active', false)
             .where('anonymizedAt', null)
-            .where('terminatedAt', '<=', terminatedBefore)
+            .where('anonymizeAfter', '<=', now)
             .all()) {
             try {
                 // The organization can be activated again while earlier organizations were anonymized
@@ -240,14 +243,14 @@ export class OrganizationTerminationService {
                     !current ||
                     current.active ||
                     current.anonymizedAt ||
-                    !current.terminatedAt ||
-                    current.terminatedAt > terminatedBefore
+                    !current.anonymizeAfter ||
+                    current.anonymizeAfter > now
                 ) {
                     continue;
                 }
 
                 if (await OrganizationAnonymizationService.isSeller(current)) {
-                    // Deactivated by hand: its bookkeeping with other organizations is kept
+                    // Its bookkeeping with other organizations is kept
                     continue;
                 }
 
