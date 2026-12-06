@@ -239,6 +239,73 @@ describe('UploadedFileService', () => {
             expect(await getReferences(file)).toHaveLength(1);
         });
 
+        test('does not add the public files of a column that did not change again', async () => {
+            const source = await upload({ isPrivate: false });
+            const resolution = await upload({ isPrivate: false });
+            const created = await new WebshopFactory({
+                products: [
+                    Product.create({
+                        images: [
+                            Image.create({
+                                source,
+                                resolutions: [
+                                    new Resolution({ file: resolution, width: 1, height: 1 }),
+                                ],
+                            }),
+                        ],
+                    }),
+                ],
+            }).create();
+            expect(await getReferences(source)).toHaveLength(1);
+
+            const webshop = (await Webshop.getByID(created.id))!;
+            const addReferences = vi.spyOn(UploadedFileService, 'addReferences');
+            try {
+                webshop.meta.name = 'Changed';
+                await webshop.save();
+
+                expect(addReferences).toHaveBeenCalled();
+                expect(addReferences.mock.calls.flatMap(([, , paths]) => [...paths])).toEqual([]);
+            } finally {
+                addReferences.mockRestore();
+            }
+            expect(await getReferences(source)).toHaveLength(1);
+        });
+
+        test.each([
+            { name: 'without resolutions', withResolution: false },
+            { name: 'with a private resolution', withResolution: true },
+        ])(
+            'adds the reference of a private image $name again when another column changes',
+            async ({ withResolution }) => {
+                // The original of an image is not marked as private itself
+                const source = storage.addFile('test/users/123/' + uuidv4() + '/photo.png', {
+                    isPrivate: false,
+                });
+                await UploadedFileService.register(source, {
+                    organizationId: null,
+                    userId: null,
+                    isPrivate: true,
+                });
+                const resolutions = withResolution
+                    ? [new Resolution({ file: await upload(), width: 1, height: 1 })]
+                    : [];
+                const created = await new WebshopFactory({
+                    products: [Product.create({ images: [Image.create({ source, resolutions })] })],
+                }).create();
+                await Database.instance.delete(
+                    'DELETE FROM `uploaded_file_references` WHERE `fileId` = ?',
+                    [source.id],
+                );
+
+                const webshop = (await Webshop.getByID(created.id))!;
+                webshop.meta.name = 'Changed';
+                await webshop.save();
+
+                expect(await getReferences(source)).toHaveLength(1);
+            },
+        );
+
         test('keeps an upload that is not used yet for 30 days', async () => {
             const file = await upload();
 

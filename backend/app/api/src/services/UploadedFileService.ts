@@ -163,20 +163,29 @@ export class UploadedFileService {
         // for example for a model that was not loaded from the database completely.
         const oldPaths = this.getOldPaths(model, changed, event.originalFields);
 
-        // The original of a private image is not marked as private itself
-        const privateImageSources = columns
-            .flatMap((column) => this.findImages((event.model as any)[column]))
-            .filter((image) => image.resolutions.some((resolution) => resolution.file.isPrivate))
-            .map((image) => image.source.path);
+        // The original of a private image is not marked as private itself. An image without
+        // resolutions can be private too: we can't tell.
+        const privateImageSources = new Set(
+            columns
+                .flatMap((column) => this.findImages((event.model as any)[column]))
+                .filter(
+                    (image) =>
+                        image.resolutions.length === 0 ||
+                        image.resolutions.some((resolution) => resolution.file.isPrivate),
+                )
+                .map((image) => image.source.path),
+        );
 
-        // The new files, and the private files again: when adding a reference failed after an
-        // earlier save, this save repairs it. Only private files can be deleted, and adding all
-        // public files again would cost a query for every order of a webshop with images.
+        // The new files of the changed columns, and the private files again: when adding a
+        // reference failed after an earlier save, this save repairs it. Only private files can be
+        // deleted, and adding all public files again would cost a query for every order of a
+        // webshop with images.
+        const changedPaths = new Set(this.getFiles(event.model, changed).map((file) => file.path));
         const added = files.filter(
             (file) =>
                 file.isPrivate ||
-                privateImageSources.includes(file.path) ||
-                !oldPaths?.has(file.path),
+                privateImageSources.has(file.path) ||
+                (changedPaths.has(file.path) && !oldPaths?.has(file.path)),
         );
         await this.addReferences(model.table, id, new Set(added.map((file) => file.path)));
 
