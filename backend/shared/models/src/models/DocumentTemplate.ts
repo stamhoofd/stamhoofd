@@ -175,6 +175,13 @@ export class DocumentTemplate extends QueryableModel {
     })
     updatedAt: Date;
 
+    /**
+     * Set when a published template that still updates its documents is deleted. Its documents are kept as they
+     * are, but members no longer see them and nothing rebuilds them.
+     */
+    @column({ type: 'datetime', nullable: true })
+    deletedAt: Date | null = null;
+
     override save(
         options?: Parameters<QueryableModel['save']>[0] & { forceSave?: boolean },
     ): Promise<boolean> {
@@ -194,11 +201,11 @@ export class DocumentTemplate extends QueryableModel {
     }
 
     /**
-     * Members only see the documents of a published template. They see incomplete documents so they can complete
+     * Members only see the documents of a published template that is not deleted. They see incomplete documents so they can complete
      * their data, which is pointless once the template no longer updates its documents.
      */
     isDocumentVisibleToMembers(document: Document) {
-        if (this.status !== DocumentStatus.Published) {
+        if (this.status !== DocumentStatus.Published || this.deletedAt) {
             return false;
         }
         if (document.status === DocumentStatus.MissingData) {
@@ -820,6 +827,10 @@ export class DocumentTemplate extends QueryableModel {
             });
         }
 
+        if (this.deletedAt) {
+            return existingDocuments ?? [];
+        }
+
         // A deleted document stays deleted: when the registration matches again, it gets a new document
         existingDocuments = (
             existingDocuments !== undefined
@@ -1066,7 +1077,7 @@ export class DocumentTemplate extends QueryableModel {
     }
 
     /**
-     * Called when registrations are deactivated. A template without automatic changes keeps its documents.
+     * Called when registrations are deactivated. A deleted template or one without automatic changes keeps its documents.
      */
     static async deleteForRegistrations(registrations: Registration[]) {
         if (registrations.length === 0) {
@@ -1085,7 +1096,7 @@ export class DocumentTemplate extends QueryableModel {
         );
         for (const document of documents) {
             const template = templates.find((t) => t.id === document.templateId);
-            if (!template || !template.updatesEnabled) {
+            if (!template || !template.updatesEnabled || template.deletedAt) {
                 continue;
             }
             await template.deleteDocument(document);
@@ -1175,7 +1186,7 @@ export class DocumentTemplate extends QueryableModel {
     async buildAll({ generateNumbers = false } = {}) {
         QueueHandler.abort('documents-build-all/' + this.id);
         return await QueueHandler.schedule('documents-build-all/' + this.id, async ({ abort }) => {
-            if (this.isLocked) {
+            if (this.isLocked || this.deletedAt) {
                 return await Document.where({ templateId: this.id });
             }
 
