@@ -2,7 +2,7 @@ import { ManyToOneRelation } from '@stamhoofd/node-database';
 import { encodeObject } from '@stamhoofd/common-encoding';
 import {
     BalanceItem,
-    Document,
+    DocumentTemplate,
     Group,
     Member,
     Organization,
@@ -365,7 +365,7 @@ export const RegistrationService = {
 
         await PlatformMembershipService.updateMembershipsForId(registration.memberId);
 
-        await Document.deleteForRegistrations([registration]);
+        await DocumentTemplate.deleteForRegistrations([registration]);
     },
 
     /**
