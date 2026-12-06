@@ -1,5 +1,7 @@
 import { DeleteObjectCommand, ListObjectsCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { Image } from '@stamhoofd/models';
+import { File } from '@stamhoofd/structures';
+import { v4 as uuidv4 } from 'uuid';
 
 /**
  * Replaces the file storage with an in-memory one.
@@ -37,5 +39,24 @@ export class FileStorageMocker {
 
     stop() {
         Image.s3Client = null;
+    }
+
+    /**
+     * Stores a file and returns the structure that refers to it.
+     */
+    addFile(path: string, options: { isPrivate?: boolean } = {}): File {
+        this.objects.set(path, new Date());
+
+        return new File({
+            id: uuidv4(),
+            server: 'https://' + STAMHOOFD.SPACES_BUCKET + '.' + STAMHOOFD.SPACES_ENDPOINT,
+            path,
+            size: 100,
+            isPrivate: options.isPrivate ?? true,
+        });
+    }
+
+    has(path: string) {
+        return this.objects.has(path);
     }
 }

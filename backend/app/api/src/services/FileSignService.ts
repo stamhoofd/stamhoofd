@@ -16,7 +16,7 @@ export class FileSignService {
      * Whether the file lives on our own storage server. The server of a public file is client-supplied, so the
      * server may only download a file from there when it points at our storage.
      */
-    static isStoredOnOwnServer(file: File): boolean {
+    static isStoredOnOwnServer(file: { server: string }): boolean {
         if (!STAMHOOFD.SPACES_BUCKET || !STAMHOOFD.SPACES_ENDPOINT) {
             return false;
         }
