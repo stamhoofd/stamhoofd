@@ -443,7 +443,11 @@ export class PaymentService {
             const platform = await Platform.getShared();
             const payingOrganizationId = payment.payingOrganizationId;
             if (payingOrganizationId && organization.id === platform.membershipOrganizationId) {
-                await STPackageService.markFailedPayment(payingOrganizationId);
+                const { balanceItems } = await Payment.loadBalanceItems([payment]);
+                const packageIds = balanceItems.flatMap((item) =>
+                    item.packageId ? [item.packageId] : [],
+                );
+                await STPackageService.markFailedPayment(payingOrganizationId, packageIds);
             }
         }
     }

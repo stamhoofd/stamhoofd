@@ -297,12 +297,23 @@ export class STPackageService {
         }
     }
 
-    static async markFailedPayment(organizationId: string) {
+    /**
+     * Mark the packages that were (partly) charged by a failed payment. Only these packages get blocked
+     * after the grace period, not every other package of the organization (e.g. last year's package).
+     */
+    static async markFailedPayment(organizationId: string, packageIds: string[]) {
         console.log('Marking packages with failed payment for ' + organizationId);
 
-        // Mark all active packages as failed
-        const activePackages = await this.getActivePackages(organizationId);
-        for (const pack of activePackages) {
+        if (packageIds.length === 0) {
+            return;
+        }
+
+        const packages = await STPackage.select()
+            .where('organizationId', organizationId)
+            .where('id', Formatter.uniqueArray(packageIds))
+            .fetch();
+
+        for (const pack of packages) {
             console.log('Marking package with failed payment ' + pack.id);
             pack.meta.firstFailedPayment = pack.meta.firstFailedPayment ?? new Date();
             pack.meta.paymentFailedCount++;
@@ -435,9 +446,9 @@ export class STPackageService {
     static async markBalanceRestored(organizationId: string) {
         console.log('Marking packages as restored for ' + organizationId);
 
-        // Mark all active packages as failed
-        const activePackages = await this.getActivePackages(organizationId);
-        for (const pack of activePackages) {
+        // Also clear removed packages: their status is still merged in updateOrganizationPackages
+        const packages = await STPackage.select().where('organizationId', organizationId).fetch();
+        for (const pack of packages) {
             if (pack.meta.firstFailedPayment || pack.meta.paymentFailedCount) {
                 console.log('Marking package restored ' + pack.id);
                 pack.meta.paymentFailedCount = 0;
