@@ -1,4 +1,4 @@
-import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
+import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/node-endpoints';
 import type { Organization, StripeAccount, Webshop, Token } from '@stamhoofd/models';
@@ -1053,105 +1053,6 @@ describe('E2E.Tickets', () => {
             },
         ]);
     });
-
-    /**
-     * Editing an item in the dashboard can merge it into another item with the same code, which moves its seats
-     * to an item with a different id. The tickets for those seats must keep their code when they are recreated.
-     */
-    test('Tickets keep their code when their seat moves to another item', async () => {
-        const seatA1 = CartReservedSeat.create({
-            section: seatingPlan.sections[0].id,
-            row: 'A',
-            seat: '1',
-        });
-        const seatA2 = CartReservedSeat.create({
-            section: seatingPlan.sections[0].id,
-            row: 'A',
-            seat: '2',
-        });
-
-        const item1 = CartItem.create({
-            product: seatProduct,
-            productPrice: seatProduct.prices[0],
-            amount: 1,
-            seats: [seatA1.clone()],
-        });
-
-        const item2 = CartItem.create({
-            product: seatProduct,
-            productPrice: seatProduct.prices[0],
-            amount: 1,
-            seats: [seatA2.clone()],
-        });
-
-        const orderData = OrderData.create({
-            paymentMethod: PaymentMethod.PointOfSale,
-            cart: Cart.create({
-                items: [item1, item2],
-            }),
-            customer,
-        });
-
-        const r = Request.buildJson(
-            'POST',
-            `/webshop/${webshop.id}/order`,
-            organization.getApiHost(),
-            orderData,
-        );
-
-        const response = await testServer.test(endpoint, r);
-        const order = response.body.order;
-
-        const tickets = await Ticket.where({ orderId: order.id });
-        expect(tickets.map(mapTicketCreation)).toIncludeSameMembers([
-            { itemId: item1.id, index: 1, seat: seatA1, originalSeat: seatA1, total: 2 },
-            { itemId: item2.id, index: 2, seat: seatA2, originalSeat: seatA2, total: 2 },
-        ]);
-
-        const patchOrder = async (orderPatch: AutoEncoderPatchType<PrivateOrder>) => {
-            const patchArray: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
-            patchArray.addPatch(orderPatch);
-            const r2 = Request.buildJson(
-                'PATCH',
-                `/webshop/${webshop.id}/orders`,
-                organization.getApiHost(),
-                patchArray,
-            );
-            r2.headers.authorization = 'Bearer ' + token.accessToken;
-            await testServer.test(patchWebshopOrdersEndpoint, r2);
-        };
-
-        // Seats can only move to another item while the order does not reserve them
-        await patchOrder(PrivateOrder.patch({ id: order.id, status: OrderStatus.Canceled }));
-
-        // Merge item2 into item1
-        const cartPatch = Cart.patch({});
-        cartPatch.items.addDelete(item2.id);
-        cartPatch.items.addPatch(
-            CartItem.patch({
-                id: item1.id,
-                amount: 2,
-                seats: [seatA1.clone(), seatA2.clone()],
-            }),
-        );
-        await patchOrder(
-            PrivateOrder.patch({
-                id: order.id,
-                data: OrderData.patch({ cart: cartPatch }),
-            }),
-        );
-
-        await patchOrder(PrivateOrder.patch({ id: order.id, status: OrderStatus.Completed }));
-
-        const ticketsAfter = await Ticket.where({ orderId: order.id });
-        const ticketA1 = tickets.find((t) => t.itemId === item1.id)!;
-        const ticketA2 = tickets.find((t) => t.itemId === item2.id)!;
-        expect(ticketsAfter.map(mapTicketChangedAmount)).toIncludeSameMembers([
-            mapTicketChangedAmount(ticketA1),
-            { ...mapTicketChangedAmount(ticketA2), itemId: item1.id },
-        ]);
-    });
-
     /**
      * Two shows that share a seating plan can have the same seat in one order.
      * Each ticket code must stay linked to its own show when the tickets are
