@@ -11,6 +11,7 @@ import postcssDiscardDulicates from 'postcss-discard-duplicates';
 import viteSvgToWebfont from 'vite-svg-2-webfont';
 import type { ViteUserConfig } from 'vitest/config';
 import emptyLocalesPlugin from './emptyLocalesPlugin.ts';
+import { exceptionArtifacts } from './exceptionArtifacts.ts';
 import svgNamespacePlugin from './svgNamespacePlugin.ts';
 import { getVendorChunkName } from './vendorChunkName.ts';
 
@@ -89,6 +90,11 @@ export async function buildConfig(options: { name: FrontendApp.WebApp | Frontend
         } satisfies ExceptionDeployment
         : null;
     use_env.__STAM_ERRORS_DEPLOYMENT__ = JSON.stringify(deployment);
+    const privateRoot = process.env.STAM_ERRORS_MAP_DIR;
+    const upload = process.env.STAM_ERRORS_UPLOAD === '1';
+    if (options.webExceptionDelivery && upload && (!deployment || !privateRoot)) {
+        throw new Error('Exception source map upload requires deployment identity and a private map directory');
+    }
 
     return {
         mode: process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test' ? 'development' : 'production',
@@ -102,6 +108,7 @@ export async function buildConfig(options: { name: FrontendApp.WebApp | Frontend
             ],
         },
         plugins: [
+            deployment && privateRoot ? exceptionArtifacts({ privateRoot, release: deployment.release, upload }) : null,
             options.name === FrontendApp.WebApp ? devLifecyclePlugin('dashboard') : options.name === FrontendApp.Webshop ? devLifecyclePlugin('webshop') : null,
             viteSvgToWebfont({
                 ...iconConfig,
@@ -175,7 +182,7 @@ export async function buildConfig(options: { name: FrontendApp.WebApp | Frontend
                             },
                         }
                     : {
-                            sourcemap: true,
+                            sourcemap: !options.webExceptionDelivery || isPlaywrightBuild,
                             cssCodeSplit: false,
                             outDir: isPlaywrightBuild ? 'dist-playwright' : undefined,
                             rollupOptions: {
