@@ -22,6 +22,7 @@
         "test:coverage": "vitest --coverage"
     },
     "dependencies": {
+        "@stamhoofd/node-application": "workspace:*",
         "@opentelemetry/api": "1.10.0",
         "@stamhoofd/common-errors": "workspace:*"
     },
