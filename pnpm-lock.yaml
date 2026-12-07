@@ -607,8 +607,8 @@ importers:
         specifier: 3.26.0
         version: 3.26.0(@types/node@22.20.4)
       node-rsa:
-        specifier: 2.0.0
-        version: 2.0.0
+        specifier: 2.1.0
+        version: 2.1.0
       openai:
         specifier: 4.104.0
         version: 4.104.0(encoding@0.1.14)(ws@8.23.0)(zod@4.6.7)
@@ -12132,8 +12132,8 @@ packages:
     resolution: {integrity: sha512-PfvofsGQ+MiOQIPkX9fU8ELUWmy5zL74CdQaph/ismKszfFkfwXaw0cGiwbwym2hT9k5+mdyl8O5WQ1MD8EHmA==}
     engines: {node: '>=18'}
 
-  node-rsa@2.0.0:
-    resolution: {integrity: sha512-7yfzccmBd5rm7pALJf709tPwLL987WvdT7LC/QK5Oxa5S2aabdBPjxRDxhWKkbfCc9/FiC82lwSc+ulGZHH44g==}
+  node-rsa@2.1.0:
+    resolution: {integrity: sha512-9qSnw99WpaCPWOgOumlO22JhUhp4Gj+SrbSl1RyhacraW225kGc/tFiiVNl8Kj4eAnskSVbjCHnug72gl/a1wQ==}
     engines: {node: '>=20'}
 
   nodemailer@10.6.1:
@@ -25294,7 +25294,7 @@ snapshots:
 
   node-releases@2.0.65: {}
 
-  node-rsa@2.0.0:
+  node-rsa@2.1.0:
     dependencies:
       '@noble/hashes': 2.4.0
 
