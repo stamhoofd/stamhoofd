@@ -73,6 +73,7 @@ describe('E2E.Tickets', () => {
     let ticket1: Product;
     let ticket2: Product;
     let seatProduct: Product;
+    let seatProduct2: Product;
     let seatingPlan: SeatingPlan;
     let stripeMocker: StripeMocker;
     let stripeAccount: StripeAccount;
@@ -162,6 +163,12 @@ describe('E2E.Tickets', () => {
             seatingPlanId: seatingPlan.id,
         });
 
+        seatProduct2 = Product.create({
+            name: 'seatProduct2',
+            type: ProductType.Ticket,
+            seatingPlanId: seatingPlan.id,
+        });
+
         const paymentConfigurationPatch = PaymentConfiguration.patch({
             transferSettings: TransferSettings.create({
                 iban: 'BE56587127952688', // = random IBAN
@@ -189,7 +196,7 @@ describe('E2E.Tickets', () => {
             name: 'Test webshop',
             meta,
             privateMeta,
-            products: [ticket1, ticket2, seatProduct],
+            products: [ticket1, ticket2, seatProduct, seatProduct2],
         }).create();
     });
 
@@ -1045,5 +1052,87 @@ describe('E2E.Tickets', () => {
                 }),
             },
         ]);
+    });
+    /**
+     * Two shows that share a seating plan can have the same seat in one order.
+     * Each ticket code must stay linked to its own show when the tickets are
+     * updated again, otherwise printed tickets point to the wrong show.
+     */
+    test('Tickets for the same seat in different products keep their item', async () => {
+        const seat = CartReservedSeat.create({
+            section: seatingPlan.sections[0].id,
+            row: 'A',
+            seat: '1',
+        });
+
+        const item1 = CartItem.create({
+            product: seatProduct,
+            productPrice: seatProduct.prices[0],
+            amount: 1,
+            seats: [seat.clone()],
+        });
+
+        const item2 = CartItem.create({
+            product: seatProduct2,
+            productPrice: seatProduct2.prices[0],
+            amount: 1,
+            seats: [seat.clone()],
+        });
+
+        const orderData = OrderData.create({
+            paymentMethod: PaymentMethod.PointOfSale,
+            cart: Cart.create({
+                items: [item1, item2],
+            }),
+            customer,
+        });
+
+        const r = Request.buildJson(
+            'POST',
+            `/webshop/${webshop.id}/order`,
+            organization.getApiHost(),
+            orderData,
+        );
+
+        const response = await testServer.test(endpoint, r);
+        const order = response.body.order;
+
+        const tickets = await Ticket.where({ orderId: order.id });
+        expect(tickets.map(mapTicketCreation)).toIncludeSameMembers([
+            { itemId: item1.id, index: 1, seat, originalSeat: seat, total: 1 },
+            { itemId: item2.id, index: 1, seat, originalSeat: seat, total: 1 },
+        ]);
+        const expected = tickets.map(mapTicketChangedAmount);
+
+        // Whether tickets get swapped depends on the order in which existing tickets are loaded,
+        // so update them once with each cart order.
+        const patches = [
+            PrivateOrder.patch({ id: order.id, status: OrderStatus.Completed }),
+            (() => {
+                const cartPatch = Cart.patch({});
+                cartPatch.items.addMove(item2.id, null);
+                return PrivateOrder.patch({
+                    id: order.id,
+                    data: OrderData.patch({ cart: cartPatch }),
+                });
+            })(),
+        ];
+
+        for (const orderPatch of patches) {
+            const patchArray: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
+            patchArray.addPatch(orderPatch);
+
+            const r2 = Request.buildJson(
+                'PATCH',
+                `/webshop/${webshop.id}/orders`,
+                organization.getApiHost(),
+                patchArray,
+            );
+            r2.headers.authorization = 'Bearer ' + token.accessToken;
+            await testServer.test(patchWebshopOrdersEndpoint, r2);
+
+            const ticketsAfter = await Ticket.where({ orderId: order.id });
+            expect(ticketsAfter.map(mapTicketChangedAmount)).toIncludeSameMembers(expected);
+        }
     });
 });
