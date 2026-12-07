@@ -55,3 +55,7 @@ Both signals use HTTP/protobuf and are enabled independently:
 Export requests have a 1.5-second timeout per signal; application shutdown waits up to
 two seconds for both exporters to flush. For production, set the endpoints to the
 collector. The collector owns onward routing and vendor credentials.
+
+Set `STAM_METRICS_PORT` in the production runner to expose `/metrics` on
+loopback. Its application-owned meter records pool checkout and driver
+duration independently of trace export or sampling.

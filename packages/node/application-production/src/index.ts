@@ -6,6 +6,7 @@ import {
     type Application,
 } from '@stamhoofd/node-application';
 import { collectorTraces, productionSampler } from './traces.js';
+import { prometheusReader } from '@stamhoofd/node-application/prometheus';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
 import { BatchLogRecordProcessor, type LogRecordProcessor } from '@opentelemetry/sdk-logs';
 
@@ -39,6 +40,7 @@ function startProduction<T>(application: Application<T>) {
     return runApplication(application, (name) =>
         initializeTelemetry(name, {
             logs: collectorLogs,
+            metrics: prometheusReader,
             traces: collectorTraces,
             sampler: productionSampler(),
         }),

@@ -114,6 +114,9 @@ option, so callers can stream progress, buffer it, or keep it quiet.
 Pool checkout (`mysql.acquire`) and driver calls (`mysql.execute`) are separate
 spans. They share the active parent when there is one; otherwise each starts a
 new trace. Queries on an existing connection skip checkout.
+When the application enables metrics, checkout and driver queries also record
+separate duration histograms, including failures. Neither histogram depends on
+a recording span. Transaction control calls do not count as queries.
 Spans contain fixed MySQL operation names and failure categories, without SQL,
 bindings, connection details, or error text. Recording execution spans can
 also include distinct physical table names supplied by the SQL builder.
