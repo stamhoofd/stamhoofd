@@ -9,25 +9,27 @@
 
 <script setup lang="ts">
 import type { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
-import { ref, useTemplateRef, watch } from 'vue';
+import { inject, ref, useTemplateRef, watch } from 'vue';
 
 import { ErrorBox } from './ErrorBox';
 import STErrorBox from './STErrorBox.vue';
+import { formErrorsKey } from './useErrors';
 
 const props = withDefaults(
     defineProps<{
         errorFields?: string;
+        /** Omit to use the nearest form registered with `useErrors()`. Pass a different box to override it, or `null` to disable the fallback. */
         errorBox?: ErrorBox | ErrorBox[] | null;
     }>(),
     {
         errorFields: '',
-        errorBox: null,
     });
 
 const errors = ref<SimpleError[]>([]);
 const errorsElement = useTemplateRef('errorElement');
 
-watch(() => props.errorBox, (val: ErrorBox | ErrorBox[] | null) => {
+const form = inject(formErrorsKey, null);
+watch(() => props.errorBox === undefined ? form?.errorBox : props.errorBox, (val) => {
     ErrorBox.sendUpdateEventIfNeeded();
     if (!val) {
         errors.value = [];

@@ -203,6 +203,21 @@ const trueOrFalse = await CenteredMessage.confirm('Are you sure?', 'Yes, confirm
 
 ---
 
+## Form errors
+
+Call `useErrors()` in the form's setup to register its error box. A backend validation error with `field: 'name'` is claimed by the matching input. `STErrorsDefault` displays any errors that no input claimed:
+
+```vue
+<STErrorsDefault />
+<STInputBox error-fields="name">
+    <input v-model="name" />
+</STInputBox>
+```
+
+Omit `:error-box` to use the nearest form registered with `useErrors()`. Pass a box only to display a different operation’s errors; pass `null` to disable the fallback. Field matching uses prefixes, so use specific paths such as `organization.name`.
+
+Call `errors.clear()` when starting a new submission. See [frontend exception handling](../observability.md#frontend) for when to let failures propagate and when to recover with `errors.handle()`.
+
 ## Toasts
 
 ![](../assets/view-apis/toast.png)

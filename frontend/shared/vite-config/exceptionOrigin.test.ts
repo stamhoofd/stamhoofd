@@ -31,9 +31,9 @@ it('only sends the public first-party Origin, never a tenant or embedding origin
                 window.dispatchEvent(new ErrorEvent('error', { error: defect }));
                 window.dispatchEvent(new ErrorEvent('error', { error: new RangeError('member-canary') }));
                 const handled = Object.freeze(Object.assign(new Error('handled-canary'), { name: 'ChunkLoadError' }));
-                void reportException('browser.job', handled);
-                void reportException('browser.job', handled);
-                void reportException('browser.job', new SimpleError({ code: 'invalid', message: 'expected-canary' }));
+                void reportException('browser.form', handled);
+                void reportException('browser.form', handled);
+                void reportException('browser.form', new SimpleError({ code: 'invalid', message: 'expected-canary' }));
                 window.dispatchEvent(new ErrorEvent('error', { error: new SimpleError({ code: 'invalid', message: 'global-canary' }) }));
                 if (client?.getDsn()) {
                     let failed = false;
@@ -41,7 +41,7 @@ it('only sends the public first-party Origin, never a tenant or embedding origin
                         if (!failed) { failed = true; throw new Error('processor-canary'); }
                         return event;
                     });
-                    void reportException('browser.job', new Error('trigger-canary'));
+                    void reportException('browser.form', new Error('trigger-canary'));
                     await client.flush(1000);
                     if (!failed) throw new Error('Expected a processing failure');
                 }
@@ -92,7 +92,7 @@ it('only sends the public first-party Origin, never a tenant or embedding origin
                 expect(wire).toHaveLength(3);
                 const events = wire.map(({ body }): ErrorEvent => JSON.parse(body.split('\n')[2]));
                 expect(events.map(event => event.tags?.boundary).sort())
-                    .toEqual(['browser.global', 'browser.job', 'browser.vue']);
+                    .toEqual(['browser.form', 'browser.global', 'browser.vue']);
                 for (const request of wire) expect(request.body.split('\n')).toHaveLength(3);
                 expect(events.map(event => event.exception?.values?.[0]?.type)).toContain('ChunkLoadError');
                 expect(wire[0].origin).toBe(allowed);
