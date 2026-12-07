@@ -716,6 +716,10 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(hint).toContainText('Bestellen');
         await expect(saveButton).toContainText('Bestellen');
 
+        // The keyboard skips the hint. Checked on the attribute: pressing Tab never reaches the hint anyway, because it
+        // hides once the order button is on the screen
+        await expect(hint).toHaveAttribute('tabindex', '-1');
+
         await hint.click();
         await expect(saveButton).toBeInViewport({ ratio: 1 });
         await expect(hint).toBeHidden();
