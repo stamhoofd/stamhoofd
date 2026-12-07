@@ -3,6 +3,7 @@ import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h, ref } from 'vue';
 import PdfViewer from './PdfViewer.vue';
+import { createFaxImagePdf } from './tests/createFaxImagePdf.ts';
 import { createTestPdf } from './tests/createTestPdf.ts';
 
 const viewerWidth = 400;
@@ -117,6 +118,17 @@ test('It renders a one page document as a single page', async () => {
     // A4 at 400 css pixels wide, times the pixel ratio of the screen running the test.
     expect(canvas.width / canvas.height).toBeCloseTo(595 / 842, 2);
     expect(canvas.width).toBeGreaterThanOrEqual(viewerWidth);
+});
+
+test('It draws an image in fax encoding, like the qr code of an extract', async () => {
+    renderViewer(createFaxImagePdf());
+
+    await vi.waitFor(() => {
+        const canvas = paintedCanvases()[0];
+
+        // The image covers the page
+        expect(countDarkPixels(canvas)).toBeGreaterThan(canvas.width * canvas.height * 0.9);
+    }, { timeout: 5000 });
 });
 
 test('It gives every page of a long document its place without rendering them all', async () => {

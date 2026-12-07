@@ -5,6 +5,33 @@ import { getDocument, PDFWorker } from 'pdfjs-dist';
 // module script. The bundler emits a .js chunk instead, so the viewer does not depend on the
 // server's mime types.
 import PdfJsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker';
+import jbig2WasmUrl from 'pdfjs-dist/wasm/jbig2.wasm?url';
+import openJpegWasmUrl from 'pdfjs-dist/wasm/openjpeg.wasm?url';
+
+/**
+ * pdf.js decodes fax (CCITT), JBIG2 and JPEG 2000 images with wasm files it fetches by name from a
+ * `wasmUrl` folder, and leaves the image out when it cannot get them. The bundler gives every file a
+ * hashed name, so there is no such folder: the worker asks for a file here instead.
+ */
+const wasmUrls = new Map([
+    ['jbig2.wasm', jbig2WasmUrl],
+    ['openjpeg.wasm', openJpegWasmUrl],
+]);
+
+class BundledBinaryDataFactory {
+    async fetch({ kind, filename }: { kind: string; filename: string }): Promise<Uint8Array> {
+        const url = kind === 'wasmUrl' ? wasmUrls.get(filename) : undefined;
+        if (!url) {
+            throw new Error(`No bundled ${kind} file ${filename}`);
+        }
+
+        const response = await fetch(url);
+        if (!response.ok) {
+            throw new Error(`Unable to load ${filename}: ${response.status}`);
+        }
+        return new Uint8Array(await response.arrayBuffer());
+    }
+}
 
 export interface LoadedPdf {
     document: PDFDocumentProxy;
@@ -30,7 +57,7 @@ export async function loadPdfDocument(data: Uint8Array): Promise<LoadedPdf> {
     // pdf.js transfers the buffer it receives to its worker, which leaves the caller holding an
     // empty array. The app still needs its own bytes (to download or upload the same pdf), so the
     // viewer hands over a copy.
-    const task = getDocument({ data: new Uint8Array(data), worker });
+    const task = getDocument({ data: new Uint8Array(data), worker, BinaryDataFactory: BundledBinaryDataFactory });
 
     try {
         const document = await task.promise;
