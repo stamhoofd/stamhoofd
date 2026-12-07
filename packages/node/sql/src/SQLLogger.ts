@@ -6,7 +6,6 @@ const logger = logs.getLogger('@stamhoofd/node-sql');
 class StaticSQLLogger {
     slowQueryThresholdMs: number | null = null;
     explainAllAndLogInefficient = false;
-    timingListeners: ((elapsedTimeMs: number) => void)[] = [];
 
     private async isFullTableScan(query: string, params: any[]): Promise<boolean> {
         // Run an EXPLAIN on the query to see what is going on
@@ -25,9 +24,7 @@ class StaticSQLLogger {
 
     async log<T>(queryPromise: Promise<T>, query: string, params: any[]): Promise<T> {
         const timed =
-            this.slowQueryThresholdMs !== null ||
-            this.explainAllAndLogInefficient ||
-            this.timingListeners.length > 0;
+            this.slowQueryThresholdMs !== null || this.explainAllAndLogInefficient;
         const startTime = timed ? process.hrtime.bigint() : undefined;
         let result: T;
         try {
@@ -51,17 +48,6 @@ class StaticSQLLogger {
                 severityNumber: SeverityNumber.WARN,
                 attributes: { elapsedMs: elapsedTimeMs },
             });
-        }
-
-        for (const listener of this.timingListeners) {
-            try {
-                listener(elapsedTimeMs);
-            } catch {
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Error in SQL timing listener',
-                });
-            }
         }
 
         if (this.explainAllAndLogInefficient) {

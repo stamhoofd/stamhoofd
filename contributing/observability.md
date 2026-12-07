@@ -32,8 +32,11 @@ diagnostics, emit a readable `body` with severity and any safe, bounded attribut
 
 Migration commands write operator output through `MigrationOutput`. A quiet run
 discards successful progress and replays it on failure. Startup seeds keep progress
-quiet. The opt-in development timing reports (`LOG_REQUEST_QUERIES` and `LOG_TIMERS`)
-write locally; they list timing measurements without SQL or bindings.
+quiet.
+
+In development, set `LOG_SLOW_QUERIES=1` for API warnings on queries over 75 ms
+and full table scans. The API runs `EXPLAIN` on successful queries and warns
+about full table scans on queries taking at least 20 ms.
 
 ### Mail, payments and authentication
 
@@ -55,6 +58,11 @@ are separate from logging.
 A span measures one operation within a trace. Keep it active while the work runs so nested operations can appear as child spans.
 
 Use `@instrument` when a span covers a whole method and `withSpan` for a block within it. Pass the package’s tracer to preserve its instrumentation scope. See [OpenTelemetry decorators](../packages/common/opentelemetry-decorators/README.md#choose-a-span-boundary) for examples and when to manage a span’s lifetime explicitly.
+
+The [local `stam dev` waterfall](../shared/cli/README.md#development-logs-and-status)
+shows request duration and the time spent acquiring a database connection
+(`mysql.acquire`) and executing a query (`mysql.execute`). Use `--trace-detail full`
+to see all captured spans.
 
 A slow-query warning emitted inside an active span can carry its trace and span IDs, so someone investigating the warning can find the surrounding request. Emit the warning and record metrics even when the trace isn’t sampled.
 
