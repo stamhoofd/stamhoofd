@@ -10,6 +10,8 @@ import { type Sampler, type SpanProcessor, TracerProvider } from '@opentelemetry
 import { LoggerProvider, type LogRecordProcessor } from '@opentelemetry/sdk-logs';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import { randomUUID } from 'node:crypto';
+import { MeterProvider, type IMetricReader } from '@opentelemetry/sdk-metrics';
+import { setApplicationMeter } from './metrics.js';
 
 let runtime: { shutdown(): Promise<void> } | undefined;
 
@@ -25,10 +27,11 @@ export function initializeTelemetry(
         logs?: () => LogRecordProcessor | undefined;
         traces?: () => SpanProcessor | undefined;
         sampler?: Sampler;
+        metrics?: () => IMetricReader | undefined;
     } = {},
 ): { shutdown(): Promise<void> } {
     if (runtime) return runtime;
-    const providers: (TracerProvider | LoggerProvider)[] = [];
+    const providers: (TracerProvider | LoggerProvider | MeterProvider)[] = [];
     let shutdown: Promise<void> | undefined;
     const resource: Record<string, string> = {
         'service.name': process.env.OTEL_SERVICE_NAME || service,
@@ -43,6 +46,12 @@ export function initializeTelemetry(
     try {
         if (!getBooleanFromEnv('OTEL_SDK_DISABLED')) {
             const sdkResource = resourceFromAttributes(resource);
+            const reader = processors.metrics?.();
+            if (reader) {
+                const provider = new MeterProvider({ resource: sdkResource, readers: [reader] });
+                providers.push(provider);
+                setApplicationMeter(provider.getMeter('@stamhoofd/node-application'));
+            }
             context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
             propagation.setGlobalPropagator(
                 new CompositePropagator({
@@ -76,6 +85,7 @@ export function initializeTelemetry(
         shutdown() {
             return (shutdown ??= (async () => {
                 let timer: NodeJS.Timeout | undefined;
+                setApplicationMeter(undefined);
                 try {
                     await Promise.race([
                         Promise.all(providers.map((provider) => provider.shutdown())),

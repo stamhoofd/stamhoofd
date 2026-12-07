@@ -1,5 +1,7 @@
 import { logs, SeverityNumber, SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { durationOptions, onApplicationMeter } from '@stamhoofd/node-application/metrics';
+import type { Histogram } from '@opentelemetry/api';
 import fs from 'fs';
 import { AsyncLocalStorage } from 'async_hooks';
 import mysql from 'mysql2/promise';
@@ -7,6 +9,12 @@ import type { DatabaseStoredValue } from './DatabaseStoredValue.js';
 
 const logger = logs.getLogger('@stamhoofd/node-database');
 const tracer = trace.getTracer('@stamhoofd/node-database');
+let checkoutDuration: Histogram | undefined;
+let executionDuration: Histogram | undefined;
+onApplicationMeter((meter) => {
+    checkoutDuration = meter?.createHistogram('stamhoofd.db.acquire.duration.milliseconds', durationOptions);
+    executionDuration = meter?.createHistogram('stamhoofd.db.execute.duration.milliseconds', durationOptions);
+});
 export type SQLResultRow = Record<string, DatabaseStoredValue>;
 export type SQLResultNamespacedRow = Record<string, SQLResultRow>;
 
@@ -184,7 +192,7 @@ export class DatabaseInstance {
 
     async getConnection(): Promise<mysql.PoolConnection> {
         // Todo: use the settings here to provide a good connection pool
-        return await this.traceOperation('acquire', () => this.pool.getConnection());
+        return await this.traceOperation('acquire', () => this.pool.getConnection(), checkoutDuration);
     }
 
     /// Returns the connection of the transaction that is running in the current async context, if any.
@@ -379,6 +387,7 @@ export class DatabaseInstance {
     private async traceOperation<T>(
         operation: QueryOperation | 'acquire' | 'begin' | 'commit' | 'rollback',
         run: () => Promise<T>,
+        histogram?: Histogram,
         traceTables?: TraceTables,
     ): Promise<T> {
         try {
@@ -390,6 +399,8 @@ export class DatabaseInstance {
                     attributes: { 'db.system.name': 'mysql', 'db.operation.name': operation },
                 },
                 async (span) => {
+                    const start = histogram ? performance.now() : 0;
+                    let outcome = 'success';
                     try {
                         if (traceTables && span.isRecording()) {
                             try {
@@ -403,10 +414,12 @@ export class DatabaseInstance {
                         }
                         return await run();
                     } catch (error) {
+                        outcome = 'error';
                         span.setAttribute('error.type', acquire ? 'pool' : 'execution');
                         span.setStatus({ code: SpanStatusCode.ERROR });
                         throw error;
                     } finally {
+                        histogram?.record(performance.now() - start, acquire ? { outcome } : { operation, outcome });
                         span.end();
                     }
                 },
@@ -425,7 +438,7 @@ export class DatabaseInstance {
         options: mysql.QueryOptions,
         traceTables?: TraceTables,
     ): Promise<[any, mysql.FieldPacket[] | undefined]> {
-        return await this.traceOperation(operation, () => connection.query(options), traceTables);
+        return await this.traceOperation(operation, () => connection.query(options), executionDuration, traceTables);
     }
 
     select(

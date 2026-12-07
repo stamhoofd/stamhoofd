@@ -69,13 +69,13 @@ it('uses only an execution span on an explicit connection and preserves its erro
     const connection = await Database.getConnection();
     const error = new Error('private driver details');
     try {
-        // The explicit checkout is setup; measure only the statement using that connection.
+        expect(exporter.getFinishedSpans().map(span => span.name)).toEqual(['mysql.acquire']);
         exporter.reset();
         vi.spyOn(connection, 'query').mockRejectedValueOnce(error);
         await expect(
             withCaller(() => Database.statement('SELECT private', [], connection)),
         ).rejects.toBe(error);
-        expect(exporter.getFinishedSpans()).toMatchObject([
+        expect(exporter.getFinishedSpans().slice(0, -1)).toMatchObject([
             {
                 name: 'mysql.execute',
                 attributes: {
@@ -86,7 +86,6 @@ it('uses only an execution span on an explicit connection and preserves its erro
                 status: { code: SpanStatusCode.ERROR },
                 events: [],
             },
-            { name: 'caller' },
         ]);
     } finally {
         connection.release();

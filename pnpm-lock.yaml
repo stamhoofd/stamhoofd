@@ -2974,10 +2974,16 @@ importers:
       '@opentelemetry/core':
         specifier: 3.1.1
         version: 3.1.1(@opentelemetry/api@1.10.0)
+      '@opentelemetry/exporter-prometheus':
+        specifier: 0.301.2
+        version: 0.301.2(@opentelemetry/api@1.10.0)
       '@opentelemetry/resources':
         specifier: 3.1.1
         version: 3.1.1(@opentelemetry/api@1.10.0)
       '@opentelemetry/sdk-logs':
+        specifier: 3.1.1
+        version: 3.1.1(@opentelemetry/api@1.10.0)
+      '@opentelemetry/sdk-metrics':
         specifier: 3.1.1
         version: 3.1.1(@opentelemetry/api@1.10.0)
       '@opentelemetry/sdk-trace':
@@ -3055,6 +3061,9 @@ importers:
       '@stamhoofd/common-errors':
         specifier: workspace:*
         version: link:../../common/errors
+      '@stamhoofd/node-application':
+        specifier: workspace:*
+        version: link:../application
       mysql2:
         specifier: 3.25.0
         version: 3.25.0(@types/node@22.20.4)
@@ -3068,6 +3077,9 @@ importers:
       '@opentelemetry/sdk-trace':
         specifier: 3.1.1
         version: 3.1.1(@opentelemetry/api@1.10.0)
+      '@stamhoofd/node-application-production':
+        specifier: workspace:*
+        version: link:../application-production
       eslint-plugin-stamhoofd:
         specifier: workspace:*
         version: link:../../../shared/eslint

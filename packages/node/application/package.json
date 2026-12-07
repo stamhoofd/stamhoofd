@@ -12,6 +12,14 @@
         "dist-types"
     ],
     "exports": {
+        "./prometheus": {
+            "types": "./dist-types/prometheus.d.ts",
+            "default": "./dist/prometheus.js"
+        },
+        "./metrics": {
+            "types": "./dist-types/metrics.d.ts",
+            "default": "./dist/metrics.js"
+        },
         ".": {
             "types": "./dist-types/index.d.ts",
             "import": "./dist/index.js"
@@ -24,6 +32,8 @@
         "typecheck": "tsc --project tsconfig.build.json --noEmit --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo"
     },
     "dependencies": {
+        "@opentelemetry/exporter-prometheus": "0.301.2",
+        "@opentelemetry/sdk-metrics": "3.1.1",
         "@opentelemetry/api": "1.10.0",
         "@opentelemetry/sdk-trace": "3.1.1",
         "@opentelemetry/sdk-logs": "3.1.1",
