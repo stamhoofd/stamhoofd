@@ -1,5 +1,10 @@
 import { SeverityNumber } from '@opentelemetry/api';
-import { runApplication, initializeTelemetry, type Application } from '@stamhoofd/node-application';
+import {
+    runApplication,
+    runApplicationCommand,
+    initializeTelemetry,
+    type Application,
+} from '@stamhoofd/node-application';
 import { collectorTraces } from './traces.js';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
 import { BatchLogRecordProcessor, type LogRecordProcessor } from '@opentelemetry/sdk-logs';
@@ -19,8 +24,33 @@ function collectorLogs(): LogRecordProcessor | undefined {
     };
 }
 
-export function runProduction<T>(application: Application<T>) {
+async function initializeExceptions(service: string) {
+    if (process.env.STAM_ERRORS_ENABLED === '1' && process.env.STAM_ERRORS_DSN) {
+        try {
+            const { configureBackendExceptions } = await import('./exception-delivery.js');
+            return configureBackendExceptions(service);
+        } catch {
+            process.stderr.write('Application exception delivery could not be initialized.\n');
+        }
+    }
+}
+
+function startProduction<T>(application: Application<T>) {
     return runApplication(application, (name) =>
         initializeTelemetry(name, { logs: collectorLogs, traces: collectorTraces }),
     );
+}
+
+export async function runProduction<T>(application: Application<T>): Promise<T> {
+    await initializeExceptions(application.name);
+    return startProduction(application);
+}
+
+/** Enable fatal reporting before importing the application; switch identity once it loads. */
+export async function runProductionCommand(): Promise<void> {
+    const setService = await initializeExceptions('backend-runner');
+    await runApplicationCommand((application) => {
+        setService?.(application.name);
+        return startProduction(application);
+    });
 }

@@ -1,3 +1,4 @@
+import type { ExceptionDeployment } from '@stamhoofd/common-errors';
 import iconConfig from '@stamhoofd/assets/images/icons/icons.font.js';
 import { devLifecyclePlugin } from '@stamhoofd/node-dev-tools/vite';
 import { FrontendApp } from '@stamhoofd/types/FrontendApp';
@@ -14,7 +15,7 @@ import svgNamespacePlugin from './svgNamespacePlugin.ts';
 import { getVendorChunkName } from './vendorChunkName.ts';
 
 // https://vitejs.dev/config/
-export async function buildConfig(options: { name: FrontendApp.WebApp | FrontendApp.Webshop | FrontendApp.Calculator; port: number; clientFiles?: string[]; frontendDir: string }): Promise<ViteUserConfig> {
+export async function buildConfig(options: { name: FrontendApp.WebApp | FrontendApp.Webshop | FrontendApp.Calculator; webExceptionDelivery?: boolean; port: number; clientFiles?: string[]; frontendDir: string }): Promise<ViteUserConfig> {
     if (process.env.NODE_ENV === 'production') {
         console.log('Building for production...');
     }
@@ -74,6 +75,20 @@ export async function buildConfig(options: { name: FrontendApp.WebApp | Frontend
     }
 
     const frontendDir = options.frontendDir;
+    const deployment = options.webExceptionDelivery && process.env.NODE_ENV === 'production'
+        && !isPlaywrightBuild && process.env.STAM_ERRORS_ENABLED === '1'
+        && process.env.STAM_ERRORS_DSN && process.env.STAM_ERRORS_BRAND
+        && process.env.STAM_ERRORS_RELEASE && process.env.STAM_ERRORS_ENVIRONMENT
+        ? {
+            browserOrigin: process.env.STAM_ERRORS_BROWSER_ORIGIN,
+            dsn: process.env.STAM_ERRORS_DSN,
+            brand: process.env.STAM_ERRORS_BRAND,
+            environment: process.env.STAM_ERRORS_ENVIRONMENT,
+            release: process.env.STAM_ERRORS_RELEASE,
+            service: options.name,
+        } satisfies ExceptionDeployment
+        : null;
+    use_env.__STAM_ERRORS_DEPLOYMENT__ = JSON.stringify(deployment);
 
     return {
         mode: process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test' ? 'development' : 'production',

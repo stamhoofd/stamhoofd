@@ -6,11 +6,15 @@
     "scripts": {
         "test": "vitest run"
     },
+    "devDependencies": {
+        "playwright": "1.65.1"
+    },
     "exports": {
         ".": "./vite.config.shared.ts",
         "./svgNamespacePlugin": "./svgNamespacePlugin.ts"
     },
     "dependencies": {
+        "@stamhoofd/common-errors": "workspace:*",
         "@stamhoofd/node-dev-tools": "workspace:*",
         "@stamhoofd/assets": "workspace:*",
         "@stamhoofd/cli": "workspace:*",

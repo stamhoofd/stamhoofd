@@ -1,5 +1,9 @@
 #!/usr/bin/env node
-import { runApplicationCommand } from '@stamhoofd/node-application';
-import { runProduction } from '../dist/index.js';
+import { runProductionCommand } from '../dist/index.js';
 
-await runApplicationCommand(runProduction);
+// The SDK needs generated JS positions for the release maps uploaded to Better Stack.
+if (process.env.STAM_ERRORS_ENABLED === '1' && process.env.STAM_ERRORS_DSN) {
+    process.setSourceMapsEnabled(false);
+}
+
+await runProductionCommand();

@@ -1,0 +1,60 @@
+import { ExceptionDelivery, setExceptionReporter } from '@stamhoofd/common-errors';
+import { NodeClient, Scope, defaultStackParser, makeNodeTransport } from '@sentry/node';
+
+/**
+ * Install a standalone SDK client without taking over process handlers or tracing.
+ * @param service - Trusted deployment label, or `backend-runner` before module import.
+ * @returns A setter for the loaded application's service name, or nothing if disabled.
+ */
+export function configureBackendExceptions(service: string): ((name: string) => void) | undefined {
+    const dsn = process.env.STAM_ERRORS_DSN;
+    if (process.env.STAM_ERRORS_ENABLED !== '1' || !dsn) return;
+    const deployment = {
+        service,
+        brand: process.env.STAM_ERRORS_BRAND,
+        release: process.env.STAM_ERRORS_RELEASE,
+        environment: process.env.STAM_ERRORS_ENVIRONMENT,
+    };
+    if (!deployment.brand || !deployment.release || !deployment.environment) return;
+    // A standalone client leaves our OpenTelemetry provider and process handlers untouched.
+    const delivery = new ExceptionDelivery();
+    const client = new NodeClient({
+        dsn,
+        ...deployment,
+        integrations: [],
+        sendClientReports: false,
+        transport: (options) => delivery.transport(makeNodeTransport(options)),
+        stackParser: defaultStackParser,
+        beforeSend(event, hint) {
+            const boundary: unknown = hint.data?.boundary;
+            if (typeof boundary !== 'string' || !(hint.originalException instanceof Error))
+                return null;
+            return delivery.prepareExceptionEvent({
+                event,
+                error: hint.originalException,
+                boundary,
+                deployment,
+                lookup: (file) => {
+                    const sourceMapEntry = event.debug_meta?.images?.find(
+                        (image) => image.type === 'sourcemap' && image.code_file === file,
+                    );
+                    const id = sourceMapEntry?.debug_id;
+                    if (id && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
+                        return id;
+                    }
+                },
+            });
+        },
+    });
+    if (!client.getDsn()) return;
+    const scope = new Scope();
+    scope.setClient(client);
+    setExceptionReporter(async (boundary, error) => {
+        scope.captureException(error, { data: { boundary } });
+        if (boundary === 'backend.startup' || boundary === 'backend.rejection')
+            await client.flush(1000);
+    });
+    return (name: string) => {
+        deployment.service = name;
+    };
+}

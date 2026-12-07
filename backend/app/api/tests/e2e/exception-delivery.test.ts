@@ -1,0 +1,184 @@
+import type { ErrorEvent } from '@stamhoofd/common-errors';
+import type { IncomingHttpHeaders } from 'node:http';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+function run(entry: string, enabled: boolean): ErrorEvent[] {
+    const dir = mkdtempSync(path.join(tmpdir(), 'errors-shipping-'));
+    try {
+        writeFileSync(path.join(dir, '.env.json'), '{"canary-member":canary-key}');
+        const preload = path.resolve(
+            import.meta.dirname,
+            '../fixtures/exception-http-receiver.mjs',
+        );
+        const child = spawnSync(
+            process.execPath,
+            [
+                '--enable-source-maps',
+                '--import',
+                preload,
+                path.resolve(
+                    import.meta.dirname,
+                    '../../../../../packages/node/application-production/bin/run.js',
+                ),
+                entry,
+            ],
+            {
+                cwd: dir,
+                timeout: 5000,
+                encoding: 'utf8',
+                stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
+                env: {
+                    NODE_ENV: 'production',
+                    PATH: process.env.PATH,
+                    STAM_ERRORS_ENABLED: enabled ? '1' : '',
+                    STAM_ERRORS_DSN: 'https://fixture@fixture.eu-test.betterstackdata.com/123',
+                    STAM_ERRORS_BRAND: 'fixture',
+                    STAM_ERRORS_RELEASE: 'a'.repeat(40),
+                    STAM_ERRORS_ENVIRONMENT: 'staging',
+                    OTEL_SERVICE_NAME: 'canary-untrusted',
+                    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: 'http://127.0.0.1:1/v1/traces',
+                },
+            },
+        );
+        if (child.error) throw child.error;
+        expect(child.status, child.stderr).toBe(1);
+        expect(readdirSync(dir)).toEqual(['.env.json']);
+        const bytes = child.output[3]!;
+        expect(child.stdout + child.stderr + bytes).not.toContain('canary');
+        if (!bytes.trim()) return [];
+        return bytes
+            .trim()
+            .split('\n')
+            .map((line) => {
+                const request: { uri: string; headers: IncomingHttpHeaders; body: string } =
+                    JSON.parse(line);
+                const uri = new URL(request.uri, 'https://fixture.invalid');
+                expect(uri.pathname).toBe('/api/123/envelope/');
+                expect(uri.searchParams.get('sentry_key')).toBe('fixture');
+                expect(request.headers).not.toHaveProperty('cookie');
+                expect(request.headers).not.toHaveProperty('referer');
+                expect(request.headers).not.toHaveProperty('authorization');
+                expect(request.headers).not.toHaveProperty('traceparent');
+                expect(request.headers).not.toHaveProperty('baggage');
+                const items = request.body.split('\n');
+                expect(items).toHaveLength(3);
+                const event: ErrorEvent = JSON.parse(items[2]);
+                expect(JSON.parse(items[0])).toMatchObject({ event_id: event.event_id });
+                expect(JSON.parse(items[1])).toEqual({ type: 'event' });
+                return event;
+            });
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+}
+
+describe('exception HTTP transport', () => {
+    it('reports an import failure before the application name is available', () => {
+        const [event] = run(path.resolve(import.meta.dirname, 'canary-missing-module.mjs'), true);
+        expect(event.tags).toMatchObject({
+            service: 'backend-runner',
+            boundary: 'backend.startup',
+        });
+    });
+    it('sends generated JS positions and their debug ID even under --enable-source-maps', () => {
+        const app = mkdtempSync(path.join(tmpdir(), 'mapped-app-'));
+        try {
+            const entry = path.join(app, 'dist/src/application.js');
+            mkdirSync(path.dirname(entry), { recursive: true });
+            writeFileSync(
+                entry,
+                [
+                    `globalThis._sentryDebugIds = { [new Error().stack]: '84ef940a-247c-421a-a31c-e65c08aa6254' };`,
+                    'function one() { throw new TypeError("canary"); }',
+                    'function two() { throw new TypeError("canary"); }',
+                    `import { reportException } from ${JSON.stringify(import.meta.resolve('@stamhoofd/common-errors'))};`,
+                    `export default { name: 'api', async start() {`,
+                    `for (const fn of [one, two, one]) { try { fn(); } catch (e) { await reportException('backend.request', e); } }`,
+                    'throw new Error("shutdown"); } };',
+                    '//# sourceMappingURL=application.js.map',
+                ].join('\n'),
+            );
+            writeFileSync(
+                entry + '.map',
+                JSON.stringify({
+                    version: 3,
+                    file: 'application.js',
+                    sources: ['../../src/application.ts'],
+                    names: [],
+                    mappings: 'AAAA;AACA',
+                }),
+            );
+            const events = run(entry, true);
+            expect(events.at(-1)?.tags?.boundary).toBe('backend.startup');
+            expect(
+                events
+                    .slice(0, -1)
+                    .map((e) => e.exception?.values?.[0]?.stacktrace?.frames?.at(-1)),
+            ).toEqual(
+                [2, 3, 2].map((lineno) => ({
+                    filename: 'app:///84ef940a-247c-421a-a31c-e65c08aa6254.js',
+                    lineno,
+                    colno: 24,
+                    in_app: true,
+                })),
+            );
+            expect(events[0].fingerprint).not.toEqual(events[1].fingerprint);
+            expect(events[0].fingerprint).toEqual(events[2].fingerprint);
+        } finally {
+            rmSync(app, { recursive: true, force: true });
+        }
+    });
+    describe.skipIf(!process.env.STAM_BACKEND_EXCEPTION_SMOKE)('compiled services', () => {
+        it.each(['api', 'renderer', 'redirecter', 'backup', 'statistics-syncer'])(
+            'delivers a fatal %s startup only when enabled',
+            (app) => {
+                const entry = path.resolve(
+                    import.meta.dirname,
+                    '../../..',
+                    app,
+                    'dist/src/application.js',
+                );
+                expect(run(entry, false)).toEqual([]);
+                const events = run(entry, true);
+                expect(events).toHaveLength(1);
+                expect(events[0]).toMatchObject({
+                    tags: {
+                        boundary: 'backend.startup',
+                        service: app === 'statistics-syncer' ? 'stats' : app,
+                        brand: 'fixture',
+                    },
+                    release: 'a'.repeat(40),
+                    environment: 'staging',
+                });
+                // Ordinary local builds have no injected debug IDs.
+                expect(events[0].exception?.values?.[0]?.stacktrace).toBeUndefined();
+            },
+        );
+    });
+    it('separates sites and releases, admits owned coordinates only and deduplicates framework rethrows', () => {
+        const events = run(
+            path.resolve(
+                import.meta.dirname,
+                '../../../../../packages/node/application-production/tests/exception-delivery-probe.mjs',
+            ),
+            true,
+        );
+        expect(events).toHaveLength(9);
+        expect(new Set(events.slice(0, 8).map((e) => JSON.stringify(e.fingerprint))).size).toBe(8);
+        for (const event of events.slice(0, 8)) {
+            expect(event.exception?.values?.[0]?.stacktrace?.frames).toHaveLength(1);
+            const frame = event.exception?.values?.[0]?.stacktrace?.frames?.[0];
+            expect(event.debug_meta?.images).toEqual([
+                {
+                    type: 'sourcemap',
+                    code_file: frame?.filename,
+                    debug_id: '84ef940a-247c-421a-a31c-e65c08aa6254',
+                },
+            ]);
+        }
+        expect(events[8].tags?.boundary).toBe('backend.rejection');
+    });
+});
