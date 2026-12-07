@@ -1,3 +1,4 @@
+import { sendSuccessHeartbeat } from '@stamhoofd/node-application';
 import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
 import { DeleteMessageCommand, ReceiveMessageCommand, SQSClient } from '@aws-sdk/client-sqs';
@@ -394,6 +395,7 @@ async function readFromQueue(queue: QueueRole, queueUrl: string) {
 
     const messages = await client.send(cmd);
     let didProcess = 0;
+    let healthy = true;
     if (messages.Messages) {
         for (const message of messages.Messages) {
             logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Received message' });
@@ -418,6 +420,7 @@ async function readFromQueue(queue: QueueRole, queueUrl: string) {
                     });
                 }
             }
+            if (!message.ReceiptHandle) healthy = false;
             didProcess += 1;
 
             let outcome: 'success' | 'skipped' | 'error' = 'skipped';
@@ -472,6 +475,7 @@ async function readFromQueue(queue: QueueRole, queueUrl: string) {
                 });
             } finally {
                 finish?.(outcome);
+                if (outcome !== 'success') healthy = false;
             }
         }
     }
@@ -488,13 +492,15 @@ async function readFromQueue(queue: QueueRole, queueUrl: string) {
             body: 'No message to process from queue',
         });
     }
-    return didProcess;
+    return { didProcess, healthy };
 }
 
-async function readAllFromQueue(queue: QueueRole, queueUrl: string) {
+async function readAllFromQueue(queue: QueueRole, queueUrl: string, heartbeat?: string) {
     let readCount = 0;
+    let healthy = true;
     while (readCount < 20) {
-        const didProcess = await readFromQueue(queue, queueUrl);
+        const { didProcess, healthy: batchHealthy } = await readFromQueue(queue, queueUrl);
+        if (!batchHealthy) healthy = false;
         if (!didProcess) {
             break;
         }
@@ -505,29 +511,41 @@ async function readAllFromQueue(queue: QueueRole, queueUrl: string) {
         body: 'Finished processing SES queue messages',
         attributes: { queue, messageCount: readCount },
     });
-    return true;
+    if (healthy) await sendSuccessHeartbeat(heartbeat);
 }
 
-async function checkBounces() {
+export async function checkBounces() {
     if (!STAMHOOFD.AWS_ACCESS_KEY_ID || !STAMHOOFD.AWS_BOUNCE_QUEUE_URL) {
         return;
     }
 
-    await readAllFromQueue('bounce', STAMHOOFD.AWS_BOUNCE_QUEUE_URL);
+    await readAllFromQueue(
+        'bounce',
+        STAMHOOFD.AWS_BOUNCE_QUEUE_URL,
+        STAMHOOFD.SES_BOUNCE_HEARTBEAT_URL,
+    );
 }
 
-async function checkReplies() {
+export async function checkReplies() {
     if (!STAMHOOFD.AWS_ACCESS_KEY_ID || !STAMHOOFD.AWS_FORWARDING_QUEUE_URL) {
         return;
     }
 
-    await readAllFromQueue('reply', STAMHOOFD.AWS_FORWARDING_QUEUE_URL);
+    await readAllFromQueue(
+        'reply',
+        STAMHOOFD.AWS_FORWARDING_QUEUE_URL,
+        STAMHOOFD.SES_REPLY_HEARTBEAT_URL,
+    );
 }
 
-async function checkComplaints() {
+export async function checkComplaints() {
     if (!STAMHOOFD.AWS_ACCESS_KEY_ID || !STAMHOOFD.AWS_COMPLAINTS_QUEUE_URL) {
         return;
     }
 
-    await readAllFromQueue('complaint', STAMHOOFD.AWS_COMPLAINTS_QUEUE_URL);
+    await readAllFromQueue(
+        'complaint',
+        STAMHOOFD.AWS_COMPLAINTS_QUEUE_URL,
+        STAMHOOFD.SES_COMPLAINT_HEARTBEAT_URL,
+    );
 }
