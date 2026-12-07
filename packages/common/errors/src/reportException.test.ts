@@ -1,0 +1,69 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { reportException, setExceptionReporter } from './reportException.js';
+import { SimpleError } from './SimpleError.js';
+import { SimpleErrors } from './SimpleErrors.js';
+
+afterEach(() => setExceptionReporter(undefined));
+
+it('does not inspect exceptions without an explicit sink', () => {
+    const inspect = vi.fn();
+    void reportException('backend.request', new Proxy(new Error(), { get: inspect }));
+    expect(inspect).not.toHaveBeenCalled();
+});
+
+it('passes the call-site boundary and original error to the sink', () => {
+    const send = vi.fn();
+    setExceptionReporter(send);
+    const error = Object.assign(
+        new TypeError('canary-member', { cause: new Error('canary-key') }),
+        {
+            name: 'canary-name',
+            stack: 'at canary-payment (https://canary.invalid/?health=canary-key:4:2)',
+            request: { headers: { Authorization: 'canary-bearer' } },
+            user: 'canary-email',
+            attachments: ['canary-body'],
+            breadcrumbs: ['canary-console'],
+            release: 'canary-release',
+        },
+    );
+    void reportException('backend.job', error);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith('backend.job', error);
+});
+
+it('drops expected, malformed and non-Error input before SDK capture', () => {
+    const send = vi.fn();
+    setExceptionReporter(send);
+    const expected = new SimpleError({
+        code: 'invalid',
+        message: 'canary-member',
+        meta: { token: 'canary' },
+    });
+    for (const value of [
+        expected,
+        new SimpleErrors(expected),
+        new SimpleErrors(),
+        'canary-secret',
+        null,
+        new Proxy(new Error(), {
+            has() {
+                throw new Error('canary-transform');
+            },
+        }),
+    ]) {
+        void reportException('backend.request', value);
+    }
+    expect(send).not.toHaveBeenCalled();
+});
+
+it('does not propagate synchronous or asynchronous delivery failures', async () => {
+    const send = vi.fn();
+    setExceptionReporter(send);
+    send.mockImplementationOnce(() => {
+        throw new Error('canary-sink');
+    });
+    send.mockRejectedValueOnce(new Error('canary-rejection'));
+    await reportException('backend.rejection', new Error());
+    await reportException('backend.rejection', new Error());
+    expect(send).toHaveBeenCalledTimes(2);
+});
