@@ -302,6 +302,27 @@ test.describe('Onboarding', () => {
             // todo: check if code was applied
         });
 
+        test('retries the original referral after a temporary lookup failure', async ({ page }) => {
+            const referrer = await (new OrganizationFactory({ name: 'referrer' })).create();
+            const { code } = await (new RegisterCodeFactory({ organization: referrer })).create();
+            const lookup = `**/register-code/${code.toUpperCase()}`;
+            await page.route(lookup, route => route.fulfill({
+                status: 503,
+                json: { errors: [{ id: 'lookup', code: 'unavailable', message: 'Referral service unavailable', human: 'Probeer opnieuw.' }] },
+            }), { times: 1 });
+            const form = new SignupGeneralPage(page);
+            await form.goto({ query: { code, org: referrer.name } });
+            await expect(page.getByTestId('signup-form')).toContainText('Probeer opnieuw.');
+            await form.fillName('Vereniging ' + Math.floor(Math.random() * 1000000));
+            await form.selectType('Jeugd');
+            await form.fillCity('Wetteren');
+            await form.selectCountry('BE');
+            const retried = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/register-code/' + code.toUpperCase()) && response.ok());
+            await form.goNext();
+            await retried;
+            await expect(page.getByTestId('first-name-input')).toBeVisible();
+        });
+
         test('should show error if invalid', async ({ page }) => {
             // step 1
             const step1 = new SignupGeneralPage(page);

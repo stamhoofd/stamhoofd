@@ -99,6 +99,10 @@ Keep the heartbeat out of `finally`: if storage fails, the monitor should see th
 
 ## Exception reports: which unexpected failures recur?
 
+Keep request payloads and user data out of reports. See the [exception report contract](../packages/common/errors/README.md) for capture rules and what gets sent.
+
+### Backend
+
 Use `SimpleError` for an expected rejection. Let unexpected errors reach the request handler:
 
 ```ts
@@ -118,7 +122,28 @@ A taken name produces a validation response and no exception report. If the look
 
 Catch errors locally when the code can act on them. For example, if cancellation is harmless, ignore that specific error and rethrow anything else unchanged. If a job must continue after an unexpected failure, report it once where the job decides to continue.
 
-Keep request payloads and user data out of reports. See the [exception report contract](../packages/common/errors/README.md) for capture rules and what gets sent.
+### Frontend
+
+**Let Vue click and submit handlers propagate failures.** Return or await the work so Vue can handle a rejection. Use `finally` for cleanup, such as resetting a saving flag. See [Form errors](frontend/view-apis.md#form-errors) for wiring feedback to a form and its inputs.
+
+API rejections and connection failures produce feedback without a browser exception report; recognized cancellations stay silent. For an unexpected `Error`, Vue shows a safe message in the form (or a toast without a registered form) and reports the original error once when browser reporting is enabled. Don’t report an error locally and then rethrow it.
+
+**Catch an error when the view can continue.** Use `errors.handle({ error })` to preserve field feedback, for example when a restored draft needs corrections but the rest of the form can still load. Supply a translated `message` when the user needs to know which part of an action succeeded:
+
+```ts
+await submitCharge();
+
+try {
+    await refreshSummary();
+} catch (error) {
+    errors.handle({
+        error,
+        message: $t('De aanrekening is gelukt, maar het overzicht kon niet worden bijgewerkt.'),
+    });
+}
+```
+
+Here a timeout and a frontend `TypeError` produce the same summary notice, but only the `TypeError` is reported. Pass the original caught value unchanged. See the [TSDoc for `FormErrors.handle`](../frontend/shared/components/src/errors/useErrors.ts) for how it selects user feedback and decides whether to upload an exception.
 
 ## Node diagnostics channels: who needs to react?
 

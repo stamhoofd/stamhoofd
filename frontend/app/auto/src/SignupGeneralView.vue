@@ -35,9 +35,9 @@
                     {{ $t('%4F') }}
                 </p>
 
-                <STErrorsDefault :error-box="errors.errorBox" />
+                <STErrorsDefault />
 
-                <STInputBox :title="$t(`%1P9`)" error-fields="type" :error-box="errors.errorBox" class="max">
+                <STInputBox :title="$t(`%1P9`)" error-fields="type" class="max">
                     <div class="illustration-radio-container">
                         <label v-for="{value, title, imgSrc} in typeOptions" :key="value" class="illustration-radio-box" data-testid="organization-type-option">
                             <div>
@@ -51,7 +51,7 @@
                     </div>
                 </STInputBox>
 
-                <STInputBox :title="$t('%8B')" error-fields="name" :error-box="errors.errorBox" data-testid="name-box" class="max">
+                <STInputBox :title="$t('%8B')" error-fields="name" data-testid="name-box" class="max">
                     <input
                         id="organization-name"
                         ref="firstInput"
@@ -110,7 +110,7 @@
 
 <script lang="ts" setup>
 import type { Decoder } from '@stamhoofd/common-encoding';
-import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import { ComponentWithProperties, useCanDismiss, useCanPop, useDismiss, usePop, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -121,7 +121,6 @@ import stageIllustration from '@stamhoofd/assets/images/illustrations/stage.svg'
 import teamIllustration from '@stamhoofd/assets/images/illustrations/team.svg';
 import tentIllustration from '@stamhoofd/assets/images/illustrations/tent.svg';
 import LoadingViewTransition from '@stamhoofd/components/containers/LoadingViewTransition.vue';
-import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
 import { MetaKey, useMetaInfo } from '@stamhoofd/components/helpers/useMetaInfo';
@@ -200,8 +199,8 @@ async function checkName() {
     if (uri.length > 100) {
         throw new SimpleError({
             code: 'invalid_field',
-            message: '',
-            human: 'De naam van jouw vereniging is te lang. Probeer de naam wat te verkorten en probeer opnieuw.',
+            message: 'Organization name is too long',
+            human: $t('De naam van jouw vereniging is te lang. Probeer de naam wat te verkorten en probeer opnieuw.'),
             field: 'name',
         });
     }
@@ -246,8 +245,12 @@ async function checkName() {
     }
 }
 
-onMounted(() => {
-    loadRegisterCode().catch(console.error);
+onMounted(async () => {
+    try {
+        await loadRegisterCode();
+    } finally {
+        loadingRegisterCode.value = false;
+    }
 });
 
 watch(formEl, (el) => {
@@ -280,14 +283,12 @@ function onPop() {
 }
 
 async function loadRegisterCode() {
-    loadingRegisterCode.value = true;
-
     if (props.initialRegisterCode) {
         try {
             await Storage.keyValue.setItem('savedRegisterCode', JSON.stringify(props.initialRegisterCode));
             await Storage.keyValue.setItem('savedRegisterCodeDate', new Date().getTime() + '');
         } catch (e) {
-            console.error(e);
+            console.error(errorDiagnostics(e));
         }
     }
     try {
@@ -319,20 +320,21 @@ async function loadRegisterCode() {
             registerCode = null;
         }
     } catch (e) {
-        console.error(e);
+        console.error(errorDiagnostics(e));
     }
 
     if (registerCode) {
         try {
             await validateCode();
-        } catch (e) {
-            errors.errorBox = new ErrorBox(e);
-            registerCode = null;
-            await Storage.keyValue.removeItem('savedRegisterCode');
-            await Storage.keyValue.removeItem('savedRegisterCodeDate');
+        } catch (error) {
+            errors.handle({ error });
+            if ((isSimpleError(error) || isSimpleErrors(error)) && error.hasCode('invalid_code')) {
+                registerCode = null;
+                await Storage.keyValue.removeItem('savedRegisterCode');
+                await Storage.keyValue.removeItem('savedRegisterCodeDate');
+            }
         }
     }
-    loadingRegisterCode.value = false;
 }
 
 async function validateCode() {
@@ -351,7 +353,8 @@ async function validateCode() {
                 if (e.hasCode('invalid_code')) {
                     throw new SimpleError({
                         code: 'invalid_code',
-                        message: 'De gebruikte doorverwijzingslink is niet meer geldig. Je kan verder met registereren, maar je ontvangt geen tegoed.',
+                        message: 'The referral code is invalid',
+                        human: $t('De gebruikte doorverwijzingslink is niet meer geldig. Je kan verder met registereren, maar je ontvangt geen tegoed.'),
                         field: 'registerCode',
                     });
                 }
@@ -366,20 +369,21 @@ async function goNext() {
         return;
     }
 
+    errors.clear();
     try {
         if (name.value.length === 0) {
             throw new SimpleError({
                 code: 'invalid_field',
-                message: '',
-                human: 'Vul de naam van jouw vereniging in',
+                message: 'Organization name is required',
+                human: $t('Vul de naam van jouw vereniging in'),
                 field: 'name',
             });
         }
         if (name.value.length < 4) {
             throw new SimpleError({
                 code: 'invalid_field',
-                message: '',
-                human: 'De naam van jouw vereniging is te kort',
+                message: 'Organization name is too short',
+                human: $t('De naam van jouw vereniging is te kort'),
                 field: 'name',
             });
         }
@@ -387,37 +391,29 @@ async function goNext() {
         if (type.value === null) {
             throw new SimpleError({
                 code: 'invalid_field',
-                message: 'Maak een keuze',
+                message: 'Organization type is required',
+                human: $t('Maak een keuze'),
                 field: 'type',
             });
         }
 
         loading.value = true;
-        errors.errorBox = null;
 
         const check = await checkName();
         if (check === true || check === undefined) {
             throw new SimpleError({
                 code: 'invalid_field',
-                message: '',
-                human: 'Er bestaat al een vereniging met deze naam. Probeer de naam wat te wijzigen (mogelijks bestaan er meerdere verenigingen met dezelfde naam) of kijk na of jouw vereniging niet al is geregistreerd.',
+                message: 'Organization name is already in use',
+                human: $t('Er bestaat al een vereniging met deze naam. Probeer de naam wat te wijzigen (mogelijks bestaan er meerdere verenigingen met dezelfde naam) of kijk na of jouw vereniging niet al is geregistreerd.'),
                 field: 'name',
             });
         }
 
         if (!await errors.validator.validate() || !address.value) {
-            loading.value = false;
             return;
         }
 
-        // Check register code
-        try {
-            await validateCode();
-        } catch (e) {
-            errors.errorBox = new ErrorBox(e);
-            loading.value = false;
-            return;
-        }
+        await validateCode();
 
         const defaultStartDate = new Date();
         defaultStartDate.setMonth(defaultStartDate.getMonth() + 1);
@@ -442,14 +438,9 @@ async function goNext() {
             language: I18nController.shared.language,
         });
 
-        loading.value = false;
-        errors.errorBox = null;
-        show(AsyncComponent(() => import('./SignupAccountView.vue'), { organization, registerCode: registerCode })).catch(console.error);
+        await show(AsyncComponent(() => import('./SignupAccountView.vue'), { organization, registerCode: registerCode }));
         plausible('signupGeneral');
     } catch (e) {
-        loading.value = false;
-        console.error(e);
-        errors.errorBox = new ErrorBox(e);
         plausible('signupGeneralError');
 
         if (STAMHOOFD.environment === 'development' && name.value.length === 0) {
@@ -465,7 +456,9 @@ async function goNext() {
             });
             type.value = OrganizationType.Other;
         }
-        return;
+        throw e;
+    } finally {
+        loading.value = false;
     }
 }
 

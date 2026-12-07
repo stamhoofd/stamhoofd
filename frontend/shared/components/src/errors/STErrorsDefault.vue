@@ -8,23 +8,23 @@
 
 <script setup lang="ts">
 import type { SimpleError } from '@stamhoofd/common-errors';
-import { nextTick, ref, useTemplateRef, watch } from 'vue';
+import { inject, nextTick, ref, useTemplateRef, watch } from 'vue';
 
 import { ErrorBox } from './ErrorBox';
 import STErrorBox from './STErrorBox.vue';
+import { formErrorsKey } from './useErrors';
 
-const props = withDefaults(
-    defineProps<{
-        errorBox?: ErrorBox | null;
-    }>(),
-    {
-        errorBox: null,
-    });
+const props = defineProps<{
+    /** Omit to use the nearest form registered with `useErrors()`. Pass a different box to override it, or `null` to disable the fallback. */
+    errorBox?: ErrorBox | null;
+}>();
 
 const errors = ref<SimpleError[]>([]);
 const errorsElement = useTemplateRef('errorElement');
 
-watch(() => props.errorBox, (val: ErrorBox | null) => {
+const form = inject(formErrorsKey, null);
+const getErrorBox = () => props.errorBox === undefined ? form?.errorBox : props.errorBox;
+watch(getErrorBox, (val) => {
     ErrorBox.sendUpdateEventIfNeeded();
 
     if (!val) {
@@ -38,11 +38,8 @@ watch(() => props.errorBox, (val: ErrorBox | null) => {
             return;
         }
 
-        const remaining = props.errorBox?.remaining;
-        if (!remaining) {
-            return;
-        }
-        errors.value = remaining.errors;
+        if (val !== getErrorBox()) return;
+        errors.value = val.remaining.errors;
         ErrorBox.scrollTo(errors.value, el);
     }).catch(console.error);
 }, { immediate: true });

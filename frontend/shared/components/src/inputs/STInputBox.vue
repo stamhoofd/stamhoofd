@@ -18,13 +18,14 @@ import STErrorsInput from '../errors/STErrorsInput.vue';
 
 withDefaults(defineProps<{
     errorFields?: string;
+    /** Omit to use the nearest form registered with `useErrors()`. Pass a different box to override it, or `null` to disable the fallback. */
     errorBox?: ErrorBox | ErrorBox[] | null;
+    /** When supplied, use the explicit boxes instead of inheriting from the form. */
     parentErrorBox?: ErrorBox | null;
     indent?: boolean;
     title?: string;
 }>(), {
     errorFields: '',
-    errorBox: null,
     parentErrorBox: null,
     indent: false,
     title: '',
