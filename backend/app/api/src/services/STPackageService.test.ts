@@ -265,42 +265,11 @@ describe('STPackageService', () => {
             return organization!.meta.packages.packages.get(STPackageType.Members)!;
         }
 
-        test('Only marks the packages of the failed payment', async () => {
-            const { organization } = await createOrganizationWithAdmin();
-            const { lastYear, thisYear } = await createRenewedPackages(organization.id);
-
-            await STPackageService.markFailedPayment(organization.id, [thisYear.id]);
-
-            const thisYearAfter = await STPackage.getByID(thisYear.id);
-            expect(thisYearAfter!.meta.firstFailedPayment).not.toBeNull();
-            expect(thisYearAfter!.meta.paymentFailedCount).toBe(1);
-
-            const lastYearAfter = await STPackage.getByID(lastYear.id);
-            expect(lastYearAfter!.meta.firstFailedPayment).toBeNull();
-            expect(lastYearAfter!.meta.paymentFailedCount).toBe(0);
-
-            expect((await getMembersStatus(organization.id)).firstFailedPayment).not.toBeNull();
-        });
-
-        test('Does not mark packages of another organization', async () => {
-            const { organization } = await createOrganizationWithAdmin();
-            const { organization: other } = await createOrganizationWithAdmin();
-            const otherPackage = await createPackage({
-                organizationId: other.id,
-                type: STPackageType.Members,
-            });
-
-            await STPackageService.markFailedPayment(organization.id, [otherPackage.id]);
-
-            const after = await STPackage.getByID(otherPackage.id);
-            expect(after!.meta.firstFailedPayment).toBeNull();
-        });
-
         test('Restoring the balance also clears packages that were removed in the meantime', async () => {
             const { organization } = await createOrganizationWithAdmin();
             const { lastYear, thisYear } = await createRenewedPackages(organization.id);
 
-            await STPackageService.markFailedPayment(organization.id, [lastYear.id, thisYear.id]);
+            await STPackageService.markFailedPayment(organization.id);
 
             // Last year's package passes its removeAt date before the payment is restored
             lastYear.removeAt = new Date(Date.now() - DAY);

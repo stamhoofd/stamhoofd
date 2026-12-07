@@ -297,23 +297,12 @@ export class STPackageService {
         }
     }
 
-    /**
-     * Mark the packages that were (partly) charged by a failed payment. Only these packages get blocked
-     * after the grace period, not every other package of the organization (e.g. last year's package).
-     */
-    static async markFailedPayment(organizationId: string, packageIds: string[]) {
+    static async markFailedPayment(organizationId: string) {
         console.log('Marking packages with failed payment for ' + organizationId);
 
-        if (packageIds.length === 0) {
-            return;
-        }
-
-        const packages = await STPackage.select()
-            .where('organizationId', organizationId)
-            .where('id', Formatter.uniqueArray(packageIds))
-            .fetch();
-
-        for (const pack of packages) {
+        // Mark all active packages as failed
+        const activePackages = await this.getActivePackages(organizationId);
+        for (const pack of activePackages) {
             console.log('Marking package with failed payment ' + pack.id);
             pack.meta.firstFailedPayment = pack.meta.firstFailedPayment ?? new Date();
             pack.meta.paymentFailedCount++;
