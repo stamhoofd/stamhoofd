@@ -73,10 +73,8 @@ overrides:
     # docs > docus > @nuxtjs/i18n 10.6.0 declares ^11.4.8 for vue-i18n and @intlify packages; only replace vulnerable versions.
     'vue-i18n@>=11.1.10 <11.4.22': '11.4.24'
     '@intlify/core@>=11.1.10 <11.4.22': '11.4.24'
-    '@intlify/core-base@>=11.1.10 <11.4.22': '11.4.24'
     '@intlify/shared@>=11.1.10 <11.4.22': '11.4.24'
     '@intlify/message-compiler@>=11.1.10 <11.4.22': '11.4.24'
-    '@intlify/devtools-types@>=11.1.10 <11.4.22': '11.4.24'
     'fontless>esbuild': '0.28.2'
     '@nuxt/content>zod': '4.6.7'
     'openai>zod': '4.6.7'
