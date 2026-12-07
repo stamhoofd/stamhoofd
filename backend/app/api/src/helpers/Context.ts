@@ -58,8 +58,6 @@ export const apiUserRateLimiter = new RateLimiter({
 
 export class ContextInstance {
     request: Request;
-    queryDurations: number[] = [];
-    timers: Map<string, number> = new Map();
 
     #user?: User;
 

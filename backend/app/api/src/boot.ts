@@ -245,9 +245,9 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
         });
         CpuService.startMonitoring();
         MemoryService.startMonitoring();
-    } else if (STAMHOOFD.environment === 'development') {
-        const { loadDebugFunctions } = await import('./debug.js');
-        loadDebugFunctions({ routerServer });
+    } else if (STAMHOOFD.environment === 'development' && process.env.LOG_SLOW_QUERIES) {
+        SQLLogger.slowQueryThresholdMs = 75;
+        SQLLogger.explainAllAndLogInefficient = true;
     }
 
     if (routerServer.server) {

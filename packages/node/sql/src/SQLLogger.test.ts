@@ -10,7 +10,6 @@ vi.mock('@opentelemetry/api', async (importOriginal) => ({
 
 afterEach(() => {
     emit.mockClear();
-    SQLLogger.timingListeners.length = 0;
 });
 
 it('records a query failure once without SQL, bindings or driver details and rethrows', async () => {
@@ -23,16 +22,4 @@ it('records a query failure once without SQL, bindings or driver details and ret
     expect(emit.mock.calls).toEqual([
         [{ eventName: 'database.query.failed', severityNumber: SeverityNumber.ERROR }],
     ]);
-});
-
-it('reports only timing to debug listeners even when slow query warnings are disabled', async () => {
-    const listener = vi.fn<(elapsedMs: number) => void>();
-    SQLLogger.timingListeners.push(listener);
-
-    await expect(
-        SQLLogger.log(Promise.resolve('result'), 'SELECT ? AS private_field', ['private binding']),
-    ).resolves.toBe('result');
-
-    expect(listener.mock.calls).toEqual([[expect.any(Number)]]);
-    expect(emit).not.toHaveBeenCalled();
 });
