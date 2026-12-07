@@ -34,8 +34,7 @@ linkWorkspacePackages: true
 minimumReleaseAge: 10080
 # Security fixes released within minimumReleaseAge.
 minimumReleaseAgeExclude:
-    - cross-spawn@7.1.2
-    - tar@8.0.2
+    - minimatch@11.0.10
 strictDepBuilds: true
 allowBuilds:
     protobufjs@7.6.6: false
@@ -65,23 +64,31 @@ overrides:
     # Docs-only transitive advisories (mcp-toolkit > @modelcontextprotocol/sdk, nitropack 2.13.6 > archiver 8 > readdir-glob 3).
     hono: '4.13.16'
     '@hono/node-server': '2.1.6'
-    'readdir-glob@>=3>minimatch': '11.0.9'
+    'readdir-glob@>=3>minimatch': '11.0.10'
     'xcode>uuid': '11.1.1'
     'engine.io-client>ws': '8.23.0'
     'socket.io-adapter>ws': '8.23.0'
     # maildev 2.2.1 (dev) declares dompurify ^3.1.6.
     'maildev>dompurify': '3.5.0'
+    # docs > docus > @nuxtjs/i18n 10.6.0 declares ^11.4.8 for vue-i18n and @intlify packages; only replace vulnerable versions.
+    'vue-i18n@>=11.1.10 <11.4.22': '11.4.24'
+    '@intlify/core@>=11.1.10 <11.4.22': '11.4.24'
+    '@intlify/core-base@>=11.1.10 <11.4.22': '11.4.24'
+    '@intlify/shared@>=11.1.10 <11.4.22': '11.4.24'
+    '@intlify/message-compiler@>=11.1.10 <11.4.22': '11.4.24'
+    '@intlify/devtools-types@>=11.1.10 <11.4.22': '11.4.24'
     'fontless>esbuild': '0.28.2'
     '@nuxt/content>zod': '4.6.7'
     'openai>zod': '4.6.7'
     '@anthropic-ai/sdk>zod': '4.6.7'
-    '@eslint/config-array>minimatch': '11.0.9'
-    '@nuxt/content>minimatch': '11.0.9'
-    '@oclif/core>minimatch': '11.0.9'
-    '@typescript-eslint/typescript-estree>minimatch': '11.0.9'
-    'editorconfig>minimatch': '11.0.9'
-    'eslint>minimatch': '11.0.9'
-    'nodemon>minimatch': '11.0.9'
+    'minimatch@>=11.0.6 <11.0.10': '11.0.10'
+    '@eslint/config-array>minimatch': '11.0.10'
+    '@nuxt/content>minimatch': '11.0.10'
+    '@oclif/core>minimatch': '11.0.10'
+    '@typescript-eslint/typescript-estree>minimatch': '11.0.10'
+    'editorconfig>minimatch': '11.0.10'
+    'eslint>minimatch': '11.0.10'
+    'nodemon>minimatch': '11.0.10'
     '@vercel/nft>glob': '14.0.6'
     'archiver-utils>glob': '14.0.6'
     'js-beautify>glob': '14.0.6'
