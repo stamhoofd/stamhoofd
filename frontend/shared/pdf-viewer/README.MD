@@ -63,6 +63,10 @@ Most documents we show are a single page, but nothing may assume that.
   hands pdf.js the port itself rather than going through `GlobalWorkerOptions`, so importing
   `@stamhoofd/pdf-parse` — whose worker module sets `globalThis.pdfjsWorker` at module scope —
   cannot drag rendering onto the main thread.
+- **The wasm image decoders are bundled too.** pdf.js decodes fax (CCITT), JBIG2 and JPEG 2000
+  images with wasm files it expects in a `wasmUrl` folder, and silently leaves the image out without
+  them: that is how the qr code of an extract went missing. `loadPdfDocument.ts` imports the files
+  and serves them to the worker through a `BinaryDataFactory`.
 - **No `AbortSignal.any` polyfill is needed here, as long as the viewer keeps to pdf.js's core.**
   pdf.js 6 calls it from its annotation editor, its touch manager and the `TextLayerBuilder` of its
   viewer app, none of which the viewer mounts: the text layer is the core `TextLayer`, and pinch to
