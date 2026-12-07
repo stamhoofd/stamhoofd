@@ -18,3 +18,8 @@ Use `errorDiagnostics(error)` when logging a caught exception locally. It extrac
 a recognized exception type and code, numeric HTTP status and up to eight
 application source locations. It omits messages, causes and provider responses.
 Keep these diagnostics out of remote log records.
+
+Use `void reportException('backend.request', error)` to report a caught value without
+waiting, or await it before process exit. Without a configured reporter this does
+nothing. Use a fixed boundary label because it is sent as a tag and used for grouping.
+Unexpected `Error` objects are forwarded; non-errors and `SimpleError(s)` are skipped.

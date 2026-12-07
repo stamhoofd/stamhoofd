@@ -104,7 +104,8 @@ Report unexpected exceptions once, at the application boundary that handles them
 - **Invalid invoice ID:** return the normal validation error. No exception report is needed.
 - **Unexpected `TypeError` while building an invoice:** let it reach the request error handler, which reports it once. The invoice service does not need to report it before rethrowing.
 
-Keep request payloads and user data out of reports.
+Keep request payloads and user data out of reports. See the
+[exception report contract](../packages/common/errors/README.md).
 
 ## Node diagnostics channels: who needs to react?
 
