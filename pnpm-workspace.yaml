@@ -55,7 +55,7 @@ overrides:
     node-forge: '1.4.4'
     nodemailer: '10.6.1'
     semver: '7.8.5'
-    sharp: '0.35.5'
+    sharp: '0.35.6'
     tar: '8.0.2'
     vue: '3.5.44'
     # Keep older consumers patched without downgrading consumers of newer majors.

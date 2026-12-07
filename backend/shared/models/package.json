@@ -62,7 +62,7 @@
         "base-x": "3.0.11",
         "handlebars": "4.7.10",
         "luxon": "3.7.2",
-        "sharp": "0.35.5",
+        "sharp": "0.35.6",
         "uuid": "14.0.3"
     },
     "devDependencies": {
