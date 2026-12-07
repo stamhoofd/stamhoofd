@@ -2,7 +2,7 @@
     <transition
         appear
         name="error-box-transition"
-        :duration="10000"
+        :duration="250"
         @before-enter="beforeEnter as any"
         @enter="enter as any"
         @after-enter="afterEnter as any"
