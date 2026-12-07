@@ -43,7 +43,7 @@
     "dependencies": {
         "@stamhoofd/node-logging": "workspace:*",
         "@stamhoofd/common-encoding": "workspace:*",
-        "mysql2": "3.24.6",
+        "mysql2": "3.26.0",
         "tslib": "2.9.1"
     },
     "devDependencies": {

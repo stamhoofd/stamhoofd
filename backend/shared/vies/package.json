@@ -48,7 +48,7 @@
         "@stamhoofd/node-database": "workspace:*",
         "@stamhoofd/backend-i18n": "workspace:*",
         "@stamhoofd/test-utils": "workspace:*",
-        "mysql2": "3.24.6",
+        "mysql2": "3.26.0",
         "nock": "14.0.17",
         "vitest": "4.1.12"
     },
