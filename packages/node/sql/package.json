@@ -32,7 +32,7 @@
     },
     "devDependencies": {
         "oxlint-plugin-stamhoofd": "workspace:*",
-        "mysql2": "3.24.6",
+        "mysql2": "3.25.0",
         "vitest": "4.1.12"
     },
     "license": "UNLICENCED",
