@@ -48,6 +48,7 @@ it.each([
 async function receiveTelemetry(
     environment: (endpoint: string) => NodeJS.ProcessEnv,
     stall = false,
+    development = false,
 ) {
     const requests: { path: string; body: string }[] = [];
     const server = createServer((req, res) => {
@@ -69,9 +70,13 @@ async function receiveTelemetry(
                 '-e',
                 `
                 import { logs, ROOT_CONTEXT, SeverityNumber, trace, TraceFlags } from '@opentelemetry/api';
-                import { runProduction } from '${entry}';
+                import { channel } from 'node:diagnostics_channel';
+                import { deepStrictEqual } from 'node:assert';
+                import { ${development ? 'runDevelopment' : 'runProduction'} as run } from '${development ? new URL('../../application-development/dist/index.js', import.meta.url).href : entry}';
+                const phases = [];
+                channel('stamhoofd.application.lifecycle').subscribe(({ event }) => phases.push(event));
 
-                await runProduction({
+                await run({
                     name: 'production-telemetry-test',
                     async start(lifecycle) {
                         await lifecycle.ready();
@@ -102,6 +107,7 @@ async function receiveTelemetry(
                         if (performance.now() - start > 2500) throw new Error('Telemetry flush exceeded its deadline');
                     },
                 });
+                deepStrictEqual(phases, ['starting', 'ready', 'stopped']);
             `,
             ],
             {
@@ -110,10 +116,16 @@ async function receiveTelemetry(
             },
         );
         let stderr = '';
+        let stdout = '';
+        child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString(); });
         child.stderr.on('data', (chunk: Buffer) => {
             stderr += chunk.toString();
         });
         expect((await once(child, 'close'))[0], stderr).toBe(0);
+        if (development) {
+            expect(stdout + stderr).toContain('test.warning');
+            expect(stdout + stderr).toContain('test.info');
+        }
         return requests;
     } finally {
         await new Promise<void>((resolve) => {
@@ -122,6 +134,13 @@ async function receiveTelemetry(
         });
     }
 }
+
+it('keeps development records local and emits lifecycle notifications with OTLP configured', async () => {
+    expect(await receiveTelemetry((endpoint) => ({
+        OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
+        OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: `${endpoint}/logs`,
+    }), false, true)).toEqual([]);
+});
 
 it('exports WARN and ERROR independently of sampling and keeps a sampled parent at root ratio 0', async () => {
     const requests = await receiveTelemetry((endpoint) => ({
