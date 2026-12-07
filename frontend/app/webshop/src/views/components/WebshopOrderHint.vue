@@ -1,7 +1,7 @@
 <template>
     <div class="webshop-order-hint" :class="{ visible: belowScreen }">
         <div class="bar">
-            <button class="button secundary" type="button" data-testid="order-hint-button" @click="scrollToTarget">
+            <button class="button secundary overlay" type="button" data-testid="order-hint-button" @click="scrollToTarget">
                 <span>{{ text }}</span>
                 <span class="icon arrow-down" />
             </button>
@@ -58,11 +58,10 @@ function scrollToTarget() {
 
 <style lang="scss">
 @use "@stamhoofd/scss/base/variables.scss" as *;
-@use "@stamhoofd/scss/base/text-styles.scss" as *;
 
 // Below the ordering part, so it floats at the bottom of the screen until the end of the page. It takes no space in the
 // page: the bar hangs above the bottom of the screen and nothing moves when it appears or disappears.
-// It looks like a toast instead of an order button (smaller, centered, tinted, with a shadow), so it reads as "there is more
+// It does not look like an order button (centered, white with a border and a shadow), so it reads as "there is more
 // below" and the order button itself stays recognizable when it replaces the hint.
 .webshop-order-hint {
     position: sticky;
@@ -92,11 +91,6 @@ function scrollToTarget() {
         > .button {
             pointer-events: auto;
             max-width: 100%;
-            border-radius: 999px;
-            @extend %style-input-shadow;
-            // The colors of a toast
-            background: $color-primary-background;
-            color: $color-primary;
         }
     }
 
