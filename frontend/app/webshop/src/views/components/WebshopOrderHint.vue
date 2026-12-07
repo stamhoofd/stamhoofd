@@ -1,7 +1,8 @@
 <template>
     <div class="webshop-order-hint" :class="{ visible: belowScreen }">
         <div class="bar">
-            <button class="button secundary overlay" type="button" data-testid="order-hint-button" @click="scrollToTarget">
+            <!-- Not focusable: the keyboard goes straight to the order button itself -->
+            <button class="button secundary overlay" type="button" tabindex="-1" data-testid="order-hint-button" @mousedown.prevent @click="scrollToTarget">
                 <span>{{ text }}</span>
                 <span class="icon arrow-down" />
             </button>
@@ -77,10 +78,10 @@ function scrollToTarget() {
         display: flex;
         justify-content: center;
         // The content fades out above the button (like the navigation bar on iOS) instead of stopping at a hard edge
-        padding: 30px 0 calc(15px + var(--st-safe-area-bottom, 0px));
+        padding: 45px 0 calc(15px + var(--st-safe-area-bottom, 0px));
         background: linear-gradient(
             rgba(var(--rgb-current-background, 255), var(--rgb-current-background, 255), var(--rgb-current-background, 255), 0) 0%,
-            rgba(var(--rgb-current-background, 255), var(--rgb-current-background, 255), var(--rgb-current-background, 255), 1) 30px
+            rgba(var(--rgb-current-background, 255), var(--rgb-current-background, 255), var(--rgb-current-background, 255), 1) 45px
         );
         // Only the button: the faded content above it can still be clicked
         pointer-events: none;
@@ -92,6 +93,13 @@ function scrollToTarget() {
             pointer-events: auto;
             max-width: 100%;
         }
+    }
+
+    // The button disappears at once: the order button it leads to is often right below it, and only the background
+    // fades out above that button
+    &:not(.visible) > .bar > .button {
+        opacity: 0;
+        transition: none;
     }
 
     &.visible > .bar {

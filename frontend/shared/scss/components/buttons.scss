@@ -289,6 +289,10 @@
 
         // Floats above the content of the page (e.g. sticky at the bottom of the screen)
         &.overlay {
+            // Smaller than the button it floats above
+            height: 36px;
+            padding: 0 20px;
+
             // Border and background of an input: the page background, or a lighter one in dark mode
             border: $border-width solid $color-border-shade;
             border-radius: 999px;
