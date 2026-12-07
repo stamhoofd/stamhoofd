@@ -1,6 +1,8 @@
+import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
 import { registerCron } from '@stamhoofd/crons';
 import { runStatisticsCycle } from './sync.js';
 
+const cycle = new WorkerMetrics('stats_cycle');
 registerCron('syncPlatformStatistics', syncPlatformStatistics);
 
 /**
@@ -35,10 +37,11 @@ let lastRun: Date | null = null;
 
 async function syncPlatformStatistics() {
     if (!shouldRunStatisticsSync({ now: new Date(), lastRun })) {
+        cycle.skip();
         return;
     }
 
-    await runStatisticsCycle();
+    await cycle.run(runStatisticsCycle);
 
     lastRun = new Date();
 }
