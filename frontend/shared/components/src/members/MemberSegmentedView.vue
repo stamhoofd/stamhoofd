@@ -47,12 +47,12 @@ type PropType = {
     group?: Group | null;
 } & ({
     member: PlatformMember;
-    getNext: (current: PlatformMember) => PlatformMember | null;
-    getPrevious: (current: PlatformMember) => PlatformMember | null;
+    getNext?: (current: PlatformMember) => PlatformMember | null;
+    getPrevious?: (current: PlatformMember) => PlatformMember | null;
 } | {
     registration: PlatformRegistration;
-    getNext: (current: PlatformRegistration) => PlatformRegistration | null;
-    getPrevious: (current: PlatformRegistration) => PlatformRegistration | null;
+    getNext?: (current: PlatformRegistration) => PlatformRegistration | null;
+    getPrevious?: (current: PlatformRegistration) => PlatformRegistration | null;
 });
 
 const props = withDefaults(

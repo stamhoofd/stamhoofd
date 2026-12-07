@@ -8,7 +8,7 @@
 import { useDismiss } from '@stamhoofd/browser-navigation';
 import type { PlatformMember } from '@stamhoofd/structures';
 import { PlatformFamily } from '@stamhoofd/structures';
-import { ref } from 'vue';
+import { shallowRef } from 'vue';
 import LoadingViewTransition from '../containers/LoadingViewTransition.vue';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
@@ -20,7 +20,7 @@ const props = defineProps<{
     memberId: string;
 }>();
 
-const member = ref<PlatformMember | null>(null);
+const member = shallowRef<PlatformMember | null>(null);
 const loadFamilyFromId = useLoadFamilyFromId();
 const dismiss = useDismiss();
 

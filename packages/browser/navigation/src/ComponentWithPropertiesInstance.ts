@@ -33,7 +33,8 @@ export interface KeepAliveContext extends ComponentRenderContext {
         namespace: ElementNamespace,
         optimized: boolean,
     ) => void;
-    deactivate: (vnode: VNode) => void;
+    /** Vue unmounts the vnode when this returns false (Vue 3.5.45+). */
+    deactivate: (vnode: VNode) => boolean;
 }
 
 export enum MoveType {
@@ -249,6 +250,9 @@ export default defineComponent({
                 }
                 instance.isDeactivated = true;
             });
+
+            // Kept alive: the vnode is only unmounted through unmount() / ComponentWithProperties.destroy()
+            return true;
         };
 
         function unmount(vnode: VNode) {
