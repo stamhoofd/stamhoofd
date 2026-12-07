@@ -1,3 +1,4 @@
+import { sendSuccessHeartbeat } from '@stamhoofd/node-application';
 import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
 import { logs, SeverityNumber } from '@opentelemetry/api';
 // Nightly settlement sync for all providers. Everything is an upsert and synced payouts are
@@ -66,7 +67,7 @@ export async function syncSettlements() {
     // shutdown aborts this run instead of waiting for the whole window. An aborted run throws, so
     // it is not remembered as the sync of this day: a later tick within the hour runs it again,
     // and otherwise the next day re-walks the same window anyway
-    await QueueHandler.schedule('settlement-sync', async ({ abort }) => {
+    const completed = await QueueHandler.schedule('settlement-sync', async ({ abort }) => {
         const finish = reconciliation.start();
         try {
             const runner = new SettlementSyncRunner();
@@ -77,8 +78,10 @@ export async function syncSettlements() {
                 abort,
             });
             await reportProblemSettlements();
+            abort.throwIfAborted();
             const clean = summary.failed === 0 && summary.failedFeeMonths === 0;
             finish?.(clean ? 'success' : 'error');
+            return clean;
         } catch (error) {
             finish?.(abort.wasAbortedWith(error) ? 'aborted' : 'error');
             throw error;
@@ -86,6 +89,7 @@ export async function syncSettlements() {
     });
 
     lastSettlementSync = new Date();
+    if (completed) await sendSuccessHeartbeat(STAMHOOFD.SETTLEMENT_SYNC_HEARTBEAT_URL);
 }
 
 /**
