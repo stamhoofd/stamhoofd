@@ -22,4 +22,21 @@ Keep these diagnostics out of remote log records.
 Use `void reportException('backend.request', error)` to report a caught value without
 waiting, or await it before process exit. Without a configured reporter this does
 nothing. Use a fixed boundary label because it is sent as a tag and used for grouping.
-Unexpected `Error` objects are forwarded; non-errors and `SimpleError(s)` are skipped.
+
+Explicit captures skip non-errors and `SimpleError(s)` before invoking the SDK.
+Vue and window integrations apply the same rule to automatic captures. Each client
+reports an accepted error object once. Fatal Node boundaries wait briefly for a
+flush; ordinary request handlers do not flush the client.
+
+`ExceptionDelivery.prepareExceptionEvent` selects the deployment tags, `error.name`
+(falling back to `Error`), fixed message `Unexpected exception`, and up to eight
+matching application frames. Use stable error names: names are sent and used for
+grouping, so keep instance-specific details out of them. Frames contain only debug
+IDs and generated coordinates. Window errors need an owned frame. The transport
+sends only the selected event, excluding attachments and SDK-internal failures.
+
+Run `stam test vite-config exceptionOrigin exceptionArtifacts` for browser transport
+and source mapping, and `stam test api exception-privacy exception-delivery` for Node.
+With all five service builds available, set `STAM_BACKEND_EXCEPTION_SMOKE=1` to include
+the compiled startup checks. See the [DevOps staging runbook](https://github.com/stamhoofd/devops/blob/main/README.md#better-stack-errors-deploy-and-verify-on-staging)
+for deployment and live verification.

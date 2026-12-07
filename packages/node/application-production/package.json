@@ -25,6 +25,8 @@
         "typecheck": "tsc --project tsconfig.build.json --noEmit --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo"
     },
     "dependencies": {
+        "@sentry/node": "10.78.0",
+        "@stamhoofd/common-errors": "workspace:*",
         "@stamhoofd/node-application": "workspace:*",
         "@opentelemetry/api": "1.10.0",
         "@opentelemetry/sdk-logs": "3.1.1",
