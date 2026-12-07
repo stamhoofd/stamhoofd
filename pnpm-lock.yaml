@@ -1007,6 +1007,9 @@ importers:
       '@opentelemetry/api':
         specifier: 1.10.0
         version: 1.10.0
+      '@stamhoofd/node-application':
+        specifier: workspace:*
+        version: link:../../../packages/node/application
       '@stamhoofd/node-database':
         specifier: workspace:*
         version: link:../../../packages/node/database

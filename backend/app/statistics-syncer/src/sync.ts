@@ -1,5 +1,6 @@
 import { trace } from '@opentelemetry/api';
 import { withSpan } from '@stamhoofd/common-opentelemetry-decorators';
+import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
 import type { SQLResultNamespacedRow } from '@stamhoofd/node-database';
 import {
     Group,
@@ -924,6 +925,10 @@ export async function syncStatisticsDeletes(): Promise<void> {
     await writeSyncState('member_responsibility_records', { lastReconciledAt: new Date() });
 }
 
+const incremental = new WorkerMetrics('stats_incremental');
+const deletes = new WorkerMetrics('stats_deletes');
+const settle = new WorkerMetrics('stats_settle');
+
 /**
  * One whole run of the sync: everything that changed, then the rows whose source is gone, then the
  * periods the administration has locked since.
@@ -935,17 +940,17 @@ export async function runStatisticsCycle(): Promise<void> {
     await withSpan(
         'statistics.cycle',
         async () => {
-            await withSpan('statistics.incremental', syncStatistics, { tracer });
+            await incremental.run(() => withSpan('statistics.incremental', syncStatistics, { tracer }));
 
             // After the incremental pass, never next to it: reconciling first would see a row the sync is
             // about to write back and one that was deleted since the sync read it as equally present,
             // leaving the deleted one behind for a full day.
-            await withSpan('statistics.deletes', syncStatisticsDeletes, { tracer });
+            await deletes.run(() => withSpan('statistics.deletes', syncStatisticsDeletes, { tracer }));
 
             // Last, and only when both passes came through: a locked period has had the changes and the
             // deletions of the day it was locked written by now, so its numbers are final. A pass that threw
             // never gets here, which leaves the period to be read again by the next run.
-            await withSpan('statistics.settle', settleLockedPeriods, { tracer });
+            await settle.run(() => withSpan('statistics.settle', settleLockedPeriods, { tracer }));
         },
         { tracer },
     );

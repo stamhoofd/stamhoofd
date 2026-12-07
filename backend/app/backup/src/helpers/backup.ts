@@ -1,3 +1,4 @@
+import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import {
     DeleteObjectCommand,
@@ -321,11 +322,18 @@ export function getBackupFileDate(filename: string) {
     return date;
 }
 
+export const fullBackup = new WorkerMetrics('backup_full');
+
 export async function backup() {
     if (QueueHandler.isRunning('backup')) {
+        fullBackup.skip();
         logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Backup already running' });
         return;
     }
+    await fullBackup.run(createFullBackup);
+}
+
+async function createFullBackup() {
     await QueueHandler.schedule('backup', async () => {
         // Create a backup of the local server and stores it in a .sql.gz file
         const localBackupFolder = STAMHOOFD.localBackupFolder;
