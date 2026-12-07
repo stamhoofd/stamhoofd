@@ -1,3 +1,4 @@
+import { sendSuccessHeartbeat } from '@stamhoofd/node-application';
 import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
@@ -21,42 +22,63 @@ import { OrganizationAdminService } from '../services/OrganizationAdminService.j
 const logger = logs.getLogger('@stamhoofd/backend');
 
 const invoiceWorker = new WorkerMetrics('invoice_create');
-registerTenantCron('invoices', invoices);
+registerTenantCron('invoices', createInvoiceCron());
 
-const iterator = useSavedIterator(
-    () => {
-        return Organization.select();
-    },
-    { limit: 10, maxQueries: 5 },
-);
+export function createInvoiceCron() {
+    const iterator = useSavedIterator(
+        () => {
+            return Organization.select();
+        },
+        { limit: 10, maxQueries: 5 },
+    );
 
-const bootAt = new Date();
+    const bootAt = new Date();
+    let lastBillingMonth: string | undefined;
+    let lastYieldedMonth: string | undefined;
+    let failed = false;
 
-async function invoices() {
-    if (STAMHOOFD.environment !== 'development') {
-        // Do not run within 5 hours after boot
-        if (bootAt.getTime() > new Date().getTime() - 1000 * 60 * 60 * 5) {
-            return;
-        }
-
-        // Once a month, from the 10th on: the payments of the previous month are invoiced
+    return async function invoices() {
         const today = Formatter.luxon();
-        if (today.day < 10 || Formatter.luxon(iterator.lastFullRun).hasSame(today, 'month')) {
-            return;
-        }
-    }
-
-    // A problem in one invoice usually repeats in every invoice of this run: one email for all of
-    // them
-    await WebmasterReport.group('Aanmaken facturen', async () => {
-        for await (const organization of iterator.iterate()) {
-            if (!organization.meta.invoicesEnabled) {
-                continue;
+        const month = today.toFormat('yyyy-MM');
+        if (STAMHOOFD.environment !== 'development') {
+            // Do not run within 5 hours after boot
+            if (bootAt.getTime() > new Date().getTime() - 1000 * 60 * 60 * 5) {
+                return;
             }
 
-            await createInvoicesFor(organization);
+            // Once a month, from the 10th on: the payments of the previous month are invoiced
+            if (today.day < 10 || lastBillingMonth === month) {
+                return;
+            }
         }
-    });
+
+        const previousRun = iterator.lastFullRun;
+        try {
+            // Group repeated problems into one webmaster email.
+            await WebmasterReport.group('Aanmaken facturen', async () => {
+                for await (const organization of iterator.iterate()) {
+                    lastYieldedMonth = Formatter.luxon().toFormat('yyyy-MM');
+                    if (!organization.meta.invoicesEnabled) {
+                        continue;
+                    }
+
+                    await createInvoicesFor(organization);
+                }
+            });
+        } catch (e) {
+            failed = true;
+            throw e;
+        } finally {
+            if (previousRun !== iterator.lastFullRun) {
+                lastBillingMonth = lastYieldedMonth ?? month;
+                lastYieldedMonth = undefined;
+                if (!failed) {
+                    await sendSuccessHeartbeat(STAMHOOFD.MONTHLY_INVOICE_HEARTBEAT_URL);
+                }
+                failed = false;
+            }
+        }
+    };
 }
 
 export async function createInvoicesFor(organization: Organization) {
