@@ -13,6 +13,8 @@ const gated = [...attempt, 'skipped'] as const;
 const cancelable = [...gated, 'aborted'] as const;
 /** Outcomes initialized to zero when a worker and a meter are both registered. */
 const outcomes = {
+    in_process: cancelable,
+    throttled_batch: attempt,
     cron_dispatch: ['returned', 'error', 'skipped'],
     stats_cycle: gated,
     stats_incremental: attempt,

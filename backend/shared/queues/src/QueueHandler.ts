@@ -1,3 +1,4 @@
+import { QueueMetrics } from '@stamhoofd/node-application/queue-metrics';
 import {
     context,
     logs,
@@ -9,6 +10,7 @@ import {
 import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+const queueMetrics = new QueueMetrics('in_process');
 const logger = logs.getLogger('@stamhoofd/queues');
 const tracer = trace.getTracer('@stamhoofd/queues');
 
@@ -59,6 +61,7 @@ type RunningQueue = {
 };
 
 class QueueItem<T> {
+    pending = queueMetrics.trackPending(1);
     private waitSpan: Span;
     failureContext = context.active();
     canceled = false;
@@ -409,6 +412,9 @@ export class QueueHandler {
         // console.log("[QUEUE] ("+q.runCount+"/"+q.parallel+") Executing "+queue+" ("+q.items.length+" remaining)")
         const abort = q.createAbortSignal();
         next.finishWait();
+        next.pending?.removeFromPending();
+        const finish = next.canceled ? undefined : queueMetrics.start();
+        if (next.canceled) queueMetrics.skip();
 
         try {
             next.resolve(
@@ -416,8 +422,10 @@ export class QueueHandler {
                     abort,
                 }),
             );
+            finish?.('success');
             // console.log("[QUEUE] ("+(q.runCount-1)+"/"+q.parallel+") Resolved "+queue+" ("+q.items.length+" remaining)")
         } catch (e) {
+            finish?.(abort.wasAbortedWith(e) ? 'aborted' : 'error');
             next.reject(e);
             let eventName = 'queue.work.failed';
             if (isDebouncedError(e)) eventName = 'queue.work.debounced';

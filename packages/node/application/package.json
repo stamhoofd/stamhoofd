@@ -20,6 +20,10 @@
             "types": "./dist-types/http/metrics.d.ts",
             "default": "./dist/http/metrics.js"
         },
+        "./queue-metrics": {
+            "types": "./dist-types/QueueMetrics.d.ts",
+            "default": "./dist/QueueMetrics.js"
+        },
         "./worker-metrics": {
             "types": "./dist-types/WorkerMetrics.d.ts",
             "default": "./dist/WorkerMetrics.js"

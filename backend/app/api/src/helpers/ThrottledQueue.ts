@@ -1,7 +1,9 @@
+import { QueueMetrics, type PendingQueueItems } from '@stamhoofd/node-application/queue-metrics';
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { Database } from '@stamhoofd/node-database';
 
+const queueMetrics = new QueueMetrics('throttled_batch');
 const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
@@ -26,6 +28,7 @@ export function assertNotInTransaction() {
  * transaction (see assertNotInTransaction).
  */
 export class ThrottledQueue<T> {
+    private pending?: PendingQueueItems[];
     items: Set<T> = new Set<T>();
     timeout: NodeJS.Timeout | null = null;
 
@@ -73,10 +76,18 @@ export class ThrottledQueue<T> {
     }
 
     private addNow(items: T[]): void {
+        const previousSize = this.items.size;
         for (const item of items) {
             this.items.add(item);
         }
+        this.afterAdd(this.items.size - previousSize);
+    }
 
+    private afterAdd(added: number) {
+        if (added) {
+            const pending = queueMetrics.trackPending(added);
+            if (pending) (this.pending ??= []).push(pending);
+        }
         if (this.items.size >= this.maxBatchSize) {
             this.flushAll();
             return;
@@ -105,7 +116,7 @@ export class ThrottledQueue<T> {
 
     pendingFlushes: Set<Promise<void>> = new Set<Promise<void>>();
 
-    private async process(items: T[]) {
+    private async process(items: T[], pending?: PendingQueueItems[]) {
         // Calculate an efficient batch size (not simply using maxBatchSize)
         const batchCount = Math.ceil(items.length / this.maxBatchSize);
         if (batchCount === 0) {
@@ -113,12 +124,24 @@ export class ThrottledQueue<T> {
         }
         const batchSize = Math.ceil(items.length / batchCount);
 
+        let next = 0;
         for (let i = 0; i < items.length; i += batchSize) {
             // Avoid cloning the array if the batch size is larger than the remaining items
             const batch = batchSize < items.length ? items.slice(i, i + batchSize) : items;
+            // Set insertion order matches enqueue order, including across a multi-batch flush.
+            for (let remaining = batch.length; remaining && pending?.[next];) {
+                const token = pending[next];
+                const taken = Math.min(remaining, token.count);
+                token.removeFromPending(taken);
+                remaining -= taken;
+                if (!token.count) next++;
+            }
+            const finish = queueMetrics.start();
             try {
                 await this.handler(batch);
+                finish?.('success');
             } catch (error) {
+                finish?.('error');
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Error processing batch in ThrottledQueue',
@@ -152,11 +175,13 @@ export class ThrottledQueue<T> {
         // Move items, so we can continue adding items while we are processing
         const items = [...this.items];
         this.items.clear();
+        const pending = this.pending;
+        this.pending = undefined;
 
         // The items can come from several requests: never run them in the transaction of the code
         // that happened to start this flush
         const flush = Database.instance
-            .outsideTransaction(() => this.process(items))
+            .outsideTransaction(() => this.process(items, pending))
             .catch(this.processErrorHandler)
             .finally(() => {
                 this.pendingFlushes.delete(flush);

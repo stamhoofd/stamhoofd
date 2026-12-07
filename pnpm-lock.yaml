@@ -1269,6 +1269,9 @@ importers:
       '@stamhoofd/common-errors':
         specifier: workspace:*
         version: link:../../../packages/common/errors
+      '@stamhoofd/node-application':
+        specifier: workspace:*
+        version: link:../../../packages/node/application
     devDependencies:
       '@opentelemetry/context-async-hooks':
         specifier: 3.1.1
