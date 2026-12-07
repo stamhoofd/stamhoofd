@@ -729,8 +729,12 @@ export class Order extends QueryableModel {
         // First try to keep existing tickets
         for (const existing of existingTickets) {
             if (existing.originalSeat) {
+                // Also match the item: the same seat can be reserved for multiple products (e.g. shows) in one order
                 const index = tickets.findIndex(
-                    (t) => t.seat && t.seat.equals(existing.originalSeat!),
+                    (t) =>
+                        t.itemId === existing.itemId &&
+                        t.seat &&
+                        t.seat.equals(existing.originalSeat!),
                 );
                 if (index !== -1) {
                     const ticket = tickets[index];
