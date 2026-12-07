@@ -19,7 +19,7 @@
                     <h1>{{ $t('%Xg') }}</h1>
 
                     <STList>
-                        <STListItem v-for="webshop of webshops" :key="webshop.id" element-name="a" :selectable="true" :href="'https://'+webshop.getUrl(organization)" class="left-center">
+                        <STListItem v-for="webshop of webshops" :key="webshop.id" element-name="a" :selectable="true" :href="getWebshopUrl(webshop)" class="left-center">
                             <template #left>
                                 <img v-if="webshop.meta.hasTickets" src="@stamhoofd/assets/images/illustrations/tickets.svg" class="style-illustration-img"><img v-else src="@stamhoofd/assets/images/illustrations/cart.svg" class="style-illustration-img">
                             </template>
@@ -64,6 +64,10 @@ const props = defineProps<{
     organization: Organization;
     webshops: WebshopPreview[];
 }>();
+
+function getWebshopUrl(webshop: WebshopPreview) {
+    return 'https://' + webshop.getUrl(props.organization);
+}
 
 useMetaInfo({
     title: props.organization.name + ' - Webshops',

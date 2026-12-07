@@ -32,7 +32,7 @@
                         </div>
                     </div>
                 </STInputBox>
-                <p v-if="false" class="style-description-small">
+                <p v-if="showRegistrationPageLink" class="style-description-small">
                     <I18nComponent :t="$t('%1be')">
                         <template #button="{content}">
                             <button type="button" class="inline-link" @click="$navigate(Routes.RegistrationPage)">
@@ -220,10 +220,12 @@ import { usePatchOrganizationPeriod } from '@stamhoofd/components/hooks/networki
 import { useSGVSync } from '@stamhoofd/sgv-frontend/useSGVSync';
 import type { OrganizationRegistrationPeriod } from '@stamhoofd/structures';
 import { DataPermissionsSettings, FinancialSupportSettings, getDataPermissionSettingsOrDefault, getFinancialSupportSettingsOrDefault, Organization, OrganizationMetaData } from '@stamhoofd/structures';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useEditGroupsView } from './hooks/useEditGroupsView';
 import BillingWarningBox from './packages/BillingWarningBox.vue';
 import { useOrganizationRegistrationRecordSettingsRoute } from '@stamhoofd/components/records/useOrganizationRegistrationRecordSettingsRoute.ts';
+
+const showRegistrationPageLink = ref(false);
 
 const Routes = {
     RegistrationPaymentMethods: 'betaalmethodes',

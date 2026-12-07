@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'vitest';
-import { createApp, defineComponent, h, nextTick, onMounted, ref, type App } from 'vue';
+import { createApp, defineComponent, h, nextTick, onMounted, onUnmounted, ref, type App } from 'vue';
 
 import { ComponentWithProperties } from './ComponentWithProperties.js';
 import NavigationController from './NavigationController.vue';
@@ -173,6 +173,37 @@ describe('NavigationController size animations', () => {
         );
         expect(element.getBoundingClientRect().width).toBeCloseTo(VIEW_WIDTH, 0);
         expect(element.getBoundingClientRect().height).toBeCloseTo(RETARGETED_HEIGHT, 0);
+    });
+});
+
+describe('NavigationController keep-alive', () => {
+    test('keeps a covered view mounted while another view is pushed and popped', async () => {
+        let mounts = 0;
+        let unmounts = 0;
+        const RootView = defineComponent({
+            name: 'RootView',
+            setup() {
+                onMounted(() => mounts++);
+                onUnmounted(() => unmounts++);
+                return () => h('div', { 'data-testid': 'root-view', 'style': viewStyle(INITIAL_HEIGHT) }, 'Root view');
+            },
+        });
+
+        const controller = await mountController(new ComponentWithProperties(RootView));
+        const rootElement = host!.querySelector('[data-testid="root-view"]');
+        expect(rootElement).not.toBeNull();
+
+        await controller.push({
+            components: [new ComponentWithProperties(fixedHeightView('Pushed view', INITIAL_HEIGHT))],
+            animated: false,
+            adjustHistory: false,
+        });
+        await controller.pop({ animated: false });
+        await nextTick();
+
+        expect(unmounts).toBe(0);
+        expect(mounts).toBe(1);
+        expect(host!.querySelector('[data-testid="root-view"]')).toBe(rootElement);
     });
 });
 
