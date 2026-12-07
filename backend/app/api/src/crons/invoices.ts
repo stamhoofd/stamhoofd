@@ -1,3 +1,4 @@
+import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import { registerTenantCron } from './helpers/registerTenantCron.js';
@@ -19,6 +20,7 @@ import { OrganizationAdminService } from '../services/OrganizationAdminService.j
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
+const invoiceWorker = new WorkerMetrics('invoice_create');
 registerTenantCron('invoices', invoices);
 
 const iterator = useSavedIterator(
@@ -121,6 +123,8 @@ export async function createInvoicesFor(organization: Organization) {
         // Group from last to newest (so we use the last customer details if the address changed during the month)
         payments.sort((a, b) => Sorter.byDateValue(a.createdAt, b.createdAt));
         const customer = payments[0].customer!.dynamicName;
+        const finish = invoiceWorker.start();
+        let outcome: 'success' | 'skipped' | 'error' = 'error';
         try {
             const generalStructs = await AuthenticatedStructures.paymentsGeneral(payments, false);
 
@@ -140,11 +144,13 @@ export async function createInvoicesFor(organization: Organization) {
                     severityNumber: SeverityNumber.DEBUG,
                     body: 'Skipping invoice with a zero total',
                 });
+                outcome = 'skipped';
                 continue;
             }
 
             const model = await InvoiceService.createFrom(organization, invoice);
             invoices.push(model);
+            outcome = 'success';
         } catch (e) {
             logger.emit({
                 body: 'Failed to create invoice from payments',
@@ -176,6 +182,8 @@ export async function createInvoicesFor(organization: Organization) {
             } else {
                 errors.push(prefix + Formatter.escapeHtml($t('%1ED')));
             }
+        } finally {
+            finish?.(outcome);
         }
     }
 

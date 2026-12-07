@@ -8,7 +8,23 @@
 import { onApplicationMeter } from './metrics.js';
 import type { Meter } from '@opentelemetry/api';
 
-const outcomes = { stats_cycle: ['success', 'error', 'skipped'] } as const;
+const attempt = ['success', 'error'] as const;
+const gated = [...attempt, 'skipped'] as const;
+const cancelable = [...gated, 'aborted'] as const;
+/** Outcomes initialized to zero when a worker and a meter are both registered. */
+const outcomes = {
+    cron_dispatch: ['returned', 'error', 'skipped'],
+    stats_cycle: gated,
+    stats_incremental: attempt,
+    stats_deletes: attempt,
+    stats_settle: attempt,
+    backup_full: gated,
+    backup_binlogs: attempt,
+    backup_clean: gated,
+    ses_message: gated,
+    invoice_create: gated,
+    settlement_reconciliation: cancelable,
+} as const;
 type Job = keyof typeof outcomes;
 type Outcome = (typeof outcomes)[Job][number];
 

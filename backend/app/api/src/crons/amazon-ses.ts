@@ -1,3 +1,4 @@
+import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
 import { DeleteMessageCommand, ReceiveMessageCommand, SQSClient } from '@aws-sdk/client-sqs';
 import { logs, SeverityNumber } from '@opentelemetry/api';
@@ -16,6 +17,7 @@ import { Email as EmailModel } from '@stamhoofd/models';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
+const messageWorker = new WorkerMetrics('ses_message');
 registerCron('checkComplaints', checkComplaints);
 registerCron('checkReplies', checkReplies);
 registerCron('checkBounces', checkBounces);
@@ -396,6 +398,7 @@ async function readFromQueue(queue: QueueRole, queueUrl: string) {
         for (const message of messages.Messages) {
             logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Received message' });
 
+            const finish = messageWorker.start();
             if (message.ReceiptHandle) {
                 if (STAMHOOFD.environment !== 'development') {
                     const deleteCmd = new DeleteMessageCommand({
@@ -403,7 +406,12 @@ async function readFromQueue(queue: QueueRole, queueUrl: string) {
                         ReceiptHandle: message.ReceiptHandle,
                     });
 
-                    await client.send(deleteCmd);
+                    try {
+                        await client.send(deleteCmd);
+                    } catch (error) {
+                        finish?.('error');
+                        throw error;
+                    }
                     logger.emit({
                         severityNumber: SeverityNumber.INFO,
                         body: 'Deleted from queue',
@@ -412,6 +420,7 @@ async function readFromQueue(queue: QueueRole, queueUrl: string) {
             }
             didProcess += 1;
 
+            let outcome: 'success' | 'skipped' | 'error' = 'skipped';
             let step: 'parse' | 'handle' = 'parse';
             try {
                 if (message.Body) {
@@ -425,13 +434,16 @@ async function readFromQueue(queue: QueueRole, queueUrl: string) {
                         // Docs: https://docs.aws.amazon.com/ses/latest/dg/event-publishing-retrieving-sns-contents.html
                         if (message.bounce) {
                             await handleBounce(message);
+                            outcome = 'success';
                         } else if (message.complaint) {
                             await handleComplaint(message);
+                            outcome = 'success';
                         }
                         // Read message content
                         // https://docs.aws.amazon.com/ses/latest/dg/receiving-email-notifications-contents.html
                         else if (message.mail && message.content && message.receipt) {
                             await handleForward(message);
+                            outcome = 'success';
                         } else {
                             logger.emit({
                                 severityNumber: SeverityNumber.INFO,
@@ -451,12 +463,15 @@ async function readFromQueue(queue: QueueRole, queueUrl: string) {
                     });
                 }
             } catch (error) {
+                outcome = 'error';
                 logger.emit({
                     eventName: 'ses.notification.failed',
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to process SES message',
                     attributes: { queue, step },
                 });
+            } finally {
+                finish?.(outcome);
             }
         }
     }

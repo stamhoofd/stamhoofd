@@ -1,3 +1,4 @@
+import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
 import { Database } from '@stamhoofd/node-database';
 import { logs, ROOT_CONTEXT, SeverityNumber, SpanStatusCode, trace } from '@opentelemetry/api';
 import { sleep } from '@stamhoofd/utility';
@@ -13,6 +14,7 @@ export type CronJobDefinition = {
 
 const registeredCronJobs: CronJobDefinition[] = [];
 
+let dispatchWorker: WorkerMetrics | undefined;
 let areSeedsNotFinished = true;
 
 export function markAllSeedsFinished() {
@@ -21,6 +23,7 @@ export function markAllSeedsFinished() {
 
 /** Use a fixed worker definition name, never a tenant or job ID. */
 export function registerCron(name: string, method: () => Promise<void>) {
+    dispatchWorker ??= new WorkerMetrics('cron_dispatch');
     registeredCronJobs.push({
         name,
         method,
@@ -86,9 +89,12 @@ async function runJob(job: CronJobDefinition) {
         { attributes: { worker: job.name } },
         ROOT_CONTEXT,
         async (span) => {
+            const finish = dispatchWorker?.start();
             try {
                 await job.method();
+                finish?.('returned');
             } catch {
+                finish?.('error');
                 span.setAttribute('error.type', 'execution');
                 span.setStatus({ code: SpanStatusCode.ERROR });
                 logger.emit({
@@ -104,8 +110,9 @@ async function runJob(job: CronJobDefinition) {
     );
 }
 
-async function crons(options: { allowReadOnly: boolean; allowBeforeSeeds: boolean }) {
+export async function runCronJobs(options: { allowReadOnly: boolean; allowBeforeSeeds: boolean }) {
     if (STAMHOOFD.CRONS_DISABLED) {
+        dispatchWorker?.skip(registeredCronJobs.length);
         logger.emit({
             severityNumber: SeverityNumber.ERROR,
             body: 'Crons are disabled. Make sure to enable them in the environment variables',
@@ -114,6 +121,7 @@ async function crons(options: { allowReadOnly: boolean; allowBeforeSeeds: boolea
     }
 
     if (!options.allowReadOnly && (await checkReadOnly())) {
+        dispatchWorker?.skip(registeredCronJobs.length);
         logger.emit({
             severityNumber: SeverityNumber.ERROR,
             body: 'MySQL is in read-only mode: crons are disabled',
@@ -122,6 +130,7 @@ async function crons(options: { allowReadOnly: boolean; allowBeforeSeeds: boolea
     }
 
     if (!options.allowBeforeSeeds && areSeedsNotFinished) {
+        dispatchWorker?.skip(registeredCronJobs.length);
         logger.emit({
             severityNumber: SeverityNumber.ERROR,
             body: 'Not all seeds are finished: crons are disabled',
@@ -130,11 +139,13 @@ async function crons(options: { allowReadOnly: boolean; allowBeforeSeeds: boolea
     }
 
     schedulingJobs = true;
-    for (const job of registeredCronJobs) {
+    for (const [index, job] of registeredCronJobs.entries()) {
         if (doStopCrons) {
+            dispatchWorker?.skip(registeredCronJobs.length - index);
             break;
         }
         if (job.running) {
+            dispatchWorker?.skip();
             logger.emit({
                 body: 'Previous cron invocation is still running',
                 severityNumber: SeverityNumber.WARN,
@@ -150,6 +161,7 @@ async function crons(options: { allowReadOnly: boolean; allowBeforeSeeds: boolea
             await sleep(10 * 1000);
 
             if (!options.allowReadOnly && (await checkReadOnly())) {
+                dispatchWorker?.skip(registeredCronJobs.length - index - 1);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'MySQL is in read-only mode: crons are interrupted',
@@ -180,7 +192,7 @@ export function startCrons(
     }
 
     const dispatch = () => {
-        crons(options).catch(() =>
+        runCronJobs(options).catch(() =>
             logger.emit({
                 eventName: 'worker.failed',
                 severityNumber: SeverityNumber.ERROR,
