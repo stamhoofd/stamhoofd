@@ -289,19 +289,21 @@
 
         // Floats above the content of the page (e.g. sticky at the bottom of the screen)
         &.overlay {
-            border: $border-width solid $color-border;
+            // Border and background of an input: the page background, or a lighter one in dark mode
+            border: $border-width solid $color-border-shade;
             border-radius: 999px;
-            background: $color-background-lighter;
-            @include text-styles.style-box-shadow();
-
-            > .icon {
-                color: $color-gray-4;
-            }
+            background: $color-background;
+            background: var(--color-input-background, #{$color-background});
+            @include text-styles.style-side-view-shadow();
 
             @media (hover: hover) {
                 &:hover {
-                    background: $color-background-lighter-shade;
+                    background: $color-background-shade-darker;
                 }
+            }
+
+            &:active {
+                background: $color-background-shade-darker;
             }
 
             // Keep the focus ring of the secondary button, which the shadow above would replace
