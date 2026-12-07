@@ -1,3 +1,4 @@
+import { observeHttpServer } from '@stamhoofd/node-application/http-metrics';
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import type { ApplicationLifecycle } from '@stamhoofd/node-application';
@@ -31,6 +32,7 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
     const routerServer = new RouterServer(router);
     routerServer.verbose = false;
     routerServer.listen(STAMHOOFD.PORT ?? 9090);
+    observeHttpServer(routerServer.server);
 
     // Send the app version along
     routerServer.addRequestMiddleware(LogMiddleware);

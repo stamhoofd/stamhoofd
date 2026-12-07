@@ -16,6 +16,10 @@
             "types": "./dist-types/prometheus.d.ts",
             "default": "./dist/prometheus.js"
         },
+        "./http-metrics": {
+            "types": "./dist-types/http/metrics.d.ts",
+            "default": "./dist/http/metrics.js"
+        },
         "./metrics": {
             "types": "./dist-types/metrics.d.ts",
             "default": "./dist/metrics.js"

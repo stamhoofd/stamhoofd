@@ -1,3 +1,4 @@
+import { observeHttpServer } from '@stamhoofd/node-application/http-metrics';
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { waitForListening, type ApplicationLifecycle } from '@stamhoofd/node-application';
@@ -33,6 +34,7 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
     routerServer.addResponseMiddleware(CORSMiddleware);
 
     routerServer.listen(STAMHOOFD.PORT ?? 9090);
+    observeHttpServer(routerServer.server);
 
     if (routerServer.server) {
         // Default timeout is a bit too short
