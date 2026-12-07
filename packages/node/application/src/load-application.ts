@@ -1,11 +1,27 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { reportException, errorDiagnostics } from '@stamhoofd/common-errors';
 import { shutdownTelemetry } from './telemetry.js';
 import { writeSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import type { Application } from './application.js';
 
 const logger = logs.getLogger('@stamhoofd/node-application');
+
+async function reportFatal(boundary: 'backend.startup' | 'backend.rejection', error: unknown) {
+    const delivery = reportException(boundary, error);
+    if (!delivery) return;
+    let timeout: NodeJS.Timeout | undefined;
+    try {
+        await Promise.race([
+            delivery,
+            new Promise<void>((resolve) => {
+                timeout = setTimeout(resolve, 1500);
+            }),
+        ]);
+    } finally {
+        clearTimeout(timeout);
+    }
+}
 
 function writeFatalDiagnostic(message: string, error: unknown) {
     try {
@@ -41,6 +57,7 @@ export async function runApplicationCommand(run: (application: Application) => P
             'Could not load the application module. Expected a default export with name and start.',
             error,
         );
+        await reportFatal('backend.startup', error);
         process.exit(1);
     }
     process.once('unhandledRejection', (error) => {
@@ -49,13 +66,17 @@ export async function runApplicationCommand(run: (application: Application) => P
             eventName: 'application.unhandled',
             severityNumber: SeverityNumber.FATAL,
         });
-        void shutdownTelemetry().finally(() => process.exit(1));
+        void Promise.allSettled([
+            reportFatal('backend.rejection', error),
+            shutdownTelemetry(),
+        ]).finally(() => process.exit(1));
     });
     try {
         await run(application);
     } catch (error) {
         // runApplication has already recorded and flushed the startup failure.
         writeFatalDiagnostic('Application startup failed', error);
+        await reportFatal('backend.startup', error);
         process.exit(1);
     }
 }

@@ -35,3 +35,7 @@ stam-run-production ./dist/src/application.js
 To migrate another backend, default-export its `Application` and ensure its build produces `dist/src/application.js`. There are no per-service launcher files, manifests, or runner-selection flags. Both commands expect this path; they do not fall back to `dist/index.js`.
 
 The runtime emits `application.ready` and `application.stopped` at INFO and `application.startup.failed` at ERROR. The runner executable also records `application.unhandled` before terminating on an unhandled rejection. Fatal paths flush the provider before exit. The runner prints bounded error diagnostics to stderr; those fields are not attached to lifecycle records.
+
+The executable also reports unexpected startup failures and unhandled rejections
+to the optional exception sink. Fatal exit waits at most 1.5 seconds for that
+submission, independently of the telemetry flush.

@@ -1,5 +1,6 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import {
+    reportException,
     errorDiagnostics,
     isSimpleError,
     isSimpleErrors,
@@ -75,6 +76,7 @@ export class RouterServer {
     }
 
     async processError(res: http.ServerResponse, e: Error, request: Request) {
+        void reportException('backend.request', e);
         const response = this.errorToResponse(e);
 
         // Process response middlewares
