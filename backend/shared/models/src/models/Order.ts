@@ -726,61 +726,56 @@ export class Order extends QueryableModel {
         // First check if we already have tickets
         const mergedTickets: Ticket[] = [];
 
-        // First try to keep existing tickets
-        for (const existing of existingTickets) {
-            if (existing.originalSeat) {
-                // Also match the item: the same seat can be reserved for multiple products (e.g. shows) in one order
-                const index = tickets.findIndex(
-                    (t) =>
-                        t.itemId === existing.itemId &&
-                        t.seat &&
-                        t.seat.equals(existing.originalSeat!),
-                );
-                if (index !== -1) {
-                    const ticket = tickets[index];
-                    tickets.splice(index, 1);
-                    existing.itemId = ticket.itemId;
-                    existing.index = ticket.index;
-                    existing.total = ticket.total;
-                    existing.seat = ticket.seat;
-                    existing.deletedAt = null;
-                    mergedTickets.push(existing);
-                }
-                continue;
+        const reuse = (existing: Ticket, match: (ticket: Ticket) => boolean) => {
+            if (mergedTickets.includes(existing)) {
+                return;
             }
-            const index = tickets.findIndex(
-                (ticket) => existing.itemId === ticket.itemId && ticket.index === existing.index,
-            );
-            if (index !== -1) {
-                const ticket = tickets[index];
-                tickets.splice(index, 1);
-                existing.itemId = ticket.itemId;
-                existing.index = ticket.index;
-                existing.total = ticket.total;
-                existing.seat = ticket.seat;
-                existing.deletedAt = null;
-                mergedTickets.push(existing);
+            const index = tickets.findIndex(match);
+            if (index === -1) {
+                return;
+            }
+            const ticket = tickets[index];
+            tickets.splice(index, 1);
+            existing.itemId = ticket.itemId;
+            existing.index = ticket.index;
+            existing.total = ticket.total;
+            existing.seat = ticket.seat;
+            existing.deletedAt = null;
+            mergedTickets.push(existing);
+        };
+
+        // Keep tickets on their original seat. The same seat can be reserved for multiple products (e.g. shows)
+        // in one order, so first match the item too: otherwise tickets can move to another product.
+        for (const existing of existingTickets) {
+            const originalSeat = existing.originalSeat;
+            if (originalSeat) {
+                reuse(
+                    existing,
+                    (t) => t.itemId === existing.itemId && !!t.seat?.equals(originalSeat),
+                );
+            }
+        }
+
+        // A seat can move to another item, e.g. when an edited item is merged into an item with the same code
+        for (const existing of existingTickets) {
+            const originalSeat = existing.originalSeat;
+            if (originalSeat) {
+                reuse(existing, (t) => !!t.seat?.equals(originalSeat));
+            }
+        }
+
+        for (const existing of existingTickets) {
+            if (!existing.originalSeat) {
+                reuse(
+                    existing,
+                    (t) => existing.itemId === t.itemId && t.index === existing.index,
+                );
             }
         }
 
         // Try to reuse tickets instead of recreating if no match is found
         for (const existing of existingTickets) {
-            if (mergedTickets.find((m) => m.id === existing.id)) {
-                // Already mapped
-                continue;
-            }
-
-            const index = tickets.findIndex((ticket) => existing.itemId === ticket.itemId);
-            if (index !== -1) {
-                const ticket = tickets[index];
-                tickets.splice(index, 1);
-                existing.itemId = ticket.itemId;
-                existing.index = ticket.index;
-                existing.total = ticket.total;
-                existing.seat = ticket.seat;
-                existing.deletedAt = null;
-                mergedTickets.push(existing);
-            }
+            reuse(existing, (t) => existing.itemId === t.itemId);
         }
 
         // Remaining tickets that were not reused
