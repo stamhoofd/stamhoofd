@@ -99,13 +99,26 @@ Keep the heartbeat out of `finally`: if storage fails, the monitor should see th
 
 ## Exception reports: which unexpected failures recur?
 
-Report unexpected exceptions once, at the application boundary that handles them. For example:
+Use `SimpleError` for an expected rejection. Let unexpected errors reach the request handler:
 
-- **Invalid invoice ID:** return the normal validation error. No exception report is needed.
-- **Unexpected `TypeError` while building an invoice:** let it reach the request error handler, which reports it once. The invoice service does not need to report it before rethrowing.
+```ts
+const existing = await Organization.getByURI(uri);
+if (existing) {
+    throw new SimpleError({
+        code: 'name_taken',
+        message: 'An organization with the same name already exists',
+        field: 'name',
+    });
+}
 
-Keep request payloads and user data out of reports. See the
-[exception report contract](../packages/common/errors/README.md).
+await organization.save();
+```
+
+A taken name produces a validation response and no exception report. If the lookup or save throws an unexpected database error, the request handler returns a generic 500 and, when reporting is enabled, submits one report to Better Stack Errors. Catching that error just to log it and throw a `SimpleError` hides the original failure: `SimpleError` is excluded even when its status is 500. An ERROR log alone does not create an exception report.
+
+Catch errors locally when the code can act on them. For example, if cancellation is harmless, ignore that specific error and rethrow anything else unchanged. If a job must continue after an unexpected failure, report it once where the job decides to continue.
+
+Keep request payloads and user data out of reports. See the [exception report contract](../packages/common/errors/README.md) for capture rules and what gets sent.
 
 ## Node diagnostics channels: who needs to react?
 
