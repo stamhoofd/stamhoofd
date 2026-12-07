@@ -71,13 +71,16 @@ A slow-query warning emitted inside an active span can carry its trace and span 
 A counter aggregates occurrences across operations. Create it once, then increment it each time the work succeeds:
 
 ```ts
-import { metrics } from '@opentelemetry/api';
+import { onApplicationMeter } from '@stamhoofd/node-application/metrics';
+import type { Counter } from '@opentelemetry/api';
 
-const meter = metrics.getMeter('@stamhoofd/node-sql');
-const completedQueries = meter.createCounter('stamhoofd.sql.queries.completed');
+let completedQueries: Counter | undefined;
+onApplicationMeter((meter) => {
+    completedQueries = meter?.createCounter('stamhoofd.sql.queries.completed');
+});
 
 // After a query completes successfully:
-completedQueries.add(1);
+completedQueries?.add(1);
 ```
 
 Use a histogram instead when the question is “how long do queries usually take?” Recording a measurement does not upload it; the application must configure collection for that meter.
