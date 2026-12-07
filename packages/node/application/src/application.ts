@@ -13,7 +13,7 @@ export interface Application<T = void> {
  */
 export async function runApplication<T>(
     application: Application<T>,
-    startTelemetry = initializeTelemetry,
+    startTelemetry: (service: string) => { shutdown(): Promise<void> } = initializeTelemetry,
 ): Promise<T> {
     const telemetry = startTelemetry(application.name);
     const lifecycle = new ApplicationLifecycle(application.name, () => telemetry.shutdown());
