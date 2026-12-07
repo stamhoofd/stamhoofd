@@ -69,7 +69,7 @@ it('uses only an execution span on an explicit connection and preserves its erro
     const connection = await Database.getConnection();
     const error = new Error('private driver details');
     try {
-        expect(exporter.getFinishedSpans().map(span => span.name)).toEqual(['mysql.acquire']);
+        expect(exporter.getFinishedSpans().map((span) => span.name)).toEqual(['mysql.acquire']);
         exporter.reset();
         vi.spyOn(connection, 'query').mockRejectedValueOnce(error);
         await expect(
