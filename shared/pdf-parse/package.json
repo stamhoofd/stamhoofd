@@ -38,7 +38,7 @@
     },
     "dependencies": {
         "@stamhoofd/common-errors": "workspace:*",
-        "pdfjs-dist": "6.4.299"
+        "pdfjs-dist": "6.5.438"
     },
     "devDependencies": {
         "@stamhoofd/test-utils": "workspace:*",

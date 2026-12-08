@@ -17,7 +17,7 @@
     "dependencies": {
         "@stamhoofd/scss": "workspace:*",
         "@stamhoofd/types": "workspace:*",
-        "pdfjs-dist": "6.4.299",
+        "pdfjs-dist": "6.5.438",
         "vue": "3.5.44"
     },
     "devDependencies": {
