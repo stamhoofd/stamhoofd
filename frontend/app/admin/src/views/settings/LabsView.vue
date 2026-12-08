@@ -139,6 +139,10 @@
             {{ $t('Automatische verwijderingen uitvoeren (zonder dit worden ze enkel gelogd)') }}
         </Checkbox>
 
+        <Checkbox :model-value="getFeatureFlag('data-retention')" @update:model-value="setFeatureFlag('data-retention', !!$event)">
+            {{ $t('Bewaartermijnen') }}
+        </Checkbox>
+
         <Checkbox v-model="onlyAdminCanChangeOrganizationName">
             {{ $t('%Zyq') }}
         </Checkbox>
