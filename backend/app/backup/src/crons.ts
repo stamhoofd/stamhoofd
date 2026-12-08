@@ -1,7 +1,13 @@
 import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { registerCron } from '@stamhoofd/crons';
-import { backup, backupBinlogs, cleanBackups, cleanBinaryLogBackups, fullBackup } from './helpers/backup.js';
+import {
+    backup,
+    backupBinlogs,
+    cleanBackups,
+    cleanBinaryLogBackups,
+    fullBackup,
+} from './helpers/backup.js';
 import { Formatter } from '@stamhoofd/utility';
 
 const logger = logs.getLogger('@stamhoofd/backend-backup');
