@@ -35,6 +35,21 @@
                         <span class="icon arrow-right-small gray" />
                     </template>
                 </STListItem>
+
+                <STListItem :selectable="true" class="left-center" data-testid="open-data-retention-settings" @click="$navigate(Routes.DataRetention)">
+                    <template #left>
+                        <img src="@stamhoofd/assets/images/illustrations/clock.svg">
+                    </template>
+                    <h2 class="style-title-list">
+                        {{ $t('Bewaartermijnen') }}
+                    </h2>
+                    <p class="style-description-small">
+                        {{ $t('Kies hoe lang gegevens bewaard blijven') }}
+                    </p>
+                    <template #right>
+                        <span class="icon arrow-right-small gray" />
+                    </template>
+                </STListItem>
             </STList>
         </main>
     </div>
@@ -53,12 +68,14 @@ import { useOrganizationManager } from '@stamhoofd/frontend-application/Organiza
 import { DataPermissionsSettings, getDataPermissionSettingsOrDefault, Organization, OrganizationMetaData } from '@stamhoofd/structures';
 
 /**
- * Privacy terms and consent together, for an organization without a platform.
+ * Privacy terms, consent and data retention together, for an organization without a platform.
+ * Within a platform only data retention remains, so the settings open that directly.
  */
 
 enum Routes {
     Privacy = 'privacyvoorwaarden',
     DataPermissions = 'toestemming-gegevensverzameling',
+    DataRetention = 'bewaartermijnen',
 }
 
 const title = $t('Privacy en gegevens');
@@ -91,6 +108,11 @@ defineRoutes([
                 },
             };
         },
+        present: 'popup',
+    },
+    {
+        url: Routes.DataRetention,
+        component: async () => (await import('@stamhoofd/components/data-retention/DataRetentionView.vue')).default,
         present: 'popup',
     },
 ]);

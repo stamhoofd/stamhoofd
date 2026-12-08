@@ -1,3 +1,4 @@
+import type { DataRetentionTermsEditor } from '#data-retention/DataRetentionTermsEditor.ts';
 import type { UIFilterBuilder } from '#filters/UIFilter.ts';
 import type { ObjectWithRecords, OrganizationRecordsConfiguration, RecordCategory } from '@stamhoofd/structures';
 
@@ -22,6 +23,12 @@ export class RecordEditorSettings<T extends ObjectWithRecords> {
 
     inheritedRecordsConfiguration: OrganizationRecordsConfiguration | null = null;
     type: RecordEditorType = RecordEditorType.PlatformMember;
+
+    /**
+     * Set when the terms of the top-level record categories can be changed here (record categories of a group).
+     * Changed terms are kept in the editor until the group is saved.
+     */
+    dataRetention: DataRetentionTermsEditor | null = null;
 
     constructor(options: Partial<RecordEditorSettings<T>>) {
         Object.assign(this, options);

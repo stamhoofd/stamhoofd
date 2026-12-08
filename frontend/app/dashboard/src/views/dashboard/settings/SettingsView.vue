@@ -67,7 +67,7 @@
                         {{ $t('Privacy en gegevens') }}
                     </h2>
                     <p class="style-description-small">
-                        {{ $t('Privacyvoorwaarden en toestemming') }}
+                        {{ $t('Privacyvoorwaarden, toestemming en bewaartermijnen') }}
                     </p>
                     <template #right>
                         <span class="icon arrow-right-small gray" />
@@ -83,6 +83,21 @@
                     </h2>
                     <p class="style-description-small">
                         {{ $t('%Ok') }}
+                    </p>
+                    <template #right>
+                        <span class="icon arrow-right-small gray" />
+                    </template>
+                </STListItem>
+
+                <STListItem v-if="isPlatform && dataRetentionFeature" :selectable="true" class="left-center" data-testid="open-data-retention-settings" @click="$navigate(Routes.DataRetention)">
+                    <template #left>
+                        <img src="@stamhoofd/assets/images/illustrations/clock.svg">
+                    </template>
+                    <h2 class="style-title-list">
+                        {{ $t('Bewaartermijnen') }}
+                    </h2>
+                    <p class="style-description-small">
+                        {{ $t('Kies hoe lang gegevens bewaard blijven') }}
                     </p>
                     <template #right>
                         <span class="icon arrow-right-small gray" />
@@ -375,6 +390,7 @@ enum Routes {
     DataPermissions = 'toestemming-gegevensverzameling',
     Invoices = 'uitgaande-facturen',
     Mailchimp = 'mailchimp',
+    DataRetention = 'bewaartermijnen',
     PrivacyAndData = 'privacy-en-gegevens',
 }
 
@@ -413,6 +429,11 @@ defineRoutes([
         url: Routes.Personalization,
         component: async () => (await import('./PersonalizeSettingsView.vue')).default,
         present: 'popup',
+    },
+    {
+        url: Routes.DataRetention,
+        present: 'popup',
+        component: async () => (await import('@stamhoofd/components/data-retention/DataRetentionView.vue')).default,
     },
     {
         url: Routes.Privacy,

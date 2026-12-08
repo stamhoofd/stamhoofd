@@ -35,6 +35,21 @@
                         <span class="icon arrow-right-small gray" />
                     </template>
                 </STListItem>
+
+                <STListItem :selectable="true" class="left-center" data-testid="open-data-retention-settings" @click="$navigate(Routes.DataRetention)">
+                    <template #left>
+                        <img src="@stamhoofd/assets/images/illustrations/clock.svg">
+                    </template>
+                    <h2 class="style-title-list">
+                        {{ $t('Bewaartermijnen') }}
+                    </h2>
+                    <p class="style-description-small">
+                        {{ $t('Kies hoe lang gegevens bewaard blijven') }}
+                    </p>
+                    <template #right>
+                        <span class="icon arrow-right-small gray" />
+                    </template>
+                </STListItem>
             </STList>
         </main>
     </div>
@@ -52,12 +67,13 @@ import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
 import { DataPermissionsSettings, Platform, PlatformConfig } from '@stamhoofd/structures';
 
 /**
- * Consent and privacy terms of the platform together.
+ * Consent, privacy terms and data retention of the platform together.
  */
 
 enum Routes {
     DataPermissions = 'toestemming-gegevensverzameling',
     Terms = 'voorwaarden',
+    DataRetention = 'bewaartermijnen',
 }
 
 const title = $t('Privacy en gegevens');
@@ -90,6 +106,11 @@ defineRoutes([
         url: Routes.Terms,
         present: 'popup',
         component: async () => (await import('./privacy/EditPrivacyView.vue')).default,
+    },
+    {
+        url: Routes.DataRetention,
+        present: 'popup',
+        component: async () => (await import('@stamhoofd/components/data-retention/DataRetentionView.vue')).default,
     },
 ]);
 </script>

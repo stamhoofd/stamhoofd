@@ -2,7 +2,7 @@
     <div>
         <STList v-model="draggableCategories" :draggable="true">
             <template #item="{item: category}">
-                <RecordCategoryRow :category="category" :categories="categories" :selectable="true" :settings="settings" @patch:categories="addArrayPatch" @edit="editCategory" @add="addCategory($event)" />
+                <RecordCategoryRow :category="category" :categories="categories" :selectable="true" :settings="settings" @patch:categories="addArrayPatch" @edit="editCategory" @add="(category, duplicatedFromId) => addCategory(category, duplicatedFromId)" />
             </template>
         </STList>
 
@@ -68,7 +68,7 @@ async function editCategory(category: RecordCategory) {
     });
 }
 
-async function addCategory(base?: RecordCategory) {
+async function addCategory(base?: RecordCategory, duplicatedFromId?: string) {
     const category = base ?? RecordCategory.create({});
     const arr = new PatchableArray() as PatchableArrayAutoEncoder<RecordCategory>;
     arr.addPut(category);
@@ -80,6 +80,7 @@ async function addCategory(base?: RecordCategory) {
                 rootCategories: [...props.categories, category],
                 settings: props.settings,
                 isNew: true,
+                duplicatedFromId,
                 allowChildCategories: props.allowChildCategories,
                 saveHandler: async (patch: PatchableArrayAutoEncoder<RecordCategory>) => {
                     addArrayPatch(arr.patch(patch));
