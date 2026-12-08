@@ -634,13 +634,11 @@ export class MailchimpService {
                 await client.createMergeField(listId, field);
             } catch (e) {
                 // A retried create after a 5xx can hit a field that was created after all
-                if (
-                    !(
-                        e instanceof MailchimpApiError &&
-                        e.status === 400 &&
-                        /already exists/i.test(e.detail)
-                    )
-                ) {
+                if (!(
+                    e instanceof MailchimpApiError &&
+                    e.status === 400 &&
+                    /already exists/i.test(e.detail)
+                )) {
                     throw e;
                 }
             }

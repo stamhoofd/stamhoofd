@@ -117,7 +117,9 @@ async function receiveTelemetry(
         );
         let stderr = '';
         let stdout = '';
-        child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString(); });
+        child.stdout.on('data', (chunk: Buffer) => {
+            stdout += chunk.toString();
+        });
         child.stderr.on('data', (chunk: Buffer) => {
             stderr += chunk.toString();
         });
@@ -136,10 +138,16 @@ async function receiveTelemetry(
 }
 
 it('keeps development records local and emits lifecycle notifications with OTLP configured', async () => {
-    expect(await receiveTelemetry((endpoint) => ({
-        OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
-        OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: `${endpoint}/logs`,
-    }), false, true)).toEqual([]);
+    expect(
+        await receiveTelemetry(
+            (endpoint) => ({
+                OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
+                OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: `${endpoint}/logs`,
+            }),
+            false,
+            true,
+        ),
+    ).toEqual([]);
 });
 
 it('exports WARN and ERROR independently of sampling and keeps a sampled parent at root ratio 0', async () => {
