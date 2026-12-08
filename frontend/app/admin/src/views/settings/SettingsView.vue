@@ -143,6 +143,7 @@
                 </STListItem>
 
                 <STListItem
+                    v-if="!dataRetentionEnabled"
                     :selectable="true"
                     class="left-center"
                     @click="$navigate(Routes.DataPermissions)"
@@ -164,6 +165,7 @@
                 </STListItem>
 
                 <STListItem
+                    v-if="!dataRetentionEnabled"
                     :selectable="true"
                     class="left-center"
                     @click="$navigate(Routes.Terms)"
@@ -178,6 +180,29 @@
                     </h2>
                     <p class="style-description-small">
                         {{ $t("%5l") }}
+                    </p>
+                    <template #right>
+                        <span class="icon arrow-right-small gray" />
+                    </template>
+                </STListItem>
+
+                <STListItem
+                    v-if="dataRetentionEnabled"
+                    :selectable="true"
+                    class="left-center"
+                    data-testid="open-privacy-and-data"
+                    @click="$navigate(Routes.PrivacyAndData)"
+                >
+                    <template #left>
+                        <img
+                            src="@stamhoofd/assets/images/illustrations/privacy-policy.svg"
+                        >
+                    </template>
+                    <h2 class="style-title-list">
+                        {{ $t('Privacy en gegevens') }}
+                    </h2>
+                    <p class="style-description-small">
+                        {{ $t('Toestemming en voorwaarden') }}
                     </p>
                     <template #right>
                         <span class="icon arrow-right-small gray" />
@@ -333,6 +358,7 @@ import type {
 import {
     DataPermissionsSettings,
     FinancialSupportSettings,
+    isDataRetentionEnabled,
     Platform,
     PlatformConfig,
 } from '@stamhoofd/structures';
@@ -358,9 +384,11 @@ enum Routes {
     Labs = 'experimenten',
     OrganizationRecordConfiguration = 'organisatie-gegevens',
     Mailchimp = 'mailchimp',
+    PrivacyAndData = 'privacy-en-gegevens',
 }
 
 const platform = usePlatform();
+const dataRetentionEnabled = computed(() => isDataRetentionEnabled({ platformFeatureFlags: platform.value.config.featureFlags, organizationFeatureFlags: null }));
 const patchPlatform = usePatchPlatform();
 const $feature = useFeatureFlag();
 
@@ -530,6 +558,10 @@ defineRoutes([
         url: Routes.DefaultAgeGroups,
         present: 'popup',
         component: async () => (await import('./default-age-groups/EditDefaultAgeGroupsView.vue')).default,
+    },
+    {
+        url: Routes.PrivacyAndData,
+        component: async () => (await import('./PrivacyAndDataView.vue')).default,
     },
     {
         url: Routes.Terms,

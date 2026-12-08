@@ -59,7 +59,22 @@
                     </template>
                 </STListItem>
 
-                <STListItem v-if="!isPlatform" :selectable="true" class="left-center" @click="$navigate(Routes.Privacy)">
+                <STListItem v-if="!isPlatform && dataRetentionFeature" :selectable="true" class="left-center" data-testid="open-privacy-and-data" @click="$navigate(Routes.PrivacyAndData)">
+                    <template #left>
+                        <img src="@stamhoofd/assets/images/illustrations/privacy-policy.svg">
+                    </template>
+                    <h2 class="style-title-list">
+                        {{ $t('Privacy en gegevens') }}
+                    </h2>
+                    <p class="style-description-small">
+                        {{ $t('Privacyvoorwaarden en toestemming') }}
+                    </p>
+                    <template #right>
+                        <span class="icon arrow-right-small gray" />
+                    </template>
+                </STListItem>
+
+                <STListItem v-if="!isPlatform && !dataRetentionFeature" :selectable="true" class="left-center" @click="$navigate(Routes.Privacy)">
                     <template #left>
                         <img src="@stamhoofd/assets/images/illustrations/privacy-policy.svg">
                     </template>
@@ -332,7 +347,7 @@ import { defineRoutes, useNavigate } from '@stamhoofd/browser-navigation';
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import type { LoginMethodConfig } from '@stamhoofd/structures';
-import { DataPermissionsSettings, DetailedPayableBalance, EmailTemplate, EmailTemplateType, FinancialSupportSettings, getDataPermissionSettingsOrDefault, getFinancialSupportSettingsOrDefault, LoginMethod, LoginProviderType, Organization, OrganizationMetaData } from '@stamhoofd/structures';
+import { DataPermissionsSettings, DetailedPayableBalance, EmailTemplate, EmailTemplateType, FinancialSupportSettings, getDataPermissionSettingsOrDefault, getFinancialSupportSettingsOrDefault, isDataRetentionEnabled, LoginMethod, LoginProviderType, Organization, OrganizationMetaData } from '@stamhoofd/structures';
 import { computed } from 'vue';
 
 import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization.ts';
@@ -360,6 +375,7 @@ enum Routes {
     DataPermissions = 'toestemming-gegevensverzameling',
     Invoices = 'uitgaande-facturen',
     Mailchimp = 'mailchimp',
+    PrivacyAndData = 'privacy-en-gegevens',
 }
 
 const isPlatform = STAMHOOFD.userMode === 'platform';
@@ -369,6 +385,10 @@ const organization = useRequiredOrganization();
 const patchOrganization = usePatchOrganization();
 const uitpasFeature = useFeatureFlagComputed('uitpas');
 const mailchimpFeature = useFeatureFlagComputed('mailchimp');
+const dataRetentionFeature = computed(() => isDataRetentionEnabled({
+    platformFeatureFlags: platform.value.config.featureFlags,
+    organizationFeatureFlags: organization.value.privateMeta?.featureFlags ?? [],
+}));
 
 defineRoutes([
     {
@@ -384,6 +404,10 @@ defineRoutes([
     {
         url: Routes.Members,
         component: async () => (await import('./MembersSettingsView.vue')).default,
+    },
+    {
+        url: Routes.PrivacyAndData,
+        component: async () => (await import('./PrivacyAndDataView.vue')).default,
     },
     {
         url: Routes.Personalization,
