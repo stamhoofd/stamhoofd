@@ -112,6 +112,9 @@ export enum AuditLogType {
      */
     UserTwoFactorReset = 'UserTwoFactorReset',
 
+    // Data retention
+    DataRetentionPolicyChanged = 'DataRetentionPolicyChanged',
+
     // Impersonation
     UserImpersonated = 'UserImpersonated',
 
@@ -157,6 +160,12 @@ export enum AuditLogType {
     EventNotificationEdited = 'EventNotificationEdited',
     EventNotificationDeleted = 'EventNotificationDeleted',
 }
+
+/**
+ * Logs about the retention terms themselves. They are kept for a fixed 5 years: the retention term of the audit log never applies to them,
+ * so nobody can shorten a term and remove the proof of that change at the same time.
+ */
+export const FixedRetentionAuditLogTypes: AuditLogType[] = [AuditLogType.DataRetentionPolicyChanged];
 
 export function getAuditLogTypeName(type: AuditLogType): string {
     switch (type) {
@@ -255,6 +264,9 @@ export function getAuditLogTypeName(type: AuditLogType): string {
             return $t('%ZgW');
         case AuditLogType.UserTwoFactorReset:
             return $t('%a9s');
+
+        case AuditLogType.DataRetentionPolicyChanged:
+            return $t('Gewijzigde bewaartermijnen');
 
         case AuditLogType.UserImpersonated:
             return $t('%Zn3');
@@ -434,6 +446,9 @@ export function getAuditLogTypeIcon(type: AuditLogType): [icon: string, subIcon?
             return ['recovery-keys', 'sync stroke'];
         case AuditLogType.UserTwoFactorReset:
             return ['key', 'trash red stroke'];
+
+        case AuditLogType.DataRetentionPolicyChanged:
+            return ['privacy', 'edit stroke'];
 
         case AuditLogType.UserImpersonated:
             return ['user', 'eye'];
@@ -623,6 +638,9 @@ function getAuditLogTypeTitleTemplate(type: AuditLogType): string {
         case AuditLogType.UserTwoFactorReset:
             return $t('%aA5');
 
+        case AuditLogType.DataRetentionPolicyChanged:
+            return $t('{{u}} wijzigde de bewaartermijn van {{term}} van ‘{{before}}’ naar ‘{{after}}’');
+
         case AuditLogType.UserImpersonated:
             return $t('%Zms');
 
@@ -801,6 +819,9 @@ export function getAuditLogTypeReplacements(type: AuditLogType): string[] {
         case AuditLogType.UserTwoFactorMethodAdded:
         case AuditLogType.UserTwoFactorMethodDeleted:
             return ['u', 'method'];
+
+        case AuditLogType.DataRetentionPolicyChanged:
+            return ['u', 'term', 'before', 'after'];
 
         case AuditLogType.UserImpersonated:
             return ['u', 'u2'];
