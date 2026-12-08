@@ -100,6 +100,58 @@ describe('DateSelection', async () => {
         expect(Formatter.day(emitted)).toBe('20');
     });
 
+    describe('props.time with props.min and props.max', () => {
+        // Range: 1 August 2024 14:00 until 5 August 2024 14:00
+        const min = new Date(Date.UTC(2024, 7, 1, 14, 0, 0));
+        const max = new Date(Date.UTC(2024, 7, 5, 14, 0, 0));
+        const startTime = { hours: 0, minutes: 0, seconds: 0 };
+        const endTime = { hours: 23, minutes: 59, seconds: 59, millisecond: 999 };
+
+        async function typeDate(time: typeof startTime, text: string) {
+            const wrapper = await createWrapper({
+                modelValue: new Date(Date.UTC(2024, 7, 3, 12, 0, 0)),
+                min,
+                max,
+                time,
+            });
+
+            const { dayEl } = getInputs(wrapper);
+            await userEvent.click(dayEl);
+            await userEvent.clear(dayEl);
+            await userEvent.keyboard(text);
+
+            await userEvent.click(document.body);
+            await wrapper.vm.$nextTick();
+
+            return wrapper.props('modelValue') as Date;
+        }
+
+        test('selecting the min day as start date uses the min time', async () => {
+            Formatter.timezone = 'UTC';
+            expect((await typeDate(startTime, '01082024')).toISOString()).toBe('2024-08-01T14:00:00.000Z');
+        });
+
+        test('selecting a later day as start date uses the start time', async () => {
+            Formatter.timezone = 'UTC';
+            expect((await typeDate(startTime, '02082024')).toISOString()).toBe('2024-08-02T00:00:00.000Z');
+        });
+
+        test('selecting the min day as end date uses the end time', async () => {
+            Formatter.timezone = 'UTC';
+            expect((await typeDate(endTime, '01082024')).toISOString()).toBe('2024-08-01T23:59:59.999Z');
+        });
+
+        test('selecting the max day as end date uses the max time', async () => {
+            Formatter.timezone = 'UTC';
+            expect((await typeDate(endTime, '05082024')).toISOString()).toBe('2024-08-05T14:00:00.000Z');
+        });
+
+        test('a day after max is clamped to max', async () => {
+            Formatter.timezone = 'UTC';
+            expect((await typeDate(endTime, '10082024')).toISOString()).toBe('2024-08-05T14:00:00.000Z');
+        });
+    });
+
     describe('props.min and props.max year constraints', () => {
         test('year is clamped to props.max year when user types a value beyond max', async () => {
             Formatter.timezone = 'UTC';

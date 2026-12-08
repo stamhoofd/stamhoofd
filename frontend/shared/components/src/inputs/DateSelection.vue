@@ -520,59 +520,24 @@ function emitDateTime(dateTime: DateTime | null): void {
 }
 
 function limitDateTime(dateTime: DateTime): DateTime | null {
-    const original = dateTime;
     const max = DateTime.fromJSDate(props.max).setZone(Formatter.timezone);
     const min = DateTime.fromJSDate(props.min).setZone(Formatter.timezone);
 
     dateTime = setTime(dateTime);
 
+    // Clamp to min or max instead of skipping the day, so the first and last day stay selectable when the time falls outside the range
     if (dateTime > max) {
-        if (isFull(dateTime.year.toString(), yearConfig)) {
-            dateTime = max;
-
-            if (props.time !== null) {
-                dateTime = setTime(dateTime);
-
-                if (dateTime > max) {
-                // To fix infinite loop, we'll need to decrease the day with 1
-                    dateTime = dateTime.minus({ day: 1 });
-                    dateTime = setTime(dateTime);
-                }
-            }
-        } else {
+        if (!isFull(dateTime.year.toString(), yearConfig)) {
             return null;
         }
+        dateTime = max;
     }
 
     if (dateTime < min) {
-        if (isFull(dateTime.year.toString(), yearConfig)) {
-            dateTime = min;
-
-            if (props.time !== null) {
-                dateTime = setTime(dateTime);
-
-                if (dateTime < min) {
-                // To fix infinite loop, we'll need to increase the day with 1
-                    dateTime = dateTime.plus({ day: 1 });
-                    dateTime = setTime(dateTime);
-                }
-            }
-        } else {
+        if (!isFull(dateTime.year.toString(), yearConfig)) {
             return null;
         }
-    }
-
-    if (dateTime > max) {
-        console.warn('Impossible to set time between min and max date');
-        // check if datetime is closer to min or max
-        const dayWithTime = setTime(original > max ? max : min);
-        if (dayWithTime > max) {
-            // set to max if closer to max
-            dateTime = max;
-        } else {
-            // set to min if closer to min
-            dateTime = min;
-        }
+        dateTime = min;
     }
 
     return dateTime;
