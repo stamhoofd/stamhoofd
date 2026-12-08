@@ -27,12 +27,12 @@
         "@stamhoofd/node-dev-tools": "workspace:*"
     },
     "devDependencies": {
-        "@nuxt/schema": "4.7.0",
+        "@nuxt/schema": "4.7.1",
         "nitropack": "2.14.0",
         "h3": "1.15.11"
     },
     "peerDependencies": {
-        "@nuxt/schema": "^4.7.0",
+        "@nuxt/schema": "^4.7.1",
         "h3": "^1.15.0",
         "nitropack": "~2.14.0"
     },

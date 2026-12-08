@@ -19,7 +19,7 @@
         "@stamhoofd/scss": "workspace:*",
         "docus": "5.15.1",
         "better-sqlite3": "12.11.1",
-        "nuxt": "4.7.0"
+        "nuxt": "4.7.1"
     },
     "devDependencies": {
         "@stamhoofd/node-dev-tools": "workspace:*",
