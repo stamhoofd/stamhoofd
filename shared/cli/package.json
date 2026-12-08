@@ -41,7 +41,7 @@
     },
     "dependencies": {
         "@anthropic-ai/sdk": "0.137.0",
-        "@aws-sdk/client-s3": "3.1180.0",
+        "@aws-sdk/client-s3": "3.1182.0",
         "@stamhoofd/common-opentelemetry-decorators": "workspace:*",
         "@inquirer/prompts": "7.10.1",
         "@stamhoofd/node-application-development": "workspace:*",
