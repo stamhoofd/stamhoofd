@@ -20,7 +20,13 @@ export type MemberRetentionFacts = {
      * Only registrations that were registered. The end date is the deactivation date when that is earlier,
      * and falls back to the end of the group or the period.
      */
-    registrations: { organizationId: string; periodId: string; endDate: Date }[];
+    registrations: {
+        id: string;
+        groupId: string;
+        organizationId: string;
+        periodId: string;
+        endDate: Date;
+    }[];
     /**
      * Without deleted memberships.
      */
@@ -156,6 +162,8 @@ export class DataRetentionFactsLoader {
                 continue;
             }
             facts.get(registration.memberId)!.registrations.push({
+                id: registration.id,
+                groupId: registration.groupId,
                 organizationId: registration.organizationId,
                 periodId: registration.periodId,
                 endDate:

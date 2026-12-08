@@ -1,0 +1,74 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { AuditLog, Document, Member, Organization, Registration } from '@stamhoofd/models';
+
+import { SetupStepUpdater } from '../../helpers/SetupStepUpdater.js';
+import { AuditLogService } from '../AuditLogService.js';
+import { DeletionLogService } from '../DeletionLogService.js';
+import { GroupService } from '../GroupService.js';
+import { RegistrationService } from '../RegistrationService.js';
+import { DataRetentionMemberAnonymizer } from './DataRetentionMemberAnonymizer.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
+
+/**
+ * Deletes a member completely when its term for full deletion passed, or when it never had a registration.
+ * Registrations, memberships, responsibilities and documents go with it.
+ *
+ * Balance items stay: they follow the term of payments. They keep what they were for, but lose the name of the member
+ * and their memberId. Unlike MemberDeletionService, this never cancels or deletes open balance items.
+ */
+export class DataRetentionMemberDeleter {
+    static async delete(memberId: string): Promise<void> {
+        const member = await Member.getByID(memberId);
+        if (!member) {
+            return;
+        }
+
+        // Logged first: a restored backup, or a failure halfway, deletes the member again the next night
+        await DeletionLogService.add('retention-deleted-member', member.id);
+
+        // Clears the personal data in the rows that stay: balance items, email recipients, notifications and the logs about balance items
+        await DataRetentionMemberAnonymizer.anonymize(member.id);
+
+        const registrations = await Registration.select().where('memberId', member.id).fetch();
+        const updateGroups = new Set(registrations.map((registration) => registration.groupId));
+        const updateOrganizations = new Set(
+            registrations.map((registration) => registration.organizationId),
+        );
+
+        try {
+            await AuditLogService.disable(async () => {
+                for (const document of await Document.select()
+                    .where('memberId', member.id)
+                    .fetch()) {
+                    await document.delete();
+                }
+
+                for (const registration of registrations) {
+                    // Frees the stock that the registration reserved
+                    await RegistrationService.deleteForDeletedMember(registration.id);
+                }
+
+                await AuditLog.delete().where('objectId', member.id);
+
+                // Memberships, responsibilities and invitations are deleted by the database. Balance items and accounts lose their memberId.
+                await member.delete();
+            });
+        } finally {
+            for (const groupId of updateGroups) {
+                await GroupService.updateOccupancy(groupId);
+            }
+
+            for (const organization of await Organization.getByIDs(...updateOrganizations)) {
+                SetupStepUpdater.updateForOrganization(organization).catch((e) => {
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to update organization setup after member deletion',
+                        attributes: { errorType: errorDiagnostics(e).errorType },
+                    });
+                });
+            }
+        }
+    }
+}

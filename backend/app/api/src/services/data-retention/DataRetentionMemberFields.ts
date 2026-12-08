@@ -1,0 +1,68 @@
+import type { MemberDetails } from '@stamhoofd/structures';
+import { Address, DataRetentionMemberField, Gender } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
+
+/**
+ * Only the year of the birth date is kept, stored as 1 January of that year. The column, the age filters and the
+ * statistics keep working this way. The year is read in Belgian time, like trackedAgeForYear.
+ * Noon in UTC is the same day in every European timezone.
+ */
+export function keepBirthYear(birthDay: Date | null): Date | null {
+    if (!birthDay) {
+        return null;
+    }
+    const year = Formatter.luxon(birthDay).year;
+    return new Date(Date.UTC(year, 0, 1, 12));
+}
+
+/**
+ * Only the postal code and the country are kept: a postal code alone is ambiguous between countries.
+ */
+export function keepPostalCode(address: Address | null): Address | null {
+    if (!address || !address.postalCode) {
+        return null;
+    }
+    return Address.create({ postalCode: address.postalCode, country: address.country });
+}
+
+/**
+ * Erases one built-in field of a member. The birth year and the postal code are kept, like when anonymizing.
+ */
+export function eraseMemberField(details: MemberDetails, field: DataRetentionMemberField) {
+    switch (field) {
+        case DataRetentionMemberField.FinancialSupport:
+            details.requiresFinancialSupport = null;
+            return;
+        case DataRetentionMemberField.Gender:
+            details.gender = Gender.Other;
+            return;
+        case DataRetentionMemberField.BirthDay:
+            details.birthDay = keepBirthYear(details.birthDay);
+            return;
+        case DataRetentionMemberField.NationalRegisterNumber:
+            details.nationalRegisterNumber = null;
+            return;
+        case DataRetentionMemberField.Parents:
+            details.parents = [];
+            return;
+        case DataRetentionMemberField.Phone:
+            details.phone = null;
+            details.unverifiedPhones = [];
+            return;
+        case DataRetentionMemberField.EmailAddress:
+            details.email = null;
+            details.alternativeEmails = [];
+            details.unverifiedEmails = [];
+            return;
+        case DataRetentionMemberField.Address:
+            details.address = keepPostalCode(details.address);
+            details.unverifiedAddresses = [];
+            return;
+        case DataRetentionMemberField.EmergencyContacts:
+            details.emergencyContacts = [];
+            return;
+        case DataRetentionMemberField.UitpasNumber:
+            details.uitpasNumberDetails = null;
+            return;
+    }
+}

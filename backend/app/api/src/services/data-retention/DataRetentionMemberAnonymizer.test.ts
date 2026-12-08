@@ -47,6 +47,8 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { FileStorageMocker } from '../../../tests/helpers/FileStorageMocker.js';
 import { deleteUnusedUploadedFiles } from '../../crons/delete-unused-uploaded-files.js';
+import { replayDeletionLog } from '../../crons/replay-deletion-log.js';
+import { DeletionLogService } from '../DeletionLogService.js';
 import { UploadedFileService } from '../UploadedFileService.js';
 import { DataRetentionMemberAnonymizer } from './DataRetentionMemberAnonymizer.js';
 
@@ -179,6 +181,23 @@ async function createFilledMember(organization: Organization) {
     ]);
     await balanceItem.save();
 
+    // BalanceItemLogger puts the name of the member in every log about its balance items
+    const balanceItemLog = new AuditLog();
+    balanceItemLog.type = AuditLogType.BalanceItemEdited;
+    balanceItemLog.organizationId = organization.id;
+    balanceItemLog.objectId = balanceItem.id;
+    balanceItemLog.replacements = new Map([
+        [
+            'm',
+            AuditLogReplacement.create({
+                id: member.id,
+                value: MARK,
+                type: AuditLogReplacementType.Member,
+            }),
+        ],
+    ]);
+    await balanceItemLog.save();
+
     const notification = new Notification();
     notification.type = NotificationType.RegistrationCreated;
     notification.organizationId = organization.id;
@@ -244,6 +263,10 @@ async function getStoredRows(memberId: string) {
     ] as const) {
         rows.push(...(await SQL.select().from(table).where(column, memberId).fetch()));
     }
+    const balanceItemIds = (await BalanceItem.select('id').where('memberId', memberId).fetch()).map(
+        (item) => item.id,
+    );
+    rows.push(...(await SQL.select().from('audit_logs').where('objectId', balanceItemIds).fetch()));
     rows.push(...(await SQL.select().from('notifications').fetch()));
     return JSON.stringify(rows);
 }
@@ -284,6 +307,45 @@ describe('DataRetentionMemberAnonymizer', () => {
         expect(reloaded.anonymizedAt).toBeInstanceOf(Date);
         expect(reloaded.details.recordAnswers.size).toBe(0);
         expect(reloaded.details.parents).toHaveLength(0);
+    });
+
+    test('The postal code and the birth year are kept', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const { member } = await createFilledMember(organization);
+
+        await DataRetentionMemberAnonymizer.anonymize(member.id);
+
+        const reloaded = (await Member.getByID(member.id))!;
+        expect(reloaded.details.address?.postalCode).toBe('9000');
+        expect(reloaded.details.address?.country).toBe(Country.Belgium);
+        expect(reloaded.details.address?.street).toBe('');
+        expect(reloaded.details.address?.city).toBe('');
+        expect(reloaded.details.birthDay?.toISOString()).toBe('2010-01-01T12:00:00.000Z');
+        expect(reloaded.birthDay).toBe('2010-01-01');
+        expect(reloaded.details.trackedAgeForYear(2026)).toBe(16);
+    });
+
+    test('A member that a restored backup brought back is anonymized again', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const { member } = await createFilledMember(organization);
+        const backup = (await Member.getByID(member.id))!.details.clone();
+
+        await DataRetentionMemberAnonymizer.anonymize(member.id);
+        expect((await DeletionLogService.getAll()).map((entry) => [entry.type, entry.id])).toEqual([
+            ['anonymized-member', member.id],
+        ]);
+
+        // Restore the backup
+        const restored = (await Member.getByID(member.id))!;
+        restored.details = backup;
+        restored.anonymizedAt = null;
+        await restored.save();
+        expect(await getStoredRows(member.id)).toContain(MARK);
+
+        await replayDeletionLog(new Date());
+
+        expect(await getStoredRows(member.id)).not.toContain(MARK);
+        expect((await Member.getByID(member.id))!.anonymizedAt).toBeInstanceOf(Date);
     });
 
     test('The bookkeeping and the registrations stay the same', async () => {
