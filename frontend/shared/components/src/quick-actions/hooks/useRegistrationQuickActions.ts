@@ -522,12 +522,16 @@ export async function getFeaturedEventsForFamily({ context, family, owner }: { c
         const maxStartDate = new Date(currentTime);
         maxStartDate.setFullYear(maxStartDate.getFullYear() + 1);
 
+        const organizationFilter: StamhoofdFilter = {
+            organizationId: {
+                $in: uniqueOrganizationIds,
+            },
+        };
+
         const filter: StamhoofdFilter = [
+            // national activities have no organizationId, so include the events members are invited for separately
+            eventGroupsFilter ? { $or: [organizationFilter, eventGroupsFilter] } : organizationFilter,
             {
-                'organizationId': {
-                    // automatically converts to $eq if size is 1?
-                    $in: uniqueOrganizationIds,
-                },
                 // with group or webshop
                 '$or': [
                     {
