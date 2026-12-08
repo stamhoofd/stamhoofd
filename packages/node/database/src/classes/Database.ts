@@ -12,8 +12,14 @@ const tracer = trace.getTracer('@stamhoofd/node-database');
 let checkoutDuration: Histogram | undefined;
 let executionDuration: Histogram | undefined;
 onApplicationMeter((meter) => {
-    checkoutDuration = meter?.createHistogram('stamhoofd.db.acquire.duration.milliseconds', durationOptions);
-    executionDuration = meter?.createHistogram('stamhoofd.db.execute.duration.milliseconds', durationOptions);
+    checkoutDuration = meter?.createHistogram(
+        'stamhoofd.db.acquire.duration.milliseconds',
+        durationOptions,
+    );
+    executionDuration = meter?.createHistogram(
+        'stamhoofd.db.execute.duration.milliseconds',
+        durationOptions,
+    );
 });
 export type SQLResultRow = Record<string, DatabaseStoredValue>;
 export type SQLResultNamespacedRow = Record<string, SQLResultRow>;
@@ -192,7 +198,11 @@ export class DatabaseInstance {
 
     async getConnection(): Promise<mysql.PoolConnection> {
         // Todo: use the settings here to provide a good connection pool
-        return await this.traceOperation('acquire', () => this.pool.getConnection(), checkoutDuration);
+        return await this.traceOperation(
+            'acquire',
+            () => this.pool.getConnection(),
+            checkoutDuration,
+        );
     }
 
     /// Returns the connection of the transaction that is running in the current async context, if any.
@@ -419,7 +429,10 @@ export class DatabaseInstance {
                         span.setStatus({ code: SpanStatusCode.ERROR });
                         throw error;
                     } finally {
-                        histogram?.record(performance.now() - start, acquire ? { outcome } : { operation, outcome });
+                        histogram?.record(
+                            performance.now() - start,
+                            acquire ? { outcome } : { operation, outcome },
+                        );
                         span.end();
                     }
                 },
@@ -438,7 +451,12 @@ export class DatabaseInstance {
         options: mysql.QueryOptions,
         traceTables?: TraceTables,
     ): Promise<[any, mysql.FieldPacket[] | undefined]> {
-        return await this.traceOperation(operation, () => connection.query(options), executionDuration, traceTables);
+        return await this.traceOperation(
+            operation,
+            () => connection.query(options),
+            executionDuration,
+            traceTables,
+        );
     }
 
     select(
