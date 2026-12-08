@@ -61,12 +61,19 @@ const props = withDefaults(
 const emit = defineEmits<{
     'patch:categories': [patch: PatchableArrayAutoEncoder<RecordCategory>];
     'edit': [category: RecordCategory];
-    'add': [category: RecordCategory | undefined];
+    'add': [category: RecordCategory | undefined, duplicatedFromId?: string];
 }>();
 
 const filterDescription = computed(() => props.category.filter ? propertyFilterToString(props.category.filter, filterBuilderForCategory()) : '');
 const { addArrayPatch } = useEmitPatchArray<typeof props, 'categories', RecordCategory>(props, emit, 'categories' as const);
 const { up, down } = usePatchMoveUpDownSingle(props.category.id, props.categories, addArrayPatch);
+
+/**
+ * A copy gets new ids: its editor starts from the term of this category, see EditRecordCategoryView.
+ */
+function duplicateCategory() {
+    emit('add', props.category.duplicate(), props.category.id);
+}
 
 function showContextMenu(event: MouseEvent) {
     const menu = new ContextMenu([
@@ -79,7 +86,7 @@ function showContextMenu(event: MouseEvent) {
             new ContextMenuItem({
                 name: $t('%10n'),
                 icon: 'copy',
-                action: () => addCategory(props.category.duplicate()),
+                action: () => duplicateCategory(),
             }),
             new ContextMenuItem({
                 name: $t('%11e'),

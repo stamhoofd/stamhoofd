@@ -1,0 +1,181 @@
+// test should always be imported first
+import { setup, test } from '../test-fixtures/base.js';
+setup();
+
+// other imports
+import type { Page } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { SessionService } from '@stamhoofd/backend/services/SessionService';
+import type { Organization, User } from '@stamhoofd/models';
+import { STPackageService } from '@stamhoofd/backend/tests/helpers';
+import { DataRetentionPolicy, Group, GroupFactory, Organization as OrganizationModel, OrganizationFactory, OrganizationRegistrationPeriodFactory, Platform, RegistrationPeriod, UserFactory } from '@stamhoofd/models';
+import { appToUri, DataRetentionKey, DataRetentionMemberField, getDataRetentionMemberFieldKey, getDataRetentionRecordCategoryKey, GroupCategory, GroupCategorySettings, Permissions, RecordCategory, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { TestUtils } from '@stamhoofd/test-utils';
+import { WorkerData } from '../helpers/index.js';
+
+const PASSWORD = 'testAbc123456';
+const nationalRegisterNumberKey = getDataRetentionMemberFieldKey(DataRetentionMemberField.NationalRegisterNumber);
+
+async function loginAs({ page, user, fresh }: { page: Page; user: User; fresh: boolean }) {
+    const token = await SessionService.createSession(user, { authenticatedAt: fresh ? new Date() : null });
+    const tokenString = JSON.stringify(new TokenStruct(token).encode({ version: Version }));
+    const organizationId = user.organizationId;
+    await page.addInitScript(({ organizationId, tokenString }) => {
+        window.localStorage.setItem('token-' + organizationId, tokenString);
+    }, { organizationId, tokenString });
+}
+
+async function selectTab(page: Page, tabId: string) {
+    await expect(page.locator('[data-testid="tab-button"]:visible').first()).toBeVisible();
+    const directTab = page.locator(`[data-testid="tab-button"][data-tab-id="${tabId}"]:visible`).first();
+    if (await directTab.count() > 0) {
+        await directTab.click();
+        return;
+    }
+    await page.locator('[data-testid="tab-button"][data-tab-id="more"]:visible').first().click();
+    await page.locator(`[data-testid="tab-dropdown-item"][data-tab-id="${tabId}"]:visible`).first().click();
+}
+
+function activePopup(page: Page) {
+    return page.locator('div.popup.focused').last();
+}
+
+async function createOrganizationWithAdmin() {
+    // In userMode organization, both the platform and the organization have to turn it on
+    const platform = await Platform.getForEditing();
+    platform.config.featureFlags = [...platform.config.featureFlags.filter(f => f !== 'data-retention'), 'data-retention'];
+    await platform.save();
+
+    const created = await new OrganizationFactory({ packages: [STPackageBundle.Members] }).create();
+    await STPackageService.updateOrganizationPackages(created.id);
+    const organization = (await OrganizationModel.getByID(created.id))!;
+    organization.privateMeta.featureFlags = ['data-retention'];
+    await organization.save();
+
+    const admin = await new UserFactory({
+        organization,
+        email: `data-retention-${Math.random().toString(36).slice(2)}@example.com`,
+        password: PASSWORD,
+        permissions: Permissions.create({ level: PermissionLevel.Full }),
+    }).create();
+    return { organization, admin };
+}
+
+async function openMembers(page: Page, organization: Organization) {
+    await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}`);
+    await selectTab(page, 'settings');
+    await page.getByTestId('open-privacy-and-data').click();
+    await page.getByTestId('open-data-retention-settings').click();
+    await activePopup(page).getByTestId('data-retention-members').click();
+    await expect(page.getByTestId('data-retention-members-view')).toBeVisible();
+}
+
+async function eraseNationalRegisterNumberAfter(page: Page, years: string) {
+    const row = page.getByTestId('data-retention-row-' + nationalRegisterNumberKey);
+    await row.click();
+    const input = row.getByRole('textbox');
+    await input.fill(years);
+    await input.blur();
+}
+
+async function getStored(organization: Organization, key: string) {
+    return await DataRetentionPolicy.select()
+        .where('organizationId', organization.id)
+        .where('key', key)
+        .first(false);
+}
+
+test.describe('Data retention of members @data-retention', () => {
+    test.beforeAll(() => {
+        TestUtils.setPermanentEnvironment('userMode', 'organization');
+        TestUtils.setPermanentEnvironment('singleOrganization', undefined);
+    });
+
+    test.afterAll(async () => {
+        await WorkerData.resetDatabase();
+    });
+
+    test('a field can be erased sooner than anonymizing', async ({ page }) => {
+        const { organization, admin } = await createOrganizationWithAdmin();
+        await loginAs({ page, user: admin, fresh: true });
+        await openMembers(page, organization);
+
+        await eraseNationalRegisterNumberAfter(page, '2');
+        await page.getByTestId('data-retention-members-view').getByRole('button', { name: 'Opslaan' }).click();
+        await expect(page.getByTestId('data-retention-members-view')).toBeHidden();
+
+        await expect(activePopup(page).getByTestId('data-retention-members')).toContainText('1 sneller gewist');
+        expect((await getStored(organization, nationalRegisterNumberKey))?.months).toBe(24);
+        // Unchanged terms are not stored, so they keep following the default
+        expect(await getStored(organization, DataRetentionKey.Members)).toBeNull();
+    });
+
+    test('a field cannot be kept longer than anonymizing', async ({ page }) => {
+        const { organization, admin } = await createOrganizationWithAdmin();
+        await loginAs({ page, user: admin, fresh: true });
+        await openMembers(page, organization);
+
+        await eraseNationalRegisterNumberAfter(page, '6');
+        await page.getByTestId('data-retention-members-view').getByRole('button', { name: 'Opslaan' }).click();
+
+        await expect(page.getByTestId('data-retention-row-' + nationalRegisterNumberKey)).toContainText('Kies een termijn van maximaal 5 jaar');
+        expect(await getStored(organization, nationalRegisterNumberKey)).toBeNull();
+    });
+
+    test('a session that is not fresh confirms the password before saving', async ({ page }) => {
+        const { organization, admin } = await createOrganizationWithAdmin();
+        await loginAs({ page, user: admin, fresh: false });
+        await openMembers(page, organization);
+
+        await eraseNationalRegisterNumberAfter(page, '2');
+        await page.getByTestId('data-retention-members-view').getByRole('button', { name: 'Opslaan' }).click();
+
+        const reauthView = page.getByTestId('reauthenticate-view');
+        await expect(reauthView).toBeVisible({ timeout: 20_000 });
+        await reauthView.getByTestId('reauth-password').fill(PASSWORD);
+        await reauthView.getByTestId('reauth-submit').click();
+        await expect(reauthView).toBeHidden({ timeout: 20_000 });
+
+        await expect(page.getByTestId('data-retention-members-view')).toBeHidden();
+        expect((await getStored(organization, nationalRegisterNumberKey))?.months).toBe(24);
+    });
+
+    test('a record category of a group gets its term when the group is saved', async ({ page, pages }) => {
+        const { organization, admin } = await createOrganizationWithAdmin();
+        const period = (await RegistrationPeriod.getByID(organization.periodId))!;
+        const organizationPeriod = await new OrganizationRegistrationPeriodFactory({ organization, period }).create();
+        const group = await new GroupFactory({ organization, period, name: new TranslatedString('Kapoenen') }).create();
+        const category = RecordCategory.create({ name: new TranslatedString('Kampvragen') });
+        group.settings.recordCategories = [category];
+        await group.save();
+
+        // The group must be part of a category to show up in the period groups
+        const groupCategory = GroupCategory.create({ settings: GroupCategorySettings.create({ name: 'Takken' }), groupIds: [group.id] });
+        organizationPeriod.settings.categories.push(groupCategory);
+        organizationPeriod.settings.rootCategory?.categoryIds.push(groupCategory.id);
+        await organizationPeriod.save();
+
+        await loginAs({ page, user: admin, fresh: true });
+        await pages.groupOverview({ group: (await Group.getByID(group.id))!, organization }).goto();
+        await page.getByRole('heading', { name: 'Algemeen' }).click();
+
+        await page.getByText('Kampvragen').click();
+        const section = page.getByTestId('record-category-retention');
+        await expect(section).toContainText('Sneller wissen dan de termijn van leden (5 jaar)');
+        await section.getByTestId('record-category-retention-enabled').click();
+        const input = section.getByRole('textbox');
+        await input.fill('1');
+        await input.blur();
+        await page.getByTestId('save-view').last().getByTestId('save-button').click();
+        await expect(section).toBeHidden();
+
+        // Closing the record category stores nothing yet
+        const key = getDataRetentionRecordCategoryKey(category.id);
+        expect(await getStored(organization, key)).toBeNull();
+
+        await page.locator('.group-edit-view').getByRole('button', { name: 'Opslaan' }).click();
+        await expect(page.locator('.group-edit-view')).toBeHidden();
+        expect((await getStored(organization, key))?.months).toBe(12);
+    });
+});

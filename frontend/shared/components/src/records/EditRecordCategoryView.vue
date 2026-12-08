@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="saving" :title="title" :disabled="!hasChanges && !isNew" :deleting="deleting" @save="save" v-on="!isNew ? {delete: deleteMe} : {}">
+    <SaveView :loading="saving" :title="title" :disabled="!hasChanges && !hasRetentionChanges && !isNew" :deleting="deleting" @save="save" v-on="!isNew ? {delete: deleteMe} : {}">
         <h1 class="larger">
             {{ title }}
         </h1>
@@ -47,6 +47,18 @@
             </STCard>
         </STInputBox>
 
+        <div v-if="retentionEditor && isRootCategory" class="container" data-testid="record-category-retention">
+            <hr>
+            <h2>{{ $t('Bewaartermijn') }}</h2>
+            <p>{{ $t('Standaard worden de antwoorden gewist met de rest van de gegevens van het lid. Een kortere termijn start vanaf het einde van de inschrijving.') }}</p>
+            <Checkbox v-model="retentionEnabled" data-testid="record-category-retention-enabled">
+                {{ $t('Sneller wissen dan de termijn van leden ({term})', { term: formatDataRetentionMonths(retentionEditor.membersTerm) }) }}
+            </Checkbox>
+            <STInputBox v-if="retentionMonths !== null" :title="$t('Wissen na')" :error-fields="retentionKey" :error-box="errors.errorBox">
+                <DataRetentionMonthsInput v-model="retentionMonths" />
+            </STInputBox>
+        </div>
+
         <div v-if="defaultEnabled && (hasFilters || (allowChildCategories && patchedCategory.getAllRecords().length > 1))" class="container">
             <hr>
             <h2>{{ $t('%iK') }}</h2>
@@ -80,7 +92,7 @@ import { SimpleError } from '@stamhoofd/common-errors';
 import { usePop, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { ObjectWithRecords, PatchAnswers } from '@stamhoofd/structures';
-import { PropertyFilter, RecordCategory, TranslatedString } from '@stamhoofd/structures';
+import { buildDataRetentionContext, formatDataRetentionMonths, getDataRetentionRecordCategoryKey, PropertyFilter, RecordCategory, TranslatedString, validateDataRetentionTerms } from '@stamhoofd/structures';
 import { computed, reactive, ref, useTemplateRef } from 'vue';
 import { useAppContext } from '../context/appContext';
 import { ErrorBox } from '../errors/ErrorBox';
@@ -98,6 +110,7 @@ import { RecordEditorType } from './RecordEditorSettings';
 import EditRecordCategoryRecordsBox from './components/EditRecordCategoryRecordsBox.vue';
 import STInputBox from '#inputs/STInputBox.vue';
 import STCard from '#layout/STCard.vue';
+import DataRetentionMonthsInput from '#data-retention/DataRetentionMonthsInput.vue';
 
 // Define
 const props = withDefaults(defineProps<{
@@ -109,7 +122,10 @@ const props = withDefaults(defineProps<{
     allowChildCategories: boolean;
     // ids of records that already had been saved in the database
     savedRecordIds?: Set<string>;
+    // the category this one is a copy of, to start from its term
+    duplicatedFromId?: string | null;
 }>(), {
+    duplicatedFromId: null,
     savedRecordIds: () => new Set<string>(),
 });
 
@@ -127,6 +143,38 @@ const app = useAppContext();
 const type = props.settings.type;
 const isRootCategory = computed(() => patchedRootCategories.value.some(c => c.id === props.categoryId));
 const recordsBox = useTemplateRef('recordsBox');
+
+/**
+ * The term is kept in the editor of the group, and only saved together with the group.
+ */
+const retentionEditor = props.settings.dataRetention;
+const retentionKey = getDataRetentionRecordCategoryKey(props.categoryId);
+const initialRetentionMonths = retentionEditor?.getOwnTerm(retentionKey) ?? null;
+const retentionMonths = ref<number | null>(
+    props.duplicatedFromId
+        ? retentionEditor?.getOwnTerm(getDataRetentionRecordCategoryKey(props.duplicatedFromId)) ?? null
+        : initialRetentionMonths,
+);
+const hasRetentionChanges = computed(() => retentionMonths.value !== initialRetentionMonths);
+const retentionEnabled = computed({
+    get: () => retentionMonths.value !== null,
+    set: (enabled: boolean) => {
+        retentionMonths.value = enabled ? Math.min(24, retentionEditor?.membersTerm ?? 24) : null;
+    },
+});
+
+useValidation(errors.validator, () => {
+    if (!retentionEditor || !isRootCategory.value || retentionMonths.value === null) {
+        return;
+    }
+    const context = buildDataRetentionContext({
+        platformCategories: [],
+        organizationCategories: [],
+        groups: [{ recordCategories: [patchedCategory.value], isPlatformEvent: false }],
+    });
+    const lookup = retentionEditor.lookup;
+    validateDataRetentionTerms([retentionKey], key => (key === retentionKey ? retentionMonths.value : lookup(key)), context).throwIfNotEmpty();
+});
 
 // Computed
 const patchedCategory = computed(() => {
@@ -270,6 +318,9 @@ async function save() {
             saving.value = false;
             return;
         }
+        if (retentionEditor && isRootCategory.value && hasRetentionChanges.value) {
+            retentionEditor.setOwnTerm(retentionKey, retentionMonths.value);
+        }
         props.saveHandler(patch.value);
         await pop({ force: true });
     } catch (e) {
@@ -339,7 +390,7 @@ async function showExample() {
 }
 
 const shouldNavigateAway = async () => {
-    if (!hasChanges.value) {
+    if (!hasChanges.value && !hasRetentionChanges.value) {
         return true;
     }
     return await CenteredMessage.confirm($t('%A0'), $t('%4X'));

@@ -1,6 +1,6 @@
 <template>
     <LoadingViewTransition :error-box="loadingExternalOrganizerErrorBox">
-        <CategorizedView v-if="!loadingOrganizer && patchedPeriod" :title :loading="saving" :disabled="!hasChanges && !isNew" class="group-edit-view" :deleting="deleting" @save="save" v-on="!isNew ? {delete: deleteMe} : {}">
+        <CategorizedView v-if="!loadingOrganizer && patchedPeriod" :title :loading="saving" :disabled="!hasChanges && !hasDataRetentionChanges && !isNew" class="group-edit-view" :deleting="deleting" @save="save" v-on="!isNew ? {delete: deleteMe} : {}">
             <template #buttons>
                 <button v-if="!isNew && type !== GroupType.EventRegistration" class="button icon history" type="button" @click="viewAudit" />
             </template>
@@ -758,6 +758,7 @@
 
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useGroupViewLoaders } from './groupViewLoaders';
+import { useGroupDataRetention } from '#data-retention/useGroupDataRetention.ts';
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
 import OrganizationAvatar from '#context/OrganizationAvatar.vue';
 import { ErrorBox } from '#errors/ErrorBox.ts';
@@ -884,6 +885,7 @@ const forceShowRequireGroupIds = ref(false);
 const forceShowPreventGroupIds = ref(false);
 const usedStock = computed(() => patchedGroup.value.settings.getUsedStock(patchedGroup.value) || 0);
 const auth = useAuth();
+const { editor: dataRetentionEditor, hasChanges: hasDataRetentionChanges, save: saveDataRetention } = useGroupDataRetention(() => props.isMultiOrganization);
 
 const showRequireGroupIds = computed({
     get: () => forceShowRequireGroupIds.value || !!patchedGroup.value.settings.requireGroupIds.length,
@@ -1492,7 +1494,19 @@ async function save() {
             saving.value = false;
             return;
         }
-        await props.saveHandler(patch.value);
+        if (hasChanges.value || props.isNew) {
+            await props.saveHandler(patch.value);
+        }
+
+        // After the group: a new record category only exists once the group is saved
+        try {
+            await saveDataRetention();
+        }
+        catch (e) {
+            console.error(e);
+            Toast.error($t('De groep is opgeslagen, maar de bewaartermijn van een vragenlijst niet. Pas die opnieuw aan bij de vragenlijst.')).show();
+        }
+
         if (props.showToasts) {
             Toast.success($t('%54')).show();
         }
@@ -1745,7 +1759,7 @@ const genderTypes = [
 ];
 
 const shouldNavigateAway = async () => {
-    if (!hasChanges.value) {
+    if (!hasChanges.value && !hasDataRetentionChanges.value) {
         return true;
     }
     return await CenteredMessage.confirm($t('%A0'), $t('%4X'));
@@ -1812,6 +1826,7 @@ const recordEditorSettings = computed(() => {
 
     return new RecordEditorSettings({
         type: RecordEditorType.Registration,
+        dataRetention: dataRetentionEditor.value,
         dataPermission: false,
         toggleDefaultEnabled: false,
         filterBuilder: (recordCategories: RecordCategory[]) => {
