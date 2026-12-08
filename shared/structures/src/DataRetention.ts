@@ -8,8 +8,8 @@ import {
     MapDecoder,
     NumberDecoder,
     StringDecoder,
-} from '@common/encoding';
-import { SimpleError, SimpleErrors } from '@common/errors';
+} from '@stamhoofd/common-encoding';
+import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { Formatter } from '@stamhoofd/utility';
 
 export enum DataRetentionCategory {

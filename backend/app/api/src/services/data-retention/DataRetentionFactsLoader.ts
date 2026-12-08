@@ -9,7 +9,7 @@ import {
     RegistrationPeriod,
     User,
 } from '@stamhoofd/models';
-import type { SQLWhere } from '@stamhoofd/sql';
+import type { SQLWhere } from '@stamhoofd/node-sql';
 import {
     SQL,
     SQLAlias,
@@ -19,7 +19,7 @@ import {
     SQLOrderBy,
     SQLSelectAs,
     SQLWhereSign,
-} from '@stamhoofd/sql';
+} from '@stamhoofd/node-sql';
 import type { DataRetentionPolicy as DataRetentionPolicyStruct } from '@stamhoofd/structures';
 import {
     BalanceItemStatus,

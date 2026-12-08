@@ -13,6 +13,9 @@
             :estimated-rows="estimatedRows"
             :route
         >
+            <p v-if="customDescription" class="style-description-block">
+                {{ customDescription }}
+            </p>
             <p v-if="isLimitedGroup" class="style-description-block">
                 {{ $t('%1HO') }}
             </p>
@@ -57,6 +60,7 @@ import { useAdvancedMemberWithRegistrationsBlobUIFilterBuilders } from '../filte
 import { useRegistrationInvitationEventListener } from '#registrations/classes/useRegistrationInvitationEventListener.ts';
 import { useDirectMemberActions } from './classes/MemberActionBuilder';
 import { getMemberColumns } from '#members/helpers/getMemberColumns.ts';
+import type { Column } from '#tables/classes/Column.ts';
 
 type ObjectType = PlatformMember;
 
@@ -70,7 +74,13 @@ const props = withDefaults(
         customTitle?: string | null;
         dateRange?: { start: Date; end: Date } | null;
         customEstimatedRows?: number | null;
+        customDescription?: string | null;
+        extraColumns?: Column<PlatformMember, any>[];
+        hiddenColumnIds?: string[];
     }>(), {
+        hiddenColumnIds: () => [],
+        customDescription: null,
+        extraColumns: () => [],
         group: null,
         category: null,
         periodId: null,
@@ -247,7 +257,7 @@ const objectFetcher = useMembersObjectFetcher({
 const tableObjectFetcher = useTableObjectFetcher<ObjectType>(objectFetcher);
 const { sgvSyncOpen, sgvSyncWarning } = useSGVSync(computed(() => tableObjectFetcher.objects.map(member => member.member)));
 
-const allColumns = getMemberColumns({
+const memberColumns = getMemberColumns({
     platform: platform.value,
     dateRange: props.dateRange,
     group: props.group,
@@ -261,6 +271,13 @@ const allColumns = getMemberColumns({
     waitingList: waitingList.value,
     financialRead: financialRead.value,
 });
+const nameIndex = memberColumns.findIndex(c => c.id === 'name');
+const allColumns = [...memberColumns.slice(0, nameIndex + 1), ...props.extraColumns, ...memberColumns.slice(nameIndex + 1)];
+for (const column of allColumns) {
+    if (props.hiddenColumnIds.includes(column.id)) {
+        column.enabled = false;
+    }
+}
 
 const route = {
     component: async () => (await import('./MemberSegmentedView.vue')).default,

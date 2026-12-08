@@ -9,7 +9,7 @@ import {
     Registration,
 } from '@stamhoofd/models';
 import { Notification } from '@stamhoofd/models/models/Notification.js';
-import { SQL, SQLJsonContains } from '@stamhoofd/sql';
+import { SQL, SQLJsonContains } from '@stamhoofd/node-sql';
 import type { AuditLogReplacement, File } from '@stamhoofd/structures';
 import {
     AuditLogReplacementType,

@@ -47,6 +47,17 @@
             </STCard>
         </STInputBox>
 
+        <div v-if="isRootCategory" class="container" style="outline: 2px dashed #e0559b; outline-offset: 8px; border-radius: 4px; margin-top: 30px; margin-bottom: 30px;">
+            <h2>Bewaartermijn</h2>
+            <p>Standaard worden de antwoorden gewist met de rest van de gegevens van het lid. Een kortere termijn start vanaf het einde van de inschrijving.</p>
+            <Checkbox :model-value="mockRetentionMonths !== null" @update:model-value="mockRetentionMonths = $event ? 24 : null">
+                Sneller wissen dan de termijn van leden (5 jaar)
+            </Checkbox>
+            <STInputBox v-if="mockRetentionMonths !== null" title="Wissen na">
+                <DataRetentionMonthsInput v-model="mockRetentionMonths" />
+            </STInputBox>
+        </div>
+
         <div v-if="defaultEnabled && (hasFilters || (allowChildCategories && patchedCategory.getAllRecords().length > 1))" class="container">
             <hr>
             <h2>{{ $t('%iK') }}</h2>
@@ -94,6 +105,7 @@ import { Toast } from '../overlays/Toast';
 import type { NavigationActions } from '../types/NavigationActions';
 
 import type { RecordEditorSettings } from './RecordEditorSettings';
+import DataRetentionMonthsInput from '../data-retention/DataRetentionMonthsInput.vue';
 import { RecordEditorType } from './RecordEditorSettings';
 import EditRecordCategoryRecordsBox from './components/EditRecordCategoryRecordsBox.vue';
 import STInputBox from '#inputs/STInputBox.vue';
@@ -125,6 +137,7 @@ const deleting = ref(false);
 const filterBuilder = computed(() => props.settings.filterBuilder(patchedRootCategories.value));
 const app = useAppContext();
 const type = props.settings.type;
+const mockRetentionMonths = ref<number | null>(null);
 const isRootCategory = computed(() => patchedRootCategories.value.some(c => c.id === props.categoryId));
 const recordsBox = useTemplateRef('recordsBox');
 

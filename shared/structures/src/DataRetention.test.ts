@@ -1,5 +1,5 @@
-import { isSimpleError, isSimpleErrors } from '@common/errors';
-import { ObjectData } from '@common/encoding';
+import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
+import { ObjectData } from '@stamhoofd/common-encoding';
 
 import {
     DataRetentionAction,

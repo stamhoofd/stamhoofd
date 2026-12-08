@@ -18,7 +18,7 @@ import {
     UserFactory,
 } from '@stamhoofd/models';
 import { Notification } from '@stamhoofd/models/models/Notification.js';
-import { SQL } from '@stamhoofd/sql';
+import { SQL } from '@stamhoofd/node-sql';
 import type { RecordFileAnswer, RecordTextAnswer } from '@stamhoofd/structures';
 import {
     Address,

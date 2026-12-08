@@ -1,7 +1,7 @@
-import { SimpleError } from '@common/errors';
+import { SimpleError } from '@stamhoofd/common-errors';
 import type { Organization, User } from '@stamhoofd/models';
 import { DataRetentionPolicy, DataRetentionRun, Platform } from '@stamhoofd/models';
-import { SQLWhereSign } from '@stamhoofd/sql';
+import { SQLWhereSign } from '@stamhoofd/node-sql';
 import type { DataRetentionCategory } from '@stamhoofd/structures';
 import {
     DATA_RETENTION_WAITING_DAYS,

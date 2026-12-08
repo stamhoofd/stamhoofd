@@ -1,6 +1,6 @@
-import { EncodeMedium, MapDecoder, ObjectData, StringDecoder } from '@common/encoding';
-import { column } from '@node/database';
-import { QueryableModel, SQL, SQLAlias, SQLJsonExtract, SQLSelectAs } from '@stamhoofd/sql';
+import { EncodeMedium, MapDecoder, ObjectData, StringDecoder } from '@stamhoofd/common-encoding';
+import { column } from '@stamhoofd/node-database';
+import { QueryableModel, SQL, SQLAlias, SQLJsonExtract, SQLSelectAs } from '@stamhoofd/node-sql';
 import { DataRetentionOverview } from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';
 

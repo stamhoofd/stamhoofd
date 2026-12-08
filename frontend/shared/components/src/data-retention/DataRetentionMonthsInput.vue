@@ -1,20 +1,14 @@
 <template>
-    <div class="input-group">
-        <NumberInput v-model="amount" :min="1" :disabled="disabled" />
-        <Dropdown v-model="unit" :disabled="disabled">
-            <option value="months">
-                {{ $t('maanden') }}
-            </option>
-            <option value="years">
-                {{ $t('jaar') }}
-            </option>
-        </Dropdown>
-    </div>
+    <FloatInput v-model="amount" :min="1" :disabled="disabled" :suffix="suffix" :fraction-digits="0" :round-fraction-digits="0">
+        <template #right>
+            <button class="button icon arrow-down-small" type="button" :disabled="disabled" @click="chooseUnit" />
+        </template>
+    </FloatInput>
 </template>
 
 <script lang="ts" setup>
-import Dropdown from '#inputs/Dropdown.vue';
-import NumberInput from '#inputs/NumberInput.vue';
+import FloatInput from '#inputs/FloatInput.vue';
+import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
 import { computed, ref } from 'vue';
 
 withDefaults(defineProps<{
@@ -27,27 +21,49 @@ withDefaults(defineProps<{
  * A term is always stored in months. Whole years are shown in years.
  */
 const months = defineModel<number | null>({ required: true });
-const selectedUnit = ref<'months' | 'years'>(months.value !== null && months.value % 12 === 0 ? 'years' : 'months');
+const unit = ref<'months' | 'years'>(months.value !== null && months.value % 12 === 0 ? 'years' : 'months');
 
 const amount = computed({
     get: () => {
         if (months.value === null) {
             return null;
         }
-        return selectedUnit.value === 'years' ? months.value / 12 : months.value;
+        return unit.value === 'years' ? months.value / 12 : months.value;
     },
     set: (value: number | null) => {
-        months.value = value === null ? null : value * (selectedUnit.value === 'years' ? 12 : 1);
+        months.value = value === null ? null : value * (unit.value === 'years' ? 12 : 1);
     },
 });
 
-// Changing the unit keeps the number: 2 months becomes 2 years
-const unit = computed({
-    get: () => selectedUnit.value,
-    set: (value: 'months' | 'years') => {
-        const current = amount.value;
-        selectedUnit.value = value;
-        amount.value = current;
-    },
+const suffix = computed(() => {
+    if (unit.value === 'years') {
+        return 'jaar';
+    }
+    return amount.value === 1 ? 'maand' : 'maanden';
 });
+
+// Changing the unit keeps the number: 2 months becomes 2 years
+function setUnit(value: 'months' | 'years') {
+    const current = amount.value;
+    unit.value = value;
+    amount.value = current;
+}
+
+async function chooseUnit(event: MouseEvent) {
+    const menu = new ContextMenu([
+        [
+            new ContextMenuItem({
+                name: 'Maanden',
+                selected: unit.value === 'months',
+                action: () => setUnit('months'),
+            }),
+            new ContextMenuItem({
+                name: 'Jaar',
+                selected: unit.value === 'years',
+                action: () => setUnit('years'),
+            }),
+        ],
+    ]);
+    await menu.show({ button: event.currentTarget as HTMLButtonElement });
+}
 </script>

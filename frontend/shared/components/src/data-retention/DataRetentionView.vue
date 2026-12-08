@@ -1,169 +1,121 @@
 <template>
     <div class="st-view">
-        <STNavigationBar :title="title" />
+        <STNavigationBar title="Bewaartermijnen" />
 
         <main>
-            <h1>{{ title }}</h1>
+            <h1>Bewaartermijnen</h1>
             <p>
-                {{ $t('Kies hoe lang gegevens bewaard blijven. Daarna worden ze automatisch geanonimiseerd of verwijderd.') }}
-                <a :href="$domains.getDocs('bewaartermijnen')" class="inline-link" target="_blank" rel="noopener">{{ $t('%19t') }}</a>
-            </p>
-            <p v-if="isOrganizationWithinPlatform">
-                {{ $t('Elke rij toont wat er voor jullie vereniging echt geldt. Tussen de koepel en jullie vereniging geldt altijd de langste termijn.') }}
-            </p>
-            <p v-else-if="isPlatform">
-                {{ $t('Verenigingen kunnen voor hun eigen gegevens een langere termijn instellen. De langste termijn geldt altijd.') }}
+                Kies hoe lang gegevens bewaard blijven. Elke maand worden de gegevens die vanaf het eind van de maand verwijderd of geanonimiseerd zullen worden aangekondigd via mail.
+                <a :href="$domains.getDocs('bewaartermijnen')" class="inline-link" target="_blank" rel="noopener">Meer info</a>
             </p>
 
-            <LoadingBoxTransition :error-box="errors.errorBox">
-                <STList v-if="settings" class="illustration-list">
-                    <STListItem v-for="policy of settings.policies" :key="policy.category" :selectable="true" :data-testid="'data-retention-' + policy.category" @click="edit(policy)">
-                        <h2 class="style-title-list">
-                            {{ getDataRetentionCategoryName(policy.category) }}
-                        </h2>
-                        <p class="style-description-small">
-                            {{ getSummary(policy) }}
-                        </p>
-                        <p v-if="getPlatformPolicy(policy.category)" class="style-description-small">
-                            {{ getDataRetentionSourceDescription(getPlatformPolicy(policy.category)!, policy, now) }}
-                        </p>
-                        <p v-if="hasDocumentsWarning(policy)" class="style-description-small">
-                            {{ $t('Documenten hebben geen termijn: bij geanonimiseerde leden blijft de naam daarin staan.') }}
-                        </p>
-                        <template #right>
-                            <span v-if="getPendingFrom(policy)" class="style-tag warn">{{ $t('Wijzigt op {date}', { date: formatDate(getPendingFrom(policy)!) }) }}</span>
-                            <span class="icon arrow-right-small gray" />
-                        </template>
-                    </STListItem>
-                </STList>
-            </LoadingBoxTransition>
+            <STList class="illustration-list">
+                <STListItem :selectable="true" data-testid="mock-open-plan" @click="open(MockPlanView, {})">
+                    <template #left>
+                        <span class="icon calendar" />
+                    </template>
+                    <h2 class="style-title-list">
+                        Volgende maand (1 februari)
+                    </h2>
+                    <p class="style-description-small">
+                        1.240 gegevens worden gewist
+                    </p>
+                    <template #right>
+                        <span class="icon arrow-right-small gray" />
+                    </template>
+                </STListItem>
+            </STList>
 
-            <template v-if="settings">
-                <hr>
-                <h2>{{ $t('Overzicht') }}</h2>
-                <STList>
-                    <STListItem :selectable="true" data-testid="open-data-retention-overview" @click="openOverview">
-                        <template #left>
-                            <span class="icon calendar" />
-                        </template>
-                        <h3 class="style-title-list">
-                            {{ $t('Wat staat er te gebeuren?') }}
-                        </h3>
-                        <p class="style-description-small">
-                            {{ $t('Wat er de komende maanden verwerkt wordt') }}
-                        </p>
-                        <template #right>
-                            <span class="icon arrow-right-small gray" />
-                        </template>
-                    </STListItem>
-                </STList>
-            </template>
+            <hr>
+            <h2>Termijnen</h2>
+            <STList>
+                <STListItem v-for="row of rows" :key="row.id" :selectable="true" :data-testid="'mock-open-' + row.id" @click="row.open()">
+                    <h3 class="style-title-list">
+                        {{ row.name }}
+                    </h3>
+                    <p class="style-description-small">
+                        {{ row.summary }}
+                    </p>
+                    <template #right>
+                        <span class="icon arrow-right-small gray" />
+                    </template>
+                </STListItem>
+            </STList>
+
+            <button style="display: none" type="button" data-testid="mock-open-registrations-platform" @click="present(MockRegistrationsView, { platform: true })" />
         </main>
     </div>
 </template>
 
 <script lang="ts" setup>
-import { ComponentWithProperties, NavigationController, usePresent, useShow } from '@browser/navigation';
-import type { DataRetentionPolicy, DataRetentionSettings } from '@stamhoofd/structures';
-import {
-    DataRetentionCategory,
-    getDataRetentionCategoryName,
-    getDataRetentionSourceDescription,
-    getDataRetentionTermsSummary,
-    resolveDataRetentionTerms,
-} from '@stamhoofd/structures';
-import { Formatter } from '@stamhoofd/utility';
-import { computed, onMounted, ref } from 'vue';
+import { ComponentWithProperties, NavigationController, usePresent, useShow } from '@stamhoofd/browser-navigation';
+import type { Component } from 'vue';
 
-import { AsyncComponent } from '#containers/AsyncComponent.ts';
-import LoadingBoxTransition from '#containers/LoadingBoxTransition.vue';
-import { ErrorBox } from '#errors/ErrorBox.ts';
-import { useErrors } from '#errors/useErrors.ts';
-import { useRequestOwner } from '#hooks/networking/useRequestOwner';
-import { useContext } from '#hooks/useContext.ts';
-import { useOrganization } from '#hooks/useOrganization.ts';
 import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
-import { loadDataRetentionSettings } from './dataRetentionRequests';
+import MockMembersRetentionView from './MockMembersRetentionView.vue';
+import MockAuditLogsView from './mock/MockAuditLogsView.vue';
+import MockDocumentsView from './mock/MockDocumentsView.vue';
+import MockOrdersView from './mock/MockOrdersView.vue';
+import MockPlanView from './mock/MockPlanView.vue';
+import MockRegistrationsView from './mock/MockRegistrationsView.vue';
+import MockSingleTermView from './mock/MockSingleTermView.vue';
 
-const context = useContext();
-const owner = useRequestOwner();
-const errors = useErrors();
-const present = usePresent();
+const presentView = usePresent();
 const show = useShow();
-const organization = useOrganization();
 
-const title = $t('Bewaartermijnen');
-const now = new Date();
-const settings = ref<DataRetentionSettings | null>(null);
-const isPlatform = computed(() => !organization.value);
-const isOrganizationWithinPlatform = computed(() => (settings.value?.platformPolicies.length ?? 0) > 0);
-
-onMounted(async () => {
-    try {
-        settings.value = await loadDataRetentionSettings(context.value, owner);
-    }
-    catch (e) {
-        errors.errorBox = new ErrorBox(e);
-    }
-});
-
-function getPlatformPolicy(category: DataRetentionCategory) {
-    return settings.value?.platformPolicies.find(p => p.category === category) ?? null;
-}
-
-function getResolvedTerms(policy: DataRetentionPolicy) {
-    return resolveDataRetentionTerms(getPlatformPolicy(policy.category), policy, now);
-}
-
-function getSummary(policy: DataRetentionPolicy) {
-    return getDataRetentionTermsSummary(getResolvedTerms(policy));
-}
-
-function getPendingFrom(policy: DataRetentionPolicy) {
-    return policy.pendingTerms && policy.pendingFrom && policy.pendingFrom > now ? policy.pendingFrom : null;
-}
-
-/**
- * Anonymizing a member keeps its documents with the name in them, until the term of documents passes.
- */
-function hasDocumentsWarning(policy: DataRetentionPolicy) {
-    if (policy.category !== DataRetentionCategory.Members || getResolvedTerms(policy).anonymizeAfterMonths === null) {
-        return false;
-    }
-    const documents = settings.value?.policies.find(p => p.category === DataRetentionCategory.Documents);
-    return !!documents && getResolvedTerms(documents).deleteAfterMonths === null;
-}
-
-function formatDate(date: Date) {
-    return Formatter.date(date, true);
-}
-
-async function openOverview() {
-    await show({
-        components: [
-            AsyncComponent(() => import('./DataRetentionOverviewView.vue'), {
-                overview: settings.value?.overview ?? null,
-            }),
-        ],
-    });
-}
-
-async function edit(policy: DataRetentionPolicy) {
-    await present({
-        components: [
-            new ComponentWithProperties(NavigationController, {
-                root: AsyncComponent(() => import('./EditDataRetentionTermView.vue'), {
-                    policy,
-                    platformPolicy: getPlatformPolicy(policy.category),
-                    onSaved: (updated: DataRetentionSettings) => {
-                        settings.value = updated;
-                    },
-                }),
-            }),
-        ],
+async function present(component: Component, properties: Record<string, unknown>) {
+    await presentView({
+        components: [new ComponentWithProperties(NavigationController, { root: new ComponentWithProperties(component, properties) })],
         modalDisplayStyle: 'popup',
     });
 }
+
+async function open(component: Component, properties: Record<string, unknown>) {
+    await show({ components: [new ComponentWithProperties(component, properties)] });
+}
+
+const rows = [
+    { id: 'members', name: 'Leden', summary: 'Anonimiseren na 5 jaar · 2 gegevens sneller', open: () => present(MockMembersRetentionView, {}) },
+    { id: 'registrations', name: 'Inschrijvingen', summary: 'Verwijderen na 10 jaar · 3 soorten sneller', open: () => present(MockRegistrationsView, {}) },
+    { id: 'orders', name: 'Bestellingen', summary: 'Anonimiseren na 3 jaar', open: () => present(MockOrdersView, {}) },
+    {
+        id: 'payments',
+        name: 'Betalingen, facturen en aanrekeningen',
+        summary: 'Verwijderen na 10 jaar',
+        open: () => present(MockSingleTermView, {
+            title: 'Betalingen, facturen en aanrekeningen',
+            description: 'Betalingen en aanrekeningen die aan elkaar gekoppeld zijn, worden samen verwijderd, met hun facturen. De termijn start op de laatste datum van dat geheel. Ook onbetaalde bedragen worden verwijderd. Facturen en kosten van Stamhoofd volgen de bewaartermijnen van Stamhoofd en kan je zelf niet instellen.',
+            label: 'Verwijderen na',
+            initialMonths: 120,
+            warning: 'Je bent zelf verantwoordelijk voor je boekhouding. Bewaar deze gegevens zo lang als de wet vraagt, of exporteer ze eerst.',
+            warningBelowMonths: 120,
+        }),
+    },
+    { id: 'documents', name: 'Documenten', summary: 'Fiscale attesten 10 jaar · andere 10 jaar', open: () => present(MockDocumentsView, {}) },
+    {
+        id: 'emails',
+        name: 'E-mails',
+        summary: 'Verwijderen na 2 jaar',
+        open: () => present(MockSingleTermView, {
+            title: 'E-mails',
+            description: 'Verstuurde e-mails worden verwijderd met hun ontvangers en bijlagen. Uitschrijvingen en bounces blijven bewaard.',
+            label: 'Verwijderen na',
+            initialMonths: 24,
+        }),
+    },
+    { id: 'audit-logs', name: 'Logboek', summary: 'Verwijderen na 2 jaar · 3 soorten 10 jaar', open: () => present(MockAuditLogsView, {}) },
+    {
+        id: 'accounts',
+        name: 'Accounts',
+        summary: 'Verwijderen na 3 jaar',
+        open: () => present(MockSingleTermView, {
+            title: 'Accounts',
+            description: 'De termijn start bij de laatste keer aanmelden. Accounts met beheerdersrechten, een gekoppeld lid of een openstaand bedrag blijven bewaard.',
+            label: 'Verwijderen na',
+            initialMonths: 36,
+        }),
+    },
+];
 </script>

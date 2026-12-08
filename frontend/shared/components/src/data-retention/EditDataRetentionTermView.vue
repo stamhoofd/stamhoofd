@@ -90,7 +90,7 @@
 </template>
 
 <script lang="ts" setup>
-import { usePop } from '@browser/navigation';
+import { usePop } from '@stamhoofd/browser-navigation';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { DataRetentionPolicy, DataRetentionSettings } from '@stamhoofd/structures';
 import {
