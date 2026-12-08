@@ -67,7 +67,9 @@ describe('DataRetentionFactsLoader', () => {
             await new RegistrationFactory({ member, group }).create();
 
             const facts = await loadMember(member);
-            expect(facts.registrations.map((r) => r.endDate).sort((a, b) => a.getTime() - b.getTime())).toEqual([longAgo, later]);
+            expect(
+                facts.registrations.map((r) => r.endDate).sort((a, b) => a.getTime() - b.getTime()),
+            ).toEqual([longAgo, later]);
         });
 
         test('A registration that was deactivated earlier ends at the deactivation', async () => {
@@ -80,7 +82,12 @@ describe('DataRetentionFactsLoader', () => {
 
             const facts = await loadMember(member);
             expect(facts.registrations).toEqual([
-                expect.objectContaining({ organizationId: organization.id, endDate: longAgo }),
+                expect.objectContaining({
+                    id: registration.id,
+                    groupId: registration.groupId,
+                    organizationId: organization.id,
+                    endDate: longAgo,
+                }),
             ]);
         });
 
@@ -175,7 +182,9 @@ describe('DataRetentionFactsLoader', () => {
             const ids: string[] = [];
             let afterId: string | null = null;
             for (;;) {
-                const batch = await loader.loadMemberBatch(afterId, 2, new Date(), [organization.id]);
+                const batch = await loader.loadMemberBatch(afterId, 2, new Date(), [
+                    organization.id,
+                ]);
                 if (!batch) {
                     break;
                 }
@@ -203,7 +212,9 @@ describe('DataRetentionFactsLoader', () => {
             const product = Product.create({
                 dateRange: ProductDateRange.create({ startDate: longAgo, endDate: later }),
             });
-            withBoth.data.cart.items.push(CartItem.create({ product, productPrice: product.prices[0] }));
+            withBoth.data.cart.items.push(
+                CartItem.create({ product, productPrice: product.prices[0] }),
+            );
             await withBoth.save();
 
             const loader = await DataRetentionFactsLoader.create();
@@ -232,7 +243,9 @@ describe('DataRetentionFactsLoader', () => {
             const loader = await DataRetentionFactsLoader.create();
             const batch = await loader.loadOrderBatch(null, 100, organization.id);
 
-            expect(batch!.facts).toEqual([expect.objectContaining({ id: open.id, hasOpenBalance: true })]);
+            expect(batch!.facts).toEqual([
+                expect.objectContaining({ id: open.id, hasOpenBalance: true }),
+            ]);
         });
     });
 

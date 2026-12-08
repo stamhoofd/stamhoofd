@@ -20,6 +20,8 @@ import {
 
 import { MemberUserSyncer } from '../../helpers/MemberUserSyncer.js';
 import { AuditLogService } from '../AuditLogService.js';
+import { DeletionLogService } from '../DeletionLogService.js';
+import { keepBirthYear, keepPostalCode } from './DataRetentionMemberFields.js';
 
 /**
  * Audit log replacements of these types never hold personal data of the member, so they keep their value.
@@ -48,7 +50,8 @@ function getAnonymousName() {
 
 /**
  * Removes the personal data of a member, and keeps the row so registrations, memberships and balance items stay linked
- * and the numbers stay right. Documents are not changed: they follow their own term.
+ * and the numbers stay right. Only the postal code and the birth year are kept (and the tracking year, which is also only a year).
+ * Documents are not changed: they follow their own term.
  * Uploaded files are not deleted here: once nothing refers to them anymore, UploadedFileService deletes them.
  *
  * Can run again on a member that was (partly) anonymized: every step only clears what is still there.
@@ -59,6 +62,9 @@ export class DataRetentionMemberAnonymizer {
         if (!member) {
             return;
         }
+
+        // Logged first: a restored backup, or a failure halfway, anonymizes the member again the next night
+        await DeletionLogService.add('anonymized-member', member.id);
 
         const registrations = await Registration.select().where('memberId', member.id).fetch();
         const mergedMembers = await MergedMember.select().where('mergedToId', member.id).fetch();
@@ -84,7 +90,13 @@ export class DataRetentionMemberAnonymizer {
             await this.anonymizeNotifications(member.id);
             await this.anonymizeAuditLogs(member.id);
 
-            member.details = MemberDetails.create({ firstName: '', lastName: '' });
+            member.details = MemberDetails.create({
+                firstName: '',
+                lastName: '',
+                birthDay: keepBirthYear(member.details.birthDay),
+                trackingYear: member.details.trackingYear,
+                address: keepPostalCode(member.details.address),
+            });
             member.anonymizedAt = member.anonymizedAt ?? new Date();
             await member.save();
         });
@@ -163,10 +175,16 @@ export class DataRetentionMemberAnonymizer {
 
     /**
      * Logs about the member keep what happened, but lose the values: the changes, the description and personal replacements.
-     * Only logs with the member as their object: the replacements in other logs are not indexed.
+     * Only logs with the member or one of its balance items as their object: the replacements in other logs are not indexed.
+     * Logs about a balance item hold the name of the member as the payer.
      */
     private static async anonymizeAuditLogs(memberId: string) {
-        const logs = await AuditLog.select().where('objectId', memberId).fetch();
+        const balanceItemIds = (
+            await BalanceItem.select('id').where('memberId', memberId).fetch()
+        ).map((item) => item.id);
+        const logs = await AuditLog.select()
+            .where('objectId', [memberId, ...balanceItemIds])
+            .fetch();
         for (const log of logs) {
             log.patchList = [];
             log.description = '';

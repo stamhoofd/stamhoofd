@@ -2,6 +2,8 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { Member, Organization } from '@stamhoofd/models';
 import { AutomaticDeletionService } from '../services/AutomaticDeletionService.js';
+import { DataRetentionMemberAnonymizer } from '../services/data-retention/DataRetentionMemberAnonymizer.js';
+import { DataRetentionMemberDeleter } from '../services/data-retention/DataRetentionMemberDeleter.js';
 import { DeletionLogService } from '../services/DeletionLogService.js';
 import { MemberDeletionService } from '../services/MemberDeletionService.js';
 import { OrganizationAnonymizationService } from '../services/OrganizationAnonymizationService.js';
@@ -35,12 +37,14 @@ export async function replayDeletionLogCron() {
 }
 
 /**
- * Deleted members and anonymized organizations come back when a database backup is restored.
+ * Deleted members, anonymized members and anonymized organizations come back when a database backup is restored.
  * This deletes them again. A dry run only logs what it would delete.
  */
 export async function replayDeletionLog(now: Date, options: { dryRun?: boolean } = {}) {
     const keepAfter = new Date(now.getTime() - DeletionLogService.keepDays * 24 * 60 * 60 * 1000);
     const memberIds: string[] = [];
+    const anonymizedMemberIds: string[] = [];
+    const retentionDeletedMemberIds: string[] = [];
 
     for (const entry of await DeletionLogService.getAll()) {
         if (entry.deletedAt < keepAfter) {
@@ -52,6 +56,16 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
 
         if (entry.type === 'member') {
             memberIds.push(entry.id);
+            continue;
+        }
+
+        if (entry.type === 'retention-deleted-member') {
+            retentionDeletedMemberIds.push(entry.id);
+            continue;
+        }
+
+        if (entry.type === 'anonymized-member') {
+            anonymizedMemberIds.push(entry.id);
             continue;
         }
 
@@ -107,6 +121,67 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to delete restored member',
+                    attributes: { errorType: errorDiagnostics(e).errorType },
+                });
+            }
+        }
+    }
+
+    for (let i = 0; i < retentionDeletedMemberIds.length; i += 500) {
+        const restored = await Member.select('id')
+            .where('id', retentionDeletedMemberIds.slice(i, i + 500))
+            .fetch();
+
+        for (const { id } of restored) {
+            if (options.dryRun) {
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: '[Dry run] Would delete restored member again (data retention)',
+                });
+                continue;
+            }
+
+            try {
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Deleting restored member again (data retention)',
+                });
+                await DataRetentionMemberDeleter.delete(id);
+            } catch (e) {
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to delete restored member (data retention)',
+                    attributes: { errorType: errorDiagnostics(e).errorType },
+                });
+            }
+        }
+    }
+
+    for (let i = 0; i < anonymizedMemberIds.length; i += 500) {
+        const restored = await Member.select('id')
+            .where('id', anonymizedMemberIds.slice(i, i + 500))
+            .where('anonymizedAt', null)
+            .fetch();
+
+        for (const { id } of restored) {
+            if (options.dryRun) {
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: '[Dry run] Would anonymize restored member again',
+                });
+                continue;
+            }
+
+            try {
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Anonymizing restored member again',
+                });
+                await DataRetentionMemberAnonymizer.anonymize(id);
+            } catch (e) {
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to anonymize restored member',
                     attributes: { errorType: errorDiagnostics(e).errorType },
                 });
             }

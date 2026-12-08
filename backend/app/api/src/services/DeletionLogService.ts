@@ -1,11 +1,20 @@
 import { DeleteObjectCommand, ListObjectsCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { Image } from '@stamhoofd/models';
 
-export type DeletionLogType = 'member' | 'organization';
+/**
+ * retention-deleted-member: deleted by data retention, which keeps the balance items, so it is deleted again in the same way.
+ */
+const DELETION_LOG_TYPES = [
+    'member',
+    'retention-deleted-member',
+    'anonymized-member',
+    'organization',
+] as const;
+export type DeletionLogType = (typeof DELETION_LOG_TYPES)[number];
 export type DeletionLogEntry = { type: DeletionLogType; id: string; deletedAt: Date };
 
 /**
- * Remembers which members were deleted and which organizations were anonymized.
+ * Remembers which members were deleted, and which members and organizations were anonymized.
  *
  * The log is kept in the file storage and not in the database: when a database backup is restored,
  * the deleted data comes back, and the log is needed to delete it again.
@@ -67,7 +76,7 @@ export class DeletionLogService {
         }
 
         const entries: DeletionLogEntry[] = [];
-        for (const type of ['member', 'organization'] as const) {
+        for (const type of DELETION_LOG_TYPES) {
             const prefix = this.folder + type + '/';
             let marker: string | undefined = undefined;
 
