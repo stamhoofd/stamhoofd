@@ -37,8 +37,8 @@
     "dependencies": {
         "@stamhoofd/common-errors": "workspace:*",
         "@stamhoofd/signed-pdf": "workspace:*",
-        "asn1js": "4.0.0",
-        "pkijs": "4.0.0"
+        "asn1js": "4.1.0",
+        "pkijs": "4.0.1"
     },
     "devDependencies": {
         "@stamhoofd/test-utils": "workspace:*",

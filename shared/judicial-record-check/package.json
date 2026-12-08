@@ -40,7 +40,7 @@
         "@stamhoofd/signed-pdf": "workspace:*",
         "@stamhoofd/structures": "workspace:*",
         "@stamhoofd/utility": "workspace:*",
-        "pkijs": "4.0.0"
+        "pkijs": "4.0.1"
     },
     "devDependencies": {
         "@stamhoofd/test-utils": "workspace:*",

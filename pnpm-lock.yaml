@@ -986,11 +986,11 @@ importers:
         specifier: workspace:*
         version: link:../../../shared/signed-pdf
       asn1js:
-        specifier: 4.0.0
-        version: 4.0.0
+        specifier: 4.1.0
+        version: 4.1.0
       pkijs:
-        specifier: 4.0.0
-        version: 4.0.0(asn1js@4.0.0)
+        specifier: 4.0.1
+        version: 4.0.1(asn1js@4.1.0)
     devDependencies:
       '@stamhoofd/test-utils':
         specifier: workspace:*
@@ -3491,8 +3491,8 @@ importers:
         specifier: workspace:*
         version: link:../utility
       pkijs:
-        specifier: 4.0.0
-        version: 4.0.0(asn1js@4.0.0)
+        specifier: 4.0.1
+        version: 4.0.1(asn1js@4.1.0)
     devDependencies:
       '@stamhoofd/test-utils':
         specifier: workspace:*
@@ -3627,11 +3627,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/common/errors
       asn1js:
-        specifier: 4.0.0
-        version: 4.0.0
+        specifier: 4.1.0
+        version: 4.1.0
       pkijs:
-        specifier: 4.0.0
-        version: 4.0.0(asn1js@4.0.0)
+        specifier: 4.0.1
+        version: 4.0.1(asn1js@4.1.0)
     devDependencies:
       '@stamhoofd/test-utils':
         specifier: workspace:*
@@ -9531,8 +9531,8 @@ packages:
     resolution: {integrity: sha512-HWYi1THkOqguCiO+vwj09ZkQFD2kKEsejYHAYCtX0D80WVdoDnvRc9IukXX/jeb0T9NRWJnRtqwdbHltnFjwXA==}
     engines: {node: '>=12.0.0'}
 
-  asn1js@4.0.0:
-    resolution: {integrity: sha512-81NlooYbXCbBWL2+p1/ivGyT4AR2+bnfKYlPq/3rCoIPJSuLbdS8G70XYt561wOJnbaYfBS2HQDMENaX5hM2vA==}
+  asn1js@4.1.0:
+    resolution: {integrity: sha512-kcL7adqQpfp+n+18Hh43X5bmN97JSULs26OpJSycfQA6pWXxxPUgMZc+SqfmB3im32zno+u2qxCd7fTJxVai+A==}
     engines: {node: ^20.19.0 || >=22.12.0}
 
   assertion-error@2.0.1:
@@ -13240,8 +13240,8 @@ packages:
   pkg-types@2.4.0:
     resolution: {integrity: sha512-07Fys7iVx0X6TcviMOgogM1Lk33ZyqOezMnU79S+kffWqwolG/5W9V8EgQSeYCIfFTYVgssRbnH630Oa2+soBA==}
 
-  pkijs@4.0.0:
-    resolution: {integrity: sha512-2cRrl7hofMVkgP8uB4V/1v5ofFatz9CC3kId41pWVxJVpoh9LfCiU8z+aTegfC3O9qstY6p+aSzHi3age8DlNw==}
+  pkijs@4.0.1:
+    resolution: {integrity: sha512-hs6jHBg+Y9ZZ9r5w2CHnKXkGPOr3qWfkLfnZGlbNkP2hceGZ6EgjnTS7tqwbugHXx5mCqoSf4TUH2nu1diirnA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     peerDependencies:
       asn1js: ^4.0.0
@@ -21987,7 +21987,7 @@ snapshots:
       pvutils: 1.2.0
       tslib: 2.9.1
 
-  asn1js@4.0.0:
+  asn1js@4.1.0:
     dependencies:
       '@peculiar/utils': 4.1.1
 
@@ -27219,11 +27219,11 @@ snapshots:
       exsolve: 1.2.0
       pathe: 2.0.3
 
-  pkijs@4.0.0(asn1js@4.0.0):
+  pkijs@4.0.1(asn1js@4.1.0):
     dependencies:
       '@noble/hashes': 2.4.0
       '@peculiar/utils': 4.1.1
-      asn1js: 4.0.0
+      asn1js: 4.1.0
       bytestreamjs: 3.0.0
 
   playwright-core@1.65.1: {}
