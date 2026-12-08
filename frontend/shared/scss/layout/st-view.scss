@@ -170,7 +170,7 @@ body.modern.web-iOS {
             @include st-view-centered(
                 max(
                     var(--st-view-horizontal-padding),
-                    calc((var(--vw, 1vw)*100 - var(--st-view-max-width, 800px)) / 2)
+                    calc((var(--vw, 1vw) * 100 - var(--st-view-max-width, 800px)) / 2)
                 )
             );
         }
@@ -183,7 +183,7 @@ body.modern.web-iOS {
             @include st-view-centered(
                 max(
                     var(--st-view-horizontal-padding),
-                    calc((var(--vw, 1vw)*100 - var(--st-view-max-width, 800px)) / 2)
+                    calc((var(--vw, 1vw) * 100 - var(--st-view-max-width, 800px)) / 2)
                 )
             );
         }
@@ -199,7 +199,7 @@ body.modern.web-iOS {
                     var(--st-view-horizontal-padding),
                     calc(
                         (
-                                var(--vw, 1vw)*100 - var(--split-view-width, 300px) -
+                                var(--vw, 1vw) * 100 - var(--split-view-width, 300px) -
                                     var(--st-view-max-width, 800px)
                             ) /
                             2

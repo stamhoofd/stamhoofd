@@ -23,8 +23,7 @@ class StaticSQLLogger {
     }
 
     async log<T>(queryPromise: Promise<T>, query: string, params: any[]): Promise<T> {
-        const timed =
-            this.slowQueryThresholdMs !== null || this.explainAllAndLogInefficient;
+        const timed = this.slowQueryThresholdMs !== null || this.explainAllAndLogInefficient;
         const startTime = timed ? process.hrtime.bigint() : undefined;
         let result: T;
         try {
