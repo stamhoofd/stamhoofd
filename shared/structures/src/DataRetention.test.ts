@@ -1,0 +1,376 @@
+import { TestUtils } from '@stamhoofd/test-utils';
+
+import type { DataRetentionContext } from '#/index.ts';
+import {
+    buildDataRetentionContext,
+    canSetDataRetentionTerm,
+    DataRetentionKey,
+    DataRetentionMemberField,
+    DataRetentionOwner,
+    DataRetentionSettings,
+    DataRetentionTerm,
+    getDataRetentionMemberFieldKey,
+    getDataRetentionOwner,
+    getDataRetentionParentKey,
+    getDataRetentionRecordCategoryKey,
+    getDataRetentionRecordKey,
+    getDataRetentionTerm,
+    RecordCategory,
+    RecordSettings,
+    validateDataRetentionTerms,
+} from '#/index.ts';
+
+function lookupOf(terms: Record<string, number | null>) {
+    return (key: string) => (key in terms ? terms[key] : undefined);
+}
+
+const record = RecordSettings.create({ id: 'record' });
+const child = RecordCategory.create({ id: 'child', records: [record] });
+const platformCategory = RecordCategory.create({
+    id: 'platform-category',
+    childCategories: [child],
+});
+const organizationCategory = RecordCategory.create({ id: 'organization-category' });
+const groupCategory = RecordCategory.create({ id: 'group-category' });
+const eventCategory = RecordCategory.create({ id: 'event-category' });
+
+function buildContext(): DataRetentionContext {
+    return buildDataRetentionContext({
+        platformCategories: [platformCategory],
+        organizationCategories: [organizationCategory],
+        groups: [
+            { recordCategories: [groupCategory], isPlatformEvent: false },
+            { recordCategories: [eventCategory], isPlatformEvent: true },
+        ],
+    });
+}
+
+describe('DataRetention', () => {
+    beforeEach(() => {
+        TestUtils.setEnvironment('userMode', 'platform');
+    });
+
+    describe('getDataRetentionTerm', () => {
+        test('Without rows, the defaults apply', () => {
+            const context = buildContext();
+            expect(getDataRetentionTerm(DataRetentionKey.Members, lookupOf({}), context)).toBe(60);
+            expect(
+                getDataRetentionTerm(DataRetentionKey.MemberDeletion, lookupOf({}), context),
+            ).toBeNull();
+            expect(getDataRetentionTerm(DataRetentionKey.Events, lookupOf({}), context)).toBe(60);
+            expect(
+                getDataRetentionTerm(DataRetentionKey.FiscalDocuments, lookupOf({}), context),
+            ).toBe(120);
+        });
+
+        test('A child without a term follows its parent', () => {
+            const context = buildContext();
+            const lookup = lookupOf({ [DataRetentionKey.Members]: 36 });
+            expect(
+                getDataRetentionTerm(
+                    getDataRetentionMemberFieldKey(DataRetentionMemberField.NationalRegisterNumber),
+                    lookup,
+                    context,
+                ),
+            ).toBe(36);
+            expect(getDataRetentionTerm(getDataRetentionRecordKey('record'), lookup, context)).toBe(
+                36,
+            );
+        });
+
+        test('The shortest term on the path to the top applies', () => {
+            const context = buildContext();
+            const lookup = lookupOf({
+                [DataRetentionKey.Members]: 36,
+                [getDataRetentionRecordCategoryKey('platform-category')]: 24,
+                [getDataRetentionRecordCategoryKey('child')]: 30,
+                [getDataRetentionRecordKey('record')]: 48,
+            });
+            expect(
+                getDataRetentionTerm(getDataRetentionRecordCategoryKey('child'), lookup, context),
+            ).toBe(24);
+            expect(getDataRetentionTerm(getDataRetentionRecordKey('record'), lookup, context)).toBe(
+                24,
+            );
+        });
+
+        test('A shorter parent overrules a longer default of a child', () => {
+            const context = buildContext();
+            expect(
+                getDataRetentionTerm(
+                    DataRetentionKey.Events,
+                    lookupOf({ [DataRetentionKey.Registrations]: 12 }),
+                    context,
+                ),
+            ).toBe(12);
+        });
+
+        test('A type of audit logs can be longer than all audit logs', () => {
+            const context = buildContext();
+            const lookup = lookupOf({ 'auditLogs.type.MemberEdited': 120 });
+            expect(getDataRetentionTerm('auditLogs.type.MemberEdited', lookup, context)).toBe(120);
+            expect(getDataRetentionTerm('auditLogs.type.MemberAdded', lookup, context)).toBe(24);
+        });
+
+        test('Documents are next to each other', () => {
+            const context = buildContext();
+            const lookup = lookupOf({ [DataRetentionKey.OtherDocuments]: 12 });
+            expect(getDataRetentionTerm(DataRetentionKey.OtherDocuments, lookup, context)).toBe(12);
+            expect(getDataRetentionTerm(DataRetentionKey.FiscalDocuments, lookup, context)).toBe(
+                120,
+            );
+        });
+    });
+
+    describe('getDataRetentionParentKey', () => {
+        test('Record categories and records follow where they are', () => {
+            const context = buildContext();
+            expect(
+                getDataRetentionParentKey(
+                    getDataRetentionRecordCategoryKey('platform-category'),
+                    context,
+                ),
+            ).toBe(DataRetentionKey.Members);
+            expect(
+                getDataRetentionParentKey(getDataRetentionRecordCategoryKey('child'), context),
+            ).toBe(getDataRetentionRecordCategoryKey('platform-category'));
+            expect(getDataRetentionParentKey(getDataRetentionRecordKey('record'), context)).toBe(
+                getDataRetentionRecordCategoryKey('child'),
+            );
+            expect(
+                getDataRetentionParentKey(getDataRetentionRecordCategoryKey('unknown'), context),
+            ).toBeNull();
+        });
+    });
+
+    describe('getDataRetentionOwner', () => {
+        test('Within a platform, each key has one owner', () => {
+            const context = buildContext();
+            expect(getDataRetentionOwner(DataRetentionKey.Members, 'platform', context)).toBe(
+                DataRetentionOwner.Platform,
+            );
+            expect(
+                getDataRetentionOwner(
+                    getDataRetentionMemberFieldKey(DataRetentionMemberField.Gender),
+                    'platform',
+                    context,
+                ),
+            ).toBe(DataRetentionOwner.Platform);
+            expect(getDataRetentionOwner(DataRetentionKey.Orders, 'platform', context)).toBe(
+                DataRetentionOwner.Organization,
+            );
+            expect(getDataRetentionOwner(DataRetentionKey.Emails, 'platform', context)).toBe(
+                DataRetentionOwner.Both,
+            );
+            expect(
+                getDataRetentionOwner(
+                    getDataRetentionRecordCategoryKey('platform-category'),
+                    'platform',
+                    context,
+                ),
+            ).toBe(DataRetentionOwner.Platform);
+            expect(
+                getDataRetentionOwner(getDataRetentionRecordKey('record'), 'platform', context),
+            ).toBe(DataRetentionOwner.Platform);
+            expect(
+                getDataRetentionOwner(
+                    getDataRetentionRecordCategoryKey('organization-category'),
+                    'platform',
+                    context,
+                ),
+            ).toBe(DataRetentionOwner.Organization);
+            expect(
+                getDataRetentionOwner(
+                    getDataRetentionRecordCategoryKey('group-category'),
+                    'platform',
+                    context,
+                ),
+            ).toBe(DataRetentionOwner.Organization);
+            expect(
+                getDataRetentionOwner(
+                    getDataRetentionRecordCategoryKey('event-category'),
+                    'platform',
+                    context,
+                ),
+            ).toBe(DataRetentionOwner.Platform);
+        });
+
+        test('Unknown keys have no owner', () => {
+            const context = buildContext();
+            expect(getDataRetentionOwner('members.field.unknown', 'platform', context)).toBeNull();
+            expect(
+                getDataRetentionOwner(
+                    getDataRetentionRecordCategoryKey('unknown'),
+                    'platform',
+                    context,
+                ),
+            ).toBeNull();
+            expect(getDataRetentionOwner('something', 'platform', context)).toBeNull();
+        });
+
+        test('In userMode organization, the organization owns everything', () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+            const context = buildContext();
+            expect(getDataRetentionOwner(DataRetentionKey.Members, 'organization', context)).toBe(
+                DataRetentionOwner.Organization,
+            );
+            expect(
+                getDataRetentionOwner(
+                    getDataRetentionRecordCategoryKey('event-category'),
+                    'organization',
+                    context,
+                ),
+            ).toBe(DataRetentionOwner.Organization);
+
+            // The platform has no record categories of its own in this mode
+            expect(
+                getDataRetentionOwner(
+                    getDataRetentionRecordCategoryKey('platform-category'),
+                    'organization',
+                    context,
+                ),
+            ).toBeNull();
+        });
+
+        test('Both levels can set a term that each level owns', () => {
+            const context = buildContext();
+            expect(
+                canSetDataRetentionTerm(
+                    DataRetentionKey.Emails,
+                    'organization',
+                    'platform',
+                    context,
+                ),
+            ).toBe(true);
+            expect(
+                canSetDataRetentionTerm(DataRetentionKey.Emails, 'platform', 'platform', context),
+            ).toBe(true);
+            expect(
+                canSetDataRetentionTerm(
+                    DataRetentionKey.Members,
+                    'organization',
+                    'platform',
+                    context,
+                ),
+            ).toBe(false);
+            expect(
+                canSetDataRetentionTerm(DataRetentionKey.Orders, 'platform', 'platform', context),
+            ).toBe(false);
+        });
+    });
+
+    describe('validateDataRetentionTerms', () => {
+        function validate(keys: string[], terms: Record<string, number | null>) {
+            return validateDataRetentionTerms(keys, lookupOf(terms), buildContext()).errors.map(
+                (e) => ({ field: e.field, message: e.message }),
+            );
+        }
+
+        test('A child can be shorter than or equal to its parent, not longer', () => {
+            const key = getDataRetentionMemberFieldKey(
+                DataRetentionMemberField.NationalRegisterNumber,
+            );
+            expect(validate([key], { [key]: 24 })).toEqual([]);
+            expect(validate([key], { [key]: 60 })).toEqual([]);
+            expect(validate([key], { [key]: 61 })).toEqual([
+                { field: key, message: 'Term is longer than the term of its parent' },
+            ]);
+        });
+
+        test('A child can have no own term, a top-level key cannot', () => {
+            const key = getDataRetentionRecordCategoryKey('group-category');
+            expect(validate([key], { [key]: null })).toEqual([]);
+            expect(
+                validate([DataRetentionKey.Members], { [DataRetentionKey.Members]: null }),
+            ).toEqual([{ field: DataRetentionKey.Members, message: 'A term is required' }]);
+        });
+
+        test('Terms are whole positive numbers', () => {
+            for (const months of [0, -1, 1.5, 1201]) {
+                expect(
+                    validate([DataRetentionKey.Emails], { [DataRetentionKey.Emails]: months }),
+                ).toEqual([{ field: DataRetentionKey.Emails, message: 'Invalid term' }]);
+            }
+        });
+
+        test('Payments and fiscal documents have a minimum', () => {
+            expect(
+                validate([DataRetentionKey.Payments], { [DataRetentionKey.Payments]: 11 }),
+            ).toHaveLength(1);
+            expect(
+                validate([DataRetentionKey.Payments], { [DataRetentionKey.Payments]: 12 }),
+            ).toEqual([]);
+            expect(
+                validate([DataRetentionKey.FiscalDocuments], {
+                    [DataRetentionKey.FiscalDocuments]: 119,
+                }),
+            ).toHaveLength(1);
+            expect(
+                validate([DataRetentionKey.OtherDocuments], {
+                    [DataRetentionKey.OtherDocuments]: 1,
+                }),
+            ).toEqual([]);
+        });
+
+        test('A type of audit logs can be longer than all audit logs', () => {
+            expect(
+                validate(['auditLogs.type.MemberEdited'], { 'auditLogs.type.MemberEdited': 240 }),
+            ).toEqual([]);
+        });
+
+        test('Deleting members cannot be sooner than anonymizing', () => {
+            expect(
+                validate([DataRetentionKey.MemberDeletion], {
+                    [DataRetentionKey.MemberDeletion]: 60,
+                }),
+            ).toEqual([]);
+            expect(
+                validate([DataRetentionKey.MemberDeletion], {
+                    [DataRetentionKey.MemberDeletion]: 59,
+                }),
+            ).toHaveLength(1);
+            expect(
+                validate([DataRetentionKey.MemberDeletion], {
+                    [DataRetentionKey.MemberDeletion]: null,
+                }),
+            ).toEqual([]);
+        });
+
+        test('Making anonymizing longer than deleting is refused', () => {
+            expect(
+                validate([DataRetentionKey.Members], {
+                    [DataRetentionKey.Members]: 120,
+                    [DataRetentionKey.MemberDeletion]: 100,
+                }),
+            ).toEqual([
+                {
+                    field: DataRetentionKey.MemberDeletion,
+                    message: 'Deleting members cannot be sooner than anonymizing them',
+                },
+            ]);
+        });
+    });
+
+    test('DataRetentionSettings.getLookup applies changes on top', () => {
+        const settings = DataRetentionSettings.create({
+            platformTerms: [
+                DataRetentionTerm.create({ key: DataRetentionKey.Members, months: 36 }),
+            ],
+            organizationTerms: [
+                DataRetentionTerm.create({
+                    key: getDataRetentionRecordCategoryKey('group-category'),
+                    months: 12,
+                }),
+            ],
+        });
+        const lookup = settings.getLookup([
+            DataRetentionTerm.create({
+                key: getDataRetentionRecordCategoryKey('group-category'),
+                months: null,
+            }),
+        ]);
+        expect(lookup(DataRetentionKey.Members)).toBe(36);
+        expect(lookup(getDataRetentionRecordCategoryKey('group-category'))).toBeNull();
+        expect(lookup(DataRetentionKey.Emails)).toBeUndefined();
+    });
+});
