@@ -5,8 +5,8 @@ import {
     AuditLogReplacementType,
     AuditLogSource,
     AuditLogType,
+    formatDataRetentionMonths,
 } from '@stamhoofd/structures';
-import { Formatter } from '@stamhoofd/utility';
 
 /**
  * These logs have to prove who decided what, also after the account of that administrator is gone
@@ -39,19 +39,9 @@ export class DataRetentionAuditLogService {
                 }),
             ],
             ['term', AuditLogReplacement.string(termName)],
-            ['before', AuditLogReplacement.string(formatMonths(before))],
-            ['after', AuditLogReplacement.string(formatMonths(after))],
+            ['before', AuditLogReplacement.string(formatDataRetentionMonths(before))],
+            ['after', AuditLogReplacement.string(formatDataRetentionMonths(after))],
         ]);
         await log.save();
     }
-}
-
-function formatMonths(months: number | null): string {
-    if (months === null) {
-        return $t('Nooit');
-    }
-    if (months > 0 && months % 12 === 0) {
-        return Formatter.pluralText(months / 12, $t('jaar'), $t('jaar'));
-    }
-    return Formatter.pluralText(months, $t('maand'), $t('maanden'));
 }
