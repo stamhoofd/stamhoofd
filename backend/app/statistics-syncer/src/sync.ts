@@ -940,12 +940,16 @@ export async function runStatisticsCycle(): Promise<void> {
     await withSpan(
         'statistics.cycle',
         async () => {
-            await incremental.run(() => withSpan('statistics.incremental', syncStatistics, { tracer }));
+            await incremental.run(() =>
+                withSpan('statistics.incremental', syncStatistics, { tracer }),
+            );
 
             // After the incremental pass, never next to it: reconciling first would see a row the sync is
             // about to write back and one that was deleted since the sync read it as equally present,
             // leaving the deleted one behind for a full day.
-            await deletes.run(() => withSpan('statistics.deletes', syncStatisticsDeletes, { tracer }));
+            await deletes.run(() =>
+                withSpan('statistics.deletes', syncStatisticsDeletes, { tracer }),
+            );
 
             // Last, and only when both passes came through: a locked period has had the changes and the
             // deletions of the day it was locked written by now, so its numbers are final. A pass that threw
