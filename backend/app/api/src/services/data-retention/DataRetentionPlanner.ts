@@ -116,8 +116,11 @@ export function recheckPlannedItem(
     if (fields.field !== null && current.fields?.field !== fields.field) {
         fields.field = null;
     }
+    if (fields.orderField !== null && current.fields?.orderField !== fields.orderField) {
+        fields.orderField = null;
+    }
     fields.recordIds = fields.recordIds.filter((id) => current.fields?.recordIds.includes(id));
-    if (fields.field === null && fields.recordIds.length === 0) {
+    if (fields.field === null && fields.orderField === null && fields.recordIds.length === 0) {
         return { cancelReason: DataRetentionCancelReason.Deleted };
     }
     return { fields };

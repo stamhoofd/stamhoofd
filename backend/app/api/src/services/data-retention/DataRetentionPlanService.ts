@@ -2,10 +2,11 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { DataRetentionPlan, DataRetentionPlannedItem } from '@stamhoofd/models';
 import { SQL, SQLAlias, SQLCount, SQLSelectAs, SQLWhereSign } from '@stamhoofd/node-sql';
-import type { DataRetentionAction, DataRetentionObjectType } from '@stamhoofd/structures';
+import type { DataRetentionAction } from '@stamhoofd/structures';
 import {
     DataRetentionCancelReason,
     DataRetentionHoldReason,
+    DataRetentionObjectType,
     DataRetentionPlanCancelledCount,
     DataRetentionPlanCount,
     DataRetentionPlanHeldCount,
@@ -14,7 +15,9 @@ import {
 } from '@stamhoofd/structures';
 
 import { TenantContext } from '../../helpers/TenantContext.js';
+import { DataRetentionInvitationPlanner } from './DataRetentionInvitationPlanner.js';
 import { DataRetentionMemberPlanner } from './DataRetentionMemberPlanner.js';
+import { DataRetentionOrderPlanner } from './DataRetentionOrderPlanner.js';
 import type { DataRetentionObjectPlanner } from './DataRetentionPlanner.js';
 import { getDecisionMatchKey, recheckPlannedItem } from './DataRetentionPlanner.js';
 
@@ -26,7 +29,11 @@ const RECHECK_BATCH_SIZE = 200;
  * Every type of data in the plan. Later phases add their planner here.
  */
 export async function createDataRetentionPlanners(): Promise<DataRetentionObjectPlanner[]> {
-    return [await DataRetentionMemberPlanner.create()];
+    return [
+        await DataRetentionMemberPlanner.create(),
+        await DataRetentionInvitationPlanner.create(),
+        await DataRetentionOrderPlanner.create(),
+    ];
 }
 
 /**
@@ -137,20 +144,31 @@ export class DataRetentionPlanService {
     }
 
     private static async countHeld(planId: string) {
-        const items = await DataRetentionPlannedItem.select('id', 'heldBy')
+        const items = await DataRetentionPlannedItem.select('id', 'objectType', 'heldBy')
             .where('planId', planId)
             .whereNot('heldBy', null)
             .fetch();
 
-        const counts = new Map<DataRetentionHoldReason, number>();
+        const counts = new Map<string, number>();
+        const keyOf = (objectType: DataRetentionObjectType, reason: DataRetentionHoldReason) =>
+            objectType + '/' + reason;
         for (const item of items) {
             for (const reason of item.heldBy ?? []) {
-                counts.set(reason, (counts.get(reason) ?? 0) + 1);
+                const key = keyOf(item.objectType, reason);
+                counts.set(key, (counts.get(key) ?? 0) + 1);
             }
         }
-        return Object.values(DataRetentionHoldReason)
-            .filter((reason) => counts.has(reason))
-            .map((reason) => DataRetentionPlanHeldCount.create({ reason, count: counts.get(reason)! }));
+        return Object.values(DataRetentionObjectType).flatMap((objectType) =>
+            Object.values(DataRetentionHoldReason)
+                .filter((reason) => counts.has(keyOf(objectType, reason)))
+                .map((reason) =>
+                    DataRetentionPlanHeldCount.create({
+                        objectType,
+                        reason,
+                        count: counts.get(keyOf(objectType, reason))!,
+                    }),
+                ),
+        );
     }
 
     /**

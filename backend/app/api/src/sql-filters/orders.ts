@@ -1,4 +1,4 @@
-import { Payment, Ticket } from '@stamhoofd/models';
+import { Order, Payment, Ticket } from '@stamhoofd/models';
 import type { SQLExpression, SQLFilterDefinitions } from '@stamhoofd/node-sql';
 import {
     baseSQLFilterCompilers,
@@ -17,7 +17,8 @@ import {
     SQLSum,
     SQLValueType,
 } from '@stamhoofd/node-sql';
-import { PaymentStatus } from '@stamhoofd/structures';
+import { DataRetentionObjectType, PaymentStatus } from '@stamhoofd/structures';
+import { createDataRetentionPlannedItemsFilter } from './data-retention-planned-items.js';
 import { paymentFilterCompilers } from './payments.js';
 
 export const orderFilterCompilers: SQLFilterDefinitions = new Map([
@@ -543,6 +544,10 @@ export const orderFilterCompilers: SQLFilterDefinitions = new Map([
             type: SQLValueType.Number,
             nullable: false,
         }),
+    ],
+    [
+        'dataRetentionPlannedItems',
+        createDataRetentionPlannedItemsFilter(DataRetentionObjectType.Order, Order.table),
     ],
 ]);
 

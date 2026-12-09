@@ -1,6 +1,6 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { Organization, User } from '@stamhoofd/models';
-import { DataRetentionPolicy, Event, Group, Platform } from '@stamhoofd/models';
+import { DataRetentionPolicy, Event, Group, Platform, Webshop } from '@stamhoofd/models';
 import type { DataRetentionContext } from '@stamhoofd/structures';
 import {
     buildDataRetentionContext,
@@ -10,6 +10,7 @@ import {
     DataRetentionTerm,
     getDataRetentionOwner,
     getDataRetentionTermName,
+    getDataRetentionWebshopEntry,
     getOwnDataRetentionTerm,
     isDataRetentionEnabled,
     validateDataRetentionTerms,
@@ -94,7 +95,15 @@ export class DataRetentionPolicyService {
                 : [];
         }
 
+        const webshops = organization
+            ? await Webshop.select('id', 'meta', 'products')
+                  .where('organizationId', organization.id)
+                  .fetch()
+            : [];
+
         return buildDataRetentionContext({
+            eventTypes: platform.config.eventTypes,
+            webshops: webshops.map((webshop) => getDataRetentionWebshopEntry(webshop)),
             platformCategories: platform.config.recordsConfiguration.recordCategories,
             organizationCategories: organization?.meta.recordsConfiguration.recordCategories ?? [],
             groups: groups.map((group) => ({

@@ -1,9 +1,11 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
-import { Member, Organization } from '@stamhoofd/models';
+import { Member, Order, Organization, Registration } from '@stamhoofd/models';
 import { AutomaticDeletionService } from '../services/AutomaticDeletionService.js';
 import { DataRetentionMemberAnonymizer } from '../services/data-retention/DataRetentionMemberAnonymizer.js';
 import { DataRetentionMemberDeleter } from '../services/data-retention/DataRetentionMemberDeleter.js';
+import { DataRetentionOrderAnonymizer } from '../services/data-retention/DataRetentionOrderAnonymizer.js';
+import { DataRetentionRegistrationDeleter } from '../services/data-retention/DataRetentionRegistrationDeleter.js';
 import { DeletionLogService } from '../services/DeletionLogService.js';
 import { MemberDeletionService } from '../services/MemberDeletionService.js';
 import { OrganizationAnonymizationService } from '../services/OrganizationAnonymizationService.js';
@@ -37,7 +39,7 @@ export async function replayDeletionLogCron() {
 }
 
 /**
- * Deleted members, anonymized members and anonymized organizations come back when a database backup is restored.
+ * Deleted members and registrations, and anonymized members, orders and organizations come back when a database backup is restored.
  * This deletes them again. A dry run only logs what it would delete.
  */
 export async function replayDeletionLog(now: Date, options: { dryRun?: boolean } = {}) {
@@ -45,6 +47,8 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
     const memberIds: string[] = [];
     const anonymizedMemberIds: string[] = [];
     const retentionDeletedMemberIds: string[] = [];
+    const retentionDeletedRegistrationIds: string[] = [];
+    const anonymizedOrderIds: string[] = [];
 
     for (const entry of await DeletionLogService.getAll()) {
         if (entry.deletedAt < keepAfter) {
@@ -66,6 +70,16 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
 
         if (entry.type === 'anonymized-member') {
             anonymizedMemberIds.push(entry.id);
+            continue;
+        }
+
+        if (entry.type === 'retention-deleted-registration') {
+            retentionDeletedRegistrationIds.push(entry.id);
+            continue;
+        }
+
+        if (entry.type === 'anonymized-order') {
+            anonymizedOrderIds.push(entry.id);
             continue;
         }
 
@@ -186,5 +200,47 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
                 });
             }
         }
+    }
+
+    for (let i = 0; i < retentionDeletedRegistrationIds.length; i += 500) {
+        const restored = await Registration.select('id')
+            .where('id', retentionDeletedRegistrationIds.slice(i, i + 500))
+            .fetch();
+
+        for (const { id } of restored) {
+            await replay(options, 'delete restored registration again (data retention)', () =>
+                DataRetentionRegistrationDeleter.delete(id),
+            );
+        }
+    }
+
+    for (let i = 0; i < anonymizedOrderIds.length; i += 500) {
+        const restored = await Order.select('id')
+            .where('id', anonymizedOrderIds.slice(i, i + 500))
+            .where('anonymizedAt', null)
+            .fetch();
+
+        for (const { id } of restored) {
+            await replay(options, 'anonymize restored order again', () =>
+                DataRetentionOrderAnonymizer.anonymize(id),
+            );
+        }
+    }
+}
+
+async function replay(options: { dryRun?: boolean }, action: string, run: () => Promise<void>) {
+    if (options.dryRun) {
+        logger.emit({ severityNumber: SeverityNumber.WARN, body: '[Dry run] Would ' + action });
+        return;
+    }
+    try {
+        logger.emit({ severityNumber: SeverityNumber.WARN, body: 'Going to ' + action });
+        await run();
+    } catch (e) {
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Failed to ' + action,
+            attributes: { errorType: errorDiagnostics(e).errorType },
+        });
     }
 }
