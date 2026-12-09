@@ -1,0 +1,257 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { DataRetentionPlan, DataRetentionPlannedItem } from '@stamhoofd/models';
+import { SQL, SQLAlias, SQLCount, SQLSelectAs, SQLWhereSign } from '@stamhoofd/node-sql';
+import type { DataRetentionAction, DataRetentionObjectType } from '@stamhoofd/structures';
+import {
+    DataRetentionCancelReason,
+    DataRetentionHoldReason,
+    DataRetentionPlanCancelledCount,
+    DataRetentionPlanCount,
+    DataRetentionPlanHeldCount,
+    DataRetentionPlanSummary,
+    getDataRetentionPeriod,
+} from '@stamhoofd/structures';
+
+import { TenantContext } from '../../helpers/TenantContext.js';
+import { DataRetentionMemberPlanner } from './DataRetentionMemberPlanner.js';
+import type { DataRetentionObjectPlanner } from './DataRetentionPlanner.js';
+import { getDecisionMatchKey, recheckPlannedItem } from './DataRetentionPlanner.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
+
+const RECHECK_BATCH_SIZE = 200;
+
+/**
+ * Every type of data in the plan. Later phases add their planner here.
+ */
+export async function createDataRetentionPlanners(): Promise<DataRetentionObjectPlanner[]> {
+    return [await DataRetentionMemberPlanner.create()];
+}
+
+/**
+ * The name of a planner in DataRetentionRun.objectType.
+ */
+export function getDataRetentionPlannerName(planner: DataRetentionObjectPlanner): string {
+    return planner.objectTypes[0];
+}
+
+export class DataRetentionPlanService {
+    /**
+     * The plan that is shown and will run next: recorded, and not executed or closed yet.
+     */
+    static async getCurrentPlan(organizationId: string | null): Promise<DataRetentionPlan | null> {
+        return await DataRetentionPlan.select()
+            .where('tenantId', TenantContext.currentOrRoot.tenantId)
+            .where('organizationId', organizationId)
+            .whereNot('recordedAt', null)
+            .where('closedAt', null)
+            .orderBy('periodStart', 'DESC')
+            .first(false);
+    }
+
+    static async getSummary(
+        organizationId: string | null,
+        now = new Date(),
+    ): Promise<DataRetentionPlanSummary> {
+        const plan = await this.getCurrentPlan(organizationId);
+        if (!plan) {
+            return DataRetentionPlanSummary.create({
+                executeAt: getDataRetentionPeriod(now).end,
+            });
+        }
+
+        return DataRetentionPlanSummary.create({
+            id: plan.id,
+            executeAt: plan.executeAt,
+            recordedAt: plan.recordedAt,
+            recalculatedAt: plan.recalculatedAt,
+            planned: await this.countPlanned(plan.id),
+            cancelled: await this.countCancelled(plan.id),
+            held: await this.countHeld(plan.id),
+            termNames: plan.termNames,
+        });
+    }
+
+    /**
+     * Items that will run: not held and not cancelled. With executed, only the items that ran.
+     */
+    static async countPlanned(
+        planId: string,
+        { executed = false }: { executed?: boolean } = {},
+    ): Promise<DataRetentionPlanCount[]> {
+        const query = SQL.select(
+            SQL.column('objectType'),
+            SQL.column('action'),
+            SQL.column('key'),
+            new SQLSelectAs(new SQLCount(), new SQLAlias('data__count')),
+        )
+            .from(DataRetentionPlannedItem.table)
+            .where('planId', planId)
+            .where('heldBy', null)
+            .where('cancelledAt', null);
+        if (executed) {
+            query.whereNot('executedAt', null);
+        }
+        const rows = await query
+            .groupBy(SQL.column('objectType'), SQL.column('action'), SQL.column('key'))
+            .fetch();
+
+        return rows
+            .map((row) => {
+                const item = row[DataRetentionPlannedItem.table];
+                return DataRetentionPlanCount.create({
+                    objectType: item.objectType as DataRetentionObjectType,
+                    action: item.action as DataRetentionAction,
+                    key: item.key as string | null,
+                    count: row.data.count as number,
+                });
+            })
+            .sort((a, b) => b.count - a.count);
+    }
+
+    private static async countCancelled(planId: string) {
+        const rows = await SQL.select(
+            SQL.column('objectType'),
+            SQL.column('cancelReason'),
+            new SQLSelectAs(new SQLCount(), new SQLAlias('data__count')),
+        )
+            .from(DataRetentionPlannedItem.table)
+            .where('planId', planId)
+            .whereNot('cancelledAt', null)
+            .groupBy(SQL.column('objectType'), SQL.column('cancelReason'))
+            .fetch();
+
+        const reasons = Object.values(DataRetentionCancelReason);
+        return rows
+            .map((row) =>
+                DataRetentionPlanCancelledCount.create({
+                    objectType: row[DataRetentionPlannedItem.table]
+                        .objectType as DataRetentionObjectType,
+                    reason: row[DataRetentionPlannedItem.table]
+                        .cancelReason as DataRetentionCancelReason,
+                    count: row.data.count as number,
+                }),
+            )
+            .sort((a, b) => reasons.indexOf(a.reason) - reasons.indexOf(b.reason));
+    }
+
+    private static async countHeld(planId: string) {
+        const items = await DataRetentionPlannedItem.select('id', 'heldBy')
+            .where('planId', planId)
+            .whereNot('heldBy', null)
+            .fetch();
+
+        const counts = new Map<DataRetentionHoldReason, number>();
+        for (const item of items) {
+            for (const reason of item.heldBy ?? []) {
+                counts.set(reason, (counts.get(reason) ?? 0) + 1);
+            }
+        }
+        return Object.values(DataRetentionHoldReason)
+            .filter((reason) => counts.has(reason))
+            .map((reason) => DataRetentionPlanHeldCount.create({ reason, count: counts.get(reason)! }));
+    }
+
+    /**
+     * Checks the open items of the plan again with the current data and terms. What is not due anymore gets a reason,
+     * and stays cancelled. Never adds anything: what became due since, is in the next plan.
+     */
+    static async recalculate(plan: DataRetentionPlan, now = new Date()) {
+        let cursor: string | null = null;
+        const planners = await createDataRetentionPlanners();
+        while (true) {
+            const items = await this.getOpenItems([plan.id], cursor, RECHECK_BATCH_SIZE);
+            if (items.length === 0) {
+                break;
+            }
+            await this.recheckItems(planners, items, plan.executeAt, now, { execute: false });
+            cursor = items[items.length - 1].id;
+        }
+        plan.recalculatedAt = now;
+        await plan.save();
+    }
+
+    /**
+     * Items that are not held, cancelled or executed yet, in id order after the cursor.
+     */
+    static async getOpenItems(
+        planIds: string[],
+        cursor: string | null,
+        limit: number,
+    ): Promise<DataRetentionPlannedItem[]> {
+        if (planIds.length === 0) {
+            return [];
+        }
+        return await DataRetentionPlannedItem.select()
+            .where('planId', planIds)
+            .where('heldBy', null)
+            .where('cancelledAt', null)
+            .where('executedAt', null)
+            .where('id', SQLWhereSign.Greater, cursor ?? '')
+            .orderBy('id', 'ASC')
+            .limit(limit)
+            .fetch();
+    }
+
+    /**
+     * Plans the objects of these items again, and cancels what is not due anymore. With execute, runs the rest:
+     * only what is in both plans.
+     */
+    static async recheckItems(
+        planners: DataRetentionObjectPlanner[],
+        items: DataRetentionPlannedItem[],
+        executeAt: Date,
+        now: Date,
+        { execute }: { execute: boolean },
+    ) {
+        for (const planner of planners) {
+            const own = items.filter((item) => planner.objectTypes.includes(item.objectType));
+            if (own.length === 0) {
+                continue;
+            }
+
+            const decisions = new Map(
+                (await planner.evaluate(own, { executeAt, now })).map((decision) => [
+                    getDecisionMatchKey(decision),
+                    decision,
+                ]),
+            );
+
+            for (const item of own) {
+                const result = recheckPlannedItem(
+                    item,
+                    decisions.get(getDecisionMatchKey(item)),
+                    executeAt,
+                );
+                if ('cancelReason' in result) {
+                    item.cancelledAt = now;
+                    item.cancelReason = result.cancelReason;
+                    await item.save();
+                    continue;
+                }
+                if (!execute) {
+                    continue;
+                }
+
+                try {
+                    await planner.execute(item, result.fields);
+                    item.executedAt = now;
+                    await item.save();
+                } catch (e) {
+                    // Not executed and not cancelled: the item is left out of the executed counts
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to execute a planned data retention item',
+                        attributes: {
+                            itemId: item.id,
+                            objectType: item.objectType,
+                            action: item.action,
+                            errorType: errorDiagnostics(e).errorType,
+                        },
+                    });
+                }
+            }
+        }
+    }
+}

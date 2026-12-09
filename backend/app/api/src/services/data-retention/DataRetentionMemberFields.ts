@@ -66,3 +66,42 @@ export function eraseMemberField(details: MemberDetails, field: DataRetentionMem
             return;
     }
 }
+
+/**
+ * Whether erasing this field would change anything, so the plan does not count members without this data.
+ */
+export function hasMemberFieldData(details: MemberDetails, field: DataRetentionMemberField): boolean {
+    switch (field) {
+        case DataRetentionMemberField.FinancialSupport:
+            return details.requiresFinancialSupport !== null;
+        case DataRetentionMemberField.Gender:
+            return details.gender !== Gender.Other;
+        case DataRetentionMemberField.BirthDay:
+            return (
+                details.birthDay !== null &&
+                keepBirthYear(details.birthDay)!.getTime() !== details.birthDay.getTime()
+            );
+        case DataRetentionMemberField.NationalRegisterNumber:
+            return details.nationalRegisterNumber !== null;
+        case DataRetentionMemberField.Parents:
+            return details.parents.length > 0;
+        case DataRetentionMemberField.Phone:
+            return details.phone !== null || details.unverifiedPhones.length > 0;
+        case DataRetentionMemberField.EmailAddress:
+            return (
+                details.email !== null ||
+                details.alternativeEmails.length > 0 ||
+                details.unverifiedEmails.length > 0
+            );
+        case DataRetentionMemberField.Address:
+            return (
+                (details.address !== null &&
+                    !!(details.address.street || details.address.number || details.address.city)) ||
+                details.unverifiedAddresses.length > 0
+            );
+        case DataRetentionMemberField.EmergencyContacts:
+            return details.emergencyContacts.length > 0;
+        case DataRetentionMemberField.UitpasNumber:
+            return details.uitpasNumberDetails !== null;
+    }
+}
