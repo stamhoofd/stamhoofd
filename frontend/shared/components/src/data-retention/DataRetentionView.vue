@@ -66,6 +66,17 @@
                             <span class="icon arrow-right-small gray" />
                         </template>
                     </STListItem>
+                    <STListItem v-if="canSet(DataRetentionKey.Payments) && !isMembershipOrganization" :selectable="true" data-testid="data-retention-payments" @click="openPayments">
+                        <h3 class="style-title-list">
+                            {{ $t('Betalingen, facturen en aanrekeningen') }}
+                        </h3>
+                        <p class="style-description-small">
+                            {{ getSummary(DataRetentionKey.Payments, term => $t('Verwijderen na {term}', { term })) }}
+                        </p>
+                        <template #right>
+                            <span class="icon arrow-right-small gray" />
+                        </template>
+                    </STListItem>
                     <STListItem v-if="canSet(DataRetentionKey.FiscalDocuments)" :selectable="true" data-testid="data-retention-documents" @click="openView(() => import('./DataRetentionDocumentsView.vue'))">
                         <h3 class="style-title-list">
                             {{ $t('Documenten') }}
@@ -129,6 +140,7 @@ import { ErrorBox } from '#errors/ErrorBox.ts';
 import { useErrors } from '#errors/useErrors.ts';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import { useContext } from '#hooks/useContext.ts';
+import { usePlatform } from '#hooks/usePlatform.ts';
 import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
@@ -136,6 +148,7 @@ import { loadDataRetentionPlan, loadDataRetentionSettings } from './dataRetentio
 import { useDataRetentionContext, useDataRetentionLevel } from './useDataRetention';
 
 const context = useContext();
+const platform = usePlatform();
 const owner = useRequestOwner();
 const errors = useErrors();
 const present = usePresent();
@@ -266,6 +279,21 @@ const auditLogsSummary = computed(() => {
         .length;
     return $t('Verwijderen na {term}', { term }) + (own ? ' · ' + $t('{count} soorten met een eigen termijn', { count: own }) : '');
 });
+
+/**
+ * Payments of the membership organization follow the terms of the platform (or of Stamhoofd itself, in userMode organization).
+ */
+const isMembershipOrganization = computed(() => !!context.value.organization && context.value.organization.id === platform.value.membershipOrganizationId);
+
+async function openPayments() {
+    await openView(() => import('./DataRetentionSingleTermView.vue'), {
+        termKey: DataRetentionKey.Payments,
+        title: $t('Betalingen, facturen en aanrekeningen'),
+        description: $t('Betalingen en aanrekeningen die aan elkaar gekoppeld zijn, worden samen verwijderd, met hun facturen. De termijn start op de laatste datum van dat geheel. Ook onbetaalde bedragen worden verwijderd. Facturen en kosten van Stamhoofd volgen de bewaartermijnen van Stamhoofd en kan je zelf niet instellen.'),
+        warning: $t('Je bent zelf verantwoordelijk voor je boekhouding. Bewaar deze gegevens zo lang als de wet vraagt, of exporteer ze eerst.'),
+        warningBelowMonths: 10 * 12,
+    });
+}
 
 async function openEmails() {
     await openView(() => import('./DataRetentionSingleTermView.vue'), {

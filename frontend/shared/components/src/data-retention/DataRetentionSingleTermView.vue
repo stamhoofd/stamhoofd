@@ -8,6 +8,9 @@
         <STInputBox :title="$t('Verwijderen na')" :error-fields="getDataRetentionErrorField(termKey)" :error-box="errors.errorBox">
             <DataRetentionMonthsInput v-model="months" :data-testid="'data-retention-term-' + termKey" />
         </STInputBox>
+        <p v-if="showWarning" class="warning-box" data-testid="data-retention-term-warning">
+            {{ warning }}
+        </p>
 
         <p v-if="note" class="style-description-small">
             {{ note }}
@@ -17,6 +20,7 @@
 
 <script lang="ts" setup>
 import type { DataRetentionSettings } from '@stamhoofd/structures';
+import { computed } from 'vue';
 
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import STInputBox from '#inputs/STInputBox.vue';
@@ -35,12 +39,20 @@ const props = withDefaults(defineProps<{
     title: string;
     description: string;
     note?: string | null;
+    /**
+     * Shown below the field when the term is shorter than warningBelowMonths.
+     */
+    warning?: string | null;
+    warningBelowMonths?: number | null;
 }>(), {
     note: null,
+    warning: null,
+    warningBelowMonths: null,
 });
 
 const { errors, saving, hasChanges, baseTerm, save, shouldNavigateAway } = useDataRetentionTermsForm(props);
 const months = baseTerm(props.termKey);
+const showWarning = computed(() => props.warning && props.warningBelowMonths !== null && months.value !== null && months.value < props.warningBelowMonths);
 
 defineExpose({
     shouldNavigateAway,

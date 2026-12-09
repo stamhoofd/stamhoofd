@@ -22,6 +22,7 @@ import { DataRetentionEmailPlanner } from './DataRetentionEmailPlanner.js';
 import { DataRetentionInvitationPlanner } from './DataRetentionInvitationPlanner.js';
 import { DataRetentionMemberPlanner } from './DataRetentionMemberPlanner.js';
 import { DataRetentionOrderPlanner } from './DataRetentionOrderPlanner.js';
+import { DataRetentionPaymentPlanner } from './DataRetentionPaymentPlanner.js';
 import type { DataRetentionObjectPlanner } from './DataRetentionPlanner.js';
 import { getDecisionMatchKey, recheckPlannedItem } from './DataRetentionPlanner.js';
 
@@ -40,6 +41,7 @@ export async function createDataRetentionPlanners(): Promise<DataRetentionObject
         await DataRetentionDocumentPlanner.create(),
         await DataRetentionEmailPlanner.create(),
         await DataRetentionAccountPlanner.create(),
+        await DataRetentionPaymentPlanner.create(),
         await DataRetentionAuditLogPlanner.create(),
     ];
 }

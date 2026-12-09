@@ -74,6 +74,7 @@ export * from './UitpasClientCredential.js';
 
 export * from './Invoice.js';
 export * from './InvoicedBalanceItem.js';
+export * from './InvoiceNumberCounter.js';
 export * from './RegistrationInvitation.js';
 
 export * from './v1GroupMigrationData.js';

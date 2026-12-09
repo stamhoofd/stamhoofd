@@ -38,7 +38,7 @@
                             {{ $t('Er wordt niets gewist.') }}
                         </p>
                         <STList v-else>
-                            <STListItem v-for="row of plan.planned" :key="row.objectType + row.action + row.key" :selectable="true" :data-testid="'data-retention-plan-row-' + row.action" @click="openPlanned(row)">
+                            <STListItem v-for="row of plan.planned" :key="row.objectType + row.action + row.key" :selectable="true" :data-testid="'data-retention-plan-row-' + row.action" @click="openPlanned(row, $event)">
                                 <h3 class="style-title-list">
                                     {{ getRowName(row) }}
                                 </h3>
@@ -55,7 +55,7 @@
                         <h2>{{ $t('Niet meer gewist') }}</h2>
                         <p class="style-description">{{ $t('Dit stond in het plan, maar wordt niet gewist door een wijziging nadat het plan vastgelegd werd.') }}</p>
                         <STList>
-                            <STListItem v-for="row of plan.cancelled" :key="row.objectType + row.reason" :selectable="true" :data-testid="'data-retention-plan-cancelled-' + row.reason" @click="openCancelled(row)">
+                            <STListItem v-for="row of plan.cancelled" :key="row.objectType + row.reason" :selectable="true" :data-testid="'data-retention-plan-cancelled-' + row.reason" @click="openCancelled(row, $event)">
                                 <h3 class="style-title-list">
                                     {{ getDataRetentionCancelReasonName(row.reason, row.objectType) }}
                                 </h3>
@@ -75,7 +75,7 @@
                         <h2>{{ $t('Blijft voorlopig bewaard') }}</h2>
                         <p class="style-description">{{ $t('De termijn verstrijkt voor de uitvoering, maar er was bij het vastleggen nog een reden om te bewaren. Dit staat niet in het plan.') }}</p>
                         <STList>
-                            <STListItem v-for="row of plan.held" :key="row.objectType + row.reason" :selectable="true" :data-testid="'data-retention-plan-held-' + row.reason" @click="openHeld(row)">
+                            <STListItem v-for="row of plan.held" :key="row.objectType + row.reason" :selectable="true" :data-testid="'data-retention-plan-held-' + row.reason" @click="openHeld(row, $event)">
                                 <h3 class="style-title-list">
                                     {{ getDataRetentionHoldReasonName(row.reason, row.objectType) }}
                                 </h3>
@@ -108,6 +108,7 @@ import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
 import LoadingButton from '#navigation/LoadingButton.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
+import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
 import { loadDataRetentionPlan, recalculateDataRetentionPlan } from './dataRetentionRequests';
 
 const props = withDefaults(defineProps<{
@@ -165,7 +166,7 @@ async function recalculate() {
 /**
  * The existing tables, filtered on the items of the plan, so searching, filtering, exporting and the usual actions keep working.
  */
-async function openTable(objectType: DataRetentionObjectType, name: string, itemFilter: StamhoofdFilter) {
+async function openTable(objectType: DataRetentionObjectType, name: string, itemFilter: StamhoofdFilter, event: MouseEvent) {
     if (!plan.value?.id) {
         return;
     }
@@ -175,6 +176,39 @@ async function openTable(objectType: DataRetentionObjectType, name: string, item
         },
     };
     const customDescription = $t('Gepland vanaf {date}.', { date: executeAt.value });
+
+    if (objectType === DataRetentionObjectType.PaymentGroup) {
+        // Both tables load separately: only the one that is chosen
+        const openPaymentGroupTable = async (load: () => Promise<{ default: unknown }>) => {
+            await show({
+                components: [
+                    new ComponentWithProperties((await load()).default, {
+                        customTitle: name,
+                        customDescription,
+                        customFilter,
+                    }),
+                ],
+            });
+        };
+        const menu = new ContextMenu([
+            [
+                new ContextMenuItem({
+                    name: $t('Aanrekeningen'),
+                    action: async () => {
+                        await openPaymentGroupTable(() => import('./DataRetentionBalanceItemsTableView.vue'));
+                    },
+                }),
+                new ContextMenuItem({
+                    name: $t('Betalingen'),
+                    action: async () => {
+                        await openPaymentGroupTable(() => import('./DataRetentionPaymentsTableView.vue'));
+                    },
+                }),
+            ],
+        ]);
+        await menu.show({ clickEvent: event });
+        return;
+    }
 
     if (objectType === DataRetentionObjectType.Order) {
         await show({
@@ -275,6 +309,8 @@ function getObjectTypeName(objectType: DataRetentionObjectType): string | null {
             return $t('Accounts');
         case DataRetentionObjectType.AuditLog:
             return $t('Logboek');
+        case DataRetentionObjectType.PaymentGroup:
+            return $t('Betalingen en aanrekeningen');
     }
 }
 
@@ -312,7 +348,7 @@ async function openAuditLogs(name: string, row: Pick<DataRetentionPlanCount, 'ke
     });
 }
 
-async function openPlanned(row: DataRetentionPlanCount) {
+async function openPlanned(row: DataRetentionPlanCount, event: MouseEvent) {
     if (row.objectType === DataRetentionObjectType.AuditLog) {
         await openAuditLogs(getRowName(row), row);
         return;
@@ -322,22 +358,22 @@ async function openPlanned(row: DataRetentionPlanCount) {
         key: row.key,
         heldBy: null,
         cancelReason: null,
-    });
+    }, event);
 }
 
-async function openCancelled(row: DataRetentionPlanCancelledCount) {
+async function openCancelled(row: DataRetentionPlanCancelledCount, event: MouseEvent) {
     if (row.objectType === DataRetentionObjectType.AuditLog) {
         await openAuditLogs(getDataRetentionCancelReasonName(row.reason, row.objectType), null);
         return;
     }
     await openTable(row.objectType, getDataRetentionCancelReasonName(row.reason, row.objectType), {
         cancelReason: row.reason,
-    });
+    }, event);
 }
 
-async function openHeld(row: DataRetentionPlanHeldCount) {
+async function openHeld(row: DataRetentionPlanHeldCount, event: MouseEvent) {
     await openTable(row.objectType, getDataRetentionHoldReasonName(row.reason, row.objectType), {
         heldBy: row.reason,
-    });
+    }, event);
 }
 </script>

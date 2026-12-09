@@ -1,7 +1,7 @@
 import { ArrayDecoder, MapDecoder, StringDecoder } from '@stamhoofd/common-encoding';
 import { column } from '@stamhoofd/node-database';
 import { QueryableModel } from '@stamhoofd/node-sql';
-import { DataRetentionPlanCount, DataRetentionTerm } from '@stamhoofd/structures';
+import { DataRetentionPlanCount, DataRetentionPlanStatistic, DataRetentionTerm } from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';
 
 /**
@@ -67,6 +67,12 @@ export class DataRetentionPlan extends QueryableModel {
      */
     @column({ type: 'json', decoder: new ArrayDecoder(DataRetentionPlanCount), nullable: true })
     executedCounts: DataRetentionPlanCount[] | null = null;
+
+    /**
+     * What the planners skipped or only counted, for the developers. A plan with only statistics is never recorded.
+     */
+    @column({ type: 'json', decoder: new ArrayDecoder(DataRetentionPlanStatistic), nullable: true })
+    statistics: DataRetentionPlanStatistic[] | null = null;
 
     /**
      * The stored terms when the plan was recorded, to warn administrators about shorter terms in the next plan.
