@@ -1,6 +1,12 @@
 export const DATA_RETENTION_FEATURE_FLAG = 'data-retention';
 
 /**
+ * Without this flag, plans are recorded and shown, but never executed, and administrators get no email.
+ * This lets us compare the numbers on production before anything is erased.
+ */
+export const DATA_RETENTION_EXECUTE_FEATURE_FLAG = 'data-retention-execute';
+
+/**
  * Whether the data retention settings are available, for an organization or for the platform level (organizationFeatureFlags null).
  *
  * The platform has to allow it first. Within a platform, the terms of the platform apply to the data of every organization,
@@ -21,4 +27,11 @@ export function isDataRetentionEnabled({
         return true;
     }
     return organizationFeatureFlags?.includes(DATA_RETENTION_FEATURE_FLAG) ?? false;
+}
+
+export function isDataRetentionExecutionEnabled(platformFeatureFlags: string[]): boolean {
+    return (
+        platformFeatureFlags.includes(DATA_RETENTION_FEATURE_FLAG) &&
+        platformFeatureFlags.includes(DATA_RETENTION_EXECUTE_FEATURE_FLAG)
+    );
 }

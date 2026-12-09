@@ -70,6 +70,38 @@ export const DATA_RETENTION_MAXIMUM_MONTHS = 100 * 12;
 export const DATA_RETENTION_UNREGISTERED_MEMBER_MONTHS = 6;
 
 /**
+ * How often the plan runs, in months. At the start of each period, the plan of the previous period is executed
+ * and a new plan is recorded for everything that is due by the end of the new period.
+ * Changing this value (e.g. to 3 for quarters) is all it takes to change the rhythm.
+ */
+export const DATA_RETENTION_INTERVAL_MONTHS = 1;
+
+/**
+ * The period that contains this date, aligned to calendar months in Belgian time: with 3 months
+ * January–March, April–June, … The end is the start of the next period, which is when the plan of this period runs.
+ */
+export function getDataRetentionPeriod(
+    date: Date,
+    intervalMonths = DATA_RETENTION_INTERVAL_MONTHS,
+): { start: Date; end: Date } {
+    const local = Formatter.luxon(date);
+    const firstMonth = Math.floor((local.month - 1) / intervalMonths) * intervalMonths + 1;
+    const start = local.set({ month: firstMonth }).startOf('month');
+    return {
+        start: start.toJSDate(),
+        end: start.plus({ months: intervalMonths }).toJSDate(),
+    };
+}
+
+/**
+ * In Belgian time, so a date at midnight stays on the same day of the month.
+ * Clamps to the end of the month: 31 August plus 6 months is 28 February, not 3 March.
+ */
+export function addDataRetentionMonths(date: Date, months: number): Date {
+    return Formatter.luxon(date).plus({ months }).toJSDate();
+}
+
+/**
  * A missing row means the default. Children without a default follow their parent.
  */
 const DEFAULT_MONTHS: Partial<Record<DataRetentionKey, number | null>> = {

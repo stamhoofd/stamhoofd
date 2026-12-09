@@ -114,6 +114,8 @@ export enum AuditLogType {
 
     // Data retention
     DataRetentionPolicyChanged = 'DataRetentionPolicyChanged',
+    DataRetentionPlanRecorded = 'DataRetentionPlanRecorded',
+    DataRetentionPlanExecuted = 'DataRetentionPlanExecuted',
 
     // Impersonation
     UserImpersonated = 'UserImpersonated',
@@ -165,7 +167,11 @@ export enum AuditLogType {
  * Logs about the retention terms themselves. They are kept for a fixed 5 years: the retention term of the audit log never applies to them,
  * so nobody can shorten a term and remove the proof of that change at the same time.
  */
-export const FixedRetentionAuditLogTypes: AuditLogType[] = [AuditLogType.DataRetentionPolicyChanged];
+export const FixedRetentionAuditLogTypes: AuditLogType[] = [
+    AuditLogType.DataRetentionPolicyChanged,
+    AuditLogType.DataRetentionPlanRecorded,
+    AuditLogType.DataRetentionPlanExecuted,
+];
 
 export function getAuditLogTypeName(type: AuditLogType): string {
     switch (type) {
@@ -267,6 +273,10 @@ export function getAuditLogTypeName(type: AuditLogType): string {
 
         case AuditLogType.DataRetentionPolicyChanged:
             return $t('Gewijzigde bewaartermijnen');
+        case AuditLogType.DataRetentionPlanRecorded:
+            return $t('Vastgelegde plannen van bewaartermijnen');
+        case AuditLogType.DataRetentionPlanExecuted:
+            return $t('Uitgevoerde plannen van bewaartermijnen');
 
         case AuditLogType.UserImpersonated:
             return $t('%Zn3');
@@ -449,6 +459,10 @@ export function getAuditLogTypeIcon(type: AuditLogType): [icon: string, subIcon?
 
         case AuditLogType.DataRetentionPolicyChanged:
             return ['privacy', 'edit stroke'];
+        case AuditLogType.DataRetentionPlanRecorded:
+            return ['privacy', 'clock stroke'];
+        case AuditLogType.DataRetentionPlanExecuted:
+            return ['privacy', 'trash red stroke'];
 
         case AuditLogType.UserImpersonated:
             return ['user', 'eye'];
@@ -640,6 +654,10 @@ function getAuditLogTypeTitleTemplate(type: AuditLogType): string {
 
         case AuditLogType.DataRetentionPolicyChanged:
             return $t('{{u}} wijzigde de bewaartermijn van {{term}} van ‘{{before}}’ naar ‘{{after}}’');
+        case AuditLogType.DataRetentionPlanRecorded:
+            return $t('Plan van de bewaartermijnen vastgelegd, uit te voeren vanaf {{date}}: {{counts}}');
+        case AuditLogType.DataRetentionPlanExecuted:
+            return $t('Plan van de bewaartermijnen uitgevoerd: {{counts}}');
 
         case AuditLogType.UserImpersonated:
             return $t('%Zms');
@@ -822,6 +840,10 @@ export function getAuditLogTypeReplacements(type: AuditLogType): string[] {
 
         case AuditLogType.DataRetentionPolicyChanged:
             return ['u', 'term', 'before', 'after'];
+        case AuditLogType.DataRetentionPlanRecorded:
+            return ['date', 'counts'];
+        case AuditLogType.DataRetentionPlanExecuted:
+            return ['counts'];
 
         case AuditLogType.UserImpersonated:
             return ['u', 'u2'];

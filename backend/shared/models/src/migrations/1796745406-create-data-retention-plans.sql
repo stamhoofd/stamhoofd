@@ -1,0 +1,20 @@
+CREATE TABLE `data_retention_plans` (
+  `id` varchar(36) NOT NULL,
+  `tenantId` varchar(36) NOT NULL,
+  `organizationId` varchar(36) DEFAULT NULL,
+  `periodStart` datetime NOT NULL,
+  `executeAt` datetime NOT NULL,
+  `recordedAt` datetime DEFAULT NULL,
+  `recalculatedAt` datetime DEFAULT NULL,
+  `closedAt` datetime DEFAULT NULL,
+  `counts` json NOT NULL,
+  `executedCounts` json DEFAULT NULL,
+  `terms` json NOT NULL,
+  `termNames` json NOT NULL,
+  `createdAt` datetime NOT NULL,
+  `updatedAt` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `tenant_period` (`tenantId`, `periodStart`),
+  KEY `organizationId` (`organizationId`),
+  CONSTRAINT `data_retention_plans_ibfk_1` FOREIGN KEY (`organizationId`) REFERENCES `organizations` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

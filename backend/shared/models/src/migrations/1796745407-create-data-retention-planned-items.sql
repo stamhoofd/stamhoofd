@@ -1,0 +1,22 @@
+CREATE TABLE `data_retention_planned_items` (
+  `id` varchar(36) NOT NULL,
+  `planId` varchar(36) NOT NULL,
+  `organizationId` varchar(36) DEFAULT NULL,
+  `objectType` varchar(36) NOT NULL,
+  `objectId` varchar(36) NOT NULL,
+  `action` varchar(36) NOT NULL,
+  `key` varchar(255) DEFAULT NULL,
+  `fields` json DEFAULT NULL,
+  `termMonths` int DEFAULT NULL,
+  `startAt` datetime DEFAULT NULL,
+  `heldBy` json DEFAULT NULL,
+  `cancelledAt` datetime DEFAULT NULL,
+  `cancelReason` varchar(36) DEFAULT NULL,
+  `executedAt` datetime DEFAULT NULL,
+  `createdAt` datetime NOT NULL,
+  `updatedAt` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `plan_object` (`planId`, `objectType`, `objectId`),
+  KEY `objectId` (`objectId`),
+  CONSTRAINT `data_retention_planned_items_ibfk_1` FOREIGN KEY (`planId`) REFERENCES `data_retention_plans` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
