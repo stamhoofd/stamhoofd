@@ -143,6 +143,10 @@
             {{ $t('Bewaartermijnen') }}
         </Checkbox>
 
+        <Checkbox :model-value="getFeatureFlag('data-retention-execute')" @update:model-value="setFeatureFlag('data-retention-execute', !!$event)">
+            {{ $t('Bewaartermijnen uitvoeren en hoofdbeheerders verwittigen (zonder dit worden plannen enkel vastgelegd)') }}
+        </Checkbox>
+
         <Checkbox v-model="onlyAdminCanChangeOrganizationName">
             {{ $t('%Zyq') }}
         </Checkbox>

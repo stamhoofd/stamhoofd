@@ -1,0 +1,224 @@
+<template>
+    <div class="st-view">
+        <STNavigationBar :title="title" />
+
+        <main>
+            <h1>{{ title }}</h1>
+
+            <LoadingBoxTransition :error-box="errors.errorBox">
+                <div v-if="plan">
+                    <template v-if="plan.recordedAt">
+                        <p class="style-description">
+                            {{ $t('Dit plan is vastgelegd op {recordedAt} en wordt uitgevoerd vanaf {executeAt}. Er wordt nooit meer gewist dan wat in dit plan staat.', { recordedAt: Formatter.date(plan.recordedAt, true), executeAt }) }}
+                        </p>
+                        <p class="style-description">
+                            {{ $t('Na het vastleggen kan het zijn dat sommige gegevens toch niet meer gewist worden, bijvoorbeeld door een verlengde termijn of een nieuwe inschrijving. Herbereken het overzicht om te zien wat nu nog gewist wordt. Gegevens die erbij komen, staan ten vroegste in het volgende plan.') }}
+                        </p>
+                        <p class="style-button-bar">
+                            <LoadingButton :loading="recalculating">
+                                <button class="button text" type="button" data-testid="data-retention-recalculate" @click="recalculate">
+                                    <span class="icon sync" />
+                                    <span>{{ $t('Overzicht herberekenen') }}</span>
+                                </button>
+                            </LoadingButton>
+                        </p>
+                        <p v-if="plan.recalculatedAt" class="style-description-small">
+                            {{ $t('Laatst herberekend op {date}.', { date: Formatter.dateTime(plan.recalculatedAt) }) }}
+                        </p>
+                    </template>
+                    <p v-else class="info-box">
+                        {{ $t('Er staat niets in het plan. Het volgende plan wordt vastgelegd op {date}, minstens een maand voor er iets gewist wordt.', { date: executeAt }) }}
+                    </p>
+
+                    <template v-if="plan.recordedAt">
+                        <hr>
+                        <h2>{{ $t('Wordt gewist vanaf {date}', { date: executeAt }) }}</h2>
+
+                        <p v-if="plan.planned.length === 0" class="info-box">
+                            {{ $t('Er wordt niets gewist.') }}
+                        </p>
+                        <STList v-else>
+                            <STListItem v-for="row of plan.planned" :key="row.objectType + row.action + row.key" :selectable="true" :data-testid="'data-retention-plan-row-' + row.action" @click="openPlanned(row)">
+                                <h3 class="style-title-list">
+                                    {{ getRowName(row) }}
+                                </h3>
+                                <template #right>
+                                    <span class="style-description-small">{{ Formatter.integer(row.count) }}</span>
+                                    <span class="icon arrow-right-small gray" />
+                                </template>
+                            </STListItem>
+                        </STList>
+                    </template>
+
+                    <template v-if="plan.cancelled.length">
+                        <hr>
+                        <h2>{{ $t('Niet meer gewist') }}</h2>
+                        <p class="style-description">{{ $t('Dit stond in het plan, maar wordt niet gewist door een wijziging nadat het plan vastgelegd werd.') }}</p>
+                        <STList>
+                            <STListItem v-for="row of plan.cancelled" :key="row.objectType + row.reason" :selectable="true" :data-testid="'data-retention-plan-cancelled-' + row.reason" @click="openCancelled(row)">
+                                <h3 class="style-title-list">
+                                    {{ getDataRetentionCancelReasonName(row.reason) }}
+                                </h3>
+                                <p v-if="row.objectType === DataRetentionObjectType.Registration" class="style-description-small">
+                                    {{ $t('Antwoorden bij inschrijvingen') }}
+                                </p>
+                                <template #right>
+                                    <span class="style-description-small">{{ Formatter.integer(row.count) }}</span>
+                                    <span class="icon arrow-right-small gray" />
+                                </template>
+                            </STListItem>
+                        </STList>
+                    </template>
+
+                    <template v-if="plan.held.length">
+                        <hr>
+                        <h2>{{ $t('Blijft voorlopig bewaard') }}</h2>
+                        <p class="style-description">{{ $t('De termijn verstrijkt voor de uitvoering, maar er was bij het vastleggen nog een reden om te bewaren. Dit staat niet in het plan.') }}</p>
+                        <STList>
+                            <STListItem v-for="row of plan.held" :key="row.reason" :selectable="true" :data-testid="'data-retention-plan-held-' + row.reason" @click="openHeld(row)">
+                                <h3 class="style-title-list">
+                                    {{ getDataRetentionHoldReasonName(row.reason) }}
+                                </h3>
+                                <template #right>
+                                    <span class="style-description-small">{{ Formatter.integer(row.count) }}</span>
+                                    <span class="icon arrow-right-small gray" />
+                                </template>
+                            </STListItem>
+                        </STList>
+                    </template>
+                </div>
+            </LoadingBoxTransition>
+        </main>
+    </div>
+</template>
+
+<script lang="ts" setup>
+import { ComponentWithProperties, useShow } from '@stamhoofd/browser-navigation';
+import type { DataRetentionPlanCancelledCount, DataRetentionPlanCount, DataRetentionPlanHeldCount, DataRetentionPlanSummary, StamhoofdFilter } from '@stamhoofd/structures';
+import { DataRetentionObjectType, getDataRetentionCancelReasonName, getDataRetentionHoldReasonName, getDataRetentionPlanCountName } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
+import { computed, onMounted, ref } from 'vue';
+
+import LoadingBoxTransition from '#containers/LoadingBoxTransition.vue';
+import { ErrorBox } from '#errors/ErrorBox.ts';
+import { useErrors } from '#errors/useErrors.ts';
+import { useRequestOwner } from '#hooks/networking/useRequestOwner';
+import { useContext } from '#hooks/useContext.ts';
+import STList from '#layout/STList.vue';
+import STListItem from '#layout/STListItem.vue';
+import LoadingButton from '#navigation/LoadingButton.vue';
+import STNavigationBar from '#navigation/STNavigationBar.vue';
+import { loadDataRetentionPlan, recalculateDataRetentionPlan } from './dataRetentionRequests';
+
+const props = withDefaults(defineProps<{
+    initialPlan?: DataRetentionPlanSummary | null;
+}>(), {
+    initialPlan: null,
+});
+
+const emit = defineEmits<{
+    (e: 'updated', plan: DataRetentionPlanSummary): void;
+}>();
+
+const context = useContext();
+const owner = useRequestOwner();
+const errors = useErrors();
+const show = useShow();
+
+const title = $t('Binnenkort gewist');
+const plan = ref<DataRetentionPlanSummary | null>(props.initialPlan);
+const recalculating = ref(false);
+const executeAt = computed(() => plan.value ? Formatter.date(plan.value.executeAt, true) : '');
+
+onMounted(async () => {
+    if (plan.value) {
+        return;
+    }
+    try {
+        plan.value = await loadDataRetentionPlan(context.value, owner);
+    }
+    catch (e) {
+        errors.errorBox = new ErrorBox(e);
+    }
+});
+
+function getRowName(row: DataRetentionPlanCount) {
+    return getDataRetentionPlanCountName(row, plan.value?.termNames.get(row.key ?? '') ?? row.key ?? '');
+}
+
+async function recalculate() {
+    if (recalculating.value) {
+        return;
+    }
+    recalculating.value = true;
+    errors.errorBox = null;
+    try {
+        plan.value = await recalculateDataRetentionPlan(context.value, owner);
+        emit('updated', plan.value);
+    }
+    catch (e) {
+        errors.errorBox = new ErrorBox(e);
+    }
+    recalculating.value = false;
+}
+
+/**
+ * The existing tables, filtered on the items of the plan, so searching, filtering, exporting and the usual actions keep working.
+ */
+async function openTable(objectType: DataRetentionObjectType, name: string, itemFilter: StamhoofdFilter) {
+    if (!plan.value?.id) {
+        return;
+    }
+    const customFilter = {
+        dataRetentionPlannedItems: {
+            $elemMatch: { planId: plan.value.id, ...(itemFilter as object) },
+        },
+    };
+    const customDescription = $t('Gepland vanaf {date}.', { date: executeAt.value });
+
+    if (objectType === DataRetentionObjectType.Registration) {
+        await show({
+            components: [
+                new ComponentWithProperties((await import('../registrations/RegistrationsTableView.vue')).default, {
+                    customTitle: name,
+                    customDescription,
+                    customFilter,
+                }),
+            ],
+        });
+        return;
+    }
+
+    await show({
+        components: [
+            new ComponentWithProperties((await import('../members/MembersTableView.vue')).default, {
+                customTitle: name,
+                customDescription,
+                customFilter,
+                hiddenColumnIds: ['age', 'lastRegisteredAt', 'createdAt'],
+            }),
+        ],
+    });
+}
+
+async function openPlanned(row: DataRetentionPlanCount) {
+    await openTable(row.objectType, getRowName(row), {
+        action: row.action,
+        key: row.key,
+        heldBy: null,
+        cancelReason: null,
+    });
+}
+
+async function openCancelled(row: DataRetentionPlanCancelledCount) {
+    await openTable(row.objectType, getDataRetentionCancelReasonName(row.reason), {
+        cancelReason: row.reason,
+    });
+}
+
+async function openHeld(row: DataRetentionPlanHeldCount) {
+    await openTable(DataRetentionObjectType.Member, getDataRetentionHoldReasonName(row.reason), {
+        heldBy: row.reason,
+    });
+}
+</script>
