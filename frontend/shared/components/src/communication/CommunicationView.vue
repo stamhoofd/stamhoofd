@@ -1,12 +1,15 @@
 <template>
     <div class="st-view background">
-        <STNavigationBar :title="$t(`%1DK`)" />
+        <STNavigationBar :title="props.customTitle ?? $t(`%1DK`)" />
 
         <main>
             <h1>
-                {{ $t('%1DK') }}
+                {{ props.customTitle ?? $t('%1DK') }}
             </h1>
-            <p v-if="props.members && props.members.length > 0">
+            <p v-if="props.customDescription">
+                {{ props.customDescription }}
+            </p>
+            <p v-else-if="props.members && props.members.length > 0">
                 {{ $t('%1GT', { firstName: props.members.map(m => m.patchedMember.firstName).join(', ') }) }}
             </p>
             <p v-else>
@@ -75,8 +78,17 @@ type ObjectType = EmailPreview;
 
 const props = withDefaults(defineProps<{
     members?: (PlatformMember[]) | null;
+    /**
+     * Only these emails, e.g. those in a row of the data retention plan.
+     */
+    customFilter?: StamhoofdFilter | null;
+    customTitle?: string | null;
+    customDescription?: string | null;
 }>(), {
     members: null,
+    customFilter: null,
+    customTitle: null,
+    customDescription: null,
 });
 
 const searchQuery = ref('');
@@ -209,6 +221,9 @@ async function editFilter(event: MouseEvent) {
 }
 
 function getRequiredFilter(): StamhoofdFilter | null {
+    if (props.customFilter) {
+        return props.customFilter;
+    }
     if (props.members && props.members.length > 0) {
         return {
             recipients: {
@@ -233,7 +248,7 @@ function getDefaultStamhoofdFilter(): StamhoofdFilter {
 }
 
 function createDefaultUIFilter(): UIFilter | null {
-    if (props.members && props.members.length > 0) {
+    if (props.customFilter || (props.members && props.members.length > 0)) {
         return null;
     }
     const filter = getDefaultStamhoofdFilter();

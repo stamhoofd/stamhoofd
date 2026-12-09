@@ -1,12 +1,12 @@
 <template>
     <div id="settings-view" class="st-view background">
-        <STNavigationBar :title="$t(`%GY`)" />
+        <STNavigationBar :title="customTitle ?? $t(`%GY`)" />
 
         <main>
             <h1>
-                {{ $t('%GY') }}
+                {{ customTitle ?? $t('%GY') }}
             </h1>
-            <p>{{ $t('%ZN') }}</p>
+            <p>{{ customDescription ?? $t('%ZN') }}</p>
 
             <div class="input-with-buttons">
                 <div>
@@ -58,7 +58,7 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import DateSelection from '#inputs/DateSelection.vue';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
-import type { AuditLog } from '@stamhoofd/structures';
+import type { AuditLog, StamhoofdFilter } from '@stamhoofd/structures';
 import { isEmptyFilter, mergeFilters } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
@@ -81,9 +81,18 @@ const props = withDefaults(
         objectIds?: string[] | null;
         customRenderers?: AuditLogCustomRenderers;
         openLogs: (objectId: string) => Promise<void>;
+        /**
+         * Only these lines, e.g. those in a row of the data retention plan. Replaces the filter on the organization.
+         */
+        customFilter?: StamhoofdFilter | null;
+        customTitle?: string | null;
+        customDescription?: string | null;
     }>(), {
         objectIds: null,
         customRenderers: undefined,
+        customFilter: null,
+        customTitle: null,
+        customDescription: null,
     });
 
 const { presentPositionableSheet } = usePositionableSheet();
@@ -96,7 +105,7 @@ const errors = useErrors();
 const organization = useOrganization();
 
 const objectFetcher = useAuditLogsObjectFetcher({
-    requiredFilter: props.objectIds ? { objectId: { $in: props.objectIds } } : { organizationId: organization.value?.id ?? null },
+    requiredFilter: props.customFilter ?? (props.objectIds ? { objectId: { $in: props.objectIds } } : { organizationId: organization.value?.id ?? null }),
 });
 
 const fetcher = useInfiniteObjectFetcher<ObjectType>(objectFetcher);
