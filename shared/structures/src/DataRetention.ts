@@ -49,6 +49,18 @@ export enum DataRetentionMemberField {
 }
 
 /**
+ * Customer data of an order that can be erased sooner than the order is anonymized.
+ * The name has no own term: without the name an order is as good as anonymized.
+ */
+export enum DataRetentionOrderField {
+    EmailAddress = 'emailAddress',
+    Phone = 'phone',
+    Address = 'address',
+    BirthDay = 'birthDay',
+    Gender = 'gender',
+}
+
+/**
  * Who sets the term of a key. Both: each level sets a term for the data that belongs to it (e.g. emails sent by the platform).
  */
 export enum DataRetentionOwner {
@@ -61,6 +73,10 @@ const MEMBER_FIELD_PREFIX = 'members.field.';
 const RECORD_CATEGORY_PREFIX = 'members.recordCategory.';
 const RECORD_PREFIX = 'members.record.';
 const AUDIT_LOG_TYPE_PREFIX = 'auditLogs.type.';
+const EVENT_TYPE_PREFIX = 'registrations.events.type.';
+const ORDER_FIELD_PREFIX = 'orders.field.';
+const ORDER_WEBSHOP_PREFIX = 'orders.webshop.';
+const ORDER_RECORD_CATEGORY_INFIX = '.recordCategory.';
 
 export const DATA_RETENTION_MAXIMUM_MONTHS = 100 * 12;
 
@@ -143,6 +159,38 @@ export function getDataRetentionRecordKey(recordId: string): string {
     return RECORD_PREFIX + recordId;
 }
 
+export function getDataRetentionEventTypeKey(eventTypeId: string): string {
+    return EVENT_TYPE_PREFIX + eventTypeId;
+}
+
+export function getDataRetentionOrderFieldKey(orderField: DataRetentionOrderField): string {
+    return ORDER_FIELD_PREFIX + orderField;
+}
+
+/**
+ * The answers to a record category of a webshop, also of the categories of its products.
+ * The webshop is part of the key, so the screen can group the categories per webshop.
+ */
+export function getDataRetentionOrderRecordCategoryKey(webshopId: string, categoryId: string): string {
+    return ORDER_WEBSHOP_PREFIX + webshopId + ORDER_RECORD_CATEGORY_INFIX + categoryId;
+}
+
+function parseOrderRecordCategoryKey(key: string): { webshopId: string; categoryId: string } | null {
+    if (!key.startsWith(ORDER_WEBSHOP_PREFIX)) {
+        return null;
+    }
+    const rest = key.substring(ORDER_WEBSHOP_PREFIX.length);
+    const index = rest.indexOf(ORDER_RECORD_CATEGORY_INFIX);
+    if (index <= 0) {
+        return null;
+    }
+    const categoryId = rest.substring(index + ORDER_RECORD_CATEGORY_INFIX.length);
+    if (!categoryId) {
+        return null;
+    }
+    return { webshopId: rest.substring(0, index), categoryId };
+}
+
 /**
  * A record category that can hold answers of members, with the level that sets its term.
  */
@@ -157,6 +205,20 @@ export type DataRetentionRecordCategoryEntry = {
  */
 export type DataRetentionContext = {
     recordCategories: DataRetentionRecordCategoryEntry[];
+    /**
+     * Types of events of the platform (PlatformEventType).
+     */
+    eventTypes: { id: string; name: string }[];
+    /**
+     * Webshops of the organization, with the record categories of the webshop and its products.
+     */
+    webshops: DataRetentionWebshopEntry[];
+};
+
+export type DataRetentionWebshopEntry = {
+    id: string;
+    name: string;
+    recordCategories: RecordCategory[];
 };
 
 /**
@@ -167,10 +229,14 @@ export function buildDataRetentionContext({
     platformCategories,
     organizationCategories,
     groups,
+    eventTypes = [],
+    webshops = [],
 }: {
     platformCategories: RecordCategory[];
     organizationCategories: RecordCategory[];
     groups: { recordCategories: RecordCategory[]; isPlatformEvent: boolean }[];
+    eventTypes?: { id: string; name: string }[];
+    webshops?: DataRetentionWebshopEntry[];
 }): DataRetentionContext {
     const isPlatformMode = STAMHOOFD.userMode === 'platform';
     const platformOwner: DataRetentionRecordCategoryEntry['owner'] = isPlatformMode
@@ -194,7 +260,68 @@ export function buildDataRetentionContext({
                 })),
             ),
         ],
+        // In Stamhoofd itself there are no types of events
+        eventTypes: isPlatformMode ? eventTypes : [],
+        webshops,
     };
+}
+
+/**
+ * The record categories whose answers are stored on orders of this webshop: on the checkout, and per cart item for products.
+ * Without products (e.g. a preview of the webshop), only the categories of the checkout.
+ */
+export function getDataRetentionWebshopEntry(webshop: {
+    id: string;
+    meta: { name: string; allRecordCategories: RecordCategory[] };
+    products?: { customerSettings: { recordCategory: RecordCategory | null } | null }[];
+}): DataRetentionWebshopEntry {
+    return {
+        id: webshop.id,
+        name: webshop.meta.name,
+        recordCategories: [
+            ...webshop.meta.allRecordCategories,
+            ...(webshop.products ?? []).flatMap((product) =>
+                product.customerSettings?.recordCategory ? [product.customerSettings.recordCategory] : [],
+            ),
+        ],
+    };
+}
+
+function findOrderRecordCategory(
+    context: DataRetentionContext,
+    key: string,
+): { webshop: DataRetentionWebshopEntry; category: RecordCategory } | null {
+    const parsed = parseOrderRecordCategoryKey(key);
+    if (!parsed) {
+        return null;
+    }
+    const webshop = context.webshops.find((w) => w.id === parsed.webshopId);
+    if (!webshop) {
+        return null;
+    }
+    const search = (category: RecordCategory): RecordCategory | null => {
+        if (category.id === parsed.categoryId) {
+            return category;
+        }
+        for (const child of category.childCategories) {
+            const found = search(child);
+            if (found) {
+                return found;
+            }
+        }
+        return null;
+    };
+    for (const category of webshop.recordCategories) {
+        const found = search(category);
+        if (found) {
+            return { webshop, category: found };
+        }
+    }
+    return null;
+}
+
+function isOrderField(value: string): value is DataRetentionOrderField {
+    return (Object.values(DataRetentionOrderField) as string[]).includes(value);
 }
 
 type FoundCategory = {
@@ -283,6 +410,16 @@ export function isKnownDataRetentionKey(key: string, context: DataRetentionConte
     if (key.startsWith(RECORD_PREFIX)) {
         return !!findRecord(context, key.substring(RECORD_PREFIX.length));
     }
+    if (key.startsWith(EVENT_TYPE_PREFIX)) {
+        const eventTypeId = key.substring(EVENT_TYPE_PREFIX.length);
+        return context.eventTypes.some((type) => type.id === eventTypeId);
+    }
+    if (key.startsWith(ORDER_FIELD_PREFIX)) {
+        return isOrderField(key.substring(ORDER_FIELD_PREFIX.length));
+    }
+    if (key.startsWith(ORDER_WEBSHOP_PREFIX)) {
+        return !!findOrderRecordCategory(context, key);
+    }
     return false;
 }
 
@@ -316,6 +453,12 @@ export function getDataRetentionParentKey(
     if (key.startsWith(AUDIT_LOG_TYPE_PREFIX)) {
         return DataRetentionKey.AuditLogs;
     }
+    if (key.startsWith(EVENT_TYPE_PREFIX)) {
+        return DataRetentionKey.Events;
+    }
+    if (key.startsWith(ORDER_FIELD_PREFIX) || key.startsWith(ORDER_WEBSHOP_PREFIX)) {
+        return DataRetentionKey.Orders;
+    }
     return null;
 }
 
@@ -340,8 +483,11 @@ export function getDataRetentionOwner(
     if (key.startsWith(RECORD_PREFIX)) {
         return findRecord(context, key.substring(RECORD_PREFIX.length))!.entry.owner;
     }
-    if (key.startsWith(MEMBER_FIELD_PREFIX)) {
+    if (key.startsWith(MEMBER_FIELD_PREFIX) || key.startsWith(EVENT_TYPE_PREFIX)) {
         return DataRetentionOwner.Platform;
+    }
+    if (key.startsWith(ORDER_FIELD_PREFIX) || key.startsWith(ORDER_WEBSHOP_PREFIX)) {
+        return DataRetentionOwner.Organization;
     }
 
     switch (key as DataRetentionKey) {
@@ -557,6 +703,21 @@ function validateDataRetentionTerm(
     return null;
 }
 
+export function getDataRetentionOrderFieldName(orderField: DataRetentionOrderField): string {
+    switch (orderField) {
+        case DataRetentionOrderField.EmailAddress:
+            return $t('E-mailadres');
+        case DataRetentionOrderField.Phone:
+            return $t('Telefoonnummer');
+        case DataRetentionOrderField.Address:
+            return $t('Adres');
+        case DataRetentionOrderField.BirthDay:
+            return $t('Geboortedatum');
+        case DataRetentionOrderField.Gender:
+            return $t('Geslacht');
+    }
+}
+
 export function getDataRetentionMemberFieldName(memberField: DataRetentionMemberField): string {
     switch (memberField) {
         case DataRetentionMemberField.FinancialSupport:
@@ -635,6 +796,23 @@ export function getDataRetentionTermName(key: string, context: DataRetentionCont
         if (record) {
             return record.name.toString();
         }
+    }
+    if (key.startsWith(EVENT_TYPE_PREFIX)) {
+        const eventTypeId = key.substring(EVENT_TYPE_PREFIX.length);
+        const type = context.eventTypes.find((t) => t.id === eventTypeId);
+        if (type) {
+            return type.name;
+        }
+    }
+    if (key.startsWith(ORDER_FIELD_PREFIX)) {
+        const orderField = key.substring(ORDER_FIELD_PREFIX.length);
+        if (isOrderField(orderField)) {
+            return getDataRetentionOrderFieldName(orderField);
+        }
+    }
+    const orderCategory = findOrderRecordCategory(context, key);
+    if (orderCategory) {
+        return orderCategory.webshop.name + ' › ' + orderCategory.category.name.toString();
     }
     return key;
 }

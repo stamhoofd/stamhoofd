@@ -6,15 +6,20 @@ import {
     canSetDataRetentionTerm,
     DataRetentionKey,
     DataRetentionMemberField,
+    DataRetentionOrderField,
     DataRetentionOwner,
     DataRetentionSettings,
     DataRetentionTerm,
+    getDataRetentionEventTypeKey,
     getDataRetentionMemberFieldKey,
+    getDataRetentionOrderFieldKey,
+    getDataRetentionOrderRecordCategoryKey,
     getDataRetentionOwner,
     getDataRetentionParentKey,
     getDataRetentionRecordCategoryKey,
     getDataRetentionRecordKey,
     getDataRetentionTerm,
+    getDataRetentionTermName,
     RecordCategory,
     RecordSettings,
     validateDataRetentionTerms,
@@ -348,6 +353,73 @@ describe('DataRetention', () => {
                     message: 'Deleting members cannot be sooner than anonymizing them',
                 },
             ]);
+        });
+    });
+
+    describe('Registrations and orders', () => {
+        const webshopCategory = RecordCategory.create({
+            id: 'webshop-category',
+            childCategories: [RecordCategory.create({ id: 'webshop-child' })],
+        });
+
+        function buildOrderContext(): DataRetentionContext {
+            return buildDataRetentionContext({
+                platformCategories: [],
+                organizationCategories: [],
+                groups: [],
+                eventTypes: [{ id: 'camp', name: 'Kamp' }],
+                webshops: [{ id: 'webshop', name: 'Spaghettiavond', recordCategories: [webshopCategory] }],
+            });
+        }
+
+        test('A type of event follows events, and else all registrations', () => {
+            const context = buildOrderContext();
+            const key = getDataRetentionEventTypeKey('camp');
+            expect(getDataRetentionParentKey(key, context)).toBe(DataRetentionKey.Events);
+            expect(getDataRetentionTerm(key, lookupOf({}), context)).toBe(60);
+            expect(
+                getDataRetentionTerm(key, lookupOf({ [DataRetentionKey.Registrations]: 24 }), context),
+            ).toBe(24);
+            expect(getDataRetentionTerm(key, lookupOf({ [key]: 12 }), context)).toBe(12);
+            expect(getDataRetentionTermName(key, context)).toBe('Kamp');
+        });
+
+        test('Unknown types of events and webshop categories are not keys', () => {
+            const context = buildOrderContext();
+            expect(getDataRetentionOwner(getDataRetentionEventTypeKey('other'), 'platform', context)).toBeNull();
+            expect(
+                getDataRetentionOwner(
+                    getDataRetentionOrderRecordCategoryKey('other-webshop', 'webshop-category'),
+                    'platform',
+                    context,
+                ),
+            ).toBeNull();
+            expect(getDataRetentionOwner('orders.field.name', 'platform', context)).toBeNull();
+        });
+
+        test('Within a platform, the platform sets event types and organizations set orders', () => {
+            const context = buildOrderContext();
+            expect(getDataRetentionOwner(getDataRetentionEventTypeKey('camp'), 'platform', context)).toBe(
+                DataRetentionOwner.Platform,
+            );
+            for (const key of [
+                getDataRetentionOrderFieldKey(DataRetentionOrderField.Phone),
+                getDataRetentionOrderRecordCategoryKey('webshop', 'webshop-category'),
+                getDataRetentionOrderRecordCategoryKey('webshop', 'webshop-child'),
+            ]) {
+                expect(getDataRetentionOwner(key, 'platform', context)).toBe(
+                    DataRetentionOwner.Organization,
+                );
+                expect(getDataRetentionParentKey(key, context)).toBe(DataRetentionKey.Orders);
+            }
+        });
+
+        test('Order data can only be erased sooner than anonymizing the order', () => {
+            const context = buildOrderContext();
+            const key = getDataRetentionOrderRecordCategoryKey('webshop', 'webshop-category');
+            const errors = validateDataRetentionTerms([key], lookupOf({ [key]: 48 }), context);
+            expect(errors.errors.map((e) => e.field)).toEqual([key]);
+            expect(getDataRetentionTermName(key, context)).toMatch(/^Spaghettiavond › /);
         });
     });
 

@@ -9,23 +9,28 @@ import {
     StringDecoder,
 } from '@stamhoofd/common-encoding';
 
-import { DataRetentionMemberField } from './DataRetention.js';
+import { DataRetentionKey, DataRetentionMemberField, DataRetentionOrderField } from './DataRetention.js';
 
 /**
- * The kind of object a planned item is about. Later phases add orders, emails, documents...
+ * The kind of object a planned item is about. Later phases add emails, documents...
  */
 export enum DataRetentionObjectType {
     Member = 'Member',
     /**
-     * Answers to record categories of a group, which are stored on the registration.
+     * Deleting a registration, or erasing the answers to record categories of its group (stored on the registration).
      */
     Registration = 'Registration',
+    RegistrationInvitation = 'RegistrationInvitation',
+    Order = 'Order',
 }
 
 export enum DataRetentionAction {
+    /**
+     * Members and orders.
+     */
     Anonymize = 'Anonymize',
     /**
-     * Deletes an anonymized member completely, when the term of memberDeletion passed.
+     * Deletes the object. For a member: completely, when the term of memberDeletion passed.
      */
     Delete = 'Delete',
     /**
@@ -36,6 +41,10 @@ export enum DataRetentionAction {
      * Erases one built-in field or the answers to a record category sooner than the rest.
      */
     EraseData = 'EraseData',
+    /**
+     * Erases answers to questions that do not exist anywhere anymore. There is no term: they are in the next plan.
+     */
+    EraseDeletedAnswers = 'EraseDeletedAnswers',
 }
 
 /**
@@ -58,7 +67,7 @@ export enum DataRetentionCancelReason {
 }
 
 /**
- * What keeps a member from being anonymized or deleted, while its term passed.
+ * What keeps a member or an order from being anonymized or deleted, while its term passed.
  */
 export enum DataRetentionHoldReason {
     ActiveResponsibility = 'ActiveResponsibility',
@@ -77,6 +86,9 @@ export enum DataRetentionHoldReason {
 export class DataRetentionPlannedFields extends AutoEncoder {
     @field({ decoder: new EnumDecoder(DataRetentionMemberField), nullable: true })
     field: DataRetentionMemberField | null = null;
+
+    @field({ decoder: new EnumDecoder(DataRetentionOrderField), nullable: true, ...NextVersion })
+    orderField: DataRetentionOrderField | null = null;
 
     @field({ decoder: new ArrayDecoder(StringDecoder) })
     recordIds: string[] = [];
@@ -111,6 +123,9 @@ export class DataRetentionPlanCancelledCount extends AutoEncoder {
 }
 
 export class DataRetentionPlanHeldCount extends AutoEncoder {
+    @field({ decoder: new EnumDecoder(DataRetentionObjectType), ...NextVersion })
+    objectType = DataRetentionObjectType.Member;
+
     @field({ decoder: new EnumDecoder(DataRetentionHoldReason) })
     reason: DataRetentionHoldReason;
 
@@ -161,24 +176,58 @@ export class DataRetentionPlanSummary extends AutoEncoder {
 }
 
 /**
- * termName is the name of the key of the row (getDataRetentionTermName), only used for EraseData.
+ * termName is the name of the key of the row (getDataRetentionTermName), used for EraseData and types of events.
  */
 export function getDataRetentionPlanCountName(
-    row: Pick<DataRetentionPlanCount, 'objectType' | 'action'>,
+    row: Pick<DataRetentionPlanCount, 'objectType' | 'action'> & { key?: string | null },
     termName: string,
 ): string {
-    switch (row.action) {
-        case DataRetentionAction.Anonymize:
-            return $t('Leden anonimiseren');
-        case DataRetentionAction.Delete:
-            return $t('Leden volledig verwijderen');
-        case DataRetentionAction.DeleteUnregistered:
-            return $t('Leden zonder inschrijving verwijderen');
-        case DataRetentionAction.EraseData:
-            if (row.objectType === DataRetentionObjectType.Registration) {
-                return $t('{name} wissen bij inschrijvingen', { name: termName });
+    switch (row.objectType) {
+        case DataRetentionObjectType.Member:
+            switch (row.action) {
+                case DataRetentionAction.Anonymize:
+                    return $t('Leden anonimiseren');
+                case DataRetentionAction.Delete:
+                    return $t('Leden volledig verwijderen');
+                case DataRetentionAction.DeleteUnregistered:
+                    return $t('Leden zonder inschrijving verwijderen');
+                case DataRetentionAction.EraseDeletedAnswers:
+                    return $t('Antwoorden op verwijderde vragen wissen bij leden');
+                default:
+                    return $t('{name} wissen', { name: termName });
             }
-            return $t('{name} wissen', { name: termName });
+        case DataRetentionObjectType.Registration:
+            switch (row.action) {
+                case DataRetentionAction.Delete:
+                    switch (row.key) {
+                        case DataRetentionKey.Events:
+                            return $t('Inschrijvingen voor activiteiten verwijderen');
+                        case DataRetentionKey.WaitingLists:
+                            return $t('Inschrijvingen op wachtlijsten verwijderen');
+                        case DataRetentionKey.Registrations:
+                        case null:
+                        case undefined:
+                            return $t('Inschrijvingen verwijderen');
+                        default:
+                            // A type of event
+                            return $t('Inschrijvingen voor {name} verwijderen', { name: termName });
+                    }
+                case DataRetentionAction.EraseDeletedAnswers:
+                    return $t('Antwoorden op verwijderde vragen wissen bij inschrijvingen');
+                default:
+                    return $t('{name} wissen bij inschrijvingen', { name: termName });
+            }
+        case DataRetentionObjectType.RegistrationInvitation:
+            return $t('Uitnodigingen verwijderen');
+        case DataRetentionObjectType.Order:
+            switch (row.action) {
+                case DataRetentionAction.Anonymize:
+                    return $t('Bestellingen anonimiseren');
+                case DataRetentionAction.EraseDeletedAnswers:
+                    return $t('Antwoorden op verwijderde vragen wissen bij bestellingen');
+                default:
+                    return $t('{name} wissen bij bestellingen', { name: termName });
+            }
     }
 }
 
@@ -195,7 +244,14 @@ export function getDataRetentionCancelReasonName(reason: DataRetentionCancelReas
     }
 }
 
-export function getDataRetentionHoldReasonName(reason: DataRetentionHoldReason): string {
+export function getDataRetentionHoldReasonName(
+    reason: DataRetentionHoldReason,
+    objectType: DataRetentionObjectType = DataRetentionObjectType.Member,
+): string {
+    if (objectType === DataRetentionObjectType.Order) {
+        // Orders are only held by an open balance
+        return $t('Bestellingen met een openstaand bedrag');
+    }
     switch (reason) {
         case DataRetentionHoldReason.ActiveResponsibility:
             return $t('Leden met een actieve functie');

@@ -137,6 +137,12 @@ export class Member extends QueryableModel {
     anonymizedAt: Date | null = null;
 
     /**
+     * The latest end of the registrations that data retention deleted, so the terms of the member keep starting after it.
+     */
+    @column({ type: 'datetime', nullable: true })
+    lastDeletedRegistrationEndAt: Date | null = null;
+
+    /**
      * @deprecated
      * Unreliable since a member can have outstanding balance to multiple organizations now
      */
