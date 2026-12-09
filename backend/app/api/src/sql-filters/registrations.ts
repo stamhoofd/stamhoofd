@@ -9,6 +9,8 @@ import {
     SQLValueType,
 } from '@stamhoofd/node-sql';
 import { SQLTranslatedString } from '../helpers/SQLTranslatedString.js';
+import { DataRetentionObjectType } from '@stamhoofd/structures';
+import { createDataRetentionPlannedItemsFilter } from './data-retention-planned-items.js';
 import { baseRegistrationFilterCompilers } from './base-registration-filter-compilers.js';
 import { memberFilterCompilers } from './members.js';
 import { organizationFilterCompilers } from './organizations.js';
@@ -178,4 +180,11 @@ export const registrationFilterCompilers = ({
             ),
         ],
         ['organization', createJoinedRelationFilter(organizationJoin, organizationFilterCompilers)],
+        [
+            'dataRetentionPlannedItems',
+            createDataRetentionPlannedItemsFilter(
+                DataRetentionObjectType.Registration,
+                Registration.table,
+            ),
+        ],
     ]);

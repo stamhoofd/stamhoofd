@@ -1,0 +1,185 @@
+import type { Endpoint } from '@stamhoofd/node-endpoints';
+import { Request } from '@stamhoofd/node-endpoints';
+import type { Token } from '@stamhoofd/models';
+import {
+    DataRetentionPlan,
+    DataRetentionPlannedItem,
+    MemberFactory,
+    OrganizationFactory,
+    Platform,
+    UserFactory,
+} from '@stamhoofd/models';
+import type { DataRetentionPlanSummary } from '@stamhoofd/structures';
+import {
+    DataRetentionAction,
+    DataRetentionCancelReason,
+    DataRetentionHoldReason,
+    DataRetentionObjectType,
+    getDataRetentionPeriod,
+    LimitedFilteredRequest,
+    Permissions,
+    Version,
+} from '@stamhoofd/structures';
+import { STExpect, TestUtils } from '@stamhoofd/test-utils';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+
+import { testServer } from '../../../../tests/helpers/TestServer.js';
+import { TenantContext } from '../../../helpers/TenantContext.js';
+import { SessionService } from '../../../services/SessionService.js';
+import { GetMembersEndpoint } from '../members/GetMembersEndpoint.js';
+import { GetDataRetentionPlanEndpoint } from './GetDataRetentionPlanEndpoint.js';
+import { PostDataRetentionPlanRecalculateEndpoint } from './PostDataRetentionPlanRecalculateEndpoint.js';
+
+const getEndpoint = new GetDataRetentionPlanEndpoint();
+const recalculateEndpoint = new PostDataRetentionPlanRecalculateEndpoint();
+const membersEndpoint = new GetMembersEndpoint();
+
+async function call(
+    endpoint: Endpoint<any, any, any, any>,
+    method: 'GET' | 'POST',
+    path: string,
+    token: Token,
+    host = STAMHOOFD.domains.api,
+) {
+    const request = Request.buildJson(method, `/v${Version}${path}`, host);
+    request.headers.authorization = 'Bearer ' + token.accessToken;
+    return ((await testServer.test(endpoint, request)) as unknown as {
+        body: DataRetentionPlanSummary;
+    }).body;
+}
+
+async function initPlatformAdmin() {
+    const platform = await Platform.getForEditing();
+    platform.config.featureFlags = ['data-retention'];
+    await platform.save();
+
+    const admin = await new UserFactory({
+        globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+    }).create();
+    return await SessionService.createSession(admin, { authenticatedAt: new Date() });
+}
+
+async function createPlan() {
+    const plan = new DataRetentionPlan();
+    plan.tenantId = TenantContext.currentOrRoot.tenantId;
+    plan.periodStart = getDataRetentionPeriod(new Date()).start;
+    plan.executeAt = getDataRetentionPeriod(new Date()).end;
+    plan.recordedAt = new Date();
+    await plan.save();
+    return plan;
+}
+
+async function addItem(
+    planId: string,
+    memberId: string,
+    options: Partial<Pick<DataRetentionPlannedItem, 'heldBy' | 'cancelReason'>> = {},
+) {
+    const item = new DataRetentionPlannedItem();
+    item.planId = planId;
+    item.objectType = DataRetentionObjectType.Member;
+    item.objectId = memberId;
+    item.action = DataRetentionAction.Anonymize;
+    item.key = 'members';
+    item.termMonths = 60;
+    item.startAt = new Date('2021-01-01');
+    item.heldBy = options.heldBy ?? null;
+    if (options.cancelReason) {
+        item.cancelReason = options.cancelReason;
+        item.cancelledAt = new Date();
+    }
+    await item.save();
+}
+
+describe('Endpoint.DataRetentionPlan', () => {
+    beforeEach(async () => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        await DataRetentionPlan.delete();
+    });
+
+    test('Without a plan, returns when the next plan runs', async () => {
+        const token = await initPlatformAdmin();
+        const summary = await call(getEndpoint, 'GET', '/data-retention/plan', token);
+        expect(summary.id).toBeNull();
+        expect(summary.executeAt).toEqual(getDataRetentionPeriod(new Date()).end);
+        expect(summary.planned).toEqual([]);
+    });
+
+    test('Returns counts per row, reason to cancel and reason to keep', async () => {
+        const token = await initPlatformAdmin();
+        const plan = await createPlan();
+        const organization = await new OrganizationFactory({}).create();
+        const members = await Promise.all(
+            [1, 2, 3, 4].map(() => new MemberFactory({ organization }).create()),
+        );
+        await addItem(plan.id, members[0].id);
+        await addItem(plan.id, members[1].id);
+        await addItem(plan.id, members[2].id, {
+            cancelReason: DataRetentionCancelReason.TermExtended,
+        });
+        await addItem(plan.id, members[3].id, { heldBy: [DataRetentionHoldReason.OpenBalance] });
+
+        const summary = await call(getEndpoint, 'GET', '/data-retention/plan', token);
+        expect(summary.id).toBe(plan.id);
+        expect(summary.planned.map((row) => [row.action, row.count])).toEqual([
+            [DataRetentionAction.Anonymize, 2],
+        ]);
+        expect(summary.cancelled.map((row) => [row.reason, row.count])).toEqual([
+            [DataRetentionCancelReason.TermExtended, 1],
+        ]);
+        expect(summary.held.map((row) => [row.reason, row.count])).toEqual([
+            [DataRetentionHoldReason.OpenBalance, 1],
+        ]);
+
+        // The detail uses the members table, filtered on the row of the plan
+        const request = Request.get({
+            path: '/members',
+            host: STAMHOOFD.domains.api,
+            query: new LimitedFilteredRequest({
+                filter: {
+                    dataRetentionPlannedItems: {
+                        $elemMatch: {
+                            planId: plan.id,
+                            action: DataRetentionAction.Anonymize,
+                            key: 'members',
+                            heldBy: null,
+                            cancelReason: null,
+                        },
+                    },
+                },
+                limit: 10,
+            }),
+            headers: { authorization: 'Bearer ' + token.accessToken },
+        });
+        const response = await testServer.test(membersEndpoint, request);
+        expect(response.body.results.members.map((m) => m.id).sort()).toEqual(
+            [members[0].id, members[1].id].sort(),
+        );
+    });
+
+    test('Recalculating sets when the plan was last checked', async () => {
+        const token = await initPlatformAdmin();
+        await createPlan();
+        const summary = await call(
+            recalculateEndpoint,
+            'POST',
+            '/data-retention/plan/recalculate',
+            token,
+        );
+        expect(summary.recalculatedAt).not.toBeNull();
+    });
+
+    test('Administrators without full access cannot see or recalculate the plan', async () => {
+        await initPlatformAdmin();
+        const admin = await new UserFactory({
+            globalPermissions: Permissions.create({ level: PermissionLevel.Read }),
+        }).create();
+        const token = await SessionService.createSession(admin, { authenticatedAt: new Date() });
+
+        await expect(call(getEndpoint, 'GET', '/data-retention/plan', token)).rejects.toThrow(
+            STExpect.simpleError({ code: 'permission_denied' }),
+        );
+        await expect(
+            call(recalculateEndpoint, 'POST', '/data-retention/plan/recalculate', token),
+        ).rejects.toThrow(STExpect.simpleError({ code: 'permission_denied' }));
+    });
+});

@@ -18,6 +18,8 @@ import {
 } from '@stamhoofd/node-sql';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { Context } from '../helpers/Context.js';
+import { DataRetentionObjectType } from '@stamhoofd/structures';
+import { createDataRetentionPlannedItemsFilter } from './data-retention-planned-items.js';
 import { baseRegistrationFilterCompilers } from './base-registration-filter-compilers.js';
 import { organizationFilterCompilers } from './organizations.js';
 import { userFilterCompilers } from './users.js';
@@ -884,6 +886,10 @@ export const memberFilterCompilers = (
                     .where(SQL.column(MemberUser.table, 'membersId'), SQL.column('members', 'id')),
                 userFilterCompilers,
             ),
+        ],
+        [
+            'dataRetentionPlannedItems',
+            createDataRetentionPlannedItemsFilter(DataRetentionObjectType.Member, 'members'),
         ],
     ]);
 

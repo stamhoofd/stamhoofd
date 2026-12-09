@@ -1,0 +1,66 @@
+import {
+    DataRetentionAction,
+    DataRetentionKey,
+    DataRetentionMemberField,
+    DataRetentionObjectType,
+    DataRetentionPlanCount,
+    DataRetentionTerm,
+    getDataRetentionMemberFieldKey,
+} from '@stamhoofd/structures';
+
+import { getDataRetentionPlanWarnings } from './DataRetentionPlanEmail.js';
+
+const nationalRegisterNumberKey = getDataRetentionMemberFieldKey(
+    DataRetentionMemberField.NationalRegisterNumber,
+);
+
+function row(action: DataRetentionAction, key: string | null, count: number) {
+    return DataRetentionPlanCount.create({
+        objectType: DataRetentionObjectType.Member,
+        action,
+        key,
+        count,
+    });
+}
+
+describe('getDataRetentionPlanWarnings', () => {
+    const termNames = new Map([[nationalRegisterNumberKey, 'Rijksregisternummer']]);
+
+    test('Warns about a shorter term and a much higher count than the previous plan', () => {
+        const warnings = getDataRetentionPlanWarnings(
+            {
+                counts: [
+                    row(DataRetentionAction.EraseData, nationalRegisterNumberKey, 34),
+                    row(DataRetentionAction.Anonymize, DataRetentionKey.Members, 12),
+                ],
+                terms: [DataRetentionTerm.create({ key: nationalRegisterNumberKey, months: 24 })],
+                termNames,
+            },
+            {
+                counts: [row(DataRetentionAction.Anonymize, DataRetentionKey.Members, 10)],
+                terms: [],
+            },
+        );
+        expect(warnings).toEqual([
+            'De termijn voor Rijksregisternummer werd verkort naar 2 jaar.',
+            'Rijksregisternummer wissen: 34, tegenover 0 in het vorige plan.',
+        ]);
+    });
+
+    test('Compares nothing for the first plan, but always warns about members that are deleted completely', () => {
+        const warnings = getDataRetentionPlanWarnings(
+            {
+                counts: [
+                    row(DataRetentionAction.Delete, DataRetentionKey.MemberDeletion, 3),
+                    row(DataRetentionAction.EraseData, nationalRegisterNumberKey, 500),
+                ],
+                terms: [DataRetentionTerm.create({ key: nationalRegisterNumberKey, months: 24 })],
+                termNames,
+            },
+            null,
+        );
+        expect(warnings).toEqual([
+            '3 leden worden volledig verwijderd, met hun inschrijvingen en documenten.',
+        ]);
+    });
+});

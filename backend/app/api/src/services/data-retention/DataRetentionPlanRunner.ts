@@ -1,0 +1,281 @@
+import type { DataRetentionRun } from '@stamhoofd/models';
+import {
+    DataRetentionPlan,
+    DataRetentionPlannedItem,
+    DataRetentionRunPhase,
+    Platform,
+} from '@stamhoofd/models';
+import { SQLWhereSign } from '@stamhoofd/node-sql';
+import { getDataRetentionPeriod, isDataRetentionExecutionEnabled } from '@stamhoofd/structures';
+
+import { TenantContext } from '../../helpers/TenantContext.js';
+import { DataRetentionAuditLogService } from './DataRetentionAuditLogService.js';
+import { DataRetentionPlanEmail } from './DataRetentionPlanEmail.js';
+import type { DataRetentionDecision, DataRetentionObjectPlanner } from './DataRetentionPlanner.js';
+import {
+    createDataRetentionPlanners,
+    DataRetentionPlanService,
+    getDataRetentionPlannerName,
+} from './DataRetentionPlanService.js';
+import { DataRetentionTerms } from './DataRetentionTerms.js';
+
+const BATCH_SIZE = 100;
+
+/**
+ * Runs once per period, in portions over several calls (and nights when needed):
+ * 1. Execute: checks the items of the previous plans again, and executes only what is still due.
+ * 2. Plan: records the plan of the new period, for everything that is due by the start of the next period.
+ * 3. Notify: marks the new plans as recorded, logs their counts and emails the main administrators.
+ */
+export class DataRetentionPlanRunner {
+    /**
+     * Returns true when the run of the current period is complete.
+     */
+    static async continueRun(
+        run: DataRetentionRun,
+        {
+            now = new Date(),
+            deadline,
+            batchSize = BATCH_SIZE,
+            maxBatches = Infinity,
+        }: { now?: Date; deadline: Date; batchSize?: number; maxBatches?: number },
+    ): Promise<boolean> {
+        const period = getDataRetentionPeriod(now);
+
+        if (!run.phase) {
+            if (run.periodStart && run.periodStart >= period.start) {
+                return true;
+            }
+            run.phase = DataRetentionRunPhase.Execute;
+            run.periodStart = period.start;
+            run.objectType = null;
+            run.cursor = null;
+            run.startedAt = now;
+            run.finishedAt = null;
+            run.delayReportedAt = null;
+            await run.save();
+        }
+
+        const periodStart = run.periodStart!;
+        const executeAt = getDataRetentionPeriod(periodStart).end;
+        const platform = await Platform.getSharedStruct();
+        const executeEnabled = isDataRetentionExecutionEnabled(platform.config.featureFlags);
+        const planners = await createDataRetentionPlanners();
+
+        let batches = 0;
+        while (Date.now() < deadline.getTime() && batches < maxBatches) {
+            switch (run.phase) {
+                case DataRetentionRunPhase.Execute: {
+                    if (
+                        await this.continueExecute(run, planners, {
+                            now,
+                            batchSize,
+                            executeEnabled,
+                        })
+                    ) {
+                        batches += 1;
+                        break;
+                    }
+                    run.phase = DataRetentionRunPhase.Plan;
+                    run.objectType = getDataRetentionPlannerName(planners[0]);
+                    run.cursor = null;
+                    break;
+                }
+
+                case DataRetentionRunPhase.Plan: {
+                    const index = planners.findIndex(
+                        (planner) => getDataRetentionPlannerName(planner) === run.objectType,
+                    );
+                    const planner = planners[index];
+                    const batch = planner
+                        ? await planner.planBatch(run.cursor, { executeAt, now, limit: batchSize })
+                        : null;
+                    if (batch) {
+                        await this.recordDecisions(batch.decisions, periodStart, executeAt);
+                        run.cursor = batch.cursor;
+                        batches += 1;
+                        break;
+                    }
+                    const next = planner ? planners[index + 1] : undefined;
+                    run.objectType = next ? getDataRetentionPlannerName(next) : null;
+                    run.cursor = null;
+                    if (!next) {
+                        run.phase = DataRetentionRunPhase.Notify;
+                    }
+                    break;
+                }
+
+                case DataRetentionRunPhase.Notify: {
+                    await this.notify(periodStart, now, executeEnabled);
+                    run.phase = null;
+                    run.objectType = null;
+                    run.cursor = null;
+                    run.finishedAt = now;
+                    await run.save();
+                    return true;
+                }
+
+                default:
+                    return true;
+            }
+            await run.save();
+        }
+
+        await run.save();
+        return false;
+    }
+
+    /**
+     * Executes the next batch of the plans of earlier periods. Returns false when nothing is left, after closing those plans.
+     * Without the execute flag, those plans are closed without executing anything.
+     */
+    private static async continueExecute(
+        run: DataRetentionRun,
+        planners: DataRetentionObjectPlanner[],
+        {
+            now,
+            batchSize,
+            executeEnabled,
+        }: { now: Date; batchSize: number; executeEnabled: boolean },
+    ): Promise<boolean> {
+        const plans = await DataRetentionPlan.select()
+            .where('tenantId', run.tenantId)
+            .where('closedAt', null)
+            .where('periodStart', SQLWhereSign.Less, run.periodStart!)
+            .fetch();
+
+        // A plan that was never recorded (the period ended while planning) was never announced, so it never runs
+        const recorded = plans.filter((plan) => plan.recordedAt !== null);
+        if (executeEnabled) {
+            const items = await DataRetentionPlanService.getOpenItems(
+                recorded.map((plan) => plan.id),
+                run.cursor,
+                batchSize,
+            );
+            if (items.length > 0) {
+                for (const plan of recorded) {
+                    const own = items.filter((item) => item.planId === plan.id);
+                    if (own.length > 0) {
+                        await DataRetentionPlanService.recheckItems(
+                            planners,
+                            own,
+                            plan.executeAt,
+                            now,
+                            { execute: true },
+                        );
+                    }
+                }
+                run.cursor = items[items.length - 1].id;
+                return true;
+            }
+        }
+
+        for (const plan of plans) {
+            if (executeEnabled && plan.recordedAt) {
+                plan.executedCounts = await DataRetentionPlanService.countPlanned(plan.id, {
+                    executed: true,
+                });
+                await DataRetentionAuditLogService.logPlanExecuted(plan);
+            }
+            plan.closedAt = now;
+            await plan.save();
+            await DataRetentionPlannedItem.delete().where('planId', plan.id);
+        }
+        return false;
+    }
+
+    private static async getPeriodPlans(periodStart: Date): Promise<DataRetentionPlan[]> {
+        return await DataRetentionPlan.select()
+            .where('tenantId', TenantContext.currentOrRoot.tenantId)
+            .where('periodStart', periodStart)
+            .fetch();
+    }
+
+    private static async recordDecisions(
+        decisions: DataRetentionDecision[],
+        periodStart: Date,
+        executeAt: Date,
+    ) {
+        if (decisions.length === 0) {
+            return;
+        }
+
+        const plans = new Map(
+            (await this.getPeriodPlans(periodStart)).map((plan) => [plan.organizationId, plan]),
+        );
+
+        // A batch that ran before but was not saved (e.g. a deploy halfway) is planned again
+        const objectIds = [...new Set(decisions.map((decision) => decision.objectId))];
+        if (plans.size > 0) {
+            await DataRetentionPlannedItem.delete()
+                .where(
+                    'planId',
+                    [...plans.values()].map((plan) => plan.id),
+                )
+                .where('objectId', objectIds);
+        }
+
+        const changedPlans = new Set<DataRetentionPlan>();
+        for (const decision of decisions) {
+            let plan = plans.get(decision.organizationId);
+            if (!plan) {
+                plan = new DataRetentionPlan();
+                plan.tenantId = TenantContext.currentOrRoot.tenantId;
+                plan.organizationId = decision.organizationId;
+                plan.periodStart = periodStart;
+                plan.executeAt = executeAt;
+                await plan.save();
+                plans.set(decision.organizationId, plan);
+            }
+
+            if (decision.key && decision.keyName && !plan.termNames.has(decision.key)) {
+                plan.termNames.set(decision.key, decision.keyName);
+                changedPlans.add(plan);
+            }
+
+            const item = new DataRetentionPlannedItem();
+            item.planId = plan.id;
+            item.organizationId = decision.organizationId;
+            item.objectType = decision.objectType;
+            item.objectId = decision.objectId;
+            item.action = decision.action;
+            item.key = decision.key;
+            item.fields = decision.fields;
+            item.termMonths = decision.termMonths;
+            item.startAt = decision.startAt;
+            item.heldBy = decision.heldBy.length > 0 ? decision.heldBy : null;
+            await item.save();
+        }
+
+        for (const plan of changedPlans) {
+            // termNames is a Map: mark it as changed
+            plan.termNames = new Map(plan.termNames);
+            await plan.save();
+        }
+    }
+
+    private static async notify(periodStart: Date, now: Date, executeEnabled: boolean) {
+        const terms = await DataRetentionTerms.load();
+        for (const plan of await this.getPeriodPlans(periodStart)) {
+            if (plan.recordedAt) {
+                continue;
+            }
+            plan.counts = await DataRetentionPlanService.countPlanned(plan.id);
+            plan.terms = terms.getMemberTerms(plan.organizationId);
+            plan.recordedAt = now;
+            await plan.save();
+            await DataRetentionAuditLogService.logPlanRecorded(plan);
+
+            if (executeEnabled) {
+                const previous = await DataRetentionPlan.select()
+                    .where('tenantId', plan.tenantId)
+                    .where('organizationId', plan.organizationId)
+                    .where('periodStart', SQLWhereSign.Less, plan.periodStart)
+                    .whereNot('recordedAt', null)
+                    .orderBy('periodStart', 'DESC')
+                    .first(false);
+                await DataRetentionPlanEmail.send(plan, previous);
+            }
+        }
+    }
+}
