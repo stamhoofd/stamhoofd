@@ -97,4 +97,25 @@ describe('recheckPlannedItem', () => {
             ),
         ).toEqual({ cancelReason: DataRetentionCancelReason.Deleted });
     });
+
+    test('Audit logs: only the lines that are due in both plans are deleted', () => {
+        const planned = DataRetentionPlannedFields.create({ before: new Date('2025-02-01T00:00:00.000Z') });
+        const auditLogItem = { termMonths: 24, startAt, fields: planned };
+        const earlier = new Date('2024-02-01T00:00:00.000Z');
+
+        const longer = recheckPlannedItem(
+            auditLogItem,
+            decision({ fields: DataRetentionPlannedFields.create({ before: earlier }) }),
+            executeAt,
+        );
+        expect('fields' in longer && longer.fields?.before).toEqual(earlier);
+
+        const later = recheckPlannedItem(
+            auditLogItem,
+            decision({ fields: DataRetentionPlannedFields.create({ before: new Date('2026-02-01T00:00:00.000Z') }) }),
+            executeAt,
+        );
+        expect('fields' in later && later.fields?.before).toEqual(planned.before);
+    });
+
 });

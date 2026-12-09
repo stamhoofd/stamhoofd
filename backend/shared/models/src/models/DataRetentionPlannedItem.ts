@@ -56,6 +56,12 @@ export class DataRetentionPlannedItem extends QueryableModel {
     fields: DataRetentionPlannedFields | null = null;
 
     /**
+     * How many objects the item is about: 1, except for audit logs, where one item holds the lines of one type.
+     */
+    @column({ type: 'integer' })
+    objectCount = 1;
+
+    /**
      * The term and start date the item was planned with, to tell why it is not executed anymore.
      */
     @column({ type: 'integer', nullable: true })

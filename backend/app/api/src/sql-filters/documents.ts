@@ -1,5 +1,9 @@
 import type { SQLFilterDefinitions } from '@stamhoofd/node-sql';
 import { baseSQLFilterCompilers, createColumnFilter, SQL, SQLValueType } from '@stamhoofd/node-sql';
+import { Document } from '@stamhoofd/models';
+import { DataRetentionObjectType } from '@stamhoofd/structures';
+
+import { createDataRetentionPlannedItemsFilter } from './data-retention-planned-items.js';
 
 export const documentFilterCompilers: SQLFilterDefinitions = new Map([
     ...baseSQLFilterCompilers,
@@ -74,5 +78,9 @@ export const documentFilterCompilers: SQLFilterDefinitions = new Map([
             type: SQLValueType.String,
             nullable: false,
         }),
+    ],
+    [
+        'dataRetentionPlannedItems',
+        createDataRetentionPlannedItemsFilter(DataRetentionObjectType.Document, Document.table),
     ],
 ]);

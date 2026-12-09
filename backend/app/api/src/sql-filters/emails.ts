@@ -7,6 +7,10 @@ import {
     SQLValueType,
 } from '@stamhoofd/node-sql';
 import { emailRecipientsFilterCompilers } from './email-recipients.js';
+import { Email } from '@stamhoofd/models';
+import { DataRetentionObjectType } from '@stamhoofd/structures';
+
+import { createDataRetentionPlannedItemsFilter } from './data-retention-planned-items.js';
 
 export const userEmailFilterCompilers: SQLFilterDefinitions = new Map([
     ...baseSQLFilterCompilers,
@@ -198,5 +202,9 @@ export const emailFilterCompilers: SQLFilterDefinitions = new Map([
                 .where(SQL.column('emailId'), SQL.parentColumn('id')),
             new Map([...emailRecipientsFilterCompilers]),
         ),
+    ],
+    [
+        'dataRetentionPlannedItems',
+        createDataRetentionPlannedItemsFilter(DataRetentionObjectType.Email, Email.table),
     ],
 ]);

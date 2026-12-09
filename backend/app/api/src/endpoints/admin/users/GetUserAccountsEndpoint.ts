@@ -4,16 +4,18 @@ import { SimpleError } from '@stamhoofd/common-errors';
 import type { SQLResultNamespacedRow } from '@stamhoofd/node-database';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { User } from '@stamhoofd/models';
+import { DataRetentionPlannedItem, User } from '@stamhoofd/models';
 import {
     SQL,
     SQLScalar,
+    SQLWhereExists,
     SQLWhereLike,
     applySQLSorter,
     compileToSQLFilter,
 } from '@stamhoofd/node-sql';
 import type { CountFilteredRequest, StamhoofdFilter } from '@stamhoofd/structures';
 import {
+    DataRetentionObjectType,
     LimitedFilteredRequest,
     PaginatedResponse,
     assertSort,
@@ -52,10 +54,30 @@ export class GetUserAccountsEndpoint extends Endpoint<Params, Query, Body, Respo
         return [false];
     }
 
-    static async buildQuery(q: CountFilteredRequest | LimitedFilteredRequest) {
-        if (!Context.auth.hasPlatformFullAccess()) {
+    /**
+     * Platform administrators see all accounts. Administrators with full access to an organization only see the accounts
+     * in the data retention plan of their organization, to check which accounts will be deleted.
+     */
+    static async getAccessScope(): Promise<SQLWhereExists | null> {
+        if (Context.auth.hasPlatformFullAccess()) {
+            return null;
+        }
+        const organization = Context.organization;
+        if (!organization || !(await Context.auth.hasFullAccess(organization.id))) {
             throw Context.auth.error();
         }
+        const table = DataRetentionPlannedItem.table;
+        return new SQLWhereExists(
+            SQL.select()
+                .from(SQL.table(table))
+                .where(SQL.column(table, 'objectType'), DataRetentionObjectType.User)
+                .where(SQL.column(table, 'objectId'), SQL.column('users', 'id'))
+                .where(SQL.column(table, 'organizationId'), organization.id),
+        );
+    }
+
+    static async buildQuery(q: CountFilteredRequest | LimitedFilteredRequest) {
+        const scope = await GetUserAccountsEndpoint.getAccessScope();
 
         const query = SQL.select(SQL.wildcard('users'))
             .setMaxExecutionTime(15 * 1000)
@@ -64,6 +86,10 @@ export class GetUserAccountsEndpoint extends Endpoint<Params, Query, Body, Respo
             .whereNot(SQL.column('users', 'id'), '1')
             // API keys are managed by their organization
             .where(new SQLWhereLike(SQL.column('users', 'email'), new SQLScalar('%@%')));
+
+        if (scope) {
+            query.where(scope);
+        }
 
         if (q.filter) {
             query.where(await compileToSQLFilter(q.filter, filterCompilers));
@@ -151,11 +177,8 @@ export class GetUserAccountsEndpoint extends Endpoint<Params, Query, Body, Respo
     }
 
     async handle(request: DecodedRequest<Params, Query, Body>) {
+        await Context.setOptionalOrganizationScope();
         await Context.authenticate();
-
-        if (!Context.auth.hasPlatformFullAccess()) {
-            throw Context.auth.error();
-        }
 
         if (request.query.limit > 100) {
             throw new SimpleError({

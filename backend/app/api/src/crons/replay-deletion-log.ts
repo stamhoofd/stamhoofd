@@ -1,7 +1,10 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
-import { Member, Order, Organization, Registration } from '@stamhoofd/models';
+import { Document, Email, Member, Order, Organization, Registration, User } from '@stamhoofd/models';
 import { AutomaticDeletionService } from '../services/AutomaticDeletionService.js';
+import { DataRetentionAccountPlanner } from '../services/data-retention/DataRetentionAccountPlanner.js';
+import { DataRetentionDocumentPlanner } from '../services/data-retention/DataRetentionDocumentPlanner.js';
+import { DataRetentionEmailPlanner } from '../services/data-retention/DataRetentionEmailPlanner.js';
 import { DataRetentionMemberAnonymizer } from '../services/data-retention/DataRetentionMemberAnonymizer.js';
 import { DataRetentionMemberDeleter } from '../services/data-retention/DataRetentionMemberDeleter.js';
 import { DataRetentionOrderAnonymizer } from '../services/data-retention/DataRetentionOrderAnonymizer.js';
@@ -39,7 +42,7 @@ export async function replayDeletionLogCron() {
 }
 
 /**
- * Deleted members and registrations, and anonymized members, orders and organizations come back when a database backup is restored.
+ * Deleted members, registrations, documents, emails and accounts, and anonymized members, orders and organizations come back when a database backup is restored.
  * This deletes them again. A dry run only logs what it would delete.
  */
 export async function replayDeletionLog(now: Date, options: { dryRun?: boolean } = {}) {
@@ -49,6 +52,9 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
     const retentionDeletedMemberIds: string[] = [];
     const retentionDeletedRegistrationIds: string[] = [];
     const anonymizedOrderIds: string[] = [];
+    const retentionDeletedDocumentIds: string[] = [];
+    const retentionDeletedEmailIds: string[] = [];
+    const retentionDeletedUserIds: string[] = [];
 
     for (const entry of await DeletionLogService.getAll()) {
         if (entry.deletedAt < keepAfter) {
@@ -80,6 +86,21 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
 
         if (entry.type === 'anonymized-order') {
             anonymizedOrderIds.push(entry.id);
+            continue;
+        }
+
+        if (entry.type === 'retention-deleted-document') {
+            retentionDeletedDocumentIds.push(entry.id);
+            continue;
+        }
+
+        if (entry.type === 'retention-deleted-email') {
+            retentionDeletedEmailIds.push(entry.id);
+            continue;
+        }
+
+        if (entry.type === 'retention-deleted-user') {
+            retentionDeletedUserIds.push(entry.id);
             continue;
         }
 
@@ -223,6 +244,39 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
         for (const { id } of restored) {
             await replay(options, 'anonymize restored order again', () =>
                 DataRetentionOrderAnonymizer.anonymize(id),
+            );
+        }
+    }
+
+    for (let i = 0; i < retentionDeletedDocumentIds.length; i += 500) {
+        const restored = await Document.select('id')
+            .where('id', retentionDeletedDocumentIds.slice(i, i + 500))
+            .fetch();
+        for (const { id } of restored) {
+            await replay(options, 'delete restored document again (data retention)', () =>
+                DataRetentionDocumentPlanner.delete(id),
+            );
+        }
+    }
+
+    for (let i = 0; i < retentionDeletedEmailIds.length; i += 500) {
+        const restored = await Email.select('id')
+            .where('id', retentionDeletedEmailIds.slice(i, i + 500))
+            .fetch();
+        for (const { id } of restored) {
+            await replay(options, 'delete restored email again (data retention)', () =>
+                DataRetentionEmailPlanner.delete(id),
+            );
+        }
+    }
+
+    for (let i = 0; i < retentionDeletedUserIds.length; i += 500) {
+        const restored = await User.select('id')
+            .where('id', retentionDeletedUserIds.slice(i, i + 500))
+            .fetch();
+        for (const { id } of restored) {
+            await replay(options, 'delete restored account again (data retention)', () =>
+                DataRetentionAccountPlanner.delete(id),
             );
         }
     }

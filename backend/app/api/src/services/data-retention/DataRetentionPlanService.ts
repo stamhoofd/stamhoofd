@@ -1,7 +1,7 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { DataRetentionPlan, DataRetentionPlannedItem } from '@stamhoofd/models';
-import { SQL, SQLAlias, SQLCount, SQLSelectAs, SQLWhereSign } from '@stamhoofd/node-sql';
+import { SQL, SQLAlias, SQLSelectAs, SQLSum, SQLWhereSign } from '@stamhoofd/node-sql';
 import type { DataRetentionAction } from '@stamhoofd/structures';
 import {
     DataRetentionCancelReason,
@@ -15,6 +15,10 @@ import {
 } from '@stamhoofd/structures';
 
 import { TenantContext } from '../../helpers/TenantContext.js';
+import { DataRetentionAccountPlanner } from './DataRetentionAccountPlanner.js';
+import { DataRetentionAuditLogPlanner } from './DataRetentionAuditLogPlanner.js';
+import { DataRetentionDocumentPlanner } from './DataRetentionDocumentPlanner.js';
+import { DataRetentionEmailPlanner } from './DataRetentionEmailPlanner.js';
 import { DataRetentionInvitationPlanner } from './DataRetentionInvitationPlanner.js';
 import { DataRetentionMemberPlanner } from './DataRetentionMemberPlanner.js';
 import { DataRetentionOrderPlanner } from './DataRetentionOrderPlanner.js';
@@ -26,13 +30,17 @@ const logger = logs.getLogger('@stamhoofd/backend');
 const RECHECK_BATCH_SIZE = 200;
 
 /**
- * Every type of data in the plan. Later phases add their planner here.
+ * Every type of data in the plan. A new type of data adds its planner here.
  */
 export async function createDataRetentionPlanners(): Promise<DataRetentionObjectPlanner[]> {
     return [
         await DataRetentionMemberPlanner.create(),
         await DataRetentionInvitationPlanner.create(),
         await DataRetentionOrderPlanner.create(),
+        await DataRetentionDocumentPlanner.create(),
+        await DataRetentionEmailPlanner.create(),
+        await DataRetentionAccountPlanner.create(),
+        await DataRetentionAuditLogPlanner.create(),
     ];
 }
 
@@ -73,7 +81,7 @@ export class DataRetentionPlanService {
             executeAt: plan.executeAt,
             recordedAt: plan.recordedAt,
             recalculatedAt: plan.recalculatedAt,
-            planned: await this.countPlanned(plan.id),
+            planned: await this.addAuditLogCutoffs(plan.id, await this.countPlanned(plan.id)),
             cancelled: await this.countCancelled(plan.id),
             held: await this.countHeld(plan.id),
             termNames: plan.termNames,
@@ -91,7 +99,7 @@ export class DataRetentionPlanService {
             SQL.column('objectType'),
             SQL.column('action'),
             SQL.column('key'),
-            new SQLSelectAs(new SQLCount(), new SQLAlias('data__count')),
+            new SQLSelectAs(new SQLSum(SQL.column('objectCount')), new SQLAlias('data__count')),
         )
             .from(DataRetentionPlannedItem.table)
             .where('planId', planId)
@@ -111,17 +119,42 @@ export class DataRetentionPlanService {
                     objectType: item.objectType as DataRetentionObjectType,
                     action: item.action as DataRetentionAction,
                     key: item.key as string | null,
-                    count: row.data.count as number,
+                    count: Number(row.data.count),
                 });
             })
             .sort((a, b) => b.count - a.count);
+    }
+
+    /**
+     * Each planned audit log item holds the lines of one type, so the row of a type can tell before which date they are deleted.
+     */
+    private static async addAuditLogCutoffs(planId: string, rows: DataRetentionPlanCount[]) {
+        if (!rows.some((row) => row.objectType === DataRetentionObjectType.AuditLog)) {
+            return rows;
+        }
+        const items = await DataRetentionPlannedItem.select('id', 'key', 'fields')
+            .where('planId', planId)
+            .where('objectType', DataRetentionObjectType.AuditLog)
+            .where('heldBy', null)
+            .where('cancelledAt', null)
+            .fetch();
+        for (const row of rows) {
+            if (row.objectType !== DataRetentionObjectType.AuditLog) {
+                continue;
+            }
+            const befores = items
+                .filter((item) => item.key === row.key && item.fields?.before)
+                .map((item) => item.fields!.before!.getTime());
+            row.before = befores.length > 0 ? new Date(Math.max(...befores)) : null;
+        }
+        return rows;
     }
 
     private static async countCancelled(planId: string) {
         const rows = await SQL.select(
             SQL.column('objectType'),
             SQL.column('cancelReason'),
-            new SQLSelectAs(new SQLCount(), new SQLAlias('data__count')),
+            new SQLSelectAs(new SQLSum(SQL.column('objectCount')), new SQLAlias('data__count')),
         )
             .from(DataRetentionPlannedItem.table)
             .where('planId', planId)
@@ -137,14 +170,14 @@ export class DataRetentionPlanService {
                         .objectType as DataRetentionObjectType,
                     reason: row[DataRetentionPlannedItem.table]
                         .cancelReason as DataRetentionCancelReason,
-                    count: row.data.count as number,
+                    count: Number(row.data.count),
                 }),
             )
             .sort((a, b) => reasons.indexOf(a.reason) - reasons.indexOf(b.reason));
     }
 
     private static async countHeld(planId: string) {
-        const items = await DataRetentionPlannedItem.select('id', 'objectType', 'heldBy')
+        const items = await DataRetentionPlannedItem.select('id', 'objectType', 'heldBy', 'objectCount')
             .where('planId', planId)
             .whereNot('heldBy', null)
             .fetch();
@@ -155,7 +188,7 @@ export class DataRetentionPlanService {
         for (const item of items) {
             for (const reason of item.heldBy ?? []) {
                 const key = keyOf(item.objectType, reason);
-                counts.set(key, (counts.get(key) ?? 0) + 1);
+                counts.set(key, (counts.get(key) ?? 0) + item.objectCount);
             }
         }
         return Object.values(DataRetentionObjectType).flatMap((objectType) =>
