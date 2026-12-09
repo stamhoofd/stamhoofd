@@ -12,7 +12,7 @@ import {
 import { DataRetentionKey, DataRetentionMemberField, DataRetentionOrderField } from './DataRetention.js';
 
 /**
- * The kind of object a planned item is about. Later phases add emails, documents...
+ * The kind of object a planned item is about.
  */
 export enum DataRetentionObjectType {
     Member = 'Member',
@@ -22,7 +22,26 @@ export enum DataRetentionObjectType {
     Registration = 'Registration',
     RegistrationInvitation = 'RegistrationInvitation',
     Order = 'Order',
+    Document = 'Document',
+    /**
+     * Deleted with its recipients and attachments.
+     */
+    Email = 'Email',
+    /**
+     * An account.
+     */
+    User = 'User',
+    /**
+     * The audit log lines of one type and one level: there is one planned item per type, not per line.
+     * The objectId is the organization (or DATA_RETENTION_PLATFORM_OBJECT_ID), the key the type, and fields.before the date before which the lines are deleted.
+     */
+    AuditLog = 'AuditLog',
 }
+
+/**
+ * objectId of the planned audit log items of the platform level.
+ */
+export const DATA_RETENTION_PLATFORM_OBJECT_ID = 'platform';
 
 export enum DataRetentionAction {
     /**
@@ -78,6 +97,10 @@ export enum DataRetentionHoldReason {
      * Only for deleting: the platform still has to charge this membership to the organization.
      */
     UnchargedMembership = 'UnchargedMembership',
+    /**
+     * Accounts: deleted only after the member is anonymized or deleted, which unlinks the account.
+     */
+    LinkedMember = 'LinkedMember',
 }
 
 /**
@@ -92,6 +115,12 @@ export class DataRetentionPlannedFields extends AutoEncoder {
 
     @field({ decoder: new ArrayDecoder(StringDecoder) })
     recordIds: string[] = [];
+
+    /**
+     * Audit logs: the lines created before this date are deleted.
+     */
+    @field({ decoder: DateDecoder, nullable: true, ...NextVersion })
+    before: Date | null = null;
 }
 
 /**
@@ -109,6 +138,12 @@ export class DataRetentionPlanCount extends AutoEncoder {
 
     @field({ decoder: IntegerDecoder })
     count = 0;
+
+    /**
+     * Audit logs: the lines of this type created before this date are deleted, to show them in the audit log.
+     */
+    @field({ decoder: DateDecoder, nullable: true, ...NextVersion })
+    before: Date | null = null;
 }
 
 export class DataRetentionPlanCancelledCount extends AutoEncoder {
@@ -228,10 +263,49 @@ export function getDataRetentionPlanCountName(
                 default:
                     return $t('{name} wissen bij bestellingen', { name: termName });
             }
+        case DataRetentionObjectType.Document:
+            if (row.key === (DataRetentionKey.FiscalDocuments as string)) {
+                return $t('Fiscale attesten verwijderen');
+            }
+            return $t('Documenten verwijderen');
+        case DataRetentionObjectType.Email:
+            return $t('E-mails verwijderen');
+        case DataRetentionObjectType.User:
+            return $t('Accounts verwijderen');
+        case DataRetentionObjectType.AuditLog:
+            if (row.key === (DataRetentionKey.AuditLogs as string)) {
+                return $t('Logregels verwijderen');
+            }
+            return $t('Logboek: {name}', { name: termName });
     }
 }
 
-export function getDataRetentionCancelReasonName(reason: DataRetentionCancelReason): string {
+/**
+ * Audit logs have one row per type. In an email or a line of the audit log, one row for all types is enough.
+ */
+export function combineDataRetentionAuditLogCounts(counts: DataRetentionPlanCount[]): DataRetentionPlanCount[] {
+    const auditLogs = counts.filter(row => row.objectType === DataRetentionObjectType.AuditLog);
+    if (auditLogs.length === 0) {
+        return counts;
+    }
+    return [
+        ...counts.filter(row => row.objectType !== DataRetentionObjectType.AuditLog),
+        DataRetentionPlanCount.create({
+            objectType: DataRetentionObjectType.AuditLog,
+            action: DataRetentionAction.Delete,
+            key: DataRetentionKey.AuditLogs,
+            count: auditLogs.reduce((sum, row) => sum + row.count, 0),
+        }),
+    ];
+}
+
+export function getDataRetentionCancelReasonName(
+    reason: DataRetentionCancelReason,
+    objectType?: DataRetentionObjectType,
+): string {
+    if (reason === DataRetentionCancelReason.LaterStart && objectType === DataRetentionObjectType.User) {
+        return $t('Intussen opnieuw aangemeld');
+    }
     switch (reason) {
         case DataRetentionCancelReason.TermExtended:
             return $t('Termijn verlengd');
@@ -252,6 +326,16 @@ export function getDataRetentionHoldReasonName(
         // Orders are only held by an open balance
         return $t('Bestellingen met een openstaand bedrag');
     }
+    if (objectType === DataRetentionObjectType.User) {
+        switch (reason) {
+            case DataRetentionHoldReason.AdminAccount:
+                return $t('Accounts met beheerdersrechten');
+            case DataRetentionHoldReason.OpenBalance:
+                return $t('Accounts met een openstaand bedrag');
+            default:
+                return $t('Accounts gekoppeld aan een lid');
+        }
+    }
     switch (reason) {
         case DataRetentionHoldReason.ActiveResponsibility:
             return $t('Leden met een actieve functie');
@@ -263,5 +347,7 @@ export function getDataRetentionHoldReasonName(
             return $t('Leden met een openstaand bedrag');
         case DataRetentionHoldReason.UnchargedMembership:
             return $t('Leden met een aansluiting die nog aangerekend moet worden');
+        case DataRetentionHoldReason.LinkedMember:
+            return $t('Accounts gekoppeld aan een lid');
     }
 }

@@ -5,7 +5,10 @@ import {
     AuditLogReplacementType,
     AuditLogSource,
     AuditLogType,
+    AuditLogTypeGroup,
+    FixedRetentionAuditLogTypes,
     MFAMethodType,
+    getAuditLogTypeGroup,
     getAuditLogTypeIcon,
     getAuditLogTypeName,
 } from '#/index.ts';
@@ -118,5 +121,15 @@ describe('AuditLog', () => {
             expect(getAuditLogTypeName(type), type).toBeTruthy();
             expect(getAuditLogTypeIcon(type)[0], type).toBeTruthy();
         }
+    });
+});
+
+describe('getAuditLogTypeGroup', () => {
+    test('Every type has a group, only Unknown is in Andere', () => {
+        const other = Object.values(AuditLogType)
+            .filter(type => !FixedRetentionAuditLogTypes.includes(type))
+            .filter(type => getAuditLogTypeGroup(type) === AuditLogTypeGroup.Other);
+        expect(other).toEqual([AuditLogType.Unknown]);
+        expect(Object.values(AuditLogTypeGroup)).toHaveLength(17);
     });
 });

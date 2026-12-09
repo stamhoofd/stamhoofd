@@ -173,6 +173,184 @@ export const FixedRetentionAuditLogTypes: AuditLogType[] = [
     AuditLogType.DataRetentionPlanExecuted,
 ];
 
+/**
+ * Groups of audit log types, in the order of the screen of the retention terms.
+ */
+export enum AuditLogTypeGroup {
+    Members = 'Members',
+    Registrations = 'Registrations',
+    Responsibilities = 'Responsibilities',
+    PlatformMemberships = 'PlatformMemberships',
+    SecurityCodes = 'SecurityCodes',
+    Groups = 'Groups',
+    RegistrationPeriods = 'RegistrationPeriods',
+    Events = 'Events',
+    EventNotifications = 'EventNotifications',
+    Webshops = 'Webshops',
+    Payments = 'Payments',
+    Documents = 'Documents',
+    Emails = 'Emails',
+    EmailAddresses = 'EmailAddresses',
+    Users = 'Users',
+    Organization = 'Organization',
+    Other = 'Other',
+}
+
+/**
+ * A type without a group (e.g. a new type) is in Other.
+ */
+export function getAuditLogTypeGroup(type: AuditLogType): AuditLogTypeGroup {
+    switch (type) {
+        case AuditLogType.MemberAdded:
+        case AuditLogType.MemberEdited:
+        case AuditLogType.MemberDeleted:
+            return AuditLogTypeGroup.Members;
+
+        case AuditLogType.MemberRegistered:
+        case AuditLogType.MemberUnregistered:
+        case AuditLogType.RegistrationInvitationAdded:
+        case AuditLogType.RegistrationInvitationDeleted:
+            return AuditLogTypeGroup.Registrations;
+
+        case AuditLogType.MemberResponsibilityRecordAdded:
+        case AuditLogType.MemberResponsibilityRecordEdited:
+        case AuditLogType.MemberResponsibilityRecordDeleted:
+            return AuditLogTypeGroup.Responsibilities;
+
+        case AuditLogType.MemberPlatformMembershipAdded:
+        case AuditLogType.MemberPlatformMembershipEdited:
+        case AuditLogType.MemberPlatformMembershipDeleted:
+            return AuditLogTypeGroup.PlatformMemberships;
+
+        case AuditLogType.MemberSecurityCodeUsed:
+        case AuditLogType.MemberSecurityCodeFailed:
+        case AuditLogType.MemberSecurityCodeRequested:
+            return AuditLogTypeGroup.SecurityCodes;
+
+        case AuditLogType.GroupAdded:
+        case AuditLogType.GroupEdited:
+        case AuditLogType.GroupDeleted:
+        case AuditLogType.WaitingListAdded:
+        case AuditLogType.WaitingListEdited:
+        case AuditLogType.WaitingListDeleted:
+            return AuditLogTypeGroup.Groups;
+
+        case AuditLogType.RegistrationPeriodAdded:
+        case AuditLogType.RegistrationPeriodEdited:
+        case AuditLogType.RegistrationPeriodDeleted:
+            return AuditLogTypeGroup.RegistrationPeriods;
+
+        case AuditLogType.EventAdded:
+        case AuditLogType.EventEdited:
+        case AuditLogType.EventDeleted:
+            return AuditLogTypeGroup.Events;
+
+        case AuditLogType.EventNotificationAdded:
+        case AuditLogType.EventNotificationEdited:
+        case AuditLogType.EventNotificationDeleted:
+            return AuditLogTypeGroup.EventNotifications;
+
+        case AuditLogType.WebshopAdded:
+        case AuditLogType.WebshopEdited:
+        case AuditLogType.WebshopDeleted:
+        case AuditLogType.OrderAdded:
+        case AuditLogType.OrderEdited:
+        case AuditLogType.OrderDeleted:
+            return AuditLogTypeGroup.Webshops;
+
+        case AuditLogType.PaymentAdded:
+        case AuditLogType.PaymentEdited:
+        case AuditLogType.PaymentDeleted:
+        case AuditLogType.BalanceItemAdded:
+        case AuditLogType.BalanceItemEdited:
+        case AuditLogType.BalanceItemDeleted:
+            return AuditLogTypeGroup.Payments;
+
+        case AuditLogType.DocumentTemplateAdded:
+        case AuditLogType.DocumentTemplateEdited:
+        case AuditLogType.DocumentTemplateDeleted:
+            return AuditLogTypeGroup.Documents;
+
+        case AuditLogType.EmailSending:
+        case AuditLogType.EmailSent:
+        case AuditLogType.EmailPublished:
+        case AuditLogType.EmailEdited:
+        case AuditLogType.EmailDeleted:
+        case AuditLogType.EmailTemplateAdded:
+        case AuditLogType.EmailTemplateEdited:
+        case AuditLogType.EmailTemplateDeleted:
+            return AuditLogTypeGroup.Emails;
+
+        case AuditLogType.EmailAddressUnsubscribed:
+        case AuditLogType.EmailAddressMarkedAsSpam:
+        case AuditLogType.EmailAddressFraudComplaint:
+        case AuditLogType.EmailAddressHardBounced:
+        case AuditLogType.EmailAddressSoftBounced:
+            return AuditLogTypeGroup.EmailAddresses;
+
+        case AuditLogType.UserAdded:
+        case AuditLogType.UserEdited:
+        case AuditLogType.UserDeleted:
+        case AuditLogType.UserTwoFactorMethodAdded:
+        case AuditLogType.UserTwoFactorMethodDeleted:
+        case AuditLogType.UserRecoveryCodesRegenerated:
+        case AuditLogType.UserTwoFactorReset:
+        case AuditLogType.UserImpersonated:
+            return AuditLogTypeGroup.Users;
+
+        case AuditLogType.OrganizationAdded:
+        case AuditLogType.OrganizationEdited:
+        case AuditLogType.OrganizationDeleted:
+        case AuditLogType.PlatformSettingsChanged:
+        case AuditLogType.StripeAccountAdded:
+        case AuditLogType.StripeAccountEdited:
+        case AuditLogType.StripeAccountDeleted:
+            return AuditLogTypeGroup.Organization;
+
+        default:
+            return AuditLogTypeGroup.Other;
+    }
+}
+
+export function getAuditLogTypeGroupName(group: AuditLogTypeGroup): string {
+    switch (group) {
+        case AuditLogTypeGroup.Members:
+            return $t('Leden');
+        case AuditLogTypeGroup.Registrations:
+            return $t('Inschrijvingen en uitnodigingen');
+        case AuditLogTypeGroup.Responsibilities:
+            return $t('Functies');
+        case AuditLogTypeGroup.PlatformMemberships:
+            return $t('Aansluitingen');
+        case AuditLogTypeGroup.SecurityCodes:
+            return $t('Beveiligingscodes');
+        case AuditLogTypeGroup.Groups:
+            return $t('Groepen en wachtlijsten');
+        case AuditLogTypeGroup.RegistrationPeriods:
+            return $t('Werkjaren');
+        case AuditLogTypeGroup.Events:
+            return $t('Activiteiten');
+        case AuditLogTypeGroup.EventNotifications:
+            return $t('Kampmeldingen');
+        case AuditLogTypeGroup.Webshops:
+            return $t('Webshops en bestellingen');
+        case AuditLogTypeGroup.Payments:
+            return $t('Betalingen en aanrekeningen');
+        case AuditLogTypeGroup.Documents:
+            return $t('Documenten');
+        case AuditLogTypeGroup.Emails:
+            return $t('E-mails');
+        case AuditLogTypeGroup.EmailAddresses:
+            return $t('Uitschrijvingen en bounces');
+        case AuditLogTypeGroup.Users:
+            return $t('Accounts');
+        case AuditLogTypeGroup.Organization:
+            return $t('Vereniging en instellingen');
+        case AuditLogTypeGroup.Other:
+            return $t('Andere');
+    }
+}
+
 export function getAuditLogTypeName(type: AuditLogType): string {
     switch (type) {
         case AuditLogType.MemberEdited:
