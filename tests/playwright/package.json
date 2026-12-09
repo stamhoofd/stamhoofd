@@ -27,7 +27,7 @@
         "mysql2": "3.26.0"
     },
     "devDependencies": {
-        "@playwright/test": "1.65.1",
+        "@playwright/test": "1.65.2",
         "@stamhoofd/test-utils": "workspace:*",
         "eslint-plugin-stamhoofd": "workspace:*",
         "nock": "14.0.17",
