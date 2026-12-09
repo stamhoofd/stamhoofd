@@ -3,17 +3,18 @@ import { QueryableModel } from '@stamhoofd/node-sql';
 import { v4 as uuidv4 } from 'uuid';
 
 export enum DataRetentionRunPhase {
-    Members = 'Members',
-    Orders = 'Orders',
     /**
-     * E-mails, documents and audit logs, per organization.
+     * Checks the items of the plans that are due again, and executes what is still due.
      */
-    OrganizationData = 'OrganizationData',
+    Execute = 'Execute',
     /**
-     * E-mails and audit logs without an organization.
+     * Records the plan of the new period, per object type.
      */
-    PlatformData = 'PlatformData',
-    Accounts = 'Accounts',
+    Plan = 'Plan',
+    /**
+     * Marks the new plans as recorded, writes their counts in the audit log and sends the emails.
+     */
+    Notify = 'Notify',
 }
 
 /**
@@ -42,10 +43,22 @@ export class DataRetentionRun extends QueryableModel {
     phase: DataRetentionRunPhase | null = null;
 
     /**
-     * The last id that was processed in the current phase. The PlatformData phase has a single step, and stores 'done' once it ran.
+     * The object type the Plan phase is looping over.
+     */
+    @column({ type: 'string', nullable: true })
+    objectType: string | null = null;
+
+    /**
+     * The last id that was processed in the current phase (and object type).
      */
     @column({ type: 'string', nullable: true })
     cursor: string | null = null;
+
+    /**
+     * The period of the last run that started (getDataRetentionPeriod). A new run starts once a new period starts.
+     */
+    @column({ type: 'datetime', nullable: true })
+    periodStart: Date | null = null;
 
     @column({ type: 'datetime', nullable: true })
     startedAt: Date | null = null;

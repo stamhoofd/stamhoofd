@@ -358,6 +358,40 @@ function getReplacements() {
             value: 'https://www.example.com/code/ABCD-1234-EFGH-5678',
         }),
 
+        dataRetentionDate: Replacement.create({
+            token: 'dataRetentionDate',
+            value: Formatter.date(new Date(2027, 1, 1), true),
+        }),
+        dataRetentionWarnings: Replacement.create({
+            token: 'dataRetentionWarnings',
+            html:
+                '<p><strong>' +
+                Formatter.escapeHtml($t('Let op:')) +
+                '</strong></p><ul><li>' +
+                Formatter.escapeHtml(
+                    $t('De termijn voor {name} werd verkort naar {term}.', {
+                        name: $t('Rijksregisternummer'),
+                        term: '2 ' + $t('jaar'),
+                    }),
+                ) +
+                '</li></ul>',
+        }),
+        dataRetentionCounts: Replacement.create({
+            token: 'dataRetentionCounts',
+            html:
+                '<ul><li>' +
+                Formatter.escapeHtml($t('Leden anonimiseren') + ': 12') +
+                '</li><li>' +
+                Formatter.escapeHtml(
+                    $t('{name} wissen', { name: $t('Rijksregisternummer') }) + ': 34',
+                ) +
+                '</li></ul>',
+        }),
+        dataRetentionPlanUrl: Replacement.create({
+            token: 'dataRetentionPlanUrl',
+            value: 'https://www.example.com/bewaartermijnen/plan',
+        }),
+
         errors: Replacement.create({
             token: 'errors',
             html:

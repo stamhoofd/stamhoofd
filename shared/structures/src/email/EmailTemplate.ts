@@ -1,3 +1,4 @@
+import { isDataRetentionExecutionEnabled } from '../DataRetentionFeature.js';
 import {
     AnyDecoder,
     AutoEncoder,
@@ -81,6 +82,11 @@ export enum EmailTemplateType {
     OrganizationStableDNS = 'OrganizationStableDNS',
     OrganizationDNSSetupComplete = 'OrganizationDNSSetupComplete',
     OrganizationInactivityNotice = 'OrganizationInactivityNotice',
+
+    /**
+     * Sent to the main administrators of a platform or an organization when a plan of the data retention terms is recorded
+     */
+    DataRetentionPlanRecorded = 'DataRetentionPlanRecorded',
 
     // Drip emails
     OrganizationDripWelcome = 'OrganizationDripWelcome',
@@ -396,6 +402,8 @@ export class EmailTemplate extends AutoEncoder {
                 return $t('%pZ');
             case EmailTemplateType.OrganizationInactivityNotice:
                 return $t('%aC5');
+            case EmailTemplateType.DataRetentionPlanRecorded:
+                return $t('Plan van de bewaartermijnen');
 
             case EmailTemplateType.OrganizationDripWelcome:
                 return $t('%pa');
@@ -531,6 +539,7 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.OrganizationStableDNS:
             case EmailTemplateType.OrganizationDNSSetupComplete:
             case EmailTemplateType.OrganizationInactivityNotice:
+            case EmailTemplateType.DataRetentionPlanRecorded:
                 return $t('%26');
 
             case EmailTemplateType.OrganizationDripWelcome:
@@ -616,6 +625,8 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.EventNotificationSubmittedCopy:
             case EmailTemplateType.EventNotificationSubmittedReviewer:
                 return platform.config.featureFlags.includes('event-notifications');
+            case EmailTemplateType.DataRetentionPlanRecorded:
+                return isDataRetentionExecutionEnabled(platform.config.featureFlags);
         }
 
         return true;
@@ -726,6 +737,10 @@ export class EmailTemplate extends AutoEncoder {
                 return $t('%q4');
             case EmailTemplateType.OrganizationInactivityNotice:
                 return $t('%aDP');
+            case EmailTemplateType.DataRetentionPlanRecorded:
+                return $t(
+                    'Verwittiging aan de hoofdbeheerders over wat er volgende maand gewist wordt omdat de bewaartermijn verstreken is',
+                );
 
             case EmailTemplateType.OrderOnlinePaymentFailed:
                 return $t('%q5');
@@ -1048,6 +1063,16 @@ export class EmailTemplate extends AutoEncoder {
 
         if (type === EmailTemplateType.OrganizationInactivityNotice) {
             return [...ExampleReplacements.default, ExampleReplacements.all.terminationDate];
+        }
+
+        if (type === EmailTemplateType.DataRetentionPlanRecorded) {
+            return [
+                ...ExampleReplacements.default,
+                ExampleReplacements.all.dataRetentionDate,
+                ExampleReplacements.all.dataRetentionWarnings,
+                ExampleReplacements.all.dataRetentionCounts,
+                ExampleReplacements.all.dataRetentionPlanUrl,
+            ];
         }
 
         if (type === EmailTemplateType.RegistrationTransferDetails) {
