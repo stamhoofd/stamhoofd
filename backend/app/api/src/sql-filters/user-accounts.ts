@@ -25,6 +25,11 @@ const organizationJoin = SQL.leftJoin('organizations').where(
  * Kept apart from userFilterCompilers: those are also reachable through the member filters, where
  * filtering on the email address or permissions of a user would leak them.
  */
+import { User } from '@stamhoofd/models';
+import { DataRetentionObjectType } from '@stamhoofd/structures';
+
+import { createDataRetentionPlannedItemsFilter } from './data-retention-planned-items.js';
+
 export const userAccountFilterCompilers: SQLFilterDefinitions = new Map([
     ...baseSQLFilterCompilers,
     [
@@ -125,5 +130,9 @@ export const userAccountFilterCompilers: SQLFilterDefinitions = new Map([
             type: SQLValueType.Boolean,
             nullable: false,
         }),
+    ],
+    [
+        'dataRetentionPlannedItems',
+        createDataRetentionPlannedItemsFilter(DataRetentionObjectType.User, User.table),
     ],
 ]);

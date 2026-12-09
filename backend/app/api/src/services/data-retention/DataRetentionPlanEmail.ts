@@ -8,6 +8,7 @@ import {
     DataRetentionObjectType,
     EmailTemplateType,
     formatDataRetentionMonths,
+    combineDataRetentionAuditLogCounts,
     getDataRetentionPlanCountName,
     getDataRetentionTermName,
     getOwnDataRetentionTerm,
@@ -84,7 +85,7 @@ export class DataRetentionPlanEmail {
                     token: 'dataRetentionCounts',
                     html:
                         '<ul>' +
-                        plan.counts
+                        combineDataRetentionAuditLogCounts(plan.counts)
                             .map(
                                 (row) =>
                                     '<li>' +

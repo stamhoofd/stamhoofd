@@ -37,6 +37,10 @@ export type DataRetentionDecision = {
      * Only filled in when the decision is due.
      */
     heldBy: DataRetentionHoldReason[];
+    /**
+     * How many objects the decision is about, when it is more than one (audit log lines of one type).
+     */
+    objectCount?: number;
 };
 
 export function isDecisionDue(decision: DataRetentionDecision, executeAt: Date): boolean {
@@ -72,7 +76,7 @@ export interface DataRetentionObjectPlanner {
     ): Promise<DataRetentionDecision[]>;
 
     /**
-     * fields is what is still due of item.fields.
+     * fields is what is still due of item.fields. Can lower item.objectCount to what was executed; the caller saves the item.
      */
     execute(item: DataRetentionPlannedItem, fields: DataRetentionPlannedFields | null): Promise<void>;
 }
@@ -113,6 +117,17 @@ export function recheckPlannedItem(
     }
 
     const fields = item.fields.clone();
+    if (fields.before !== null) {
+        // Audit logs: only the lines that are due in both
+        const currentBefore = current.fields?.before ?? null;
+        if (currentBefore === null) {
+            return { cancelReason: DataRetentionCancelReason.Deleted };
+        }
+        if (currentBefore < fields.before) {
+            fields.before = currentBefore;
+        }
+        return { fields };
+    }
     if (fields.field !== null && current.fields?.field !== fields.field) {
         fields.field = null;
     }

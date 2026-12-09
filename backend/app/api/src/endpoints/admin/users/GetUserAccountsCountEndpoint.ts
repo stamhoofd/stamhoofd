@@ -28,6 +28,7 @@ export class GetUserAccountsCountEndpoint extends Endpoint<Params, Query, Body, 
     }
 
     async handle(request: DecodedRequest<Params, Query, Body>) {
+        await Context.setOptionalOrganizationScope();
         await Context.authenticate();
         const query = await GetUserAccountsEndpoint.buildQuery(request.query);
 

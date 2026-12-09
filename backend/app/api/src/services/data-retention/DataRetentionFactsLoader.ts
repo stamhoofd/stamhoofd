@@ -93,13 +93,28 @@ export type OrderRetentionFacts = {
 };
 
 /**
- * An account that is not linked to anything anymore. Accounts that are still linked are left out.
+ * An account, with what keeps it: accounts with administrator permissions, a linked member or an open balance are never deleted.
  */
 export type AccountRetentionFacts = {
     id: string;
     organizationId: string | null;
     lastActiveAt: Date | null;
+    createdAt: Date;
+    hasAdminPermissions: boolean;
+    hasLinkedMember: boolean;
+    hasOpenBalance: boolean;
 };
+
+const ACCOUNT_COLUMNS = [
+    'id',
+    'organizationId',
+    'memberId',
+    'permissions',
+    'lastActiveAt',
+    'createdAt',
+    'email',
+    'verified',
+] as const;
 
 /**
  * Collects what data retention needs to know about members, orders and accounts, per batch, to avoid a query per object.
@@ -382,23 +397,15 @@ export class DataRetentionFactsLoader {
     }
 
     /**
-     * The next accounts after the given id, in id order, that are not linked to anything anymore: no member,
-     * no administrator permissions and no open balance. Returns null when there are none left.
+     * The next accounts after the given id, in id order. System and API users are left out.
+     * Returns null when there are none left.
      */
     async loadAccountBatch(
         afterId: string | null,
         limit: number,
         organizationId?: string | string[],
     ): Promise<{ lastId: string; facts: AccountRetentionFacts[] } | null> {
-        const query = User.select(
-            'id',
-            'organizationId',
-            'memberId',
-            'permissions',
-            'lastActiveAt',
-            'email',
-            'verified',
-        ).where('id', SQLWhereSign.Greater, afterId ?? '');
+        const query = User.select(...ACCOUNT_COLUMNS).where('id', SQLWhereSign.Greater, afterId ?? '');
         if (organizationId) {
             query.where('organizationId', organizationId);
         }
@@ -410,8 +417,24 @@ export class DataRetentionFactsLoader {
         if (users.length === 0) {
             return null;
         }
+        return { lastId: users[users.length - 1].id, facts: await this.loadAccountFacts(users) };
+    }
 
-        const userIds = users.map((u) => u.id);
+    async loadAccountsByIds(userIds: string[]): Promise<AccountRetentionFacts[]> {
+        if (userIds.length === 0) {
+            return [];
+        }
+        return await this.loadAccountFacts(
+            await User.select(...ACCOUNT_COLUMNS).where('id', userIds).fetch(),
+        );
+    }
+
+    private async loadAccountFacts(users: User[]): Promise<AccountRetentionFacts[]> {
+        const accounts = users.filter((user) => !user.isSystemUser && !user.isApiUser);
+        const userIds = accounts.map((u) => u.id);
+        if (userIds.length === 0) {
+            return [];
+        }
         const linked = new Set(
             (
                 await SQL.select(SQL.column('usersId'))
@@ -422,23 +445,15 @@ export class DataRetentionFactsLoader {
         );
         const withOpenBalance = new Set(await getIdsWithOpenBalance('userId', userIds));
 
-        const facts = users
-            .filter(
-                (user) =>
-                    !user.isSystemUser &&
-                    !user.isApiUser &&
-                    !user.memberId &&
-                    !linked.has(user.id) &&
-                    (!user.permissions || user.permissions.isEmpty) &&
-                    !withOpenBalance.has(user.id),
-            )
-            .map((user) => ({
-                id: user.id,
-                organizationId: user.organizationId,
-                lastActiveAt: user.lastActiveAt,
-            }));
-
-        return { lastId: userIds[userIds.length - 1], facts };
+        return accounts.map((user) => ({
+            id: user.id,
+            organizationId: user.organizationId,
+            lastActiveAt: user.lastActiveAt,
+            createdAt: user.createdAt,
+            hasAdminPermissions: !!user.permissions && !user.permissions.isEmpty,
+            hasLinkedMember: !!user.memberId || linked.has(user.id),
+            hasOpenBalance: withOpenBalance.has(user.id),
+        }));
     }
 
     /**

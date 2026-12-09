@@ -254,7 +254,7 @@ describe('DataRetentionFactsLoader', () => {
             TestUtils.setEnvironment('userMode', 'organization');
         });
 
-        test('Only accounts that are not linked to anything are returned', async () => {
+        test('Accounts are returned with what keeps them, without API users', async () => {
             const organization = await new OrganizationFactory({}).create();
 
             const unlinked = await new UserFactory({ organization }).create();
@@ -265,7 +265,7 @@ describe('DataRetentionFactsLoader', () => {
             const member = await new MemberFactory({ organization }).create();
             await Member.users.link(member, [parent]);
 
-            await new UserFactory({
+            const admin = await new UserFactory({
                 organization,
                 permissions: Permissions.create({ level: PermissionLevel.Full }),
             }).create();
@@ -282,10 +282,21 @@ describe('DataRetentionFactsLoader', () => {
 
             const loader = await DataRetentionFactsLoader.create();
             const batch = await loader.loadAccountBatch(null, 100, organization.id);
+            const byId = new Map(batch!.facts.map((facts) => [facts.id, facts]));
 
-            expect(batch!.facts).toEqual([
-                { id: unlinked.id, organizationId: organization.id, lastActiveAt: longAgo },
-            ]);
+            expect(byId.size).toBe(4);
+            expect(byId.get(unlinked.id)).toEqual({
+                id: unlinked.id,
+                organizationId: organization.id,
+                lastActiveAt: longAgo,
+                createdAt: expect.any(Date),
+                hasAdminPermissions: false,
+                hasLinkedMember: false,
+                hasOpenBalance: false,
+            });
+            expect(byId.get(parent.id)).toMatchObject({ hasLinkedMember: true });
+            expect(byId.get(admin.id)).toMatchObject({ hasAdminPermissions: true });
+            expect(byId.get(debtor.id)).toMatchObject({ hasOpenBalance: true });
         });
     });
 });

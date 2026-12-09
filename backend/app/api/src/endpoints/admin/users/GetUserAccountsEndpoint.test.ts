@@ -3,12 +3,16 @@ import type { Token, User } from '@stamhoofd/models';
 import {
     BalanceItemFactory,
     CachedBalance,
+    DataRetentionPlan,
+    DataRetentionPlannedItem,
     MemberFactory,
     OrganizationFactory,
     UserFactory,
 } from '@stamhoofd/models';
 import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import {
+    DataRetentionAction,
+    DataRetentionObjectType,
     LimitedFilteredRequest,
     LoginProviderType,
     MemberResponsibilityRecordBase,
@@ -20,6 +24,7 @@ import type { UserAccount } from '@stamhoofd/structures/users/UserAccount.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 
+import { TenantContext } from '../../../helpers/TenantContext.js';
 import { MFATestHelper } from '../../../../tests/helpers/MFATestHelper.js';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { initPlatformAdmin } from '../../../../tests/init/index.js';
@@ -37,10 +42,11 @@ describe('Endpoint.GetUserAccountsEndpoint', () => {
     const get = async (
         query: { filter?: StamhoofdFilter; search?: string; sort?: SortList; limit?: number },
         token: Token,
+        host = '',
     ) => {
         const request = Request.get({
             path: baseUrl,
-            host: '',
+            host,
             query: new LimitedFilteredRequest({ limit: 100, ...query }),
             headers: {
                 authorization: 'Bearer ' + token.accessToken,
@@ -81,6 +87,49 @@ describe('Endpoint.GetUserAccountsEndpoint', () => {
             const token = await SessionService.createSession(admin);
 
             await expect(get({}, token)).rejects.toThrow(/permissions/i);
+        });
+
+        test('A full admin of an organization only gets the accounts in the data retention plan of the organization', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+            const organization = await new OrganizationFactory({}).create();
+            const otherOrganization = await new OrganizationFactory({}).create();
+            const admin = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const planned = await new UserFactory({ organization }).create();
+            const notPlanned = await new UserFactory({ organization }).create();
+            const plannedElsewhere = await new UserFactory({ organization: otherOrganization }).create();
+
+            const addToPlan = async (organizationId: string, userId: string) => {
+                const plan = new DataRetentionPlan();
+                plan.tenantId = TenantContext.currentOrRoot.tenantId;
+                plan.organizationId = organizationId;
+                plan.periodStart = new Date('2026-12-31T23:00:00.000Z');
+                plan.executeAt = new Date('2027-01-31T23:00:00.000Z');
+                await plan.save();
+                const item = new DataRetentionPlannedItem();
+                item.planId = plan.id;
+                item.organizationId = organizationId;
+                item.objectType = DataRetentionObjectType.User;
+                item.objectId = userId;
+                item.action = DataRetentionAction.Delete;
+                await item.save();
+            };
+            await addToPlan(organization.id, planned.id);
+            await addToPlan(otherOrganization.id, plannedElsewhere.id);
+
+            const token = await SessionService.createSession(admin);
+            const host = organization.getApiHost();
+            const ids = (await get({}, token, host)).results.map(a => a.id);
+            expect(ids).toEqual([planned.id]);
+            expect(ids).not.toContain(notPlanned.id);
+
+            const member = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Read }),
+            }).create();
+            await expect(get({}, await SessionService.createSession(member), host)).rejects.toThrow(/permissions/i);
         });
     });
 

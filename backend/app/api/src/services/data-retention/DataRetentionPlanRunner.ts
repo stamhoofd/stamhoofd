@@ -241,6 +241,7 @@ export class DataRetentionPlanRunner {
             item.action = decision.action;
             item.key = decision.key;
             item.fields = decision.fields;
+            item.objectCount = decision.objectCount ?? 1;
             item.termMonths = decision.termMonths;
             item.startAt = decision.startAt;
             item.heldBy = decision.heldBy.length > 0 ? decision.heldBy : null;

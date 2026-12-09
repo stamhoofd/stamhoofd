@@ -8,6 +8,10 @@ import {
     DataRetentionPlannedItem,
     DataRetentionPolicy,
     DataRetentionRun,
+    Document,
+    DocumentTemplateFactory,
+    Email,
+    EmailRecipient,
     EmailTemplateFactory,
     GroupFactory,
     Member as MemberModel,
@@ -19,10 +23,12 @@ import {
     Platform,
     Registration,
     RegistrationFactory,
+    User,
     UserFactory,
     WebshopFactory,
 } from '@stamhoofd/models';
 import {
+    AuditLogReplacement,
     AuditLogType,
     DataRetentionAction,
     DataRetentionCancelReason,
@@ -30,7 +36,11 @@ import {
     DataRetentionKey,
     DataRetentionObjectType,
     DataRetentionOrderField,
+    DocumentData,
+    EmailStatus,
     EmailTemplateType,
+    getAuditLogTypeReplacements,
+    getDataRetentionAuditLogTypeKey,
     getDataRetentionOrderFieldKey,
     MemberDetails,
     Permissions,
@@ -126,6 +136,30 @@ function textAnswer(record: RecordSettings, value: string) {
 
 async function getItems(objectId: string) {
     return await DataRetentionPlannedItem.select().where('objectId', objectId).fetch();
+}
+
+async function getOrganizationPlan(organizationId: string, periodStart = januaryPeriodStart) {
+    return await DataRetentionPlan.select()
+        .where('organizationId', organizationId)
+        .where('periodStart', periodStart)
+        .first(true);
+}
+
+async function createAuditLog(
+    type: AuditLogType,
+    createdAt: Date,
+    { organizationId = null, objectId = null }: { organizationId?: string | null; objectId?: string | null } = {},
+) {
+    const log = new AuditLog();
+    log.type = type;
+    log.organizationId = organizationId;
+    log.objectId = objectId;
+    for (const key of getAuditLogTypeReplacements(type)) {
+        log.replacements.set(key, AuditLogReplacement.create({ value: 'Test' }));
+    }
+    log.createdAt = createdAt;
+    await log.save();
+    return log;
 }
 
 describe('DataRetentionPlanRunner', () => {
@@ -474,4 +508,152 @@ describe('DataRetentionPlanRunner', () => {
             keptOnOrder.id,
         ]);
     });
+
+    test('Documents are deleted after the term of their type, counted from the end of the year of their template', async () => {
+        await setFlags(['data-retention', 'data-retention-execute']);
+        const organization = await new OrganizationFactory({}).create();
+        await setTerm(DataRetentionKey.OtherDocuments, 12, organization.id);
+
+        const createTemplate = async (year: number, type: string) =>
+            await new DocumentTemplateFactory({ groups: [], organizationId: organization.id, year, type }).create();
+        const createDocument = async (templateId: string) => {
+            const document = new Document();
+            document.organizationId = organization.id;
+            document.templateId = templateId;
+            document.data = DocumentData.create({ name: 'Attest' });
+            await document.save();
+            return document;
+        };
+
+        // Fiscal: 10 years after the end of 2016 is 1 January 2027
+        const oldFiscal = await createDocument((await createTemplate(2016, 'fiscal')).id);
+        const recentFiscal = await createDocument((await createTemplate(2024, 'fiscal')).id);
+        // Other documents: 1 year after the end of 2024, also with a template that is not fiscal
+        const other = await createDocument((await createTemplate(2024, 'participation')).id);
+        const log = await createAuditLog(AuditLogType.Unknown, new Date(), {
+            organizationId: organization.id,
+            objectId: oldFiscal.id,
+        });
+
+        await run(january);
+        expect((await getItems(oldFiscal.id)).map(item => item.key)).toEqual([DataRetentionKey.FiscalDocuments]);
+        expect((await getItems(other.id)).map(item => item.key)).toEqual([DataRetentionKey.OtherDocuments]);
+        expect(await getItems(recentFiscal.id)).toEqual([]);
+        expect((await getItems(oldFiscal.id))[0].organizationId).toBe(organization.id);
+
+        await run(february);
+        expect(await Document.getByID(oldFiscal.id)).toBeUndefined();
+        expect(await Document.getByID(other.id)).toBeUndefined();
+        expect(await Document.getByID(recentFiscal.id)).toBeDefined();
+        // The audit log lines of a deleted object are deleted with it
+        expect(await AuditLog.getByID(log.id)).toBeUndefined();
+    });
+
+    test('Emails are deleted with their recipients after their term, counted from when they were sent', async () => {
+        await setFlags(['data-retention', 'data-retention-execute']);
+        const organization = await new OrganizationFactory({}).create();
+
+        const createEmail = async (sentAt: Date) => {
+            const email = new Email();
+            email.subject = 'Nieuwsbrief';
+            email.status = EmailStatus.Sent;
+            email.organizationId = organization.id;
+            email.sentAt = sentAt;
+            await email.save();
+            const recipient = new EmailRecipient();
+            recipient.emailId = email.id;
+            recipient.email = 'ontvanger@example.com';
+            await recipient.save();
+            return { email, recipient };
+        };
+        const old = await createEmail(new Date('2024-06-01T10:00:00.000Z'));
+        const recent = await createEmail(new Date('2026-06-01T10:00:00.000Z'));
+
+        await run(january);
+        expect((await getItems(old.email.id)).map(item => item.objectType)).toEqual([DataRetentionObjectType.Email]);
+        expect(await getItems(recent.email.id)).toEqual([]);
+
+        await run(february);
+        expect(await Email.getByID(old.email.id)).toBeUndefined();
+        expect(await EmailRecipient.getByID(old.recipient.id)).toBeUndefined();
+        expect(await Email.getByID(recent.email.id)).toBeDefined();
+        expect(await EmailRecipient.getByID(recent.recipient.id)).toBeDefined();
+    });
+
+    test('Accounts are deleted after their last sign in, never with administrator permissions or a linked member', async () => {
+        await setFlags(['data-retention', 'data-retention-execute']);
+        const organization = await new OrganizationFactory({}).create();
+        const longAgo = new Date('2023-06-01T10:00:00.000Z');
+
+        const createAccount = async (options: ConstructorParameters<typeof UserFactory>[0] = {}) => {
+            const user = await new UserFactory(options).create();
+            user.lastActiveAt = longAgo;
+            await user.save();
+            return user;
+        };
+        const unused = await createAccount();
+        const linkedLater = await createAccount();
+        const admin = await createAccount({
+            organization,
+            permissions: Permissions.create({ level: PermissionLevel.Full }),
+        });
+        const parent = await createAccount();
+        const member = await createMember('Kind', new Date('2026-06-30T22:00:00.000Z'));
+        await MemberModel.users.link(member, [parent]);
+
+        await run(january);
+        const plan = await getPlan(januaryPeriodStart);
+        expect((await getItem(plan.id, unused.id))?.objectType).toBe(DataRetentionObjectType.User);
+        expect(await getItem(plan.id, linkedLater.id)).not.toBeNull();
+        // Kept accounts are not in the plan, not even as held
+        expect(await getItems(admin.id)).toEqual([]);
+        expect(await getItems(parent.id)).toEqual([]);
+
+        // Linked to a member after the plan was recorded: not deleted anymore
+        await MemberModel.users.link(member, [linkedLater]);
+        await DataRetentionPlanService.recalculate(plan);
+        expect((await getItem(plan.id, linkedLater.id))?.cancelReason).toBe(DataRetentionCancelReason.Held);
+
+        await run(february);
+        expect(await User.getByID(unused.id)).toBeUndefined();
+        expect(await User.getByID(linkedLater.id)).toBeDefined();
+        expect(await User.getByID(admin.id)).toBeDefined();
+        expect(await User.getByID(parent.id)).toBeDefined();
+    });
+
+    test('Audit logs are planned per type with the number of lines, and only lines older than the term of their type are deleted', async () => {
+        await setFlags(['data-retention', 'data-retention-execute']);
+        const organization = await new OrganizationFactory({}).create();
+        await setTerm(getDataRetentionAuditLogTypeKey(AuditLogType.MemberSecurityCodeUsed), 60, organization.id);
+
+        const old = new Date('2024-06-01T10:00:00.000Z');
+        const level = { organizationId: organization.id };
+        const oldLines = [
+            await createAuditLog(AuditLogType.GroupEdited, old, level),
+            await createAuditLog(AuditLogType.GroupEdited, old, level),
+        ];
+        const recent = await createAuditLog(AuditLogType.GroupEdited, new Date('2026-06-01T10:00:00.000Z'), level);
+        const longer = await createAuditLog(AuditLogType.MemberSecurityCodeUsed, old, level);
+        const fixed = await createAuditLog(AuditLogType.DataRetentionPolicyChanged, old, level);
+
+        await run(january);
+        const plan = await getOrganizationPlan(organization.id);
+        const summary = await DataRetentionPlanService.getSummary(organization.id);
+        const key = getDataRetentionAuditLogTypeKey(AuditLogType.GroupEdited);
+        expect(summary.planned.filter(row => row.objectType === DataRetentionObjectType.AuditLog)).toEqual([
+            expect.objectContaining({ key, count: 2, before: new Date('2025-01-31T23:00:00.000Z') }),
+        ]);
+
+        await run(february);
+        for (const line of oldLines) {
+            expect(await AuditLog.getByID(line.id)).toBeUndefined();
+        }
+        expect(await AuditLog.getByID(recent.id)).toBeDefined();
+        expect(await AuditLog.getByID(longer.id)).toBeDefined();
+        expect(await AuditLog.getByID(fixed.id)).toBeDefined();
+
+        const executed = await DataRetentionPlan.getByID(plan.id);
+        expect(executed!.executedCounts!.find(row => row.key === key)?.count).toBe(2);
+    });
+
 });

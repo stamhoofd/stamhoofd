@@ -64,6 +64,22 @@ export class DataRetentionTerms {
     }
 
     /**
+     * The terms the platform sets itself, e.g. of its own emails and audit logs.
+     */
+    getPlatformLookup(): DataRetentionTermLookup {
+        return toLookup(this.platformTerms);
+    }
+
+    /**
+     * The terms of the data of one level: the platform (null) or an organization, e.g. its documents, emails and audit logs.
+     */
+    getLevelLookup(organizationId: string | null): DataRetentionTermLookup {
+        return organizationId === null
+            ? this.getPlatformLookup()
+            : this.getOrganizationLookup(organizationId);
+    }
+
+    /**
      * The terms an organization sets itself, e.g. of its orders.
      */
     getOrganizationLookup(organizationId: string): DataRetentionTermLookup {
