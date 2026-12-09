@@ -66,6 +66,50 @@
                             <span class="icon arrow-right-small gray" />
                         </template>
                     </STListItem>
+                    <STListItem v-if="canSet(DataRetentionKey.FiscalDocuments)" :selectable="true" data-testid="data-retention-documents" @click="openView(() => import('./DataRetentionDocumentsView.vue'))">
+                        <h3 class="style-title-list">
+                            {{ $t('Documenten') }}
+                        </h3>
+                        <p class="style-description-small">
+                            {{ documentsSummary }}
+                        </p>
+                        <template #right>
+                            <span class="icon arrow-right-small gray" />
+                        </template>
+                    </STListItem>
+                    <STListItem v-if="canSet(DataRetentionKey.Emails)" :selectable="true" data-testid="data-retention-emails" @click="openEmails">
+                        <h3 class="style-title-list">
+                            {{ $t('E-mails') }}
+                        </h3>
+                        <p class="style-description-small">
+                            {{ getSummary(DataRetentionKey.Emails, term => $t('Verwijderen na {term}', { term })) }}
+                        </p>
+                        <template #right>
+                            <span class="icon arrow-right-small gray" />
+                        </template>
+                    </STListItem>
+                    <STListItem v-if="canSet(DataRetentionKey.Accounts)" :selectable="true" data-testid="data-retention-accounts" @click="openAccounts">
+                        <h3 class="style-title-list">
+                            {{ $t('Accounts') }}
+                        </h3>
+                        <p class="style-description-small">
+                            {{ getSummary(DataRetentionKey.Accounts, term => $t('Verwijderen na {term}', { term })) }}
+                        </p>
+                        <template #right>
+                            <span class="icon arrow-right-small gray" />
+                        </template>
+                    </STListItem>
+                    <STListItem v-if="canSet(DataRetentionKey.AuditLogs)" :selectable="true" data-testid="data-retention-audit-logs" @click="openView(() => import('./DataRetentionAuditLogsView.vue'))">
+                        <h3 class="style-title-list">
+                            {{ $t('Logboek') }}
+                        </h3>
+                        <p class="style-description-small">
+                            {{ auditLogsSummary }}
+                        </p>
+                        <template #right>
+                            <span class="icon arrow-right-small gray" />
+                        </template>
+                    </STListItem>
                 </STList>
             </LoadingBoxTransition>
         </main>
@@ -75,7 +119,7 @@
 <script lang="ts" setup>
 import { ComponentWithProperties, defineRoutes, NavigationController, useNavigate, usePresent } from '@stamhoofd/browser-navigation';
 import type { DataRetentionPlanSummary, DataRetentionSettings } from '@stamhoofd/structures';
-import { canSetDataRetentionTerm, DataRetentionKey, formatDataRetentionMonths, getDataRetentionPlanCountName, getDataRetentionTerm, getOwnDataRetentionTerm } from '@stamhoofd/structures';
+import { canSetDataRetentionTerm, DATA_RETENTION_ACCOUNT_ACTIVITY_TRACKED_SINCE, DataRetentionKey, formatDataRetentionMonths, getDataRetentionPlanCountName, getDataRetentionTerm, getOwnDataRetentionTerm } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, onMounted, ref } from 'vue';
 
@@ -196,11 +240,58 @@ function getSummary(key: string, format: (term: string) => string) {
     return format(term) + (sooner ? ' · ' + $t('{count} sneller gewist', { count: sooner }) : '');
 }
 
-async function openView(component: Parameters<typeof AsyncComponent>[0]) {
+const documentsSummary = computed(() => {
+    if (!settings.value) {
+        return '';
+    }
+    const lookup = settings.value.getLookup();
+    const term = (key: string) => formatDataRetentionMonths(getDataRetentionTerm(key, lookup, retentionContext.value));
+    return $t('Fiscale attesten na {fiscal} · andere documenten na {other}', {
+        fiscal: term(DataRetentionKey.FiscalDocuments),
+        other: term(DataRetentionKey.OtherDocuments),
+    });
+});
+
+/**
+ * Types of audit logs can also have a longer term, so they are counted as types with an own term.
+ */
+const auditLogsSummary = computed(() => {
+    if (!settings.value) {
+        return '';
+    }
+    const lookup = settings.value.getLookup();
+    const term = formatDataRetentionMonths(getDataRetentionTerm(DataRetentionKey.AuditLogs, lookup, retentionContext.value));
+    const own = [...settings.value.platformTerms, ...settings.value.organizationTerms]
+        .filter(t => t.months !== null && t.key.startsWith(DataRetentionKey.AuditLogs + '.') && canSet(t.key))
+        .length;
+    return $t('Verwijderen na {term}', { term }) + (own ? ' · ' + $t('{count} soorten met een eigen termijn', { count: own }) : '');
+});
+
+async function openEmails() {
+    await openView(() => import('./DataRetentionSingleTermView.vue'), {
+        termKey: DataRetentionKey.Emails,
+        title: $t('E-mails'),
+        description: $t('Na de termijn wordt een e-mail verwijderd, met de ontvangers en bijlagen. De termijn start op de dag dat de e-mail verstuurd werd. Uitschrijvingen en bounces blijven bewaard, zodat niemand opnieuw e-mails krijgt na een uitschrijving.'),
+    });
+}
+
+async function openAccounts() {
+    await openView(() => import('./DataRetentionSingleTermView.vue'), {
+        termKey: DataRetentionKey.Accounts,
+        title: $t('Accounts'),
+        description: $t('Na de termijn wordt een account verwijderd. De termijn start op de laatste keer dat iemand zich aanmeldde. Dat houden we bij sinds {date}: wie zich sindsdien niet meer aanmeldde, telt vanaf die datum.', {
+            date: Formatter.date(DATA_RETENTION_ACCOUNT_ACTIVITY_TRACKED_SINCE, true),
+        }),
+        note: $t('Accounts met beheerdersrechten, een openstaand bedrag of een gekoppeld lid worden nooit verwijderd. Een account van een lid wordt pas verwijderd nadat het lid geanonimiseerd of verwijderd werd.'),
+    });
+}
+
+async function openView(component: Parameters<typeof AsyncComponent>[0], extraProps: Record<string, unknown> = {}) {
     await present({
         components: [
             new ComponentWithProperties(NavigationController, {
                 root: AsyncComponent(component, {
+                    ...extraProps,
                     settings: settings.value,
                     onSaved: (updated: DataRetentionSettings) => {
                         settings.value = updated;

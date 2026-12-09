@@ -57,7 +57,7 @@
                         <STList>
                             <STListItem v-for="row of plan.cancelled" :key="row.objectType + row.reason" :selectable="true" :data-testid="'data-retention-plan-cancelled-' + row.reason" @click="openCancelled(row)">
                                 <h3 class="style-title-list">
-                                    {{ getDataRetentionCancelReasonName(row.reason) }}
+                                    {{ getDataRetentionCancelReasonName(row.reason, row.objectType) }}
                                 </h3>
                                 <p v-if="getObjectTypeName(row.objectType)" class="style-description-small">
                                     {{ getObjectTypeName(row.objectType) }}
@@ -95,7 +95,7 @@
 <script lang="ts" setup>
 import { ComponentWithProperties, useShow } from '@stamhoofd/browser-navigation';
 import type { DataRetentionPlanCancelledCount, DataRetentionPlanCount, DataRetentionPlanHeldCount, DataRetentionPlanSummary, StamhoofdFilter } from '@stamhoofd/structures';
-import { DataRetentionObjectType, getDataRetentionCancelReasonName, getDataRetentionHoldReasonName, getDataRetentionPlanCountName } from '@stamhoofd/structures';
+import { DataRetentionObjectType, getDataRetentionCancelReasonName, getDataRetentionHoldReasonName, getDataRetentionPlanCountName, parseDataRetentionAuditLogTypeKey } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, onMounted, ref } from 'vue';
 
@@ -189,6 +189,20 @@ async function openTable(objectType: DataRetentionObjectType, name: string, item
         return;
     }
 
+    const tableView = await getTableView(objectType);
+    if (tableView) {
+        await show({
+            components: [
+                new ComponentWithProperties(tableView, {
+                    customTitle: name,
+                    customDescription,
+                    customFilter,
+                }),
+            ],
+        });
+        return;
+    }
+
     if (objectType === DataRetentionObjectType.RegistrationInvitation) {
         await show({
             components: [
@@ -227,6 +241,19 @@ async function openTable(objectType: DataRetentionObjectType, name: string, item
     });
 }
 
+async function getTableView(objectType: DataRetentionObjectType) {
+    switch (objectType) {
+        case DataRetentionObjectType.Document:
+            return (await import('./DataRetentionDocumentsTableView.vue')).default;
+        case DataRetentionObjectType.Email:
+            return (await import('../communication/CommunicationView.vue')).default;
+        case DataRetentionObjectType.User:
+            return (await import('./DataRetentionAccountsTableView.vue')).default;
+        default:
+            return null;
+    }
+}
+
 /**
  * Members need no name: most rows are about members.
  */
@@ -240,10 +267,56 @@ function getObjectTypeName(objectType: DataRetentionObjectType): string | null {
             return $t('Uitnodigingen');
         case DataRetentionObjectType.Order:
             return $t('Bestellingen');
+        case DataRetentionObjectType.Document:
+            return $t('Documenten');
+        case DataRetentionObjectType.Email:
+            return $t('E-mails');
+        case DataRetentionObjectType.User:
+            return $t('Accounts');
+        case DataRetentionObjectType.AuditLog:
+            return $t('Logboek');
     }
 }
 
+/**
+ * Audit logs are planned per type, not per line: the existing audit log, filtered on the type and the date before which the lines are deleted.
+ * Without a type or date (e.g. a row of Niet meer gewist), the whole audit log of this level.
+ */
+async function openAuditLogs(name: string, row: Pick<DataRetentionPlanCount, 'key' | 'before'> | null) {
+    const type = row?.key ? parseDataRetentionAuditLogTypeKey(row.key) : null;
+    const customFilter = {
+        organizationId: context.value.organization?.id ?? null,
+        ...(type ? { type } : {}),
+        ...(row?.before ? { createdAt: { $lt: row.before } } : {}),
+    };
+    const component = (await import('../audit-logs/AuditLogsContentView.vue')).default;
+    const openLogs = async (objectId: string) => {
+        await show({
+            components: [
+                new ComponentWithProperties(component, {
+                    objectIds: [objectId],
+                    openLogs,
+                }),
+            ],
+        });
+    };
+    await show({
+        components: [
+            new ComponentWithProperties(component, {
+                customTitle: name,
+                customDescription: $t('Gepland vanaf {date}.', { date: executeAt.value }),
+                customFilter,
+                openLogs,
+            }),
+        ],
+    });
+}
+
 async function openPlanned(row: DataRetentionPlanCount) {
+    if (row.objectType === DataRetentionObjectType.AuditLog) {
+        await openAuditLogs(getRowName(row), row);
+        return;
+    }
     await openTable(row.objectType, getRowName(row), {
         action: row.action,
         key: row.key,
@@ -253,7 +326,11 @@ async function openPlanned(row: DataRetentionPlanCount) {
 }
 
 async function openCancelled(row: DataRetentionPlanCancelledCount) {
-    await openTable(row.objectType, getDataRetentionCancelReasonName(row.reason), {
+    if (row.objectType === DataRetentionObjectType.AuditLog) {
+        await openAuditLogs(getDataRetentionCancelReasonName(row.reason, row.objectType), null);
+        return;
+    }
+    await openTable(row.objectType, getDataRetentionCancelReasonName(row.reason, row.objectType), {
         cancelReason: row.reason,
     });
 }
