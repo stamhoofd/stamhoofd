@@ -1,6 +1,6 @@
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import type { DataRetentionContext } from '@stamhoofd/structures';
-import { buildDataRetentionContext } from '@stamhoofd/structures';
+import { buildDataRetentionContext, getDataRetentionWebshopEntry } from '@stamhoofd/structures';
 import type { ComputedRef } from 'vue';
 import { computed } from 'vue';
 
@@ -17,7 +17,8 @@ export function useDataRetentionLevel(): ComputedRef<'platform' | 'organization'
 }
 
 /**
- * Record categories of the platform and the organization. Record categories of groups are set in the settings of the group.
+ * Record categories of the platform and the organization, types of events and webshops. Record categories of groups are
+ * set in the settings of the group. Webshop previews have no products, so categories of products are not in the screen.
  */
 export function useDataRetentionContext(): ComputedRef<DataRetentionContext> {
     const platform = usePlatform();
@@ -27,6 +28,8 @@ export function useDataRetentionContext(): ComputedRef<DataRetentionContext> {
             platformCategories: platform.value.config.recordsConfiguration.recordCategories,
             organizationCategories: organization.value?.meta.recordsConfiguration.recordCategories ?? [],
             groups: [],
+            eventTypes: platform.value.config.eventTypes,
+            webshops: (organization.value?.webshops ?? []).map(webshop => getDataRetentionWebshopEntry(webshop)),
         }),
     );
 }

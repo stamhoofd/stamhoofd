@@ -59,8 +59,8 @@
                                 <h3 class="style-title-list">
                                     {{ getDataRetentionCancelReasonName(row.reason) }}
                                 </h3>
-                                <p v-if="row.objectType === DataRetentionObjectType.Registration" class="style-description-small">
-                                    {{ $t('Antwoorden bij inschrijvingen') }}
+                                <p v-if="getObjectTypeName(row.objectType)" class="style-description-small">
+                                    {{ getObjectTypeName(row.objectType) }}
                                 </p>
                                 <template #right>
                                     <span class="style-description-small">{{ Formatter.integer(row.count) }}</span>
@@ -75,9 +75,9 @@
                         <h2>{{ $t('Blijft voorlopig bewaard') }}</h2>
                         <p class="style-description">{{ $t('De termijn verstrijkt voor de uitvoering, maar er was bij het vastleggen nog een reden om te bewaren. Dit staat niet in het plan.') }}</p>
                         <STList>
-                            <STListItem v-for="row of plan.held" :key="row.reason" :selectable="true" :data-testid="'data-retention-plan-held-' + row.reason" @click="openHeld(row)">
+                            <STListItem v-for="row of plan.held" :key="row.objectType + row.reason" :selectable="true" :data-testid="'data-retention-plan-held-' + row.reason" @click="openHeld(row)">
                                 <h3 class="style-title-list">
-                                    {{ getDataRetentionHoldReasonName(row.reason) }}
+                                    {{ getDataRetentionHoldReasonName(row.reason, row.objectType) }}
                                 </h3>
                                 <template #right>
                                     <span class="style-description-small">{{ Formatter.integer(row.count) }}</span>
@@ -176,6 +176,32 @@ async function openTable(objectType: DataRetentionObjectType, name: string, item
     };
     const customDescription = $t('Gepland vanaf {date}.', { date: executeAt.value });
 
+    if (objectType === DataRetentionObjectType.Order) {
+        await show({
+            components: [
+                new ComponentWithProperties((await import('./DataRetentionOrdersTableView.vue')).default, {
+                    customTitle: name,
+                    customDescription,
+                    customFilter,
+                }),
+            ],
+        });
+        return;
+    }
+
+    if (objectType === DataRetentionObjectType.RegistrationInvitation) {
+        await show({
+            components: [
+                new ComponentWithProperties((await import('../registrations/RegistrationInvitationsTableView.vue')).default, {
+                    customTitle: name,
+                    customDescription,
+                    customFilter,
+                }),
+            ],
+        });
+        return;
+    }
+
     if (objectType === DataRetentionObjectType.Registration) {
         await show({
             components: [
@@ -201,6 +227,22 @@ async function openTable(objectType: DataRetentionObjectType, name: string, item
     });
 }
 
+/**
+ * Members need no name: most rows are about members.
+ */
+function getObjectTypeName(objectType: DataRetentionObjectType): string | null {
+    switch (objectType) {
+        case DataRetentionObjectType.Member:
+            return null;
+        case DataRetentionObjectType.Registration:
+            return $t('Inschrijvingen');
+        case DataRetentionObjectType.RegistrationInvitation:
+            return $t('Uitnodigingen');
+        case DataRetentionObjectType.Order:
+            return $t('Bestellingen');
+    }
+}
+
 async function openPlanned(row: DataRetentionPlanCount) {
     await openTable(row.objectType, getRowName(row), {
         action: row.action,
@@ -217,7 +259,7 @@ async function openCancelled(row: DataRetentionPlanCancelledCount) {
 }
 
 async function openHeld(row: DataRetentionPlanHeldCount) {
-    await openTable(DataRetentionObjectType.Member, getDataRetentionHoldReasonName(row.reason), {
+    await openTable(row.objectType, getDataRetentionHoldReasonName(row.reason, row.objectType), {
         heldBy: row.reason,
     });
 }
