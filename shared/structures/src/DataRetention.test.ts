@@ -2,7 +2,9 @@ import { TestUtils } from '@stamhoofd/test-utils';
 
 import type { DataRetentionContext } from '#/index.ts';
 import {
+    AuditLogType,
     buildDataRetentionContext,
+    DATA_RETENTION_FIXED_AUDIT_LOG_MONTHS,
     canSetDataRetentionTerm,
     DataRetentionKey,
     DataRetentionMemberField,
@@ -10,6 +12,8 @@ import {
     DataRetentionOwner,
     DataRetentionSettings,
     DataRetentionTerm,
+    getDataRetentionAuditLogTerm,
+    getDataRetentionAuditLogTypeKey,
     getDataRetentionEventTypeKey,
     getDataRetentionMemberFieldKey,
     getDataRetentionOrderFieldKey,
@@ -315,6 +319,25 @@ describe('DataRetention', () => {
                     [DataRetentionKey.OtherDocuments]: 1,
                 }),
             ).toEqual([]);
+        });
+
+        test('Types of audit logs have their own key, set by both levels, except the types that are kept for a fixed term', () => {
+            const context = buildContext();
+            TestUtils.setEnvironment('userMode', 'platform');
+            const key = getDataRetentionAuditLogTypeKey(AuditLogType.MemberEdited);
+            expect(getDataRetentionOwner(key, 'platform', context)).toBe(DataRetentionOwner.Both);
+            expect(canSetDataRetentionTerm(key, 'organization', 'platform', context)).toBe(true);
+            expect(getDataRetentionTermName(key, context)).not.toBe(key);
+
+            const fixed = getDataRetentionAuditLogTypeKey(AuditLogType.DataRetentionPolicyChanged);
+            expect(getDataRetentionOwner(fixed, 'platform', context)).toBeNull();
+            expect(getDataRetentionOwner('auditLogs.type.DoesNotExist', 'platform', context)).toBeNull();
+            expect(
+                getDataRetentionAuditLogTerm(AuditLogType.DataRetentionPolicyChanged, lookupOf({ auditLogs: 12 }), context),
+            ).toBe(DATA_RETENTION_FIXED_AUDIT_LOG_MONTHS);
+            expect(
+                getDataRetentionAuditLogTerm(AuditLogType.MemberEdited, lookupOf({ auditLogs: 12, [key]: 36 }), context),
+            ).toBe(36);
         });
 
         test('A type of audit logs can be longer than all audit logs', () => {

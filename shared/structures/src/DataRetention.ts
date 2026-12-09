@@ -8,6 +8,7 @@ import {
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { Formatter } from '@stamhoofd/utility';
 
+import { AuditLogType, FixedRetentionAuditLogTypes, getAuditLogTypeName } from './AuditLog.js';
 import type { RecordCategory } from './members/records/RecordCategory.js';
 
 /**
@@ -79,6 +80,17 @@ const ORDER_WEBSHOP_PREFIX = 'orders.webshop.';
 const ORDER_RECORD_CATEGORY_INFIX = '.recordCategory.';
 
 export const DATA_RETENTION_MAXIMUM_MONTHS = 100 * 12;
+
+/**
+ * Audit logs about the retention terms themselves (FixedRetentionAuditLogTypes) are kept this long, whatever the terms of the audit log are.
+ */
+export const DATA_RETENTION_FIXED_AUDIT_LOG_MONTHS = 5 * 12;
+
+/**
+ * Since this date (release v2.138.0), users.lastActiveAt is updated at every sign in and refresh of a session.
+ * An account without lastActiveAt was not used since then, so its term starts at this date (or when it was created, if later).
+ */
+export const DATA_RETENTION_ACCOUNT_ACTIVITY_TRACKED_SINCE = new Date('2026-07-31T00:00:00+02:00');
 
 /**
  * Members that never had a registration are deleted after this many months. There is no setting for this.
@@ -157,6 +169,41 @@ export function getDataRetentionRecordCategoryKey(categoryId: string): string {
 
 export function getDataRetentionRecordKey(recordId: string): string {
     return RECORD_PREFIX + recordId;
+}
+
+/**
+ * The audit log lines of one type. Can be longer or shorter than the term of the audit log.
+ */
+export function getDataRetentionAuditLogTypeKey(type: AuditLogType): string {
+    return AUDIT_LOG_TYPE_PREFIX + type;
+}
+
+/**
+ * The type of audit log lines of the key, also for the fixed types (which have no term that can be set). Null for other keys.
+ */
+export function parseDataRetentionAuditLogTypeKey(key: string): AuditLogType | null {
+    if (!key.startsWith(AUDIT_LOG_TYPE_PREFIX)) {
+        return null;
+    }
+    const type = key.substring(AUDIT_LOG_TYPE_PREFIX.length);
+    if (!(Object.values(AuditLogType) as string[]).includes(type)) {
+        return null;
+    }
+    return type as AuditLogType;
+}
+
+/**
+ * The term of the audit log lines of this type: the fixed term, the own term of the type (also when longer), or else the term of the audit log.
+ */
+export function getDataRetentionAuditLogTerm(
+    type: AuditLogType,
+    lookup: DataRetentionTermLookup,
+    context: DataRetentionContext,
+): number | null {
+    if (FixedRetentionAuditLogTypes.includes(type)) {
+        return DATA_RETENTION_FIXED_AUDIT_LOG_MONTHS;
+    }
+    return getDataRetentionTerm(getDataRetentionAuditLogTypeKey(type), lookup, context);
 }
 
 export function getDataRetentionEventTypeKey(eventTypeId: string): string {
@@ -420,6 +467,10 @@ export function isKnownDataRetentionKey(key: string, context: DataRetentionConte
     if (key.startsWith(ORDER_WEBSHOP_PREFIX)) {
         return !!findOrderRecordCategory(context, key);
     }
+    if (key.startsWith(AUDIT_LOG_TYPE_PREFIX)) {
+        const type = parseDataRetentionAuditLogTypeKey(key);
+        return type !== null && !FixedRetentionAuditLogTypes.includes(type);
+    }
     return false;
 }
 
@@ -488,6 +539,9 @@ export function getDataRetentionOwner(
     }
     if (key.startsWith(ORDER_FIELD_PREFIX) || key.startsWith(ORDER_WEBSHOP_PREFIX)) {
         return DataRetentionOwner.Organization;
+    }
+    if (key.startsWith(AUDIT_LOG_TYPE_PREFIX)) {
+        return DataRetentionOwner.Both;
     }
 
     switch (key as DataRetentionKey) {
@@ -809,6 +863,10 @@ export function getDataRetentionTermName(key: string, context: DataRetentionCont
         if (isOrderField(orderField)) {
             return getDataRetentionOrderFieldName(orderField);
         }
+    }
+    const auditLogType = parseDataRetentionAuditLogTypeKey(key);
+    if (auditLogType) {
+        return getAuditLogTypeName(auditLogType);
     }
     const orderCategory = findOrderRecordCategory(context, key);
     if (orderCategory) {
