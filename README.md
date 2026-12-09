@@ -56,10 +56,10 @@ You can read the documentation of the most important building blocks of Stamhoof
 
 ```bash
 ➜ cd stamhoofd
-Can't find an installed Node version matching v22.23.1.
+Can't find an installed Node version matching v22.24.0.
 Do you want to install it? answer [y/N]: y
-Installing Node v22.23.1 (arm64)
-Using Node v22.23.1
+Installing Node v22.24.0 (arm64)
+Using Node v22.24.0
 ```
 
 - Run `corepack enable` which will lead to `pnpm` being available and you can run `pnpm install`. `corepack` will detect `pnpm` is not yet installed and offer to install it, after which it will continue with the installation of the dependencies:
