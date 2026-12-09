@@ -36,6 +36,12 @@ export enum DataRetentionObjectType {
      * The objectId is the organization (or DATA_RETENTION_PLATFORM_OBJECT_ID), the key the type, and fields.before the date before which the lines are deleted.
      */
     AuditLog = 'AuditLog',
+    /**
+     * Payments and balance items that are linked to each other, with their invoices: they are deleted together.
+     * The objectId is the smallest id of its balance items and payments, and fields holds the ids of every part.
+     * objectCount is the number of balance items and payments.
+     */
+    PaymentGroup = 'PaymentGroup',
 }
 
 /**
@@ -121,6 +127,18 @@ export class DataRetentionPlannedFields extends AutoEncoder {
      */
     @field({ decoder: DateDecoder, nullable: true, ...NextVersion })
     before: Date | null = null;
+
+    /**
+     * Payment groups: the parts that are deleted together.
+     */
+    @field({ decoder: new ArrayDecoder(StringDecoder), ...NextVersion })
+    balanceItemIds: string[] = [];
+
+    @field({ decoder: new ArrayDecoder(StringDecoder), ...NextVersion })
+    paymentIds: string[] = [];
+
+    @field({ decoder: new ArrayDecoder(StringDecoder), ...NextVersion })
+    invoiceIds: string[] = [];
 }
 
 /**
@@ -144,6 +162,41 @@ export class DataRetentionPlanCount extends AutoEncoder {
      */
     @field({ decoder: DateDecoder, nullable: true, ...NextVersion })
     before: Date | null = null;
+}
+
+export enum DataRetentionPlanStatisticMetric {
+    /**
+     * Counting phase: the objects that would be planned with the feature flag.
+     */
+    Counted = 'Counted',
+    /**
+     * Due objects that stay because they are linked to an object that is not due yet.
+     */
+    KeptChained = 'KeptChained',
+    /**
+     * Due objects that stay because what they are linked to is larger than what the planner loads.
+     */
+    KeptTooLarge = 'KeptTooLarge',
+}
+
+/**
+ * Numbers the developers keep for each plan, to see what the planner skipped. Not shown to administrators.
+ */
+export class DataRetentionPlanStatistic extends AutoEncoder {
+    @field({ decoder: new EnumDecoder(DataRetentionObjectType) })
+    objectType: DataRetentionObjectType;
+
+    @field({ decoder: new EnumDecoder(DataRetentionPlanStatisticMetric) })
+    metric: DataRetentionPlanStatisticMetric;
+
+    @field({ decoder: IntegerDecoder })
+    count = 0;
+
+    /**
+     * The number of linked objects of the largest one.
+     */
+    @field({ decoder: IntegerDecoder })
+    maxSize = 0;
 }
 
 export class DataRetentionPlanCancelledCount extends AutoEncoder {
@@ -277,6 +330,8 @@ export function getDataRetentionPlanCountName(
                 return $t('Logregels verwijderen');
             }
             return $t('Logboek: {name}', { name: termName });
+        case DataRetentionObjectType.PaymentGroup:
+            return $t('Betalingen en aanrekeningen verwijderen');
     }
 }
 
@@ -305,6 +360,9 @@ export function getDataRetentionCancelReasonName(
 ): string {
     if (reason === DataRetentionCancelReason.LaterStart && objectType === DataRetentionObjectType.User) {
         return $t('Intussen opnieuw aangemeld');
+    }
+    if (reason === DataRetentionCancelReason.LaterStart && objectType === DataRetentionObjectType.PaymentGroup) {
+        return $t('Recentere betaling of aanrekening');
     }
     switch (reason) {
         case DataRetentionCancelReason.TermExtended:

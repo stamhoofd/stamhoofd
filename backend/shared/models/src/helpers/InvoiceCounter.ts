@@ -5,6 +5,7 @@ import type { OrganizationInvoiceSettings } from '@stamhoofd/structures/Organiza
 import { Formatter } from '@stamhoofd/utility';
 import type { DateTime } from 'luxon';
 import { Invoice } from '../models/Invoice.js';
+import { InvoiceNumberCounter } from '../models/InvoiceNumberCounter.js';
 
 const logger = logs.getLogger('@stamhoofd/models');
 
@@ -139,16 +140,9 @@ export class InvoiceCounter {
                 }
             }
 
-            const lastInvoice = await Invoice.select()
-                .where('organizationId', organizationId)
-                .where('isReceipt', isReceipt)
-                .where('number', '!=', null)
-                .where('invoicedAt', '!=', null)
-                .orderBy('invoicedAt', 'DESC')
-                .orderBy('number', 'DESC')
-                .first(false);
+            const lastInvoice = await this.getLastNumber(organizationId, isReceipt);
 
-            if (lastInvoice && lastInvoice.number && lastInvoice.invoicedAt) {
+            if (lastInvoice) {
                 // check date
                 if (!this.shouldStartNewSeries(settings, lastInvoice.invoicedAt, invoicedAt)) {
                     const lastNumber = this.parseNumber(settings, lastInvoice.number);
@@ -179,6 +173,65 @@ export class InvoiceCounter {
                 date: new Date(invoicedAt),
             });
             return;
+        });
+    }
+
+    /**
+     * The latest number of the series: of the remaining invoices, or of the last invoice deleted by data retention.
+     */
+    private static async getLastNumber(
+        organizationId: string,
+        isReceipt: boolean,
+    ): Promise<{ number: string; invoicedAt: Date } | null> {
+        const lastInvoice = await Invoice.select()
+            .where('organizationId', organizationId)
+            .where('isReceipt', isReceipt)
+            .where('number', '!=', null)
+            .where('invoicedAt', '!=', null)
+            .orderBy('invoicedAt', 'DESC')
+            .orderBy('number', 'DESC')
+            .first(false);
+        const deleted = await InvoiceNumberCounter.select()
+            .where('organizationId', organizationId)
+            .where('isReceipt', isReceipt)
+            .first(false);
+
+        const invoice =
+            lastInvoice?.number && lastInvoice.invoicedAt
+                ? { number: lastInvoice.number, invoicedAt: lastInvoice.invoicedAt }
+                : null;
+        if (!deleted) {
+            return invoice;
+        }
+        if (!invoice || deleted.invoicedAt > invoice.invoicedAt) {
+            return { number: deleted.number, invoicedAt: deleted.invoicedAt };
+        }
+        return invoice;
+    }
+
+    /**
+     * Call before data retention deletes a numbered invoice: when it is the latest of its series, the numbering
+     * continues from it, also when no invoice of the series is left.
+     */
+    static async rememberDeletedNumber(invoice: Invoice): Promise<void> {
+        const { number, invoicedAt } = invoice;
+        if (!number || !invoicedAt) {
+            return;
+        }
+        await QueueHandler.schedule('invoice/numbers-' + invoice.organizationId, async () => {
+            const counter =
+                (await InvoiceNumberCounter.select()
+                    .where('organizationId', invoice.organizationId)
+                    .where('isReceipt', invoice.isReceipt)
+                    .first(false)) ?? new InvoiceNumberCounter();
+            if (counter.invoicedAt && counter.invoicedAt >= invoicedAt) {
+                return;
+            }
+            counter.organizationId = invoice.organizationId;
+            counter.isReceipt = invoice.isReceipt;
+            counter.number = number;
+            counter.invoicedAt = invoicedAt;
+            await counter.save();
         });
     }
 

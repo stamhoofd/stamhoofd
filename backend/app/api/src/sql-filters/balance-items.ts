@@ -6,7 +6,9 @@ import {
     SQL,
     SQLValueType,
 } from '@stamhoofd/node-sql';
-import { BalanceItemRelationType } from '@stamhoofd/structures';
+import { BalanceItem } from '@stamhoofd/models';
+import { BalanceItemRelationType, DataRetentionObjectType } from '@stamhoofd/structures';
+import { createDataRetentionPlannedItemsFilter } from './data-retention-planned-items.js';
 import { paymentSettlementFilterCompilers } from './payment-settlement.js';
 
 /**
@@ -262,5 +264,11 @@ export const balanceItemFilterCompilers: SQLFilterDefinitions = new Map([
                 ['payment', paymentSettlementFilterCompilers],
             ]),
         ),
+    ],
+    [
+        'dataRetentionPlannedItems',
+        createDataRetentionPlannedItemsFilter(DataRetentionObjectType.PaymentGroup, BalanceItem.table, {
+            fieldsArray: 'balanceItemIds',
+        }),
     ],
 ]);

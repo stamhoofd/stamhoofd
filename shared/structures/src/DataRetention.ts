@@ -153,6 +153,13 @@ const MINIMUM_MONTHS: Partial<Record<DataRetentionKey, number>> = {
     [DataRetentionKey.FiscalDocuments]: 10 * 12,
 };
 
+/**
+ * The shortest term the server accepts for a key, or null without a minimum.
+ */
+export function getDataRetentionMinimumMonths(key: DataRetentionKey): number | null {
+    return MINIMUM_MONTHS[key] ?? null;
+}
+
 const STATIC_PARENTS: Partial<Record<DataRetentionKey, DataRetentionKey>> = {
     [DataRetentionKey.Events]: DataRetentionKey.Registrations,
     [DataRetentionKey.WaitingLists]: DataRetentionKey.Registrations,

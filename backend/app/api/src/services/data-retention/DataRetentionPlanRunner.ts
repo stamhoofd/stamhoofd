@@ -6,12 +6,20 @@ import {
     Platform,
 } from '@stamhoofd/models';
 import { SQLWhereSign } from '@stamhoofd/node-sql';
-import { getDataRetentionPeriod, isDataRetentionExecutionEnabled } from '@stamhoofd/structures';
+import {
+    DataRetentionPlanStatistic,
+    getDataRetentionPeriod,
+    isDataRetentionExecutionEnabled,
+} from '@stamhoofd/structures';
 
 import { TenantContext } from '../../helpers/TenantContext.js';
 import { DataRetentionAuditLogService } from './DataRetentionAuditLogService.js';
 import { DataRetentionPlanEmail } from './DataRetentionPlanEmail.js';
-import type { DataRetentionDecision, DataRetentionObjectPlanner } from './DataRetentionPlanner.js';
+import type {
+    DataRetentionDecision,
+    DataRetentionObjectPlanner,
+    DataRetentionStatistic,
+} from './DataRetentionPlanner.js';
 import {
     createDataRetentionPlanners,
     DataRetentionPlanService,
@@ -25,7 +33,8 @@ const BATCH_SIZE = 100;
  * Runs once per period, in portions over several calls (and nights when needed):
  * 1. Execute: checks the items of the previous plans again, and executes only what is still due.
  * 2. Plan: records the plan of the new period, for everything that is due by the start of the next period.
- * 3. Notify: marks the new plans as recorded, logs their counts and emails the main administrators.
+ * 3. Notify: marks the new plans as recorded, logs their counts and emails the main administrators. A plan with only
+ *    statistics and nothing planned is not recorded: nobody sees it, and it is closed with the others.
  */
 export class DataRetentionPlanRunner {
     /**
@@ -92,6 +101,7 @@ export class DataRetentionPlanRunner {
                         : null;
                     if (batch) {
                         await this.recordDecisions(batch.decisions, periodStart, executeAt);
+                        await this.recordStatistics(batch.statistics ?? [], periodStart, executeAt);
                         run.cursor = batch.cursor;
                         batches += 1;
                         break;
@@ -191,6 +201,64 @@ export class DataRetentionPlanRunner {
             .fetch();
     }
 
+    private static async getOrCreatePlan(
+        plans: Map<string | null, DataRetentionPlan>,
+        organizationId: string | null,
+        periodStart: Date,
+        executeAt: Date,
+    ): Promise<DataRetentionPlan> {
+        let plan = plans.get(organizationId);
+        if (!plan) {
+            plan = new DataRetentionPlan();
+            plan.tenantId = TenantContext.currentOrRoot.tenantId;
+            plan.organizationId = organizationId;
+            plan.periodStart = periodStart;
+            plan.executeAt = executeAt;
+            await plan.save();
+            plans.set(organizationId, plan);
+        }
+        return plan;
+    }
+
+    /**
+     * A batch that runs again after a crash adds its statistics again: they are an indication, not an exact count.
+     */
+    private static async recordStatistics(
+        statistics: DataRetentionStatistic[],
+        periodStart: Date,
+        executeAt: Date,
+    ) {
+        if (statistics.length === 0) {
+            return;
+        }
+        const plans = new Map(
+            (await this.getPeriodPlans(periodStart)).map((plan) => [plan.organizationId, plan]),
+        );
+        const changedPlans = new Set<DataRetentionPlan>();
+        for (const statistic of statistics) {
+            const plan = await this.getOrCreatePlan(plans, statistic.organizationId, periodStart, executeAt);
+            const list = plan.statistics ?? [];
+            let row = list.find(
+                (existing) => existing.objectType === statistic.objectType && existing.metric === statistic.metric,
+            );
+            if (!row) {
+                row = DataRetentionPlanStatistic.create({
+                    objectType: statistic.objectType,
+                    metric: statistic.metric,
+                });
+                list.push(row);
+            }
+            row.count += statistic.count;
+            row.maxSize = Math.max(row.maxSize, statistic.maxSize);
+            // Assign a new array: the column only saves when it changed
+            plan.statistics = [...list];
+            changedPlans.add(plan);
+        }
+        for (const plan of changedPlans) {
+            await plan.save();
+        }
+    }
+
     private static async recordDecisions(
         decisions: DataRetentionDecision[],
         periodStart: Date,
@@ -217,16 +285,7 @@ export class DataRetentionPlanRunner {
 
         const changedPlans = new Set<DataRetentionPlan>();
         for (const decision of decisions) {
-            let plan = plans.get(decision.organizationId);
-            if (!plan) {
-                plan = new DataRetentionPlan();
-                plan.tenantId = TenantContext.currentOrRoot.tenantId;
-                plan.organizationId = decision.organizationId;
-                plan.periodStart = periodStart;
-                plan.executeAt = executeAt;
-                await plan.save();
-                plans.set(decision.organizationId, plan);
-            }
+            const plan = await this.getOrCreatePlan(plans, decision.organizationId, periodStart, executeAt);
 
             if (decision.key && decision.keyName && !plan.termNames.has(decision.key)) {
                 plan.termNames.set(decision.key, decision.keyName);
@@ -259,6 +318,10 @@ export class DataRetentionPlanRunner {
         const terms = await DataRetentionTerms.load();
         for (const plan of await this.getPeriodPlans(periodStart)) {
             if (plan.recordedAt) {
+                continue;
+            }
+            const hasItems = await DataRetentionPlannedItem.select('id').where('planId', plan.id).first(false);
+            if (!hasItems) {
                 continue;
             }
             plan.counts = await DataRetentionPlanService.countPlanned(plan.id);

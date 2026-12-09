@@ -13,8 +13,9 @@ import {
     SQLValueType,
 } from '@stamhoofd/node-sql';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { TransferSettings } from '@stamhoofd/structures';
+import { DataRetentionObjectType, TransferSettings } from '@stamhoofd/structures';
 import { balanceItemPaymentsCompilers } from './balance-item-payments.js';
+import { createDataRetentionPlannedItemsFilter } from './data-retention-planned-items.js';
 import { organizationFilterCompilers } from './organizations.js';
 import { paymentSettlementFilterCompilers } from './payment-settlement.js';
 
@@ -419,6 +420,12 @@ export const paymentFilterCompilers: SQLFilterDefinitions = new Map([
                 ],
             ]),
         ),
+    ],
+    [
+        'dataRetentionPlannedItems',
+        createDataRetentionPlannedItemsFilter(DataRetentionObjectType.PaymentGroup, Payment.table, {
+            fieldsArray: 'paymentIds',
+        }),
     ],
 ]);
 

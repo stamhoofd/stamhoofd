@@ -21,8 +21,11 @@ export class PaymentSettlement extends QueryableModel {
     @column({ type: 'string' })
     settlementId: string;
 
-    @column({ type: 'string' })
-    paymentId: string;
+    /**
+     * Null when the payment was deleted by data retention: the line stays, because the payout is part of the bookkeeping of Stamhoofd.
+     */
+    @column({ type: 'string', nullable: true })
+    paymentId: string | null = null;
 
     /**
      * Owner of the payout, which is also the organization of the payment: a payment is only ever

@@ -382,9 +382,11 @@ export class SettlementExporter {
             .where('settlementId', settlement.id)
             .limit(ROW_BATCH_SIZE)
             .allBatched()) {
-            const payments = await Payment.select()
-                .where('id', Formatter.uniqueArray(lines.map((l) => l.paymentId)))
-                .fetch();
+            const paymentIds = Formatter.uniqueArray(
+                lines.map((l) => l.paymentId).filter((id): id is string => id !== null),
+            );
+            const payments =
+                paymentIds.length > 0 ? await Payment.select().where('id', paymentIds).fetch() : [];
             const invoiceIds = this.organization.meta.invoicesEnabled
                 ? Formatter.uniqueArray(
                       payments.map((p) => p.invoiceId).filter((id): id is string => id !== null),
@@ -401,7 +403,7 @@ export class SettlementExporter {
                 await writer.addRow(sheet, [
                     index > 0 ? empty : textCell(settlement.externalId),
                     index > 0 ? empty : dateCell(settlement.settledAt),
-                    textCell(line.paymentId),
+                    textCell(line.paymentId ?? ''),
                     textCell(payment?.type ?? ''),
                     currencyCell(line.amount),
                     textCell(line.externalId ?? ''),

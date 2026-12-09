@@ -1,6 +1,17 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
-import { Document, Email, Member, Order, Organization, Registration, User } from '@stamhoofd/models';
+import {
+    BalanceItem,
+    Document,
+    Email,
+    Invoice,
+    Member,
+    Order,
+    Organization,
+    Payment,
+    Registration,
+    User,
+} from '@stamhoofd/models';
 import { AutomaticDeletionService } from '../services/AutomaticDeletionService.js';
 import { DataRetentionAccountPlanner } from '../services/data-retention/DataRetentionAccountPlanner.js';
 import { DataRetentionDocumentPlanner } from '../services/data-retention/DataRetentionDocumentPlanner.js';
@@ -8,6 +19,7 @@ import { DataRetentionEmailPlanner } from '../services/data-retention/DataRetent
 import { DataRetentionMemberAnonymizer } from '../services/data-retention/DataRetentionMemberAnonymizer.js';
 import { DataRetentionMemberDeleter } from '../services/data-retention/DataRetentionMemberDeleter.js';
 import { DataRetentionOrderAnonymizer } from '../services/data-retention/DataRetentionOrderAnonymizer.js';
+import { DataRetentionPaymentDeleter } from '../services/data-retention/DataRetentionPaymentDeleter.js';
 import { DataRetentionRegistrationDeleter } from '../services/data-retention/DataRetentionRegistrationDeleter.js';
 import { DeletionLogService } from '../services/DeletionLogService.js';
 import { MemberDeletionService } from '../services/MemberDeletionService.js';
@@ -42,7 +54,7 @@ export async function replayDeletionLogCron() {
 }
 
 /**
- * Deleted members, registrations, documents, emails and accounts, and anonymized members, orders and organizations come back when a database backup is restored.
+ * Deleted members, registrations, documents, emails, accounts, payments, balance items and invoices, and anonymized members, orders and organizations come back when a database backup is restored.
  * This deletes them again. A dry run only logs what it would delete.
  */
 export async function replayDeletionLog(now: Date, options: { dryRun?: boolean } = {}) {
@@ -55,6 +67,7 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
     const retentionDeletedDocumentIds: string[] = [];
     const retentionDeletedEmailIds: string[] = [];
     const retentionDeletedUserIds: string[] = [];
+    const retentionDeletedPaymentGroup = { invoiceIds: [] as string[], paymentIds: [] as string[], balanceItemIds: [] as string[] };
 
     for (const entry of await DeletionLogService.getAll()) {
         if (entry.deletedAt < keepAfter) {
@@ -101,6 +114,21 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
 
         if (entry.type === 'retention-deleted-user') {
             retentionDeletedUserIds.push(entry.id);
+            continue;
+        }
+
+        if (entry.type === 'retention-deleted-invoice') {
+            retentionDeletedPaymentGroup.invoiceIds.push(entry.id);
+            continue;
+        }
+
+        if (entry.type === 'retention-deleted-payment') {
+            retentionDeletedPaymentGroup.paymentIds.push(entry.id);
+            continue;
+        }
+
+        if (entry.type === 'retention-deleted-balance-item') {
+            retentionDeletedPaymentGroup.balanceItemIds.push(entry.id);
             continue;
         }
 
@@ -280,6 +308,36 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
             );
         }
     }
+
+    await replayPaymentGroups(options, retentionDeletedPaymentGroup);
+}
+
+/**
+ * The parts of every deleted payment group are deleted together, so a restored invoice is deleted before its balance items.
+ */
+async function replayPaymentGroups(
+    options: { dryRun?: boolean },
+    ids: { invoiceIds: string[]; paymentIds: string[]; balanceItemIds: string[] },
+) {
+    const restored = { invoiceIds: [] as string[], paymentIds: [] as string[], balanceItemIds: [] as string[] };
+    for (let i = 0; i < ids.invoiceIds.length; i += 500) {
+        const rows = await Invoice.select('id').where('id', ids.invoiceIds.slice(i, i + 500)).fetch();
+        restored.invoiceIds.push(...rows.map((row) => row.id));
+    }
+    for (let i = 0; i < ids.paymentIds.length; i += 500) {
+        const rows = await Payment.select('id').where('id', ids.paymentIds.slice(i, i + 500)).fetch();
+        restored.paymentIds.push(...rows.map((row) => row.id));
+    }
+    for (let i = 0; i < ids.balanceItemIds.length; i += 500) {
+        const rows = await BalanceItem.select('id').where('id', ids.balanceItemIds.slice(i, i + 500)).fetch();
+        restored.balanceItemIds.push(...rows.map((row) => row.id));
+    }
+    if (restored.invoiceIds.length + restored.paymentIds.length + restored.balanceItemIds.length === 0) {
+        return;
+    }
+    await replay(options, 'delete restored payments, balance items and invoices again (data retention)', () =>
+        DataRetentionPaymentDeleter.delete(restored),
+    );
 }
 
 async function replay(options: { dryRun?: boolean }, action: string, run: () => Promise<void>) {

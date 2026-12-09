@@ -434,6 +434,7 @@ export class Payment extends QueryableModel {
                                   );
                                   return PaymentSettlementDetailed.create({
                                       ...line,
+                                      paymentId: payment.id,
                                       settlement: SettlementStruct.create({ ...settlement }),
                                   });
                               }),

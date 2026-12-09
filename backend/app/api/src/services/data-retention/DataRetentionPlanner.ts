@@ -4,6 +4,7 @@ import type {
     DataRetentionHoldReason,
     DataRetentionObjectType,
     DataRetentionPlannedFields,
+    DataRetentionPlanStatisticMetric,
 } from '@stamhoofd/structures';
 import { DataRetentionCancelReason } from '@stamhoofd/structures';
 
@@ -43,6 +44,23 @@ export type DataRetentionDecision = {
     objectCount?: number;
 };
 
+/**
+ * Added to the statistics of the plan of this level: counts are summed, maxSize is the largest.
+ */
+export type DataRetentionStatistic = {
+    organizationId: string | null;
+    objectType: DataRetentionObjectType;
+    metric: DataRetentionPlanStatisticMetric;
+    count: number;
+    maxSize: number;
+};
+
+export type DataRetentionPlanBatch = {
+    cursor: string;
+    decisions: DataRetentionDecision[];
+    statistics?: DataRetentionStatistic[];
+};
+
 export function isDecisionDue(decision: DataRetentionDecision, executeAt: Date): boolean {
     return decision.dueAt !== null && decision.dueAt <= executeAt;
 }
@@ -64,7 +82,7 @@ export interface DataRetentionObjectPlanner {
     planBatch(
         cursor: string | null,
         options: { executeAt: Date; now: Date; limit: number },
-    ): Promise<{ cursor: string; decisions: DataRetentionDecision[] } | null>;
+    ): Promise<DataRetentionPlanBatch | null>;
 
     /**
      * All decisions (also those that are not due) for the objects of these items, to check the items again.
@@ -117,6 +135,22 @@ export function recheckPlannedItem(
     }
 
     const fields = item.fields.clone();
+    if (fields.balanceItemIds.length > 0 || fields.paymentIds.length > 0) {
+        // Payment groups are only deleted as a whole: a part that was not planned means the group changed
+        const planned = new Set([...fields.balanceItemIds, ...fields.paymentIds, ...fields.invoiceIds]);
+        const parts = current.fields ?? fields;
+        if (
+            [...parts.balanceItemIds, ...parts.paymentIds, ...parts.invoiceIds].some(
+                (id) => !planned.has(id),
+            )
+        ) {
+            return { cancelReason: DataRetentionCancelReason.LaterStart };
+        }
+        fields.balanceItemIds = [...parts.balanceItemIds];
+        fields.paymentIds = [...parts.paymentIds];
+        fields.invoiceIds = [...parts.invoiceIds];
+        return { fields };
+    }
     if (fields.before !== null) {
         // Audit logs: only the lines that are due in both
         const currentBefore = current.fields?.before ?? null;

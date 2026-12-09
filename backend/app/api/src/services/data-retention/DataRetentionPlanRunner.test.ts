@@ -4,6 +4,8 @@ import {
     AuditLog,
     BalanceItem,
     BalanceItemFactory,
+    BalanceItemPayment,
+    CachedBalance,
     DataRetentionPlan,
     DataRetentionPlannedItem,
     DataRetentionPolicy,
@@ -14,12 +16,16 @@ import {
     EmailRecipient,
     EmailTemplateFactory,
     GroupFactory,
+    Invoice,
+    InvoicedBalanceItem,
+    InvoiceNumberCounter,
     Member as MemberModel,
     MemberFactory,
     MemberResponsibilityRecordFactory,
     Order,
     OrderFactory,
     OrganizationFactory,
+    Payment,
     Platform,
     Registration,
     RegistrationFactory,
@@ -39,6 +45,9 @@ import {
     DocumentData,
     EmailStatus,
     EmailTemplateType,
+    PaymentMethod,
+    PaymentProvider,
+    PaymentStatus,
     getAuditLogTypeReplacements,
     getDataRetentionAuditLogTypeKey,
     getDataRetentionOrderFieldKey,
@@ -48,12 +57,19 @@ import {
     RecordCategory,
     RecordSettings,
     RecordType,
+    DataRetentionPlanStatisticMetric,
 } from '@stamhoofd/structures';
 import type { RecordTextAnswer } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 
+import { InvoiceCounter } from '@stamhoofd/models/helpers/InvoiceCounter.js';
+import { OrganizationInvoiceSettings } from '@stamhoofd/structures/OrganizationInvoiceSettings.js';
+import { PaymentSettlement } from '@stamhoofd/models/models/PaymentSettlement.js';
+import { Settlement } from '@stamhoofd/models/models/Settlement.js';
+
 import { TenantContext } from '../../helpers/TenantContext.js';
+import { BalanceItemService } from '../BalanceItemService.js';
 import { DataRetentionPlanRunner } from './DataRetentionPlanRunner.js';
 import { DataRetentionPlanService } from './DataRetentionPlanService.js';
 
@@ -160,6 +176,70 @@ async function createAuditLog(
     log.createdAt = createdAt;
     await log.save();
     return log;
+}
+
+async function createPaymentFor(
+    balanceItems: BalanceItem[],
+    date: Date,
+    { organizationId = balanceItems[0].organizationId, invoiceId = null }: { organizationId?: string; invoiceId?: string | null } = {},
+) {
+    const payment = new Payment();
+    payment.organizationId = organizationId;
+    payment.payingOrganizationId = balanceItems[0].payingOrganizationId;
+    payment.method = PaymentMethod.Transfer;
+    payment.status = PaymentStatus.Succeeded;
+    payment.price = balanceItems.reduce((sum, item) => sum + item.unitPrice, 0);
+    payment.invoiceId = invoiceId;
+    payment.createdAt = date;
+    payment.paidAt = date;
+    await payment.save();
+    for (const item of balanceItems) {
+        const link = new BalanceItemPayment();
+        link.organizationId = organizationId;
+        link.balanceItemId = item.id;
+        link.paymentId = payment.id;
+        link.price = item.unitPrice;
+        await link.save();
+    }
+    await BalanceItem.updatePricePaid(balanceItems.map((item) => item.id));
+    return payment;
+}
+
+async function createInvoiceFor(balanceItems: BalanceItem[], number: string, date: Date) {
+    const invoice = new Invoice();
+    invoice.organizationId = balanceItems[0].organizationId;
+    invoice.number = number;
+    invoice.invoicedAt = date;
+    invoice.createdAt = date;
+    await invoice.save();
+    for (const item of balanceItems) {
+        const line = new InvoicedBalanceItem();
+        line.organizationId = invoice.organizationId;
+        line.invoiceId = invoice.id;
+        line.balanceItemId = item.id;
+        line.name = 'Test';
+        line.unitPrice = item.unitPrice;
+        line.balanceInvoicedAmount = item.unitPrice;
+        await line.save();
+    }
+    return invoice;
+}
+
+async function createBalanceItem(organizationId: string, createdAt: Date, extra: { memberId?: string; payingOrganizationId?: string } = {}) {
+    return await new BalanceItemFactory({
+        organizationId,
+        amount: 1,
+        unitPrice: 10_00,
+        createdAt,
+        ...extra,
+    }).create();
+}
+
+async function getPaymentGroupItems(planId: string) {
+    return await DataRetentionPlannedItem.select()
+        .where('planId', planId)
+        .where('objectType', DataRetentionObjectType.PaymentGroup)
+        .fetch();
 }
 
 describe('DataRetentionPlanRunner', () => {
@@ -656,4 +736,199 @@ describe('DataRetentionPlanRunner', () => {
         expect(executed!.executedCounts!.find(row => row.key === key)?.count).toBe(2);
     });
 
+    test('Linked payments, balance items and invoices are deleted together after the term of every part', async () => {
+        await setFlags(['data-retention', 'data-retention-execute', 'data-retention-payments']);
+        const organization = await new OrganizationFactory({}).create();
+        await setTerm(DataRetentionKey.Payments, 12, organization.id);
+        const member = await new MemberFactory({ organization }).create();
+
+        const old = new Date('2025-01-10T10:00:00.000Z');
+        const recent = new Date('2026-11-10T10:00:00.000Z');
+        const settings = OrganizationInvoiceSettings.create({ resetMonth: null, prefixYear: false, fixedPrefix: 'F' });
+
+        // Paid and invoiced: deleted with its invoice, the payout line stays
+        const paidItem = await createBalanceItem(organization.id, old, { memberId: member.id });
+        const invoice = await createInvoiceFor([paidItem], InvoiceCounter.formatNumber(settings, 7, old), old);
+        const payment = await createPaymentFor([paidItem], old, { invoiceId: invoice.id });
+        const settlement = new Settlement();
+        settlement.provider = PaymentProvider.Mollie;
+        settlement.externalId = 'stl_retention';
+        settlement.organizationId = organization.id;
+        settlement.settledAt = old;
+        await settlement.save();
+        const line = new PaymentSettlement();
+        line.settlementId = settlement.id;
+        line.paymentId = payment.id;
+        line.organizationId = organization.id;
+        line.amount = 10_00;
+        line.externalId = 'tr_retention';
+        line.occurredAt = old;
+        await line.save();
+        const paymentLog = await createAuditLog(AuditLogType.PaymentEdited, recent, {
+            organizationId: organization.id,
+            objectId: payment.id,
+        });
+
+        // Never paid: deleted too
+        const openItem = await createBalanceItem(organization.id, old, { memberId: member.id });
+
+        // One payment also pays a recent balance item: the whole group stays
+        const keptOld = await createBalanceItem(organization.id, old);
+        const keptRecent = await createBalanceItem(organization.id, recent);
+        const keptPayment = await createPaymentFor([keptOld, keptRecent], old);
+
+        // Planned, but linked to a recent balance item before the execution: not deleted
+        const growsItem = await createBalanceItem(organization.id, old);
+        const growsPayment = await createPaymentFor([growsItem], old);
+
+        await CachedBalance.updateForMembers(organization.id, [member.id]);
+        expect((await CachedBalance.getForObjects([member.id], organization.id))[0].amountOpen).toBe(10_00);
+
+        await run(january);
+        const plan = await getOrganizationPlan(organization.id);
+        const items = await getPaymentGroupItems(plan.id);
+        expect(items.map(item => item.objectId).sort()).toEqual([growsItem.id, openItem.id, paidItem.id].sort());
+        const paidGroup = items.find(item => item.objectId === paidItem.id)!;
+        expect(paidGroup.objectCount).toBe(2);
+        expect(paidGroup.fields?.invoiceIds).toEqual([invoice.id]);
+
+        const summary = await DataRetentionPlanService.getSummary(organization.id);
+        expect(summary.planned.find(row => row.objectType === DataRetentionObjectType.PaymentGroup)?.count).toBe(5);
+
+        // keptOld is due by itself, but stays with keptRecent: the plan keeps that number for the developers
+        const keptChained = plan.statistics?.find(row => row.metric === DataRetentionPlanStatisticMetric.KeptChained);
+        expect(keptChained?.count).toBe(1);
+        expect(keptChained?.maxSize).toBe(3);
+
+        const newItem = await createBalanceItem(organization.id, recent);
+        const link = new BalanceItemPayment();
+        link.organizationId = organization.id;
+        link.balanceItemId = newItem.id;
+        link.paymentId = growsPayment.id;
+        link.price = 0;
+        await link.save();
+
+        await run(february);
+        await BalanceItemService.flushAll();
+
+        expect(await BalanceItem.getByID(paidItem.id)).toBeUndefined();
+        expect(await Payment.getByID(payment.id)).toBeUndefined();
+        expect(await Invoice.getByID(invoice.id)).toBeUndefined();
+        expect(await BalanceItem.getByID(openItem.id)).toBeUndefined();
+        expect(await AuditLog.getByID(paymentLog.id)).toBeUndefined();
+
+        const keptLine = await PaymentSettlement.getByID(line.id);
+        expect(keptLine?.paymentId).toBeNull();
+        expect(keptLine?.amount).toBe(10_00);
+        expect(await Settlement.getByID(settlement.id)).toBeDefined();
+
+        expect(await BalanceItem.getByID(keptOld.id)).toBeDefined();
+        expect(await Payment.getByID(keptPayment.id)).toBeDefined();
+        expect(await BalanceItem.getByID(growsItem.id)).toBeDefined();
+        expect(await Payment.getByID(growsPayment.id)).toBeDefined();
+        expect((await DataRetentionPlan.getByID(plan.id))!.executedCounts!.find(row => row.objectType === DataRetentionObjectType.PaymentGroup)?.count).toBe(3);
+
+        expect((await CachedBalance.getForObjects([member.id], organization.id))[0]?.amountOpen ?? 0).toBe(0);
+
+        // The numbering continues after the last deleted invoice, also without any invoice left
+        expect((await InvoiceNumberCounter.select().where('organizationId', organization.id).first(true)).number).toBe(invoice.number);
+        const next = new Invoice();
+        next.organizationId = organization.id;
+        await InvoiceCounter.assignNextNumber(next, settings);
+        expect(next.number).toBe(InvoiceCounter.formatNumber(settings, 8, new Date()));
+    });
+
+    test('Without the payments flag, payment groups are only counted', async () => {
+        await setFlags(['data-retention', 'data-retention-execute']);
+        const organization = await new OrganizationFactory({}).create();
+        await setTerm(DataRetentionKey.Payments, 12, organization.id);
+        const item = await createBalanceItem(organization.id, new Date('2025-01-10T10:00:00.000Z'));
+
+        const sentBefore = await EmailMocker.transactional.getSucceededCount();
+        await run(january);
+
+        expect(await DataRetentionPlannedItem.select().where('objectType', DataRetentionObjectType.PaymentGroup).fetch()).toEqual([]);
+        const emails = (await EmailMocker.transactional.getSucceededEmails()).slice(sentBefore);
+        const report = emails.find(e => e.subject === 'Telling bewaartermijnen van betalingen');
+        expect(report?.text).toContain('Betalingen en aanrekeningen: 1');
+
+        // The plan only has statistics: it is not recorded, so nobody sees it and nothing is logged
+        const plan = await getOrganizationPlan(organization.id);
+        expect(plan.recordedAt).toBeNull();
+        expect(plan.statistics).toEqual([
+            expect.objectContaining({ metric: DataRetentionPlanStatisticMetric.Counted, count: 1, maxSize: 1 }),
+        ]);
+        expect((await DataRetentionPlanService.getSummary(organization.id)).id).toBeNull();
+        expect(await AuditLog.select().where('type', AuditLogType.DataRetentionPlanRecorded).where('objectId', plan.id).first(false)).toBeNull();
+
+        await run(february);
+        expect(await BalanceItem.getByID(item.id)).toBeDefined();
+    });
+
+    test('What an organization pays the platform follows the longest term, in the plan of the platform', async () => {
+        await setFlags(['data-retention', 'data-retention-payments']);
+        const membershipOrganization = await new OrganizationFactory({}).create();
+        const organization = await new OrganizationFactory({}).create();
+        const platform = await Platform.getForEditing();
+        const previousMembershipOrganizationId = platform.membershipOrganizationId;
+        platform.membershipOrganizationId = membershipOrganization.id;
+        await platform.save();
+
+        try {
+            await setTerm(DataRetentionKey.Payments, 12, null);
+            const old = new Date('2025-01-10T10:00:00.000Z');
+            const item = await createBalanceItem(membershipOrganization.id, old, { payingOrganizationId: organization.id });
+            await createPaymentFor([item], old);
+
+            // The organization keeps its payments for 10 years
+            await run(january);
+            expect(await DataRetentionPlannedItem.select().where('objectId', item.id).fetch()).toEqual([]);
+
+            await DataRetentionRun.delete();
+            await DataRetentionPlan.delete();
+            await setTerm(DataRetentionKey.Payments, 12, organization.id);
+            await run(january);
+            const plan = await getPlan(januaryPeriodStart);
+            const planned = await getPaymentGroupItems(plan.id);
+            expect(planned.map(p => p.objectId)).toEqual([item.id]);
+            expect(planned[0].organizationId).toBeNull();
+        }
+        finally {
+            platform.membershipOrganizationId = previousMembershipOrganizationId;
+            await platform.save();
+        }
+    });
+
+    test('In userMode organization, what Stamhoofd itself charges or collects is never planned', async () => {
+        TestUtils.setEnvironment('userMode', 'organization');
+        await setFlags(['data-retention', 'data-retention-payments']);
+        const stamhoofd = await new OrganizationFactory({}).create();
+        const organization = await new OrganizationFactory({}).create();
+        for (const o of [stamhoofd, organization]) {
+            o.privateMeta.featureFlags = ['data-retention'];
+            await o.save();
+        }
+        const platform = await Platform.getForEditing();
+        const previousMembershipOrganizationId = platform.membershipOrganizationId;
+        platform.membershipOrganizationId = stamhoofd.id;
+        await platform.save();
+
+        try {
+            await setTerm(DataRetentionKey.Payments, 12, organization.id);
+            await setTerm(DataRetentionKey.Payments, 12, stamhoofd.id);
+            const old = new Date('2025-01-10T10:00:00.000Z');
+            const fee = await createBalanceItem(stamhoofd.id, old, { payingOrganizationId: organization.id });
+            await createPaymentFor([fee], old);
+            const own = await createBalanceItem(organization.id, old);
+
+            await run(january);
+            expect(await DataRetentionPlannedItem.select().where('objectId', fee.id).fetch()).toEqual([]);
+            const plan = await getOrganizationPlan(organization.id);
+            expect((await getPaymentGroupItems(plan.id)).map(p => p.objectId)).toContain(own.id);
+        }
+        finally {
+            platform.membershipOrganizationId = previousMembershipOrganizationId;
+            await platform.save();
+        }
+    });
 });

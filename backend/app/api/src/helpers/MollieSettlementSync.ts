@@ -470,7 +470,7 @@ export class MollieSettlementSync {
         });
         touchedSettlementIds.add(line.settlementId);
 
-        const payment = await Payment.getByID(line.paymentId);
+        const payment = line.paymentId ? await Payment.getByID(line.paymentId) : null;
         if (payment) {
             payment.transferFee = -amount;
             await payment.save();

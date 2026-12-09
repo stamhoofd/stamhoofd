@@ -13,11 +13,18 @@ function extendSort(list: SortList): SortList {
     return assertSort(list, [{ key: 'createdAt', order: SortItemDirection.DESC }, { key: 'id' }]);
 }
 
-export function getPaymentsObjectFetcher(context: Ref<SessionContext>, overrides?: Partial<ObjectFetcher<ObjectType>>): ObjectFetcher<ObjectType> {
+/**
+ * Without an organization in the context (the admin panel), organizationId selects the organization of the payments.
+ */
+export function getPaymentsObjectFetcher(context: Ref<SessionContext>, overrides?: Partial<ObjectFetcher<ObjectType>>, options?: { organizationId?: string | null }): ObjectFetcher<ObjectType> {
+    const getServer = () => !context.value.organization && options?.organizationId
+        ? context.value.getAuthenticatedServerForOrganization(options.organizationId)
+        : context.value.authenticatedServer;
+
     return {
         extendSort,
         async fetch(data: LimitedFilteredRequest): Promise<{ results: ObjectType[]; next?: LimitedFilteredRequest }> {
-            const response = await context.value.authenticatedServer.request({
+            const response = await getServer().request({
                 method: 'GET',
                 path: '/payments',
                 decoder: new PaginatedResponseDecoder(new ArrayDecoder(PaymentGeneral as Decoder<PaymentGeneral>), LimitedFilteredRequest as Decoder<LimitedFilteredRequest>),
@@ -31,7 +38,7 @@ export function getPaymentsObjectFetcher(context: Ref<SessionContext>, overrides
         },
 
         async fetchCount(data: CountFilteredRequest): Promise<number> {
-            const response = await context.value.authenticatedServer.request({
+            const response = await getServer().request({
                 method: 'GET',
                 path: '/payments/count',
                 decoder: CountResponse as Decoder<CountResponse>,

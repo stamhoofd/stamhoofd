@@ -2,10 +2,12 @@ import type { Endpoint } from '@stamhoofd/node-endpoints';
 import { Request } from '@stamhoofd/node-endpoints';
 import type { Token } from '@stamhoofd/models';
 import {
+    BalanceItemFactory,
     DataRetentionPlan,
     DataRetentionPlannedItem,
     MemberFactory,
     OrganizationFactory,
+    Payment,
     Platform,
     UserFactory,
 } from '@stamhoofd/models';
@@ -15,8 +17,11 @@ import {
     DataRetentionCancelReason,
     DataRetentionHoldReason,
     DataRetentionObjectType,
+    DataRetentionPlannedFields,
     getDataRetentionPeriod,
     LimitedFilteredRequest,
+    PaymentMethod,
+    PaymentStatus,
     Permissions,
     Version,
 } from '@stamhoofd/structures';
@@ -26,6 +31,8 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { TenantContext } from '../../../helpers/TenantContext.js';
 import { SessionService } from '../../../services/SessionService.js';
+import { GetBalanceItemsEndpoint } from '../../organization/dashboard/balance-items/GetBalanceItemsEndpoint.js';
+import { GetPaymentsEndpoint } from '../../organization/dashboard/payments/GetPaymentsEndpoint.js';
 import { GetMembersEndpoint } from '../members/GetMembersEndpoint.js';
 import { GetDataRetentionPlanEndpoint } from './GetDataRetentionPlanEndpoint.js';
 import { PostDataRetentionPlanRecalculateEndpoint } from './PostDataRetentionPlanRecalculateEndpoint.js';
@@ -33,6 +40,8 @@ import { PostDataRetentionPlanRecalculateEndpoint } from './PostDataRetentionPla
 const getEndpoint = new GetDataRetentionPlanEndpoint();
 const recalculateEndpoint = new PostDataRetentionPlanRecalculateEndpoint();
 const membersEndpoint = new GetMembersEndpoint();
+const balanceItemsEndpoint = new GetBalanceItemsEndpoint();
+const paymentsEndpoint = new GetPaymentsEndpoint();
 
 async function call(
     endpoint: Endpoint<any, any, any, any>,
@@ -154,6 +163,92 @@ describe('Endpoint.DataRetentionPlan', () => {
         expect(response.body.results.members.map((m) => m.id).sort()).toEqual(
             [members[0].id, members[1].id].sort(),
         );
+    });
+
+    test('The balance items of a planned payment group are shown in the balance items table', async () => {
+        const token = await initPlatformAdmin();
+        const plan = await createPlan();
+        const organization = await new OrganizationFactory({}).create();
+        const [first, second, other] = await Promise.all(
+            [1, 2, 3].map(() =>
+                new BalanceItemFactory({ organizationId: organization.id, amount: 1, unitPrice: 10_00 }).create(),
+            ),
+        );
+
+        const item = new DataRetentionPlannedItem();
+        item.planId = plan.id;
+        item.organizationId = organization.id;
+        item.objectType = DataRetentionObjectType.PaymentGroup;
+        item.objectId = [first.id, second.id].sort()[0];
+        item.action = DataRetentionAction.Delete;
+        item.key = 'payments';
+        item.fields = DataRetentionPlannedFields.create({ balanceItemIds: [first.id, second.id] });
+        item.objectCount = 2;
+        await item.save();
+
+        const request = Request.get({
+            path: '/balance-items',
+            host: organization.getApiHost(),
+            query: new LimitedFilteredRequest({
+                filter: {
+                    dataRetentionPlannedItems: {
+                        $elemMatch: { planId: plan.id, action: DataRetentionAction.Delete, key: 'payments', heldBy: null, cancelReason: null },
+                    },
+                },
+                limit: 10,
+            }),
+            headers: { authorization: 'Bearer ' + token.accessToken },
+        });
+        const response = await testServer.test(balanceItemsEndpoint, request);
+        const ids = response.body.results.map((b) => b.id);
+        expect(ids.sort()).toEqual([first.id, second.id].sort());
+        expect(ids).not.toContain(other.id);
+    });
+
+    test('The payments of a planned payment group are shown in the payments table', async () => {
+        const token = await initPlatformAdmin();
+        const plan = await createPlan();
+        const organization = await new OrganizationFactory({}).create();
+        const [first, second, other] = await Promise.all(
+            [1, 2, 3].map(async () => {
+                const payment = new Payment();
+                payment.organizationId = organization.id;
+                payment.method = PaymentMethod.Transfer;
+                payment.status = PaymentStatus.Succeeded;
+                payment.price = 10_00;
+                await payment.save();
+                return payment;
+            }),
+        );
+
+        const item = new DataRetentionPlannedItem();
+        item.planId = plan.id;
+        item.organizationId = organization.id;
+        item.objectType = DataRetentionObjectType.PaymentGroup;
+        item.objectId = [first.id, second.id].sort()[0];
+        item.action = DataRetentionAction.Delete;
+        item.key = 'payments';
+        item.fields = DataRetentionPlannedFields.create({ paymentIds: [first.id, second.id] });
+        item.objectCount = 2;
+        await item.save();
+
+        const request = Request.get({
+            path: '/payments',
+            host: organization.getApiHost(),
+            query: new LimitedFilteredRequest({
+                filter: {
+                    dataRetentionPlannedItems: {
+                        $elemMatch: { planId: plan.id, action: DataRetentionAction.Delete, key: 'payments', heldBy: null, cancelReason: null },
+                    },
+                },
+                limit: 10,
+            }),
+            headers: { authorization: 'Bearer ' + token.accessToken },
+        });
+        const response = await testServer.test(paymentsEndpoint, request);
+        const ids = response.body.results.map((p) => p.id);
+        expect(ids.sort()).toEqual([first.id, second.id].sort());
+        expect(ids).not.toContain(other.id);
     });
 
     test('Recalculating sets when the plan was last checked', async () => {
