@@ -72,12 +72,12 @@
         "@stamhoofd/email": "workspace:*",
         "@stamhoofd/test-utils": "workspace:*",
         "@types/luxon": "3.7.6",
-        "mysql2": "3.25.0",
+        "mysql2": "3.26.0",
         "vitest": "4.1.12"
     },
     "peerDependencies": {
         "@stamhoofd/email": "workspace:*",
-        "mysql2": "3.25.0"
+        "mysql2": "3.26.0"
     },
     "license": "UNLICENCED",
     "publishConfig": {
