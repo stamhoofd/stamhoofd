@@ -7,7 +7,7 @@
             {{ name }}
         </h3>
         <p class="style-description-small">
-            {{ months === null ? $t('Zoals anonimiseren ({term}).', { term: formatDataRetentionMonths(parentTerm) }) : $t('Sneller wissen.') }}{{ keeps ? ' ' + keeps : '' }}
+            {{ months === null ? (baseLabel ?? $t('Zoals anonimiseren ({term}).', { term: formatDataRetentionMonths(parentTerm) })) : (overrideLabel ?? $t('Sneller wissen.')) }}{{ keeps ? ' ' + keeps : '' }}
         </p>
         <STErrorsInput :error-fields="getDataRetentionErrorField(termKey)" :error-box="errorBox" />
         <template v-if="months !== null" #right>
@@ -33,9 +33,15 @@ const props = withDefaults(defineProps<{
     /** The term that applies without an own term */
     parentTerm: number | null;
     keeps?: string | null;
+    /** Shown without an own term, instead of following the term of anonymizing */
+    baseLabel?: string | null;
+    /** Shown with an own term, instead of erasing sooner */
+    overrideLabel?: string | null;
     errorBox?: ErrorBox | null;
 }>(), {
     keeps: null,
+    baseLabel: null,
+    overrideLabel: null,
     errorBox: null,
 });
 

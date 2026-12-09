@@ -10,7 +10,7 @@
             </p>
 
             <LoadingBoxTransition :error-box="errors.errorBox">
-                <STList v-if="showPlan && plan" class="illustration-list">
+                <STList v-if="plan" class="illustration-list">
                     <STListItem :selectable="true" data-testid="data-retention-open-plan" @click="openPlan">
                         <template #left>
                             <span class="icon calendar" />
@@ -27,18 +27,40 @@
                     </STListItem>
                 </STList>
 
-                <hr v-if="showPlan && plan">
-                <h2 v-if="showPlan && plan">
+                <hr v-if="plan">
+                <h2 v-if="plan">
                     {{ $t('Termijnen') }}
                 </h2>
 
                 <STList v-if="settings">
-                    <STListItem :selectable="true" data-testid="data-retention-members" @click="openMembers">
+                    <STListItem :selectable="true" data-testid="data-retention-members" @click="openView(() => import('./DataRetentionMembersView.vue'))">
                         <h3 class="style-title-list">
                             {{ $t('Leden') }}
                         </h3>
                         <p class="style-description-small">
                             {{ membersSummary }}
+                        </p>
+                        <template #right>
+                            <span class="icon arrow-right-small gray" />
+                        </template>
+                    </STListItem>
+                    <STListItem v-if="canSet(DataRetentionKey.Registrations)" :selectable="true" data-testid="data-retention-registrations" @click="openView(() => import('./DataRetentionRegistrationsView.vue'))">
+                        <h3 class="style-title-list">
+                            {{ $t('Inschrijvingen') }}
+                        </h3>
+                        <p class="style-description-small">
+                            {{ getSummary(DataRetentionKey.Registrations, term => $t('Verwijderen na {term}', { term })) }}
+                        </p>
+                        <template #right>
+                            <span class="icon arrow-right-small gray" />
+                        </template>
+                    </STListItem>
+                    <STListItem v-if="canSet(DataRetentionKey.Orders)" :selectable="true" data-testid="data-retention-orders" @click="openView(() => import('./DataRetentionOrdersView.vue'))">
+                        <h3 class="style-title-list">
+                            {{ $t('Bestellingen') }}
+                        </h3>
+                        <p class="style-description-small">
+                            {{ getSummary(DataRetentionKey.Orders, term => $t('Anonimiseren na {term}', { term })) }}
                         </p>
                         <template #right>
                             <span class="icon arrow-right-small gray" />
@@ -53,7 +75,7 @@
 <script lang="ts" setup>
 import { ComponentWithProperties, defineRoutes, NavigationController, useNavigate, usePresent } from '@stamhoofd/browser-navigation';
 import type { DataRetentionPlanSummary, DataRetentionSettings } from '@stamhoofd/structures';
-import { canSetDataRetentionTerm, DataRetentionKey, formatDataRetentionMonths, getDataRetentionPlanCountName, getDataRetentionTerm } from '@stamhoofd/structures';
+import { canSetDataRetentionTerm, DataRetentionKey, formatDataRetentionMonths, getDataRetentionPlanCountName, getDataRetentionTerm, getOwnDataRetentionTerm } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, onMounted, ref } from 'vue';
 
@@ -80,11 +102,6 @@ const title = $t('Bewaartermijnen');
 const settings = ref<DataRetentionSettings | null>(null);
 const plan = ref<DataRetentionPlanSummary | null>(null);
 
-/**
- * Within a platform, the plan of the platform holds the data of members. Organizations get their own plan once
- * the plan covers data they manage (orders, emails...).
- */
-const showPlan = computed(() => level.value === 'platform' || STAMHOOFD.userMode === 'organization');
 
 enum Routes {
     Plan = 'plan',
@@ -108,7 +125,8 @@ onMounted(async () => {
     try {
         const [loadedSettings, loadedPlan] = await Promise.all([
             loadDataRetentionSettings(context.value, owner),
-            showPlan.value ? loadDataRetentionPlan(context.value, owner) : Promise.resolve(null),
+            // Within a platform, the plan of the platform holds the data of members, and the plan of an organization its orders
+            loadDataRetentionPlan(context.value, owner),
         ]);
         settings.value = loadedSettings;
         plan.value = loadedPlan;
@@ -155,11 +173,34 @@ const membersSummary = computed(() => {
     return $t('Anonimiseren na {term}', { term: anonymize }) + sooner;
 });
 
-async function openMembers() {
+function canSet(key: string) {
+    return canSetDataRetentionTerm(key, level.value, STAMHOOFD.userMode, retentionContext.value);
+}
+
+/**
+ * The term of the key, and how many keys below it have a shorter term of their own (stored, or by default).
+ */
+function getSummary(key: string, format: (term: string) => string) {
+    if (!settings.value) {
+        return '';
+    }
+    const lookup = settings.value.getLookup();
+    const term = formatDataRetentionMonths(getDataRetentionTerm(key, lookup, retentionContext.value));
+    const children = new Set([
+        ...Object.values(DataRetentionKey) as string[],
+        ...[...settings.value.platformTerms, ...settings.value.organizationTerms].map(t => t.key),
+    ]);
+    const sooner = [...children]
+        .filter(child => child.startsWith(key + '.') && canSet(child) && getOwnDataRetentionTerm(child, lookup) !== null)
+        .length;
+    return format(term) + (sooner ? ' · ' + $t('{count} sneller gewist', { count: sooner }) : '');
+}
+
+async function openView(component: Parameters<typeof AsyncComponent>[0]) {
     await present({
         components: [
             new ComponentWithProperties(NavigationController, {
-                root: AsyncComponent(() => import('./DataRetentionMembersView.vue'), {
+                root: AsyncComponent(component, {
                     settings: settings.value,
                     onSaved: (updated: DataRetentionSettings) => {
                         settings.value = updated;

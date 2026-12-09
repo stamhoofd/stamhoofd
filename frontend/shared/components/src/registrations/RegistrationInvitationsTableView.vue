@@ -11,7 +11,7 @@
         :estimated-rows="estimatedRows"
         :route
     >
-        <p class="style-description-block">
+        <p v-if="description" class="style-description-block">
             {{ description }}
         </p>
         <template #empty>
@@ -36,18 +36,29 @@ import { useRegistrationInvitationEventListener } from './classes/useRegistratio
 type ObjectType = RegistrationInvitation;
 
 const props = withDefaults(defineProps<{
-    group: Group;
+    /** Without a group, the invitations of every group that match customFilter, without actions. */
+    group?: Group | null;
     /** The period the group belongs to. Only needed for membership groups, to resolve their categories. */
     organizationPeriod?: OrganizationRegistrationPeriod | null;
     estimatedRows?: number | null;
     updateTotal?: (total: number | null) => void;
+    customFilter?: StamhoofdFilter | null;
+    customTitle?: string | null;
+    customDescription?: string | null;
 }>(), {
+    group: null,
     organizationPeriod: null,
     estimatedRows: null,
     updateTotal: undefined,
+    customFilter: null,
+    customTitle: null,
+    customDescription: null,
 });
 
 const description = computed(() => {
+    if (!props.group) {
+        return props.customDescription ?? '';
+    }
     let base = $t('%1TI');
 
     if (hasRestrictions(props.group)) {
@@ -74,12 +85,12 @@ function hasRestrictions(group: Group) {
 }
 
 const getActionBuilder = useRegistrationInvitationActionBuilder();
-const actions = getActionBuilder({ group: props.group, organizationPeriod: props.organizationPeriod, eventOrigin: 'invitations-table' }).getActions();
+const actions = props.group ? getActionBuilder({ group: props.group, organizationPeriod: props.organizationPeriod, eventOrigin: 'invitations-table' }).getActions() : [];
 
-const title = $t('%1TY');
+const title = props.customTitle ?? $t('%1TY');
 
 useRegistrationInvitationEventListener('updated', async (value) => {
-    if (value.groupIds.has(props.group.id)) {
+    if (!props.group || value.groupIds.has(props.group.id)) {
         tableObjectFetcher.reset(true, true);
     }
 });
@@ -95,6 +106,9 @@ useGlobalEventListener('members-registered', async () => {
 });
 
 function getRequiredFilter(): StamhoofdFilter | null {
+    if (!props.group) {
+        return props.customFilter;
+    }
     return {
         groupId: props.group.id,
     };
@@ -122,6 +136,15 @@ const allColumns: Column<ObjectType, any>[] = [
         grow: true,
         enabled: true,
         allowSorting: false,
+    }),
+    new Column<ObjectType, string>({
+        id: 'groupName',
+        name: $t('Groep'),
+        getValue: invitation => invitation.group.name.toString(),
+        minimumWidth: 100,
+        recommendedWidth: 200,
+        allowSorting: false,
+        enabled: !props.group,
     }),
     new Column<ObjectType, Date | null>({
         id: 'birthDay',
