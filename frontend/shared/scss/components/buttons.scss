@@ -286,6 +286,51 @@
             color: $color-error-dark;
             background: $color-error-background;
         }
+
+        // Floats above the content of the page (e.g. sticky at the bottom of the screen)
+        &.overlay {
+            // Smaller than the button it floats above
+            height: 36px;
+            padding: 0 20px;
+
+            // Border and background of an input: the page background, or a lighter one in dark mode
+            border: $border-width solid $color-border-shade;
+            border-radius: 999px;
+            background: $color-background;
+            background: var(--color-input-background, #{$color-background});
+            @include text-styles.style-side-view-shadow();
+
+            @media (hover: hover) {
+                &:hover {
+                    background: $color-background-shade-darker;
+                }
+            }
+
+            &:active {
+                background: $color-background-shade-darker;
+            }
+
+            // Keep the focus ring of the secondary button, which the shadow above would replace
+            @media (any-hover: hover) and (any-pointer: fine) {
+                &.focus-visible:not(:disabled) {
+                    box-shadow:
+                        0 0 0 2px var(--color-current-background, #{$color-background}),
+                        0 0 0 4px $color-gray-1;
+                }
+
+                &:focus-visible {
+                    box-shadow:
+                        0 0 0 2px var(--color-current-background, #{$color-background}),
+                        0 0 0 4px $color-gray-1;
+                }
+            }
+
+            &:disabled,
+            &.disabled {
+                background: $color-background-shade;
+                box-shadow: none;
+            }
+        }
     }
 
     &.secundary,

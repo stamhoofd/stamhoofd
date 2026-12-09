@@ -283,6 +283,12 @@ For secondary actions
 </button>
 ```
 
+For a button that floats above the content of the page (white, with a border and a shadow)
+
+```html
+<button class="button secundary overlay">Just text</button>
+```
+
 **Text buttons**
 
 Smaller, inline buttons
