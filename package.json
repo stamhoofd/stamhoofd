@@ -63,6 +63,7 @@
     },
     "devDependencies": {
         "@oxc-project/runtime": "0.161.0",
+        "@sentry/cli": "3.8.2",
         "@stamhoofd/types": "workspace:*",
         "@stylistic/eslint-plugin": "5.10.0",
         "@testing-library/dom": "10.4.2",

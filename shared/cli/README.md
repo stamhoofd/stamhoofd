@@ -17,7 +17,8 @@ The bootstrap script installs the Node version from `.nvmrc` and prepares the pn
 The installed `stam` shortcut executes the Node launcher directly. After building,
 the launcher runs the CLI in the same process, so Ctrl+C waits for command cleanup
 before returning to the shell. Reinstall older copied shortcuts with
-`pnpm stam setup shortcut` to use this launcher behavior.
+`pnpm stam setup shortcut` to use this launcher behavior. Both `stam` and `pnpm stam`
+put the repository's `node_modules/.bin` first on the CLI's `PATH`, including for child processes.
 
 Run `pnpm stam setup shortcut` to install `shared/cli/bin/stam` as `/usr/local/bin/stam` and standalone Bash/Zsh completion files using sudo. This removes the need to type `pnpm` or run commands in the project root. Setup also removes the legacy `stam` function blocks from `.zshrc` and `.bashrc`; restart your terminal or run `unset -f stam` if the old function is still loaded. Afterwards, `stam setup` performs the normal setup checks.
 
@@ -29,8 +30,9 @@ Shortcut installation creates `/usr/local/bin` only when missing and ensures the
 platform completion directories exist before installing files.
 
 When the private DevOps checkout is present, a **DevOps** section follows Optional.
-It checks OpenTofu, Scaleway CLI, 1Password CLI and TFLint and shows installation
-guidance. These checks are also optional and never authenticate or provision cloud
+It checks OpenTofu, Scaleway CLI, 1Password CLI, TFLint and Sentry CLI. Run `pnpm install`
+at the repository root to install the pinned `sentry-cli` for source-map uploads.
+These checks are also optional and never authenticate or provision cloud
 resources. DevOps owns the definitions in `devops/cli/setup-checks.ts`.
 
 Open the dashboard URL printed by the CLI, or run `pnpm stam status` to see active services, instances, URLs, and credentials.

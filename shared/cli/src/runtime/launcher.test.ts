@@ -33,6 +33,7 @@ it.skipIf(process.platform === 'win32').each(['bootstrap', 'shortcut'])(
                 path.join(root, 'shared/cli/bin/stam.js'),
                 `
             const keepAlive = setInterval(() => {}, 1000);
+            process.stdout.write('first PATH entry: ' + process.env.PATH.split(':')[0] + '\\n');
             process.once('SIGINT', () => {
                 setTimeout(() => {
                     process.stdout.write('cleanup complete\\n');
@@ -70,6 +71,7 @@ it.skipIf(process.platform === 'win32').each(['bootstrap', 'shortcut'])(
             const outputAtExit = output;
             await closed;
             expect(interrupted).toBe(true);
+            expect(outputAtExit).toContain(`first PATH entry: ${path.join(root, 'node_modules/.bin')}\n`);
             expect(outputAtExit).toContain('cleanup complete\n');
         } finally {
             if (child?.pid) {

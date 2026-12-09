@@ -43,6 +43,8 @@ minimumReleaseAgeExclude:
     - mysql2@3.26.5
 strictDepBuilds: true
 allowBuilds:
+    # Supported platforms get the CLI binary from its locked optional dependency.
+    '@sentry/cli@3.8.2': false
     protobufjs@7.6.6: false
     '@parcel/watcher@2.6.0': true
     argon2@0.45.2: true
