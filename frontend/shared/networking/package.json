@@ -35,7 +35,7 @@
         "@stamhoofd/vite-config": "workspace:*",
         "@vitest/browser": "4.1.12",
         "eslint-plugin-stamhoofd": "workspace:*",
-        "vite": "8.4.0",
+        "vite": "8.4.1",
         "vitest": "4.1.12",
         "vitest-browser-vue": "2.1.0"
     }
