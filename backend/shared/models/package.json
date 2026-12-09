@@ -46,8 +46,8 @@
     },
     "dependencies": {
         "@opentelemetry/api": "1.10.0",
-        "@aws-sdk/client-s3": "3.1182.0",
-        "@aws-sdk/client-sesv2": "3.1182.0",
+        "@aws-sdk/client-s3": "3.1183.0",
+        "@aws-sdk/client-sesv2": "3.1183.0",
         "@bwip-js/node": "4.11.4",
         "@stamhoofd/common-encoding": "workspace:*",
         "@stamhoofd/common-errors": "workspace:*",
@@ -72,12 +72,12 @@
         "@stamhoofd/email": "workspace:*",
         "@stamhoofd/test-utils": "workspace:*",
         "@types/luxon": "3.7.6",
-        "mysql2": "3.25.0",
+        "mysql2": "3.26.0",
         "vitest": "4.1.12"
     },
     "peerDependencies": {
         "@stamhoofd/email": "workspace:*",
-        "mysql2": "3.25.0"
+        "mysql2": "3.26.0"
     },
     "license": "UNLICENCED",
     "publishConfig": {

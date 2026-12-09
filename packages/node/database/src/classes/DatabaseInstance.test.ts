@@ -116,3 +116,18 @@ describe('DatabaseInstance.use', () => {
         });
     });
 });
+
+describe('Authentication without TLS', () => {
+    test('Connects when the authentication cache of MySQL is empty', async () => {
+        // Clears the caching_sha2_password cache, so the next login needs the RSA public key of the server.
+        await Database.statement('FLUSH PRIVILEGES');
+
+        const instance = new DatabaseInstance({ database: null });
+        try {
+            const [rows] = await instance.select('SELECT 1 as value', [], { nestTables: false });
+            expect(rows[0].value).toEqual(1);
+        } finally {
+            await instance.end();
+        }
+    });
+});

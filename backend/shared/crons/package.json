@@ -24,7 +24,7 @@
         "@opentelemetry/api": "1.10.0",
         "@stamhoofd/node-database": "workspace:*",
         "@stamhoofd/utility": "workspace:*",
-        "mysql2": "3.25.0"
+        "mysql2": "3.26.0"
     },
     "devDependencies": {
         "oxlint-plugin-stamhoofd": "workspace:*",
