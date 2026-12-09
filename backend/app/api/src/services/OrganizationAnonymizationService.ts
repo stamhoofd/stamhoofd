@@ -21,6 +21,7 @@ import {
 } from '@stamhoofd/structures';
 import { AuditLogService } from './AuditLogService.js';
 import { DeletionLogService } from './DeletionLogService.js';
+import { anonymizeOrderData } from './data-retention/DataRetentionOrderAnonymizer.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -166,12 +167,7 @@ export class OrganizationAnonymizationService {
 
     private static async anonymizeOrders(organizationId: string) {
         for await (const order of Order.select().where('organizationId', organizationId).all()) {
-            order.data.removePersonalData();
-            order.data.address = null;
-            order.data.comments = '';
-            for (const item of order.data.cart.items) {
-                item.uitpasNumbers = [];
-            }
+            anonymizeOrderData(order.data);
             order.userId = null;
             await order.save();
         }

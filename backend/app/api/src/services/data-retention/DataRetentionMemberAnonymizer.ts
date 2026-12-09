@@ -182,9 +182,17 @@ export class DataRetentionMemberAnonymizer {
         const balanceItemIds = (
             await BalanceItem.select('id').where('memberId', memberId).fetch()
         ).map((item) => item.id);
-        const logs = await AuditLog.select()
-            .where('objectId', [memberId, ...balanceItemIds])
-            .fetch();
+        await this.anonymizeAuditLogsOf([memberId, ...balanceItemIds]);
+    }
+
+    /**
+     * Logs with one of these objects keep what happened, but lose the values: the changes, the description and personal replacements.
+     */
+    static async anonymizeAuditLogsOf(objectIds: string[]) {
+        if (objectIds.length === 0) {
+            return;
+        }
+        const logs = await AuditLog.select().where('objectId', objectIds).fetch();
         for (const log of logs) {
             log.patchList = [];
             log.description = '';

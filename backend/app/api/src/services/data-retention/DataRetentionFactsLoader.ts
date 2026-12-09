@@ -8,14 +8,32 @@ import {
     RegistrationPeriod,
     User,
 } from '@stamhoofd/models';
-import { SQL, SQLAlias, SQLOrderBy, SQLSelectAs, SQLWhereSign } from '@stamhoofd/node-sql';
+import {
+    SQL,
+    SQLAlias,
+    SQLJsonExtract,
+    SQLJsonKeys,
+    SQLOrderBy,
+    SQLSelectAs,
+    SQLWhereSign,
+} from '@stamhoofd/node-sql';
 import { BalanceItemStatus } from '@stamhoofd/structures';
+
+import { getOrderAnswerIds } from './DataRetentionOrderAnonymizer.js';
 
 export type MemberRetentionFacts = {
     id: string;
     createdAt: Date;
     organizationId: string | null;
     anonymizedAt: Date | null;
+    /**
+     * The latest end of the registrations that data retention deleted.
+     */
+    lastDeletedRegistrationEndAt: Date | null;
+    /**
+     * Ids of the questions the member has an answer to (MemberDetails.recordAnswers).
+     */
+    answerIds: string[];
     /**
      * Only registrations that were registered. The end date is the deactivation date when that is earlier,
      * and falls back to the end of the group or the period.
@@ -26,6 +44,17 @@ export type MemberRetentionFacts = {
         organizationId: string;
         periodId: string;
         endDate: Date;
+        answerIds: string[];
+    }[];
+    /**
+     * Registrations that were never registered (e.g. an abandoned checkout). They do not count as a registration of the member.
+     */
+    incompleteRegistrations: {
+        id: string;
+        groupId: string;
+        organizationId: string;
+        createdAt: Date;
+        answerIds: string[];
     }[];
     /**
      * Without deleted memberships.
@@ -36,9 +65,20 @@ export type MemberRetentionFacts = {
     hasOpenBalance: boolean;
 };
 
+const MEMBER_COLUMNS = [
+    'id',
+    'createdAt',
+    'organizationId',
+    'anonymizedAt',
+    'lastDeletedRegistrationEndAt',
+] as const;
+
+const ORDER_COLUMNS = ['id', 'organizationId', 'webshopId', 'createdAt', 'anonymizedAt', 'data'] as const;
+
 export type OrderRetentionFacts = {
     id: string;
     organizationId: string;
+    webshopId: string;
     createdAt: Date;
     /**
      * The latest pickup moment or event date of the order, if any.
@@ -46,6 +86,10 @@ export type OrderRetentionFacts = {
     eventDate: Date | null;
     anonymizedAt: Date | null;
     hasOpenBalance: boolean;
+    /**
+     * Ids of the questions the order has an answer to, on the checkout and on the cart items.
+     */
+    answerIds: string[];
 };
 
 /**
@@ -88,7 +132,7 @@ export class DataRetentionFactsLoader {
         now: Date,
         organizationIds?: string[],
     ): Promise<{ lastId: string; facts: MemberRetentionFacts[] } | null> {
-        const query = Member.select('id', 'createdAt', 'organizationId', 'anonymizedAt').where(
+        const query = Member.select(...MEMBER_COLUMNS).where(
             'id',
             SQLWhereSign.Greater,
             afterId ?? '',
@@ -114,7 +158,7 @@ export class DataRetentionFactsLoader {
         if (memberIds.length === 0) {
             return [];
         }
-        const members = await Member.select('id', 'createdAt', 'organizationId', 'anonymizedAt')
+        const members = await Member.select(...MEMBER_COLUMNS)
             .where('id', memberIds)
             .fetch();
         return await this.loadMemberFacts(members, now);
@@ -130,7 +174,10 @@ export class DataRetentionFactsLoader {
                     createdAt: member.createdAt,
                     organizationId: member.organizationId,
                     anonymizedAt: member.anonymizedAt,
+                    lastDeletedRegistrationEndAt: member.lastDeletedRegistrationEndAt,
+                    answerIds: [],
                     registrations: [],
+                    incompleteRegistrations: [],
                     memberships: [],
                     hasActiveResponsibility: false,
                     hasAdminAccount: false,
@@ -147,13 +194,36 @@ export class DataRetentionFactsLoader {
             'periodId',
             'endDate',
             'deactivatedAt',
+            'registeredAt',
+            'createdAt',
         )
             .where('memberId', memberIds)
-            .whereNot('registeredAt', null)
             .fetch();
         await this.loadGroupEndDates(registrations.map((r) => r.groupId));
 
+        const memberAnswerIds = await loadAnswerIds('members', 'details', '$.value.recordAnswers', memberIds);
+        for (const [memberId, answerIds] of memberAnswerIds) {
+            facts.get(memberId)!.answerIds = answerIds;
+        }
+        const registrationAnswerIds = await loadAnswerIds(
+            'registrations',
+            'recordAnswers',
+            '$.value',
+            registrations.map((r) => r.id),
+        );
+
         for (const registration of registrations) {
+            const answerIds = registrationAnswerIds.get(registration.id) ?? [];
+            if (registration.registeredAt === null) {
+                facts.get(registration.memberId)!.incompleteRegistrations.push({
+                    id: registration.id,
+                    groupId: registration.groupId,
+                    organizationId: registration.organizationId,
+                    createdAt: registration.createdAt,
+                    answerIds,
+                });
+                continue;
+            }
             const endDate =
                 registration.endDate ??
                 this.groupEndDates.get(registration.groupId) ??
@@ -170,6 +240,7 @@ export class DataRetentionFactsLoader {
                     registration.deactivatedAt && registration.deactivatedAt < endDate
                         ? registration.deactivatedAt
                         : endDate,
+                answerIds,
             });
         }
 
@@ -229,7 +300,7 @@ export class DataRetentionFactsLoader {
         limit: number,
         organizationId?: string | string[],
     ): Promise<{ lastId: string; facts: OrderRetentionFacts[] } | null> {
-        const query = Order.select('id', 'organizationId', 'createdAt', 'anonymizedAt', 'data')
+        const query = Order.select(...ORDER_COLUMNS)
             .where('id', SQLWhereSign.Greater, afterId ?? '')
             .where('anonymizedAt', null);
         if (organizationId) {
@@ -243,7 +314,22 @@ export class DataRetentionFactsLoader {
         if (orders.length === 0) {
             return null;
         }
+        return { lastId: orders[orders.length - 1].id, facts: await this.loadOrderFacts(orders) };
+    }
 
+    /**
+     * Also orders that were anonymized.
+     */
+    async loadOrdersByIds(orderIds: string[]): Promise<OrderRetentionFacts[]> {
+        if (orderIds.length === 0) {
+            return [];
+        }
+        return await this.loadOrderFacts(
+            await Order.select(...ORDER_COLUMNS).where('id', orderIds).fetch(),
+        );
+    }
+
+    private async loadOrderFacts(orders: Order[]): Promise<OrderRetentionFacts[]> {
         const withOpenBalance = new Set(
             await getIdsWithOpenBalance(
                 'orderId',
@@ -251,7 +337,7 @@ export class DataRetentionFactsLoader {
             ),
         );
 
-        const facts = orders.map((order) => {
+        return orders.map((order) => {
             const eventDates = [
                 order.data.timeSlot?.date,
                 ...order.data.cart.items.map((item) => item.product.dateRange?.endDate),
@@ -260,6 +346,7 @@ export class DataRetentionFactsLoader {
             return {
                 id: order.id,
                 organizationId: order.organizationId,
+                webshopId: order.webshopId,
                 createdAt: order.createdAt,
                 eventDate:
                     eventDates.length > 0
@@ -267,10 +354,9 @@ export class DataRetentionFactsLoader {
                         : null,
                 anonymizedAt: order.anonymizedAt,
                 hasOpenBalance: withOpenBalance.has(order.id),
+                answerIds: [...getOrderAnswerIds(order.data)],
             };
         });
-
-        return { lastId: orders[orders.length - 1].id, facts };
     }
 
     async loadOrganizationBatch(
@@ -386,6 +472,43 @@ export class DataRetentionFactsLoader {
             );
         }
     }
+}
+
+/**
+ * The keys of the map of answers in a JSON column, without decoding the column. Rows stored before answers were a map
+ * (an array) have no keys here: those answers are never seen as answers to deleted questions.
+ */
+async function loadAnswerIds(
+    table: 'members' | 'registrations',
+    column: string,
+    path: string,
+    ids: string[],
+): Promise<Map<string, string[]>> {
+    const result = new Map<string, string[]>();
+    if (ids.length === 0) {
+        return result;
+    }
+    const rows = await SQL.select(
+        SQL.column('id'),
+        new SQLSelectAs(
+            new SQLJsonKeys(new SQLJsonExtract(SQL.column(column), SQL.scalar(path))),
+            new SQLAlias(table + '__answerIds'),
+        ),
+    )
+        .from(table)
+        .where('id', ids)
+        .fetch();
+    for (const row of rows) {
+        const value = row[table].answerIds as unknown;
+        const keys = typeof value === 'string' ? (JSON.parse(value) as unknown) : value;
+        if (Array.isArray(keys)) {
+            result.set(
+                row[table].id as string,
+                keys.filter((key): key is string => typeof key === 'string'),
+            );
+        }
+    }
+    return result;
 }
 
 /**

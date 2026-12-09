@@ -261,7 +261,7 @@ export class DataRetentionPlanRunner {
                 continue;
             }
             plan.counts = await DataRetentionPlanService.countPlanned(plan.id);
-            plan.terms = terms.getMemberTerms(plan.organizationId);
+            plan.terms = terms.getPlanTerms(plan.organizationId);
             plan.recordedAt = now;
             await plan.save();
             await DataRetentionAuditLogService.logPlanRecorded(plan);

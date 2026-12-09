@@ -2,6 +2,7 @@ import { EmailMocker } from '@stamhoofd/email';
 import type { Member, Organization } from '@stamhoofd/models';
 import {
     AuditLog,
+    BalanceItem,
     BalanceItemFactory,
     DataRetentionPlan,
     DataRetentionPlannedItem,
@@ -12,10 +13,14 @@ import {
     Member as MemberModel,
     MemberFactory,
     MemberResponsibilityRecordFactory,
+    Order,
+    OrderFactory,
     OrganizationFactory,
     Platform,
+    Registration,
     RegistrationFactory,
     UserFactory,
+    WebshopFactory,
 } from '@stamhoofd/models';
 import {
     AuditLogType,
@@ -23,10 +28,18 @@ import {
     DataRetentionCancelReason,
     DataRetentionHoldReason,
     DataRetentionKey,
+    DataRetentionObjectType,
+    DataRetentionOrderField,
     EmailTemplateType,
+    getDataRetentionOrderFieldKey,
     MemberDetails,
     Permissions,
+    RecordAnswer,
+    RecordCategory,
+    RecordSettings,
+    RecordType,
 } from '@stamhoofd/structures';
+import type { RecordTextAnswer } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 
@@ -77,6 +90,16 @@ async function register(member: Member, endDate: Date) {
     const registration = await new RegistrationFactory({ member, group }).create();
     registration.endDate = endDate;
     await registration.save();
+    return registration;
+}
+
+async function setTerm(key: string, months: number | null, organizationId: string | null = null) {
+    const policy = new DataRetentionPolicy();
+    policy.tenantId = TenantContext.currentOrRoot.tenantId;
+    policy.organizationId = organizationId;
+    policy.key = key;
+    policy.months = months;
+    await policy.save();
 }
 
 async function getPlan(periodStart: Date) {
@@ -94,6 +117,16 @@ async function getItem(planId: string, memberId: string) {
 }
 
 const januaryPeriodStart = new Date('2026-12-31T23:00:00.000Z');
+
+function textAnswer(record: RecordSettings, value: string) {
+    const answer = RecordAnswer.createDefaultAnswer(record) as RecordTextAnswer;
+    answer.value = value;
+    return answer;
+}
+
+async function getItems(objectId: string) {
+    return await DataRetentionPlannedItem.select().where('objectId', objectId).fetch();
+}
 
 describe('DataRetentionPlanRunner', () => {
     beforeAll(async () => {
@@ -271,5 +304,174 @@ describe('DataRetentionPlanRunner', () => {
                 DataRetentionCancelReason.Deleted,
             ]),
         );
+    });
+
+    test('Deletes registrations after their term, keeps their balance items, and keeps the terms of the member starting after them', async () => {
+        await setFlags(['data-retention', 'data-retention-execute']);
+        await setTerm(DataRetentionKey.Registrations, 24);
+
+        const registrationEnd = new Date('2023-12-31T23:00:00.000Z');
+        const member = await createMember('Inschrijving', registrationEnd);
+        const [registration] = await Registration.select().where('memberId', member.id).fetch();
+        const balanceItem = await new BalanceItemFactory({
+            organizationId: organizations.get(member.id)!.id,
+            memberId: member.id,
+            registrationId: registration.id,
+            amount: 1,
+            unitPrice: 10_00,
+            pricePaid: 10_00,
+        }).create();
+
+        await run(january);
+        const plan = await getPlan(januaryPeriodStart);
+        const item = await getItem(plan.id, registration.id);
+        expect(item?.objectType).toBe(DataRetentionObjectType.Registration);
+        expect(item?.action).toBe(DataRetentionAction.Delete);
+        expect(item?.key).toBe(DataRetentionKey.Registrations);
+        // The member itself is not due: its term starts at the end of the registration
+        expect(await getItem(plan.id, member.id)).toBeNull();
+
+        await run(february);
+        expect(await Registration.getByID(registration.id)).toBeUndefined();
+        expect((await BalanceItem.getByID(balanceItem.id))!.registrationId).toBeNull();
+        const updated = (await MemberModel.getByID(member.id))!;
+        expect(updated.lastDeletedRegistrationEndAt).toEqual(registrationEnd);
+
+        // Without registrations left, the member is not deleted as a member that never registered
+        expect(await DataRetentionPlannedItem.select().where('objectId', member.id).count()).toBe(0);
+        await run(new Date('2027-03-01T01:00:00.000Z'));
+        expect(await MemberModel.getByID(member.id)).toBeDefined();
+        expect(await DataRetentionPlannedItem.select().where('objectId', member.id).count()).toBe(0);
+    });
+
+    test('Orders are in the plan of their organization: anonymized after their term, held with an open balance, and fields are erased sooner', async () => {
+        await setFlags(['data-retention', 'data-retention-execute']);
+        const organization = await new OrganizationFactory({}).create();
+        const webshop = await new WebshopFactory({ organizationId: organization.id }).create();
+        await setTerm(
+            getDataRetentionOrderFieldKey(DataRetentionOrderField.EmailAddress),
+            12,
+            organization.id,
+        );
+
+        const createOrder = async (createdAt: Date, firstName: string) => {
+            const order = await new OrderFactory({ webshop, firstName }).create();
+            order.createdAt = createdAt;
+            await order.save();
+            return order;
+        };
+        const old = await createOrder(new Date('2023-06-01T10:00:00.000Z'), 'Oud');
+        const held = await createOrder(new Date('2023-06-01T10:00:00.000Z'), 'Openstaand');
+        await new BalanceItemFactory({
+            organizationId: organization.id,
+            orderId: held.id,
+            amount: 1,
+            unitPrice: 10_00,
+            pricePaid: 0,
+        }).create();
+        const recent = await createOrder(new Date('2025-06-01T10:00:00.000Z'), 'Recent');
+
+        await run(january);
+        const plan = await DataRetentionPlan.select()
+            .where('organizationId', organization.id)
+            .where('periodStart', januaryPeriodStart)
+            .first(true);
+        expect((await getItems(old.id)).map((item) => item.action)).toEqual([
+            DataRetentionAction.Anonymize,
+        ]);
+        // Anonymizing is held, erasing the email address sooner is not
+        const heldItems = await getItems(held.id);
+        expect(
+            heldItems.find((item) => item.action === DataRetentionAction.Anonymize)?.heldBy,
+        ).toEqual([DataRetentionHoldReason.OpenBalance]);
+        expect(heldItems.find((item) => item.action === DataRetentionAction.EraseData)?.heldBy).toBeNull();
+        const erase = await getItem(plan.id, recent.id);
+        expect(erase?.action).toBe(DataRetentionAction.EraseData);
+        expect(erase?.fields?.orderField).toBe(DataRetentionOrderField.EmailAddress);
+
+        await run(february);
+        const anonymized = (await Order.getByID(old.id))!;
+        expect(anonymized.anonymizedAt).not.toBeNull();
+        expect(anonymized.data.customer.firstName).toBe('');
+        expect((await Order.getByID(held.id))!.anonymizedAt).toBeNull();
+        const erased = (await Order.getByID(recent.id))!;
+        expect(erased.data.customer.email).toBe('');
+        expect(erased.data.customer.firstName).toBe('Recent');
+    });
+
+    test('Answers to questions that were deleted are erased in the next plan, also when another organization still asks its own question', async () => {
+        await setFlags(['data-retention', 'data-retention-execute']);
+        const kept = RecordSettings.create({ id: 'kept-question', type: RecordType.Text });
+        const deleted = RecordSettings.create({ id: 'deleted-question', type: RecordType.Text });
+        const deletedOnRegistration = RecordSettings.create({ id: 'deleted-registration-question', type: RecordType.Text });
+        const deletedOnOrder = RecordSettings.create({ id: 'deleted-order-question', type: RecordType.Text });
+        const keptOnOrder = RecordSettings.create({ id: 'kept-order-question', type: RecordType.Text });
+
+        // Organization A still asks its question, organization B deleted its question
+        const organizationA = await new OrganizationFactory({}).create();
+        organizationA.meta.recordsConfiguration.recordCategories = [
+            RecordCategory.create({ id: 'category-a', records: [kept] }),
+        ];
+        await organizationA.save();
+        const organizationB = await new OrganizationFactory({}).create();
+
+        const member = await new MemberFactory({ organization: organizationA }).create();
+        member.details = MemberDetails.create({
+            firstName: 'Twee',
+            lastName: 'Verenigingen',
+            recordAnswers: new Map([
+                [kept.id, textAnswer(kept, 'Blijft')],
+                [deleted.id, textAnswer(deleted, 'Verdwijnt')],
+            ]),
+        });
+        await member.save();
+        organizations.set(member.id, organizationB);
+        const registration = await register(member, new Date('2026-06-30T22:00:00.000Z'));
+        registration.recordAnswers = new Map([
+            [deletedOnRegistration.id, textAnswer(deletedOnRegistration, 'Weg')],
+        ]);
+        await registration.save();
+
+        const webshop = await new WebshopFactory({ organizationId: organizationB.id }).create();
+        webshop.meta.recordCategories = [RecordCategory.create({ id: 'webshop-category', records: [keptOnOrder] })];
+        await webshop.save();
+        const order = await new OrderFactory({ webshop }).create();
+        order.data.recordAnswers = new Map([
+            [keptOnOrder.id, textAnswer(keptOnOrder, 'Blijft')],
+            [deletedOnOrder.id, textAnswer(deletedOnOrder, 'Weg')],
+        ]);
+        await order.save();
+
+        await run(january);
+        const plan = await getPlan(januaryPeriodStart);
+        const memberItems = await getItems(member.id);
+        expect(memberItems.map((item) => [item.planId, item.action, item.fields?.recordIds])).toEqual([
+            [plan.id, DataRetentionAction.EraseDeletedAnswers, [deleted.id]],
+        ]);
+        expect((await getItems(registration.id)).map((item) => item.fields?.recordIds)).toEqual([
+            [deletedOnRegistration.id],
+        ]);
+        const [orderItem] = await getItems(order.id);
+        expect(orderItem.action).toBe(DataRetentionAction.EraseDeletedAnswers);
+        expect(orderItem.fields?.recordIds).toEqual([deletedOnOrder.id]);
+        expect(orderItem.organizationId).toBe(organizationB.id);
+
+        const summary = await DataRetentionPlanService.getSummary(null, january);
+        expect(
+            summary.planned.find(
+                (row) =>
+                    row.objectType === DataRetentionObjectType.Member &&
+                    row.action === DataRetentionAction.EraseDeletedAnswers,
+            )?.count,
+        ).toBeGreaterThanOrEqual(1);
+
+        await run(february);
+        expect([...(await MemberModel.getByID(member.id))!.details.recordAnswers.keys()]).toEqual([
+            kept.id,
+        ]);
+        expect((await Registration.getByID(registration.id))!.recordAnswers.size).toBe(0);
+        expect([...(await Order.getByID(order.id))!.data.recordAnswers.keys()]).toEqual([
+            keptOnOrder.id,
+        ]);
     });
 });

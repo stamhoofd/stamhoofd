@@ -32,6 +32,9 @@ function facts(overrides: Partial<MemberRetentionFacts> = {}): MemberRetentionFa
         createdAt: new Date('2015-01-01T00:00:00.000Z'),
         organizationId: 'organization',
         anonymizedAt: null,
+        lastDeletedRegistrationEndAt: null,
+        answerIds: [],
+        incompleteRegistrations: [],
         registrations: [
             {
                 id: 'registration',
@@ -39,6 +42,7 @@ function facts(overrides: Partial<MemberRetentionFacts> = {}): MemberRetentionFa
                 organizationId: 'organization',
                 periodId: 'period',
                 endDate: new Date('2021-12-31T23:00:00.000Z'),
+                answerIds: [],
             },
         ],
         memberships: [],
@@ -64,6 +68,8 @@ function input(
         memberRecordCategories: [],
         getRegistrationRecordCategories: () => [],
         getGroupRecordsConfiguration: () => OrganizationRecordsConfiguration.create({}),
+        getRegistrationTermKey: () => DataRetentionKey.Registrations,
+        isExistingRecord: () => true,
         executeAt,
         now,
         ...overrides,
@@ -144,6 +150,7 @@ describe('planMember', () => {
                         organizationId: 'organization',
                         periodId: 'period',
                         endDate: new Date('2024-12-31T23:00:00.000Z'),
+                        answerIds: [],
                     },
                     {
                         id: 'recent',
@@ -151,6 +158,7 @@ describe('planMember', () => {
                         organizationId: 'organization',
                         periodId: 'period',
                         endDate: new Date('2026-08-31T22:00:00.000Z'),
+                        answerIds: [],
                     },
                 ],
             }),
@@ -196,6 +204,122 @@ describe('planMember', () => {
         expect(erase.objectId).toBe('registration');
         expect(erase.fields?.recordIds).toEqual(['record']);
         expect(erase.keyName).toBe('Kamp');
+    });
+});
+
+describe('Registrations', () => {
+    test('A registration is deleted when the term of its kind passes, counted from its end', () => {
+        const decisions = due(
+            planMember(
+                facts(),
+                input(
+                    { [DataRetentionKey.Members]: 120, [DataRetentionKey.Events]: 36 },
+                    { getRegistrationTermKey: () => DataRetentionKey.Events },
+                ),
+            ),
+        );
+        expect(decisions.map((d) => [d.objectType, d.objectId, d.action, d.key])).toEqual([
+            [
+                DataRetentionObjectType.Registration,
+                'registration',
+                DataRetentionAction.Delete,
+                DataRetentionKey.Events,
+            ],
+        ]);
+        expect(decisions[0].startAt).toEqual(new Date('2021-12-31T23:00:00.000Z'));
+        expect(decisions[0].heldBy).toEqual([]);
+    });
+
+    test('A registration that was never completed starts when it was created', () => {
+        const decisions = due(
+            planMember(
+                facts({
+                    incompleteRegistrations: [
+                        {
+                            id: 'incomplete',
+                            groupId: 'group',
+                            organizationId: 'organization',
+                            createdAt: new Date('2025-11-30T23:00:00.000Z'),
+                            answerIds: [],
+                        },
+                    ],
+                }),
+                input({ [DataRetentionKey.Members]: 120, [DataRetentionKey.Registrations]: 12 }),
+            ),
+        );
+        // The completed registration ended in 2021, so it is due as well
+        expect(decisions.map((d) => d.objectId)).toEqual(['registration', 'incomplete']);
+        expect(decisions[1].startAt).toEqual(new Date('2025-11-30T23:00:00.000Z'));
+    });
+
+    test('Deleted registrations still count for the start of the terms of the member', () => {
+        const deletedEnd = new Date('2024-12-31T23:00:00.000Z');
+        const decisions = planMember(
+            facts({ registrations: [], lastDeletedRegistrationEndAt: deletedEnd }),
+            input({ [DataRetentionKey.Members]: 60 }),
+        );
+        expect(due(decisions)).toEqual([]);
+        expect(decisions.find((d) => d.action === DataRetentionAction.Anonymize)!.startAt).toEqual(
+            deletedEnd,
+        );
+        expect(
+            decisions.find((d) => d.action === DataRetentionAction.DeleteUnregistered)!.dueAt,
+        ).toBeNull();
+    });
+
+    test('Deleting a registration replaces erasing its answers, and deleting the member replaces both', () => {
+        const record = RecordSettings.create({ id: 'record' });
+        const category = RecordCategory.create({ id: 'camp', records: [record] });
+        const key = getDataRetentionRecordCategoryKey('camp');
+        const withCategory = {
+            context: buildDataRetentionContext({
+                platformCategories: [],
+                organizationCategories: [],
+                groups: [{ recordCategories: [category], isPlatformEvent: false }],
+            }),
+            getRegistrationRecordCategories: () => [category],
+        };
+
+        const decisions = planMember(
+            facts({ hasOpenBalance: true }),
+            input(
+                { [DataRetentionKey.Members]: 24, [DataRetentionKey.Registrations]: 36, [key]: 12 },
+                withCategory,
+            ),
+        );
+        expect(
+            selectMemberDecisionsToRecord(decisions, executeAt).map((d) => [d.objectType, d.action]),
+        ).toEqual([
+            [DataRetentionObjectType.Member, DataRetentionAction.Anonymize],
+            [DataRetentionObjectType.Registration, DataRetentionAction.Delete],
+        ]);
+
+        const deleted = planMember(
+            facts(),
+            input(
+                {
+                    [DataRetentionKey.Members]: 24,
+                    [DataRetentionKey.MemberDeletion]: 24,
+                    [DataRetentionKey.Registrations]: 36,
+                },
+                withCategory,
+            ),
+        );
+        expect(
+            selectMemberDecisionsToRecord(deleted, executeAt).map((d) => [d.objectType, d.action]),
+        ).toEqual([[DataRetentionObjectType.Member, DataRetentionAction.Delete]]);
+    });
+
+    test('Registrations of an anonymized member are still deleted', () => {
+        const decisions = due(
+            planMember(
+                facts({ anonymizedAt: new Date('2026-01-01') }),
+                input({ [DataRetentionKey.Registrations]: 36 }),
+            ),
+        );
+        expect(decisions.map((d) => [d.objectType, d.action])).toEqual([
+            [DataRetentionObjectType.Registration, DataRetentionAction.Delete],
+        ]);
     });
 });
 

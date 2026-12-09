@@ -1,5 +1,5 @@
 import type { DataRetentionPlannedItem } from '@stamhoofd/models';
-import { Group, Member, Organization, Platform, Registration } from '@stamhoofd/models';
+import { Event, Group, Member, Organization, Platform, Registration } from '@stamhoofd/models';
 import type {
     DataRetentionContext,
     DataRetentionTermLookup,
@@ -17,16 +17,20 @@ import {
     DataRetentionMemberField,
     DataRetentionObjectType,
     DataRetentionPlannedFields,
+    getDataRetentionEventTypeKey,
     getDataRetentionMemberFieldKey,
     getDataRetentionRecordCategoryKey,
     getDataRetentionRecordKey,
     getDataRetentionTerm,
     getDataRetentionTermName,
     getOwnDataRetentionTerm,
+    GroupType,
+    isKnownDataRetentionKey,
     OrganizationRecordsConfiguration,
 } from '@stamhoofd/structures';
 
 import type { MemberRetentionFacts } from './DataRetentionFactsLoader.js';
+import { DataRetentionExistingRecords } from './DataRetentionExistingRecords.js';
 import { DataRetentionFactsLoader } from './DataRetentionFactsLoader.js';
 import { DataRetentionMemberAnonymizer } from './DataRetentionMemberAnonymizer.js';
 import { DataRetentionMemberDeleter } from './DataRetentionMemberDeleter.js';
@@ -35,6 +39,7 @@ import { hasMemberFieldData } from './DataRetentionMemberFields.js';
 import type { DataRetentionMemberData } from './DataRetentionMemberTermStart.js';
 import { doesRecordsConfigurationAsk, getMemberDataTermStart } from './DataRetentionMemberTermStart.js';
 import type { DataRetentionDecision, DataRetentionObjectPlanner } from './DataRetentionPlanner.js';
+import { DataRetentionRegistrationDeleter } from './DataRetentionRegistrationDeleter.js';
 import { isDecisionDue } from './DataRetentionPlanner.js';
 import { DataRetentionTerms } from './DataRetentionTerms.js';
 
@@ -60,6 +65,14 @@ export type MemberPlanInput = {
      * The records configuration that applies to registrations for this group, or null when the group is gone.
      */
     getGroupRecordsConfiguration: (groupId: string) => OrganizationRecordsConfiguration | null;
+    /**
+     * The key of the term of registrations for this group: a type of event, events, waiting lists or all registrations.
+     */
+    getRegistrationTermKey: (groupId: string) => string;
+    /**
+     * Whether a question still exists anywhere (DataRetentionExistingRecords).
+     */
+    isExistingRecord: (recordId: string) => boolean;
     executeAt: Date;
     now: Date;
 };
@@ -79,10 +92,15 @@ export function planMember(
         organizationId: input.planOrganizationId,
     };
 
+    // Registrations that data retention deleted still count, so deleting old registrations never makes a member's terms start sooner
+    const termRegistrations = facts.lastDeletedRegistrationEndAt
+        ? [...facts.registrations, { groupId: '', endDate: facts.lastDeletedRegistrationEndAt }]
+        : facts.registrations;
+
     // The end of the last registration, or when the member was created
     const memberStart = getMemberDataTermStart({
         createdAt: facts.createdAt,
-        registrations: facts.registrations,
+        registrations: termRegistrations,
         isAskedByGroup: () => false,
     });
 
@@ -106,7 +124,7 @@ export function planMember(
         fields: null,
         termMonths: DATA_RETENTION_UNREGISTERED_MEMBER_MONTHS,
     };
-    if (facts.registrations.length === 0) {
+    if (termRegistrations.length === 0) {
         decide({ ...unregistered, startAt: facts.createdAt }, () =>
             getMemberHolds(facts, input.now, true),
         );
@@ -131,6 +149,34 @@ export function planMember(
         },
         () => getMemberHolds(facts, input.now, true),
     );
+
+    // Also after anonymizing: the registration itself stays until its own term passes
+    const deleteRegistration = (
+        registration: { id: string; groupId: string },
+        startAt: Date,
+    ) => {
+        const key = input.getRegistrationTermKey(registration.groupId);
+        decide(
+            {
+                objectType: DataRetentionObjectType.Registration,
+                objectId: registration.id,
+                organizationId: input.planOrganizationId,
+                action: DataRetentionAction.Delete,
+                key,
+                keyName: getDataRetentionTermName(key, input.context),
+                fields: null,
+                termMonths: getDataRetentionTerm(key, input.lookup, input.context),
+                startAt,
+            },
+            () => [],
+        );
+    };
+    for (const registration of facts.registrations) {
+        deleteRegistration(registration, registration.endDate);
+    }
+    for (const registration of facts.incompleteRegistrations) {
+        deleteRegistration(registration, registration.createdAt);
+    }
 
     if (facts.anonymizedAt) {
         // Anonymizing already erased everything else
@@ -165,7 +211,7 @@ export function planMember(
                 termMonths: getDataRetentionTerm(key, input.lookup, input.context),
                 startAt: getMemberDataTermStart({
                     createdAt: facts.createdAt,
-                    registrations: facts.registrations,
+                    registrations: termRegistrations,
                     isAskedByGroup: (groupId) => {
                         const config = input.getGroupRecordsConfiguration(groupId);
                         return !!config && doesRecordsConfigurationAsk(config, data);
@@ -186,6 +232,37 @@ export function planMember(
     forEachKeyWithOwnTerm(input.memberRecordCategories, input.lookup, (key, data, recordIds) =>
         eraseMemberData(key, data, recordIds),
     );
+
+    // Answers to questions that were deleted are erased in the next plan, without a term
+    const eraseDeletedAnswers = (
+        objectType: DataRetentionObjectType,
+        objectId: string,
+        answerIds: string[],
+    ) => {
+        const recordIds = answerIds.filter((id) => !input.isExistingRecord(id));
+        if (recordIds.length === 0) {
+            return;
+        }
+        decide(
+            {
+                objectType,
+                objectId,
+                organizationId: input.planOrganizationId,
+                action: DataRetentionAction.EraseDeletedAnswers,
+                key: null,
+                keyName: null,
+                fields: DataRetentionPlannedFields.create({ recordIds }),
+                termMonths: 0,
+                // Due in every plan, also when it is checked again after the plan ran
+                startAt: input.executeAt,
+            },
+            () => [],
+        );
+    };
+    eraseDeletedAnswers(DataRetentionObjectType.Member, facts.id, facts.answerIds);
+    for (const registration of [...facts.registrations, ...facts.incompleteRegistrations]) {
+        eraseDeletedAnswers(DataRetentionObjectType.Registration, registration.id, registration.answerIds);
+    }
 
     for (const registration of facts.registrations) {
         forEachKeyWithOwnTerm(
@@ -279,7 +356,8 @@ export function getMemberHolds(
 
 /**
  * The decisions of one member that go in the plan. Deleting includes anonymizing, and anonymizing erases all data
- * (also the answers on registrations), so those are left out when they would run anyway.
+ * (also the answers on registrations), so those are left out when they would run anyway. Deleting a registration
+ * includes erasing its answers. Deleting the member also deletes its registrations.
  * Held decisions are kept, so administrators can see what is kept, but only the strongest one.
  */
 export function selectMemberDecisionsToRecord(
@@ -287,25 +365,47 @@ export function selectMemberDecisionsToRecord(
     executeAt: Date,
 ): DataRetentionDecision[] {
     const due = decisions.filter((decision) => isDecisionDue(decision, executeAt));
-    const isDeletion = (decision: DataRetentionDecision) =>
-        decision.action === DataRetentionAction.Delete ||
-        decision.action === DataRetentionAction.DeleteUnregistered;
+    const isMemberDeletion = (decision: DataRetentionDecision) =>
+        decision.objectType === DataRetentionObjectType.Member &&
+        (decision.action === DataRetentionAction.Delete ||
+            decision.action === DataRetentionAction.DeleteUnregistered);
 
-    const deletion = due.find((decision) => isDeletion(decision) && decision.heldBy.length === 0);
+    const deletion = due.find(
+        (decision) => isMemberDeletion(decision) && decision.heldBy.length === 0,
+    );
     if (deletion) {
         return [deletion];
     }
 
-    const heldDeletion = due.find((decision) => isDeletion(decision));
-    const anonymize = due.find((decision) => decision.action === DataRetentionAction.Anonymize);
-    const erase = due.filter((decision) => decision.action === DataRetentionAction.EraseData);
+    const registrationDeletions = due.filter(
+        (decision) =>
+            decision.objectType === DataRetentionObjectType.Registration &&
+            decision.action === DataRetentionAction.Delete,
+    );
+    const deletedRegistrationIds = new Set(registrationDeletions.map((decision) => decision.objectId));
+
+    const heldDeletion = due.find((decision) => isMemberDeletion(decision));
+    const anonymize = due.find(
+        (decision) =>
+            decision.objectType === DataRetentionObjectType.Member &&
+            decision.action === DataRetentionAction.Anonymize,
+    );
+    const erase = due.filter(
+        (decision) =>
+            (decision.action === DataRetentionAction.EraseData ||
+                decision.action === DataRetentionAction.EraseDeletedAnswers) &&
+            !(
+                decision.objectType === DataRetentionObjectType.Registration &&
+                deletedRegistrationIds.has(decision.objectId)
+            ),
+    );
 
     if (anonymize && anonymize.heldBy.length === 0) {
-        return heldDeletion ? [anonymize, heldDeletion] : [anonymize];
+        return [...(heldDeletion ? [anonymize, heldDeletion] : [anonymize]), ...registrationDeletions];
     }
 
     const held = heldDeletion ?? anonymize;
-    return held ? [held, ...erase] : erase;
+    return [...(held ? [held] : []), ...registrationDeletions, ...erase];
 }
 
 /**
@@ -316,8 +416,17 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
     readonly objectTypes = [DataRetentionObjectType.Member, DataRetentionObjectType.Registration];
 
     private readonly groups = new Map<string, Group | null>();
+    /**
+     * The type of event (typeId) of the event of a group, or null when the group is not the group of an event.
+     */
+    private readonly eventTypeIds = new Map<string, string | null>();
     private readonly organizations = new Map<string, Organization | null>();
     private readonly recordsConfigurations = new Map<string, OrganizationRecordsConfiguration | null>();
+    /**
+     * Loaded once per planner, when the first member is planned: every tick of the cron loads it again,
+     * so a question that was added since is never seen as deleted.
+     */
+    private existingRecords: DataRetentionExistingRecords | null = null;
 
     private constructor(
         private readonly loader: DataRetentionFactsLoader,
@@ -381,6 +490,10 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
 
     async execute(item: DataRetentionPlannedItem, fields: DataRetentionPlannedFields | null) {
         if (item.objectType === DataRetentionObjectType.Registration) {
+            if (item.action === DataRetentionAction.Delete) {
+                await DataRetentionRegistrationDeleter.delete(item.objectId);
+                return;
+            }
             await DataRetentionMemberFieldEraser.eraseRegistrationAnswers(
                 item.objectId,
                 fields?.recordIds ?? [],
@@ -397,6 +510,7 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
                 await DataRetentionMemberDeleter.delete(item.objectId);
                 return;
             case DataRetentionAction.EraseData:
+            case DataRetentionAction.EraseDeletedAnswers:
                 await DataRetentionMemberFieldEraser.eraseMemberData(item.objectId, {
                     fields: fields?.field ? [fields.field] : [],
                     recordIds: fields?.recordIds ?? [],
@@ -414,6 +528,8 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
         now: Date,
     ): Promise<Map<string, DataRetentionDecision[]>> {
         await this.loadGroupsAndOrganizations(factsList);
+        this.existingRecords ??= await DataRetentionExistingRecords.load();
+        const existingRecords = this.existingRecords;
 
         const byMember = new Map<string, DataRetentionDecision[]>();
         for (const facts of factsList) {
@@ -423,7 +539,10 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
             }
             byMember.set(
                 facts.id,
-                planMember(facts, this.buildInput(facts, planOrganizationId, executeAt, now)),
+                planMember(facts, {
+                    ...this.buildInput(facts, planOrganizationId, executeAt, now),
+                    isExistingRecord: (id) => existingRecords.has(id),
+                }),
             );
         }
 
@@ -436,7 +555,7 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
         planOrganizationId: string | null,
         executeAt: Date,
         now: Date,
-    ): MemberPlanInput {
+    ): Omit<MemberPlanInput, 'isExistingRecord'> {
         const organizations = [
             ...new Set([
                 ...(facts.organizationId ? [facts.organizationId] : []),
@@ -457,10 +576,8 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
             (organization) => organization.meta.recordsConfiguration.recordCategories,
         );
 
-        return {
-            planOrganizationId,
-            lookup: this.terms.getMemberLookup(planOrganizationId),
-            context: buildDataRetentionContext({
+        const context = buildDataRetentionContext({
+            eventTypes: this.platform.config.eventTypes,
                 platformCategories,
                 organizationCategories,
                 groups: groups.map((group) => ({
@@ -471,7 +588,12 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
                     // Only decides who sets a term, which the planner does not need
                     isPlatformEvent: false,
                 })),
-            }),
+        });
+
+        return {
+            planOrganizationId,
+            lookup: this.terms.getMemberLookup(planOrganizationId),
+            context,
             memberRecordCategories: [
                 ...platformCategories,
                 ...organizationCategories,
@@ -482,9 +604,28 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
                 return group && group.deletedAt === null ? group.settings.recordCategories : [];
             },
             getGroupRecordsConfiguration: (groupId) => this.getGroupRecordsConfiguration(groupId),
+            getRegistrationTermKey: (groupId) => this.getRegistrationTermKey(groupId, context),
             executeAt,
             now,
         };
+    }
+
+    private getRegistrationTermKey(groupId: string, context: DataRetentionContext): string {
+        const eventTypeId = this.eventTypeIds.get(groupId);
+        if (eventTypeId) {
+            const key = getDataRetentionEventTypeKey(eventTypeId);
+            if (isKnownDataRetentionKey(key, context)) {
+                return key;
+            }
+        }
+        const type = this.groups.get(groupId)?.type;
+        if (typeof eventTypeId === 'string' || type === GroupType.EventRegistration) {
+            return DataRetentionKey.Events;
+        }
+        if (type === GroupType.WaitingList) {
+            return DataRetentionKey.WaitingLists;
+        }
+        return DataRetentionKey.Registrations;
     }
 
     private getGroupRecordsConfiguration(groupId: string): OrganizationRecordsConfiguration | null {
@@ -508,12 +649,24 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
 
     private async loadGroupsAndOrganizations(factsList: MemberRetentionFacts[]) {
         const groupIds = [
-            ...new Set(factsList.flatMap((facts) => facts.registrations.map((r) => r.groupId))),
+            ...new Set(
+                factsList.flatMap((facts) => [
+                    ...facts.registrations.map((r) => r.groupId),
+                    ...facts.incompleteRegistrations.map((r) => r.groupId),
+                ]),
+            ),
         ].filter((id) => !this.groups.has(id));
         if (groupIds.length > 0) {
             const groups = await Group.select().where('id', groupIds).fetch();
             for (const id of groupIds) {
                 this.groups.set(id, groups.find((group) => group.id === id) ?? null);
+            }
+            const events = await Event.select('id', 'groupId', 'typeId')
+                .where('groupId', groupIds)
+                .fetch();
+            for (const id of groupIds) {
+                const event = events.find((e) => e.groupId === id);
+                this.eventTypeIds.set(id, event ? event.typeId : null);
             }
         }
 
@@ -626,7 +779,10 @@ function getMemberPlanOrganizationId(facts: MemberRetentionFacts): string | null
     return facts.organizationId ?? undefined;
 }
 
-async function loadEnabledOrganizationIds(): Promise<string[]> {
+/**
+ * In userMode organization, data retention only runs for organizations that turned it on.
+ */
+export async function loadEnabledOrganizationIds(): Promise<string[]> {
     const organizations = await Organization.select('id', 'privateMeta').fetch();
     return organizations
         .filter((organization) =>

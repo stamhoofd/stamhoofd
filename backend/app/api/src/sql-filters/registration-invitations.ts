@@ -7,7 +7,10 @@ import {
     SQL,
     SQLValueType,
 } from '@stamhoofd/node-sql';
+import { DataRetentionObjectType } from '@stamhoofd/structures';
+
 import { SQLTranslatedString } from '../helpers/SQLTranslatedString.js';
+import { createDataRetentionPlannedItemsFilter } from './data-retention-planned-items.js';
 import { memberFilterCompilers } from './members.js';
 
 export const memberJoin = SQL.join(Member.table).where(
@@ -139,6 +142,13 @@ export const registrationInvitationFilterCompilers: SQLFilterDefinitions = new M
                     }),
                 ],
             ]),
+        ),
+    ],
+    [
+        'dataRetentionPlannedItems',
+        createDataRetentionPlannedItemsFilter(
+            DataRetentionObjectType.RegistrationInvitation,
+            RegistrationInvitation.table,
         ),
     ],
 ]);

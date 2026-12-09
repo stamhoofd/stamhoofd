@@ -40,13 +40,14 @@ export class DataRetentionTerms {
     }
 
     /**
-     * The terms that apply to members in the plan of this level.
+     * The terms that apply to members in the plan of this level. For an organization, these are all its own terms,
+     * so they also cover its orders.
      *
      * Within a platform, the platform sets the terms of members, and organizations only set the terms of their own
      * record categories. Ids of record categories and records are unique, so those terms can be combined in one lookup.
      * In userMode organization, only the terms of the organization of the member apply.
      */
-    getMemberTerms(planOrganizationId: string | null): DataRetentionTerm[] {
+    getPlanTerms(planOrganizationId: string | null): DataRetentionTerm[] {
         if (planOrganizationId !== null) {
             return this.organizationTerms.get(planOrganizationId) ?? [];
         }
@@ -59,7 +60,14 @@ export class DataRetentionTerms {
     }
 
     getMemberLookup(planOrganizationId: string | null): DataRetentionTermLookup {
-        return toLookup(this.getMemberTerms(planOrganizationId));
+        return toLookup(this.getPlanTerms(planOrganizationId));
+    }
+
+    /**
+     * The terms an organization sets itself, e.g. of its orders.
+     */
+    getOrganizationLookup(organizationId: string): DataRetentionTermLookup {
+        return toLookup(this.organizationTerms.get(organizationId) ?? []);
     }
 }
 

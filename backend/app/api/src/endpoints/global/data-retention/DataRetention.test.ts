@@ -9,15 +9,21 @@ import {
     OrganizationFactory,
     Platform,
     UserFactory,
+    WebshopFactory,
 } from '@stamhoofd/models';
 import type { DataRetentionSettings } from '@stamhoofd/structures';
 import {
     AuditLogType,
     DataRetentionKey,
     DataRetentionMemberField,
+    DataRetentionOrderField,
+    getDataRetentionEventTypeKey,
     getDataRetentionMemberFieldKey,
+    getDataRetentionOrderFieldKey,
+    getDataRetentionOrderRecordCategoryKey,
     getDataRetentionRecordCategoryKey,
     Permissions,
+    PlatformEventType,
     RecordCategory,
     TranslatedString,
     Version,
@@ -281,6 +287,60 @@ describe('Endpoint.DataRetention', () => {
             await expect(patch(host, token, [{ key, months: 12 }])).rejects.toThrow(
                 STExpect.simpleError({ code: 'invalid_field', field: key }),
             );
+        });
+
+        test('Within a platform, the platform sets registrations and types of events, an organization its orders and the questions of its webshops', async () => {
+            const platform = await initPlatform();
+            const editable = await Platform.getForEditing();
+            editable.config.eventTypes = [PlatformEventType.create({ id: 'camp', name: 'Kamp' })];
+            await editable.save();
+
+            const { token, host, organization } = await initOrganization();
+            const webshop = await new WebshopFactory({ organizationId: organization.id }).create();
+            webshop.meta.recordCategories = [RecordCategory.create({ id: 'webshop-category' })];
+            await webshop.save();
+            const otherWebshop = await new WebshopFactory({}).create();
+            otherWebshop.meta.recordCategories = [RecordCategory.create({ id: 'other-webshop-category' })];
+            await otherWebshop.save();
+
+            const campKey = getDataRetentionEventTypeKey('camp');
+            await patch(platform.host, platform.token, [
+                { key: DataRetentionKey.Registrations, months: 60 },
+                { key: campKey, months: 24 },
+            ]);
+            expect((await getStored(null, campKey))?.months).toBe(24);
+            await expect(
+                patch(host, token, [{ key: DataRetentionKey.Registrations, months: 24 }]),
+            ).rejects.toThrow(
+                STExpect.simpleError({ code: 'invalid_field', field: DataRetentionKey.Registrations }),
+            );
+
+            const phoneKey = getDataRetentionOrderFieldKey(DataRetentionOrderField.Phone);
+            const webshopKey = getDataRetentionOrderRecordCategoryKey(webshop.id, 'webshop-category');
+            await patch(host, token, [
+                { key: DataRetentionKey.Orders, months: 24 },
+                { key: phoneKey, months: 12 },
+                { key: webshopKey, months: 12 },
+            ]);
+            expect((await getStored(organization.id, webshopKey))?.months).toBe(12);
+            await expect(
+                patch(platform.host, platform.token, [{ key: DataRetentionKey.Orders, months: 24 }]),
+            ).rejects.toThrow(
+                STExpect.simpleError({ code: 'invalid_field', field: DataRetentionKey.Orders }),
+            );
+
+            // Only questions of its own webshops, and only shorter than anonymizing orders
+            const otherKey = getDataRetentionOrderRecordCategoryKey(otherWebshop.id, 'other-webshop-category');
+            await expect(patch(host, token, [{ key: otherKey, months: 12 }])).rejects.toThrow(
+                STExpect.simpleError({ code: 'invalid_field', field: otherKey }),
+            );
+            await expect(patch(host, token, [{ key: phoneKey, months: 36 }])).rejects.toThrow(
+                STExpect.simpleError({ code: 'invalid_field', field: phoneKey }),
+            );
+
+            const reset = await Platform.getForEditing();
+            reset.config.eventTypes = [];
+            await reset.save();
         });
 
         test('In userMode organization, the organization sets the terms of members', async () => {

@@ -3,7 +3,9 @@ import { Organization, Platform, User } from '@stamhoofd/models';
 import type { DataRetentionPlanCount } from '@stamhoofd/structures';
 import {
     appToUri,
+    buildDataRetentionContext,
     DataRetentionAction,
+    DataRetentionObjectType,
     EmailTemplateType,
     formatDataRetentionMonths,
     getDataRetentionPlanCountName,
@@ -126,7 +128,14 @@ export function getDataRetentionPlanWarnings(
                     $t('De termijn voor {name} werd verkort naar {term}.', {
                         name:
                             plan.termNames.get(key) ??
-                            getDataRetentionTermName(key, { recordCategories: [] }),
+                            getDataRetentionTermName(
+                                key,
+                                buildDataRetentionContext({
+                                    platformCategories: [],
+                                    organizationCategories: [],
+                                    groups: [],
+                                }),
+                            ),
                         term: formatDataRetentionMonths(newTerm),
                     }),
                 );
@@ -156,7 +165,11 @@ export function getDataRetentionPlanWarnings(
         }
     }
 
-    const deleted = plan.counts.find((row) => row.action === DataRetentionAction.Delete);
+    const deleted = plan.counts.find(
+        (row) =>
+            row.objectType === DataRetentionObjectType.Member &&
+            row.action === DataRetentionAction.Delete,
+    );
     if (deleted) {
         warnings.push(
             $t('{count} leden worden volledig verwijderd, met hun inschrijvingen en documenten.', {
