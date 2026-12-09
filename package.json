@@ -24,7 +24,7 @@
         "ship:force": "pnpm stam release bump-structures --force && pnpm stam release version && pnpm stam release npm && pnpm stam release publish",
         "ship:private": "pnpm stam release bump-structures --force && pnpm stam release version --git-remote private",
         "stam": "node --use-system-ca .development/stam.mjs",
-        "build:stam-devops": "pnpm --dir devops run build:cli --force",
+        "build:stam-devops": "cd devops && pnpm run build:cli --force",
         "test:playwright": "pnpm run build:shared && pnpm --dir backend/app/api run build:playwright:pre && pnpm --dir tests/playwright run test",
         "test:playwright:skip-build": "STAMHOOFD_SKIP_FRONTEND_BUILD=true pnpm --dir tests/playwright run test",
         "test:playwright:ui": "pnpm run build:shared && pnpm --dir backend/app/api run build:playwright:pre && pnpm --dir tests/playwright run test --ui",
