@@ -140,3 +140,5 @@ DB_USER=root
 DB_PASS=root
 DB_DATABASE=simple-database-tests
 ```
+
+Without `DB_USE_SSL`, the client fetches the RSA public key of MySQL over the plain connection when `caching_sha2_password` needs it (an empty authentication cache, e.g. after a MySQL restart). Set `DB_ALLOW_PUBLIC_KEY_RETRIEVAL=false` to refuse that, and connect over TLS instead.
