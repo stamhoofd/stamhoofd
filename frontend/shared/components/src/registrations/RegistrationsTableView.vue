@@ -15,6 +15,9 @@
             :default-sort-column="defaultSortColumn"
             :default-sort-direction="defaultSortDirection"
         >
+            <p v-if="customDescription" class="style-description-block">
+                {{ customDescription }}
+            </p>
             <p v-if="isLimitedGroup" class="style-description-block">
                 {{ $t('%1HO') }}
             </p>
@@ -76,7 +79,9 @@ const props = withDefaults(
         customFilter?: StamhoofdFilter | null;
         customTitle?: string | null;
         dateRange?: { start: Date; end: Date } | null;
+        customDescription?: string | null;
     }>(), {
+        customDescription: null,
         organization: null,
         group: null,
         category: null,

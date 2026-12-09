@@ -13,6 +13,9 @@
             :estimated-rows="estimatedRows"
             :route
         >
+            <p v-if="customDescription" class="style-description-block">
+                {{ customDescription }}
+            </p>
             <p v-if="isLimitedGroup" class="style-description-block">
                 {{ $t('%1HO') }}
             </p>
@@ -70,7 +73,14 @@ const props = withDefaults(
         customTitle?: string | null;
         dateRange?: { start: Date; end: Date } | null;
         customEstimatedRows?: number | null;
+        customDescription?: string | null;
+        /**
+         * Columns that are hidden until the user shows them.
+         */
+        hiddenColumnIds?: string[];
     }>(), {
+        customDescription: null,
+        hiddenColumnIds: () => [],
         group: null,
         category: null,
         periodId: null,
@@ -261,6 +271,11 @@ const allColumns = getMemberColumns({
     waitingList: waitingList.value,
     financialRead: financialRead.value,
 });
+for (const column of allColumns) {
+    if (props.hiddenColumnIds.includes(column.id)) {
+        column.enabled = false;
+    }
+}
 
 const route = {
     component: async () => (await import('./MemberSegmentedView.vue')).default,
