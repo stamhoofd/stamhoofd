@@ -50,6 +50,12 @@ export type PoolOptions = {
     key?: string;
     /** Path to the client certificate file (for mutual TLS) */
     cert?: string;
+    /**
+     * Allows fetching the RSA public key of the server over a connection without TLS, which MySQL needs
+     * for caching_sha2_password when its authentication cache is empty (e.g. after a restart). Defaults
+     * to true without TLS, so set useSSL or DB_ALLOW_PUBLIC_KEY_RETRIEVAL=false to disable it.
+     */
+    allowPublicKeyRetrieval?: boolean;
 };
 
 type Transaction = {
@@ -121,6 +127,9 @@ export class DatabaseInstance {
             ca: options.ca ?? process.env.DB_CA,
             key: options.key ?? process.env.DB_KEY,
             cert: options.cert ?? process.env.DB_CERT,
+            allowPublicKeyRetrieval:
+                options.allowPublicKeyRetrieval ??
+                process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL !== 'false',
         };
 
         if (settings.database === undefined) {
@@ -150,6 +159,7 @@ export class DatabaseInstance {
                       rejectUnauthorized: settings.ca ? true : false,
                   }
                 : undefined,
+            allowPublicKeyRetrieval: !settings.useSSL && settings.allowPublicKeyRetrieval,
         });
         this.debug = options?.debug ?? false;
 
