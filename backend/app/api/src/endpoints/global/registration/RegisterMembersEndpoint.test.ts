@@ -65,6 +65,7 @@ import { QueueHandler } from '@stamhoofd/queues';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { v4 as uuidv4 } from 'uuid';
 import { assertBalances } from '../../../../tests/assertions/assertBalances.js';
+import { withApplicationMetrics } from '../../../../tests/helpers/collectApplicationMetrics.js';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { initAdmin, initPermissionRole, initUitpasApi } from '../../../../tests/init/index.js';
 import { initPayconiq } from '../../../../tests/init/initPayconiq.js';
@@ -5630,29 +5631,35 @@ describe('Endpoint.RegisterMembers', () => {
                 expect(group.settings.reservedMembers).toBe(0);
             }
 
-            test('A checkout is refused when the connection closed while it was waiting', async () => {
-                const socket = { destroyed: false };
-                const { organization, group, member, response, releaseQueue } =
-                    await startQueuedCheckout({ socket });
+            test.each([
+                ['the connection closed', 'disconnected'],
+                ['it waited too long in the queue', 'unavailable'],
+            ])('A checkout is refused when %s', async (_, outcome) => {
+                await withApplicationMetrics(async (collect) => {
+                    const socket = { destroyed: false };
+                    const { organization, group, member, response, releaseQueue } =
+                        await startQueuedCheckout({ socket });
 
-                // The client gave up, or the server timed out the connection
-                socket.destroyed = true;
-                await releaseQueue();
+                    if (outcome === 'disconnected') {
+                        socket.destroyed = true;
+                    } else {
+                        const now = Date.now.bind(Date);
+                        vitest.spyOn(Date, 'now').mockImplementation(() => now() + 35_000);
+                    }
+                    await releaseQueue();
 
-                await expect(response).rejects.toThrow(STExpect.errorWithCode('too_busy'));
-                await expectNothingCreated({ organization, group, member });
-            });
-
-            test('A checkout is refused when it waited too long in the queue', async () => {
-                const { organization, group, member, response, releaseQueue } =
-                    await startQueuedCheckout();
-
-                const now = Date.now.bind(Date);
-                vitest.spyOn(Date, 'now').mockImplementation(() => now() + 35_000);
-                await releaseQueue();
-
-                await expect(response).rejects.toThrow(STExpect.errorWithCode('too_busy'));
-                await expectNothingCreated({ organization, group, member });
+                    await expect(response).rejects.toThrow(STExpect.errorWithCode('too_busy'));
+                    await expectNothingCreated({ organization, group, member });
+                    const outcomes = (await collect()).find(
+                        (metric) => metric.descriptor.name === 'stamhoofd.checkout.outcomes',
+                    );
+                    expect(outcomes?.dataPoints).toEqual([
+                        expect.objectContaining({
+                            attributes: { flow: 'registration', outcome },
+                            value: 1,
+                        }),
+                    ]);
+                });
             });
 
             test('A checkout that waited briefly in the queue is handled normally', async () => {
