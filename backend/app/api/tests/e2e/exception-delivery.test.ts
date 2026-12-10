@@ -5,7 +5,12 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-function run(entry: string, enabled: boolean): ErrorEvent[] {
+/**
+ * Run a failing application through the production launcher. The preload captures
+ * outgoing envelopes on file descriptor 3 after a delay, so exiting before
+ * delivery finishes loses the event just as it would with a remote receiver.
+ */
+function run(entry: string, enabled: boolean, release: string = 'a'.repeat(40)): ErrorEvent[] {
     const dir = mkdtempSync(path.join(tmpdir(), 'errors-shipping-'));
     try {
         writeFileSync(path.join(dir, '.env.json'), '{"canary-member":canary-key}');
@@ -36,7 +41,7 @@ function run(entry: string, enabled: boolean): ErrorEvent[] {
                     STAM_ERRORS_ENABLED: enabled ? '1' : '',
                     STAM_ERRORS_DSN: 'https://fixture@fixture.eu-test.betterstackdata.com/123',
                     STAM_ERRORS_BRAND: 'fixture',
-                    STAM_ERRORS_RELEASE: 'a'.repeat(40),
+                    STAM_ERRORS_RELEASE: release,
                     STAM_ERRORS_ENVIRONMENT: 'staging',
                     OTEL_SERVICE_NAME: 'canary-untrusted',
                     OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: 'http://127.0.0.1:1/v1/traces',
@@ -46,13 +51,15 @@ function run(entry: string, enabled: boolean): ErrorEvent[] {
         if (child.error) throw child.error;
         expect(child.status, child.stderr).toBe(1);
         expect(readdirSync(dir)).toEqual(['.env.json']);
-        const bytes = child.output[3]!;
+        const bytes = child.output[3];
+        if (typeof bytes !== 'string') throw new Error('Missing exception receiver output');
         expect(child.stdout + child.stderr + bytes).not.toContain('canary');
+        expect(bytes).not.toContain(entry);
         if (!bytes.trim()) return [];
         return bytes
             .trim()
             .split('\n')
-            .map((line) => {
+            .map((line): ErrorEvent => {
                 const request: { uri: string; headers: IncomingHttpHeaders; body: string } =
                     JSON.parse(line);
                 const uri = new URL(request.uri, 'https://fixture.invalid');
@@ -127,6 +134,70 @@ describe('exception HTTP transport', () => {
             );
             expect(events[0].fingerprint).not.toEqual(events[1].fingerprint);
             expect(events[0].fingerprint).toEqual(events[2].fingerprint);
+        } finally {
+            rmSync(app, { recursive: true, force: true });
+        }
+    });
+    it('reports only the first uncaught callback failure with its release and debug ID', () => {
+        const app = mkdtempSync(path.join(tmpdir(), 'fatal-app-'));
+        try {
+            const builds = [
+                {
+                    release: 'a'.repeat(40),
+                    debugId: '973eab60-efef-48f4-bf31-513e3cd70b34',
+                    padding: '',
+                },
+                {
+                    release: 'b'.repeat(40),
+                    debugId: 'f842a0ce-fe22-4cb6-b89b-ba34063a5ea0',
+                    padding: '\n',
+                },
+            ];
+            for (const { release, debugId, padding } of builds) {
+                const entry = path.join(app, 'application.mjs');
+                writeFileSync(
+                    entry,
+                    padding +
+                        [
+                            `globalThis._sentryDebugIds = { [new Error().stack]: '${debugId}' };`,
+                            `export default { name: 'api', async start(lifecycle) {`,
+                            `await lifecycle.ready();`,
+                            `queueMicrotask(() => { throw new TypeError('canary-member', { cause: new Error('canary-key') }); });`,
+                            `queueMicrotask(() => { throw new Error('canary-follow-up'); });`,
+                            `} };`,
+                        ].join('\n'),
+                );
+                expect(run(entry, false, release)).toEqual([]);
+                const events = run(entry, true, release);
+                const filename = `app:///${debugId}.js`;
+                expect(events).toHaveLength(1);
+                expect(events[0]).toMatchObject({
+                    release,
+                    fingerprint: expect.arrayContaining([release, filename]),
+                    environment: 'staging',
+                    tags: { brand: 'fixture', service: 'api', boundary: 'backend.uncaught' },
+                    exception: {
+                        values: [
+                            {
+                                type: 'TypeError',
+                                value: 'Unexpected exception',
+                                stacktrace: {
+                                    frames: [
+                                        {
+                                            filename,
+                                            lineno: 4 + padding.length,
+                                            in_app: true,
+                                        },
+                                    ],
+                                },
+                            },
+                        ],
+                    },
+                    debug_meta: {
+                        images: [{ type: 'sourcemap', code_file: filename, debug_id: debugId }],
+                    },
+                });
+            }
         } finally {
             rmSync(app, { recursive: true, force: true });
         }
