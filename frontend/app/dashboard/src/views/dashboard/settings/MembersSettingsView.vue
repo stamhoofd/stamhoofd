@@ -215,7 +215,7 @@ import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
-import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
+import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
 import { usePatchOrganizationPeriod } from '@stamhoofd/components/hooks/networking/usePatchOrganizationPeriod';
 import { useSGVSync } from '@stamhoofd/sgv-frontend/useSGVSync';
 import type { OrganizationRegistrationPeriod } from '@stamhoofd/structures';
@@ -241,7 +241,7 @@ const Routes = {
 };
 
 const isPlatform = STAMHOOFD.userMode === 'platform';
-const $organizationManager = useOrganizationManager();
+const patchOrganization = usePatchOrganization();
 const platform = usePlatform();
 const buildEditGroupsView = useEditGroupsView();
 const organization = useRequiredOrganization();
@@ -315,11 +315,11 @@ defineRoutes([
                             financialSupport: getFinancialSupportSettingsOrDefault(platform.value, organization.value),
                             saveHandler: async (patch: AutoEncoderPatchType<FinancialSupportSettings>) => {
                                 const isNew = !organization.value?.meta.financialSupport;
-                                await $organizationManager.value.patch(Organization.patch({
+                                await patchOrganization(Organization.patch({
                                     meta: OrganizationMetaData.patch({
                                         financialSupport: isNew ? FinancialSupportSettings.create({}).patch(patch) : patch,
                                     }),
-                                }));
+                                }), { cancelOnUnmount: false });
                                 Toast.success($t('%HU')).show();
                             },
                         };
@@ -335,11 +335,11 @@ defineRoutes([
                             dataPermission: getDataPermissionSettingsOrDefault(platform.value, organization.value),
                             saveHandler: async (patch: AutoEncoderPatchType<DataPermissionsSettings>) => {
                                 const isNew = !organization.value?.meta.dataPermission;
-                                await $organizationManager.value.patch(Organization.patch({
+                                await patchOrganization(Organization.patch({
                                     meta: OrganizationMetaData.patch({
                                         dataPermission: isNew ? DataPermissionsSettings.create({}).patch(patch) : patch,
                                     }),
-                                }));
+                                }), { cancelOnUnmount: false });
                                 Toast.success($t('%HU')).show();
                             },
                         };

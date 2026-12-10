@@ -47,14 +47,14 @@ import Dropdown from '@stamhoofd/components/inputs/Dropdown.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions';
-import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
+import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
 import { Organization, OrganizationMetaData, OrganizationType, OrganizationTypeHelper, UmbrellaOrganization, UmbrellaOrganizationHelper } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
 import type { OnboardingStepProps } from './OnboardingStepProps';
 
 const props = defineProps<OnboardingStepProps>();
 const navigationActions = useNavigationActions();
-const organizationManager = useOrganizationManager();
+const patchOrganization = usePatchOrganization();
 const errors = useErrors();
 const saving = ref(false);
 
@@ -119,10 +119,10 @@ async function goNext() {
             umbrellaOrganization: resolvedUmbrella.value,
         });
 
-        await organizationManager.value.patch(Organization.patch({
+        await patchOrganization(Organization.patch({
             id: organization.id,
             meta: metaPatch,
-        }));
+        }), { cancelOnUnmount: false });
 
         await props.saveHandler(navigationActions);
     } catch (e) {

@@ -92,7 +92,7 @@ import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
-import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
+import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
 import { BalanceNotificationSettings, FilterWrapperMarker, OrganizationPrivateMetaData, unwrapFilter } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
 
@@ -102,7 +102,7 @@ const { patch, patched, addPatch, hasChanges } = usePatch(organizationManager.va
 const saving = ref(false);
 const errors = useErrors();
 
-const owner = useRequestOwner();
+const patchOrganization = usePatchOrganization();
 const pop = usePop();
 const platform = usePlatform();
 const responsibilities = computed(() => {
@@ -205,10 +205,7 @@ async function save() {
     }
 
     try {
-        await organizationManager.value.patch(patch.value, {
-            shouldRetry: false,
-            owner,
-        });
+        await patchOrganization(patch.value, { shouldRetry: false });
 
         await pop({ force: true });
     } catch (e) {

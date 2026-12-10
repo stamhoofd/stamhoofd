@@ -45,7 +45,7 @@ describe('SGVGroupAdministration.prepareSync', () => {
     /** Runs prepareSync for unmatched SGV members that all have a managed functie, and returns the ids offered for removal. */
     async function getOfferedForRemoval(leden: SGVLid[], trialMembers: MemberWithRegistrationsBlob[]) {
         const functies = getDefaultGroepFuncties();
-        const sgv = new SGVGroupAdministration({} as any, {} as any, {} as any, {} as any);
+        const sgv = new SGVGroupAdministration({} as any, {} as any, {} as any, {} as any, vi.fn());
         sgv.functies = functies;
         sgv.leden = leden;
         vi.spyOn(sgv, 'fetchLid').mockImplementation(async id => ({

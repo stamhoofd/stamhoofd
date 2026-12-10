@@ -100,6 +100,7 @@ const props = defineProps<{
 }>();
 const context = useContext();
 const organizationManager = useOrganizationManager();
+const patchOrganization = usePatchOrganization();
 const memberManager = useMemberManager();
 const membersObjectFetcher = useMembersObjectFetcher();
 const present = usePresent();
@@ -141,6 +142,7 @@ async function sync() {
         organizationManager.value,
         memberManager,
         oauth.value,
+        patch => patchOrganization(patch, { cancelOnUnmount: false }),
     );
 
     loading.value = true;
@@ -226,8 +228,6 @@ async function loadOrganizationMembers() {
     console.log(`platformMembers: ${platformMembers.length}`);
     return platformMembers.map(platformMember => platformMember.member);
 }
-
-const patchOrganization = usePatchOrganization();
 
 /** Persists organization-level sync metadata only for successful runs so warnings are based on trusted data. */
 async function saveExternalSyncData(sgv: SGVGroupAdministration, report: SGVSyncReport) {

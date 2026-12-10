@@ -5,7 +5,7 @@ import { useErrors } from '#errors/useErrors.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePatchPlatform } from '#hooks/usePatchPlatform.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
-import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
+import { usePatchOrganization } from '#organizations/usePatchOrganization';
 import type { Group, MemberResponsibility, PermissionRoleDetailed, PermissionRoleForResponsibility } from '@stamhoofd/structures';
 import { Organization, OrganizationPrivateMetaData, Platform, PlatformConfig, PlatformPrivateConfig, Version } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
@@ -33,7 +33,7 @@ export function usePatchRoles() {
     const platformPatch = ref(Platform.patch({})) as Ref<AutoEncoderPatchType<Platform>>;
     const patchedOrganization = computed(() => organization.value?.patch(organizationPatch.value));
     const patchedPlatform = computed(() => platform.value.patch(platformPatch.value));
-    const organizationManager = useOrganizationManager();
+    const patchOrganization = usePatchOrganization();
     const patchPlatform = usePatchPlatform();
     const saving = ref(false);
     const errors = useErrors();
@@ -146,7 +146,7 @@ export function usePatchRoles() {
         if (organization.value) {
             try {
                 organizationPatch.value.id = organization.value.id;
-                await organizationManager.value.patch(organizationPatch.value);
+                await patchOrganization(organizationPatch.value, { cancelOnUnmount: false });
                 await succeededHandler();
             } catch (e) {
                 errors.errorBox = new ErrorBox(e);

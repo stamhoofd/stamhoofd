@@ -47,7 +47,7 @@ import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { Validator } from '@stamhoofd/components/errors/Validator.ts';
-import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
+import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
 import type { File } from '@stamhoofd/structures';
 import { Organization, OrganizationMetaData, Version } from '@stamhoofd/structures';
 import { computed, ref, shallowRef } from 'vue';
@@ -55,7 +55,7 @@ import { computed, ref, shallowRef } from 'vue';
 type PrivacyType = 'none' | 'file' | 'website';
 
 const baseOrganization = useRequiredOrganization();
-const organizationManager = useOrganizationManager();
+const patchOrganization = usePatchOrganization();
 const dismiss = useDismiss();
 const errorBox = ref<ErrorBox | null>(null);
 const validator = new Validator();
@@ -111,7 +111,7 @@ async function save() {
 
     saving.value = true;
     try {
-        await organizationManager.value.patch(organizationPatch.value);
+        await patchOrganization(organizationPatch.value, { cancelOnUnmount: false });
         organizationPatch.value = Organization.patch({ id: baseOrganization.value.id });
         new Toast('De wijzigingen zijn opgeslagen', 'success green').show();
         await dismiss({ force: true });
