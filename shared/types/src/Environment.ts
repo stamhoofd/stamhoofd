@@ -83,6 +83,9 @@ export type StatisticsEnvironment = {
  * The specific backend environment values, only available in the backend services
  */
 export type BackendSpecificEnvironment = {
+    /** Deployment-specific secret HTTPS URL for a clean monthly invoice pass. */
+    readonly MONTHLY_INVOICE_HEARTBEAT_URL?: string;
+
     /**
      * Overrides `domains.rendererApi` for API-to-renderer PDF requests. Supply a host
      * and optional port, without a scheme or path. Browsers still use `domains.rendererApi`.
