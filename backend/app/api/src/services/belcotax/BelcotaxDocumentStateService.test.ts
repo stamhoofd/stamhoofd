@@ -3,7 +3,7 @@ import { PatchableArray, PatchMap } from '@stamhoofd/common-encoding';
 import type { Endpoint } from '@stamhoofd/node-endpoints';
 import { Request } from '@stamhoofd/node-endpoints';
 import type { Organization, Token } from '@stamhoofd/models';
-import { Document, DocumentTemplate } from '@stamhoofd/models';
+import { BelcotaxConnection, Document, DocumentTemplate } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
 import type { PatchAnswers } from '@stamhoofd/structures';
 import {
@@ -18,7 +18,10 @@ import type { BelcotaxTemplateStatus } from '@stamhoofd/structures/belcotax/Belc
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 
 import { testServer } from '../../../tests/helpers/TestServer.js';
-import { initBelcotaxOrganization } from '../../../tests/init/initBelcotax.js';
+import {
+    belcotaxCompanyNumber,
+    initBelcotaxOrganization,
+} from '../../../tests/init/initBelcotax.js';
 import {
     belcotaxAnswers,
     createBelcotaxDocument,
@@ -105,6 +108,18 @@ describe('BelcotaxDocumentStateService', () => {
 
     async function reload(document: Document) {
         return (await Document.getByID(document.id))!;
+    }
+
+    /**
+     * Publishing and deleting a template that is sent to Belcotax need one
+     */
+    async function saveWorkingConnection() {
+        const connection = new BelcotaxConnection();
+        connection.organizationId = organization.id;
+        connection.companyNumber = belcotaxCompanyNumber;
+        connection.refreshToken = 'refresh-token';
+        connection.validUntil = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        await connection.save();
     }
 
     test('an edit makes a sent document pending and undoing it makes it up to date again', async () => {
@@ -197,6 +212,8 @@ describe('BelcotaxDocumentStateService', () => {
         expect(await getBelcotaxExpectedHash(document)).toBeNull();
         expect(await getStatus(template)).toMatchObject({ pendingCount: 0 });
 
+        await saveWorkingConnection();
+
         await patchTemplate(
             template,
             DocumentTemplatePrivate.patch({ status: DocumentStatus.Published }),
@@ -207,6 +224,7 @@ describe('BelcotaxDocumentStateService', () => {
     });
 
     test('deleting a template cancels its sent documents and restoring it undoes that', async () => {
+        await saveWorkingConnection();
         const template = await createBelcotaxTemplate(organization.id);
         const document = await createBelcotaxDocument(template);
         await markAccepted(document);

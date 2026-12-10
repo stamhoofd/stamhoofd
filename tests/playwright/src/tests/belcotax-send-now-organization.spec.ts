@@ -11,8 +11,8 @@ import { BelcotaxMockBulks } from '@stamhoofd/backend/services/belcotax/local/Be
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { belcotaxRepresentatives, ssoUserPassword } from '@stamhoofd/cli';
-import type { DocumentTemplate, User } from '@stamhoofd/models';
-import { Document, DocumentTemplateFactory, Organization, OrganizationFactory, UserFactory } from '@stamhoofd/models';
+import type { User } from '@stamhoofd/models';
+import { Document, DocumentTemplate, DocumentTemplateFactory, Organization, OrganizationFactory, UserFactory } from '@stamhoofd/models';
 import {
     Address,
     appToUri,
@@ -316,6 +316,31 @@ test.describe('Sending fiscal certificates to Belcotax now @belcotax-send-now', 
         await expect(status.getByTestId('belcotax-result-rejected')).toContainText('Belcotax weigerde de zending', { timeout: 30_000 });
         await expect(status.getByTestId('belcotax-not-up-to-date')).toBeVisible();
         expect(await isBelcotaxUpToDate(document)).toBe(false);
+    });
+
+    test('publishing a draft asks to connect first', async ({ page }) => {
+        template.status = DocumentStatus.Draft;
+        await template.save();
+        await createDocument(template);
+        await openTemplate(page);
+
+        async function publish() {
+            await page.getByText('Document publiceren').click();
+            await page.getByTestId('centered-message').last().getByRole('button', { name: 'Publiceren' }).click();
+        }
+
+        await publish();
+        const dialog = page.getByTestId('centered-message').last();
+        await expect(dialog).toContainText('Eerst koppelen met Belcotax');
+        await expect(dialog).toContainText('Jeugdhuis De Kelder vzw');
+        expect((await DocumentTemplate.getByID(template.id))!.status).toBe(DocumentStatus.Draft);
+
+        await dialog.getByRole('button', { name: 'Nu koppelen' }).click();
+        await loginAtFod(page);
+
+        await publish();
+        await expect(page.getByText('Dit document is zichtbaar in het ledenportaal.')).toBeVisible();
+        expect((await DocumentTemplate.getByID(template.id))!.status).toBe(DocumentStatus.Published);
     });
 
     test('nothing is shown without the feature flag', async ({ page }) => {
