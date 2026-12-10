@@ -139,8 +139,15 @@
             {{ $t('Automatische verwijderingen uitvoeren (zonder dit worden ze enkel gelogd)') }}
         </Checkbox>
 
+        <Checkbox v-model="onlyAdminCanChangeOrganizationName">
+            {{ $t('%Zyq') }}
+        </Checkbox>
+
+        <hr>
+        <h2>{{ $t('Bewaartermijnen') }}</h2>
+
         <Checkbox :model-value="getFeatureFlag('data-retention')" @update:model-value="setFeatureFlag('data-retention', !!$event)">
-            {{ $t('Bewaartermijnen') }}
+            {{ $t('Schermen tonen en plannen vastleggen') }}
         </Checkbox>
 
         <Checkbox :model-value="getFeatureFlag('data-retention-execute')" @update:model-value="setFeatureFlag('data-retention-execute', !!$event)">
@@ -149,10 +156,6 @@
 
         <Checkbox :model-value="getFeatureFlag('data-retention-payments')" @update:model-value="setFeatureFlag('data-retention-payments', !!$event)">
             {{ $t('Betalingen, facturen en aanrekeningen opnemen in de bewaartermijnen (zonder dit worden ze enkel geteld)') }}
-        </Checkbox>
-
-        <Checkbox v-model="onlyAdminCanChangeOrganizationName">
-            {{ $t('%Zyq') }}
         </Checkbox>
     </SaveView>
 </template>
