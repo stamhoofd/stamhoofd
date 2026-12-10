@@ -1,7 +1,6 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
-import { ArrayDecoder, deepSetArray } from '@stamhoofd/common-encoding';
-import { Group, LimitedFilteredRequest, Organization, OrganizationAdmins, OrganizationRegistrationPeriod, PaginatedResponseDecoder, RegistrationPeriod, RegistrationPeriodList, SortItemDirection } from '@stamhoofd/structures';
-import { Sorter } from '@stamhoofd/utility';
+import { ArrayDecoder } from '@stamhoofd/common-encoding';
+import { Group, Organization } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
 import { inject, toRef } from 'vue';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
@@ -44,101 +43,6 @@ export class OrganizationManager {
 
     async forceUpdate() {
         await this.$context.fetchOrganization(false);
-    }
-
-    /**
-     * @deprecated
-     * Use useFetchOrganizationRegistrationPeriods for the combined period list.
-     */
-    async loadPeriods(force = false, shouldRetry?: boolean, owner?: any) {
-        if (!force && this.organization.periods) {
-            return this.organization.periods;
-        }
-
-        // Load last 5 years
-        const startDate = new Date();
-        startDate.setFullYear(startDate.getFullYear() - 6);
-
-        // Improve http caching
-        startDate.setDate(1);
-        startDate.setMonth(0);
-        startDate.setHours(0, 0, 0, 0);
-
-        // Load periods
-        const periodsResponse = await this.$context.authenticatedServer.request({
-            method: 'GET',
-            path: '/registration-periods',
-            query: new LimitedFilteredRequest({
-                filter: {
-                    startDate: {
-                        $gt: startDate,
-                    },
-                },
-                limit: 10,
-                sort: [
-                    {
-                        key: 'startDate',
-                        order: SortItemDirection.DESC,
-                    },
-                    {
-                        key: 'id',
-                        order: SortItemDirection.ASC,
-                    },
-                ],
-            }),
-            decoder: new PaginatedResponseDecoder(
-                new ArrayDecoder(RegistrationPeriod as Decoder<RegistrationPeriod>),
-                LimitedFilteredRequest,
-            ),
-            owner,
-            shouldRetry: shouldRetry ?? false,
-        });
-
-        const periods = periodsResponse.data.results;
-        let organizationPeriods: OrganizationRegistrationPeriod[] = [];
-
-        if (periods.length !== 0) {
-            const response = await this.$context.authenticatedServer.request({
-                method: 'GET',
-                path: '/organization/registration-periods',
-                query: new LimitedFilteredRequest({
-                    filter: {
-                        periodId: {
-                            $in: periods.map(p => p.id),
-                        },
-                    },
-                    limit: 20,
-                    sort: [
-                        {
-                            key: 'id',
-                            order: SortItemDirection.ASC,
-                        },
-                    ],
-                }),
-                decoder: new PaginatedResponseDecoder(
-                    new ArrayDecoder(OrganizationRegistrationPeriod as Decoder<OrganizationRegistrationPeriod>),
-                    LimitedFilteredRequest,
-                ),
-                owner,
-                shouldRetry: shouldRetry ?? false,
-            });
-            organizationPeriods = response.data.results;
-        }
-
-        organizationPeriods.sort((a, b) => Sorter.byDateValue(a.period.startDate, b.period.startDate));
-
-        const list = RegistrationPeriodList.create({
-            organizationPeriods: organizationPeriods,
-            periods: periods,
-        });
-
-        if (this.organization.periods) {
-            this.organization.periods?.deepSet(list);
-        } else {
-            this.organization.periods = list;
-        }
-
-        return list;
     }
 
     async loadArchivedGroups({ owner }: { owner?: any }) {
