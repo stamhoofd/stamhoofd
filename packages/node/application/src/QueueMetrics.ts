@@ -1,22 +1,26 @@
-import { onApplicationMeter } from './metrics.js';
 /**
- * Pending depth and oldest-item age for process-local queues, alongside worker
- * execution metrics.
+ * Pending depth, oldest-item age and wait duration for process-local queues,
+ * alongside worker execution metrics.
  *
  * @packageDocumentation
  */
 
-import type { Meter } from '@opentelemetry/api';
+import type { Histogram, Meter } from '@opentelemetry/api';
+import { durationOptions, onApplicationMeter } from './metrics.js';
 import { WorkerMetrics } from './WorkerMetrics.js';
 
 type Queue = 'in_process' | 'throttled_batch';
+type WaitOutcome = 'dequeued' | 'canceled';
 
 /** Handle for the remaining pending items from one enqueue operation. */
 export interface PendingQueueItems {
     /** Number of items from this group still waiting. */
     readonly count: number;
-    /** Remove the given number of items, or all remaining items by default. */
-    removeFromPending(size?: number): void;
+    /**
+     * Record wait duration and remove the given number of items, or all remaining items by default.
+     * Use the default `dequeued` outcome at dispatch and `canceled` if the work will not run.
+     */
+    removeFromPending(size?: number, outcome?: WaitOutcome): void;
 }
 
 /**
@@ -33,19 +37,22 @@ export interface PendingQueueItems {
  */
 export class QueueMetrics extends WorkerMetrics {
     private static readonly queues = new Map<Queue, QueueMetrics>();
-    private static enabled = false;
+    private static waitDuration?: Histogram;
     private readonly pending = new Set<{ since: number }>();
     private depth = 0;
 
     /** Registers the queue for pending and execution metrics. */
-    constructor(queue: Queue) {
+    constructor(private readonly queue: Queue) {
         super(queue);
         QueueMetrics.queues.set(queue, this);
     }
 
-    /** Installs scrape-time observations for pending depth and oldest-item age. */
+    /** Installs wait duration and scrape-time observations for pending depth and oldest-item age. */
     static override enable(meter: Meter) {
-        QueueMetrics.enabled = true;
+        QueueMetrics.waitDuration = meter.createHistogram(
+            'stamhoofd.queue.wait.duration.milliseconds',
+            durationOptions,
+        );
         const depth = meter.createObservableGauge('stamhoofd.queue.pending');
         const age = meter.createObservableGauge('stamhoofd.queue.oldest_pending.milliseconds', {
             unit: 'ms',
@@ -64,7 +71,7 @@ export class QueueMetrics extends WorkerMetrics {
 
     /** Stops tracking new pending groups. Existing handles can still remove their items. */
     static override disable() {
-        QueueMetrics.enabled = false;
+        QueueMetrics.waitDuration = undefined;
     }
 
     /**
@@ -73,7 +80,8 @@ export class QueueMetrics extends WorkerMetrics {
      * when they start or leave the queue without running.
      */
     trackPending(count: number): PendingQueueItems | undefined {
-        if (!QueueMetrics.enabled) return;
+        const waitDuration = QueueMetrics.waitDuration;
+        if (!waitDuration) return;
         const token = { since: performance.now() };
         this.pending.add(token);
         this.depth += count;
@@ -82,11 +90,15 @@ export class QueueMetrics extends WorkerMetrics {
             get count() {
                 return count;
             },
-            /** Removes a partial batch or all items still represented by the handle. */
-            removeFromPending: (size = count) => {
+            removeFromPending: (size = count, outcome = 'dequeued') => {
                 this.depth -= size;
                 count -= size;
                 if (!count) this.pending.delete(token);
+                const elapsed = performance.now() - token.since;
+                const attributes = { worker: this.queue, outcome };
+                for (let i = 0; i < size; i++) {
+                    waitDuration.record(elapsed, attributes);
+                }
             },
         };
     }

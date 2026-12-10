@@ -40,6 +40,8 @@ const sample = (text: string, name: string, worker: string, outcome?: string) =>
     return line ? Number(line.split(' ').at(-1)) : undefined;
 };
 
+const queueWait = 'queue_wait_duration_milliseconds';
+
 it('scrapes waiting, running, skipped and failed work without exposing dynamic queue keys', async () => {
     const key = 'change-member/private@example.com';
     let release!: () => void;
@@ -82,6 +84,9 @@ it('scrapes waiting, running, skipped and failed work without exposing dynamic q
         ).toBeGreaterThan(age);
 
         QueueHandler.abort(key, new Error('private-abort'));
+        const canceled = await scrape();
+        expect(sample(canceled, 'queue_pending', 'in_process')).toBe(0);
+        expect(sample(canceled, `${queueWait}_count`, 'in_process', 'canceled')).toBe(1);
         release();
         expect((await Promise.allSettled([active, queued])).map((s) => s.status)).toEqual([
             'rejected',
@@ -112,4 +117,48 @@ it('scrapes waiting, running, skipped and failed work without exposing dynamic q
     } finally {
         release();
     }
+});
+
+it('records item wait durations for backlogs that clear before a scrape, without tracing', async () => {
+    let now = performance.now();
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const key = 'private-short-backlog';
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    const active = QueueHandler.schedule(key, () => gate);
+    const reason = new Error('private-cancellation');
+    const rejected = expect(QueueHandler.schedule(key, async () => {})).rejects.toBe(reason);
+    now += 20;
+    QueueHandler.cancel(key, reason);
+    now += 10;
+    QueueHandler.cancel(key, reason);
+    const queued = QueueHandler.schedule(key, async () => {});
+    now += 40;
+    release();
+    await Promise.all([active, rejected, queued]);
+
+    const batch = new ThrottledQueue(
+        () => {
+            now += 50;
+        },
+        { maxBatchSize: 2 },
+    );
+    batch.addItem(key);
+    now += 10;
+    batch.addItems([key, 'second', 'third', 'fourth']);
+    await batch.wait();
+
+    const done = await scrape();
+    for (const { worker, outcome, count, sum } of [
+        { worker: 'in_process', outcome: 'dequeued', count: 2, sum: 40 },
+        { worker: 'in_process', outcome: 'canceled', count: 1, sum: 20 },
+        { worker: 'throttled_batch', outcome: 'dequeued', count: 4, sum: 110 },
+    ]) {
+        expect(sample(done, 'queue_pending', worker)).toBe(0);
+        expect(sample(done, `${queueWait}_count`, worker, outcome)).toBe(count);
+        expect(sample(done, `${queueWait}_sum`, worker, outcome)).toBeCloseTo(sum);
+    }
+    expect(done).not.toContain(key);
 });

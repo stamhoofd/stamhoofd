@@ -219,6 +219,8 @@ export class QueueHandler {
             // This doesn't interfere any running items
             for (const item of q.items) {
                 item.canceled = true;
+                item.pending?.removeFromPending(undefined, 'canceled');
+                item.pending = undefined;
                 item.handler = () => {
                     return Promise.reject(
                         error ??
