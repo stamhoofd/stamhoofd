@@ -38,7 +38,7 @@
         "@stamhoofd/structures": "workspace:*",
         "@stamhoofd/types": "workspace:*",
         "@stamhoofd/utility": "workspace:*",
-        "mysql2": "3.26.0"
+        "mysql2": "3.26.5"
     },
     "devDependencies": {
         "oxlint-plugin-stamhoofd": "workspace:*",
