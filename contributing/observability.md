@@ -85,6 +85,27 @@ completedQueries?.add(1);
 
 Use a histogram instead when the question is “how long do queries usually take?” Recording a measurement does not upload it; the application must configure collection for that meter.
 
+### Linux process memory attribution
+
+With application Prometheus metrics enabled (`STAM_METRICS_PORT`), set
+`STAM_METRICS_LINUX_MEMORY=1` at process startup to add two Linux-only gauges,
+in bytes:
+
+- `stamhoofd.process.proportional.resident.memory.bytes`: Linux `Pss`, which
+  counts private resident pages and a proportional share of shared resident
+  pages.
+- `stamhoofd.process.private.resident.memory.bytes`: Linux `Private_Clean` plus
+  `Private_Dirty`, the resident memory accounted as private to this process.
+
+Both exclude swap and explicit hugetlb pages. Each refresh reads
+[`/proc/self/smaps_rollup`](https://docs.kernel.org/filesystems/proc.html) once.
+The kernel reports `kB`; each unit is 1,024 bytes.
+The kernel still walks page tables, which can be costly for large processes,
+so sampling is opt-in. The read is asynchronous, overlapping scrapes share a
+refresh, and results are reused for 60 seconds after each attempt. A scrape that
+triggers a refresh waits for it. Missing or unreadable values are omitted until
+a successful sample; no reads occur on other platforms or between scrapes.
+
 ### Checkout submissions
 
 `stamhoofd.checkout.attempts` counts decoded requests entering `PlaceOrderEndpoint`
