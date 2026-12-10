@@ -219,8 +219,6 @@
                 "check-inputs",
                 "eslint-plugin-stamhoofd#check-inputs",
                 "oxlint-plugin-stamhoofd#check-inputs",
-                "@stamhoofd/components#build:types",
-                "@stamhoofd/components#check-inputs",
             ],
             "cache": true,
             "outputs": [],
@@ -230,12 +228,7 @@
             "dependsOn": ["^check-inputs"],
         },
         "typecheck": {
-            "dependsOn": [
-                "build:types",
-                "check-inputs",
-                "@stamhoofd/components#build:types",
-                "@stamhoofd/components#check-inputs",
-            ],
+            "dependsOn": ["build:types", "check-inputs"],
             "cache": true,
             "outputs": [".cache/typecheck*.tsbuildinfo"],
         },
