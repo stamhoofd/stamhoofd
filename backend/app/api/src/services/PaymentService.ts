@@ -17,6 +17,7 @@ import {
     Platform,
     UsedRegisterCode,
 } from '@stamhoofd/models';
+import { SQL } from '@stamhoofd/node-sql';
 import { sendEmailTemplate } from '../helpers/EmailBuilder.js';
 import { QueueHandler } from '@stamhoofd/queues';
 import type {
@@ -67,6 +68,11 @@ import { STPackageService } from './STPackageService.js';
 import { OrganizationAdminService } from './OrganizationAdminService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
+const pendingPaymentStatuses = [PaymentStatus.Created, PaymentStatus.Pending];
+const onlineMethodsExceptDirectDebit = Object.values(PaymentMethod).filter(
+    (method) => PaymentMethodHelper.isOnline(method) && method !== PaymentMethod.DirectDebit,
+);
+const dayMs = 24 * 60 * 60 * 1000;
 
 type LoadedBalanceItemPayment = BalanceItemPayment & { balanceItem: BalanceItem; payment: Payment };
 
@@ -917,40 +923,35 @@ export class PaymentService {
         });
     }
 
-    static isManualExpired(status: PaymentStatus, payment: Payment) {
-        if (
-            (status === PaymentStatus.Pending || status === PaymentStatus.Created) &&
-            payment.method !== PaymentMethod.DirectDebit
-        ) {
-            // If payment is not succeeded after one day, mark as failed
-            if (payment.createdAt < new Date(new Date().getTime() - 60 * 1000 * 60 * 24)) {
-                return true;
-            }
-        }
-
-        // DirectDebit expires after 3 weeks
-        if (
-            (status === PaymentStatus.Pending || status === PaymentStatus.Created) &&
-            payment.method === PaymentMethod.DirectDebit
-        ) {
-            // If payment is not succeeded after one day, mark as failed
-            if (payment.createdAt < new Date(new Date().getTime() - 60 * 1000 * 60 * 24 * 7 * 3)) {
-                return true;
-            }
-        }
-
+    private static manualExpiryCutoff(method: PaymentMethod, now: Date) {
         if (STAMHOOFD.environment === 'development') {
-            // In development, we expire all direct debits and other paymetns after 1 hour, because they need manual changes
-            // otherwise they will remain stuck in the dev environment, poluting the UI
-            if (status === PaymentStatus.Pending || status === PaymentStatus.Created) {
-                // If payment is not succeeded after one day, mark as failed
-                if (payment.createdAt < new Date(new Date().getTime() - 60 * 1000 * 60)) {
-                    return true;
-                }
-            }
+            return new Date(now.getTime() - 60 * 60 * 1000);
         }
+        return new Date(now.getTime() - (method === PaymentMethod.DirectDebit ? 21 : 1) * dayMs);
+    }
 
-        return false;
+    static isManualExpired(status: PaymentStatus, payment: Payment) {
+        return (
+            pendingPaymentStatuses.includes(status) &&
+            payment.createdAt < this.manualExpiryCutoff(payment.method, new Date())
+        );
+    }
+
+    /** Regular online payments still awaiting a result past the local expiry cutoff. */
+    static overdueOnlinePaymentsFilter(now: Date) {
+        return SQL.where('status', pendingPaymentStatuses)
+            .and('type', PaymentType.Payment)
+            .and(
+                SQL.where('method', onlineMethodsExceptDirectDebit)
+                    .and('createdAt', '<', this.manualExpiryCutoff(PaymentMethod.Bancontact, now))
+                    .or(
+                        SQL.where('method', PaymentMethod.DirectDebit).and(
+                            'createdAt',
+                            '<',
+                            this.manualExpiryCutoff(PaymentMethod.DirectDebit, now),
+                        ),
+                    ),
+            );
     }
 
     /**
