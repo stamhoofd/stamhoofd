@@ -31,6 +31,7 @@ import './service-fees.js';
 import './members-fees.js';
 import './stripe-invoices.js';
 import './settlement-sync.js';
+import './payment-backlog-metrics.js';
 import './transfer-fees.js';
 import './drip-emails.js';
 import './update-organization-future-events.js';
