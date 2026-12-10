@@ -1,4 +1,5 @@
 import { PrometheusExporter } from '@opentelemetry/exporter-prometheus';
+import { linuxMemoryProducer } from './linux-memory.js';
 
 /** Each service instance listens on its deployment-assigned loopback port. */
 export function prometheusReader() {
@@ -9,6 +10,9 @@ export function prometheusReader() {
         process.stderr.write('Invalid STAM_METRICS_PORT; application metrics are disabled.\n');
         return;
     }
+    // The SDK's cumulative observable gauges retain the last value when a
+    // callback skips an observation. A producer can omit unavailable samples.
+    const linuxMemory = linuxMemoryProducer();
     return new PrometheusExporter(
         {
             host: '127.0.0.1',
@@ -16,6 +20,7 @@ export function prometheusReader() {
             withoutTargetInfo: true,
             withoutScopeInfo: true,
             withResourceConstantLabels: /^service\.name$/,
+            metricProducers: linuxMemory ? [linuxMemory] : undefined,
         },
         (error) => {
             if (error) process.stderr.write('Application metrics listener could not be started.\n');
