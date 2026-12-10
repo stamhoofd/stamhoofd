@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { fork, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -39,6 +39,36 @@ it.each([
     expect(child.status, child.stderr).toBe(0);
     expect(child.stdout).toBe('ready\n');
 });
+
+it.skipIf(process.platform === 'win32').each([
+    ['SIGINT', true, 0, null],
+    ['SIGTERM', true, 0, null],
+    ['SIGINT', false, null, 'SIGINT'],
+    ['SIGTERM', false, null, 'SIGTERM'],
+    ['SIGKILL', true, null, 'SIGKILL'],
+] as const)(
+    'preserves %s supervisor exit status (app handles shutdown: %s)',
+    async (signal, graceful, code, exitSignal) => {
+        const child = fork(
+            fileURLToPath(new URL('../bin/run.js', import.meta.url)),
+            [
+                fileURLToPath(new URL('../tests/supervisor-signals.mjs', import.meta.url)),
+                ...(graceful ? ['graceful'] : []),
+            ],
+            { env: {}, execArgv: [], silent: true, signal: AbortSignal.timeout(5000) },
+        );
+        try {
+            const [message] = await once(child, 'message');
+            expect(message).toBe('ready');
+            const closed = once(child, 'close');
+            expect(child.kill(signal)).toBe(true);
+            expect(await closed).toEqual([code, exitSignal]);
+        } finally {
+            child.kill('SIGKILL');
+        }
+    },
+    10000,
+);
 
 it.each([undefined, '', 'invalid', '-1', '1.01', 'Infinity'])(
     'uses the default 10%% root ratio for sampler argument %s',
