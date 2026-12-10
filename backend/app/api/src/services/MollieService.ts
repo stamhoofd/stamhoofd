@@ -33,6 +33,7 @@ import type {
     RefundResponseStatus,
 } from 'mollie-api-typescript/models';
 import { Context } from '../helpers/Context.js';
+import { mollieHttpClient } from '../helpers/mollieHttpClient.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -56,6 +57,7 @@ export class MollieService {
         this.client = new Client({
             security: { advancedAccessToken: accessToken },
             testmode: this.testMode,
+            httpClient: mollieHttpClient,
         });
         this.createdAt = new Date();
     }

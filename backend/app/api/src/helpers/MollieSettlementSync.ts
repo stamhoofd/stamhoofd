@@ -8,9 +8,10 @@ import type { AbortSignal } from '@stamhoofd/queues';
 import { PaymentProvider } from '@stamhoofd/structures';
 import { SettlementChargeType } from '@stamhoofd/structures/settlements/SettlementChargeType.js';
 import { SettlementStatus } from '@stamhoofd/structures/settlements/SettlementStatus.js';
-import axios from 'axios';
+import axios, { type AxiosResponse } from 'axios';
 
 import { SettlementService } from '../services/SettlementService.js';
+import { measurePaymentProviderRequest } from './PaymentProviderMetrics.js';
 import type { SettlementSyncSummary } from './ProviderSettlementSyncRunner.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -114,6 +115,12 @@ type MollieSettlementEntryJSON = {
     id: string;
 };
 
+/** Each page embeds the collection requested by the current settlement walk. */
+type MolliePage<T> = {
+    _embedded: T;
+    _links: { next?: { href: string } | null };
+};
+
 /**
  * Walks the settlements of one Mollie account: payments, refunds and chargebacks become
  * payment_settlements rows, and the legacy blob is written in the same pass. A second walk over
@@ -169,7 +176,7 @@ export class MollieSettlementSync {
         while (url) {
             abort?.throwIfAborted();
 
-            const request = await this.#get(url);
+            const request = await this.#get<{ settlements: MollieSettlement[] }>(url);
 
             if (request.status !== 200) {
                 logger.emit({
@@ -179,9 +186,7 @@ export class MollieSettlementSync {
                 return range;
             }
 
-            const settlements = request.data._embedded?.settlements as
-                | MollieSettlement[]
-                | undefined;
+            const settlements: MollieSettlement[] | undefined = request.data._embedded?.settlements;
             if (!settlements) {
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
@@ -249,7 +254,7 @@ export class MollieSettlementSync {
                 }
             }
 
-            const next = request.data._links?.next?.href as string | undefined;
+            const next: string | undefined = request.data._links?.next?.href;
             url = settlements.length > 0 && next ? next : null;
         }
 
@@ -257,15 +262,18 @@ export class MollieSettlementSync {
     }
 
     /**
-     * The token can expire during a long walk: refresh it (if needed) before every request.
+     * Refresh the token before timing each page so token requests are measured separately.
      */
-    async #get(url: string) {
+    async #get<T>(url: string): Promise<AxiosResponse<MolliePage<T>>> {
         await this.token.refreshIfNeeded();
-        return await axios.get(url, {
+        const config = {
             headers: {
                 Authorization: 'Bearer ' + this.token.accessToken,
             },
-        });
+        };
+        return await measurePaymentProviderRequest('mollie', () =>
+            axios.get<MolliePage<T>>(url, config),
+        );
     }
 
     async #syncSettlement(settlement: MollieSettlement, abort: AbortSignal) {
@@ -361,7 +369,9 @@ export class MollieSettlementSync {
         while (url) {
             abort?.throwIfAborted();
 
-            const request = await this.#get(url);
+            const request = await this.#get<{ balance_transactions: MollieBalanceTransaction[] }>(
+                url,
+            );
 
             if (request.status !== 200) {
                 logger.emit({
@@ -371,9 +381,8 @@ export class MollieSettlementSync {
                 return;
             }
 
-            const transactions = request.data._embedded?.balance_transactions as
-                | MollieBalanceTransaction[]
-                | undefined;
+            const transactions: MollieBalanceTransaction[] | undefined =
+                request.data._embedded?.balance_transactions;
             if (!transactions) {
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
@@ -407,7 +416,7 @@ export class MollieSettlementSync {
                 await this.#storeTransactionFee(transaction, createdAt, touchedSettlementIds);
             }
 
-            const next = request.data._links?.next?.href as string | undefined;
+            const next: string | undefined = request.data._links?.next?.href;
             url = transactions.length > 0 && next ? next : null;
         }
     }
@@ -490,7 +499,7 @@ export class MollieSettlementSync {
     ) {
         const limit = 250;
 
-        const request = await this.#get(
+        const request = await this.#get<Record<typeof resource, MollieSettlementEntryJSON[]>>(
             'https://api.mollie.com/v2/settlements/' +
                 settlement.id +
                 '/' +
@@ -501,7 +510,7 @@ export class MollieSettlementSync {
         );
 
         if (request.status === 200) {
-            const entries = request.data._embedded[resource] as MollieSettlementEntryJSON[];
+            const entries = request.data._embedded[resource];
 
             for (const entry of entries) {
                 // Between two entries is a safe point to stop: the settlement only claims to be
