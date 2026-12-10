@@ -114,14 +114,6 @@ export class SessionContext implements RequestMiddleware {
         return this.user?.permissions?.forOrganization(this.organization, this.platform, this.user?.email ?? null) ?? null;
     }
 
-    /**
-     * @deprecated
-     * Use auth
-     */
-    get organizationAuth() {
-        return this.auth;
-    }
-
     _auth: ContextPermissions | null = null;
     get auth() {
         if (!this._auth) {
