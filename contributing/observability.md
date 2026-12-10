@@ -155,6 +155,33 @@ serializes checks in one API process, and retries that load a succeeded payment
 do not add a sample. Replicas can observe the same transition concurrently, so
 the histogram is not a count of unique successful payments.
 
+### Payment and settlement backlogs
+
+The API's `payment-backlog-metrics` cron refreshes these unlabeled gauges on the
+regular cron cadence (every five minutes in production, where crons and the
+application meter are enabled). Scrapes read the last successful in-memory
+snapshot without querying MySQL. Before the first successful refresh the gauges
+are absent; a failed refresh leaves the previous snapshot and is logged as a cron
+failure. A measured empty backlog has a count and age of zero.
+
+- `stamhoofd.payment.overdue_pending.count` and
+  `stamhoofd.payment.overdue_pending.oldest_age.seconds` cover regular payments
+  using an online method and still in `Created` or `Pending` beyond the local
+  expiry cutoff. This is one day after creation, or three weeks for direct debit
+  (one hour for either in development). Age is measured from payment creation.
+- `stamhoofd.settlement.unresolved.count` and
+  `stamhoofd.settlement.unresolved.oldest_age.seconds` use the same filters as
+  the nightly problem report: paid platform Stripe payouts with a nonzero
+  unexplained amount, paid platform payouts still unsynced with a nonzero
+  unexplained amount, and paid payouts with fees still uninvoiced after 31 days
+  when automatic fee invoicing is enabled. A payout in more than one category
+  counts once, without the email's per-category cap. Without a platform
+  membership organization the report's scope is empty. Age is measured from
+  the payout's settlement date.
+
+Each age is measured at refresh time. These are database totals: API replicas
+with cron enabled can report the same backlog, so do not sum across replicas.
+
 ## Heartbeats: did scheduled work finish on time?
 
 Send a success heartbeat only after the scheduled work completes. For a backup, the order matters (pseudocode):
