@@ -61,8 +61,10 @@ import { v4 as uuidv4 } from 'uuid';
 import { SessionService } from '../../../services/SessionService.js';
 
 import { MollieMocker } from '../../../../tests/helpers/MollieMocker.js';
+import { withCheckoutMetrics } from '../../../../tests/helpers/collectCheckoutMetrics.js';
 import { StripeMocker } from '../../../../tests/helpers/StripeMocker.js';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
+import { MollieService } from '../../../services/MollieService.js';
 import { PatchWebshopOrdersEndpoint } from '../dashboard/webshops/PatchWebshopOrdersEndpoint.js';
 import { GetOrderEndpoint } from './GetOrderEndpoint.js';
 import { customerOrderLimiter, PlaceOrderEndpoint } from './PlaceOrderEndpoint.js';
@@ -866,6 +868,78 @@ describe('Endpoint.PlaceOrderEndpoint', () => {
                 customer,
             });
         }
+
+        test('checkout metrics count completed, pending, rejected and failed order submissions', async () => {
+            const post = (body: OrderData, webshopId = webshop.id) =>
+                testServer.test(
+                    endpoint,
+                    Request.buildJson(
+                        'POST',
+                        `/webshop/${webshopId}/order`,
+                        organization.getApiHost(),
+                        body,
+                    ),
+                );
+
+            await withCheckoutMetrics(async (collect) => {
+                for (const method of [
+                    PaymentMethod.Transfer,
+                    PaymentMethod.PointOfSale,
+                    PaymentMethod.Unknown,
+                ]) {
+                    const body = buildOrderData();
+                    body.paymentMethod = method;
+                    if (method === PaymentMethod.Unknown) {
+                        body.cart.items[0].productPrice = freeProductPrice;
+                    }
+                    const response = await post(body);
+                    expect(response.body.order.validAt).not.toBeNull();
+                    if (method === PaymentMethod.Unknown) {
+                        expect(response.body.order.payment).toBeNull();
+                    } else {
+                        expect(response.body.order.payment).toMatchObject({
+                            method,
+                            status: PaymentStatus.Created,
+                        });
+                    }
+                }
+
+                // The provider payment is pending even without a checkout URL.
+                const checkoutUrl = vi
+                    .spyOn(MollieService, 'getCheckoutUrl')
+                    .mockReturnValueOnce(null);
+                try {
+                    const pending = await post(buildOrderData());
+                    expect(pending.body.paymentUrl).toBeNull();
+                    expect(pending.body.order.validAt).toBeNull();
+                    expect(pending.body.order.payment).toMatchObject({
+                        provider: PaymentProvider.Mollie,
+                        status: PaymentStatus.Created,
+                    });
+                } finally {
+                    checkoutUrl.mockRestore();
+                }
+
+                await expect(post(buildOrderData(), uuidv4())).rejects.toThrow(
+                    STExpect.errorWithCode('not_found'),
+                );
+                const failure = new Error('Webshop storage unavailable');
+                const lookup = vi.spyOn(Webshop, 'getByID').mockRejectedValueOnce(failure);
+                try {
+                    await expect(post(buildOrderData())).rejects.toBe(failure);
+                } finally {
+                    lookup.mockRestore();
+                }
+
+                expect(await collect()).toEqual([
+                    'stamhoofd.checkout.attempts{flow=webshop} 6',
+                    'stamhoofd.checkout.outcomes{flow=webshop,outcome=completed} 3',
+                    'stamhoofd.checkout.outcomes{flow=webshop,outcome=pending_payment} 1',
+                    'stamhoofd.checkout.outcomes{flow=webshop,outcome=rejected} 1',
+                    'stamhoofd.checkout.outcomes{flow=webshop,outcome=technical_failure} 1',
+                ]);
+            });
+        });
 
         test('Placing an order via Mollie returns the checkout url and the order is validated once paid', async () => {
             const r = Request.buildJson(

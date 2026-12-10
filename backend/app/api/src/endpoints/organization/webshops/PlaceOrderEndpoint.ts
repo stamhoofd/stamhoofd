@@ -39,6 +39,7 @@ import {
 import { Formatter } from '@stamhoofd/utility';
 
 import { BuckarooHelper } from '../../../helpers/BuckarooHelper.js';
+import { recordCheckout, type CheckoutResult } from '../../../helpers/CheckoutMetrics.js';
 import { Context } from '../../../helpers/Context.js';
 import { clearOrderReservations } from '../../../helpers/clearOrderReservations.js';
 import { ServiceFeeHelper } from '../../../helpers/ServiceFeeHelper.js';
@@ -128,6 +129,12 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
     }
 
     async handle(request: DecodedRequest<Params, Query, Body>) {
+        return recordCheckout('webshop', () => this.placeOrder(request));
+    }
+
+    private async placeOrder(
+        request: DecodedRequest<Params, Query, Body>,
+    ): Promise<CheckoutResult<Response<ResponseBody>>> {
         const organization = await Context.setOrganizationScope();
 
         // Before the stock queue, so rejected requests don't delay other customers
@@ -516,7 +523,7 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                 // Update the cached pricePending of the balance item, so the unresolved payment is visible
                 await BalanceItemService.updatePaidAndPending([balanceItem]);
 
-                return new Response(
+                const response = new Response(
                     OrderResponse.create({
                         paymentUrl: paymentUrl,
                         paymentQRCode,
@@ -526,6 +533,10 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                         }),
                     }),
                 );
+                return {
+                    response,
+                    outcome: order.validAt === null ? 'pending_payment' : 'completed',
+                };
             }
         } catch (e) {
             // Mark order as failed to release stock
@@ -535,10 +546,11 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
             throw e;
         }
 
-        return new Response(
+        const response = new Response(
             OrderResponse.create({
                 order: order.getStructureWithoutPayment(),
             }),
         );
+        return { response, outcome: 'completed' };
     }
 }

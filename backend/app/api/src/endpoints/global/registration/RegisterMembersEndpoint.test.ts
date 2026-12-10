@@ -47,6 +47,8 @@ import {
     OrganizationPackages,
     PaymentCustomer,
     PaymentMethod,
+    PaymentProvider,
+    PaymentStatus,
     Permissions,
     ReduceablePrice,
     RegisterItemOption,
@@ -54,6 +56,7 @@ import {
     GroupType,
     STPackageStatus,
     STPackageType,
+    TransferSettings,
     UitpasNumberDetails,
     UitpasSocialTariff,
     UitpasSocialTariffStatus,
@@ -66,6 +69,7 @@ import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { v4 as uuidv4 } from 'uuid';
 import { assertBalances } from '../../../../tests/assertions/assertBalances.js';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
+import { withCheckoutMetrics } from '../../../../tests/helpers/collectCheckoutMetrics.js';
 import { initAdmin, initPermissionRole, initUitpasApi } from '../../../../tests/init/index.js';
 import { initPayconiq } from '../../../../tests/init/initPayconiq.js';
 import { Context } from '../../../helpers/Context.js';
@@ -4222,6 +4226,64 @@ describe('Endpoint.RegisterMembers', () => {
             });
         }
 
+        test('checkout metrics distinguish activated registrations from provider-pending registrations', async () => {
+            const { organization } = await initOrganization();
+            const paymentConfiguration = organization.meta.registrationPaymentConfiguration;
+            paymentConfiguration.paymentMethods.push(PaymentMethod.Transfer);
+            paymentConfiguration.transferSettings = TransferSettings.create({
+                iban: 'BE56587127952688',
+            });
+            await initPayconiq({ organization });
+            const group = await new GroupFactory({
+                organization,
+                price: 1500,
+                maxMembers: 4,
+            }).create();
+            const freeGroup = await new GroupFactory({ organization, price: 0 }).create();
+            const users = await initUsers({ organization, amount: 4 });
+
+            await withCheckoutMetrics(async (collect) => {
+                const methods = [
+                    PaymentMethod.Transfer,
+                    PaymentMethod.PointOfSale,
+                    PaymentMethod.Unknown,
+                    PaymentMethod.Payconiq,
+                ];
+                for (const [index, paymentMethod] of methods.entries()) {
+                    const { member, token } = users[index];
+                    const body = buildBody({
+                        organization,
+                        group: paymentMethod === PaymentMethod.Unknown ? freeGroup : group,
+                        member,
+                        paymentMethod,
+                    });
+                    const response = await post(body, organization, token);
+                    if (paymentMethod === PaymentMethod.Payconiq) {
+                        expect(response.body.registrations[0].registeredAt).toBeNull();
+                        expect(response.body.payment).toMatchObject({
+                            provider: PaymentProvider.Payconiq,
+                            status: PaymentStatus.Created,
+                        });
+                    } else {
+                        expect(response.body.registrations[0].registeredAt).toBeInstanceOf(Date);
+                        expect(response.body.payment).toMatchObject({
+                            method: paymentMethod,
+                            provider: null,
+                            status:
+                                paymentMethod === PaymentMethod.Unknown
+                                    ? PaymentStatus.Succeeded
+                                    : PaymentStatus.Created,
+                        });
+                    }
+                }
+                expect(await collect()).toEqual([
+                    'stamhoofd.checkout.attempts{flow=registration} 4',
+                    'stamhoofd.checkout.outcomes{flow=registration,outcome=completed} 3',
+                    'stamhoofd.checkout.outcomes{flow=registration,outcome=pending_payment} 1',
+                ]);
+            });
+        });
+
         /**
          * A group without a maximum, but with a limited and an unlimited price: only the limited price can sell out.
          */
@@ -5643,16 +5705,25 @@ describe('Endpoint.RegisterMembers', () => {
                 await expectNothingCreated({ organization, group, member });
             });
 
-            test('A checkout is refused when it waited too long in the queue', async () => {
-                const { organization, group, member, response, releaseQueue } =
-                    await startQueuedCheckout();
+            test('checkout metrics count an overdue queued checkout as unavailable', async () => {
+                await withCheckoutMetrics(async (collect) => {
+                    const { organization, group, member, response, releaseQueue } =
+                        await startQueuedCheckout();
+                    expect(await collect()).toEqual([
+                        'stamhoofd.checkout.attempts{flow=registration} 1',
+                    ]);
 
-                const now = Date.now.bind(Date);
-                vitest.spyOn(Date, 'now').mockImplementation(() => now() + 35_000);
-                await releaseQueue();
+                    const now = Date.now.bind(Date);
+                    vitest.spyOn(Date, 'now').mockImplementation(() => now() + 35_000);
+                    await releaseQueue();
 
-                await expect(response).rejects.toThrow(STExpect.errorWithCode('too_busy'));
-                await expectNothingCreated({ organization, group, member });
+                    await expect(response).rejects.toThrow(STExpect.errorWithCode('too_busy'));
+                    await expectNothingCreated({ organization, group, member });
+                    expect(await collect()).toEqual([
+                        'stamhoofd.checkout.attempts{flow=registration} 1',
+                        'stamhoofd.checkout.outcomes{flow=registration,outcome=unavailable} 1',
+                    ]);
+                });
             });
 
             test('A checkout that waited briefly in the queue is handled normally', async () => {

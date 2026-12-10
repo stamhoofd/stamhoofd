@@ -39,6 +39,7 @@ import {
     BalanceItemType,
     IDRegisterCheckout,
     Payment as PaymentStruct,
+    PaymentStatus,
     PlatformFamily,
     ReceivableBalanceType,
     RegisterResponse,
@@ -48,6 +49,7 @@ import {
 import { Formatter } from '@stamhoofd/utility';
 
 import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructures.js';
+import { recordCheckout, type CheckoutResult } from '../../../helpers/CheckoutMetrics.js';
 import { Context } from '../../../helpers/Context.js';
 import { updateMemberDetailsUitpasNumber } from '../../../helpers/updateMemberDetailsUitpasNumber.js';
 import { BalanceItemService } from '../../../services/BalanceItemService.js';
@@ -199,6 +201,10 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
     }
 
     async handle(request: DecodedRequest<Params, Query, Body>) {
+        return recordCheckout('registration', () => this.registerMembers(request));
+    }
+
+    private async registerMembers(request: DecodedRequest<Params, Query, Body>) {
         const organization = await Context.setOrganizationScope();
         const { user } = await Context.authenticate();
 
@@ -1286,7 +1292,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
         request: DecodedRequest<Params, Query, Body>,
         context: CheckoutContext,
         reserved: ReservedCheckout,
-    ) {
+    ): Promise<CheckoutResult<Response<ResponseBody>>> {
         const { members, accessibleMemberIds, groups, payRegistrations, deactivatedRegistrations } =
             reserved;
         const registrations = payRegistrations.map((p) => p.registration);
@@ -1364,7 +1370,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
                 ),
         );
 
-        return new Response(
+        const response = new Response(
             RegisterResponse.create({
                 payment: result.payment
                     ? await AuthenticatedStructures.paymentGeneral(result.payment, true)
@@ -1379,6 +1385,14 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
                 paymentQRCode: result.paymentQRCode,
             }),
         );
+        const payment = result.payment;
+        if (payment?.status === PaymentStatus.Failed) {
+            return { response, outcome: 'rejected' };
+        }
+        if (payment?.provider && payment.status !== PaymentStatus.Succeeded) {
+            return { response, outcome: 'pending_payment' };
+        }
+        return { response, outcome: 'completed' };
     }
 
     private async freeReservationsAfterError(registrations: Registration[]) {
