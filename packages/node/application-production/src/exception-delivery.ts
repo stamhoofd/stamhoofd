@@ -51,7 +51,11 @@ export function configureBackendExceptions(service: string): ((name: string) => 
     scope.setClient(client);
     setExceptionReporter(async (boundary, error) => {
         scope.captureException(error, { data: { boundary } });
-        if (boundary === 'backend.startup' || boundary === 'backend.rejection')
+        if (
+            boundary === 'backend.startup' ||
+            boundary === 'backend.rejection' ||
+            boundary === 'backend.uncaught'
+        )
             await client.flush(1000);
     });
     return (name: string) => {

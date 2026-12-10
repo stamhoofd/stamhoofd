@@ -5,7 +5,11 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-function run(entry: string, enabled: boolean): ErrorEvent[] {
+function run(
+    entry: string,
+    enabled: boolean,
+    { release = 'a'.repeat(40), diagnostic }: { release?: string; diagnostic?: string } = {},
+): ErrorEvent[] {
     const dir = mkdtempSync(path.join(tmpdir(), 'errors-shipping-'));
     try {
         writeFileSync(path.join(dir, '.env.json'), '{"canary-member":canary-key}');
@@ -36,7 +40,7 @@ function run(entry: string, enabled: boolean): ErrorEvent[] {
                     STAM_ERRORS_ENABLED: enabled ? '1' : '',
                     STAM_ERRORS_DSN: 'https://fixture@fixture.eu-test.betterstackdata.com/123',
                     STAM_ERRORS_BRAND: 'fixture',
-                    STAM_ERRORS_RELEASE: 'a'.repeat(40),
+                    STAM_ERRORS_RELEASE: release,
                     STAM_ERRORS_ENVIRONMENT: 'staging',
                     OTEL_SERVICE_NAME: 'canary-untrusted',
                     OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: 'http://127.0.0.1:1/v1/traces',
@@ -45,9 +49,11 @@ function run(entry: string, enabled: boolean): ErrorEvent[] {
         );
         if (child.error) throw child.error;
         expect(child.status, child.stderr).toBe(1);
+        if (diagnostic) expect(child.stderr).toContain(diagnostic);
         expect(readdirSync(dir)).toEqual(['.env.json']);
         const bytes = child.output[3]!;
         expect(child.stdout + child.stderr + bytes).not.toContain('canary');
+        expect(bytes).not.toContain(entry);
         if (!bytes.trim()) return [];
         return bytes
             .trim()
@@ -127,6 +133,73 @@ describe('exception HTTP transport', () => {
             );
             expect(events[0].fingerprint).not.toEqual(events[1].fingerprint);
             expect(events[0].fingerprint).toEqual(events[2].fingerprint);
+        } finally {
+            rmSync(app, { recursive: true, force: true });
+        }
+    });
+    it('reports one uncaught callback failure with the corresponding release and debug ID', () => {
+        const app = mkdtempSync(path.join(tmpdir(), 'fatal-app-'));
+        try {
+            const builds = [
+                {
+                    release: 'a'.repeat(40),
+                    debugId: '973eab60-efef-48f4-bf31-513e3cd70b34',
+                    padding: '',
+                },
+                {
+                    release: 'b'.repeat(40),
+                    debugId: 'f842a0ce-fe22-4cb6-b89b-ba34063a5ea0',
+                    padding: '\n',
+                },
+            ];
+            const fingerprints = builds.map(({ release, debugId, padding }) => {
+                const entry = path.join(app, 'application.mjs');
+                const diagnostic = 'Fatal uncaught exception {"errorType":"TypeError"';
+                writeFileSync(
+                    entry,
+                    padding +
+                        [
+                            `globalThis._sentryDebugIds = { [new Error().stack]: '${debugId}' };`,
+                            `export default { name: 'api', async start(lifecycle) {`,
+                            `await lifecycle.ready();`,
+                            `queueMicrotask(() => { throw new TypeError('canary-member', { cause: new Error('canary-key') }); });`,
+                            `queueMicrotask(() => { throw new Error('canary-follow-up'); });`,
+                            `} };`,
+                        ].join('\n'),
+                );
+                expect(run(entry, false, { release, diagnostic })).toEqual([]);
+                const events = run(entry, true, { release, diagnostic });
+                const filename = `app:///${debugId}.js`;
+                expect(events).toHaveLength(1);
+                expect(events[0]).toMatchObject({
+                    release,
+                    environment: 'staging',
+                    tags: { brand: 'fixture', service: 'api', boundary: 'backend.uncaught' },
+                    exception: {
+                        values: [
+                            {
+                                type: 'TypeError',
+                                value: 'Unexpected exception',
+                                stacktrace: {
+                                    frames: [
+                                        {
+                                            filename,
+                                            lineno: 4 + padding.length,
+                                            in_app: true,
+                                        },
+                                    ],
+                                },
+                            },
+                        ],
+                    },
+                    debug_meta: {
+                        images: [{ type: 'sourcemap', code_file: filename, debug_id: debugId }],
+                    },
+                });
+                return events[0].fingerprint;
+            });
+            expect(fingerprints[0]).toBeDefined();
+            expect(fingerprints[1]).not.toEqual(fingerprints[0]);
         } finally {
             rmSync(app, { recursive: true, force: true });
         }

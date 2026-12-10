@@ -34,11 +34,22 @@ stam-run-production ./dist/src/application.js
 
 To migrate another backend, default-export its `Application` and ensure its build produces `dist/src/application.js`. There are no per-service launcher files, manifests, or runner-selection flags. Both commands expect this path; they do not fall back to `dist/index.js`.
 
-The runtime emits `application.ready` and `application.stopped` at INFO and `application.startup.failed` at ERROR. The runner executable also records `application.unhandled` before terminating on an unhandled rejection. Fatal paths flush the provider before exit. The runner prints bounded error diagnostics to stderr; those fields are not attached to lifecycle records.
+The runtime emits `application.ready` and `application.stopped` at INFO and
+`application.startup.failed` at ERROR. For an uncaught throw or unhandled rejection,
+the executable records `application.unhandled` at FATAL with the Node `origin`
+(`uncaughtException` or `unhandledRejection`). It writes bounded diagnostics to
+stderr without attaching the thrown value to the log record. The fatal handlers
+exit with status 1 after a bounded flush.
 
-The executable also reports unexpected startup failures and unhandled rejections
-to the optional exception sink. Fatal exit waits at most 1.5 seconds for that
-submission, independently of the telemetry flush.
+Unexpected errors also go to the optional exception sink with the boundary
+`backend.startup`, `backend.uncaught` or `backend.rejection`. Fatal exit waits at
+most 1.5 seconds for that submission, independently of the telemetry flush.
+
+The runner does not install signal handlers. Applications that handle SIGINT or
+SIGTERM still own graceful cleanup and its exit status. Use the supervisor's exit
+status, signal and restart history to diagnose external termination. An unhandled
+signal or SIGKILL may end the process without any final application telemetry; for
+suspected OOM kills, confirm the cause in host or container events.
 
 ## Production OTLP configuration
 
@@ -67,6 +78,14 @@ Set `STAM_ERRORS_ENABLED=1` and provide `STAM_ERRORS_DSN`, `STAM_ERRORS_BRAND`,
 match the build whose private source maps were uploaded. If reporting is enabled
 and a required setting is missing or blank, the runner writes a diagnostic to
 stderr and continues startup without exception delivery.
+
+Use the same release identifier in `STAM_ERRORS_RELEASE` and OTLP
+`service.version`, and match `STAM_ERRORS_ENVIRONMENT` to OTLP
+`deployment.environment.name`. Correlate exception reports, logs and supervisor
+events by deployment, service and time. Exception fingerprints include the release,
+so the same defect can open separate groups after a deploy. To compare them, filter
+by service, boundary and error type across both releases, then compare the original
+source locations resolved with each build's private maps.
 
 ## Verify delivery on staging
 
@@ -135,3 +154,13 @@ Record the deployment, time window, and the evidence for each check.
    staging notification destination with the affected target. Stopping a process
    while leaving it configured only tests `up == 0`. Restore discovery and verify
    fresh `up == 1`, the alert returning to normal, and the expected target inventory.
+5. **Fatal exit and release comparison.** On a disposable supervised worker, use a
+   mapped canary that throws synchronously from a callback after readiness. Verify
+   exit status 1, a FATAL `application.unhandled` record with
+   `origin=uncaughtException`, and one `backend.uncaught` report with the expected
+   release and mapped source location. Repeat on a second build with different
+   generated coordinates and its own uploaded maps. Verify the release changes and
+   both reports resolve to the same original defect. Separately send the
+   supervisor's normal stop signal to a healthy disposable worker and verify its
+   normal cleanup and exit status with no fatal exception report. For a forced
+   stop, verify the terminating signal in supervisor history.
