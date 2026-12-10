@@ -1,7 +1,5 @@
-import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
+import type { Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, deepSetArray } from '@stamhoofd/common-encoding';
-import { SimpleError } from '@stamhoofd/common-errors';
-import { GlobalEventBus } from './EventBus';
 import { Group, LimitedFilteredRequest, Organization, OrganizationAdmins, OrganizationRegistrationPeriod, PaginatedResponseDecoder, RegistrationPeriod, RegistrationPeriodList, SortItemDirection } from '@stamhoofd/structures';
 import { Sorter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
@@ -46,57 +44,6 @@ export class OrganizationManager {
 
     async forceUpdate() {
         await this.$context.fetchOrganization(false);
-    }
-
-    /**
-     * @deprecated Use usePatchOrganization from @stamhoofd/components/organizations/usePatchOrganization instead.
-     *
-     * Example:
-     * const patchOrganization = usePatchOrganization();
-     * await patchOrganization(Organization.patch({ ... }));
-     *
-     * See frontend/shared/components/src/organizations/usePatchOrganization.ts and
-     * frontend/app/dashboard/src/views/dashboard/settings/RegistrationPaymentSettingsView.vue.
-     */
-    async patch(patch: AutoEncoderPatchType<Organization>, options: { shouldRetry?: boolean; owner?: any } = {}) {
-        if (!this.$context.organization) {
-            throw new SimpleError({
-                code: 'no_organization',
-                message: 'No organization loaded',
-            });
-        }
-
-        patch.id = this.$context.organization.id;
-
-        const response = await this.$context.authenticatedServer.request({
-            method: 'PATCH',
-            path: '/organization',
-            body: patch,
-            decoder: Organization as Decoder<Organization>,
-            shouldRetry: options.shouldRetry ?? false,
-            owner: options.owner,
-        });
-
-        // Keep admins
-        this.$context.updateOrganization(response.data);
-
-        if (patch.period) {
-            // Clear cached periods
-            this.$context.organization.periods = undefined;
-
-            // There is something fishy going on with the period that doesn't get set using deepSet (updateOrganization) - can't explain why atm
-            // this fixes it for now
-            // this.$context.organization.period = response.data.period;
-        }
-
-        // Call handlers: also update the stored organization in localstorage
-        // + handle other listeners
-        this.$context.callListeners('organization');
-
-        // Save organization in localstorage
-        this.save().catch(console.error);
-
-        await GlobalEventBus.sendEvent('organization-updated', this.$context.organization);
     }
 
     /**
