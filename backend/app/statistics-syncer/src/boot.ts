@@ -39,6 +39,8 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     }
 
     loadGlobalTranslateFunction();
+    const { refreshStatisticsCompletionMetrics, waitForStatisticsCompletionMetrics } =
+        await import('./sync-completion-metrics.js');
 
     const shutdown = async () => {
         logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Shutting down' });
@@ -46,6 +48,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
         await waitForCrons();
 
         try {
+            await waitForStatisticsCompletionMetrics();
             await endStatisticsConnection();
             await Database.end();
         } catch (error) {
@@ -84,6 +87,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
 
     const { statisticsCronOptions } = await import('./crons.js');
 
+    void refreshStatisticsCompletionMetrics();
     // This service runs no seeds of its own.
     startCrons(statisticsCronOptions);
 

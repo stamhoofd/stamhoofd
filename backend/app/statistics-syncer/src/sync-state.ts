@@ -9,6 +9,28 @@ export type SyncState = {
     lastReconciledAt: Date | null;
 };
 
+export type SyncCompletion = Pick<SyncState, 'tableName' | 'lastSucceededAt' | 'lastReconciledAt'>;
+
+/** Read completion timestamps for the supplied sync tables that have persisted state. */
+export async function readSyncCompletion(tables: readonly string[]): Promise<SyncCompletion[]> {
+    const connection = getStatisticsConnection();
+    const [rows] = await connection.select(
+        `SELECT \`tableName\`, \`lastSucceededAt\`, \`lastReconciledAt\` FROM ${connection.escapeId(syncStateTable)} WHERE \`tableName\` IN (?)`,
+        [tables],
+        { nestTables: false },
+    );
+    return rows.map(({ tableName, lastSucceededAt, lastReconciledAt }) => {
+        if (
+            typeof tableName !== 'string' ||
+            (lastSucceededAt !== null && !(lastSucceededAt instanceof Date)) ||
+            (lastReconciledAt !== null && !(lastReconciledAt instanceof Date))
+        ) {
+            throw new Error('Unexpected statistics sync completion row');
+        }
+        return { tableName, lastSucceededAt, lastReconciledAt };
+    });
+}
+
 /**
  * The watermark to store after a run: the highest `updatedAt` that was seen, but never beyond the
  * moment the run started.
