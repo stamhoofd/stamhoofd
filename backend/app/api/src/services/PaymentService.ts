@@ -52,6 +52,7 @@ import {
 } from '../email-replacements/getEmailReplacementsForPayment.js';
 import { BuckarooHelper } from '../helpers/BuckarooHelper.js';
 import { Context } from '../helpers/Context.js';
+import { recordPaymentConfirmation } from '../helpers/PaymentMetrics.js';
 import { ServiceFeeHelper } from '../helpers/ServiceFeeHelper.js';
 import { StripeHelper } from '../helpers/StripeHelper.js';
 import { ViesService } from '@stamhoofd/vies';
@@ -78,6 +79,11 @@ type PaymentStatusUpdate = {
     status: PaymentStatus;
     /** Effective payment date on success. Defaults to the time the update is applied. */
     paidAt?: Date;
+    /**
+     * Set only for status checks at the provider. Confirmation timing uses the
+     * local commit time, not a backdated `paidAt` or a manual correction.
+     */
+    source?: 'provider_poll';
 };
 
 export class PaymentService {
@@ -181,6 +187,7 @@ export class PaymentService {
         organization,
         status,
         paidAt,
+        source,
     }: PaymentStatusUpdate): Promise<void> {
         if (payment.status === status) {
             return;
@@ -212,13 +219,19 @@ export class PaymentService {
             },
             async () => {
                 if (status === PaymentStatus.Succeeded) {
+                    const wasPending =
+                        payment.status === PaymentStatus.Created ||
+                        payment.status === PaymentStatus.Pending;
                     logger.emit({
                         severityNumber: SeverityNumber.INFO,
                         body: 'Marking payment as succeeded',
                     });
                     payment.status = PaymentStatus.Succeeded;
                     payment.paidAt = paidAt ?? new Date();
-                    await payment.save();
+                    const saved = await payment.save();
+                    if (saved && source === 'provider_poll' && wasPending) {
+                        await recordPaymentConfirmation(payment);
+                    }
 
                     await this.updateBalanceItemPayments(
                         payment,
@@ -541,12 +554,16 @@ export class PaymentService {
     }
 
     /**
-     * ID of payment is needed because of race conditions (need to fetch payment in a race condition save queue)
+     * Reloads the payment inside its process-local queue so consecutive checks see
+     * earlier status updates. A returned payment can still be pending or unchanged.
+     * `onStripeError` lets the webhook distinguish a caught Stripe check or update
+     * failure from a successful check that found no change.
      */
     static async pollStatus(
         paymentId: string,
         org: Organization | null,
         cancel = false,
+        options?: { onStripeError?: () => void },
     ): Promise<Payment | undefined> {
         // Prevent polling the same payment multiple times at the same time: create a queue to prevent races
         return await QueueHandler.schedule('payments/' + paymentId, async () => {
@@ -677,8 +694,10 @@ export class PaymentService {
                                     payment,
                                     organization,
                                     status,
+                                    source: 'provider_poll',
                                 });
                             } catch (error) {
+                                options?.onStripeError?.();
                                 logger.emit({
                                     severityNumber: SeverityNumber.ERROR,
                                     body: 'Payment check failed Stripe',
@@ -724,6 +743,7 @@ export class PaymentService {
                                         payment,
                                         organization,
                                         status,
+                                        source: 'provider_poll',
                                     });
                                 } else {
                                     logger.emit({
@@ -786,6 +806,7 @@ export class PaymentService {
                                     payment,
                                     organization,
                                     status,
+                                    source: 'provider_poll',
                                 });
                             } catch (error) {
                                 logger.emit({
@@ -852,6 +873,7 @@ export class PaymentService {
                                     payment,
                                     organization,
                                     status,
+                                    source: 'provider_poll',
                                 });
                             } else {
                                 logger.emit({

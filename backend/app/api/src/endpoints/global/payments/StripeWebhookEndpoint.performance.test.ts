@@ -31,7 +31,11 @@ import {
 } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { v4 as uuidv4 } from 'uuid';
-import type { QuerySnapshotOptions } from '../../../../tests/helpers/QuerySnapshot.js';
+import { withApplicationMetrics } from '../../../../tests/helpers/collectApplicationMetrics.js';
+import type {
+    QuerySnapshotOptions,
+    RecordedQueries,
+} from '../../../../tests/helpers/QuerySnapshot.js';
 import {
     pinPlatformData,
     recordQueries,
@@ -126,7 +130,7 @@ describe('StripeWebhookEndpoint performance', () => {
     /**
      * Places an order that waits for its online payment, and returns the webhook that pays it
      */
-    async function prepareOrderPayment() {
+    async function prepareOrderPayment(): Promise<() => Promise<void>> {
         const email = `klant-${uuidv4()}@example.com`;
         emails.push(email);
         const request = Request.buildJson(
@@ -156,7 +160,7 @@ describe('StripeWebhookEndpoint performance', () => {
     /**
      * Registers a member with an online payment, and returns the webhook that pays it
      */
-    async function prepareRegistrationPayment() {
+    async function prepareRegistrationPayment(): Promise<() => Promise<void>> {
         const user = await new UserFactory({ organization }).create();
         emails.push(user.email);
         const member = await new MemberFactory({ organization, user }).create();
@@ -193,11 +197,20 @@ describe('StripeWebhookEndpoint performance', () => {
     }
 
     /**
-     * The queries of a webhook, after a first webhook filled the caches
+     * Warm the caches, then snapshot the next webhook with metrics enabled.
+     * Recording a confirmation should not add queries to the payment path.
      */
-    async function recordWebhook(prepare: () => Promise<() => Promise<void>>) {
+    async function recordWebhook(
+        prepare: () => Promise<() => Promise<void>>,
+    ): Promise<RecordedQueries> {
         await recordQueries(await prepare(), getOptions());
-        return await recordQueries(await prepare(), getOptions());
+        const webhook = await prepare();
+        return await withApplicationMetrics(async (collect) => {
+            const result = await recordQueries(webhook, getOptions());
+            const names = (await collect()).map((metric) => metric.descriptor.name);
+            expect(names).toContain('stamhoofd.payment.confirmation.duration');
+            return result;
+        });
     }
 
     test('A paid order', async () => {
