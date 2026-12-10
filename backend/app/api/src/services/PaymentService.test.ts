@@ -11,10 +11,38 @@ import {
     WebshopFactory,
 } from '@stamhoofd/models';
 import { PaymentMethod, PaymentStatus } from '@stamhoofd/structures';
+import { TestUtils } from '@stamhoofd/test-utils';
 import { sleep } from '@stamhoofd/utility';
 
 import { BalanceItemService } from './BalanceItemService.js';
 import { PaymentService } from './PaymentService.js';
+
+describe('PaymentService.isManualExpired', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    test.each([
+        { method: PaymentMethod.Bancontact, hours: 24 },
+        { method: PaymentMethod.DirectDebit, hours: 21 * 24 },
+    ])('expires $method only after the cutoff while awaiting payment', ({ method, hours }) => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const payment = new Payment();
+        payment.method = method;
+        payment.createdAt = new Date(Date.now() - hours * 3_600_000);
+        expect(PaymentService.isManualExpired(PaymentStatus.Pending, payment)).toBe(false);
+        vi.setSystemTime(Date.now() + 1);
+        expect(PaymentService.isManualExpired(PaymentStatus.Pending, payment)).toBe(true);
+        expect(PaymentService.isManualExpired(PaymentStatus.Created, payment)).toBe(true);
+        expect(PaymentService.isManualExpired(PaymentStatus.Succeeded, payment)).toBe(false);
+
+        TestUtils.setEnvironment('environment', 'development');
+        payment.createdAt = new Date(Date.now() - 3_600_000);
+        expect(PaymentService.isManualExpired(PaymentStatus.Pending, payment)).toBe(false);
+        vi.setSystemTime(Date.now() + 1);
+        expect(PaymentService.isManualExpired(PaymentStatus.Pending, payment)).toBe(true);
+    });
+});
 
 describe('PaymentService.handlePaymentStatusUpdate', () => {
     let organization: Organization;

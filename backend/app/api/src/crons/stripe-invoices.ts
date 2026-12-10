@@ -2,6 +2,7 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Organization, Platform } from '@stamhoofd/models';
 import { Formatter } from '@stamhoofd/utility';
 import { registerRootTenantCron } from './helpers/registerTenantCron.js';
+import { isApplicationFeeInvoicingEnabled } from './helpers/settlementCriteria.js';
 
 import { ApplicationFeeInvoicer } from '../helpers/ApplicationFeeInvoicer.js';
 
@@ -10,17 +11,6 @@ const logger = logs.getLogger('@stamhoofd/backend');
 registerRootTenantCron('stripe-invoices', createStripeInvoices);
 
 let lastStripeInvoice: Date | null = null;
-
-/**
- * Whether application fees are billed automatically. The sync stores what we received either way,
- * so anything that reports on uninvoiced fees has to ask this first: while it is off, fees staying
- * uninvoiced is the expected state, not a problem.
- *
- * The settlements feature is not released yet: allow production at go-live.
- */
-export function isApplicationFeeInvoicingEnabled(): boolean {
-    return STAMHOOFD.userMode === 'organization' && STAMHOOFD.STRIPE_CONNECT_METHOD === 'express';
-}
 
 async function createStripeInvoices() {
     if (!isApplicationFeeInvoicingEnabled()) {

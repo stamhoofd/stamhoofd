@@ -67,6 +67,13 @@ import { STPackageService } from './STPackageService.js';
 import { OrganizationAdminService } from './OrganizationAdminService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
+/** Only payments still awaiting a result can expire manually. */
+export const pendingPaymentStatuses: readonly PaymentStatus[] = [
+    PaymentStatus.Created,
+    PaymentStatus.Pending,
+];
+const dayMs = 24 * 60 * 60 * 1000;
+export type PaymentExpiryCutoffs = { standard: Date; directDebit: Date };
 
 type LoadedBalanceItemPayment = BalanceItemPayment & { balanceItem: BalanceItem; payment: Payment };
 
@@ -937,40 +944,31 @@ export class PaymentService {
         });
     }
 
-    static isManualExpired(status: PaymentStatus, payment: Payment) {
-        if (
-            (status === PaymentStatus.Pending || status === PaymentStatus.Created) &&
-            payment.method !== PaymentMethod.DirectDebit
-        ) {
-            // If payment is not succeeded after one day, mark as failed
-            if (payment.createdAt < new Date(new Date().getTime() - 60 * 1000 * 60 * 24)) {
-                return true;
-            }
-        }
+    /**
+     * Direct debits can take three weeks to settle. Other methods get one day.
+     * Development uses one hour for both so test payments do not linger.
+     */
+    static manualExpiryCutoffs(now: Date): PaymentExpiryCutoffs {
+        const development = STAMHOOFD.environment === 'development';
+        const hourMs = 60 * 60 * 1000;
+        return {
+            standard: new Date(now.getTime() - (development ? hourMs : dayMs)),
+            directDebit: new Date(now.getTime() - (development ? hourMs : 21 * dayMs)),
+        };
+    }
 
-        // DirectDebit expires after 3 weeks
-        if (
-            (status === PaymentStatus.Pending || status === PaymentStatus.Created) &&
-            payment.method === PaymentMethod.DirectDebit
-        ) {
-            // If payment is not succeeded after one day, mark as failed
-            if (payment.createdAt < new Date(new Date().getTime() - 60 * 1000 * 60 * 24 * 7 * 3)) {
-                return true;
-            }
-        }
-
-        if (STAMHOOFD.environment === 'development') {
-            // In development, we expire all direct debits and other paymetns after 1 hour, because they need manual changes
-            // otherwise they will remain stuck in the dev environment, poluting the UI
-            if (status === PaymentStatus.Pending || status === PaymentStatus.Created) {
-                // If payment is not succeeded after one day, mark as failed
-                if (payment.createdAt < new Date(new Date().getTime() - 60 * 1000 * 60)) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
+    /**
+     * Check the latest provider status, which may differ from the saved payment status.
+     * A payment expires only if it was created strictly before the method's cutoff
+     * from {@link manualExpiryCutoffs}. At the cutoff it is still pending.
+     */
+    static isManualExpired(status: PaymentStatus, payment: Payment): boolean {
+        if (!pendingPaymentStatuses.includes(status)) return false;
+        const cutoffs = this.manualExpiryCutoffs(new Date());
+        return (
+            payment.createdAt <
+            (payment.method === PaymentMethod.DirectDebit ? cutoffs.directDebit : cutoffs.standard)
+        );
     }
 
     /**
