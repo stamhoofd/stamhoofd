@@ -1,11 +1,11 @@
-import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
 import { DeleteMessageCommand, ReceiveMessageCommand, SQSClient } from '@aws-sdk/client-sqs';
-import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
-import { registerCron } from '@stamhoofd/crons';
+import { logs, SeverityNumber, type Counter } from '@opentelemetry/api';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
+import { registerCron, type CronJobResult } from '@stamhoofd/crons';
 import { Email, EmailAddress } from '@stamhoofd/email';
-import { AuditLog, EmailRecipient, Organization } from '@stamhoofd/models';
+import { AuditLog, Email as EmailModel, EmailRecipient, Organization } from '@stamhoofd/models';
+import { onApplicationMeter } from '@stamhoofd/node-application/metrics';
+import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
 import {
     AuditLogReplacement,
     AuditLogReplacementType,
@@ -13,14 +13,44 @@ import {
     AuditLogType,
 } from '@stamhoofd/structures';
 import { ForwardHandler } from '../helpers/ForwardHandler.js';
-import { Email as EmailModel } from '@stamhoofd/models';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
 const messageWorker = new WorkerMetrics('ses_message');
-registerCron('checkComplaints', checkComplaints);
-registerCron('checkReplies', checkReplies);
-registerCron('checkBounces', checkBounces);
+let failedAfterAck: Counter | undefined;
+let notificationsProcessed: Counter | undefined;
+onApplicationMeter((meter) => {
+    failedAfterAck = meter?.createCounter('stamhoofd.email.ses.notifications.failed_after_ack');
+    notificationsProcessed = meter?.createCounter('stamhoofd.email.ses.notifications.processed');
+});
+
+registerCron('checkComplaints', checkComplaints, { trackObligation: true });
+registerCron('checkReplies', checkReplies, { trackObligation: true });
+registerCron('checkBounces', checkBounces, { trackObligation: true });
+
+type SesRecipient = { emailAddress: string; diagnosticCode?: string };
+
+/** Fields used from the SES payload embedded in the SNS `Message` string. */
+type SesNotification = {
+    notificationType?: string;
+    mail: {
+        source?: string;
+        commonHeaders?: { subject?: string };
+    };
+    bounce?: {
+        feedbackId: string;
+        bounceType: string;
+        bounceSubType?: string;
+        bouncedRecipients: SesRecipient[];
+    };
+    complaint?: {
+        feedbackId: string;
+        complaintFeedbackType?: string;
+        complainedRecipients: SesRecipient[];
+    };
+    content?: string;
+    receipt?: Parameters<typeof ForwardHandler.handle>[1];
+};
 
 async function saveLog({
     email,
@@ -39,8 +69,8 @@ async function saveLog({
     subType?: string;
     subject: string;
     response: string;
-    sender: string;
-}) {
+    sender: string | undefined;
+}): Promise<void> {
     if (!id || typeof id !== 'string') {
         throw new Error('Invalid AWS SES id received');
     }
@@ -95,7 +125,7 @@ async function storeEmailStatus({
     headers: ReadonlyMap<string, string>;
     type: 'hard-bounce' | 'soft-bounce' | 'complaint';
     message: string;
-}) {
+}): Promise<void> {
     const emailId = headers.get('x-email-id');
     const recipientId = headers.get('x-email-recipient-id');
 
@@ -147,15 +177,21 @@ async function storeEmailStatus({
 }
 
 /** Keeps nonempty string SES headers as literal, case-insensitive keys; the last duplicate wins. */
-export function readHeaders(message: any): Map<string, string> {
+export function readHeaders(message: unknown): Map<string, string> {
     try {
-        const mail = message.mail;
+        const mail =
+            message && typeof message === 'object' && 'mail' in message ? message.mail : undefined;
         const headers = new Map<string, string>();
-        if (mail && typeof mail === 'object' && mail !== null && Array.isArray(mail.headers)) {
-            for (const header of mail.headers) {
+        if (mail && typeof mail === 'object' && 'headers' in mail && Array.isArray(mail.headers)) {
+            const entries: unknown[] = mail.headers;
+            for (const header of entries) {
                 if (
-                    typeof header?.name === 'string' &&
+                    header &&
+                    typeof header === 'object' &&
+                    'name' in header &&
+                    typeof header.name === 'string' &&
                     header.name &&
+                    'value' in header &&
                     typeof header.value === 'string' &&
                     header.value
                 ) {
@@ -190,7 +226,8 @@ function readRecipientEmail(recipient: { emailAddress: string }): string {
     return addresses[0];
 }
 
-export async function handleBounce(message: any) {
+/** Apply bounce status to each recipient; permanent failures also block future sends. */
+export async function handleBounce(message: SesNotification): Promise<void> {
     if (message.bounce) {
         logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Handling bounce message' });
         const headers = readHeaders(message);
@@ -209,12 +246,8 @@ export async function handleBounce(message: any) {
             if (
                 type === 'Permanent' ||
                 (recipient.diagnosticCode &&
-                    ((recipient.diagnosticCode as string)
-                        .toLowerCase()
-                        .includes('invalid domain') ||
-                        (recipient.diagnosticCode as string)
-                            .toLowerCase()
-                            .includes('unable to lookup dns')))
+                    (recipient.diagnosticCode.toLowerCase().includes('invalid domain') ||
+                        recipient.diagnosticCode.toLowerCase().includes('unable to lookup dns')))
             ) {
                 const organization: Organization | undefined = source
                     ? await Organization.getByEmail(source)
@@ -273,7 +306,8 @@ export async function handleBounce(message: any) {
     }
 }
 
-export async function handleComplaint(message: any) {
+/** Update recipient spam flags, including reversals reported as `not-spam`. */
+export async function handleComplaint(message: SesNotification): Promise<void> {
     if (message.complaint) {
         const headers = readHeaders(message);
         const b = message.complaint;
@@ -282,8 +316,7 @@ export async function handleComplaint(message: any) {
             ? await Organization.getByEmail(source)
             : undefined;
 
-        const type: 'abuse' | 'auth-failure' | 'fraud' | 'not-spam' | 'other' | 'virus' =
-            b.complaintFeedbackType;
+        const type = b.complaintFeedbackType;
 
         for (const recipient of b.complainedRecipients) {
             const email = readRecipientEmail(recipient);
@@ -346,34 +379,8 @@ export async function handleComplaint(message: any) {
     }
 }
 
-async function handleForward(message: any) {
-    if (message.mail && message.content && message.receipt) {
-        const content = message.content;
-        const receipt = message.receipt as {
-            recipients: string[];
-            spamVerdict: { status: 'PASS' | string };
-            virusVerdict: { status: 'PASS' | string };
-            spfVerdict: { status: 'PASS' | string };
-            dkimVerdict: { status: 'PASS' | string };
-            dmarcVerdict: { status: 'PASS' | string };
-        };
-
-        const options = await ForwardHandler.handle(content, receipt);
-        if (options) {
-            if (STAMHOOFD.environment !== 'development') {
-                Email.send(options);
-            }
-        }
-    } else {
-        logger.emit({
-            severityNumber: SeverityNumber.INFO,
-            body: 'Missing mail, content or receipt field',
-        });
-    }
-}
-
 let sharedClient: SQSClient | null = null;
-function getClient() {
+function getClient(): SQSClient {
     if (!sharedClient) {
         sharedClient = new SQSClient({});
     }
@@ -382,7 +389,17 @@ function getClient() {
 
 type QueueRole = 'bounce' | 'complaint' | 'reply';
 
-async function readFromQueue(queue: QueueRole, queueUrl: string) {
+/**
+ * Read one SQS batch and delete each message with a receipt handle before parsing it,
+ * except in development. Parse and handler failures are recorded per message and
+ * processing continues with the next message.
+ *
+ * @param queue - Logical queue role used in telemetry.
+ * @param queueUrl - SQS URL to receive from and delete from.
+ * @returns The number of messages read, including skips and processing failures.
+ * @throws If SQS fails to receive a batch or delete a message.
+ */
+export async function readFromQueue(queue: QueueRole, queueUrl: string): Promise<number> {
     logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Checking notifications' });
 
     const client = getClient();
@@ -392,95 +409,107 @@ async function readFromQueue(queue: QueueRole, queueUrl: string) {
         QueueUrl: queueUrl,
     });
 
-    const messages = await client.send(cmd);
-    let didProcess = 0;
-    if (messages.Messages) {
-        for (const message of messages.Messages) {
-            logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Received message' });
+    const { Messages: messages = [] } = await client.send(cmd);
+    for (const message of messages) {
+        logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Received message' });
 
-            const finish = messageWorker.start();
-            if (message.ReceiptHandle) {
-                if (STAMHOOFD.environment !== 'development') {
-                    const deleteCmd = new DeleteMessageCommand({
-                        QueueUrl: queueUrl,
-                        ReceiptHandle: message.ReceiptHandle,
-                    });
+        const finish = messageWorker.start();
+        let acknowledged = false;
+        if (message.ReceiptHandle && STAMHOOFD.environment !== 'development') {
+            const deleteCmd = new DeleteMessageCommand({
+                QueueUrl: queueUrl,
+                ReceiptHandle: message.ReceiptHandle,
+            });
 
-                    try {
-                        await client.send(deleteCmd);
-                    } catch (error) {
-                        finish?.('error');
-                        throw error;
-                    }
-                    logger.emit({
-                        severityNumber: SeverityNumber.INFO,
-                        body: 'Deleted from queue',
-                    });
-                }
-            }
-            didProcess += 1;
-
-            let outcome: 'success' | 'skipped' | 'error' = 'skipped';
-            let step: 'parse' | 'handle' = 'parse';
             try {
-                if (message.Body) {
-                    // decode the JSON value
-                    const bounce = JSON.parse(message.Body);
-
-                    if (bounce.Message) {
-                        const message = JSON.parse(bounce.Message);
-                        step = 'handle';
-
-                        // Docs: https://docs.aws.amazon.com/ses/latest/dg/event-publishing-retrieving-sns-contents.html
-                        if (message.bounce) {
-                            await handleBounce(message);
-                            outcome = 'success';
-                        } else if (message.complaint) {
-                            await handleComplaint(message);
-                            outcome = 'success';
-                        }
-                        // Read message content
-                        // https://docs.aws.amazon.com/ses/latest/dg/receiving-email-notifications-contents.html
-                        else if (message.mail && message.content && message.receipt) {
-                            await handleForward(message);
-                            outcome = 'success';
-                        } else {
-                            logger.emit({
-                                severityNumber: SeverityNumber.INFO,
-                                body: 'Unsupported message',
-                            });
-                        }
-                    } else {
-                        logger.emit({
-                            severityNumber: SeverityNumber.INFO,
-                            body: "'Message' field missing",
-                        });
-                    }
-                } else {
-                    logger.emit({
-                        severityNumber: SeverityNumber.INFO,
-                        body: 'Message Body missing in bounce',
-                    });
-                }
+                await client.send(deleteCmd);
+                acknowledged = true;
             } catch (error) {
-                outcome = 'error';
-                logger.emit({
-                    eventName: 'ses.notification.failed',
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Failed to process SES message',
-                    attributes: { queue, step },
-                });
-            } finally {
-                finish?.(outcome);
+                finish?.('error');
+                throw error;
             }
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Deleted from queue',
+            });
+        }
+
+        let outcome: 'success' | 'skipped' | 'error' = 'skipped';
+        let step: 'parse' | 'handle' = 'parse';
+        try {
+            if (!message.Body) {
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Message Body missing',
+                });
+                continue;
+            }
+
+            const envelope = JSON.parse(message.Body) as { Message?: unknown };
+            if (envelope.Message === undefined || envelope.Message === '') {
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: "'Message' field missing",
+                });
+                continue;
+            }
+            if (typeof envelope.Message !== 'string') {
+                throw new TypeError('SNS Message must be a string');
+            }
+
+            const notification = JSON.parse(envelope.Message) as SesNotification;
+            // https://docs.aws.amazon.com/ses/latest/dg/event-publishing-retrieving-sns-contents.html
+            if (notification.bounce) {
+                step = 'handle';
+                await handleBounce(notification);
+                notificationsProcessed?.add(1, { type: 'bounce' });
+            } else if (notification.complaint) {
+                step = 'handle';
+                await handleComplaint(notification);
+                notificationsProcessed?.add(1, { type: 'complaint' });
+            }
+            // https://docs.aws.amazon.com/ses/latest/dg/receiving-email-notifications-contents.html
+            else if (notification.mail && notification.content && notification.receipt) {
+                step = 'handle';
+                const options = await ForwardHandler.handle(
+                    notification.content,
+                    notification.receipt,
+                );
+                if (options && STAMHOOFD.environment !== 'development') {
+                    Email.send(options);
+                }
+            } else {
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Unsupported message',
+                });
+                continue;
+            }
+            outcome = 'success';
+        } catch (error) {
+            outcome = 'error';
+            if (acknowledged) {
+                failedAfterAck?.add(1, { queue, step });
+            }
+            if (step === 'handle') {
+                void reportException('backend.ses.notification', error);
+            }
+            logger.emit({
+                eventName: 'ses.notification.failed',
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to process SES message',
+                attributes: { queue, step },
+            });
+        } finally {
+            finish?.(outcome);
         }
     }
 
-    if (didProcess) {
+    if (messages.length) {
         logger.emit({
             severityNumber: SeverityNumber.INFO,
             body: 'Processed SES queue messages',
-            attributes: { queue, messageCount: didProcess },
+            attributes: { queue, messageCount: messages.length },
         });
     } else {
         logger.emit({
@@ -488,45 +517,45 @@ async function readFromQueue(queue: QueueRole, queueUrl: string) {
             body: 'No message to process from queue',
         });
     }
-    return didProcess;
+    return messages.length;
 }
 
-async function readAllFromQueue(queue: QueueRole, queueUrl: string) {
+/** Stop on an empty batch or once this pass has read at least 20 messages. */
+async function readAllFromQueue(queue: QueueRole, queueUrl: string): Promise<void> {
     let readCount = 0;
     while (readCount < 20) {
-        const didProcess = await readFromQueue(queue, queueUrl);
-        if (!didProcess) {
+        const batchSize = await readFromQueue(queue, queueUrl);
+        if (!batchSize) {
             break;
         }
-        readCount += didProcess;
+        readCount += batchSize;
     }
     logger.emit({
         severityNumber: SeverityNumber.INFO,
         body: 'Finished processing SES queue messages',
         attributes: { queue, messageCount: readCount },
     });
-    return true;
 }
 
-async function checkBounces() {
+async function checkBounces(): Promise<CronJobResult> {
     if (!STAMHOOFD.AWS_ACCESS_KEY_ID || !STAMHOOFD.AWS_BOUNCE_QUEUE_URL) {
-        return;
+        return 'not_configured';
     }
 
     await readAllFromQueue('bounce', STAMHOOFD.AWS_BOUNCE_QUEUE_URL);
 }
 
-async function checkReplies() {
+async function checkReplies(): Promise<CronJobResult> {
     if (!STAMHOOFD.AWS_ACCESS_KEY_ID || !STAMHOOFD.AWS_FORWARDING_QUEUE_URL) {
-        return;
+        return 'not_configured';
     }
 
     await readAllFromQueue('reply', STAMHOOFD.AWS_FORWARDING_QUEUE_URL);
 }
 
-async function checkComplaints() {
+async function checkComplaints(): Promise<CronJobResult> {
     if (!STAMHOOFD.AWS_ACCESS_KEY_ID || !STAMHOOFD.AWS_COMPLAINTS_QUEUE_URL) {
-        return;
+        return 'not_configured';
     }
 
     await readAllFromQueue('complaint', STAMHOOFD.AWS_COMPLAINTS_QUEUE_URL);
