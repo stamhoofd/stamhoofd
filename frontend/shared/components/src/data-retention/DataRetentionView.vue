@@ -5,7 +5,7 @@
         <main>
             <h1>{{ title }}</h1>
             <p>
-                {{ $t('Kies hoe lang gegevens bewaard blijven. Wat gewist wordt, kondigen we vooraf aan via e-mail.') }}
+                {{ $t('Kies hoe lang gegevens bewaard blijven. Wat gewist wordt, kondigen we vooraf aan via e-mail. Een langere termijn geldt meteen, een kortere termijn vanaf het volgende plan.') }}
                 <a :href="$domains.getDocs('bewaartermijnen')" class="inline-link" target="_blank" rel="noopener">{{ $t('%19t') }}</a>
             </p>
 
@@ -161,7 +161,6 @@ const title = $t('Bewaartermijnen');
 const settings = ref<DataRetentionSettings | null>(null);
 const plan = ref<DataRetentionPlanSummary | null>(null);
 
-
 enum Routes {
     Plan = 'plan',
 }
@@ -190,8 +189,7 @@ onMounted(async () => {
         ]);
         settings.value = loadedSettings;
         plan.value = loadedPlan;
-    }
-    catch (e) {
+    } catch (e) {
         errors.errorBox = new ErrorBox(e);
     }
 });
