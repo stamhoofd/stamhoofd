@@ -1,3 +1,4 @@
+import { sendSuccessHeartbeat } from '@stamhoofd/node-application';
 import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
 import { registerCron } from '@stamhoofd/crons';
 import { runStatisticsCycle } from './sync.js';
@@ -44,6 +45,7 @@ async function syncPlatformStatistics() {
     await cycle.run(runStatisticsCycle);
 
     lastRun = new Date();
+    await sendSuccessHeartbeat(STAMHOOFD.STATISTICS_SYNC_HEARTBEAT_URL);
 }
 
 /**
