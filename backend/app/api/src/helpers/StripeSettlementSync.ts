@@ -20,7 +20,7 @@ import {
 import { SettlementService } from '../services/SettlementService.js';
 import { ApplicationFeeDetails } from './ApplicationFeeDetails.js';
 import { getPaymentIdForStripeCharge } from './getPaymentIdForStripeCharge.js';
-import { passthroughFetch } from './passthroughFetch.js';
+import { stripeHttpClient } from './stripeHttpClient.js';
 import { WebmasterReport } from './WebmasterReport.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -120,10 +120,7 @@ export class StripeSettlementSync {
             typescript: true,
             maxNetworkRetries: 1,
             timeout: 10000,
-            httpClient:
-                STAMHOOFD.environment === 'test'
-                    ? Stripe.createFetchHttpClient(passthroughFetch)
-                    : undefined,
+            httpClient: stripeHttpClient(),
         };
 
         this.stripe = new Stripe(secretKey, {
