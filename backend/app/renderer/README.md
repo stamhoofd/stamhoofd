@@ -22,3 +22,38 @@ loopback listener. Browser PDF requests still use the public renderer domain.
 Each browser attempt has a `pdf.render` span with its retry index. A failed
 attempt records a fixed failure type; document contents and browser errors are
 excluded from the span.
+
+## Renderer metrics
+
+With `STAM_METRICS_PORT` configured, metrics are independent of trace sampling.
+
+| Metric | Meaning |
+| --- | --- |
+| `stamhoofd.renderer.queue.wait` | Milliseconds from scheduling to the start of a browser queue callback, before any browser launch. One sample per dequeued attempt, labeled `operation=pdf` or `prerender`. Cache hits do not enqueue an attempt. |
+| `stamhoofd.renderer.pages.active` | Renderer-owned pages currently rendering or being closed, labeled by `operation`. A failed close ends the renderer's ownership and increments the failure counter. |
+| `stamhoofd.renderer.browser.failures` | Lifecycle failures by `stage`: `launch`, unexpected `disconnect`, `browser_close`, `page_open`, or `page_close`. A single Chromium failure can affect several stages. |
+| `stamhoofd.renderer.retries` | Repeat calls made within the existing retry budget and time window, labeled by `operation`. Launch errors propagate immediately; a prerender retry can find a cache hit. |
+| `stamhoofd.renderer.prerender.cache.outcomes` | One `outcome` per lookup (`hit`, `miss` including expired entries, `invalid` for unreadable JSON or an unexpected shape, `read_error` for filesystem failure), and one per write (`stored` or `write_error`). |
+
+Metrics contain no URLs, file paths, document identifiers or browser error
+messages. Host monitoring owns Chromium CPU and memory usage.
+
+## Synthetic render verification
+
+The renderer test suite sends a signed multipart PDF request over HTTP, renders
+fixed HTML in Chromium, and checks the PDF response and cache write.
+
+For a deployed check, use a dedicated synthetic document and an account that can
+read it. Fetch `/v<version>/documents/<id>/html` from the API for a fresh grant.
+Immediately POST the exact HTML as the `html` file to
+`/v<version>/html-to-pdf` on the renderer. Use `x-cache-id`, `x-cache-timestamp`,
+`x-cache-expires`, and `x-cache-signature` from the API response as multipart
+fields `cacheId`, `timestamp`, `expires`, and `signature`, respectively. Post
+directly even if the document has a cached PDF so every check uses Chromium.
+
+Require HTTP 200, `application/pdf`, a `%PDF-` header and an `%%EOF` marker
+within a bounded deadline. Use a fresh grant on each run, do not follow redirects,
+and keep the synthetic document, grants and PDF bytes out of monitor output.
+Alert on failed or missing checks independently of the application scrape. The
+probe requires only access to the fixture document; the internal signing key
+stays with the API and renderer. `/health` does not exercise PDF generation.

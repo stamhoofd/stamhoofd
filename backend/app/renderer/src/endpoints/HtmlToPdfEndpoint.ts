@@ -10,10 +10,11 @@ import { firstValues } from 'formidable/src/helpers/firstValues.js';
 import { promises as fs } from 'fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Browser } from 'puppeteer';
+import type { Browser, Page } from 'puppeteer';
 import puppeteer from 'puppeteer';
 
 import { FileCache } from '../helpers/FileCache.js';
+import { rendererMetrics, type RenderOperation } from '../helpers/rendererMetrics.js';
 import { htmlToPdfRoute } from '../helpers/traceRendererHttpRequest.js';
 
 const logger = logs.getLogger('@stamhoofd/backend-renderer');
@@ -198,40 +199,86 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
 
     static browsers: ({ browser: Browser; count: number } | null)[] = [null, null, null, null];
     static nextBrowserIndex = 0;
+    private static readonly closingBrowsers = new WeakSet<Browser>();
 
-    static async useBrowser<T>(callback: (browser: Browser) => Promise<T>): Promise<T> {
+    static async useBrowser<T>(callback: (browser: Browser) => Promise<T>, operation: RenderOperation): Promise<T> {
         logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Requesting browser' });
-        this.nextBrowserIndex++;
-        if (this.nextBrowserIndex >= this.browsers.length) {
-            this.nextBrowserIndex = 0;
-        }
-        return await QueueHandler.schedule('getBrowser' + this.nextBrowserIndex, async () => {
-            if (!this.browsers[this.nextBrowserIndex]) {
-                this.browsers[this.nextBrowserIndex] = { browser: await puppeteer.launch({}), count: 0 };
+        const index = (this.nextBrowserIndex + 1) % this.browsers.length;
+        this.nextBrowserIndex = index;
+        const queuedAt = performance.now();
+        return await QueueHandler.schedule('getBrowser' + index, async () => {
+            rendererMetrics.recordQueueWait(operation, performance.now() - queuedAt);
+            let entry = this.browsers[index];
+            if (entry && (entry.count > 50 || !entry.browser.connected)) {
+                await this.clearBrowser(entry.browser);
+                entry = null;
             }
-            const browser = this.browsers[this.nextBrowserIndex]!;
-            if (browser.count > 50 || !browser.browser.connected) {
-                try {
-                    await browser.browser.close();
-                } catch (error) {
-                    logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Renderer browser close failed', attributes: { errorType: errorDiagnostics(error).errorType } });
-                }
-                this.browsers[this.nextBrowserIndex] = { browser: await puppeteer.launch({}), count: 0 };
+            if (!entry) {
+                entry = { browser: await this.launchBrowser(), count: 0 };
+                this.browsers[index] = entry;
             }
-
-            return await callback(browser.browser);
+            return await callback(entry.browser);
         });
     }
 
+    private static async launchBrowser() {
+        let browser: Browser;
+        try {
+            browser = await puppeteer.launch({});
+        } catch (error) {
+            rendererMetrics.recordLifecycleFailure('launch');
+            throw error;
+        }
+        browser.once('disconnected', () => {
+            if (!this.closingBrowsers.has(browser)) {
+                rendererMetrics.recordLifecycleFailure('disconnect');
+            }
+        });
+        return browser;
+    }
+
     static async clearBrowser(browser: Browser) {
+        this.closingBrowsers.add(browser);
         try {
             await browser.close();
         } catch (error) {
+            rendererMetrics.recordLifecycleFailure('browser_close');
             logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Renderer browser close failed', attributes: { errorType: errorDiagnostics(error).errorType } });
+        } finally {
+            this.closingBrowsers.delete(browser);
         }
         const i = this.browsers.findIndex(b => b?.browser === browser);
         if (i >= 0) {
             this.browsers[i] = null;
+        }
+    }
+
+    /** Owns one render page through cleanup, including when rendering throws. */
+    static async usePage<T>(browser: Browser, operation: RenderOperation, callback: (page: Page) => Promise<T>): Promise<T> {
+        let page: Page;
+        try {
+            page = await browser.newPage();
+        } catch (error) {
+            rendererMetrics.recordLifecycleFailure('page_open');
+            throw error;
+        }
+
+        rendererMetrics.changeActivePages(operation, 1);
+        try {
+            return await callback(page);
+        } finally {
+            await this.closePage(page, operation);
+        }
+    }
+
+    private static async closePage(page: Page, operation: RenderOperation) {
+        try {
+            await page.close();
+        } catch (error) {
+            rendererMetrics.recordLifecycleFailure('page_close');
+            throw error;
+        } finally {
+            rendererMetrics.changeActivePages(operation, -1);
         }
     }
 
@@ -243,22 +290,18 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                     if (Number.isInteger(retry) && retry >= 0 && retry <= 2) {
                         span.setAttribute('retry.count', retry);
                     }
-                    // Create a new page
-                    const page = await browser.newPage();
-                    await page.setJavaScriptEnabled(false);
-                    await page.emulateMediaType('screen');
-                    await page.setContent(html, { waitUntil: 'load' });
-
-                    // Downlaod the PDF
-                    const pdf = await page.pdf({
-                        // path: directory + this.id + '.pdf',
-                        margin: { top: '50px', right: '50px', bottom: '50px', left: '50px' },
-                        printBackground: true,
-                        format: 'A4',
-                        preferCSSPageSize: true,
-                        displayHeaderFooter: false,
+                    const pdf = await HtmlToPdfEndpoint.usePage(browser, 'pdf', async (page) => {
+                        await page.setJavaScriptEnabled(false);
+                        await page.emulateMediaType('screen');
+                        await page.setContent(html, { waitUntil: 'load' });
+                        return await page.pdf({
+                            margin: { top: '50px', right: '50px', bottom: '50px', left: '50px' },
+                            printBackground: true,
+                            format: 'A4',
+                            preferCSSPageSize: true,
+                            displayHeaderFooter: false,
+                        });
                     });
-                    await page.close();
 
                     logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Rendered document pdf' });
                     return pdf;
@@ -271,9 +314,10 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                     span.end();
                 }
             }),
+            'pdf',
         );
         if (response === null && options.retryCount > 0 && new Date().getTime() - options.startDate.getTime() < 15000) {
-            // Retry
+            rendererMetrics.recordRetry('pdf');
             return await this.htmlToPdf(html, { ...options, retryCount: options.retryCount - 1 });
         }
         return response;
