@@ -127,7 +127,10 @@ async function restoreGroup(event: TouchEvent | MouseEvent | undefined, group: G
 }
 
 async function restoreTo(group: Group, cat: GroupCategoryTree) {
-    if (!(await CenteredMessage.confirm(`${group.settings.name.toString()} terugzetten naar ${cat.settings.name}?`, 'Ja, terugzetten'))) {
+    if (!(await CenteredMessage.confirm({
+        title: `${group.settings.name.toString()} terugzetten naar ${cat.settings.name}?`,
+        confirmText: 'Ja, terugzetten',
+    }))) {
         return;
     }
 

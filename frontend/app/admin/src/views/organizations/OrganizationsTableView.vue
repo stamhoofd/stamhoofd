@@ -369,7 +369,10 @@ async function addTagToOrganizations(organizations: Organization[], tag: Organiz
         message += ` ${$t('%1Vh', { numNoUpdate: noUpdate.length })}`;
     }
 
-    const confirmed = await CenteredMessage.confirm(message, $t('%X9'));
+    const confirmed = await CenteredMessage.confirm({
+        title: message,
+        confirmText: $t('%X9'),
+    });
     if (!confirmed) {
         return;
     }
@@ -409,7 +412,10 @@ async function removeTagFromOrganizations(organizations: Organization[], tag: Or
         message += ` ${$t('%1ch', { numNoUpdate: noUpdate.length })}`;
     }
 
-    const confirmed = await CenteredMessage.confirm(message, $t('%X9'));
+    const confirmed = await CenteredMessage.confirm({
+        title: message,
+        confirmText: $t('%X9'),
+    });
     if (!confirmed) {
         return;
     }

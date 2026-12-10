@@ -169,7 +169,11 @@ async function restoreTemplate() {
         return;
     }
 
-    if (!(await CenteredMessage.confirm($t('Dit document terugzetten?'), $t('Terugzetten'), $t('Het document wordt opnieuw gepubliceerd en leden kunnen de documenten weer bekijken. Ze worden ook weer automatisch bijgewerkt, tenzij de periode daarvoor al voorbij is.')))) {
+    if (!(await CenteredMessage.confirm({
+        title: $t('Dit document terugzetten?'),
+        confirmText: $t('Terugzetten'),
+        description: $t('Het document wordt opnieuw gepubliceerd en leden kunnen de documenten weer bekijken. Ze worden ook weer automatisch bijgewerkt, tenzij de periode daarvoor al voorbij is.'),
+    }))) {
         return;
     }
 
@@ -185,7 +189,11 @@ async function publishTemplate() {
         return;
     }
 
-    if (!(await CenteredMessage.confirm($t('%a3W'), $t('%1Fe'), $t('Je kan de documenten hierna niet meer bewerken of terug naar klad zetten, en ze zijn zichtbaar voor alle leden.')))) {
+    if (!(await CenteredMessage.confirm({
+        title: $t('%a3W'),
+        confirmText: $t('%1Fe'),
+        description: $t('Je kan de documenten hierna niet meer bewerken of terug naar klad zetten, en ze zijn zichtbaar voor alle leden.'),
+    }))) {
         return;
     }
     await changeStatus(DocumentStatus.Published);
@@ -250,13 +258,14 @@ async function toggleUpdatesEnabled() {
         }
     }
 
-    if (!(await CenteredMessage.confirm(
-        updatesEnabled ? $t('%1LY') : $t('%1LZ'),
-        updatesEnabled ? $t('%1La') : $t('%1Lb'),
-        updatesEnabled ? $t('%1Lc') : $t('%1Ld'),
-        undefined,
-        updatesEnabled ? true : false, // destructive to enable updates
-    ))) {
+    const confirmText = updatesEnabled ? $t('%1La') : $t('%1Lb');
+    if (!(await CenteredMessage.confirm({
+        title: updatesEnabled ? $t('%1LY') : $t('%1LZ'),
+        confirmText,
+        description: updatesEnabled ? $t('%1Lc') : $t('%1Ld'),
+        destructive: updatesEnabled,
+        availabilityDelay: updatesEnabled && confirmText !== $t('%4X') ? 1_000 : undefined,
+    }))) {
         return;
     }
 

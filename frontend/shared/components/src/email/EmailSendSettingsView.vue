@@ -113,7 +113,10 @@ async function save() {
             confirmText = $t('%1Fo');
         }
 
-        const isConfirm = await CenteredMessage.confirm(confirmText, sendAsEmail.value ? $t('%1DC') : $t('%1Fe'));
+        const isConfirm = await CenteredMessage.confirm({
+            title: confirmText,
+            confirmText: sendAsEmail.value ? $t('%1DC') : $t('%1Fe'),
+        });
         if (!isConfirm) {
             return;
         }
@@ -162,7 +165,10 @@ const shouldNavigateAway = async () => {
     if (!hasChanges.value) {
         return true;
     }
-    return await CenteredMessage.confirm($t('%A0'), $t('%4X'));
+    return await CenteredMessage.confirm({
+        title: $t('%A0'),
+        confirmText: $t('%4X'),
+    });
 };
 
 defineExpose({

@@ -200,7 +200,10 @@ async function shouldNavigateAway() {
     if (message.value.length === 0) {
         return true;
     }
-    return await CenteredMessage.confirm($t('%a6p'), $t('%9b'));
+    return await CenteredMessage.confirm({
+        title: $t('%a6p'),
+        confirmText: $t('%9b'),
+    });
 }
 
 defineExpose({

@@ -31,13 +31,13 @@ export function useGoToUitpasConfiguration(patchedProduct: Ref<Product>, addProd
             await goToUitpasEventSearch(true, onFixed);
         } else { // !hasUrl && !isOk && !hasOtherUitpasPrices
             // ask for non-official or offcial flow
-            const useNonOfficial = await CenteredMessage.confirm(
-                $t('%1C5'),
-                $t('%1C6'),
-                $t('%1C7'),
-                $t('%1C8'),
-                false,
-            );
+            const useNonOfficial = await CenteredMessage.confirm({
+                title: $t('%1C5'),
+                confirmText: $t('%1C6'),
+                description: $t('%1C7'),
+                cancelText: $t('%1C8'),
+                destructive: false,
+            });
 
             if (useNonOfficial) {
                 await onFixed();

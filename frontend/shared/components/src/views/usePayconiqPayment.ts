@@ -49,7 +49,10 @@ export function usePayconiqPayment(props: PayconiqPaymentProps) {
     });
 
     async function shouldNavigateAway() {
-        if (await CenteredMessage.confirm($t('%12e'), $t('%12f'))) {
+        if (await CenteredMessage.confirm({
+            title: $t('%12e'),
+            confirmText: $t('%12f'),
+        })) {
             cancel();
             return true;
         }

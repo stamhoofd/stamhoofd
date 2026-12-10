@@ -375,7 +375,11 @@ async function doDelete() {
     if (loading.value) {
         return;
     }
-    if (!(await CenteredMessage.confirm($t('%1Pm'), $t('%CJ'), $t('%1Fc')))) {
+    if (!(await CenteredMessage.confirm({
+        title: $t('%1Pm'),
+        confirmText: $t('%CJ'),
+        description: $t('%1Fc'),
+    }))) {
         return;
     }
     if (loading.value) {
@@ -401,7 +405,10 @@ const shouldNavigateAway = async () => {
     if (!hasChanges.value) {
         return true;
     }
-    return await CenteredMessage.confirm($t('%A0'), $t('%4X'));
+    return await CenteredMessage.confirm({
+        title: $t('%A0'),
+        confirmText: $t('%4X'),
+    });
 };
 
 defineExpose({

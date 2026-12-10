@@ -234,7 +234,10 @@ const hasAnswers = computed(() => {
 });
 
 async function clearAnswers() {
-    if (!await CenteredMessage.confirm($t('%C2'), $t('%C3'))) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%C2'),
+        confirmText: $t('%C3'),
+    })) {
         return;
     }
     const patch = new PatchMap() as PatchAnswers;

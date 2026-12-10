@@ -149,11 +149,11 @@ async function unblockEmailAddress() {
     if (isUnblockingEmailAddress.value) {
         return;
     }
-    if (!await CenteredMessage.confirm(
-        $t('%1Gr'),
-        $t('%1Gs'),
-        $t('%1Gt'),
-    )) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%1Gr'),
+        confirmText: $t('%1Gs'),
+        description: $t('%1Gt'),
+    })) {
         return;
     }
 

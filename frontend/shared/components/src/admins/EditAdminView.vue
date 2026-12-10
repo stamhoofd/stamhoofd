@@ -357,7 +357,10 @@ const shouldNavigateAway = async () => {
     if (!hasChanges.value) {
         return true;
     }
-    return await CenteredMessage.confirm($t('%A0'), $t('%4X'));
+    return await CenteredMessage.confirm({
+        title: $t('%A0'),
+        confirmText: $t('%4X'),
+    });
 };
 
 defineExpose({

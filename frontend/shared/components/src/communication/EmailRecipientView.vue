@@ -258,11 +258,11 @@ async function retrySending() {
     if (isRetrying.value) {
         return;
     }
-    if (!await CenteredMessage.confirm(
-        $t('%1Gm'),
-        $t('%1Et'),
-        $t('%1Gn'),
-    )) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%1Gm'),
+        confirmText: $t('%1Et'),
+        description: $t('%1Gn'),
+    })) {
         return;
     }
     isRetrying.value = true;
@@ -360,11 +360,11 @@ async function unblockEmailAddress() {
     if (isUnblockingEmailAddress.value || !emailAddresSettings.value) {
         return;
     }
-    if (!await CenteredMessage.confirm(
-        $t('%1Gr'),
-        $t('%1Gs'),
-        $t('%1Gt'),
-    )) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%1Gr'),
+        confirmText: $t('%1Gs'),
+        description: $t('%1Gt'),
+    })) {
         return;
     }
 

@@ -335,7 +335,11 @@ async function showCategoryMenu(event: MouseEvent, category: RecordCategory) {
                                         new ContextMenuItem({
                                             name: $t('%10r'),
                                             action: async () => {
-                                                if (!await CenteredMessage.confirm($t('%10s'), $t('%10t'), $t('%10u'))) {
+                                                if (!await CenteredMessage.confirm({
+                                                    title: $t('%10s'),
+                                                    confirmText: $t('%10t'),
+                                                    description: $t('%10u'),
+                                                })) {
                                                     return;
                                                 }
                                                 moveToRoot(category);
@@ -347,7 +351,11 @@ async function showCategoryMenu(event: MouseEvent, category: RecordCategory) {
                                 name: c.name.toString(),
                                 disabled: c.id === props.category.id,
                                 action: async () => {
-                                    if (!await CenteredMessage.confirm($t('%10s'), $t('%10t'), $t('%10v'))) {
+                                    if (!await CenteredMessage.confirm({
+                                        title: $t('%10s'),
+                                        confirmText: $t('%10t'),
+                                        description: $t('%10v'),
+                                    })) {
                                         return;
                                     }
                                     moveToRootCategory(category, c);

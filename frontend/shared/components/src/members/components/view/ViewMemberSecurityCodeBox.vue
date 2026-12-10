@@ -59,10 +59,11 @@ const shouldShowResetSecurityCode = computed(() => {
 const securityCode = computed(() => props.member.patchedMember.details.securityCode);
 
 async function renewSecurityCode() {
-    if (!await CenteredMessage.confirm(
-        $t('%6Q'),
-        $t('%6R'),
-        $t('%6S'))) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%6Q'),
+        confirmText: $t('%6R'),
+        description: $t('%6S'),
+    })) {
         return;
     }
 

@@ -215,7 +215,11 @@ export class PaymentActionBuilder {
                     }
 
                     const text = filteredPayments.length === 1 ? $t('%1KD') : $t('%1NX', { count: payments.length });
-                    if (!await CenteredMessage.confirm(text, $t('%1Jy'), $t('%1KE'))) {
+                    if (!await CenteredMessage.confirm({
+                        title: text,
+                        confirmText: $t('%1Jy'),
+                        description: $t('%1KE'),
+                    })) {
                         return;
                     }
 

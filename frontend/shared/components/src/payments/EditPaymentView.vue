@@ -584,14 +584,14 @@ async function validateOnlineRefund(): Promise<boolean> {
         });
     }
 
-    return await CenteredMessage.confirm(
-        $t('%Zad', {
+    return await CenteredMessage.confirm({
+        title: $t('%Zad', {
             price: Formatter.price(-total.value),
             method: PaymentMethodHelper.getName(sourcePayment.method),
         }),
-        $t('%ZaB'),
-        $t('%Zac'),
-    );
+        confirmText: $t('%ZaB'),
+        description: $t('%Zac'),
+    });
 }
 
 const paidAt = computed({
@@ -699,7 +699,10 @@ const shouldNavigateAway = async () => {
     if (!hasChanges.value) {
         return true;
     }
-    return await CenteredMessage.confirm($t('%A0'), $t('%4X'));
+    return await CenteredMessage.confirm({
+        title: $t('%A0'),
+        confirmText: $t('%4X'),
+    });
 };
 defineExpose({
     shouldNavigateAway,

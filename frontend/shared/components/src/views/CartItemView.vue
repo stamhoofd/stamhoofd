@@ -630,7 +630,10 @@ const shouldNavigateAway = async () => {
     if (props.isPreview || props.liveSaveHandler || encodeItem(props.cartItem) === originalEncodedItem) {
         return true;
     }
-    return await CenteredMessage.confirm($t('%A0'), $t('%4X'));
+    return await CenteredMessage.confirm({
+        title: $t('%A0'),
+        confirmText: $t('%4X'),
+    });
 };
 
 // Embedded: the button that continues the order, null when the product can't be ordered (e.g. sold out)

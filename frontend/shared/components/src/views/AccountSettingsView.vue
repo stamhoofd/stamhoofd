@@ -417,7 +417,10 @@ async function disconnectProvider(provider: LoginProviderType) {
     }
     disconnecting = true;
 
-    if (await CenteredMessage.confirm($t('%12F'), $t('%12G'))) {
+    if (await CenteredMessage.confirm({
+        title: $t('%12F'),
+        confirmText: $t('%12G'),
+    })) {
         const metaPatch = UserMeta.patch({});
         metaPatch.loginProviderIds.set(provider, null);
 
@@ -473,7 +476,10 @@ async function connectProvider(provider: LoginProviderType) {
     }
     connecting.value = true;
 
-    if (await CenteredMessage.confirm($t('%12K'), $t('%12L'))) {
+    if (await CenteredMessage.confirm({
+        title: $t('%12K'),
+        confirmText: $t('%12L'),
+    })) {
         // This will redirect, so the loading will stay forever
         await $context.value.startSSO({
             providerType: provider,
@@ -483,7 +489,10 @@ async function connectProvider(provider: LoginProviderType) {
 }
 
 async function logout() {
-    if (await CenteredMessage.confirm($t('%12M'), $t('%12N'))) {
+    if (await CenteredMessage.confirm({
+        title: $t('%12M'),
+        confirmText: $t('%12N'),
+    })) {
         // Prevent auto sign in via sso
         try {
             sessionStorage.setItem('triedLogin', 'true');
@@ -509,7 +518,10 @@ const shouldNavigateAway = async () => {
     if (!hasChanges.value) {
         return true;
     }
-    return await CenteredMessage.confirm($t('%A0'), $t('%4X'));
+    return await CenteredMessage.confirm({
+        title: $t('%A0'),
+        confirmText: $t('%4X'),
+    });
 };
 
 defineExpose({

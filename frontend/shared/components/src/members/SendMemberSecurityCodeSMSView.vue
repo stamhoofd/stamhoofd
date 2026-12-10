@@ -59,7 +59,10 @@ async function submit() {
 }
 
 const shouldNavigateAway = async () => {
-    return await CenteredMessage.confirm($t('%Zb4'), $t('%ZbI'));
+    return await CenteredMessage.confirm({
+        title: $t('%Zb4'),
+        confirmText: $t('%ZbI'),
+    });
 };
 
 defineExpose({

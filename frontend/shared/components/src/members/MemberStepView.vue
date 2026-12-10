@@ -370,7 +370,13 @@ async function modifyAddress(from: Address, to: Address) {
         return;
     }
 
-    if (!await CenteredMessage.confirm($t('%zP'), $t('%zQ'), from.shortString() + ' ' + $t('%zR') + ' ' + Formatter.joinLast(occurrences, ', ', ' ' + $t('%M1') + ' ') + $t('%zS') + ' ' + to.shortString() + '.', $t('%zT'), false)) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%zP'),
+        confirmText: $t('%zQ'),
+        description: from.shortString() + ' ' + $t('%zR') + ' ' + Formatter.joinLast(occurrences, ', ', ' ' + $t('%M1') + ' ') + $t('%zS') + ' ' + to.shortString() + '.',
+        cancelText: $t('%zT'),
+        destructive: false,
+    })) {
         return;
     }
 
@@ -405,7 +411,10 @@ async function shouldNavigateAway() {
     if (!hasChanges.value && !loading.value) {
         return true;
     }
-    return await CenteredMessage.confirm($t('%A0'), $t('%4X'));
+    return await CenteredMessage.confirm({
+        title: $t('%A0'),
+        confirmText: $t('%4X'),
+    });
 }
 
 defineExpose({

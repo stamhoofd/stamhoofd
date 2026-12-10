@@ -589,7 +589,11 @@ async function linkMollie(skipWarning = false) {
 }
 
 async function disconnectMollie() {
-    if (await CenteredMessage.confirm($t('%a1g'), $t('%1Ap'), $t('%a11'))) {
+    if (await CenteredMessage.confirm({
+        title: $t('%a1g'),
+        confirmText: $t('%1Ap'),
+        description: $t('%a11'),
+    })) {
         try {
             const response = await context.value.authenticatedServer.request({
                 method: 'POST',

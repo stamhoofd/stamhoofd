@@ -201,7 +201,11 @@ async function selectPerOrder() {
         const description = isRegistrations.value
             ? $t('%Zze', { products: names })
             : $t('%ZzP', { products: names });
-        if (!await CenteredMessage.confirm($t('%ZyS'), $t('%CJ'), description)) {
+        if (!await CenteredMessage.confirm({
+            title: $t('%ZyS'),
+            confirmText: $t('%CJ'),
+            description,
+        })) {
             radioRenderKey.value++;
             return;
         }

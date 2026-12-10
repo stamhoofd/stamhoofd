@@ -319,7 +319,11 @@ async function openSync(sync: MailchimpSync) {
 }
 
 async function disconnect() {
-    if (!await CenteredMessage.confirm($t('%Zv1'), $t('%CJ'), $t('%ZwR'))) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%Zv1'),
+        confirmText: $t('%CJ'),
+        description: $t('%ZwR'),
+    })) {
         return;
     }
     errors.errorBox = null;

@@ -29,7 +29,12 @@ export async function openNolt($context: SessionContext, check = false) {
 
         // Request permission if coming from an untrusted domain
         if (!url || (url.hostname !== STAMHOOFD.NOLT_URL && url.hostname !== 'www.stamhoofd.be' && url.hostname !== 'www.stamhoofd.nl')) {
-            if (!await CenteredMessage.confirm($t('%Ik'), $t('%Il'), $t('%Im', { email: $context.user!.email }), undefined, false)) {
+            if (!await CenteredMessage.confirm({
+                title: $t('%Ik'),
+                confirmText: $t('%Il'),
+                description: $t('%Im', { email: $context.user!.email }),
+                destructive: false,
+            })) {
                 return;
             }
         }
