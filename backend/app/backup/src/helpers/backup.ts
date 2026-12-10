@@ -324,13 +324,15 @@ export function getBackupFileDate(filename: string) {
 
 export const fullBackup = new WorkerMetrics('backup_full');
 
-export async function backup() {
+/** Upload a full backup. Returns `false` if the backup queue already has a running job. */
+export async function backup(): Promise<boolean> {
     if (QueueHandler.isRunning({ queue: 'backup' })) {
         fullBackup.skip();
         logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Backup already running' });
-        return;
+        return false;
     }
     await fullBackup.run(createFullBackup);
+    return true;
 }
 
 async function createFullBackup() {

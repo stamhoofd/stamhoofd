@@ -2,7 +2,7 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import { AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { backup } from '../helpers/backup.js';
 
 const logger = logs.getLogger('@stamhoofd/backend-backup');
@@ -17,10 +17,7 @@ class Query extends AutoEncoder {
 
 type ResponseBody = string;
 
-/**
- * One endpoint to create, patch and delete groups. Usefull because on organization setup, we need to create multiple groups at once. Also, sometimes we need to link values and update multiple groups at once
- */
-
+/** Schedule a manual full backup and acknowledge it before the upload finishes. */
 export class BackupEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
     queryDecoder = Query;
 
@@ -37,7 +34,7 @@ export class BackupEndpoint extends Endpoint<Params, Query, Body, ResponseBody> 
         return [false];
     }
 
-    async handle(request: DecodedRequest<Params, Query, Body>) {
+    async handle(request: DecodedRequest<Params, Query, Body>): Promise<Response<ResponseBody>> {
         if (!STAMHOOFD.HEALTH_ACCESS_KEY) {
             throw new SimpleError({
                 code: 'unauthorized',
@@ -54,7 +51,8 @@ export class BackupEndpoint extends Endpoint<Params, Query, Body, ResponseBody> 
             });
         }
 
-        backup().catch((error) => {
+        void backup().catch((error: unknown) => {
+            void reportException('backend.backup.manual', error);
             logger.emit({
                 eventName: 'worker.failed',
                 severityNumber: SeverityNumber.ERROR,

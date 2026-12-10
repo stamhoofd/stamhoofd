@@ -2,7 +2,7 @@ import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
 import { logs, SeverityNumber } from '@opentelemetry/api';
 // Nightly settlement sync for all providers. Everything is an upsert and synced payouts are
 // skipped, so the windowed re-walk is cheap.
-import { registerCron } from '@stamhoofd/crons';
+import { registerCron, type CronJobResult } from '@stamhoofd/crons';
 import { Email } from '@stamhoofd/email';
 import { Settlement } from '@stamhoofd/models/models/Settlement.js';
 import { QueueHandler } from '@stamhoofd/queues';
@@ -15,7 +15,7 @@ import { getProblemSettlementFilters } from './helpers/settlementCriteria.js';
 const logger = logs.getLogger('@stamhoofd/backend');
 
 const reconciliation = new WorkerMetrics('settlement_reconciliation');
-registerCron('settlement-sync', syncSettlements);
+registerCron('settlement-sync', syncSettlements, { trackObligation: true });
 
 /**
  * How many days of settlements the nightly run re-walks.
@@ -25,18 +25,19 @@ const SYNC_WINDOW_DAYS = 14;
 let lastSettlementSync: Date | null = null;
 
 /**
- * Exported for tests only.
+ * Run the nightly reconciliation. A returned pass can still record an `error` outcome for
+ * `settlement_reconciliation` if some payouts or fee months failed. Exported for tests.
  */
-export async function syncSettlements() {
+export async function syncSettlements(): Promise<CronJobResult> {
     if (STAMHOOFD.environment !== 'production') {
         reconciliation.skip();
-        return;
+        return 'disabled';
     }
 
     // Between 5 and 6 AM Brussels time.
     if (Formatter.luxon().hour !== 5) {
         reconciliation.skip();
-        return;
+        return 'outside_window';
     }
 
     // Wait for the next day before doing a new sync
@@ -47,7 +48,7 @@ export async function syncSettlements() {
             body: 'Settlement sync done for this day',
         });
         reconciliation.skip();
-        return;
+        return 'already_completed';
     }
 
     logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Syncing settlements' });
