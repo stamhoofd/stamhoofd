@@ -1,7 +1,7 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { QueueHandler } from '@stamhoofd/queues';
-import type { Browser } from 'puppeteer';
+import type { Browser, Page } from 'puppeteer';
 import puppeteer from 'puppeteer';
 
 const logger = logs.getLogger('@stamhoofd/backend-renderer');
@@ -51,5 +51,26 @@ export class BrowserPool {
         if (i >= 0) {
             this.browsers[i] = null;
         }
+    }
+
+    /**
+     * Open a render page and attempt to close it before leaving the browser slot.
+     * If rendering and closing both fail, propagate the original render error.
+     */
+    static async usePage<T>(browser: Browser, callback: (page: Page) => Promise<T>): Promise<T> {
+        const page = await browser.newPage();
+        let result: T;
+        try {
+            result = await callback(page);
+        } catch (error) {
+            try {
+                await page.close();
+            } catch {
+                // Preserve the original render error.
+            }
+            throw error;
+        }
+        await page.close();
+        return result;
     }
 }

@@ -197,10 +197,8 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
             }
         }
 
-        const response = await BrowserPool.useBrowser(async (browser) => {
-            try {
-                const page = await browser.newPage();
-
+        const response = await BrowserPool.useBrowser(browser =>
+            BrowserPool.usePage(browser, async (page) => {
                 await page.setUserAgent({
                     userAgent: 'prerender',
                 });
@@ -288,7 +286,6 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                 }
 
                 const html = await page.evaluate(() => document.documentElement.outerHTML);
-                await page.close();
 
                 if (!headers) {
                     return null;
@@ -307,11 +304,11 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                     statusCode: effectiveStatus,
                     headers: cleanedHeaders,
                 };
-            } catch (error) {
+            }).catch((error: unknown) => {
                 logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to render URL', attributes: { errorType: errorDiagnostics(error).errorType } });
                 return null;
-            }
-        });
+            }),
+        );
 
         // Retry logic
         if (response === null && options.retryCount > 0 && Date.now() - options.startDate.getTime() < 15000) {

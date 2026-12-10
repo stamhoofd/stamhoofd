@@ -6,7 +6,7 @@ import { Router, RouterServer } from '@stamhoofd/node-endpoints';
 import { Version } from '@stamhoofd/structures';
 import { once } from 'node:events';
 import { createServer, request } from 'node:http';
-import type { Browser } from 'puppeteer';
+import type { Browser, Page } from 'puppeteer';
 import { traceRendererHttpRequest } from '../helpers/traceRendererHttpRequest.js';
 import { FileCache } from '../helpers/FileCache.js';
 import { BrowserPool } from '../classes/BrowserPool.js';
@@ -149,14 +149,15 @@ describe('render request trace parentage', () => {
     });
 
     test('records the failed render attempt and its retry under the authenticated request', async () => {
-        const pdf = vi.fn().mockRejectedValueOnce(new Error('private browser error')).mockResolvedValueOnce(Buffer.from('PDF'));
+        const pdf = vi.fn<Page['pdf']>().mockRejectedValueOnce(new Error('private browser error')).mockResolvedValueOnce(Buffer.from('PDF'));
+        const close = vi.fn<Page['close']>().mockResolvedValue(undefined);
         const browser = {
-            newPage: () => ({
-                setJavaScriptEnabled: vi.fn(),
-                emulateMediaType: vi.fn(),
-                setContent: vi.fn(),
+            newPage: async (): Promise<Partial<Page>> => ({
+                setJavaScriptEnabled: vi.fn<Page['setJavaScriptEnabled']>().mockResolvedValue(undefined),
+                emulateMediaType: vi.fn<Page['emulateMediaType']>().mockResolvedValue(undefined),
+                setContent: vi.fn<Page['setContent']>().mockResolvedValue(undefined),
                 pdf,
-                close: vi.fn(),
+                close,
             }),
         } as unknown as Browser;
         vi.spyOn(BrowserPool, 'useBrowser').mockImplementation(callback => callback(browser));
@@ -177,6 +178,7 @@ describe('render request trace parentage', () => {
         });
         expect(response.status).toBe(200);
         expect(await response.text()).toBe('PDF');
+        expect(close).toHaveBeenCalledTimes(2);
 
         await expect.poll(() => exporter.getFinishedSpans().length).toBe(3);
         const spans = exporter.getFinishedSpans();
