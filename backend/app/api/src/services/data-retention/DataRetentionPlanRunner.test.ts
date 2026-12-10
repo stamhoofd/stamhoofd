@@ -777,6 +777,36 @@ describe('DataRetentionPlanRunner', () => {
         expect(executed!.executedCounts!.find(row => row.key === key)?.count).toBe(2);
     });
 
+    test('Planning an object again only replaces its own items, not items of another type with the same id', async () => {
+        await setFlags(['data-retention']);
+        const organization = await new OrganizationFactory({}).create();
+        await createAuditLog(AuditLogType.GroupEdited, new Date('2024-06-01T10:00:00.000Z'), { organizationId: organization.id });
+
+        // The audit log is planned with the organization as objectId
+        const plan = new DataRetentionPlan();
+        plan.tenantId = TenantContext.currentOrRoot.tenantId;
+        plan.organizationId = organization.id;
+        plan.periodStart = januaryPeriodStart;
+        plan.executeAt = new Date('2027-01-31T23:00:00.000Z');
+        await plan.save();
+        const other = new DataRetentionPlannedItem();
+        other.planId = plan.id;
+        other.organizationId = organization.id;
+        other.objectType = DataRetentionObjectType.Member;
+        other.objectId = organization.id;
+        other.action = DataRetentionAction.Anonymize;
+        await other.save();
+
+        await run(january);
+
+        expect(await DataRetentionPlannedItem.getByID(other.id)).toBeDefined();
+        const auditLogItems = await DataRetentionPlannedItem.select()
+            .where('planId', plan.id)
+            .where('objectType', DataRetentionObjectType.AuditLog)
+            .fetch();
+        expect(auditLogItems).toHaveLength(1);
+    });
+
     test('Linked payments, balance items and invoices are deleted together after the term of every part', async () => {
         await setFlags(['data-retention', 'data-retention-execute', 'data-retention-payments']);
         const organization = await new OrganizationFactory({}).create();
