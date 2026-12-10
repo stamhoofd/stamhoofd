@@ -1,7 +1,7 @@
 <template>
     <SaveView :title="title" :loading="saving" :disabled="!hasChanges" data-testid="data-retention-registrations-view" @save="save">
         <h1>{{ title }}</h1>
-        <p>{{ $t('Na de termijn wordt een inschrijving verwijderd, met haar antwoorden. Aanrekeningen en betalingen volgen hun eigen termijn. De termijn start op het einde van de inschrijving: bij uitschrijving, of anders op het einde van de groep of het werkjaar. Bij een inschrijving die nooit afgerond werd, start de termijn op de dag dat ze aangemaakt werd.') }}</p>
+        <p>{{ $t('Na de termijn wordt een inschrijving verwijderd. Aanrekeningen en betalingen volgen hun eigen termijn. De termijn start op het einde van de inschrijvingsgroep of bij uitschrijving.') }}</p>
 
         <p class="info-box">
             {{ $t('Aanrekeningen en betalingen tonen nog voor welke groep iemand betaalde, ook na het verwijderen van de inschrijving. Kijk daarom ook de termijn van betalingen na.') }}
