@@ -69,7 +69,7 @@ import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { v4 as uuidv4 } from 'uuid';
 import { assertBalances } from '../../../../tests/assertions/assertBalances.js';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
-import { withCheckoutMetrics } from '../../../../tests/helpers/collectCheckoutMetrics.js';
+import { withCheckoutMetrics } from '../../../../tests/helpers/collectApplicationMetrics.js';
 import { initAdmin, initPermissionRole, initUitpasApi } from '../../../../tests/init/index.js';
 import { initPayconiq } from '../../../../tests/init/initPayconiq.js';
 import { Context } from '../../../helpers/Context.js';

@@ -1,5 +1,10 @@
 import { trace } from '@opentelemetry/api';
-import { DataPointType, MeterProvider, MetricReader } from '@opentelemetry/sdk-metrics';
+import {
+    DataPointType,
+    MeterProvider,
+    MetricReader,
+    type MetricData,
+} from '@opentelemetry/sdk-metrics';
 import { setApplicationMeter } from '@stamhoofd/node-application/metrics';
 
 class TestMetricReader extends MetricReader {
@@ -7,23 +12,35 @@ class TestMetricReader extends MetricReader {
     protected async onForceFlush() {}
 }
 
-/** Collects real application counters without a network exporter or recording spans. */
-export async function withCheckoutMetrics(
-    test: (collect: () => Promise<string[]>) => Promise<void>,
+/** Collects real application metrics without a network exporter or recording spans. */
+export async function withApplicationMetrics<T>(
+    test: (collect: () => Promise<MetricData[]>) => Promise<T>,
 ) {
     const reader = new TestMetricReader();
     const provider = new MeterProvider({ readers: [reader] });
     setApplicationMeter(provider.getMeter('@stamhoofd/node-application'));
     try {
-        const span = trace.getTracer('test').startSpan('checkout');
+        const span = trace.getTracer('test').startSpan('metrics');
         expect(span.isRecording()).toBe(false);
         span.end();
 
-        await test(async () => {
+        return await test(async () => {
             const { errors, resourceMetrics } = await reader.collect();
             expect(errors).toEqual([]);
-            return resourceMetrics.scopeMetrics
-                .flatMap(({ metrics }) => metrics)
+            return resourceMetrics.scopeMetrics.flatMap(({ metrics }) => metrics);
+        });
+    } finally {
+        setApplicationMeter(undefined);
+        await provider.shutdown();
+    }
+}
+
+export async function withCheckoutMetrics(
+    test: (collect: () => Promise<string[]>) => Promise<void>,
+) {
+    await withApplicationMetrics(async (collect) => {
+        await test(async () =>
+            (await collect())
                 .filter((metric) => metric.descriptor.name.startsWith('stamhoofd.checkout.'))
                 .flatMap((metric) => {
                     if (metric.dataPointType !== DataPointType.SUM) {
@@ -37,10 +54,7 @@ export async function withCheckoutMetrics(
                         return `${metric.descriptor.name}{${labels}} ${value}`;
                     });
                 })
-                .sort();
-        });
-    } finally {
-        setApplicationMeter(undefined);
-        await provider.shutdown();
-    }
+                .sort(),
+        );
+    });
 }

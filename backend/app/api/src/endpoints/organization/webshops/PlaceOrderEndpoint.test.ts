@@ -61,7 +61,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { SessionService } from '../../../services/SessionService.js';
 
 import { MollieMocker } from '../../../../tests/helpers/MollieMocker.js';
-import { withCheckoutMetrics } from '../../../../tests/helpers/collectCheckoutMetrics.js';
+import { withCheckoutMetrics } from '../../../../tests/helpers/collectApplicationMetrics.js';
 import { StripeMocker } from '../../../../tests/helpers/StripeMocker.js';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { MollieService } from '../../../services/MollieService.js';
