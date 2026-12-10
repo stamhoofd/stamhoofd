@@ -56,7 +56,9 @@
                     <template v-if="plan.cancelled.length">
                         <hr>
                         <h2>{{ $t('Niet meer gewist') }}</h2>
-                        <p class="style-description">{{ $t('Dit stond in het plan, maar wordt niet gewist door een wijziging nadat het plan vastgelegd werd.') }}</p>
+                        <p class="style-description">
+                            {{ $t('Dit stond in het plan, maar wordt niet gewist door een wijziging nadat het plan vastgelegd werd.') }}
+                        </p>
                         <STList>
                             <STListItem v-for="row of plan.cancelled" :key="row.objectType + row.reason" :selectable="true" :data-testid="'data-retention-plan-cancelled-' + row.reason" @click="openCancelled(row, $event)">
                                 <h3 class="style-title-list">
@@ -76,7 +78,9 @@
                     <template v-if="plan.held.length">
                         <hr>
                         <h2>{{ $t('Blijft voorlopig bewaard') }}</h2>
-                        <p class="style-description">{{ $t('De termijn verstrijkt voor de uitvoering, maar er was bij het vastleggen nog een reden om te bewaren. Dit staat niet in het plan.') }}</p>
+                        <p class="style-description">
+                            {{ $t('De termijn verstrijkt voor de uitvoering, maar er was bij het vastleggen nog een reden om te bewaren. Dit staat niet in het plan.') }}
+                        </p>
                         <STList>
                             <STListItem v-for="row of plan.held" :key="row.objectType + row.reason" :selectable="true" :data-testid="'data-retention-plan-held-' + row.reason" @click="openHeld(row, $event)">
                                 <h3 class="style-title-list">
@@ -141,8 +145,7 @@ onMounted(async () => {
     }
     try {
         plan.value = await loadDataRetentionPlan(context.value, owner);
-    }
-    catch (e) {
+    } catch (e) {
         errors.errorBox = new ErrorBox(e);
     }
 });
@@ -160,8 +163,7 @@ async function recalculate() {
     try {
         plan.value = await recalculateDataRetentionPlan(context.value, owner);
         emit('updated', plan.value);
-    }
-    catch (e) {
+    } catch (e) {
         errors.errorBox = new ErrorBox(e);
     }
     recalculating.value = false;
