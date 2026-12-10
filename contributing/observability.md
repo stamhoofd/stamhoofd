@@ -109,6 +109,31 @@ The counters are independent of trace sampling. They count submissions rather th
 individual orders, registrations or payment updates. Requests rejected before the
 handler and later payment callbacks do not change these counters.
 
+### Payment progress
+
+`stamhoofd.payment.stripe_webhook.outcomes` records one outcome per decoded Stripe
+webhook handler call. Its only label is `outcome`:
+
+- `handled`: the account was updated or the payment check returned normally with
+  a local payment. A check can finish without changing the payment.
+- `ignored`: the event type is unsupported or the event has no actionable reference.
+- `missing_local_state`: the referenced account, intent, checkout session,
+  organization or payment could not be resolved locally.
+- `coalesced`: another delivery superseded this delivery during the payment debounce.
+- `invalid_signature`: signature verification rejected the request.
+- `technical_failure`: the handler failed, or the Stripe poll caught an error
+  that it normally logs while acknowledging the delivery.
+
+`stamhoofd.payment.confirmation.duration` records seconds from local payment
+creation to the committed success observed by a provider status check. Its only
+label is `provider`. It covers regular payments moving from `Created` or `Pending`
+to `Succeeded`; it excludes manual updates, local expiry, refunds, and synchronous
+checkout results. The measurement uses the local commit rather than the
+provider's payment timestamp and adds no database queries. The per-payment queue
+serializes checks in one API process, and retries that load a succeeded payment
+do not add a sample. Replicas can observe the same transition concurrently, so
+the histogram is not a count of unique successful payments.
+
 ## Heartbeats: did scheduled work finish on time?
 
 Send a success heartbeat only after the scheduled work completes. For a backup, the order matters (pseudocode):
