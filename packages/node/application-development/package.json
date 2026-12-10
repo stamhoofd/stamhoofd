@@ -26,7 +26,7 @@
         "typecheck": "tsc --project tsconfig.build.json --noEmit --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo"
     },
     "dependencies": {
-        "@opentelemetry/sdk-trace": "3.1.1",
+        "@opentelemetry/sdk-trace": "3.1.2",
         "@stamhoofd/node-application": "workspace:*",
         "@stamhoofd/node-dev-tools": "workspace:*",
         "@stamhoofd/node-opentelemetry-terminal": "workspace:*"

@@ -47,8 +47,8 @@
     },
     "devDependencies": {
         "@stamhoofd/node-application-production": "workspace:*",
-        "@opentelemetry/context-async-hooks": "3.1.1",
-        "@opentelemetry/sdk-trace": "3.1.1",
+        "@opentelemetry/context-async-hooks": "3.1.2",
+        "@opentelemetry/sdk-trace": "3.1.2",
         "oxlint-plugin-stamhoofd": "workspace:*",
         "tsdown": "0.23.7",
         "eslint-plugin-stamhoofd": "workspace:*",
