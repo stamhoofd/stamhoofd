@@ -45,17 +45,12 @@ describe('check cache configuration', () => {
         expect(readJson('shared/cli/tsconfig.build.json').references ?? []).toEqual([]);
     });
 
-    it('prepares declarations without runtime builds and fingerprints transitive source and Vue globals', () => {
+    it('prepares declarations without runtime builds and fingerprints transitive source', () => {
         const { tasks, globalDependencies } = readJson('turbo.jsonc');
 
         expect(tasks['check-inputs']).toEqual({ dependsOn: ['^check-inputs'] });
         expect(tasks.typecheck).toEqual({
-            dependsOn: [
-                'build:types',
-                'check-inputs',
-                '@stamhoofd/components#build:types',
-                '@stamhoofd/components#check-inputs',
-            ],
+            dependsOn: ['build:types', 'check-inputs'],
             cache: true,
             outputs: ['.cache/typecheck*.tsbuildinfo'],
         });
@@ -98,8 +93,6 @@ describe('check cache configuration', () => {
                 'check-inputs',
                 'eslint-plugin-stamhoofd#check-inputs',
                 'oxlint-plugin-stamhoofd#check-inputs',
-                '@stamhoofd/components#build:types',
-                '@stamhoofd/components#check-inputs',
             ],
             cache: true,
             outputs: [],
