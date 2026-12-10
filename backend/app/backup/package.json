@@ -24,6 +24,7 @@
         "tsconfig*.json"
     ],
     "scripts": {
+        "test": "vitest run",
         "build": "tsc --build tsconfig.build.json",
         "build:types": "tsc --project tsconfig.types.json",
         "build:full": "pnpm run clear && pnpm run build",
@@ -54,6 +55,7 @@
         "mysql2": "3.26.5"
     },
     "devDependencies": {
+        "vitest": "4.1.12",
         "oxlint-plugin-stamhoofd": "workspace:*",
         "@types/formidable": "3.5.1",
         "@types/luxon": "3.7.6",

@@ -328,9 +328,10 @@ export async function backup() {
     if (QueueHandler.isRunning('backup')) {
         fullBackup.skip();
         logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Backup already running' });
-        return;
+        return false;
     }
     await fullBackup.run(createFullBackup);
+    return true;
 }
 
 async function createFullBackup() {
@@ -564,6 +565,7 @@ export async function backupBinlogs() {
     LAST_BINARY_BACKUP = {
         date: new Date(),
     };
+    return lastRow !== undefined;
 }
 
 export async function uploadBinaryLog(

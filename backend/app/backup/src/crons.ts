@@ -1,3 +1,4 @@
+import { sendSuccessHeartbeat } from '@stamhoofd/node-application';
 import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { registerCron } from '@stamhoofd/crons';
@@ -33,15 +34,18 @@ async function createBackups() {
     }
 
     logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Creating full backup' });
-    await backup();
+    if (!(await backup())) return;
 
     logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Full backup created' });
     lastFullBackup = now;
+    await sendSuccessHeartbeat(STAMHOOFD.FULL_BACKUP_HEARTBEAT_URL);
 }
 
 async function backupBinLogs() {
     logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Backing up binlogs' });
-    await binlogs.run(backupBinlogs);
+    if (await binlogs.run(backupBinlogs)) {
+        await sendSuccessHeartbeat(STAMHOOFD.BINLOG_BACKUP_HEARTBEAT_URL);
+    }
 }
 
 let lastClean = new Date(0); // on boot
