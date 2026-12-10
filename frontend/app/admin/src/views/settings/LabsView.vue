@@ -147,6 +147,10 @@
             {{ $t('Bewaartermijnen uitvoeren en hoofdbeheerders verwittigen (zonder dit worden plannen enkel vastgelegd)') }}
         </Checkbox>
 
+        <Checkbox :model-value="getFeatureFlag('data-retention-payments')" @update:model-value="setFeatureFlag('data-retention-payments', !!$event)">
+            {{ $t('Betalingen, facturen en aanrekeningen opnemen in de bewaartermijnen (zonder dit worden ze enkel geteld)') }}
+        </Checkbox>
+
         <Checkbox v-model="onlyAdminCanChangeOrganizationName">
             {{ $t('%Zyq') }}
         </Checkbox>

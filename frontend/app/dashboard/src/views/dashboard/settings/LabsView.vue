@@ -150,7 +150,7 @@
                     {{ $t('Bewaartermijnen') }}
                 </h3>
                 <p class="style-description-small">
-                    {{ $t('Stel in hoe lang gegevens bewaard blijven voor ze automatisch geanonimiseerd of verwijderd worden. Voorlopig wordt er nog niets geanonimiseerd of verwijderd.') }}
+                    {{ $t('Stel in hoe lang gegevens bewaard blijven. Daarna worden ze automatisch geanonimiseerd of verwijderd, volgens een plan dat je een maand vooraf kan bekijken.') }}
                 </p>
             </STListItem>
 
