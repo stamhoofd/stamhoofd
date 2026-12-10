@@ -121,7 +121,7 @@ test.describe('Data retention of members @data-retention', () => {
 
         await activePopup(page).getByTestId('data-retention-open-plan').click();
         await expect(activePopup(page).getByTestId('data-retention-plan-view')).toBeVisible();
-        await expect(page.locator('div.popup')).toHaveCount(3);
+        await expect(page.locator('div.popup')).toHaveCount(2);
 
         await activePopup(page).getByTestId('close-button').click();
         await expect(page.getByTestId('data-retention-plan-view')).toBeHidden();

@@ -170,6 +170,7 @@ defineRoutes([
     {
         url: Routes.Plan,
         component: async () => (await import('./DataRetentionPlanView.vue')).default,
+        present: 'popup',
         paramsToProps: () => ({
             initialPlan: plan.value,
             onUpdated: (updated: DataRetentionPlanSummary) => {
