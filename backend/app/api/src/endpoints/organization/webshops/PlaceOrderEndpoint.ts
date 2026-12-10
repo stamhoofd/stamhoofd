@@ -39,6 +39,7 @@ import {
 import { Formatter } from '@stamhoofd/utility';
 
 import { BuckarooHelper } from '../../../helpers/BuckarooHelper.js';
+import { recordWebshopCheckout } from '../../../helpers/CheckoutMetrics.js';
 import { Context } from '../../../helpers/Context.js';
 import { clearOrderReservations } from '../../../helpers/clearOrderReservations.js';
 import { ServiceFeeHelper } from '../../../helpers/ServiceFeeHelper.js';
@@ -128,6 +129,10 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
     }
 
     async handle(request: DecodedRequest<Params, Query, Body>) {
+        return recordWebshopCheckout(() => this.placeOrder(request));
+    }
+
+    private async placeOrder(request: DecodedRequest<Params, Query, Body>) {
         const organization = await Context.setOrganizationScope();
 
         // Before the stock queue, so rejected requests don't delay other customers

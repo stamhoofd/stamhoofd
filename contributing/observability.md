@@ -85,6 +85,30 @@ completedQueries?.add(1);
 
 Use a histogram instead when the question is “how long do queries usually take?” Recording a measurement does not upload it; the application must configure collection for that meter.
 
+### Checkout submissions
+
+`stamhoofd.checkout.attempts` counts decoded requests entering `PlaceOrderEndpoint`
+or `RegisterMembersEndpoint`, including requests refused by the handler. Each settled
+attempt increments `stamhoofd.checkout.outcomes` once. The only labels are `flow`
+(`webshop` or `registration`) and, on outcomes, `outcome`:
+
+- `completed`: the handler returned a valid order or completed the registration checkout.
+  This includes free, transfer, point-of-sale and deferred-balance submissions.
+  It does not imply that money was received.
+- `pending_payment`: a provider payment was started and the order still awaits
+  validation or the registration payment hasn't succeeded. A redirect URL is not
+  required for this outcome.
+- `rejected`: an expected refusal (for example, invalid cart, unavailable stock,
+  permission denied, or a declined payment).
+- `unavailable`: registration stopped before saving because the checkout waited too
+  long in the queue or its connection had already closed (`too_busy`).
+- `technical_failure`: the handler failed unexpectedly, including internal errors
+  surfaced as server errors and failures wrapped as Buckaroo payment creation errors.
+
+The counters are independent of trace sampling. They count submissions rather than
+individual orders, registrations or payment updates. Requests rejected before the
+handler and later payment callbacks do not change these counters.
+
 ## Heartbeats: did scheduled work finish on time?
 
 Send a success heartbeat only after the scheduled work completes. For a backup, the order matters (pseudocode):
