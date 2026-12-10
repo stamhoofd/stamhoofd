@@ -36,9 +36,15 @@ import { DocumentActionBuilder } from './DocumentActionBuilder';
 import { getBelcotaxWarnings } from './getBelcotaxWarnings';
 import { getBelcotaxKey, hasDocumentNumbers } from './hasDocumentNumbers';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     template: DocumentTemplatePrivate;
-}>();
+    /**
+     * Replaces the default filter, e.g. to only show the incomplete documents
+     */
+    filter?: StamhoofdFilter | null;
+}>(), {
+    filter: null,
+});
 
 const title = $t('%tw');
 const configurationId = 'documents';
@@ -54,7 +60,7 @@ const tableObjectFetcher = useTableObjectFetcher<Document>(objectFetcher);
 const filterBuilders: UIFilterBuilders = getDocumentsUIFilterBuilders();
 
 // Documents of a published template are never removed, so deleted ones are only shown when asked for
-const defaultFilter: StamhoofdFilter = {
+const defaultFilter: StamhoofdFilter = props.filter ?? {
     status: {
         $in: Object.values(DocumentStatus).filter(status => status !== DocumentStatus.Deleted),
     },
