@@ -20,15 +20,17 @@ export function initializeTelemetry(service: string, { ownsMetrics = true } = {}
                 exporter: sanitizedTraceExporter(new OTLPTraceExporter({ timeoutMillis: 1500 })),
             });
         },
-        logs: () => {
-            if (
-                !process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT &&
-                !process.env.OTEL_EXPORTER_OTLP_ENDPOINT
-            )
-                return;
-            return new BatchLogRecordProcessor({
-                exporter: sanitizedLogExporter(new OTLPLogExporter({ timeoutMillis: 1500 })),
-            });
-        },
+        logs: [
+            () => {
+                if (
+                    !process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT &&
+                    !process.env.OTEL_EXPORTER_OTLP_ENDPOINT
+                )
+                    return;
+                return new BatchLogRecordProcessor({
+                    exporter: sanitizedLogExporter(new OTLPLogExporter({ timeoutMillis: 1500 })),
+                });
+            },
+        ],
     });
 }

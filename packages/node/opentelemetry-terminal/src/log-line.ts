@@ -1,14 +1,19 @@
 import { styleText } from 'node:util';
 
-/** Writes a standalone application log line without intercepting console or modifying its telemetry record. */
-export function writeLogLine(
-    level: 'DEBUG' | 'INFO' | 'WARN' | 'ERROR',
+/** Formats the line for its destination stream without writing to it. */
+export function formatLogLine(
+    level: 'DEBUG' | 'INFO' | 'WARN' | 'ERROR' | 'FATAL',
     message: string,
     attributes?: Record<string, unknown>,
-): void {
-    const stream = level === 'ERROR' ? process.stderr : process.stdout;
-    const color = { DEBUG: 'dim', INFO: 'cyan', WARN: 'yellow', ERROR: 'red' } as const;
-    const label = styleText(color[level], level, { stream });
+) {
+    const color = {
+        DEBUG: 'dim',
+        INFO: 'cyan',
+        WARN: 'yellow',
+        ERROR: 'red',
+        FATAL: 'red',
+    } as const;
+    const label = styleText(color[level], level, { stream: process.stdout });
     const details =
         attributes &&
         Object.entries(attributes)
@@ -17,5 +22,5 @@ export function writeLogLine(
                     `${key}=${typeof value === 'string' ? value : JSON.stringify(value)}`,
             )
             .join(' ');
-    stream.write(`${label} ${message}${details ? ' ' + details : ''}\n`);
+    return `${label} ${message}${details ? ' ' + details : ''}\n`;
 }

@@ -24,7 +24,7 @@ let runtime: { shutdown(): Promise<void> } | undefined;
 export function initializeTelemetry(
     service: string,
     processors: {
-        logs?: () => LogRecordProcessor | undefined;
+        logs?: ReadonlyArray<() => LogRecordProcessor | undefined>;
         traces?: () => SpanProcessor | undefined;
         sampler?: Sampler;
         metrics?: () => IMetricReader | undefined;
@@ -46,6 +46,23 @@ export function initializeTelemetry(
     try {
         if (!getBooleanFromEnv('OTEL_SDK_DISABLED')) {
             const sdkResource = resourceFromAttributes(resource);
+            const logProcessors: LogRecordProcessor[] = [];
+            for (const createProcessor of processors.logs ?? []) {
+                try {
+                    const processor = createProcessor();
+                    if (processor) logProcessors.push(processor);
+                } catch {
+                    process.stderr.write('Application log processor could not be initialized.\n');
+                }
+            }
+            if (logProcessors.length) {
+                const provider = new LoggerProvider({
+                    resource: sdkResource,
+                    processors: logProcessors,
+                });
+                providers.push(provider);
+                logs.setGlobalLoggerProvider(provider);
+            }
             const reader = processors.metrics?.();
             if (reader) {
                 const provider = new MeterProvider({ resource: sdkResource, readers: [reader] });
@@ -67,15 +84,6 @@ export function initializeTelemetry(
                 });
                 providers.push(provider);
                 trace.setGlobalTracerProvider(provider);
-            }
-            const processor = processors.logs?.();
-            if (processor) {
-                const provider = new LoggerProvider({
-                    resource: sdkResource,
-                    processors: [processor],
-                });
-                providers.push(provider);
-                logs.setGlobalLoggerProvider(provider);
             }
         }
     } catch {

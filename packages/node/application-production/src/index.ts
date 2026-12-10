@@ -6,6 +6,7 @@ import {
     type Application,
 } from '@stamhoofd/node-application';
 import { collectorTraces, productionSampler } from './traces.js';
+import { localLogs } from './local-logs.js';
 import { prometheusReader } from '@stamhoofd/node-application/prometheus';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
 import { BatchLogRecordProcessor, type LogRecordProcessor } from '@opentelemetry/sdk-logs';
@@ -39,7 +40,7 @@ async function initializeExceptions(service: string) {
 function startProduction<T>(application: Application<T>) {
     return runApplication(application, (name) =>
         initializeTelemetry(name, {
-            logs: collectorLogs,
+            logs: [localLogs, collectorLogs],
             metrics: prometheusReader,
             traces: collectorTraces,
             sampler: productionSampler(),

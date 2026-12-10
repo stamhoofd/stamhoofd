@@ -42,6 +42,17 @@ submission, independently of the telemetry flush.
 
 ## Production OTLP configuration
 
+The production runner writes formatted application logs to stdout in emission
+order at every severity. Direct runner diagnostics use stderr. It includes the periodic CPU and memory
+samples at DEBUG. Requests and jobs do not wait for these writes or for the
+collector. If local output stalls, up to 512 records can wait; a warning counts
+skipped records when output resumes. Shutdown gives the writers and exporters
+the same two-second deadline.
+
+To keep local logs and turn off remote export, unset the OTLP endpoint variables.
+`OTEL_SDK_DISABLED=true` turns off both paths. Direct fatal stderr diagnostics
+remain available.
+
 Both signals use HTTP/protobuf and are enabled independently:
 
 | Variable                             | Behavior                                                                                                                                                                           |
