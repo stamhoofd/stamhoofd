@@ -30,6 +30,7 @@ import './invoices.js';
 import './service-fees.js';
 import './members-fees.js';
 import './settlement-sync.js';
+import './payment-backlog-metrics.js';
 import './stripe-invoices.js';
 import './transfer-fees.js';
 import './drip-emails.js';

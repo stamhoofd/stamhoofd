@@ -5,6 +5,7 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import { registerCron } from '@stamhoofd/crons';
 import { Email } from '@stamhoofd/email';
 import { Settlement } from '@stamhoofd/models/models/Settlement.js';
+import { SQL } from '@stamhoofd/node-sql';
 import { QueueHandler } from '@stamhoofd/queues';
 import { PaymentProvider } from '@stamhoofd/structures';
 import { SettlementStatus } from '@stamhoofd/structures/settlements/SettlementStatus.js';
@@ -89,42 +90,42 @@ export async function syncSettlements() {
 }
 
 /**
- * Every unsynced settlement or non-zero delta is a real question to answer, not noise.
- *
- * Exported for tests only.
+ * The problem categories shared by the settlement report and backlog metrics.
+ */
+export async function getProblemSettlementFilters(now: Date) {
+    const { membershipOrganizationId } = await Platform.getShared();
+    if (!membershipOrganizationId) return null;
+
+    // Only payouts that arrived hold transactions to reconcile.
+    const paid = SQL.where('status', SettlementStatus.Paid);
+    const platformDelta = paid
+        .and('organizationId', membershipOrganizationId)
+        .and('unexplainedAmount', '!=', 0);
+
+    return {
+        unexplained: platformDelta.and('provider', PaymentProvider.Stripe), // Mollie deltas are always inaccurate.
+        unsynced: platformDelta.and('syncedAt', null),
+        // While the invoicer is off, fees staying uninvoiced is expected.
+        stalePendingFees: isApplicationFeeInvoicingEnabled()
+            ? paid
+                  .and('pendingFees', '!=', 0)
+                  .and('settledAt', '<', new Date(now.getTime() - MAXIMUM_PENDING_FEES_AGE_MS))
+            : null,
+    };
+}
+
+/**
+ * Reports paid payouts that require reconciliation or fee invoicing.
  */
 export async function reportProblemSettlements() {
-    const platform = await Platform.getShared();
+    const filters = await getProblemSettlementFilters(new Date());
+    if (!filters) return;
 
-    if (!platform.membershipOrganizationId) {
-        return;
-    }
-
-    // Only payouts that actually arrived: money that failed or was canceled holds no transactions
-    // to reconcile
-    const unexplained = await Settlement.select()
-        .where('status', SettlementStatus.Paid)
-        .where('provider', PaymentProvider.Stripe) // Mollie is always inaccurate atm
-        .where('organizationId', platform.membershipOrganizationId)
-        .where('unexplainedAmount', '!=', 0)
-        .limit(50)
-        .fetch();
-
-    const unsynced = await Settlement.select()
-        .where('status', SettlementStatus.Paid)
-        .where('organizationId', platform.membershipOrganizationId)
-        .where('unexplainedAmount', '!=', 0)
-        .where('syncedAt', null)
-        .limit(50)
-        .fetch();
-
-    // Fees only stop being pending once the invoicer bills them: while it is off, every platform
-    // payout would be reported forever
-    const stalePendingFees = isApplicationFeeInvoicingEnabled()
+    const unexplained = await Settlement.select().where(filters.unexplained).limit(50).fetch();
+    const unsynced = await Settlement.select().where(filters.unsynced).limit(50).fetch();
+    const stalePendingFees = filters.stalePendingFees
         ? await Settlement.select()
-              .where('status', SettlementStatus.Paid)
-              .where('pendingFees', '!=', 0)
-              .where('settledAt', '<', new Date(Date.now() - MAXIMUM_PENDING_FEES_AGE_MS))
+              .where(filters.stalePendingFees)
               .limit(50)
               .fetch()
         : [];
