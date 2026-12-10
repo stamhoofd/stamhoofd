@@ -6,6 +6,7 @@ import {
     Platform,
 } from '@stamhoofd/models';
 import { SQLWhereSign } from '@stamhoofd/node-sql';
+import { Formatter } from '@stamhoofd/utility';
 import {
     DataRetentionPlanStatistic,
     getDataRetentionPeriod,
@@ -28,6 +29,17 @@ import {
 import { DataRetentionTerms } from './DataRetentionTerms.js';
 
 const BATCH_SIZE = 100;
+
+/**
+ * A plan is only announced, and so executed, when it is recorded at most this many days after the start of its period.
+ * Later (e.g. a run that took a week, or the feature turned on halfway a period) the notice would be too short:
+ * the plan is still shown, but closed without executing anything, and the next plan takes what is due.
+ */
+const MAXIMUM_ANNOUNCEMENT_DELAY_DAYS = 7;
+
+function isAnnouncedInTime(periodStart: Date, now: Date): boolean {
+    return now <= Formatter.luxon(periodStart).plus({ days: MAXIMUM_ANNOUNCEMENT_DELAY_DAYS }).toJSDate();
+}
 
 /**
  * Runs once per period, in portions over several calls (and nights when needed):
@@ -137,7 +149,8 @@ export class DataRetentionPlanRunner {
 
     /**
      * Executes the next batch of the plans of earlier periods. Returns false when nothing is left, after closing those plans.
-     * Without the execute flag, those plans are closed without executing anything.
+     * Without the execute flag, those plans are closed without executing anything. So are plans that were never emailed
+     * to the main administrators (announcedAt), e.g. because execution was turned on after they were recorded.
      */
     private static async continueExecute(
         run: DataRetentionRun,
@@ -154,16 +167,15 @@ export class DataRetentionPlanRunner {
             .where('periodStart', SQLWhereSign.Less, run.periodStart!)
             .fetch();
 
-        // A plan that was never recorded (the period ended while planning) was never announced, so it never runs
-        const recorded = plans.filter((plan) => plan.recordedAt !== null);
+        const announced = plans.filter((plan) => plan.announcedAt !== null);
         if (executeEnabled) {
             const items = await DataRetentionPlanService.getOpenItems(
-                recorded.map((plan) => plan.id),
+                announced.map((plan) => plan.id),
                 run.cursor,
                 batchSize,
             );
             if (items.length > 0) {
-                for (const plan of recorded) {
+                for (const plan of announced) {
                     const own = items.filter((item) => item.planId === plan.id);
                     if (own.length > 0) {
                         await DataRetentionPlanService.recheckItems(
@@ -181,7 +193,7 @@ export class DataRetentionPlanRunner {
         }
 
         for (const plan of plans) {
-            if (executeEnabled && plan.recordedAt) {
+            if (executeEnabled && plan.announcedAt) {
                 plan.executedCounts = await DataRetentionPlanService.countPlanned(plan.id, {
                     executed: true,
                 });
@@ -330,7 +342,7 @@ export class DataRetentionPlanRunner {
             await plan.save();
             await DataRetentionAuditLogService.logPlanRecorded(plan);
 
-            if (executeEnabled) {
+            if (executeEnabled && isAnnouncedInTime(periodStart, now)) {
                 const previous = await DataRetentionPlan.select()
                     .where('tenantId', plan.tenantId)
                     .where('organizationId', plan.organizationId)

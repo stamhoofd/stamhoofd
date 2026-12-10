@@ -347,6 +347,47 @@ describe('DataRetentionPlanRunner', () => {
         expect(closed!.executedCounts).toBeNull();
     });
 
+    test('A plan recorded without the execute flag is not executed when the flag is turned on later: nobody was emailed', async () => {
+        await setFlags(['data-retention']);
+        const member = await createMember('Niet aangekondigd');
+
+        await run(january);
+        const plan = await getPlan(januaryPeriodStart);
+        expect(await getItem(plan.id, member.id)).not.toBeNull();
+
+        await setFlags(['data-retention', 'data-retention-execute']);
+        await run(february);
+
+        expect((await MemberModel.getByID(member.id))!.anonymizedAt).toBeNull();
+        const closed = await DataRetentionPlan.getByID(plan.id);
+        expect(closed!.closedAt).toEqual(february);
+        expect(closed!.executedCounts).toBeNull();
+        expect(closed!.announcedAt).toBeNull();
+
+        // The plan recorded in February is announced, so it runs in March
+        const februaryPlan = await getPlan(new Date('2027-01-31T23:00:00.000Z'));
+        expect(februaryPlan.announcedAt).toEqual(february);
+        expect(await getItem(februaryPlan.id, member.id)).not.toBeNull();
+    });
+
+    test('A plan recorded more than a week into its period is not announced or executed: the notice would be too short', async () => {
+        await setFlags(['data-retention', 'data-retention-execute']);
+        const member = await createMember('Te laat');
+
+        const sentBefore = await EmailMocker.transactional.getSucceededCount();
+        await run(new Date('2027-01-10T01:00:00.000Z'));
+        expect(await EmailMocker.transactional.getSucceededCount()).toBe(sentBefore);
+
+        const plan = await getPlan(januaryPeriodStart);
+        expect(plan.recordedAt).not.toBeNull();
+        expect(plan.announcedAt).toBeNull();
+        expect(await getItem(plan.id, member.id)).not.toBeNull();
+
+        await run(february);
+        expect((await MemberModel.getByID(member.id))!.anonymizedAt).toBeNull();
+        expect((await DataRetentionPlan.getByID(plan.id))!.closedAt).toEqual(february);
+    });
+
     test('Runs only once per period', async () => {
         await setFlags(['data-retention']);
         await run(january);
