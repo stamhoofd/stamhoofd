@@ -1,0 +1,152 @@
+{
+    "name": "Stamhoofd — Node process memory",
+    "refresh_interval": 30,
+    "date_range_from": "now-3h",
+    "date_range_to": "now",
+    "preset": {
+        "preset_type": "implicit",
+        "preset_variables": [
+            { "name": "source", "variable_type": "source", "values": [] },
+            { "name": "service", "variable_type": "string", "values": [] },
+            { "name": "instance", "variable_type": "string", "values": [] },
+            { "name": "anonymous_page_type", "variable_type": "string", "values": [] },
+            { "name": "file_page_type", "variable_type": "string", "values": [] },
+            { "name": "shared_page_type", "variable_type": "string", "values": [] }
+        ]
+    },
+    "sections": [
+        { "name": "Process RSS and lifetime", "y": 0, "collapsed": false },
+        {
+            "name": "Runtime allocations — separate from the RSS breakdown",
+            "y": 20,
+            "collapsed": false
+        }
+    ],
+    "charts": [
+        {
+            "chart_type": "line_chart",
+            "name": "Process RSS (peak per interval)",
+            "explanation": "Total resident bytes reported by the selected Node process, excluding child processes. Zoom in around an RSS spike to inspect its snapshot below. A missing interval is a gap.",
+            "x": 0,
+            "y": 1,
+            "w": 12,
+            "h": 7,
+            "settings": { "unit": "bytes", "treat_missing_values": "disconnected" },
+            "chart_queries": [
+                {
+                    "query_type": "sql_expression",
+                    "sql_query": "SELECT {{time}} AS time, maxMerge(value_max) AS value\nFROM {{source}}\nWHERE dt BETWEEN {{start_time}} AND {{end_time}}\n  AND name = 'stamhoofd_process_resident_memory_bytes'\n  AND label('service_name') = {{service}} AND label('instance') = {{instance}}\n  AND {{service}} != '' AND {{instance}} != ''\nGROUP BY time\nHAVING uniqExact(series_id) = 1 AND isFinite(value)\nORDER BY time"
+                }
+            ],
+            "chart_alerts": []
+        },
+        {
+            "chart_type": "table_chart",
+            "name": "Latest RSS snapshot in the selected time range",
+            "explanation": "Uses the latest stored RSS or page-metric timestamp. Shares use the sum of the three Linux categories at that timestamp. An incomplete or rolled-up partition is unavailable; the query doesn't fill missing categories or use an older sample.",
+            "x": 0,
+            "y": 8,
+            "w": 12,
+            "h": 6,
+            "chart_queries": [
+                {
+                    "query_type": "sql_expression",
+                    "sql_query": "WITH\n  name = 'stamhoofd_process_resident_memory_bytes' AS is_node_rss,\n  name = 'stamhoofd_process_rss_pages_bytes' AS is_page,\n  is_page AND label('page_type') = {{anonymous_page_type}} AS is_anonymous,\n  is_page AND label('page_type') = {{file_page_type}} AS is_file,\n  is_page AND label('page_type') = {{shared_page_type}} AS is_shared,\n  sumIf(metrics_count, is_node_rss) = 1 AND isFinite(node_rss) AND node_rss >= 0 AS valid_node_rss,\n  {{anonymous_page_type}} != '' AND {{file_page_type}} != '' AND {{shared_page_type}} != ''\n    AND {{anonymous_page_type}} != {{file_page_type}}\n    AND {{anonymous_page_type}} != {{shared_page_type}}\n    AND {{file_page_type}} != {{shared_page_type}}\n    AND sumIf(metrics_count, is_anonymous) = 1 AND sumIf(metrics_count, is_file) = 1 AND sumIf(metrics_count, is_shared) = 1\n    AND isFinite(anonymous_bytes) AND anonymous_bytes >= 0\n    AND isFinite(file_bytes) AND file_bytes >= 0\n    AND isFinite(shared_bytes) AND shared_bytes >= 0 AS complete_partition,\n  avgMergeIf(value_avg, is_node_rss) AS node_rss,\n  avgMergeIf(value_avg, is_anonymous) AS anonymous_bytes,\n  avgMergeIf(value_avg, is_file) AS file_bytes,\n  avgMergeIf(value_avg, is_shared) AS shared_bytes,\n  anonymous_bytes + file_bytes + shared_bytes AS linux_rss\nSELECT\n  dt AS time,\n  {{service}} AS Service,\n  {{instance}} AS Instance,\n  if(valid_node_rss, node_rss, NULL) AS `Node RSS (bytes)`,\n  if(complete_partition, linux_rss, NULL) AS `Linux RSS (bytes)`,\n  if(complete_partition, anonymous_bytes, NULL) AS `Anonymous (bytes)`,\n  if(complete_partition, file_bytes, NULL) AS `File-backed (bytes)`,\n  if(complete_partition, shared_bytes, NULL) AS `Shared memory (bytes)`,\n  if(complete_partition, round(100 * anonymous_bytes / nullIf(linux_rss, 0), 2), NULL) AS `Anonymous (%)`,\n  if(complete_partition, round(100 * file_bytes / nullIf(linux_rss, 0), 2), NULL) AS `File-backed (%)`,\n  if(complete_partition, round(100 * shared_bytes / nullIf(linux_rss, 0), 2), NULL) AS `Shared memory (%)`,\n  multiIf(NOT complete_partition, 'Unavailable: expected one sample per page type', linux_rss = 0, 'Complete; zero total has no shares', 'Complete') AS `Linux partition`\nFROM {{source}}\nWHERE dt BETWEEN {{start_time}} AND {{end_time}}\n  AND (is_node_rss OR is_page)\n  AND label('service_name') = {{service}} AND label('instance') = {{instance}}\n  AND {{service}} != '' AND {{instance}} != ''\nGROUP BY dt\nORDER BY dt DESC\nLIMIT 1"
+                }
+            ],
+            "chart_alerts": []
+        },
+        {
+            "chart_type": "table_chart",
+            "name": "Observed process starts (UTC)",
+            "explanation": "Each distinct reported process start marks a lifetime for this target. First and last seen are constrained to the selected range. A start may predate the range. Scrape gaps can hide short-lived processes.",
+            "x": 0,
+            "y": 14,
+            "w": 12,
+            "h": 6,
+            "chart_queries": [
+                {
+                    "query_type": "sql_expression",
+                    "sql_query": "SELECT toDateTime64(start_seconds, 3, 'UTC') AS `Process started`, min(dt) AS `First seen`, max(dt) AS `Last seen`\nFROM (\n  SELECT dt, maxMerge(value_max) AS start_seconds\n  FROM {{source}}\n  WHERE dt BETWEEN {{start_time}} AND {{end_time}}\n    AND name = 'stamhoofd_process_start_time_seconds'\n    AND label('service_name') = {{service}} AND label('instance') = {{instance}}\n    AND {{service}} != '' AND {{instance}} != ''\n  GROUP BY dt\n  HAVING uniqExact(series_id) = 1 AND isFinite(start_seconds) AND start_seconds > 0\n    AND minMerge(value_min) = start_seconds\n)\nGROUP BY start_seconds\nORDER BY start_seconds DESC"
+                }
+            ],
+            "chart_alerts": []
+        },
+        {
+            "chart_type": "line_chart",
+            "name": "V8 heap spaces: used",
+            "explanation": "Average used bytes per V8 space per interval. Compare the timing of changes with RSS; the space names describe V8 allocation, not resident pages.",
+            "x": 0,
+            "y": 21,
+            "w": 6,
+            "h": 7,
+            "settings": {
+                "unit": "bytes",
+                "stacking": "dont_stack",
+                "treat_missing_values": "disconnected"
+            },
+            "chart_queries": [
+                {
+                    "query_type": "sql_expression",
+                    "sql_query": "SELECT {{time}} AS time, label('space') AS series, avgMerge(value_avg) AS value\nFROM {{source}}\nWHERE dt BETWEEN {{start_time}} AND {{end_time}}\n  AND name = 'stamhoofd_nodejs_heap_space_used_bytes' AND label('space') != ''\n  AND label('service_name') = {{service}} AND label('instance') = {{instance}}\n  AND {{service}} != '' AND {{instance}} != ''\nGROUP BY time, series\nHAVING uniqExact(series_id) = 1 AND isFinite(value)\nORDER BY time, series"
+                }
+            ],
+            "chart_alerts": []
+        },
+        {
+            "chart_type": "line_chart",
+            "name": "V8 heap: used, capacity and limit",
+            "explanation": "Average bytes per interval. Capacity is the current V8 heap size; the V8 limit caps the heap, not total RSS or cgroup use.",
+            "x": 6,
+            "y": 21,
+            "w": 6,
+            "h": 7,
+            "settings": {
+                "unit": "bytes",
+                "stacking": "dont_stack",
+                "treat_missing_values": "disconnected"
+            },
+            "chart_queries": [
+                {
+                    "query_type": "sql_expression",
+                    "sql_query": "SELECT\n  {{time}} AS time,\n  multiIf(name = 'stamhoofd_nodejs_heap_used_bytes', 'Used', name = 'stamhoofd_nodejs_heap_total_bytes', 'Capacity', 'Limit') AS series,\n  avgMerge(value_avg) AS value\nFROM {{source}}\nWHERE dt BETWEEN {{start_time}} AND {{end_time}}\n  AND name IN ('stamhoofd_nodejs_heap_used_bytes', 'stamhoofd_nodejs_heap_total_bytes', 'stamhoofd_nodejs_heap_limit_bytes')\n  AND label('service_name') = {{service}} AND label('instance') = {{instance}}\n  AND {{service}} != '' AND {{instance}} != ''\nGROUP BY time, series\nHAVING uniqExact(series_id) = 1 AND isFinite(value)\nORDER BY time, series"
+                }
+            ],
+            "chart_alerts": []
+        },
+        {
+            "chart_type": "line_chart",
+            "name": "Node external memory",
+            "explanation": "Average bytes of memory tracked by Node as external to V8's heap. Includes ArrayBuffers; it does not measure all native memory or the resident portion of external allocations.",
+            "x": 0,
+            "y": 28,
+            "w": 6,
+            "h": 7,
+            "settings": { "unit": "bytes", "treat_missing_values": "disconnected" },
+            "chart_queries": [
+                {
+                    "query_type": "sql_expression",
+                    "sql_query": "SELECT {{time}} AS time, avgMerge(value_avg) AS value\nFROM {{source}}\nWHERE dt BETWEEN {{start_time}} AND {{end_time}}\n  AND name = 'stamhoofd_nodejs_external_memory_bytes'\n  AND label('service_name') = {{service}} AND label('instance') = {{instance}}\n  AND {{service}} != '' AND {{instance}} != ''\nGROUP BY time\nHAVING uniqExact(series_id) = 1 AND isFinite(value)\nORDER BY time"
+                }
+            ],
+            "chart_alerts": []
+        },
+        {
+            "chart_type": "line_chart",
+            "name": "ArrayBuffers (included in external)",
+            "explanation": "Average tracked ArrayBuffer bytes per interval, including Node Buffers. Compare with external memory without adding the two.",
+            "x": 6,
+            "y": 28,
+            "w": 6,
+            "h": 7,
+            "settings": { "unit": "bytes", "treat_missing_values": "disconnected" },
+            "chart_queries": [
+                {
+                    "query_type": "sql_expression",
+                    "sql_query": "SELECT {{time}} AS time, avgMerge(value_avg) AS value\nFROM {{source}}\nWHERE dt BETWEEN {{start_time}} AND {{end_time}}\n  AND name = 'stamhoofd_nodejs_arraybuffers_bytes'\n  AND label('service_name') = {{service}} AND label('instance') = {{instance}}\n  AND {{service}} != '' AND {{instance}} != ''\nGROUP BY time\nHAVING uniqExact(series_id) = 1 AND isFinite(value)\nORDER BY time"
+                }
+            ],
+            "chart_alerts": []
+        }
+    ]
+}

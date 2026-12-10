@@ -71,6 +71,9 @@ Set `STAM_METRICS_PORT` in the production runner to expose `/metrics` on
 loopback. Its application-owned meter records pool checkout and driver
 duration independently of trace export or sampling.
 
+Use the [Better Stack memory dashboard](./observability/README.md) to investigate the
+resident memory of a single backend process.
+
 ## Backend exception reporting
 
 Set `STAM_ERRORS_ENABLED=1` and provide `STAM_ERRORS_DSN`, `STAM_ERRORS_BRAND`,
