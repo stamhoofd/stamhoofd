@@ -48,7 +48,9 @@ import {
 import { Formatter } from '@stamhoofd/utility';
 
 import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructures.js';
+import { recordRegistrationCheckout } from '../../../helpers/CheckoutMetrics.js';
 import { Context } from '../../../helpers/Context.js';
+import { StaleCheckoutError } from '../../../helpers/StaleCheckoutError.js';
 import { updateMemberDetailsUitpasNumber } from '../../../helpers/updateMemberDetailsUitpasNumber.js';
 import { BalanceItemService } from '../../../services/BalanceItemService.js';
 import { GroupService } from '../../../services/GroupService.js';
@@ -198,7 +200,8 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
         return [false];
     }
 
-    async handle(request: DecodedRequest<Params, Query, Body>) {
+    @recordRegistrationCheckout
+    async handle(request: DecodedRequest<Params, Query, Body>): Promise<Response<ResponseBody>> {
         const organization = await Context.setOrganizationScope();
         const { user } = await Context.authenticate();
 
@@ -385,21 +388,12 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
     private throwIfCheckoutIsStale(
         request: DecodedRequest<Params, Query, Body>,
         { queuedAt }: { queuedAt: number | null },
-    ) {
-        let message: string | null = null;
+    ): void {
         if (request.request.request?.socket.destroyed) {
-            message = 'Connection closed before the checkout was saved';
-        } else if (queuedAt !== null && Date.now() - queuedAt > maxQueueWaitTime) {
-            message = 'Checkout waited too long in the queue';
+            throw new StaleCheckoutError('disconnected');
         }
-
-        if (message) {
-            throw new SimpleError({
-                code: 'too_busy',
-                message,
-                human: $t('%a9j'),
-                statusCode: 503,
-            });
+        if (queuedAt !== null && Date.now() - queuedAt > maxQueueWaitTime) {
+            throw new StaleCheckoutError('queue_timeout');
         }
     }
 

@@ -39,6 +39,7 @@ import {
 import { Formatter } from '@stamhoofd/utility';
 
 import { BuckarooHelper } from '../../../helpers/BuckarooHelper.js';
+import { recordWebshopCheckout } from '../../../helpers/CheckoutMetrics.js';
 import { Context } from '../../../helpers/Context.js';
 import { clearOrderReservations } from '../../../helpers/clearOrderReservations.js';
 import { ServiceFeeHelper } from '../../../helpers/ServiceFeeHelper.js';
@@ -127,7 +128,8 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
         return [false];
     }
 
-    async handle(request: DecodedRequest<Params, Query, Body>) {
+    @recordWebshopCheckout
+    async handle(request: DecodedRequest<Params, Query, Body>): Promise<Response<ResponseBody>> {
         const organization = await Context.setOrganizationScope();
 
         // Before the stock queue, so rejected requests don't delay other customers
@@ -499,8 +501,8 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                         );
                         await payment.save();
 
-                        // TypeScript doesn't understand that the status can change and isn't a const....
-                        if ((payment.status as any) === PaymentStatus.Failed) {
+                        // Buckaroo can change the initial Created status during createPayment.
+                        if ((payment.status as PaymentStatus) === PaymentStatus.Failed) {
                             throw new SimpleError({
                                 code: 'payment_failed',
                                 message: $t('%w3', {
