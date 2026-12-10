@@ -9,6 +9,19 @@ export type SyncState = {
     lastReconciledAt: Date | null;
 };
 
+export type SyncCompletion = Omit<SyncState, 'watermark'>;
+
+/** Read the persisted per-table pass timestamps without using any source-row watermark. */
+export async function readSyncCompletion(tables: string[]): Promise<SyncCompletion[]> {
+    const connection = getStatisticsConnection();
+    const [rows] = await connection.select(
+        `SELECT \`tableName\`, \`lastSucceededAt\`, \`lastReconciledAt\` FROM ${connection.escapeId(syncStateTable)} WHERE \`tableName\` IN (?)`,
+        [tables],
+        { nestTables: false },
+    );
+    return rows as unknown as SyncCompletion[];
+}
+
 /**
  * The watermark to store after a run: the highest `updatedAt` that was seen, but never beyond the
  * moment the run started.

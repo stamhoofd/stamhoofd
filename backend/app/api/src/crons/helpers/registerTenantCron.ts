@@ -1,4 +1,5 @@
 import { registerCron } from '@stamhoofd/crons';
+import type { CronJobResult } from '@stamhoofd/crons';
 import { ROOT_TENANT_ID } from '@stamhoofd/models';
 
 import { TenantContext } from '../../helpers/TenantContext.js';
@@ -12,28 +13,32 @@ import { TenantContext } from '../../helpers/TenantContext.js';
  * a loop, the first tenant would set that state and every other tenant would be skipped for the rest
  * of the day — or worse, share the cursor.
  */
-export function withAllTenantsScope(method: () => Promise<void>): () => Promise<void> {
-    return async () => {
-        await TenantContext.run(ROOT_TENANT_ID, method);
-    };
+export function withAllTenantsScope<T>(method: () => Promise<T>): () => Promise<T> {
+    return () => TenantContext.run(ROOT_TENANT_ID, method);
 }
 
-export function withRootTenantScope(method: () => Promise<void>): () => Promise<void> {
-    return async () => {
-        await TenantContext.run(ROOT_TENANT_ID, method);
-    };
+export function withRootTenantScope<T>(method: () => Promise<T>): () => Promise<T> {
+    return () => TenantContext.run(ROOT_TENANT_ID, method);
 }
 
 /**
  * A cron that does work belonging to one tenant: its organizations, members, emails or balances.
  */
-export function registerTenantCron(name: string, method: () => Promise<void>) {
-    registerCron(name, withAllTenantsScope(method));
+export function registerTenantCron(
+    name: string,
+    method: () => Promise<CronJobResult>,
+    options?: Parameters<typeof registerCron>[2],
+) {
+    registerCron(name, withAllTenantsScope(method), options);
 }
 
 /**
  * A cron that only needs to run for the root tenant
  */
-export function registerRootTenantCron(name: string, method: () => Promise<void>) {
-    registerCron(name, withRootTenantScope(method));
+export function registerRootTenantCron(
+    name: string,
+    method: () => Promise<CronJobResult>,
+    options?: Parameters<typeof registerCron>[2],
+) {
+    registerCron(name, withRootTenantScope(method), options);
 }

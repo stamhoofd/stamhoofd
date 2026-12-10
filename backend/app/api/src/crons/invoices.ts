@@ -1,6 +1,7 @@
 import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
+import { isSimpleError, isSimpleErrors, reportException } from '@stamhoofd/common-errors';
+import type { CronJobResult } from '@stamhoofd/crons';
 import { registerTenantCron } from './helpers/registerTenantCron.js';
 import type { Invoice } from '@stamhoofd/models';
 import { Organization, Payment } from '@stamhoofd/models';
@@ -21,7 +22,7 @@ import { OrganizationAdminService } from '../services/OrganizationAdminService.j
 const logger = logs.getLogger('@stamhoofd/backend');
 
 const invoiceWorker = new WorkerMetrics('invoice_create');
-registerTenantCron('invoices', invoices);
+registerTenantCron('invoices', invoices, { trackObligation: true });
 
 const iterator = useSavedIterator(
     () => {
@@ -32,22 +33,26 @@ const iterator = useSavedIterator(
 
 const bootAt = new Date();
 
-async function invoices() {
+async function invoices(): Promise<CronJobResult> {
     if (STAMHOOFD.environment !== 'development') {
         // Do not run within 5 hours after boot
         if (bootAt.getTime() > new Date().getTime() - 1000 * 60 * 60 * 5) {
-            return;
+            return 'startup_grace';
         }
 
         // Once a month, from the 10th on: the payments of the previous month are invoiced
         const today = Formatter.luxon();
-        if (today.day < 10 || Formatter.luxon(iterator.lastFullRun).hasSame(today, 'month')) {
-            return;
+        if (today.day < 10) {
+            return 'outside_window';
+        }
+        if (Formatter.luxon(iterator.lastFullRun).hasSame(today, 'month')) {
+            return 'already_completed';
         }
     }
 
     // A problem in one invoice usually repeats in every invoice of this run: one email for all of
     // them
+    const previousFullRun = iterator.lastFullRun;
     await WebmasterReport.group('Aanmaken facturen', async () => {
         for await (const organization of iterator.iterate()) {
             if (!organization.meta.invoicesEnabled) {
@@ -57,6 +62,9 @@ async function invoices() {
             await createInvoicesFor(organization);
         }
     });
+    if (iterator.lastFullRun === previousFullRun) {
+        return 'incomplete';
+    }
 }
 
 export async function createInvoicesFor(organization: Organization) {
@@ -152,6 +160,7 @@ export async function createInvoicesFor(organization: Organization) {
             invoices.push(model);
             outcome = 'success';
         } catch (e) {
+            void reportException('backend.invoice.create', e);
             logger.emit({
                 body: 'Failed to create invoice from payments',
                 severityNumber: SeverityNumber.ERROR,
