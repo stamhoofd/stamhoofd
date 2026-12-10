@@ -39,6 +39,7 @@ minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
     - minimatch@11.0.10
     - css-what@8.1.0
+    - nodemailer@10.6.6
 strictDepBuilds: true
 allowBuilds:
     protobufjs@7.6.6: false
@@ -56,7 +57,7 @@ overrides:
     axios: '1.21.1'
     cookie: '2.0.2'
     node-forge: '1.4.4'
-    nodemailer: '10.6.2'
+    nodemailer: '10.6.6'
     semver: '7.8.5'
     sharp: '0.35.6'
     tar: '8.0.2'
