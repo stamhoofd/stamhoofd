@@ -32,6 +32,7 @@
         "@stamhoofd/common-filters": "workspace:*",
         "@stamhoofd/frontend-excel-export": "workspace:*",
         "@stamhoofd/frontend-i18n": "workspace:*",
+        "@stamhoofd/frontend-notifications": "workspace:*",
         "@stamhoofd/frontend-pdf-builder": "workspace:*",
         "@stamhoofd/networking": "workspace:*",
         "@stamhoofd/scss": "workspace:*",

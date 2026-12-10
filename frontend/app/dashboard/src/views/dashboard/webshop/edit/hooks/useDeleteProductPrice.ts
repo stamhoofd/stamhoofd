@@ -1,7 +1,7 @@
 import type { ProductPrice } from '@stamhoofd/structures';
 import { Product } from '@stamhoofd/structures';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 
 export function useDeleteProductPrice() {

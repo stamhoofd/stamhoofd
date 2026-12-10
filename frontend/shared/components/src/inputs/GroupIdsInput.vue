@@ -29,7 +29,7 @@
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import LoadingBoxTransition from '#containers/LoadingBoxTransition.vue';
 import { useGroupsObjectFetcher } from '#fetchers/useGroupsObjectsFetcher.ts';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { NavigationActions } from '#types/NavigationActions.ts';
 import { Request } from '@stamhoofd/common-networking';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';

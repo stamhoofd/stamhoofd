@@ -2,7 +2,7 @@ import type { SimpleErrors } from '@stamhoofd/common-errors';
 import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import { ComponentWithProperties, ReactiveUrl } from '@stamhoofd/browser-navigation';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import type { CartItem, CheckoutMethod, OrganizationMetaData, PatchAnswers, Product, Webshop } from '@stamhoofd/structures';
 import { Checkout, CheckoutMethodType, WebshopOrderMode } from '@stamhoofd/structures';

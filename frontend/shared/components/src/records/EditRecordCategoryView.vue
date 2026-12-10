@@ -90,7 +90,7 @@ import { GroupUIFilterBuilder } from '#filters/GroupUIFilter.ts';
 import PropertyFilterInput from '../filters/PropertyFilterInput.vue';
 import { usePatchArray } from '#hooks/usePatchArray.ts';
 import { CenteredMessage } from '../overlays/CenteredMessage';
-import { Toast } from '../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { NavigationActions } from '../types/NavigationActions';
 
 import type { RecordEditorSettings } from './RecordEditorSettings';

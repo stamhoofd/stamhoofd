@@ -125,7 +125,7 @@ import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
 import IBANInput from '@stamhoofd/components/inputs/IBANInput.vue';
 import PriceInputBox from '@stamhoofd/components/inputs/PriceInputBox.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { PaymentConfiguration, PaymentMethod, PaymentMethodHelper, PaymentMethodSettings, TransferDescriptionType, TransferSettings } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
 

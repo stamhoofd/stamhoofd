@@ -90,7 +90,7 @@ import Dropdown from '@stamhoofd/components/inputs/Dropdown.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { fetchAll } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import type { PrivateWebshop } from '@stamhoofd/structures';

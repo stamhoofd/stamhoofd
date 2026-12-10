@@ -34,7 +34,7 @@ import { useDraggableArray } from '@stamhoofd/components/hooks/useDraggableArray
 import { usePatchArray } from '@stamhoofd/components/hooks/usePatchArray.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { DefaultAgeGroup, Platform, PlatformConfig } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
 import DefaultAgeGroupRow from './components/DefaultAgeGroupRow.vue';

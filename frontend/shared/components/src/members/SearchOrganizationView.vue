@@ -40,7 +40,7 @@ import { ErrorBox } from '#errors/ErrorBox.ts';
 import type { NavigationActions } from '#types/NavigationActions.ts';
 import OrganizationAvatar from '#context/OrganizationAvatar.vue';
 import Spinner from '#Spinner.vue';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useErrors } from '#errors/useErrors.ts';
 import { useNavigationActions } from '#types/NavigationActions.ts';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';

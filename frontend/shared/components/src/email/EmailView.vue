@@ -148,7 +148,7 @@ import { usePlatform } from '#hooks/usePlatform.ts';
 import UploadFileButton from '../inputs/UploadFileButton.vue';
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import { ContextMenu, ContextMenuItem } from '../overlays/ContextMenu';
-import { Toast } from '../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 import ProgressRing from '../icons/ProgressRing.vue';
 import EmailLanguageButton from './EmailLanguageButton.vue';

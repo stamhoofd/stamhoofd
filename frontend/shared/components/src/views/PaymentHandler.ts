@@ -7,7 +7,7 @@ import { PaymentMethod, PaymentProvider, PaymentStatus } from '@stamhoofd/struct
 import type { NavigationActions } from '../types/NavigationActions';
 
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
-import { Toast } from '../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 export class PaymentHandler {
     static getOS(): string {

@@ -30,7 +30,7 @@ import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
 import type { RecipientChooseOneOption } from '../../email/EmailView.vue';
 import { isMailchimpReady } from '../../mailchimp/useMailchimp';
 import { CenteredMessage } from '../../overlays/CenteredMessage';
-import { Toast } from '../../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { NavigationActions } from '../../types/NavigationActions';
 import type { PlatformFamilyManager } from '../PlatformFamilyManager';
 import { usePlatformFamilyManager } from '../PlatformFamilyManager';

@@ -2,7 +2,7 @@ import type { Decoder } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
 import type { ErrorBox } from '@stamhoofd/components/errors/ErrorBox';
 import { useContext } from '@stamhoofd/components/hooks/useContext';

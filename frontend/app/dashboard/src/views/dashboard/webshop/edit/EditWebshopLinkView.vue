@@ -125,7 +125,7 @@ import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import Spinner from '@stamhoofd/components/Spinner.vue';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import Tooltip from '@stamhoofd/components/overlays/Tooltip.vue';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import { useOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';

@@ -50,7 +50,7 @@ import { useErrors } from '#errors/useErrors';
 import DataSelector from './DataSelector.vue';
 import { useContext } from '#hooks/useContext';
 import ScrollableSegmentedControl from '#inputs/ScrollableSegmentedControl.vue';
-import { Toast, ToastButton } from '#overlays/Toast';
+import { Toast, ToastButton } from '@stamhoofd/frontend-notifications/Toast';
 import Checkbox from '#inputs/Checkbox.vue';
 import SaveView from '#navigation/SaveView.vue';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';

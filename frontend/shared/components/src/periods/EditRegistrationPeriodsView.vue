@@ -59,7 +59,7 @@ import { usePatchArray } from '#hooks/usePatchArray.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { AutoEncoderPatchType, Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-navigation';

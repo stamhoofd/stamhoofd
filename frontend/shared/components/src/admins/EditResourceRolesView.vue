@@ -40,7 +40,7 @@ import { MemberResponsibility } from '@stamhoofd/structures';
 import { Group } from '@stamhoofd/structures/Group.js';
 import { computed } from 'vue';
 import { useOrganization } from '#hooks/useOrganization.ts';
-import { Toast } from '../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import ResourcePermissionRow from './components/ResourcePermissionRow.vue';
 import { useAdminLabels } from './hooks/useAdminLabels';
 import { usePatchRoles } from './hooks/useRoles';

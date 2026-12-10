@@ -57,7 +57,7 @@ import { Request } from '@stamhoofd/common-networking';
 import { useDismiss, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
-import { Toast } from '@stamhoofd/components/overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import Spinner from '@stamhoofd/components/Spinner.vue';
 import type { PluginListenerHandle } from '@stamhoofd/frontend-platform/AppManager';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';

@@ -14,7 +14,7 @@ import { ErrorBox } from '#errors/ErrorBox.ts';
 import { useErrors } from '#errors/useErrors.ts';
 import { usePatch } from '#hooks/usePatch.ts';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { usePop } from '@stamhoofd/browser-navigation';
 import type { Company } from '@stamhoofd/structures';

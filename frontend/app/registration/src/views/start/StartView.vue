@@ -173,7 +173,7 @@ import { useChooseGroupForMember } from '@stamhoofd/components/members/checkout/
 import MemberIcon from '@stamhoofd/components/members/components/MemberIcon.vue';
 import { useAddMember } from '@stamhoofd/components/members/hooks/useAddMember.ts';
 import { judicialRecordDeliveryFlowFirstStep } from '@stamhoofd/components/judicial-record/judicialRecordDeliveryFlow.ts';
-import { Toast, ToastButton } from '@stamhoofd/components/overlays/Toast';
+import { Toast, ToastButton } from '@stamhoofd/frontend-notifications/Toast';
 import QuickActionsBox from '@stamhoofd/components/quick-actions/QuickActionsBox.vue';
 import { useRegistrationQuickActions } from '@stamhoofd/components/quick-actions/hooks/useRegistrationQuickActions.ts';
 import { downloadDocument } from '@stamhoofd/document-helper';

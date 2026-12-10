@@ -109,7 +109,7 @@ import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage';
-import { Toast, ToastButton } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast, ToastButton } from '@stamhoofd/frontend-notifications/Toast';
 import MollieWarningBox from '@stamhoofd/components/mollie/MollieWarningBox.vue';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import { AdministrationFeeSettings, PaymentConfiguration, PaymentMethod, PaymentMethodHelper, PaymentProvider, PrivatePaymentConfiguration, StripeAccount, TransferDescriptionType } from '@stamhoofd/structures';

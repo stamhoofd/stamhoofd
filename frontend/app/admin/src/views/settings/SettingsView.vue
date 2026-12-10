@@ -322,7 +322,7 @@ import tentIllustration from '@stamhoofd/assets/images/illustrations/tent.svg';
 
 import { usePatchPlatform } from '@stamhoofd/components/hooks/usePatchPlatform.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag';
 

@@ -1390,6 +1390,9 @@ importers:
       '@stamhoofd/frontend-i18n':
         specifier: workspace:*
         version: link:../../shared/i18n
+      '@stamhoofd/frontend-notifications':
+        specifier: workspace:*
+        version: link:../../shared/notifications
       '@stamhoofd/frontend-pdf-builder':
         specifier: workspace:*
         version: link:../../shared/pdf-builder
@@ -1457,6 +1460,9 @@ importers:
       '@stamhoofd/frontend-i18n':
         specifier: workspace:*
         version: link:../../shared/i18n
+      '@stamhoofd/frontend-notifications':
+        specifier: workspace:*
+        version: link:../../shared/notifications
       '@stamhoofd/frontend-pdf-builder':
         specifier: workspace:*
         version: link:../../shared/pdf-builder
@@ -1594,6 +1600,9 @@ importers:
       '@stamhoofd/frontend-i18n':
         specifier: workspace:*
         version: link:../../shared/i18n
+      '@stamhoofd/frontend-notifications':
+        specifier: workspace:*
+        version: link:../../shared/notifications
       '@stamhoofd/frontend-pdf-builder':
         specifier: workspace:*
         version: link:../../shared/pdf-builder
@@ -1748,6 +1757,9 @@ importers:
       '@stamhoofd/frontend-i18n':
         specifier: workspace:*
         version: link:../../shared/i18n
+      '@stamhoofd/frontend-notifications':
+        specifier: workspace:*
+        version: link:../../shared/notifications
       '@stamhoofd/frontend-pdf-builder':
         specifier: workspace:*
         version: link:../../shared/pdf-builder
@@ -1830,6 +1842,9 @@ importers:
       '@stamhoofd/frontend-i18n':
         specifier: workspace:*
         version: link:../../shared/i18n
+      '@stamhoofd/frontend-notifications':
+        specifier: workspace:*
+        version: link:../../shared/notifications
       '@stamhoofd/frontend-storage':
         specifier: workspace:*
         version: link:../../shared/storage
@@ -1873,6 +1888,9 @@ importers:
       '@stamhoofd/frontend-application':
         specifier: workspace:*
         version: link:../../shared/application
+      '@stamhoofd/frontend-notifications':
+        specifier: workspace:*
+        version: link:../../shared/notifications
       '@stamhoofd/networking':
         specifier: workspace:*
         version: link:../../shared/networking
@@ -1931,6 +1949,9 @@ importers:
       '@stamhoofd/frontend-i18n':
         specifier: workspace:*
         version: link:../../shared/i18n
+      '@stamhoofd/frontend-notifications':
+        specifier: workspace:*
+        version: link:../../shared/notifications
       '@stamhoofd/frontend-pdf-builder':
         specifier: workspace:*
         version: link:../../shared/pdf-builder
@@ -2010,6 +2031,9 @@ importers:
       '@stamhoofd/frontend-i18n':
         specifier: workspace:*
         version: link:../../shared/i18n
+      '@stamhoofd/frontend-notifications':
+        specifier: workspace:*
+        version: link:../../shared/notifications
       '@stamhoofd/frontend-platform':
         specifier: workspace:*
         version: link:../../shared/platform
@@ -2306,9 +2330,9 @@ importers:
       '@stamhoofd/common-networking':
         specifier: workspace:*
         version: link:../../../packages/common/networking
-      '@stamhoofd/components':
+      '@stamhoofd/frontend-notifications':
         specifier: workspace:*
-        version: link:../components
+        version: link:../notifications
       '@stamhoofd/frontend-platform':
         specifier: workspace:*
         version: link:../platform
@@ -2639,6 +2663,9 @@ importers:
       '@stamhoofd/frontend-application':
         specifier: workspace:*
         version: link:../application
+      '@stamhoofd/frontend-notifications':
+        specifier: workspace:*
+        version: link:../notifications
       '@stamhoofd/frontend-session':
         specifier: workspace:*
         version: link:../session

@@ -111,7 +111,7 @@ import JumpToContainer from '@stamhoofd/components/containers/JumpToContainer.vu
 import MultipleChoiceInput from '@stamhoofd/components/inputs/MultipleChoiceInput.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import TagIdsInput from '@stamhoofd/components/inputs/TagIdsInput.vue';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';

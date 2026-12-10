@@ -167,7 +167,7 @@ import CategorizedBox from '#layout/categorized-view/CategorizedBox.vue';
 import CategorizedView from '#layout/categorized-view/CategorizedView.vue';
 
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import PaymentCustomerSelectionBox from '#payments/components/PaymentCustomerSelectionBox.vue';
 import type { Company, PaymentCustomer } from '@stamhoofd/structures';
 import { Invoice, InvoiceTypeHelper } from '@stamhoofd/structures';

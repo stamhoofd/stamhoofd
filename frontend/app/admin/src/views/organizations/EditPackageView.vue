@@ -110,7 +110,7 @@ import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { STPackage, STPackageMeta, STPackageType, STPackageTypeHelper, STPricingType } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
 import DateSelection from '@stamhoofd/components/inputs/DateSelection.vue';

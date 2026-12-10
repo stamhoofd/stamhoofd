@@ -790,7 +790,7 @@ import NumberInputBox from '../inputs/NumberInputBox.vue';
 import TInput from '../inputs/TInput.vue';
 import TTextarea from '../inputs/TTextarea.vue';
 import { CenteredMessage } from '../overlays/CenteredMessage';
-import { Toast } from '../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import GroupOptionMenuBox from './components/GroupOptionMenuBox.vue';
 
 import GroupPriceBox from './components/GroupPriceBox.vue';

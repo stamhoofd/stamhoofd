@@ -122,7 +122,7 @@ import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import UploadButton from '@stamhoofd/components/inputs/UploadButton.vue';
 import WYSIWYGTextInput from '@stamhoofd/components/inputs/WYSIWYGTextInput.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import ImageComponent from '@stamhoofd/components/views/ImageComponent.vue';
 import LogoEditor from '@stamhoofd/components/views/LogoEditor.vue';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';

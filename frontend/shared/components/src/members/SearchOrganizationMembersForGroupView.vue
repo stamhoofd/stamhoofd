@@ -59,7 +59,7 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import ExternalOrganizationContainer from '#containers/ExternalOrganizationContainer.vue';
 import InfiniteObjectFetcherEnd from '#tables/InfiniteObjectFetcherEnd.vue';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { UIFilter } from '#filters/UIFilter.ts';
 
 import { useErrors } from '#errors/useErrors.ts';

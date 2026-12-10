@@ -168,7 +168,7 @@ import { useOrganization } from '#hooks/useOrganization.ts';
 import IconContainer from '#icons/IconContainer.vue';
 import SegmentedControl from '#inputs/SegmentedControl.vue';
 import { useLoadFamily } from '#members/hooks/useLoadFamily.ts';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import BalancePriceBreakdown from '#payments/BalancePriceBreakdown.vue';
 import InvoiceRow from '#payments/components/InvoiceRow.vue';
 import PaymentRow from '#payments/components/PaymentRow.vue';

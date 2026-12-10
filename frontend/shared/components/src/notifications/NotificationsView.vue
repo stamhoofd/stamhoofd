@@ -37,7 +37,7 @@ import { useNotificationsObjectFetcher } from '#fetchers/useNotificationsObjectF
 import STList from '#layout/STList.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useInfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import InfiniteObjectFetcherEnd from '#tables/InfiniteObjectFetcherEnd.vue';
 import NotificationRow from './components/NotificationRow.vue';

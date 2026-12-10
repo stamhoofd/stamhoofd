@@ -2,7 +2,7 @@ import type { STPackage, STPackageType } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
 import { ref } from 'vue';
 import { useOrganizationPackages } from './useOrganizationPackages';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import { updateNow } from '@stamhoofd/components/hooks/useNow';

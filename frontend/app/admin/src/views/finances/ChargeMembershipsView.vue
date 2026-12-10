@@ -280,7 +280,7 @@ import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import LoadingViewTransition from '@stamhoofd/components/containers/LoadingViewTransition.vue';
 import OrganizationAvatar from '@stamhoofd/components/context/OrganizationAvatar.vue';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import { usePatchPlatform } from '@stamhoofd/components/hooks/usePatchPlatform.ts';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';

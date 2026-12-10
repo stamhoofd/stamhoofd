@@ -15,7 +15,7 @@ import { useProvideMemberViews } from '@stamhoofd/components/members/provideMemb
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import CenteredMessageView from '@stamhoofd/components/overlays/CenteredMessageView.vue';
 import { ModalStackEventBus, ReplaceRootEventBus } from '@stamhoofd/components/overlays/ModalStackEventBus.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import ToastBox from '@stamhoofd/components/overlays/ToastBox.vue';
 import { useProvidePaymentViews } from '@stamhoofd/components/payments/providePaymentViews';
 import { loadSessionLocale } from '@stamhoofd/frontend-application/SessionLocalization';

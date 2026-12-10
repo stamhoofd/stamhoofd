@@ -45,7 +45,7 @@
 import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
-import { Toast } from '@stamhoofd/components/overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
 import { useUser } from '@stamhoofd/components/hooks/useUser';
 import IconContainer from '@stamhoofd/components/icons/IconContainer.vue';

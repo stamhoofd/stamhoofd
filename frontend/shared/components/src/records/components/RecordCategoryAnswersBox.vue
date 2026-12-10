@@ -84,7 +84,7 @@ import Spinner from '#Spinner.vue';
 import { useAppContext } from '#context/appContext.ts';
 import { useContext } from '#hooks/useContext.ts';
 import { downloadFile } from '../../helpers/downloadFile.ts';
-import { Toast } from '../../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 const props = withDefaults(
     defineProps<{

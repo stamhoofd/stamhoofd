@@ -22,7 +22,7 @@ import { VersionBox } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { ContextMenu, ContextMenuItem } from '@stamhoofd/components/overlays/ContextMenu.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useIsMac } from '@stamhoofd/components/hooks/useIsMac.ts';
 import { Option, OptionMenu, Product, Version } from '@stamhoofd/structures';
 

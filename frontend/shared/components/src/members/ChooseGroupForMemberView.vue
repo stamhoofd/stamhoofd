@@ -69,7 +69,7 @@ import { useScopedAuth } from '#hooks/useAuth.ts';
 import { useEventsEnabled } from '#hooks/useEventsEnabled.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import ScrollableSegmentedControl from '#inputs/ScrollableSegmentedControl.vue';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { NavigationActions } from '#types/NavigationActions.ts';
 import { useNavigationActions } from '#types/NavigationActions.ts';
 import { usePresent } from '@stamhoofd/browser-navigation';

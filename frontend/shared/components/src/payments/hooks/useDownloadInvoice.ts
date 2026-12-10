@@ -1,4 +1,4 @@
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { Invoice } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 

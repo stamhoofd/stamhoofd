@@ -24,7 +24,7 @@ import { ErrorBox } from '#errors/ErrorBox.ts';
 import LoadingButton from '#navigation/LoadingButton.vue';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { Validator } from '#errors/Validator.ts';
 import { ForgotPasswordRequest } from '@stamhoofd/structures';
 import { ref } from 'vue';

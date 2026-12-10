@@ -79,7 +79,7 @@ import { useInfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.
 import InfiniteObjectFetcherEnd from '#tables/InfiniteObjectFetcherEnd.vue';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import ScrollableSegmentedControl from '../inputs/ScrollableSegmentedControl.vue';
-import { Toast } from '../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import EventRow from './components/EventRow.vue';
 import { useEventPermissions } from './composables/useEventPermissions';
 

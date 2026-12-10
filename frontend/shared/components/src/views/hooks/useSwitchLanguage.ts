@@ -4,7 +4,7 @@ import { LoginHelper } from '@stamhoofd/frontend-application/LoginHelper';
 import { LanguageHelper, User } from '@stamhoofd/structures';
 import type { Language } from '@stamhoofd/types/Language';
 import { ContextMenu, ContextMenuItem } from '../../overlays/ContextMenu';
-import { Toast } from '../../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 export function useSwitchLanguage() {
     const context = useContext();

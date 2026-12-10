@@ -3,7 +3,7 @@ import { UitpasClientCredentialsStatus } from '@stamhoofd/structures';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';

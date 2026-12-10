@@ -148,7 +148,7 @@
 <script lang="ts" setup>
 import { SimpleError } from '@stamhoofd/common-errors';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
-import { Toast } from '@stamhoofd/components/overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import LoadingViewTransition from '@stamhoofd/components/containers/LoadingViewTransition.vue';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';

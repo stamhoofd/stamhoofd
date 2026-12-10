@@ -1,6 +1,6 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useContext } from '#hooks/useContext.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';

@@ -10,7 +10,7 @@ import type { Ref } from 'vue';
 import { computed, ref, watch } from 'vue';
 import { EmailStyler } from '../../editor/EmailStyler';
 import { CenteredMessage } from '../../overlays/CenteredMessage';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { EmailTranslator } from './useEmailTranslator';
 
 /**

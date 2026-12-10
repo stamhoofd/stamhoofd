@@ -61,7 +61,7 @@ import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
 import { useMembersObjectFetcher } from '../../../fetchers/useMembersObjectFetcher';
 import { useRegistrationInvitationsObjectFetcher } from '../../../fetchers/useRegistrationInvitationsObjectFetcher';
 import { ContextMenu, ContextMenuItem } from '../../../overlays/ContextMenu';
-import { Toast } from '../../../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { getDeleteInvitationAction } from '../../../registrations/classes/RegistrationInvitationActionBuilder';
 
 import { useChooseGroupForMember } from '#members/checkout/useCheckoutRegisterItem.ts';

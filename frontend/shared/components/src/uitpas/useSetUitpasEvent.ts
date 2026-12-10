@@ -5,7 +5,7 @@ import type { AutoEncoderPatchType, PartialWithoutMethods } from '@stamhoofd/com
 import type { Ref } from 'vue';
 import { nextTick } from 'vue';
 import { useGetOfficialUitpasSocialTariff } from './useGetOfficialUitpasSocialTariff';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 type EventResponse = {
     '@id': string;

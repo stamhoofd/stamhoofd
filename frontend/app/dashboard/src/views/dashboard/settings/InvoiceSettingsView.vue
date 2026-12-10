@@ -92,7 +92,7 @@ import STList from '@stamhoofd/components/layout/STList.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { OrganizationPrivateMetaData, ResolutionFit, ResolutionRequest } from '@stamhoofd/structures';
 import { OrganizationInvoiceSettings } from '@stamhoofd/structures/OrganizationInvoiceSettings.js';
 import { Formatter } from '@stamhoofd/utility';

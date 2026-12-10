@@ -287,7 +287,7 @@ import ArrayInput from '#inputs/ArrayInput.vue';
 import Checkbox from '#inputs/Checkbox.vue';
 import PasswordInput from '#inputs/PasswordInput.vue';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type {
     AutoEncoderPatchType,
     ConvertArrayToPatchableArray,

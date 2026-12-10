@@ -42,7 +42,7 @@ import { ContextMenu, ContextMenuItem } from '@stamhoofd/components/overlays/Con
 import LoadingViewTransition from '@stamhoofd/components/containers/LoadingViewTransition.vue';
 import SeatSelectionBox from '@stamhoofd/components/views/SeatSelectionBox.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
-import { Toast } from '@stamhoofd/components/overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useIsMobile } from '@stamhoofd/components/hooks/useIsMobile.ts';
 import type { PrivateOrder, PrivateWebshop, Product, ReservedSeat } from '@stamhoofd/structures';

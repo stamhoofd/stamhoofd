@@ -33,7 +33,7 @@ import type { Event, EventNotificationType, Organization } from '@stamhoofd/stru
 import { EventNotificationStatus, EventNotificationStatusHelper } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { usePlatform } from '#hooks/usePlatform.ts';
-import { Toast } from '../../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useNavigationActions } from '../../types/NavigationActions';
 import { EventNotificationViewModel } from '../classes/EventNotificationViewModel';
 

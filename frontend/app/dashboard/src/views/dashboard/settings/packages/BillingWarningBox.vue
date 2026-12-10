@@ -64,7 +64,7 @@ import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.
 import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { STPackageType } from '@stamhoofd/structures';
 import { computed } from 'vue';

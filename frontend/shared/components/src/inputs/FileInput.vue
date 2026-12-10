@@ -28,7 +28,7 @@ import { ErrorBox } from '../errors/ErrorBox';
 import type { Validator } from '../errors/Validator';
 import { downloadFile } from '../helpers/downloadFile.ts';
 import { useContext } from '../hooks/useContext.ts';
-import { Toast } from '../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import Spinner from '../Spinner.vue';
 import STInputBox from './STInputBox.vue';
 

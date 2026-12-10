@@ -78,7 +78,7 @@ import { useErrors } from '../../errors/useErrors';
 import { usePatch } from '#hooks/usePatch.ts';
 import NumberInputBox from '../../inputs/NumberInputBox.vue';
 import { CenteredMessage } from '../../overlays/CenteredMessage';
-import { Toast } from '../../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import ReduceablePriceInput from './ReduceablePriceInput.vue';
 
 const props = withDefaults(

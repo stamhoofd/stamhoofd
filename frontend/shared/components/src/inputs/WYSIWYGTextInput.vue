@@ -50,7 +50,7 @@ import { WarningBox } from '../editor/EditorWarningBox';
 import STList from '../layout/STList.vue';
 import STListItem from '../layout/STListItem.vue';
 import { ContextMenu, ContextMenuItem } from '../overlays/ContextMenu';
-import { Toast } from '../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 function escapeHtml(unsafe: string): string {
     return unsafe

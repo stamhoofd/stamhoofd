@@ -3,7 +3,7 @@ import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import type { LimitedFilteredRequest } from '@stamhoofd/structures';
 import type { FetchAllOptions, FetchLimitSettings, ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
 import { fetchAll } from '#tables/classes/ObjectFetcher.ts';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 type ObjectWithId = { id: string };
 

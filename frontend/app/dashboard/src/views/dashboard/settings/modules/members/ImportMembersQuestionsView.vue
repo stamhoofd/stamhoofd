@@ -218,7 +218,7 @@ import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import { usePlatformFamilyManager } from '@stamhoofd/components/members/PlatformFamilyManager.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import type { EmergencyContact, Group, OrganizationRegistrationPeriod, Parent, Registration } from '@stamhoofd/structures';

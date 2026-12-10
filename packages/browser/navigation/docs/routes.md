@@ -126,6 +126,8 @@ defineRoute({
 Some routes might need to read from the url querystring. The routing library automatically listens what querystrings you read in paramsToProps, so those query strings will be kept in the URL.
 
 ```javascript
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+
 defineRoute({
     name: AppRoute.VerifyEmail,
     url: 'verify-email/@organizationUri',

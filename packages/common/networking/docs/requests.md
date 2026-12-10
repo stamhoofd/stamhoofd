@@ -52,6 +52,8 @@ You can access the current context from anywhere in Vue using the useContext hoo
 
 ## Usage
 
+These Stamhoofd frontend examples use `Toast` from `@stamhoofd/frontend-notifications/Toast`.
+
 **GET requests**
 
 ```typescript

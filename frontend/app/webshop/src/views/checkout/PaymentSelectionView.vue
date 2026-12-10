@@ -49,7 +49,7 @@ import PreviewOutlet from '@stamhoofd/components/layout/PreviewOutlet.vue';
 import PreviewPanel from '@stamhoofd/components/layout/PreviewPanel.vue';
 import LoadingButton from '@stamhoofd/components/navigation/LoadingButton.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { PaymentHandler } from '@stamhoofd/components/views/PaymentHandler.ts';

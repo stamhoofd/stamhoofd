@@ -32,7 +32,7 @@ import { useErrors } from '#errors/useErrors.ts';
 import { useContext } from '#hooks/useContext.ts';
 import PasswordInput from '#inputs/PasswordInput.vue';
 import SaveView from '#navigation/SaveView.vue';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useMailchimpSettings } from './useMailchimp.ts';
 
 const pop = usePop();

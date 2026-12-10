@@ -57,7 +57,7 @@ import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { GroupedBalanceItems } from '@stamhoofd/structures';
 import { BalanceItem, BalanceItemStatus, BalanceItemWithPayments } from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';

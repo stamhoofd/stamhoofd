@@ -195,7 +195,7 @@ import { useOrganization } from '#hooks/useOrganization.ts';
 import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import ImageComponent from '#views/ImageComponent.vue';
 import { Request } from '@stamhoofd/common-networking';
 import { useShow } from '@stamhoofd/browser-navigation';

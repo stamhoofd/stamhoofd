@@ -19,7 +19,7 @@ import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.
 import LoadingViewTransition from '@stamhoofd/components/containers/LoadingViewTransition.vue';
 import OrganizationLogo from '@stamhoofd/components/context/OrganizationLogo.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useIsMobile } from '@stamhoofd/components/hooks/useIsMobile.ts';
 import { TicketPublic } from '@stamhoofd/structures';
 import type { Ref } from 'vue';

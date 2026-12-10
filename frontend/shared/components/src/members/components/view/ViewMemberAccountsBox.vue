@@ -24,7 +24,7 @@ import { usePermissionsCache } from '../../../admins/hooks/useAdmins';
 import { useAppContext } from '../../../context/appContext';
 import { useAuth } from '#hooks/useAuth.ts';
 import STGrid from '../../../layout/STGrid.vue';
-import { Toast } from '../../../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { usePlatformFamilyManager } from '../../PlatformFamilyManager';
 import MemberAccountBox from '../detail/MemberAccountBox.vue';
 

@@ -70,7 +70,7 @@ import { CartReservedSeat, ReservedSeat, SeatingSizeConfiguration, SeatMarkings 
 import { Formatter } from '@stamhoofd/utility';
 import { computed, onMounted, ref, watchEffect } from 'vue';
 
-import { Toast } from '../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 const props = withDefaults(defineProps<{
     admin?: boolean;

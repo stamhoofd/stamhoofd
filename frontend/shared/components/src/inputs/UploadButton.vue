@@ -23,7 +23,7 @@ import { ref } from 'vue';
 import type { Validator } from '../errors/Validator';
 import { useContext } from '../hooks/useContext.ts';
 import LoadingButton from '../navigation/LoadingButton.vue';
-import { Toast } from '../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 const model = defineModel<Image | null>({ default: null });
 

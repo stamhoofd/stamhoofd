@@ -23,6 +23,7 @@
         "@stamhoofd/assets": "workspace:*",
         "@stamhoofd/components": "workspace:*",
         "@stamhoofd/frontend-i18n": "workspace:*",
+        "@stamhoofd/frontend-notifications": "workspace:*",
         "@stamhoofd/networking": "workspace:*",
         "@stamhoofd/scss": "workspace:*",
         "@stamhoofd/structures": "workspace:*",

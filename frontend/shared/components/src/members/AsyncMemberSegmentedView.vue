@@ -14,7 +14,7 @@ import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useLoadFamilyFromId } from '#members/hooks/useLoadFamily.ts';
 import MemberSegmentedView from '../members/MemberSegmentedView.vue';
-import { Toast } from '../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 const props = defineProps<{
     memberId: string;

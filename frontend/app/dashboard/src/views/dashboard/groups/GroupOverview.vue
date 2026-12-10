@@ -207,7 +207,7 @@ import MemberCountSpan from '@stamhoofd/components/members/components/MemberCoun
 
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 import { useGetGroupsById } from '@stamhoofd/components/hooks/networking/useGetGroups';
 import { useGetPeriods } from '@stamhoofd/components/hooks/networking/useGetPeriods';

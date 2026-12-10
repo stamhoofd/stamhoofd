@@ -76,7 +76,7 @@ import EmailAddress from '#email/EmailAddress.vue';
 import { useMembersObjectFetcher } from '#fetchers/useMembersObjectFetcher.ts';
 import { useExternalOrganization } from '#groups/hooks/useExternalOrganization.ts';
 import { useBackForward } from '#hooks/useBackForward.ts';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { PlatformMember, ReceivableBalance } from '@stamhoofd/structures';
 import { LimitedFilteredRequest, ReceivableBalanceType } from '@stamhoofd/structures';
 import { computed } from 'vue';

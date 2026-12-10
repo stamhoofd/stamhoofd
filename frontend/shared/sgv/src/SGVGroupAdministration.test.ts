@@ -15,7 +15,7 @@ vi.mock('@stamhoofd/components/containers/AsyncComponent.ts', () => ({
     }),
 }));
 
-vi.mock('@stamhoofd/components/overlays/Toast.ts', () => ({
+vi.mock('@stamhoofd/frontend-notifications/Toast', () => ({
     Toast: class {
         setHide() {
             return this;

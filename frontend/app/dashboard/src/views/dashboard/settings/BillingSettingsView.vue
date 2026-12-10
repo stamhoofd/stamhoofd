@@ -150,7 +150,7 @@ import { usePlatform } from '@stamhoofd/components/hooks/usePlatform';
 import { useVisibilityChange } from '@stamhoofd/components/hooks/useVisibilityChange';
 import IconContainer from '@stamhoofd/components/icons/IconContainer.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
-import { Toast } from '@stamhoofd/components/overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import PayableBalanceMandatesBox from '@stamhoofd/components/payments/components/PayableBalanceMandatesBox.vue';
 import PaymentRow from '@stamhoofd/components/payments/components/PaymentRow.vue';
 import type { DetailedPayableBalance } from '@stamhoofd/structures';

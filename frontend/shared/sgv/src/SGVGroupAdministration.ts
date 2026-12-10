@@ -7,7 +7,7 @@ import type {
 import { Request, Server } from '@stamhoofd/common-networking';
 import type { ComponentWithProperties, PushOptions } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { MemberManager } from '@stamhoofd/frontend-application/MemberManager';
 import type { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';

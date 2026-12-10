@@ -1,7 +1,7 @@
 /* eslint-disable vue/one-component-per-file */
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { Toast, ToastButton } from '@stamhoofd/frontend-notifications/Toast';
 import { Organization, Webshop } from '@stamhoofd/structures';
-import { Toast as SharedToast, ToastButton as SharedToastButton } from '@stamhoofd/frontend-notifications/Toast';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -16,7 +16,7 @@ import LoadingButton from './navigation/LoadingButton.vue';
 import LoadingInputBox from './navigation/LoadingInputBox.vue';
 import STNavigationBar from './navigation/STNavigationBar.vue';
 import STNavigationTitle from './navigation/STNavigationTitle.vue';
-import { Toast, ToastButton } from './overlays/Toast';
+import { Toast as LegacyToast, ToastButton as LegacyToastButton } from './overlays/Toast';
 import ToastBox from './overlays/ToastBox.vue';
 import ToastView from './overlays/ToastView.vue';
 import AddDiscountCodeBox from './views/AddDiscountCodeBox.vue';
@@ -134,14 +134,14 @@ test('ToastView runs a button action without also running the toast action', asy
 });
 
 test('legacy toast exports share the notifications implementation', () => {
-    expect(Toast).toBe(SharedToast);
-    expect(ToastButton).toBe(SharedToastButton);
-    expect(SharedToast.success('Klaar')).toBeInstanceOf(Toast);
+    expect(LegacyToast).toBe(Toast);
+    expect(LegacyToastButton).toBe(ToastButton);
+    expect(Toast.success('Klaar')).toBeInstanceOf(LegacyToast);
 });
 
 test('notifications survive caller unmount', async () => {
     const box = renderComponent(ToastBox);
-    const toast = SharedToast.success('Opgeslagen').setHide(null);
+    const toast = Toast.success('Opgeslagen').setHide(null);
     const Caller = defineComponent({
         setup() {
             toast.show();

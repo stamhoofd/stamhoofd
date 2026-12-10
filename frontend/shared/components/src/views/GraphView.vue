@@ -28,7 +28,7 @@
 <script lang="ts" setup>
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
 import Spinner from '#Spinner.vue';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { Graph } from '@stamhoofd/structures';
 import type { ChartArea, ChartDataset, ChartOptions } from 'chart.js';
 import {

@@ -74,7 +74,7 @@ import Radio from '@stamhoofd/components/inputs/Radio.vue';
 import StepperInput from '@stamhoofd/components/inputs/StepperInput.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { getProductStockTag } from '@stamhoofd/components/views/productStockTag.ts';
 import type { Product } from '@stamhoofd/structures';
 import { Cart, CartItem, CartStockHelper, ProductPrice } from '@stamhoofd/structures';

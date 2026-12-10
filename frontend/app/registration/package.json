@@ -21,6 +21,7 @@
         "@stamhoofd/components": "workspace:*",
         "@stamhoofd/document-helper": "workspace:*",
         "@stamhoofd/frontend-i18n": "workspace:*",
+        "@stamhoofd/frontend-notifications": "workspace:*",
         "@stamhoofd/networking": "workspace:*",
         "@stamhoofd/scss": "workspace:*",
         "@stamhoofd/sgv-frontend": "workspace:*",

@@ -284,7 +284,7 @@ import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import IconContainer from '#icons/IconContainer.vue';
 import ProgressRing from '#icons/ProgressRing.vue';
 import Spinner from '#Spinner.vue';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useInterval } from '#hooks/useInterval.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';

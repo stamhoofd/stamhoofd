@@ -26,7 +26,7 @@ import PaymentMandateRow from '#mandates/PaymentMandateRow.vue';
 import { useOrganizationPaymentMandates } from '#mandates/useOrganizationPaymentMandates';
 import { CenteredMessage } from '#overlays/CenteredMessage';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu';
-import { Toast } from '#overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { PaymentMandateStatus } from '@stamhoofd/structures/PaymentMandate.js';
 
 const props = withDefaults(defineProps<{

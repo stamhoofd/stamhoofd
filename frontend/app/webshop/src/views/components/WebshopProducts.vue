@@ -41,7 +41,7 @@ import type { CartItem, Category, Checkout, Product, Webshop } from '@stamhoofd/
 import { WebshopOrderMode } from '@stamhoofd/structures';
 import { computed, ref, useTemplateRef } from 'vue';
 import { getOrderButtonText } from '@stamhoofd/components/helpers/webshopWording.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import BulkProductList from '../products/BulkProductList.vue';
 import { canOrderProduct } from '../products/productList';
 import SingleProductList from '../products/SingleProductList.vue';

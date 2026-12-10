@@ -3,7 +3,7 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { LimitedFilteredRequest } from '@stamhoofd/structures';
 import { usePaymentsObjectFetcher } from '#fetchers/usePaymentsObjectFetcher.ts';
 import { usePaymentViewLoaders } from '#payments/paymentViewLoaders.ts';
-import { Toast } from '../../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 import PromiseView from '#containers/PromiseView.vue';
 

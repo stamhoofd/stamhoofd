@@ -3,7 +3,7 @@ import { AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import { UrlHelper } from '@stamhoofd/browser-navigation';
 import { useContext } from '#hooks/useContext.ts';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { onBeforeUnmount, onMounted } from 'vue';
 

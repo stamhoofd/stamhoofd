@@ -2,7 +2,7 @@ import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encod
 import { ArrayDecoder, deepSetArray, PatchableArray } from '@stamhoofd/common-encoding';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Payment, PaymentGeneral, PaymentMethod, PaymentStatus } from '@stamhoofd/structures';

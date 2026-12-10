@@ -140,7 +140,7 @@ import type { Settlement } from '@stamhoofd/structures/settlements/Settlement.js
 import { ArrayDecoder, deepSetArray, PatchableArray } from '@stamhoofd/common-encoding';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import LoadingButton from '#navigation/LoadingButton.vue';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import EmailAddress from '#email/EmailAddress.vue';
 
 const props = withDefaults(

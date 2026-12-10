@@ -27,7 +27,7 @@ import type { EmailAttachment, EmailPreview, EmailRecipient, EmailWithRecipients
 import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 import { downloadFile } from '../../helpers/downloadFile.ts';
-import { Toast } from '../../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 const props = withDefaults(defineProps<{
     email: EmailPreview | EmailWithRecipients;

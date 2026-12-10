@@ -24,7 +24,7 @@ import { ComponentWithProperties, NavigationController, usePresent } from '@stam
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 
 import PromiseView from '@stamhoofd/components/containers/PromiseView.vue';
-import { Toast } from '@stamhoofd/components/overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';

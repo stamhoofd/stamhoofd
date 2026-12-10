@@ -223,7 +223,7 @@ import { useContext } from '#hooks/useContext.ts';
 import IconContainer from '../icons/IconContainer.vue';
 
 import { CenteredMessage } from '../overlays/CenteredMessage';
-import { Toast } from '../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import EmailPreviewBox from './components/EmailPreviewBox.vue';
 
 const props = withDefaults(
