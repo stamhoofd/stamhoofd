@@ -11,7 +11,8 @@ import {
     Platform,
     UserFactory,
 } from '@stamhoofd/models';
-import type { DataRetentionPlanSummary } from '@stamhoofd/structures';
+import { QueueHandler } from '@stamhoofd/queues';
+import type { DataRetentionPlanStatus, DataRetentionPlanSummary } from '@stamhoofd/structures';
 import {
     DataRetentionAction,
     DataRetentionCancelReason,
@@ -30,14 +31,17 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { TenantContext } from '../../../helpers/TenantContext.js';
+import { DataRetentionPlanService } from '../../../services/data-retention/DataRetentionPlanService.js';
 import { SessionService } from '../../../services/SessionService.js';
 import { GetBalanceItemsEndpoint } from '../../organization/dashboard/balance-items/GetBalanceItemsEndpoint.js';
 import { GetPaymentsEndpoint } from '../../organization/dashboard/payments/GetPaymentsEndpoint.js';
 import { GetMembersEndpoint } from '../members/GetMembersEndpoint.js';
 import { GetDataRetentionPlanEndpoint } from './GetDataRetentionPlanEndpoint.js';
+import { GetDataRetentionPlanStatusEndpoint } from './GetDataRetentionPlanStatusEndpoint.js';
 import { PostDataRetentionPlanRecalculateEndpoint } from './PostDataRetentionPlanRecalculateEndpoint.js';
 
 const getEndpoint = new GetDataRetentionPlanEndpoint();
+const statusEndpoint = new GetDataRetentionPlanStatusEndpoint();
 const recalculateEndpoint = new PostDataRetentionPlanRecalculateEndpoint();
 const membersEndpoint = new GetMembersEndpoint();
 const balanceItemsEndpoint = new GetBalanceItemsEndpoint();
@@ -53,7 +57,7 @@ async function call(
     const request = Request.buildJson(method, `/v${Version}${path}`, host);
     request.headers.authorization = 'Bearer ' + token.accessToken;
     return ((await testServer.test(endpoint, request)) as unknown as {
-        body: DataRetentionPlanSummary;
+        body: DataRetentionPlanSummary & DataRetentionPlanStatus;
     }).body;
 }
 
@@ -251,7 +255,7 @@ describe('Endpoint.DataRetentionPlan', () => {
         expect(ids).not.toContain(other.id);
     });
 
-    test('Recalculating sets when the plan was last checked', async () => {
+    test('Recalculating runs in the background and sets when the plan was last checked', async () => {
         const token = await initPlatformAdmin();
         await createPlan();
         const summary = await call(
@@ -260,7 +264,31 @@ describe('Endpoint.DataRetentionPlan', () => {
             '/data-retention/plan/recalculate',
             token,
         );
-        expect(summary.recalculatedAt).not.toBeNull();
+        expect(summary.recalculating).toBe(true);
+        expect(summary.recalculatedAt).toBeNull();
+        expect((await call(statusEndpoint, 'GET', '/data-retention/plan/status', token)).recalculating).toBe(true);
+
+        await QueueHandler.awaitAll();
+
+        expect((await call(statusEndpoint, 'GET', '/data-retention/plan/status', token)).recalculating).toBe(false);
+        const after = await call(getEndpoint, 'GET', '/data-retention/plan', token);
+        expect(after.recalculating).toBe(false);
+        expect(after.recalculatedAt).not.toBeNull();
+    });
+
+    test('Recalculating again while a recalculation is running does not queue another one', async () => {
+        const plan = await createPlan();
+        DataRetentionPlanService.startRecalculate(plan);
+        DataRetentionPlanService.startRecalculate(plan);
+        expect(QueueHandler.getSize('data-retention-plan/' + plan.id)).toBe(1);
+
+        await QueueHandler.awaitAll();
+    });
+
+    test('The status of a level without a plan is not recalculating', async () => {
+        const token = await initPlatformAdmin();
+        const status = await call(statusEndpoint, 'GET', '/data-retention/plan/status', token);
+        expect(status.recalculating).toBe(false);
     });
 
     test('Administrators without full access cannot see or recalculate the plan', async () => {
@@ -271,6 +299,9 @@ describe('Endpoint.DataRetentionPlan', () => {
         const token = await SessionService.createSession(admin, { authenticatedAt: new Date() });
 
         await expect(call(getEndpoint, 'GET', '/data-retention/plan', token)).rejects.toThrow(
+            STExpect.simpleError({ code: 'permission_denied' }),
+        );
+        await expect(call(statusEndpoint, 'GET', '/data-retention/plan/status', token)).rejects.toThrow(
             STExpect.simpleError({ code: 'permission_denied' }),
         );
         await expect(

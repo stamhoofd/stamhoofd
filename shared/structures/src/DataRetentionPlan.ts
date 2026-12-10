@@ -1,6 +1,7 @@
 import {
     ArrayDecoder,
     AutoEncoder,
+    BooleanDecoder,
     DateDecoder,
     EnumDecoder,
     field,
@@ -222,6 +223,14 @@ export class DataRetentionPlanHeldCount extends AutoEncoder {
 }
 
 /**
+ * Whether the current plan is being recalculated, without the counts: cheap to poll.
+ */
+export class DataRetentionPlanStatus extends AutoEncoder {
+    @field({ decoder: BooleanDecoder })
+    recalculating = false;
+}
+
+/**
  * The current plan of a platform or an organization, without names: the screens show the objects with the existing tables.
  */
 export class DataRetentionPlanSummary extends AutoEncoder {
@@ -242,6 +251,12 @@ export class DataRetentionPlanSummary extends AutoEncoder {
 
     @field({ decoder: DateDecoder, nullable: true })
     recalculatedAt: Date | null = null;
+
+    /**
+     * The plan is being recalculated: the counts change when it is done.
+     */
+    @field({ decoder: BooleanDecoder })
+    recalculating = false;
 
     @field({ decoder: new ArrayDecoder(DataRetentionPlanCount) })
     planned: DataRetentionPlanCount[] = [];
