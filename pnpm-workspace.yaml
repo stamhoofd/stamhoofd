@@ -40,6 +40,7 @@ minimumReleaseAgeExclude:
     - minimatch@11.0.10
     - css-what@8.1.0
     - nodemailer@10.6.6
+    - mysql2@3.26.5
 strictDepBuilds: true
 allowBuilds:
     protobufjs@7.6.6: false

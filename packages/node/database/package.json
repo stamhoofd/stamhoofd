@@ -42,7 +42,7 @@
         "@opentelemetry/api": "1.10.0",
         "@stamhoofd/common-encoding": "workspace:*",
         "@stamhoofd/common-errors": "workspace:*",
-        "mysql2": "3.26.0",
+        "mysql2": "3.26.5",
         "tslib": "2.9.1"
     },
     "devDependencies": {
