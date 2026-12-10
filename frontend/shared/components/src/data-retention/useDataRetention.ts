@@ -1,6 +1,8 @@
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import type { DataRetentionContext } from '@stamhoofd/structures';
-import { buildDataRetentionContext, getDataRetentionWebshopEntry } from '@stamhoofd/structures';
+import { buildDataRetentionContext, DATA_RETENTION_INTERVAL_MONTHS, formatDataRetentionMonths, getDataRetentionPeriod, getDataRetentionWebshopEntry } from '@stamhoofd/structures';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import { Formatter } from '@stamhoofd/utility';
 import type { ComputedRef } from 'vue';
 import { computed } from 'vue';
 
@@ -50,4 +52,20 @@ export function getDataRetentionErrorBox(error: unknown): ErrorBox {
         }
     }
     return new ErrorBox(error);
+}
+
+/**
+ * A shorter term is not added to the current plan, but to the next one, which is executed one period after it is recorded.
+ */
+export function showDataRetentionSavedToast(hasShorterTerms: boolean) {
+    if (!hasShorterTerms) {
+        Toast.success($t('De bewaartermijnen zijn opgeslagen.')).show();
+        return;
+    }
+    const nextPlanRecordedAt = getDataRetentionPeriod(new Date()).end;
+    const nextPlanExecutedAt = getDataRetentionPeriod(nextPlanRecordedAt).end;
+    const announcement = DATA_RETENTION_INTERVAL_MONTHS === 1
+        ? $t('Je krijgt altijd minstens een maand vooraf een e-mail met wat er gewist wordt.')
+        : $t('Je krijgt altijd minstens {interval} vooraf een e-mail met wat er gewist wordt.', { interval: formatDataRetentionMonths(DATA_RETENTION_INTERVAL_MONTHS) });
+    Toast.success($t('De bewaartermijnen zijn opgeslagen. Wat door de kortere termijn vervalt, wordt ten vroegste vanaf {date} gewist.', { date: Formatter.date(nextPlanExecutedAt, true) }) + ' ' + announcement).setHide(15_000).show();
 }

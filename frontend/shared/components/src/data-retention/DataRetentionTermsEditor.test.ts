@@ -1,0 +1,52 @@
+import { AuditLogType, buildDataRetentionContext, DataRetentionKey, DataRetentionMemberField, DataRetentionSettings, DataRetentionTerm, getDataRetentionAuditLogTypeKey, getDataRetentionMemberFieldKey } from '@stamhoofd/structures';
+import { describe, expect, test } from 'vitest';
+
+import { DataRetentionTermsEditor } from './DataRetentionTermsEditor';
+
+const context = buildDataRetentionContext({ platformCategories: [], organizationCategories: [], groups: [] });
+const nationalRegisterNumber = getDataRetentionMemberFieldKey(DataRetentionMemberField.NationalRegisterNumber);
+const securityCodeUsed = getDataRetentionAuditLogTypeKey(AuditLogType.MemberSecurityCodeUsed);
+
+function createEditor(terms: Record<string, number | null>) {
+    return new DataRetentionTermsEditor(DataRetentionSettings.create({
+        organizationTerms: Object.entries(terms).map(([key, months]) => DataRetentionTerm.create({ key, months })),
+    }));
+}
+
+describe('DataRetentionTermsEditor.hasShorterTerms', () => {
+    test('a shorter base term is shorter', () => {
+        const editor = createEditor({ [DataRetentionKey.Members]: 60 });
+        editor.setOwnTerm(DataRetentionKey.Members, 24);
+        expect(editor.hasShorterTerms(context)).toBe(true);
+    });
+
+    test('a longer base term is not shorter', () => {
+        const editor = createEditor({ [DataRetentionKey.Members]: 60 });
+        editor.setOwnTerm(DataRetentionKey.Members, 120);
+        expect(editor.hasShorterTerms(context)).toBe(false);
+    });
+
+    test('a term instead of never is shorter', () => {
+        const editor = createEditor({ [DataRetentionKey.MemberDeletion]: null });
+        editor.setOwnTerm(DataRetentionKey.MemberDeletion, 120);
+        expect(editor.hasShorterTerms(context)).toBe(true);
+    });
+
+    test('a field that is erased sooner is shorter, and following the base term again is not', () => {
+        const editor = createEditor({ [DataRetentionKey.Members]: 60, [nationalRegisterNumber]: 24 });
+        editor.setOwnTerm(nationalRegisterNumber, 12);
+        expect(editor.hasShorterTerms(context)).toBe(true);
+
+        editor.setOwnTerm(nationalRegisterNumber, null);
+        expect(editor.hasShorterTerms(context)).toBe(false);
+    });
+
+    test('a type of audit logs that is kept longer than the audit logs is not shorter', () => {
+        const editor = createEditor({ [DataRetentionKey.AuditLogs]: 24 });
+        editor.setOwnTerm(securityCodeUsed, 60);
+        expect(editor.hasShorterTerms(context)).toBe(false);
+
+        editor.setOwnTerm(securityCodeUsed, 12);
+        expect(editor.hasShorterTerms(context)).toBe(true);
+    });
+});

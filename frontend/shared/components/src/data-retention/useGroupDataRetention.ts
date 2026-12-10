@@ -40,8 +40,7 @@ export function useGroupDataRetention(isPlatformEvent: () => boolean) {
 
         try {
             editor.value = new DataRetentionTermsEditor(await loadDataRetentionSettings(context.value, owner));
-        }
-        catch (e) {
+        } catch (e) {
             console.error(e);
         }
     });
