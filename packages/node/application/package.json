@@ -41,7 +41,8 @@
         "build": "tsc --build tsconfig.build.json",
         "build:types": "tsc --project tsconfig.types.json",
         "lint": "oxlint . --quiet --type-aware --threads 2",
-        "typecheck": "tsc --project tsconfig.build.json --noEmit --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo"
+        "typecheck": "tsc --project tsconfig.json --noEmit --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo",
+        "test": "vitest run"
     },
     "dependencies": {
         "@opentelemetry/exporter-prometheus": "0.301.2",
@@ -55,7 +56,8 @@
         "@stamhoofd/common-errors": "workspace:*"
     },
     "devDependencies": {
-        "oxlint-plugin-stamhoofd": "workspace:*"
+        "oxlint-plugin-stamhoofd": "workspace:*",
+        "vitest": "4.1.12"
     },
     "publishConfig": {
         "access": "public"
