@@ -49,6 +49,7 @@ import PreviewOutlet from '@stamhoofd/components/layout/PreviewOutlet.vue';
 import PreviewPanel from '@stamhoofd/components/layout/PreviewPanel.vue';
 import LoadingButton from '@stamhoofd/components/navigation/LoadingButton.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
+import { measureBrowserSubmission } from '@stamhoofd/components/observability/browserTiming.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
@@ -184,14 +185,14 @@ async function goNext() {
         // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
         const data = OrderData.create(checkoutManager.checkout.withGroupedItems(webshop.value) as any);
         // The consumer language is determined server-side from the request language when placing the order.
-        const response = await webshopManager.optionalAuthenticatedServer.request({
+        const response = await measureBrowserSubmission('webshop', () => webshopManager.optionalAuthenticatedServer.request({
             method: 'POST',
             path: '/webshop/' + webshop.value.id + '/order',
             body: data, // TODO: add some manual casting here
             decoder: OrderResponse as Decoder<OrderResponse>,
             shouldRetry: false,
             timeout: 30000, // Longer because some payment providers are slow in development mode
-        });
+        }));
 
         const payment = response.data.order.payment;
         if (payment) {
