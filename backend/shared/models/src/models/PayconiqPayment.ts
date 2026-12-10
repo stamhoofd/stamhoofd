@@ -10,10 +10,28 @@ import { v4 as uuidv4 } from 'uuid';
 
 import type { Organization } from './Organization.js';
 import type { Payment } from './Payment.js';
+import {
+    paymentProviderHttpOutcome,
+    paymentProviderTransportOutcome,
+    startPaymentProviderRequest,
+} from '../helpers/paymentProviderRequest.js';
 
 import { Formatter, StringCompare } from '@stamhoofd/utility';
 
 const logger = logs.getLogger('@stamhoofd/models');
+
+/** Fields used when reconciling a payment with the provider's status response. */
+type PayconiqStatus = {
+    status?: string;
+    amount?: number;
+    debtor?: { name?: string; iban?: string } | null;
+};
+
+/** Checkout links returned when creating a payment. */
+type PayconiqCheckout = {
+    paymentId: string;
+    _links: { checkout: { href: string }; qrcode: { href: string } };
+};
 
 export class PayconiqPayment extends QueryableModel {
     static table = 'payconiq_payments';
@@ -33,7 +51,7 @@ export class PayconiqPayment extends QueryableModel {
     @column({ type: 'string' })
     payconiqId: string;
 
-    getResponseStatus(response: any) {
+    getResponseStatus(response: PayconiqStatus): PaymentStatus {
         if (response.status) {
             switch (response.status) {
                 case 'AUTHORIZED':
@@ -76,7 +94,7 @@ export class PayconiqPayment extends QueryableModel {
 
         const testMode =
             organization.privateMeta.useTestPayments ?? STAMHOOFD.environment !== 'production';
-        const response = await PayconiqPayment.request(
+        const response = await PayconiqPayment.request<PayconiqStatus>(
             'GET',
             '/v3/payments/' + this.payconiqId,
             {},
@@ -214,7 +232,7 @@ export class PayconiqPayment extends QueryableModel {
             });
         }
 
-        const response = await this.request(
+        const response = await this.request<PayconiqCheckout>(
             'POST',
             '/v3/payments',
             {
@@ -237,13 +255,14 @@ export class PayconiqPayment extends QueryableModel {
             organization.privateMeta.useTestPayments ?? STAMHOOFD.environment !== 'production',
         );
 
+        if (!response) throw new Error('Missing Payconiq checkout response');
         const payconiqPayment = new PayconiqPayment();
         payconiqPayment.paymentId = payment.id;
         payconiqPayment.payconiqId = response.paymentId;
 
         // Read link
-        const paymentUrl = response._links.checkout.href as string;
-        let paymentQRCode = response._links.qrcode.href as string;
+        const paymentUrl = response._links.checkout.href;
+        let paymentQRCode = response._links.qrcode.href;
 
         if (typeof paymentUrl !== 'string' || typeof paymentQRCode !== 'string') {
             logger.emit({
@@ -277,15 +296,16 @@ export class PayconiqPayment extends QueryableModel {
     }
 
     /**
-     * Do a post request on the API.
+     * Measure one Payconiq request through response headers, separately from
+     * decoding the payment or updating its local record.
      */
-    private static request(
-        method: string,
+    private static request<T extends object = object>(
+        method: 'GET' | 'POST' | 'DELETE',
         path: string,
-        data = {},
+        data: object = {},
         auth: string | null = null,
         testMode: boolean,
-    ): Promise<any> {
+    ): Promise<T | undefined> {
         return new Promise((resolve, reject) => {
             const jsonData = JSON.stringify(data);
 
@@ -298,7 +318,7 @@ export class PayconiqPayment extends QueryableModel {
                     : 'merchant.api.preprod.bancontact.net';
             }
 
-            const headers = {
+            const headers: Record<string, string | number> = {
                 'Content-Type': 'application/json; charset=utf-8',
                 'Content-Length': Buffer.byteLength(jsonData),
             };
@@ -307,6 +327,7 @@ export class PayconiqPayment extends QueryableModel {
                 headers['Authorization'] = 'Bearer ' + auth;
             }
 
+            const finish = startPaymentProviderRequest('payconiq');
             const req = https.request(
                 {
                     hostname: hostname,
@@ -316,9 +337,10 @@ export class PayconiqPayment extends QueryableModel {
                     timeout: 10000,
                 },
                 (response: IncomingMessage) => {
-                    const chunks: any[] = [];
+                    finish?.(paymentProviderHttpOutcome(response.statusCode ?? 0));
+                    const chunks: Buffer[] = [];
 
-                    response.on('data', (chunk) => {
+                    response.on('data', (chunk: Buffer) => {
                         chunks.push(chunk);
                     });
 
@@ -335,7 +357,7 @@ export class PayconiqPayment extends QueryableModel {
                                 return;
                             }
 
-                            let json: any;
+                            let json: T;
                             try {
                                 json = JSON.parse(body);
                             } catch (error) {
@@ -385,10 +407,12 @@ export class PayconiqPayment extends QueryableModel {
 
             // use its "timeout" event to abort the request
             req.on('timeout', () => {
+                finish?.('timeout');
                 req.abort();
             });
 
             req.on('error', (error) => {
+                finish?.(paymentProviderTransportOutcome(error));
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Payconiq connection failed',

@@ -5,8 +5,18 @@ import { BuckarooPayment } from '@stamhoofd/models';
 import { PaymentMethod, PaymentStatus } from '@stamhoofd/structures';
 import axios from 'axios';
 import crypto from 'crypto';
+import { measurePaymentProviderRequest } from './PaymentProviderMetrics.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
+
+/** Transaction fields consumed by the payment creation and status endpoints. */
+type BuckarooResponse = {
+    Key?: string;
+    Status?: { Code?: { Code?: string | number } };
+    RequiredAction?: { RedirectURL?: string };
+    Services?: { Parameters?: { Name: string; Value: string }[] }[];
+    CustomerName?: string;
+};
 
 export class BuckarooHelper {
     key: string;
@@ -53,14 +63,19 @@ export class BuckarooHelper {
         return 'hmac ' + this.key + ':' + hash + ':' + nonce + ':' + timestamp;
     }
 
-    async request(method: 'GET' | 'POST', uri: string, content: any) {
+    /** Sign the request before timing the HTTP call, excluding local payment updates. */
+    private async request(
+        method: 'GET' | 'POST',
+        uri: string,
+        content: object | undefined,
+    ): Promise<BuckarooResponse> {
         const json = content ? JSON.stringify(content) : '';
         // Finally, if you want to perform live transactions, sent the API requests to https://checkout.buckaroo.nl/json/Transaction
         const url =
             (!this.testMode ? 'https://checkout.buckaroo.nl' : 'https://testcheckout.buckaroo.nl') +
             uri;
 
-        const response = await axios.request({
+        const config = {
             method,
             url,
             headers: {
@@ -68,7 +83,10 @@ export class BuckarooHelper {
                 Authorization: this.calculateHMAC(method, url, json),
             },
             data: json,
-        });
+        };
+        const response = await measurePaymentProviderRequest('buckaroo', () =>
+            axios.request<BuckarooResponse>(config),
+        );
         return response.data;
     }
 
@@ -137,7 +155,9 @@ export class BuckarooHelper {
         returnUrl: string,
         exchangeUrl: string,
     ): Promise<string | null> {
-        let service: any;
+        let service:
+            | { Name: string; Action: 'Pay'; Parameters?: { Name: string; Value: string }[] }
+            | undefined;
 
         switch (payment.method) {
             case PaymentMethod.iDEAL: {
@@ -231,7 +251,7 @@ export class BuckarooHelper {
         }
     }
 
-    private getStatusFromResponse(data: any) {
+    private getStatusFromResponse(data: BuckarooResponse): PaymentStatus {
         const status: string = data['Status']?.['Code']?.['Code']?.toString() ?? '';
         if (status === '190') {
             return PaymentStatus.Succeeded;
@@ -261,7 +281,7 @@ export class BuckarooHelper {
     /**
      * Get the status of a payment
      */
-    async getStatus(payment: Payment) {
+    async getStatus(payment: Payment): Promise<PaymentStatus> {
         const buckarooPayments = await BuckarooPayment.where(
             { paymentId: payment.id },
             { limit: 1 },
