@@ -6,6 +6,25 @@ To automate SSL certificate for a wide range of domains, caddy is used instead o
 
 In development, Caddy is managed by the repository CLI. Run `pnpm stam setup` to configure local DNS and certificate trust, then `pnpm stam services up` to start the shared services.
 
+## Browser timings
+
+User Timing is enabled on the exact top-level `STAM_ERRORS_BROWSER_ORIGIN` of an
+exception-enabled web app or webshop build. Native WebViews, iframes, renderer
+prerenders, and other origins do not emit these entries.
+
+- `stamhoofd.web-app.mount` and `stamhoofd.webshop.mount` measure from document
+  navigation start until Vue's synchronous mount returns. Data and lazy views may
+  still be loading; the [webshop synthetic journey](../tests/playwright/README.md#webshop-synthetic-journey)
+  independently checks that the checkout UI becomes usable.
+- `stamhoofd.webshop.submit` and `stamhoofd.registration.submit` measure the
+  submission request through response decoding. The fixed outcomes are `response`,
+  `failed` (including API refusals, connection failures and decoding errors), or
+  `cancelled`. `response` does not imply payment succeeded or the next view opened.
+
+Only the latest entry per operation is kept in the document, with a fixed outcome
+in its `detail`. Entries contain no URLs, IDs, request data or error text. The
+application does not export User Timing.
+
 ## Development
 
 Run `pnpm stam dev frontend` from the repository root to start the frontend applications. Dashboard and registration are source packages compiled through `app/web-app`, not standalone applications.

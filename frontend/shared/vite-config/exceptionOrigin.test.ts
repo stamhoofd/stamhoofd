@@ -18,8 +18,24 @@ it('only sends the public first-party Origin, never a tenant or embedding origin
         writeFileSync(path.join(tmp, 'entry.ts'), `
             import { getCurrentScope } from ${JSON.stringify(path.join(components, 'node_modules/@sentry/vue/build/esm/index.js'))};
             import { configureVueExceptions } from ${JSON.stringify(path.join(components, 'src/errors/vue-exceptions.ts'))};
+            import { measureBrowserSubmission, recordBrowserMount } from ${JSON.stringify(path.join(components, 'src/observability/browserTiming.ts'))};
             import { reportException, SimpleError } from ${JSON.stringify(path.join(components, 'node_modules/@stamhoofd/common-errors/dist/index.js'))};
             import { createApp } from ${JSON.stringify(path.join(components, 'node_modules/vue/dist/vue.runtime.esm-bundler.js'))};
+            export async function timings() {
+                recordBrowserMount('webshop');
+                const result = await measureBrowserSubmission('registration', async () => 'result-canary');
+                if (result !== 'result-canary') throw new Error('Submission result was changed');
+                for (const error of [new Error('error-canary'), new SimpleError({code: 'network_abort', message: 'abort-canary'})]) {
+                    try {
+                        await measureBrowserSubmission('webshop', async () => { throw error; });
+                        throw new Error('Expected a submission failure');
+                    } catch (caught) {
+                        if (caught !== error) throw caught;
+                    }
+                }
+                return performance.getEntriesByType('measure').filter(entry => entry.name.startsWith('stamhoofd.'))
+                    .map(({name, duration, detail}) => ({name, duration, detail}));
+            }
             export async function probe(dsn) {
                 const defect = new TypeError('member-canary');
                 const app = createApp({ mounted() { throw defect; }, render() {} });
@@ -48,7 +64,10 @@ it('only sends the public first-party Origin, never a tenant or embedding origin
                 return !!client?.getDsn();
             }
         `);
-        await build({ root: tmp, define: { 'process.env.NODE_ENV': JSON.stringify('production') }, configFile: false, logLevel: 'silent', build: {
+        await build({ root: tmp, define: {
+            'process.env.NODE_ENV': JSON.stringify('production'),
+            '__STAM_ERRORS_DEPLOYMENT__': JSON.stringify({ browserOrigin: 'https://approved.invalid' }),
+        }, configFile: false, logLevel: 'silent', build: {
             lib: { entry: path.join(tmp, 'entry.ts'), formats: ['es'], fileName: () => 'errors.js' },
         } });
         const module = readFileSync(path.join(tmp, 'dist/errors.js'));
@@ -83,11 +102,19 @@ it('only sends the public first-party Origin, never a tenant or embedding origin
                     const api = await import('/errors.js');
                     return api.probe('https://test@fixture.betterstackdata.com/1');
                 }`;
+                const timings = 'import("/errors.js").then(api => api.timings())';
                 await page.goto(custom);
+                expect(await page.evaluate(timings)).toEqual([]);
                 expect(await page.evaluate(`(${probe})()`)).toBe(false);
                 await page.goto(custom + '/embed');
+                expect(await page.frames()[1].evaluate(timings)).toEqual([]);
                 expect(await page.frames()[1].evaluate(`(${probe})()`)).toBe(false);
                 await page.goto(allowed);
+                expect(await page.evaluate(timings)).toEqual([
+                    { name: 'stamhoofd.webshop.mount', duration: expect.any(Number), detail: { outcome: 'mounted' } },
+                    { name: 'stamhoofd.registration.submit', duration: expect.any(Number), detail: { outcome: 'response' } },
+                    { name: 'stamhoofd.webshop.submit', duration: expect.any(Number), detail: { outcome: 'cancelled' } },
+                ]);
                 expect(await page.evaluate(`(${probe})()`)).toBe(true);
                 expect(wire).toHaveLength(3);
                 const events = wire.map(({ body }): ErrorEvent => JSON.parse(body.split('\n')[2]));
