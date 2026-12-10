@@ -7,6 +7,7 @@ import 'virtual:vite-svg-2-webfont.css';
 // Continue
 import { ViewportHelper } from '@stamhoofd/components/ViewportHelper.ts';
 import { VueGlobalHelper } from '@stamhoofd/components/VueGlobalHelper.ts';
+import { recordBrowserMount } from '@stamhoofd/components/observability/browserTiming.ts';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { init as initPlausible, track } from '@plausible-analytics/tracker';
@@ -48,3 +49,4 @@ if (!isPrerender && STAMHOOFD.PLAUSIBLE_DOMAIN && STAMHOOFD.environment === 'pro
     };
 }
 app.mount('#app');
+recordBrowserMount('web-app');

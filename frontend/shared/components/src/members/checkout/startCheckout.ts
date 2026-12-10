@@ -6,6 +6,7 @@ import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext'
 import type { PlatformMember, RegisterCheckout, RegistrationWithTinyMember } from '@stamhoofd/structures';
 import { GroupType, PaymentStatus, PlatformFamily, RegisterResponse } from '@stamhoofd/structures';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
+import { measureBrowserSubmission } from '#observability/browserTiming.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 import type { DisplayOptions, NavigationActions } from '../../types/NavigationActions';
@@ -87,13 +88,13 @@ async function silentRegister({ checkout, context, admin, members }: { checkout:
     const server = context.getAuthenticatedServerForOrganization(organization.id);
     const idCheckout = getIdCheckout({ checkout, admin });
 
-    const response = await server.request({
+    const response = await measureBrowserSubmission('registration', () => server.request({
         method: 'POST',
         path: '/members/register',
         body: idCheckout,
         decoder: RegisterResponse as Decoder<RegisterResponse>,
         shouldRetry: false,
-    });
+    }));
 
     const payment = response.data.payment;
 
@@ -124,13 +125,13 @@ async function register({ checkout, context, admin, members }: { checkout: Regis
     const clonedCheckout = checkout.clone(); // copy before we clear the checkout
     const idCheckout = getIdCheckout({ checkout, admin });
 
-    const response = await server.request({
+    const response = await measureBrowserSubmission('registration', () => server.request({
         method: 'POST',
         path: '/members/register',
         body: idCheckout,
         decoder: RegisterResponse as Decoder<RegisterResponse>,
         shouldRetry: false,
-    });
+    }));
 
     const payment = response.data.payment;
     const registrations = response.data.registrations;
