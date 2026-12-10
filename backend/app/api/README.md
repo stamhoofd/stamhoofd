@@ -54,3 +54,16 @@ From the repository root:
 ```bash
 pnpm stam test api
 ```
+
+## Payment provider requests
+
+`stamhoofd.payment.provider.request.duration` measures outbound HTTP attempts in
+milliseconds. Group by `provider` and `outcome`. The histogram count
+includes each SDK retry and each page of a settlement walk. A 503 followed by a
+200 adds one `server_error` and one `success`, even if saving the result fails.
+HTTP success does not mean the customer paid.
+
+Stripe and Mollie SDK timings stop at response headers. Axios timings include
+reading the response body. Native HTTPS calls report the first observed outcome;
+local database work and time between retries are excluded. Each provider's
+histogram combines all routes. No URL, payment ID or error message is recorded.
