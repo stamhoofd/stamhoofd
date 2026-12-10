@@ -10,7 +10,13 @@ import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Document, DocumentTemplate } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { DocumentStatus, DocumentTemplatePrivate } from '@stamhoofd/structures';
+import {
+    DocumentStatus,
+    DocumentTemplatePrivate,
+    FiscalOrganiser,
+    FiscalOrganiserField,
+} from '@stamhoofd/structures';
+import { FiscalDocumentYearHelper } from '@stamhoofd/utility';
 
 import { SQL, SQLWhereSign } from '@stamhoofd/node-sql';
 import { Context } from '../../../../helpers/Context.js';
@@ -75,6 +81,8 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
             template.organizationId = organization.id;
 
             await this.throwErrorIfAddMoreThanOneFiscalDocumentInYear(template);
+            this.throwErrorIfMissingFiscalCompanyNumber(template, DocumentStatus.Draft);
+            this.throwErrorIfPublishingWithoutFiscalContact(template, DocumentStatus.Draft);
 
             await template.save();
 
@@ -100,6 +108,16 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
             }
 
             let shouldCheckIfAlreadyHasFiscalDocument = false;
+            const previousStatus = template.status;
+            const previousCompanyNumber = FiscalOrganiser.getCompanyNumber(
+                template.settings.fieldAnswers,
+            );
+            const previousIsDeFactoAssociation = FiscalOrganiser.isDeFactoAssociation(
+                template.settings.fieldAnswers,
+            );
+            const previousYear = template.year;
+            const previousType = template.privateSettings.templateDefinition.type;
+
             const isRestoring = template.deletedAt !== null;
 
             if (isRestoring) {
@@ -176,11 +194,66 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
                 template.year = patch.year;
             }
 
+            const type = template.privateSettings.templateDefinition.type;
+            if (
+                previousStatus === DocumentStatus.Published &&
+                (previousType === 'fiscal' || type === 'fiscal') &&
+                (template.year !== previousYear || type !== previousType)
+            ) {
+                // The certificates that were issued already carry the year, and Belcotax cancels a fiche by its year
+                throw new SimpleError({
+                    code: 'fiscal_template_locked',
+                    message: 'The year and type of a published fiscal template cannot change',
+                    human: $t(
+                        'Het jaar en het soort document kan je enkel wijzigen zolang de fiscale attesten een klad zijn.',
+                    ),
+                    field: template.year !== previousYear ? 'year' : undefined,
+                });
+            }
+
             if (shouldCheckIfAlreadyHasFiscalDocument || isRestoring) {
                 await this.throwErrorIfAddMoreThanOneFiscalDocumentInYear(template, {
                     isRestoring,
                 });
             }
+
+            if (
+                previousStatus === DocumentStatus.Published &&
+                template.privateSettings.templateDefinition.type === 'fiscal' &&
+                FiscalOrganiser.getCompanyNumber(template.settings.fieldAnswers) !==
+                    previousCompanyNumber
+            ) {
+                // The certificates that were issued already carry this company number
+                throw new SimpleError({
+                    code: 'company_number_locked',
+                    message: 'The company number of a published fiscal template cannot change',
+                    human: $t(
+                        'Het ondernemingsnummer kan je enkel wijzigen zolang de fiscale attesten een klad zijn.',
+                    ),
+                    field: FiscalOrganiserField.CompanyNumber,
+                });
+            }
+            if (
+                previousStatus === DocumentStatus.Published &&
+                template.privateSettings.templateDefinition.type === 'fiscal' &&
+                FiscalOrganiser.isDeFactoAssociation(template.settings.fieldAnswers) !==
+                    previousIsDeFactoAssociation
+            ) {
+                // It decides whether the company number is a company number or a reference number
+                throw new SimpleError({
+                    code: 'company_number_locked',
+                    message:
+                        'Whether the organiser of a published fiscal template is a de facto association cannot change',
+                    human: $t(
+                        'Of de organisator een feitelijke vereniging is, kan je enkel wijzigen zolang de fiscale attesten een klad zijn.',
+                    ),
+                    field: FiscalOrganiserField.DeFactoAssociation,
+                });
+            }
+            if (!isRestoring) {
+                this.throwErrorIfMissingFiscalCompanyNumber(template, previousStatus);
+            }
+            this.throwErrorIfPublishingWithoutFiscalContact(template, previousStatus);
 
             // Deleting a locked template is allowed, so restoring it has to be as well
             await template.save({ forceSave: isRestoring });
@@ -227,6 +300,54 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
         }
 
         return new Response(updatedTemplates);
+    }
+
+    /**
+     * A published template keeps the company number it was published with (see company_number_locked), so only
+     * drafts and the template that is being published are checked.
+     */
+    private throwErrorIfMissingFiscalCompanyNumber(
+        template: DocumentTemplate,
+        previousStatus: DocumentStatus,
+    ) {
+        if (
+            previousStatus === DocumentStatus.Published ||
+            template.privateSettings.templateDefinition.type !== 'fiscal' ||
+            template.isLocked
+        ) {
+            return;
+        }
+        FiscalOrganiser.validateCompanyNumber(template.settings.fieldAnswers, template.year);
+    }
+
+    /**
+     * Belcotax needs a contact person from income year 2026 onwards. It is not part of the certificates, so it does
+     * not make them incomplete: publishing is the last moment to ask for it.
+     */
+    private throwErrorIfPublishingWithoutFiscalContact(
+        template: DocumentTemplate,
+        previousStatus: DocumentStatus,
+    ) {
+        if (
+            template.status !== DocumentStatus.Published ||
+            previousStatus === DocumentStatus.Published ||
+            template.privateSettings.templateDefinition.type !== 'fiscal' ||
+            new FiscalDocumentYearHelper().isXmlExportSupported(template.year)
+        ) {
+            return;
+        }
+
+        try {
+            FiscalOrganiser.validateContact(template.settings.fieldAnswers);
+        } catch (e) {
+            throw new SimpleError({
+                code: 'missing_fiscal_contact',
+                message: 'A fiscal template needs a contact person before it can be published',
+                human: $t(
+                    'Vul eerst de naam en het e-mailadres van de contactpersoon voor Belcotax in bij de instellingen van de fiscale attesten. Daarna kan je de attesten publiceren.',
+                ),
+            });
+        }
     }
 
     private async throwErrorIfAddMoreThanOneFiscalDocumentInYear(

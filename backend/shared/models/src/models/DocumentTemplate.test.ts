@@ -1,5 +1,7 @@
 import {
+    Address,
     DocumentStatus,
+    FiscalOrganiserField,
     GroupSettings,
     MemberDetails,
     NationalRegisterNumberOptOut,
@@ -7,11 +9,14 @@ import {
     PropertyFilter,
     RecordCategory,
     RecordChoice,
+    RecordAddressAnswer,
     RecordChooseOneAnswer,
     RecordSettings,
+    RecordTextAnswer,
     RecordType,
     TranslatedString,
 } from '@stamhoofd/structures';
+import { Country } from '@stamhoofd/types/Country';
 import { DocumentTemplateFactory } from '../factories/DocumentTemplateFactory.js';
 import { getTaxDependentDebtors, splitPrice } from './DocumentTemplate.js';
 import { Group } from './Group.js';
@@ -106,6 +111,65 @@ describe('Model.DocumentTemplate', () => {
 
         expect(await isCompleteFor('exception')).toBe(true);
         expect(await isCompleteFor('authorities')).toBe(false);
+    });
+
+    /**
+     * Belcotax zone 2.032: without a company number, the address, postal code, city and country of the organiser
+     * are required.
+     */
+    describe('the address of a fiscal organiser without company number', () => {
+        const companyNumber = (value: string) =>
+            RecordTextAnswer.create({
+                settings: RecordSettings.create({
+                    id: FiscalOrganiserField.CompanyNumber,
+                    type: RecordType.Text,
+                }),
+                value,
+            });
+        const address = (address: Partial<Address> | null) =>
+            RecordAddressAnswer.create({
+                settings: RecordSettings.create({
+                    id: FiscalOrganiserField.CompanyAddress,
+                    type: RecordType.Address,
+                }),
+                address: address
+                    ? Address.create({
+                          street: 'Demostraat',
+                          number: '12',
+                          postalCode: '9000',
+                          city: 'Gent',
+                          country: Country.Belgium,
+                          ...address,
+                      })
+                    : null,
+            });
+
+        async function isComplete(
+            type: string,
+            answers: (RecordTextAnswer | RecordAddressAnswer)[],
+        ) {
+            const template = await new DocumentTemplateFactory({
+                groups: [],
+                type,
+            }).createWithoutSave();
+            template.privateSettings.templateDefinition.documentFieldCategories = [];
+            return template.areAnswersComplete(new Map(answers.map((a) => [a.settings.id, a])));
+        }
+
+        it('is required in full', async () => {
+            expect(await isComplete('fiscal', [companyNumber(''), address({})])).toBe(true);
+            expect(await isComplete('fiscal', [companyNumber(''), address(null)])).toBe(false);
+            expect(await isComplete('fiscal', [address({ street: ' ' })])).toBe(false);
+            expect(await isComplete('fiscal', [address({ postalCode: '' })])).toBe(false);
+            expect(await isComplete('fiscal', [address({ city: '' })])).toBe(false);
+        });
+
+        it('is not checked with a company number or for other types of documents', async () => {
+            expect(
+                await isComplete('fiscal', [companyNumber('0123456749'), address({ city: '' })]),
+            ).toBe(true);
+            expect(await isComplete('participation', [address({ city: '' })])).toBe(true);
+        });
     });
 
     it('PublishedAt should be set if status is published and publishedAt is null', async () => {

@@ -1,16 +1,26 @@
 import { logs, type LogRecord } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
-import { Document, DocumentTemplateFactory, Organization } from '@stamhoofd/models';
+import {
+    Document,
+    DocumentTemplate,
+    DocumentTemplateFactory,
+    Organization,
+    OrganizationFactory,
+} from '@stamhoofd/models';
 import { render } from '@stamhoofd/models/helpers/Handlebars.js';
 import type { RecordAnswer } from '@stamhoofd/structures';
 import {
     Address,
+    Company,
     DocumentData,
+    DocumentPrivateSettings,
+    DocumentSettings,
     DocumentStatus,
     File,
     Image,
     OrganizationMetaData,
     PlatformConfig,
+    RecordAddressAnswer,
     Platform as PlatformStruct,
     RecordCheckboxAnswer,
     RecordDateAnswer,
@@ -18,6 +28,7 @@ import {
     RecordSettings,
     RecordTextAnswer,
     RecordType,
+    FiscalOrganiserField,
 } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
@@ -69,6 +80,13 @@ function createOrganization(
         country: Country.Belgium,
     });
     return organization;
+}
+
+function createTemplate() {
+    const template = new DocumentTemplate();
+    template.settings = DocumentSettings.create({});
+    template.privateSettings = DocumentPrivateSettings.create({});
+    return template;
 }
 
 function createDocument() {
@@ -193,6 +211,7 @@ function createParticipationDocument(answers: {
 async function renderDayPrice(answers: Parameters<typeof createParticipationDocument>[0]) {
     const context = DocumentRenderService.buildDocumentContext(
         createParticipationDocument(answers),
+        createTemplate(),
         createOrganization(),
         createPlatform({}),
     );
@@ -253,6 +272,7 @@ describe('DocumentRenderService', () => {
 
             const all = DocumentRenderService.buildDocumentContext(
                 document,
+                createTemplate(),
                 organization,
                 createPlatform({ logoDocuments, horizontalLogo, squareLogo }),
             );
@@ -261,6 +281,7 @@ describe('DocumentRenderService', () => {
 
             const withoutDocumentsLogo = DocumentRenderService.buildDocumentContext(
                 document,
+                createTemplate(),
                 organization,
                 createPlatform({ horizontalLogo, squareLogo }),
             );
@@ -269,6 +290,7 @@ describe('DocumentRenderService', () => {
 
             const onlySquareLogo = DocumentRenderService.buildDocumentContext(
                 document,
+                createTemplate(),
                 organization,
                 createPlatform({ squareLogo }),
             );
@@ -279,6 +301,7 @@ describe('DocumentRenderService', () => {
         test('No logo is added to the context when the platform and the organization have none', () => {
             const context = DocumentRenderService.buildDocumentContext(
                 createDocument(),
+                createTemplate(),
                 createOrganization(),
                 createPlatform({}),
             );
@@ -295,6 +318,7 @@ describe('DocumentRenderService', () => {
             const organization = createOrganization({ horizontalLogo: organizationLogo });
             const context = DocumentRenderService.buildDocumentContext(
                 createDocument(),
+                createTemplate(),
                 organization,
                 createPlatform({ logoDocuments: platformLogo }),
             );
@@ -315,6 +339,7 @@ describe('DocumentRenderService', () => {
                 expect(() =>
                     DocumentRenderService.buildDocumentContext(
                         document,
+                        createTemplate(),
                         createOrganization(),
                         createPlatform({}),
                     ),
@@ -329,6 +354,7 @@ describe('DocumentRenderService', () => {
 
             const context = DocumentRenderService.buildDocumentContext(
                 document,
+                createTemplate(),
                 createOrganization(),
                 createPlatform({}),
             );
@@ -398,6 +424,129 @@ describe('DocumentRenderService', () => {
             await expect(
                 DocumentRenderService.getRenderedHtml(document, createOrganization()),
             ).resolves.toBeNull();
+        });
+    });
+
+    describe('organiser', () => {
+        const organiserHtml =
+            '{{organization.companyName}}|{{organization.companyNumber}}|{{organization.companyAddress.city}}';
+
+        async function createOrganizationWithCompany() {
+            const organization = await new OrganizationFactory({}).create();
+            organization.meta.companies = [
+                Company.create({
+                    name: 'Scouts vzw',
+                    companyNumber: '0123456749',
+                    address: Address.create({
+                        street: 'Kerkstraat',
+                        number: '1',
+                        postalCode: '9000',
+                        city: 'Gent',
+                        country: Country.Belgium,
+                    }),
+                }),
+            ];
+            await organization.save();
+            return organization;
+        }
+
+        async function createTemplate(
+            organization: Organization,
+            options: { type: string; isLocked?: boolean; answers?: boolean },
+        ) {
+            const template = await new DocumentTemplateFactory({
+                groups: [],
+                organizationId: organization.id,
+                type: options.type,
+                isLocked: options.isLocked,
+            }).createWithoutSave();
+            template.html = organiserHtml;
+            if (options.answers) {
+                for (const answer of [
+                    RecordTextAnswer.create({
+                        settings: RecordSettings.create({
+                            id: FiscalOrganiserField.CompanyName,
+                            type: RecordType.Text,
+                        }),
+                        value: 'Scouts Sint-Jan',
+                    }),
+                    RecordTextAnswer.create({
+                        settings: RecordSettings.create({
+                            id: FiscalOrganiserField.CompanyNumber,
+                            type: RecordType.Text,
+                        }),
+                        value: '0987654321',
+                    }),
+                    RecordAddressAnswer.create({
+                        settings: RecordSettings.create({
+                            id: FiscalOrganiserField.CompanyAddress,
+                            type: RecordType.Address,
+                        }),
+                        address: Address.create({
+                            street: 'Dorpstraat',
+                            number: '2',
+                            postalCode: '2000',
+                            city: 'Antwerpen',
+                            country: Country.Belgium,
+                        }),
+                    }),
+                ]) {
+                    template.settings.fieldAnswers.set(answer.settings.id, answer);
+                }
+            }
+            await template.save();
+            if (options.isLocked) {
+                template.isLocked = true;
+                await template.save({ forceSave: true });
+            }
+
+            // Built before the template had its answers: the document has no copy of them
+            const document = createDocument();
+            document.templateId = template.id;
+            document.organizationId = organization.id;
+            return document;
+        }
+
+        async function changeCompany(organization: Organization) {
+            organization.meta.companies[0].name = 'Renamed vzw';
+            organization.meta.companies[0].companyNumber = '0111111111';
+            organization.meta.companies[0].address!.city = 'Brugge';
+            await organization.save();
+        }
+
+        test('A fiscal certificate only shows the organiser of its template', async () => {
+            const organization = await createOrganizationWithCompany();
+            const document = await createTemplate(organization, { type: 'fiscal', answers: true });
+
+            await expect(
+                DocumentRenderService.getRenderedHtml(document, organization),
+            ).resolves.toBe('Scouts Sint-Jan|0987654321|Antwerpen');
+
+            await changeCompany(organization);
+            await expect(
+                DocumentRenderService.getRenderedHtml(document, organization),
+            ).resolves.toBe('Scouts Sint-Jan|0987654321|Antwerpen');
+        });
+
+        test('A fiscal certificate does not fall back to the organization settings', async () => {
+            const organization = await createOrganizationWithCompany();
+            const document = await createTemplate(organization, { type: 'fiscal' });
+
+            await expect(
+                DocumentRenderService.getRenderedHtml(document, organization),
+            ).resolves.toBe('||');
+        });
+
+        test('Locked templates and other types still use the organization settings', async () => {
+            const organization = await createOrganizationWithCompany();
+            const locked = await createTemplate(organization, { type: 'fiscal', isLocked: true });
+            const participation = await createTemplate(organization, { type: 'participation' });
+
+            for (const document of [locked, participation]) {
+                await expect(
+                    DocumentRenderService.getRenderedHtml(document, organization),
+                ).resolves.toBe('Scouts vzw|0123456749|Gent');
+            }
         });
     });
 
