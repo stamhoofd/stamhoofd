@@ -10,6 +10,11 @@ import { v4 as uuidv4 } from 'uuid';
 
 import type { Organization } from './Organization.js';
 import type { Payment } from './Payment.js';
+import {
+    paymentProviderHttpOutcome,
+    paymentProviderTransportOutcome,
+    startPaymentProviderRequest,
+} from '../helpers/paymentProviderRequest.js';
 
 import { Formatter, StringCompare } from '@stamhoofd/utility';
 
@@ -77,6 +82,7 @@ export class PayconiqPayment extends QueryableModel {
         const testMode =
             organization.privateMeta.useTestPayments ?? STAMHOOFD.environment !== 'production';
         const response = await PayconiqPayment.request(
+            'payment_retrieve',
             'GET',
             '/v3/payments/' + this.payconiqId,
             {},
@@ -153,6 +159,7 @@ export class PayconiqPayment extends QueryableModel {
         // Throws on failure
         try {
             await PayconiqPayment.request(
+                'payment_cancel',
                 'DELETE',
                 '/v3/payments/' + this.payconiqId,
                 {},
@@ -181,6 +188,7 @@ export class PayconiqPayment extends QueryableModel {
 
         try {
             const response = await this.request(
+                'test_payment_create',
                 'POST',
                 '/v3/payments',
                 {
@@ -215,6 +223,7 @@ export class PayconiqPayment extends QueryableModel {
         }
 
         const response = await this.request(
+            'payment_create',
             'POST',
             '/v3/payments',
             {
@@ -280,6 +289,7 @@ export class PayconiqPayment extends QueryableModel {
      * Do a post request on the API.
      */
     private static request(
+        operation: 'payment_create' | 'test_payment_create' | 'payment_retrieve' | 'payment_cancel',
         method: string,
         path: string,
         data = {},
@@ -307,6 +317,7 @@ export class PayconiqPayment extends QueryableModel {
                 headers['Authorization'] = 'Bearer ' + auth;
             }
 
+            const finish = startPaymentProviderRequest('payconiq', operation);
             const req = https.request(
                 {
                     hostname: hostname,
@@ -316,6 +327,7 @@ export class PayconiqPayment extends QueryableModel {
                     timeout: 10000,
                 },
                 (response: IncomingMessage) => {
+                    finish?.(paymentProviderHttpOutcome(response.statusCode ?? 0));
                     const chunks: any[] = [];
 
                     response.on('data', (chunk) => {
@@ -385,10 +397,12 @@ export class PayconiqPayment extends QueryableModel {
 
             // use its "timeout" event to abort the request
             req.on('timeout', () => {
+                finish?.('timeout');
                 req.abort();
             });
 
             req.on('error', (error) => {
+                finish?.(paymentProviderTransportOutcome(error));
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Payconiq connection failed',

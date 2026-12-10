@@ -11,6 +11,7 @@ import { SettlementStatus } from '@stamhoofd/structures/settlements/SettlementSt
 import axios from 'axios';
 
 import { SettlementService } from '../services/SettlementService.js';
+import { measurePaymentProviderAxiosRequest } from './PaymentProviderMetrics.js';
 import type { SettlementSyncSummary } from './ProviderSettlementSyncRunner.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -169,7 +170,7 @@ export class MollieSettlementSync {
         while (url) {
             abort?.throwIfAborted();
 
-            const request = await this.#get(url);
+            const request = await this.#get('settlement_list', url);
 
             if (request.status !== 200) {
                 logger.emit({
@@ -259,13 +260,24 @@ export class MollieSettlementSync {
     /**
      * The token can expire during a long walk: refresh it (if needed) before every request.
      */
-    async #get(url: string) {
+    async #get(
+        operation:
+            | 'settlement_list'
+            | 'balance_transaction_list'
+            | 'settlement_payments_list'
+            | 'settlement_refunds_list'
+            | 'settlement_chargebacks_list',
+        url: string,
+    ) {
         await this.token.refreshIfNeeded();
-        return await axios.get(url, {
+        const config = {
             headers: {
                 Authorization: 'Bearer ' + this.token.accessToken,
             },
-        });
+        };
+        return await measurePaymentProviderAxiosRequest('mollie', operation, () =>
+            axios.get(url, config),
+        );
     }
 
     async #syncSettlement(settlement: MollieSettlement, abort: AbortSignal) {
@@ -361,7 +373,7 @@ export class MollieSettlementSync {
         while (url) {
             abort?.throwIfAborted();
 
-            const request = await this.#get(url);
+            const request = await this.#get('balance_transaction_list', url);
 
             if (request.status !== 200) {
                 logger.emit({
@@ -491,6 +503,7 @@ export class MollieSettlementSync {
         const limit = 250;
 
         const request = await this.#get(
+            `settlement_${resource}_list`,
             'https://api.mollie.com/v2/settlements/' +
                 settlement.id +
                 '/' +

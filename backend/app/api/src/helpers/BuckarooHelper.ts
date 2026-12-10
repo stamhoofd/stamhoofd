@@ -5,6 +5,7 @@ import { BuckarooPayment } from '@stamhoofd/models';
 import { PaymentMethod, PaymentStatus } from '@stamhoofd/structures';
 import axios from 'axios';
 import crypto from 'crypto';
+import { measurePaymentProviderAxiosRequest } from './PaymentProviderMetrics.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -53,14 +54,19 @@ export class BuckarooHelper {
         return 'hmac ' + this.key + ':' + hash + ':' + nonce + ':' + timestamp;
     }
 
-    async request(method: 'GET' | 'POST', uri: string, content: any) {
+    private async request(
+        operation: 'test_payment_create' | 'payment_create' | 'payment_retrieve',
+        method: 'GET' | 'POST',
+        uri: string,
+        content: any,
+    ) {
         const json = content ? JSON.stringify(content) : '';
         // Finally, if you want to perform live transactions, sent the API requests to https://checkout.buckaroo.nl/json/Transaction
         const url =
             (!this.testMode ? 'https://checkout.buckaroo.nl' : 'https://testcheckout.buckaroo.nl') +
             uri;
 
-        const response = await axios.request({
+        const config = {
             method,
             url,
             headers: {
@@ -68,7 +74,10 @@ export class BuckarooHelper {
                 Authorization: this.calculateHMAC(method, url, json),
             },
             data: json,
-        });
+        };
+        const response = await measurePaymentProviderAxiosRequest('buckaroo', operation, () =>
+            axios.request(config),
+        );
         return response.data;
     }
 
@@ -107,7 +116,12 @@ export class BuckarooHelper {
         };
 
         try {
-            const response = await this.request('POST', '/json/Transaction', data);
+            const response = await this.request(
+                'test_payment_create',
+                'POST',
+                '/json/Transaction',
+                data,
+            );
             const key = response['Key'];
 
             if (!key) {
@@ -201,7 +215,7 @@ export class BuckarooHelper {
         };
 
         try {
-            const response = await this.request('POST', '/json/Transaction', data);
+            const response = await this.request('payment_create', 'POST', '/json/Transaction', data);
             const key = response['Key'];
 
             if (!key) {
@@ -273,6 +287,7 @@ export class BuckarooHelper {
 
         // Send request
         const response = await this.request(
+            'payment_retrieve',
             'GET',
             '/json/transaction/status/' + buckarooPayment.transactionKey,
             undefined,

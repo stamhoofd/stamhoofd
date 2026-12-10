@@ -6,7 +6,7 @@ import { Payment, StripeCheckoutSession, StripePaymentIntent } from '@stamhoofd/
 import { PaymentMethod, PaymentMethodHelper, PaymentStatus } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import Stripe from 'stripe';
-import { passthroughFetch } from './passthroughFetch.js';
+import { stripeHttpClient } from './stripeHttpClient.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -48,10 +48,7 @@ export class StripeHelper {
             maxNetworkRetries: 0,
             timeout: 10000,
             stripeAccount: accountId ?? undefined,
-            httpClient:
-                STAMHOOFD.environment === 'test'
-                    ? Stripe.createFetchHttpClient(passthroughFetch)
-                    : undefined,
+            httpClient: stripeHttpClient(),
         });
     }
 

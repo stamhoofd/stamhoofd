@@ -8,6 +8,11 @@ import { MollieRequiredScopes } from '@stamhoofd/structures/MollieScopes.js';
 import type { IncomingMessage } from 'http';
 import https from 'https';
 
+import {
+    paymentProviderHttpOutcome,
+    paymentProviderTransportOutcome,
+    startPaymentProviderRequest,
+} from '../helpers/paymentProviderRequest.js';
 import type { Organization } from './Organization.js';
 
 const logger = logs.getLogger('@stamhoofd/models');
@@ -128,13 +133,23 @@ export class MollieToken extends QueryableModel {
             await sleep(200);
         }
 
-        return await MollieToken.request(method, path, data, 'json', this.accessToken);
+        const operation =
+            method === 'GET' && path === '/v2/onboarding/me'
+                ? 'onboarding_retrieve'
+                : 'authenticated_request';
+        return await MollieToken.request(operation, method, path, data, 'json', this.accessToken);
     }
 
     /**
      * Do a post request on the API.
      */
     private static request(
+        operation:
+            | 'authenticated_request'
+            | 'onboarding_retrieve'
+            | 'token_create'
+            | 'token_refresh'
+            | 'token_revoke',
         method: string,
         path: string,
         data: PlainObject = {},
@@ -149,6 +164,7 @@ export class MollieToken extends QueryableModel {
                 jsonData = this.objectToQueryString(data as Record<string, string>);
             }
 
+            const finish = startPaymentProviderRequest('mollie', operation);
             const req = https.request(
                 {
                     hostname: 'api.mollie.com',
@@ -186,6 +202,7 @@ export class MollieToken extends QueryableModel {
                     timeout: 10000,
                 },
                 (response: IncomingMessage) => {
+                    finish?.(paymentProviderHttpOutcome(response.statusCode ?? 0));
                     const chunks: any[] = [];
 
                     response.on('data', (chunk) => {
@@ -257,10 +274,12 @@ export class MollieToken extends QueryableModel {
 
             // use its "timeout" event to abort the request
             req.on('timeout', () => {
+                finish?.('timeout');
                 req.abort();
             });
 
             req.on('error', (error) => {
+                finish?.(paymentProviderTransportOutcome(error));
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Mollie connection failed',
@@ -282,6 +301,7 @@ export class MollieToken extends QueryableModel {
     async refresh(): Promise<void> {
         try {
             const data = await MollieToken.request(
+                'token_refresh',
                 'POST',
                 '/oauth2/tokens',
                 {
@@ -333,6 +353,7 @@ export class MollieToken extends QueryableModel {
     async revoke(): Promise<void> {
         try {
             await MollieToken.request(
+                'token_revoke',
                 'DELETE',
                 '/oauth2/tokens',
                 {
@@ -356,6 +377,7 @@ export class MollieToken extends QueryableModel {
      */
     static async create(organization: Organization, code: string): Promise<MollieToken> {
         const data = await MollieToken.request(
+            'token_create',
             'POST',
             '/oauth2/tokens',
             {
