@@ -31,6 +31,7 @@ import {
 } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { v4 as uuidv4 } from 'uuid';
+import { withApplicationMetrics } from '../../../../tests/helpers/collectApplicationMetrics.js';
 import type { QuerySnapshotOptions } from '../../../../tests/helpers/QuerySnapshot.js';
 import {
     pinPlatformData,
@@ -197,7 +198,13 @@ describe('StripeWebhookEndpoint performance', () => {
      */
     async function recordWebhook(prepare: () => Promise<() => Promise<void>>) {
         await recordQueries(await prepare(), getOptions());
-        return await recordQueries(await prepare(), getOptions());
+        const webhook = await prepare();
+        return await withApplicationMetrics(async (collect) => {
+            const result = await recordQueries(webhook, getOptions());
+            const names = (await collect()).map((metric) => metric.descriptor.name);
+            expect(names).toContain('stamhoofd.payment.confirmation.duration');
+            return result;
+        });
     }
 
     test('A paid order', async () => {
