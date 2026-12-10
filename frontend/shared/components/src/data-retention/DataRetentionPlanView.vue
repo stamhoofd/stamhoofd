@@ -15,14 +15,17 @@
                             {{ $t('Na het vastleggen kan het zijn dat sommige gegevens toch niet meer gewist worden, bijvoorbeeld door een verlengde termijn of een nieuwe inschrijving. Herbereken het overzicht om te zien wat nu nog gewist wordt. Gegevens die erbij komen, staan ten vroegste in het volgende plan.') }}
                         </p>
                         <p class="style-button-bar">
-                            <LoadingButton :loading="recalculating">
+                            <LoadingButton :loading="recalculating || plan.recalculating">
                                 <button class="button text" type="button" data-testid="data-retention-recalculate" @click="recalculate">
                                     <span class="icon sync" />
                                     <span>{{ $t('Overzicht herberekenen') }}</span>
                                 </button>
                             </LoadingButton>
                         </p>
-                        <p v-if="plan.recalculatedAt" class="style-description-small">
+                        <p v-if="plan.recalculating" class="info-box icon clock">
+                            {{ $t('Het overzicht wordt herberekend. Dit kan enkele minuten duren. De aantallen hieronder worden daarna bijgewerkt.') }}
+                        </p>
+                        <p v-else-if="plan.recalculatedAt" class="style-description-small">
                             {{ $t('Laatst herberekend op {date}.', { date: Formatter.dateTime(plan.recalculatedAt) }) }}
                         </p>
                     </template>
@@ -103,13 +106,14 @@ import LoadingBoxTransition from '#containers/LoadingBoxTransition.vue';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import { useErrors } from '#errors/useErrors.ts';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
+import { useInterval } from '#hooks/useInterval.ts';
 import { useContext } from '#hooks/useContext.ts';
 import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
 import LoadingButton from '#navigation/LoadingButton.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
-import { loadDataRetentionPlan, recalculateDataRetentionPlan } from './dataRetentionRequests';
+import { loadDataRetentionPlan, loadDataRetentionPlanStatus, recalculateDataRetentionPlan } from './dataRetentionRequests';
 
 const props = withDefaults(defineProps<{
     initialPlan?: DataRetentionPlanSummary | null;
@@ -148,7 +152,7 @@ function getRowName(row: DataRetentionPlanCount) {
 }
 
 async function recalculate() {
-    if (recalculating.value) {
+    if (recalculating.value || plan.value?.recalculating) {
         return;
     }
     recalculating.value = true;
@@ -162,6 +166,19 @@ async function recalculate() {
     }
     recalculating.value = false;
 }
+
+// The recalculation runs in the background on the server: only load the counts again when it is done
+useInterval(async () => {
+    if (!plan.value?.recalculating) {
+        return;
+    }
+    const status = await loadDataRetentionPlanStatus(context.value, owner);
+    if (status.recalculating) {
+        return;
+    }
+    plan.value = await loadDataRetentionPlan(context.value, owner);
+    emit('updated', plan.value);
+}, 5000);
 
 /**
  * The existing tables, filtered on the items of the plan, so searching, filtering, exporting and the usual actions keep working.

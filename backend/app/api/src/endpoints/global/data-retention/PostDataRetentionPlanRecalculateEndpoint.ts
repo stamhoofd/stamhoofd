@@ -1,6 +1,5 @@
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { QueueHandler } from '@stamhoofd/queues';
 import type { DataRetentionPlanSummary } from '@stamhoofd/structures';
 
 import { DataRetentionPlanService } from '../../../services/data-retention/DataRetentionPlanService.js';
@@ -13,6 +12,7 @@ type ResponseBody = DataRetentionPlanSummary;
 
 /**
  * Checks what is in the current plan again, e.g. after extending a term. Only cancels: it never adds anything to the plan.
+ * Runs in the background: the summary says whether it is still running.
  */
 export class PostDataRetentionPlanRecalculateEndpoint extends Endpoint<
     Params,
@@ -43,9 +43,7 @@ export class PostDataRetentionPlanRecalculateEndpoint extends Endpoint<
 
         const plan = await DataRetentionPlanService.getCurrentPlan(organizationId);
         if (plan) {
-            await QueueHandler.schedule('data-retention-plan/' + plan.id, async () => {
-                await DataRetentionPlanService.recalculate(plan);
-            });
+            DataRetentionPlanService.startRecalculate(plan);
         }
         return new Response(await DataRetentionPlanService.getSummary(organizationId));
     }

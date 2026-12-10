@@ -2,6 +2,7 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { DataRetentionPlan, DataRetentionPlannedItem } from '@stamhoofd/models';
 import { SQL, SQLAlias, SQLSelectAs, SQLSum, SQLWhereSign } from '@stamhoofd/node-sql';
+import { QueueHandler } from '@stamhoofd/queues';
 import type { DataRetentionAction } from '@stamhoofd/structures';
 import {
     DataRetentionCancelReason,
@@ -83,6 +84,7 @@ export class DataRetentionPlanService {
             executeAt: plan.executeAt,
             recordedAt: plan.recordedAt,
             recalculatedAt: plan.recalculatedAt,
+            recalculating: this.isRecalculating(plan.id),
             planned: await this.addAuditLogCutoffs(plan.id, await this.countPlanned(plan.id)),
             cancelled: await this.countCancelled(plan.id),
             held: await this.countHeld(plan.id),
@@ -204,6 +206,37 @@ export class DataRetentionPlanService {
                     }),
                 ),
         );
+    }
+
+    private static getRecalculateQueue(planId: string) {
+        return 'data-retention-plan/' + planId;
+    }
+
+    static isRecalculating(planId: string) {
+        return QueueHandler.isRunning(this.getRecalculateQueue(planId));
+    }
+
+    /**
+     * Starts recalculating in the background, so a large plan does not run into the request timeout. Does nothing
+     * when the plan is already being recalculated.
+     */
+    static startRecalculate(plan: DataRetentionPlan) {
+        const queue = this.getRecalculateQueue(plan.id);
+        if (QueueHandler.isRunning(queue)) {
+            return;
+        }
+        QueueHandler.schedule(queue, async () => {
+            await this.recalculate(plan);
+        }).catch((e: unknown) => {
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to recalculate a data retention plan',
+                attributes: {
+                    planId: plan.id,
+                    errorType: errorDiagnostics(e).errorType,
+                },
+            });
+        });
     }
 
     /**
