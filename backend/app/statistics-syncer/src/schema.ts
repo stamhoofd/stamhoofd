@@ -18,7 +18,11 @@ export function getStatisticsMigrationsPath(): string {
  */
 export async function runStatisticsMigrations(): Promise<void> {
     const database = getStatisticsDatabaseConfig().DB_DATABASE;
-    const globalDatabase = new DatabaseInstance({ ...getStatisticsPoolOptions(), database: null });
+    const globalDatabase = new DatabaseInstance({
+        ...getStatisticsPoolOptions(),
+        database: null,
+        poolRole: 'migration',
+    });
 
     try {
         await globalDatabase.statement(
