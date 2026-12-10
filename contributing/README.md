@@ -1,6 +1,9 @@
 # Getting started
 
 [Development do’s and don’ts](development-guidelines.md)
+
+[Writing code documentation](documentation.md)
+
 [Playwright tests](../tests/playwright/README.md)
 
 ## Installation
