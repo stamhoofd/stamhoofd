@@ -17,8 +17,7 @@ const SHA256_OID = '2.16.840.1.101.3.4.2.1'; // for the digest of the signed byt
 const SHA256_WITH_RSA_OID = '1.2.840.113549.1.1.11'; // for the signature over the signed attributes
 
 /**
- * How far ahead of us a signing time may sit. The signer stamps it from its own clock, so a signature
- * made seconds ago can read as slightly future dated here; anything beyond this is not clock drift.
+ * Allows for a small difference between the signer's clock and the verifier's clock.
  */
 const CLOCK_TOLERANCE_IN_MS = 5 * 60 * 1000;
 
@@ -31,9 +30,8 @@ function couldNotEstablishIssuer(): string {
 }
 
 /**
- * The one signing time the signed attributes hold, or null. Two of them is not a signing time: the
- * age of the document is judged on this, so a signature holding both an acceptable and an
- * unacceptable time must not pass on whichever comes first.
+ * Returns the signing time only if there is exactly one signing-time attribute
+ * with one value of a supported date type. Otherwise the caller rejects the signature.
  */
 function readSigningTime(signerInfo: pkijs.SignerInfo): Date | null {
     const attributes = (signerInfo.signedAttrs?.attributes ?? []).filter(attribute => attribute.type === SIGNING_TIME_OID);
@@ -88,36 +86,36 @@ function findSignerCertificate(signedData: pkijs.SignedData, signerInfo: pkijs.S
     return null;
 }
 
+/**
+ * Records when the signer says the PDF was signed and which certificates
+ * verified it. A successful result does not include a revocation decision.
+ */
 export interface VerifiedPdfSignature {
     /**
-     * The moment the signature itself says it was made, which is the only date here that is covered
-     * by the signature: it is one of the signed attributes, so it was established along with the
-     * authenticity of the document rather than read off it. The age of the document is judged on
-     * this, and so is the validity of the signer certificate.
+     * The date and time the signer recorded in the signature. Verification checks
+     * that the certificate chain was valid at this time. The caller decides
+     * whether the document is recent enough to accept.
      */
     signedAt: Date;
 
     /**
-     * The path that validated, from the signer up to the pinned trust anchor. A caller that looks
-     * certificates up afterwards has to run over these: the certificate set of the container is not
-     * covered by the signature, so picking the chain back out of it by name would not be reading the
-     * chain this validated.
+     * The validated certificate chain, from the signer to the trusted root.
+     * Use this chain for revocation checks. The PDF can contain other certificates
+     * that were not part of the validated chain.
      */
     certificatePath: pkijs.Certificate[];
 }
 
 /**
- * Verifies that `bytes` is an unmodified PDF digitally signed by the signer the policy pins.
+ * Checks that the PDF has not changed since signing and that the signer's
+ * certificate and chain match the supplied policy.
  *
- * Establishes authenticity only: there is no revocation lookup, and the content of the document is
- * not parsed.
+ * Verification allows a signing time up to five minutes ahead of the local clock.
+ * It does not impose a maximum document age, read the document text, or check
+ * whether a certificate has been revoked.
  *
- * Answers with the signing time the signature carries and the path it validated. How old a document
- * may be is not judged here: the signing time is handed back so the caller can weigh it against its
- * own limit, which differs per caller. A signature dated in the future is still refused, since that
- * is the signature failing to be coherent rather than a limit being exceeded.
- *
- * Throws a `SimpleError` on every rejection.
+ * @returns The time recorded by the signer and the validated certificate chain.
+ * @throws A `SimpleError` if the file exceeds the size limit or fails signature verification.
  */
 export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignaturePolicy): Promise<VerifiedPdfSignature> {
     if (bytes.length > policy.maximumFileSize) {

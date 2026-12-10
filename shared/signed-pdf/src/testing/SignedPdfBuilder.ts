@@ -31,9 +31,18 @@ const URI_GENERAL_NAME = 6;
 const DATA_OID = '1.2.840.113549.1.7.1';
 const SIGNED_DATA_OID = '1.2.840.113549.1.7.2';
 
+/**
+ * Keeps a test certificate together with the keys belonging to its subject.
+ * The private key can sign documents or, for a test CA, issue certificates.
+ */
 export interface TestCertificate {
+    /** The issued X.509 certificate, ready to embed in a PDF or encode as PEM. */
     certificate: pkijs.Certificate;
+
+    /** The subject's signing key. For a certificate issued by a CA, this is not the issuer's key. */
     privateKey: CryptoKey;
+
+    /** The public key stored in the certificate's SubjectPublicKeyInfo. */
     publicKey: CryptoKey;
 }
 
@@ -49,11 +58,21 @@ function distinguishedName(entries: [string, string][]): pkijs.RelativeDistingui
 
 let nextSerialNumber = 1;
 
+/**
+ * Issues a certificate with a fresh RSA key pair unless an existing pair is
+ * supplied. If there is no issuer, the certificate is self-signed. The default
+ * validity period runs from 2020-01-01 to 2040-01-01 UTC.
+ */
 export async function issueCertificate(options: {
+    /** Each pair gives the OID and text of one subject attribute. */
     subject: [string, string][];
+    /** The certificate and key to use as issuer. Omit this for a self-signed certificate. */
     issuer?: TestCertificate;
+    /** Overrides the start of the certificate's validity period. */
     notBefore?: Date;
+    /** Overrides the end of the certificate's validity period. */
     notAfter?: Date;
+    /** Sets the CA flag in Basic Constraints. It defaults to false for a document signer. */
     isCertificateAuthority?: boolean;
     /** Issue this certificate on an existing key pair, so two certificates share one public key. */
     reuseKeysOf?: TestCertificate;
@@ -104,6 +123,7 @@ export async function issueCertificate(options: {
     return { certificate, privateKey: keys.privateKey, publicKey: keys.publicKey };
 }
 
+/** Encodes a certificate as a PEM block suitable for use as a test policy's trust anchor. */
 export function toPem(certificate: pkijs.Certificate): string {
     const base64 = encodeBase64(new Uint8Array(certificate.toSchema(true).toBER(false)));
     const lines = base64.match(/.{1,64}/g) ?? [];
@@ -111,23 +131,43 @@ export function toPem(certificate: pkijs.Certificate): string {
     return `-----BEGIN CERTIFICATE-----\n${lines.join('\n')}\n-----END CERTIFICATE-----\n`;
 }
 
-/** The chain a test uses: an anchor, one intermediate, and a signer the policy accepts. */
+/** Holds the three certificates for a signed PDF fixture and the policy that verifies it. */
 export interface TestChain {
+    /** The self-signed root the test policy trusts. This certificate issues the intermediate. */
     anchor: TestCertificate;
+
+    /** The CA that issues the signer certificate and whose public key the test policy pins. */
     intermediate: TestCertificate;
+
+    /** The document signing certificate and keys used by default when building the PDF. */
     signer: TestCertificate;
+
+    /** The policy tied to this chain's root, intermediate public key, and signer identity. */
     policy: PdfSignaturePolicy;
 }
 
+/** The subject's organization name, separate from the organization identifier checked by the policy. */
 export const TEST_SIGNER_ORGANIZATION = 'Signing Authority nv';
+
+/** The synthetic VAT identifier that the test certificate and test policy share. */
 export const TEST_SIGNER_ORGANIZATION_IDENTIFIER = 'VATBE-0123456789';
+
+/** The display name written into the Common Name attribute of the test signer certificate. */
 export const TEST_SIGNER_COMMON_NAME = 'Signing Authority - Document Service';
 
+/**
+ * Builds a new root, one intermediate, a document signer, and a verification
+ * policy that accepts that chain. Tests can override the signer's validity
+ * period or set OCSP responder URLs for the signer and intermediate.
+ */
 export async function createTestChain(options: {
+    /** Overrides the signer's validity start without changing the CAs' validity periods. */
     signerNotBefore?: Date;
+    /** Overrides the signer's validity end without changing the CAs' validity periods. */
     signerNotAfter?: Date;
-    /** Per certificate, since a responder answers about one of them at a time. */
+    /** The responder URL published in the signer certificate. */
     signerOcspUrl?: string;
+    /** The responder URL published in the intermediate certificate. */
     intermediateOcspUrl?: string;
 } = {}): Promise<TestChain> {
     const anchor = await issueCertificate({
@@ -195,9 +235,18 @@ function assemble(options: { byteRange: number[]; contentsHex: string }): {
     };
 }
 
+/**
+ * Configures a PDF signature fixture. With just a chain, the fixture uses its
+ * signer and embeds all three certificates. The other options let a test vary
+ * what the PDF contains without replacing the entire fixture.
+ */
 export interface SignedPdfOptions {
+    /** Supplies the default signer and the issuing certificates embedded in the signature. */
     chain: TestChain;
+
+    /** The time recorded in the signature. The default is 2026-11-02 at 17:02:46 UTC. */
     signedAt?: Date;
+
     /** Leave out the signing time attribute. */
     withoutSigningTime?: boolean;
     /** Sign with a key whose certificate is not in `chain`, so the chain does not validate. */
