@@ -129,7 +129,7 @@
         "@stamhoofd/node-application": "workspace:*"
     },
     "devDependencies": {
-        "@opentelemetry/sdk-trace": "3.1.1",
+        "@opentelemetry/sdk-trace": "3.1.2",
         "oxlint-plugin-stamhoofd": "workspace:*",
         "@stamhoofd/test-utils": "workspace:*",
         "@types/cookie": "0.6.0",
