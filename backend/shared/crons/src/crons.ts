@@ -1,15 +1,36 @@
 import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
+import { onApplicationMeter } from '@stamhoofd/node-application/metrics';
 import { Database } from '@stamhoofd/node-database';
+import { reportException } from '@stamhoofd/common-errors';
 import { logs, ROOT_CONTEXT, SeverityNumber, SpanStatusCode, trace } from '@opentelemetry/api';
+import type { Counter } from '@opentelemetry/api';
 import { sleep } from '@stamhoofd/utility';
 
 const logger = logs.getLogger('@stamhoofd/crons');
 const tracer = trace.getTracer('@stamhoofd/crons');
 
+type JobSkipReason =
+    | 'not_configured'
+    | 'startup_grace'
+    | 'outside_window'
+    | 'already_completed'
+    | 'already_running'
+    | 'not_due'
+    | 'disabled';
+type DispatchSkipReason =
+    | 'disabled'
+    | 'read_only'
+    | 'waiting_for_seeds'
+    | 'shutdown'
+    | 'already_running';
+export type CronJobResult = void | JobSkipReason | 'incomplete';
+
 export type CronJobDefinition = {
     name: string;
-    method: () => Promise<void>;
-    running: boolean;
+    method: () => Promise<CronJobResult>;
+    trackObligation: boolean;
+    runningSince?: number;
+    lastCompletedAt?: number;
 };
 
 const registeredCronJobs: CronJobDefinition[] = [];
@@ -17,18 +38,62 @@ const registeredCronJobs: CronJobDefinition[] = [];
 let dispatchWorker: WorkerMetrics | undefined;
 let areSeedsNotFinished = true;
 
+let obligationSkips: Counter | undefined;
+onApplicationMeter((meter) => {
+    obligationSkips = meter?.createCounter('stamhoofd.cron.skipped');
+    if (!meter) return;
+
+    meter
+        .createObservableGauge('stamhoofd.cron.last_completed.timestamp', { unit: 's' })
+        .addCallback((result) => {
+            for (const job of registeredCronJobs) {
+                if (job.lastCompletedAt !== undefined) {
+                    result.observe(job.lastCompletedAt / 1000, { worker: job.name });
+                }
+            }
+        });
+    meter
+        .createObservableGauge('stamhoofd.cron.running.age', { unit: 's' })
+        .addCallback((result) => {
+            const now = performance.now();
+            for (const job of registeredCronJobs) {
+                if (job.trackObligation) {
+                    const age = job.runningSince === undefined ? 0 : (now - job.runningSince) / 1000;
+                    result.observe(age, { worker: job.name });
+                }
+            }
+        });
+});
+
 export function markAllSeedsFinished() {
     areSeedsNotFinished = false;
 }
 
-/** Use a fixed worker definition name, never a tenant or job ID. */
-export function registerCron(name: string, method: () => Promise<void>) {
+/**
+ * Use a fixed worker definition name, never a tenant or job ID. For tracked obligations, return
+ * `undefined` after a completed pass, `incomplete` after a partial pass, or a bounded skip reason
+ * when no work was attempted. These results do not change the dispatch worker's `returned` outcome.
+ */
+export function registerCron(
+    name: string,
+    method: () => Promise<CronJobResult>,
+    { trackObligation = false } = {},
+) {
     dispatchWorker ??= new WorkerMetrics('cron_dispatch');
     registeredCronJobs.push({
         name,
         method,
-        running: false,
+        trackObligation,
     });
+}
+
+function skipDispatch(reason: DispatchSkipReason, jobs: CronJobDefinition[]) {
+    dispatchWorker?.skip(jobs.length);
+    for (const job of jobs) {
+        if (job.trackObligation) {
+            obligationSkips?.add(1, { worker: job.name, reason });
+        }
+    }
 }
 
 export async function checkReadOnly() {
@@ -68,10 +133,10 @@ function stopCronScheduling() {
     doStopCrons = true;
 }
 
-let schedulingJobs = false;
+let schedulingJobs = 0;
 function areCronsRunning(): string | false {
     for (const job of registeredCronJobs) {
-        if (job.running) {
+        if (job.runningSince !== undefined) {
             return job.name || 'unknown';
         }
     }
@@ -91,10 +156,18 @@ async function runJob(job: CronJobDefinition) {
         async (span) => {
             const finish = dispatchWorker?.start();
             try {
-                await job.method();
+                const result = await job.method();
                 finish?.('returned');
-            } catch {
+                if (job.trackObligation) {
+                    if (result === undefined) {
+                        job.lastCompletedAt = Date.now();
+                    } else if (result && result !== 'incomplete') {
+                        obligationSkips?.add(1, { worker: job.name, reason: result });
+                    }
+                }
+            } catch (error) {
                 finish?.('error');
+                void reportException('backend.cron.execute', error);
                 span.setAttribute('error.type', 'execution');
                 span.setStatus({ code: SpanStatusCode.ERROR });
                 logger.emit({
@@ -103,7 +176,7 @@ async function runJob(job: CronJobDefinition) {
                     attributes: { worker: job.name },
                 });
             } finally {
-                job.running = false;
+                delete job.runningSince;
                 span.end();
             }
         },
@@ -112,7 +185,7 @@ async function runJob(job: CronJobDefinition) {
 
 export async function runCronJobs(options: { allowReadOnly: boolean; allowBeforeSeeds: boolean }) {
     if (STAMHOOFD.CRONS_DISABLED) {
-        dispatchWorker?.skip(registeredCronJobs.length);
+        skipDispatch('disabled', registeredCronJobs);
         logger.emit({
             severityNumber: SeverityNumber.ERROR,
             body: 'Crons are disabled. Make sure to enable them in the environment variables',
@@ -121,7 +194,7 @@ export async function runCronJobs(options: { allowReadOnly: boolean; allowBefore
     }
 
     if (!options.allowReadOnly && (await checkReadOnly())) {
-        dispatchWorker?.skip(registeredCronJobs.length);
+        skipDispatch('read_only', registeredCronJobs);
         logger.emit({
             severityNumber: SeverityNumber.ERROR,
             body: 'MySQL is in read-only mode: crons are disabled',
@@ -130,7 +203,7 @@ export async function runCronJobs(options: { allowReadOnly: boolean; allowBefore
     }
 
     if (!options.allowBeforeSeeds && areSeedsNotFinished) {
-        dispatchWorker?.skip(registeredCronJobs.length);
+        skipDispatch('waiting_for_seeds', registeredCronJobs);
         logger.emit({
             severityNumber: SeverityNumber.ERROR,
             body: 'Not all seeds are finished: crons are disabled',
@@ -138,39 +211,42 @@ export async function runCronJobs(options: { allowReadOnly: boolean; allowBefore
         return;
     }
 
-    schedulingJobs = true;
-    for (const [index, job] of registeredCronJobs.entries()) {
-        if (doStopCrons) {
-            dispatchWorker?.skip(registeredCronJobs.length - index);
-            break;
-        }
-        if (job.running) {
-            dispatchWorker?.skip();
-            logger.emit({
-                body: 'Previous cron invocation is still running',
-                severityNumber: SeverityNumber.WARN,
-                attributes: { worker: job.name },
-            });
-            continue;
-        }
-        job.running = true;
-        void runJob(job);
-
-        // Prevent starting too many jobs at once
-        if (STAMHOOFD.environment !== 'development' && STAMHOOFD.environment !== 'test') {
-            await sleep(10 * 1000);
-
-            if (!options.allowReadOnly && (await checkReadOnly())) {
-                dispatchWorker?.skip(registeredCronJobs.length - index - 1);
+    schedulingJobs++;
+    try {
+        for (const [index, job] of registeredCronJobs.entries()) {
+            if (doStopCrons) {
+                skipDispatch('shutdown', registeredCronJobs.slice(index));
+                break;
+            }
+            if (job.runningSince !== undefined) {
+                skipDispatch('already_running', [job]);
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'MySQL is in read-only mode: crons are interrupted',
+                    body: 'Previous cron invocation is still running',
+                    severityNumber: SeverityNumber.WARN,
+                    attributes: { worker: job.name },
                 });
-                return;
+                continue;
+            }
+            job.runningSince = performance.now();
+            void runJob(job);
+
+            // Prevent starting too many jobs at once
+            if (STAMHOOFD.environment !== 'development' && STAMHOOFD.environment !== 'test') {
+                await sleep(10 * 1000);
+
+                if (!options.allowReadOnly && (await checkReadOnly())) {
+                    skipDispatch('read_only', registeredCronJobs.slice(index + 1));
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'MySQL is in read-only mode: crons are interrupted',
+                    });
+                    return;
+                }
             }
         }
+    } finally {
+        schedulingJobs--;
     }
-    schedulingJobs = false;
 }
 
 let cronInterval: NodeJS.Timeout | null = null;
@@ -192,13 +268,14 @@ export function startCrons(
     }
 
     const dispatch = () => {
-        runCronJobs(options).catch(() =>
+        void runCronJobs(options).catch((error) => {
+            void reportException('backend.cron.dispatch', error);
             logger.emit({
                 eventName: 'worker.failed',
                 severityNumber: SeverityNumber.ERROR,
                 attributes: { worker: 'cron_dispatch' },
-            }),
-        );
+            });
+        });
     };
     cronInterval = setInterval(
         dispatch,
@@ -228,7 +305,8 @@ export async function waitForCrons() {
             await sleep(2000);
             running = areCronsRunning();
         }
-    } catch {
+    } catch (error) {
+        void reportException('backend.cron.wait', error);
         logger.emit({
             severityNumber: SeverityNumber.ERROR,
             body: 'Failed to wait for crons to finish',
