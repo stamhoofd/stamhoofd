@@ -17,29 +17,48 @@ export function shouldReportError(error: unknown): error is Error {
 }
 
 type ExceptionReporter = (boundary: string, error: Error) => void | Promise<void>;
-let reporter: ExceptionReporter | undefined;
+type ExceptionSubscriber = (boundary: string, error: unknown) => void | Promise<void>;
+const subscribers = new Set<ExceptionSubscriber>();
+let removeSdkReporter: (() => void) | undefined;
+
+/** Observe reports, including non-Error throws. Each subscriber owns its filtering and redaction. */
+export function subscribeToExceptions(subscriber: ExceptionSubscriber): () => void {
+    subscribers.add(subscriber);
+    return () => {
+        subscribers.delete(subscriber);
+    };
+}
 
 /** Install the process or page's SDK adapter. Pass `undefined` to disable explicit capture. */
 export function setExceptionReporter(destination: ExceptionReporter | undefined): void {
-    reporter = destination;
+    removeSdkReporter?.();
+    removeSdkReporter =
+        destination &&
+        subscribeToExceptions((boundary, error) => {
+            if (shouldReportError(error)) return Promise.resolve(destination(boundary, error));
+        });
 }
 
 /**
- * Pass a caught value and a fixed call-site label to the configured SDK.
+ * Notify each subscriber of a caught value and a fixed call-site label.
  * Use [`void`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/void)
  * for fire-and-forget reporting, or await delivery before exiting the process.
  *
  * @param boundary - Stable label for the capture site, such as `backend.request`.
  *   It is sent as a tag and used for grouping; do not include request or user data.
  * @param error - Original thrown value, before conversion into UI feedback or an HTTP response.
- * @returns Nothing when disabled or filtered, otherwise a promise that settles when the
- *   adapter finishes. Only fatal Node boundaries wait for the SDK's pending sends.
+ * @returns A promise for outstanding deliveries, or nothing if none are pending.
  */
 export function reportException(boundary: string, error: unknown): Promise<void> | undefined {
-    if (!reporter || !shouldReportError(error)) return;
-    try {
-        return Promise.resolve(reporter(boundary, error)).catch(() => {});
-    } catch {
-        // Reporting must not replace the original application failure.
+    if (!subscribers.size) return;
+    const pending: Promise<void>[] = [];
+    for (const subscriber of subscribers) {
+        try {
+            const delivery = subscriber(boundary, error);
+            if (delivery) pending.push(delivery);
+        } catch {
+            // A failed subscriber must not suppress another destination.
+        }
     }
+    if (pending.length) return Promise.allSettled(pending).then(() => {});
 }

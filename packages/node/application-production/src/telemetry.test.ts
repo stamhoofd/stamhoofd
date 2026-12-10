@@ -171,6 +171,24 @@ it('initializes the remaining log processors when a factory throws or returns no
     expect(child.stderr.trim()).toBe('Application log processor could not be initialized.');
 });
 
+it('keeps local output when the collector refuses the connection', async () => {
+    expect(
+        await receiveTelemetry(() => ({
+            OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: 'http://127.0.0.1:1/v1/logs',
+        })),
+    ).toEqual([]);
+});
+
+it('exports each warning and error once alongside local output', async () => {
+    const requests = await receiveTelemetry((endpoint) => ({
+        OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: `${endpoint}/logs`,
+    }));
+    expect(requests).toHaveLength(1);
+    expect(requests[0].body.match(/test\.warning/g)).toHaveLength(1);
+    expect(requests[0].body.match(/test\.error/g)).toHaveLength(1);
+    expect(requests[0].body).not.toContain('test.info');
+});
+
 it('keeps development records local and emits lifecycle notifications with OTLP configured', async () => {
     expect(
         await receiveTelemetry(

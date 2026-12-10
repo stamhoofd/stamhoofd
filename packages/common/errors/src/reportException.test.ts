@@ -1,9 +1,37 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { reportException, setExceptionReporter } from './reportException.js';
+import { reportException, setExceptionReporter, subscribeToExceptions } from './reportException.js';
 import { SimpleError } from './SimpleError.js';
 import { SimpleErrors } from './SimpleErrors.js';
 
 afterEach(() => setExceptionReporter(undefined));
+
+it('keeps the local subscriber active when the SDK is replaced, rejects, or filters a throw', async () => {
+    const local = vi.fn();
+    const first = vi.fn();
+    const second = vi.fn().mockRejectedValue(new Error('delivery failed'));
+    const unsubscribe = subscribeToExceptions(local);
+    const boundary = 'backend.rejection';
+    const error = new TypeError();
+    try {
+        setExceptionReporter(first);
+        setExceptionReporter(second);
+        const delivery = reportException(boundary, error);
+        expect(local).toHaveBeenCalledWith(boundary, error);
+        await delivery;
+        expect(second).toHaveBeenCalledWith(boundary, error);
+        expect(first).not.toHaveBeenCalled();
+        await reportException(boundary, 'non-Error throw');
+        expect(second).toHaveBeenCalledTimes(1);
+        expect(local).toHaveBeenLastCalledWith(boundary, 'non-Error throw');
+        setExceptionReporter(undefined);
+        await reportException(boundary, error);
+        expect(local).toHaveBeenCalledTimes(3);
+    } finally {
+        unsubscribe();
+    }
+    await reportException(boundary, error);
+    expect(local).toHaveBeenCalledTimes(3);
+});
 
 it('does not inspect exceptions without an explicit sink', () => {
     const inspect = vi.fn();

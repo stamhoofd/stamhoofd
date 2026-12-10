@@ -7,15 +7,25 @@ import { NodeClient, Scope, defaultStackParser, makeNodeTransport } from '@sentr
  * @returns A setter for the loaded application's service name, or nothing if disabled.
  */
 export function configureBackendExceptions(service: string): ((name: string) => void) | undefined {
-    const dsn = process.env.STAM_ERRORS_DSN;
-    if (process.env.STAM_ERRORS_ENABLED !== '1' || !dsn) return;
+    const dsn = process.env.STAM_ERRORS_DSN?.trim();
     const deployment = {
         service,
-        brand: process.env.STAM_ERRORS_BRAND,
-        release: process.env.STAM_ERRORS_RELEASE,
-        environment: process.env.STAM_ERRORS_ENVIRONMENT,
+        brand: process.env.STAM_ERRORS_BRAND?.trim(),
+        release: process.env.STAM_ERRORS_RELEASE?.trim(),
+        environment: process.env.STAM_ERRORS_ENVIRONMENT?.trim(),
     };
-    if (!deployment.brand || !deployment.release || !deployment.environment) return;
+    if (!dsn || !deployment.brand || !deployment.release || !deployment.environment) {
+        const missing = [
+            'STAM_ERRORS_DSN',
+            'STAM_ERRORS_BRAND',
+            'STAM_ERRORS_RELEASE',
+            'STAM_ERRORS_ENVIRONMENT',
+        ].filter((name) => !process.env[name]?.trim());
+        process.stderr.write(
+            `Application exception delivery is disabled. Missing settings: ${missing.join(', ')}.\n`,
+        );
+        return;
+    }
     // A standalone client leaves our OpenTelemetry provider and process handlers untouched.
     const delivery = new ExceptionDelivery();
     const client = new NodeClient({
@@ -51,7 +61,11 @@ export function configureBackendExceptions(service: string): ((name: string) => 
     scope.setClient(client);
     setExceptionReporter(async (boundary, error) => {
         scope.captureException(error, { data: { boundary } });
-        if (boundary === 'backend.startup' || boundary === 'backend.rejection')
+        if (
+            boundary === 'backend.startup' ||
+            boundary === 'backend.rejection' ||
+            boundary === 'backend.uncaught'
+        )
             await client.flush(1000);
     });
     return (name: string) => {
