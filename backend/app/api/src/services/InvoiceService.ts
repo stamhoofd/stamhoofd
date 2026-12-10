@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { Email } from '@stamhoofd/email';
 import {
     BalanceItem,
@@ -356,6 +356,7 @@ export class InvoiceService {
             try {
                 await model.delete();
             } catch (ee) {
+                void reportException('backend.invoice.cleanup', ee);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Error while trying to delete invoice because of fail save',
@@ -370,6 +371,7 @@ export class InvoiceService {
             // invoice that was already sent
             await ApplicationFeeService.setProviderInvoiceIdsForSettlementCharges(payments, model);
         } catch (e) {
+            void reportException('backend.invoice.stamp_charges', e);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to stamp application fee charges for invoice',

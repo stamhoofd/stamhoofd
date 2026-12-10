@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportException } from '@stamhoofd/common-errors';
 import { registerCron } from '@stamhoofd/crons';
 import { Organization, Payment, STPackage, Webshop } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
@@ -138,7 +139,7 @@ async function checkWebshopDNS() {
 }
 
 // 11 min - 2 hours
-async function checkPayments() {
+async function checkPayments(): Promise<void> {
     let timeout = 60 * 1000 * 11;
     const methods = [
         PaymentMethod.Bancontact,
@@ -183,7 +184,7 @@ async function checkPayments() {
 }
 
 // 2 hours - 3 days
-async function checkOldPayments() {
+async function checkOldPayments(): Promise<void> {
     if (STAMHOOFD.environment === 'development') {
         // return;
     }
@@ -219,7 +220,7 @@ async function checkOldPayments() {
 }
 
 // 5 days - 10 days
-async function checkOldDirectDebitPayments() {
+async function checkOldDirectDebitPayments(): Promise<void> {
     let timeout = 60 * 1000 * 60 * 24 * 5;
 
     if (STAMHOOFD.environment === 'development') {
@@ -248,7 +249,8 @@ async function checkOldDirectDebitPayments() {
     }
 }
 
-async function doCheckPayments(payments: Payment[]) {
+/** Finish the selected batch even if an individual provider check fails. */
+async function doCheckPayments(payments: Payment[]): Promise<void> {
     for (const payment of payments) {
         try {
             if (payment.organizationId) {
@@ -271,6 +273,7 @@ async function doCheckPayments(payments: Payment[]) {
                 await payment.save();
             }
         } catch (e) {
+            void reportException('backend.payment.check_pending', e);
             logger.emit({
                 body: 'Failed to check pending payment',
                 severityNumber: SeverityNumber.ERROR,
@@ -364,7 +367,7 @@ async function checkFailedBuckarooPayments() {
 }
 
 // Unreserve reserved registrations
-async function checkReservedUntil() {
+async function checkReservedUntil(): Promise<void> {
     if (STAMHOOFD.environment !== 'development') {
         logger.emit({
             severityNumber: SeverityNumber.DEBUG,
@@ -376,12 +379,12 @@ async function checkReservedUntil() {
 }
 
 registerCron('checkExpirationEmails', checkExpirationEmails);
-registerCron('checkReservedUntil', checkReservedUntil);
+registerCron('checkReservedUntil', checkReservedUntil, { trackObligation: true });
 registerCron('checkDNS', checkDNS);
 registerCron('checkWebshopDNS', checkWebshopDNS);
-registerCron('checkPayments', checkPayments);
-registerCron('checkOldPayments', checkOldPayments);
-registerCron('checkOldDirectDebitPayments', checkOldDirectDebitPayments);
+registerCron('checkPayments', checkPayments, { trackObligation: true });
+registerCron('checkOldPayments', checkOldPayments, { trackObligation: true });
+registerCron('checkOldDirectDebitPayments', checkOldDirectDebitPayments, { trackObligation: true });
 
 // Register other crons
 import './crons/index.js';
