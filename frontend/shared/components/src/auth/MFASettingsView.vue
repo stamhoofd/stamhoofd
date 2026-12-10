@@ -276,7 +276,11 @@ async function deletePasskey(id: string) {
 }
 
 async function regenerateRecoveryCodes() {
-    if (!await CenteredMessage.confirm($t('%ZgQ'), $t('%ZhA'), $t('%Zi1'))) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%ZgQ'),
+        confirmText: $t('%ZhA'),
+        description: $t('%Zi1'),
+    })) {
         return;
     }
     errors.errorBox = null;

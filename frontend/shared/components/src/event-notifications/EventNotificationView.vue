@@ -361,7 +361,12 @@ async function openEvent(event: Event | null) {
 }
 
 async function doSubmit() {
-    if (!await CenteredMessage.confirm($t('%BA'), $t('%BB'), $t('%BC'), undefined, false)) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%BA'),
+        confirmText: $t('%BB'),
+        description: $t('%BC'),
+        destructive: false,
+    })) {
         return;
     }
     try {
@@ -401,7 +406,12 @@ async function doAcceptPartially() {
 }
 
 async function doAccept() {
-    if (!await CenteredMessage.confirm($t('%BD'), $t('%BE'), $t('%BC'), undefined, false)) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%BD'),
+        confirmText: $t('%BE'),
+        description: $t('%BC'),
+        destructive: false,
+    })) {
         return;
     }
     try {
@@ -492,7 +502,10 @@ async function doDelete() {
 }
 
 async function doDraft() {
-    if (!await CenteredMessage.confirm($t('%vU'), $t('%vV'))) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%vU'),
+        confirmText: $t('%vV'),
+    })) {
         return;
     }
     try {

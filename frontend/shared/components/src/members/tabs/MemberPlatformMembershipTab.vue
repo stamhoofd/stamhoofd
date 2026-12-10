@@ -270,7 +270,10 @@ async function unlockMembership(membership: MemberPlatformMembership) {
         return;
     }
 
-    if (!await CenteredMessage.confirm($t('%Be'), $t('%Bf'))) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%Be'),
+        confirmText: $t('%Bf'),
+    })) {
         return;
     }
 

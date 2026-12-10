@@ -140,7 +140,11 @@ onUnmounted(() => {
 
 async function retry() {
     if (retrying.value) return;
-    if (!await CenteredMessage.confirm($t('%uk'), $t('%ul'), $t('%um'))) return;
+    if (!await CenteredMessage.confirm({
+        title: $t('%uk'),
+        confirmText: $t('%ul'),
+        description: $t('%um'),
+    })) return;
     retrying.value = true;
     try {
         const stop = await LoginHelper.retryEmail(context.value, props.token);

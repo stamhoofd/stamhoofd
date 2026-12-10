@@ -364,7 +364,10 @@ async function charge() {
     if (charging.value) {
         return;
     }
-    if (!await CenteredMessage.confirm($t('%9K'), $t('%9L'))) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%9K'),
+        confirmText: $t('%9L'),
+    })) {
         return;
     }
 

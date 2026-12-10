@@ -125,13 +125,13 @@ async function save() {
         if (props.isNew) {
             const minorMembers = props.member.family.members.filter(m => m.id !== props.member.id);
 
-            if (minorMembers.length > 0 && !await CenteredMessage.confirm(
-                $t('%100'),
-                $t('%101'),
-                $t('%152', { memberNames: Formatter.joinLast(minorMembers.map(m => m.member.firstName), ', ', ' ' + $t('%M1') + ' ') }),
-                $t('%zT'),
-                false)
-            ) {
+            if (minorMembers.length > 0 && !await CenteredMessage.confirm({
+                title: $t('%100'),
+                confirmText: $t('%101'),
+                description: $t('%152', { memberNames: Formatter.joinLast(minorMembers.map(m => m.member.firstName), ', ', ' ' + $t('%M1') + ' ') }),
+                cancelText: $t('%zT'),
+                destructive: false,
+            })) {
                 props.member.addEmergencyContact(patched.value);
             } else {
                 props.member.addEmergencyContact(patched.value);
@@ -154,7 +154,10 @@ async function shouldNavigateAway() {
     if (!hasChanges.value && !loading.value) {
         return true;
     }
-    return await CenteredMessage.confirm($t('%A0'), $t('%4X'));
+    return await CenteredMessage.confirm({
+        title: $t('%A0'),
+        confirmText: $t('%4X'),
+    });
 }
 
 defineExpose({

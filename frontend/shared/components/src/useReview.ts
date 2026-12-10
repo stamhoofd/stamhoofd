@@ -83,8 +83,14 @@ export function useReview(type: SetupStepType): UseReview {
         if (!hasChanges.value) return true;
 
         const isConfirm = $checkboxValue.value
-            ? await CenteredMessage.confirm($t('%jh'), $t('%jC'))
-            : await CenteredMessage.confirm($t('%ji'), $t('%wo'));
+            ? await CenteredMessage.confirm({
+                    title: $t('%jh'),
+                    confirmText: $t('%jC'),
+                })
+            : await CenteredMessage.confirm({
+                    title: $t('%ji'),
+                    confirmText: $t('%wo'),
+                });
 
         if (!isConfirm) return false;
 

@@ -705,7 +705,10 @@ async function doSend(): Promise<boolean> {
         confirmText = $t('%1Fo');
     }
 
-    const isConfirm = await CenteredMessage.confirm(confirmText, sendAsEmail.value ? $t('%1DC') : $t('%1Fe'));
+    const isConfirm = await CenteredMessage.confirm({
+        title: confirmText,
+        confirmText: sendAsEmail.value ? $t('%1DC') : $t('%1Fe'),
+    });
 
     if (!isConfirm) return false;
 
@@ -884,11 +887,11 @@ async function openTemplates() {
                 types: [type],
                 onSelect: async (template: EmailTemplate) => {
                     if (hasExistingContent) {
-                        if (!(await CenteredMessage.confirm(
-                            $t('%vM'),
-                            $t('%ko'),
-                            $t('%vN'),
-                        ))) {
+                        if (!(await CenteredMessage.confirm({
+                            title: $t('%vM'),
+                            confirmText: $t('%ko'),
+                            description: $t('%vN'),
+                        }))) {
                             return false;
                         }
                     }
@@ -1011,7 +1014,10 @@ const shouldNavigateAway = async () => {
         }
         return false;
     }
-    return await CenteredMessage.confirm($t('%A0'), $t('%4X'));
+    return await CenteredMessage.confirm({
+        title: $t('%A0'),
+        confirmText: $t('%4X'),
+    });
 };
 
 defineExpose({

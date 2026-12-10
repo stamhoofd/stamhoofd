@@ -499,7 +499,11 @@ async function markDue() {
     if (loading.value) {
         return;
     }
-    if (!(await CenteredMessage.confirm($t('%1Ju'), $t('%1Jv'), $t('%1Jw')))) {
+    if (!(await CenteredMessage.confirm({
+        title: $t('%1Ju'),
+        confirmText: $t('%1Jv'),
+        description: $t('%1Jw'),
+    }))) {
         return;
     }
     if (loading.value) {
@@ -525,7 +529,11 @@ async function doCancel() {
     if (loading.value) {
         return;
     }
-    if (!(await CenteredMessage.confirm($t('%1Jx'), $t('%1Jy'), $t('%1Jz')))) {
+    if (!(await CenteredMessage.confirm({
+        title: $t('%1Jx'),
+        confirmText: $t('%1Jy'),
+        description: $t('%1Jz'),
+    }))) {
         return;
     }
     if (loading.value) {
@@ -687,7 +695,10 @@ const shouldNavigateAway = async () => {
     if (!hasChanges.value) {
         return true;
     }
-    return await CenteredMessage.confirm($t('%A0'), $t('%4X'));
+    return await CenteredMessage.confirm({
+        title: $t('%A0'),
+        confirmText: $t('%4X'),
+    });
 };
 
 defineExpose({

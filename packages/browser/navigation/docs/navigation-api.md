@@ -101,7 +101,10 @@ If you return true, you’ll allow the view from being unmounted/dismissed/poppe
         if (!hasChanges.value) {
             return true;
         }
-        return await CenteredMessage.confirm($t('Ben je zeker?'), $t('Ja, zeker'));
+        return await CenteredMessage.confirm({
+            title: $t('Ben je zeker?'),
+            confirmText: $t('Ja, zeker'),
+        });
     };
 
     defineExpose({

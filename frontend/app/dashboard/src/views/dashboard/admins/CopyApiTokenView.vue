@@ -53,7 +53,11 @@ const dismiss = useDismiss();
 const formatDate = Formatter.date.bind(Formatter);
 
 async function shouldNavigateAway() {
-    return await CenteredMessage.confirm($t('%a52'), $t('%a85'), $t('%a1b'));
+    return await CenteredMessage.confirm({
+        title: $t('%a52'),
+        confirmText: $t('%a85'),
+        description: $t('%a1b'),
+    });
 }
 
 defineExpose({ shouldNavigateAway });

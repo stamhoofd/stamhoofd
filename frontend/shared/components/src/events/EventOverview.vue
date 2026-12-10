@@ -736,11 +736,11 @@ async function createWebshop() {
 }
 
 async function unlinkWebshop() {
-    if (!await CenteredMessage.confirm(
-        $t('%1Ao'),
-        $t('%1Ap'),
-        $t('%1Aq'),
-    )) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%1Ao'),
+        confirmText: $t('%1Ap'),
+        description: $t('%1Aq'),
+    })) {
         return;
     }
 
@@ -857,13 +857,12 @@ async function createGroup() {
         console.error(e);
     }
 
-    if (!await CenteredMessage.confirm(
-        $t('%16b'),
-        $t('%16Y'),
-        $t('%16c'),
-        undefined,
-        false,
-    )) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%16b'),
+        confirmText: $t('%16Y'),
+        description: $t('%16c'),
+        destructive: false,
+    })) {
         return;
     }
 

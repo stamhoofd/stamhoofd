@@ -465,7 +465,11 @@ async function editPayment() {
 }
 
 async function markPaid() {
-    if (!await CenteredMessage.confirm($t('%1K5'), $t('%1K6'), undefined, undefined, false)) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%1K5'),
+        confirmText: $t('%1K6'),
+        destructive: false,
+    })) {
         return;
     }
     await mark(PaymentStatus.Succeeded);
@@ -473,11 +477,21 @@ async function markPaid() {
 
 async function markPending() {
     if (props.payment.status === PaymentStatus.Succeeded) {
-        if (!await CenteredMessage.confirm($t('%1K7'), $t('%1K8'), $t('%1K9'), undefined, false)) {
+        if (!await CenteredMessage.confirm({
+            title: $t('%1K7'),
+            confirmText: $t('%1K8'),
+            description: $t('%1K9'),
+            destructive: false,
+        })) {
             return;
         }
     } else {
-        if (!await CenteredMessage.confirm($t('%1KA'), $t('%1KB'), $t('%1KC'), undefined, false)) {
+        if (!await CenteredMessage.confirm({
+            title: $t('%1KA'),
+            confirmText: $t('%1KB'),
+            description: $t('%1KC'),
+            destructive: false,
+        })) {
             return;
         }
     }
@@ -485,7 +499,11 @@ async function markPending() {
 }
 
 async function markFailed() {
-    if (!await CenteredMessage.confirm($t('%1KD'), $t('%1Jy'), $t('%1KE'))) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%1KD'),
+        confirmText: $t('%1Jy'),
+        description: $t('%1KE'),
+    })) {
         return;
     }
     await mark(PaymentStatus.Failed);

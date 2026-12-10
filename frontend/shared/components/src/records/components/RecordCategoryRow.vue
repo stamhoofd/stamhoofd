@@ -123,7 +123,11 @@ function showContextMenu(event: MouseEvent) {
                             disabled: c.id === props.category.id,
                             action: async () => {
                                 // Transform into a root category
-                                if (!await CenteredMessage.confirm($t('%11h'), $t('%10t'), $t('%11i') + c.name + ').')) {
+                                if (!await CenteredMessage.confirm({
+                                    title: $t('%11h'),
+                                    confirmText: $t('%10t'),
+                                    description: $t('%11i') + c.name + ').',
+                                })) {
                                     return;
                                 }
 

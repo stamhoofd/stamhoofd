@@ -205,9 +205,10 @@ async function save() {
         return;
     }
 
-    const isConfirm = await CenteredMessage.confirm(props.getConfirmationText({ total: Formatter.price(total.value), count: selectionCount.value }),
-        $t('%6m'),
-    );
+    const isConfirm = await CenteredMessage.confirm({
+        title: props.getConfirmationText({ total: Formatter.price(total.value), count: selectionCount.value }),
+        confirmText: $t('%6m'),
+    });
 
     if (!isConfirm) {
         saving.value = false;
@@ -250,7 +251,10 @@ const shouldNavigateAway = async () => {
     if (!hasChanges.value) {
         return true;
     }
-    return await CenteredMessage.confirm($t('%6r'), $t('%6s'));
+    return await CenteredMessage.confirm({
+        title: $t('%6r'),
+        confirmText: $t('%6s'),
+    });
 };
 
 defineExpose({

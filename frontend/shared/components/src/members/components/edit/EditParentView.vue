@@ -390,12 +390,13 @@ async function save() {
         if (props.member && props.isNew) {
             const minorMembers = family.members.filter(m => m.id !== props.member!.id && m.isPropertyEnabled('parents'));
 
-            if (minorMembers.length > 0 && !await CenteredMessage.confirm(
-                $t('%10D'),
-                $t('%101'),
-                $t('%158', { memberNames: Formatter.joinLast(minorMembers.map(m => m.member.firstName), ', ', ' ' + $t('%M1') + ' ') }),
-                $t('%zT'),
-                false)) {
+            if (minorMembers.length > 0 && !await CenteredMessage.confirm({
+                title: $t('%10D'),
+                confirmText: $t('%101'),
+                description: $t('%158', { memberNames: Formatter.joinLast(minorMembers.map(m => m.member.firstName), ', ', ' ' + $t('%M1') + ' ') }),
+                cancelText: $t('%zT'),
+                destructive: false,
+            })) {
                 props.member.addParent(patched.value);
             } else {
                 props.member.addParent(patched.value);
@@ -435,13 +436,13 @@ async function modifyAddress(from: Address, to: Address) {
         return;
     }
 
-    if (!await CenteredMessage.confirm(
-        $t('%zP'),
-        $t('%zQ'),
-        $t('%159', { from: from.shortString(), to: to.shortString(), names: Formatter.joinLast(occurrences, ', ', ' ' + $t('%M1') + ' ') }),
-        $t('%zT'),
-        false)
-    ) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%zP'),
+        confirmText: $t('%zQ'),
+        description: $t('%159', { from: from.shortString(), to: to.shortString(), names: Formatter.joinLast(occurrences, ', ', ' ' + $t('%M1') + ' ') }),
+        cancelText: $t('%zT'),
+        destructive: false,
+    })) {
         return;
     }
 
@@ -452,7 +453,10 @@ async function shouldNavigateAway() {
     if (!hasChanges.value && !loading.value) {
         return true;
     }
-    return await CenteredMessage.confirm($t('%A0'), $t('%4X'));
+    return await CenteredMessage.confirm({
+        title: $t('%A0'),
+        confirmText: $t('%4X'),
+    });
 }
 
 defineExpose({

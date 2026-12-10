@@ -224,7 +224,10 @@ export class DocumentActionBuilder {
     }
 
     async undoDocuments(documents: DocumentStruct[]) {
-        if (!(await CenteredMessage.confirm(documents.length > 1 ? $t('%KG', { count: documents.length.toString() }) : $t('%KO'), $t('%KL')))) {
+        if (!(await CenteredMessage.confirm({
+            title: documents.length > 1 ? $t('%KG', { count: documents.length.toString() }) : $t('%KO'),
+            confirmText: $t('%KL'),
+        }))) {
             return;
         }
         try {
@@ -261,7 +264,11 @@ export class DocumentActionBuilder {
             return;
         }
 
-        if (!(await CenteredMessage.confirm($t('%KQ'), $t('%KK'), $t('%KR')))) {
+        if (!(await CenteredMessage.confirm({
+            title: $t('%KQ'),
+            confirmText: $t('%KK'),
+            description: $t('%KR'),
+        }))) {
             return;
         }
         try {
@@ -309,7 +316,10 @@ export class DocumentActionBuilder {
     }
 
     async resetDocuments(documents: DocumentStruct[]) {
-        if (!(await CenteredMessage.confirm(documents.length == 1 ? $t('%KU') : $t('%KV'), $t('%KW')))) {
+        if (!(await CenteredMessage.confirm({
+            title: documents.length == 1 ? $t('%KU') : $t('%KV'),
+            confirmText: $t('%KW'),
+        }))) {
             return;
         }
         try {

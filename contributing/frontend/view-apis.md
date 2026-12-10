@@ -198,7 +198,10 @@ _Full API: `frontend/shared/components/src/overlays/CenteredMessage.ts`_
 ![](../assets/view-apis/confirmation.png)
 
 ```typescript
-const trueOrFalse = await CenteredMessage.confirm('Are you sure?', 'Yes, confirm');
+const trueOrFalse = await CenteredMessage.confirm({
+    title: 'Are you sure?',
+    confirmText: 'Yes, confirm',
+});
 ```
 
 ---

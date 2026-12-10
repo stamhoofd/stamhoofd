@@ -110,7 +110,11 @@ function print() {
 }
 
 const shouldNavigateAway = async () => {
-    return await CenteredMessage.confirm($t('%ZiE'), $t('%Zgy'), $t('%Zhu'));
+    return await CenteredMessage.confirm({
+        title: $t('%ZiE'),
+        confirmText: $t('%Zgy'),
+        description: $t('%Zhu'),
+    });
 };
 
 defineExpose({

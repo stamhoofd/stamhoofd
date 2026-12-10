@@ -299,14 +299,15 @@ async function deleteInvoice(invoice: Invoice) {
         return;
     }
 
-    if (!await CenteredMessage.confirm(
-        $t('%ZcA'),
-        $t('%ek'),
-        $t('%ZcG'),
-        undefined,
-        true,
-        $t('%ZcK'),
-    )) {
+    const confirmText = $t('%ek');
+    if (!await CenteredMessage.confirm({
+        title: $t('%ZcA'),
+        confirmText,
+        description: $t('%ZcG'),
+        destructive: true,
+        requireCheckbox: $t('%ZcK'),
+        availabilityDelay: confirmText !== $t('%4X') ? 1_000 : undefined,
+    })) {
         return;
     }
 

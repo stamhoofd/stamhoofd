@@ -341,7 +341,10 @@ function getUpdatedPackages() {
 }
 
 async function stopTrial(pack: SelectablePackage) {
-    if (!await CenteredMessage.confirm($t('%1M0'), $t('%1M1'))) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%1M0'),
+        confirmText: $t('%1M1'),
+    })) {
         return;
     }
     // Activate trial if possible (otherwise go to confirm)

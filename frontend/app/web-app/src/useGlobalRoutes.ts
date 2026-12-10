@@ -147,13 +147,21 @@ async function unsubscribe(id: string, token: string, type: 'all' | 'marketing',
         const fieldName = type === 'all' ? 'unsubscribedAll' : 'unsubscribedMarketing';
 
         if (details[fieldName]) {
-            if (!await CenteredMessage.confirm($t('%Ic'), $t('%Id'), $t('%Ie', { name: details.organization?.name ?? platform.config.name, email: details.email, complaintEmail: $t('%W') }))) {
+            if (!await CenteredMessage.confirm({
+                title: $t('%Ic'),
+                confirmText: $t('%Id'),
+                description: $t('%Ie', { name: details.organization?.name ?? platform.config.name, email: details.email, complaintEmail: $t('%W') }),
+            })) {
                 return;
             }
 
             doUnsubscribe = false;
         } else {
-            if (!await CenteredMessage.confirm($t('%If'), $t('%Ig'), $t('%Ih', { name: details.organization?.name ?? platform.config.name, email: details.email }))) {
+            if (!await CenteredMessage.confirm({
+                title: $t('%If'),
+                confirmText: $t('%Ig'),
+                description: $t('%Ih', { name: details.organization?.name ?? platform.config.name, email: details.email }),
+            })) {
                 return;
             }
             toast.show();

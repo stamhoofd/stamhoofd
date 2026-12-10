@@ -434,11 +434,11 @@ async function retrySending() {
     if (isRetryingEmail.value) {
         return;
     }
-    if (!await CenteredMessage.confirm(
-        $t('%1Es'),
-        $t('%1Et'),
-        $t('%1Eu'),
-    )) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%1Es'),
+        confirmText: $t('%1Et'),
+        description: $t('%1Eu'),
+    })) {
         return;
     }
 

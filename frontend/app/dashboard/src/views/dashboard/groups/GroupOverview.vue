@@ -596,7 +596,11 @@ async function convertToEvent() {
         return;
     }
 
-    if (!await CenteredMessage.confirm($t('%1NL'), $t('%1NG'), $t('%1NM'))) {
+    if (!await CenteredMessage.confirm({
+        title: $t('%1NL'),
+        confirmText: $t('%1NG'),
+        description: $t('%1NM'),
+    })) {
         return;
     }
 

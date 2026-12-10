@@ -499,7 +499,10 @@ async function shouldNavigateAway() {
     if (name.value === '' && address.value === null && type.value === null) {
         return true;
     }
-    if (await CenteredMessage.confirm('Ben je zeker dat je dit venster wilt sluiten?', 'Sluiten')) {
+    if (await CenteredMessage.confirm({
+        title: 'Ben je zeker dat je dit venster wilt sluiten?',
+        confirmText: 'Sluiten',
+    })) {
         plausible('closeSignup');
         return true;
     }

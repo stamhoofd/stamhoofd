@@ -363,7 +363,15 @@ export class OrderActionBuilder {
         const hasCanceledOrders = !!orders.find(o => o.status === OrderStatus.Canceled);
         const hasNotCanceled = !!orders.find(o => o.status !== OrderStatus.Canceled);
         if (hasCanceledOrders && hasNotCanceled) {
-            const excludeCanceled = await CenteredMessage.confirm($t('%VC'), $t('%VD'), $t('%VE'), $t('%VF'), true);
+            const confirmText = $t('%VD');
+            const excludeCanceled = await CenteredMessage.confirm({
+                title: $t('%VC'),
+                confirmText,
+                description: $t('%VE'),
+                cancelText: $t('%VF'),
+                destructive: true,
+                availabilityDelay: confirmText !== $t('%4X') ? 1_000 : undefined,
+            });
             if (excludeCanceled) {
                 orders = orders.filter(o => o.status !== OrderStatus.Canceled);
             }
@@ -481,7 +489,11 @@ export class OrderActionBuilder {
         }
 
         if (data.changes.length) {
-            if (willSendEmail && !await CenteredMessage.confirm($t('%MY'), paid ? $t('%1JQ') : $t('%MZ'), paid ? $t('%VK') : undefined)) {
+            if (willSendEmail && !await CenteredMessage.confirm({
+                title: $t('%MY'),
+                confirmText: paid ? $t('%1JQ') : $t('%MZ'),
+                description: paid ? $t('%VK') : undefined,
+            })) {
                 return;
             }
             const session = this.organizationManager.$context;
@@ -523,19 +535,28 @@ export class OrderActionBuilder {
         if (isSomePaid) {
             const text = orders.length > 1 ? $t('%1Ne') : $t('%1Na');
             const description = orders.length > 1 ? $t('%1Nf') : $t('%1Nd');
-            const isConfirm = await CenteredMessage.confirm(text, $t('%1Nc'), description, undefined, false);
+            const isConfirm = await CenteredMessage.confirm({
+                title: text,
+                confirmText: $t('%1Nc'),
+                description,
+                destructive: false,
+            });
             if (!isConfirm) {
                 return;
             }
         }
 
-        if (!await CenteredMessage.confirm(orders.length === 1
-            ? $t('%VN',
-                    { number: orders[0].number?.toString() ?? '', customer: orders[0].data.customer.name })
-            : $t('%1Ng'),
-        $t('%CJ'),
-        $t('%1Fc'), undefined, true, $t('%1NZ'))
-        ) {
+        const confirmText = $t('%CJ');
+        if (!await CenteredMessage.confirm({
+            title: orders.length === 1
+                ? $t('%VN', { number: orders[0].number?.toString() ?? '', customer: orders[0].data.customer.name })
+                : $t('%1Ng'),
+            confirmText,
+            description: $t('%1Fc'),
+            destructive: true,
+            requireCheckbox: $t('%1NZ'),
+            availabilityDelay: confirmText !== $t('%4X') ? 1_000 : undefined,
+        })) {
             return;
         }
 

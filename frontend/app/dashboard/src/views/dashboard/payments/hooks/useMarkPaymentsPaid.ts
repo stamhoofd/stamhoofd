@@ -46,7 +46,11 @@ async function markPaymentsPaid(context: SessionContext, payments: PaymentGenera
     }
 
     if (data.changes.length > 0) {
-        if (!await CenteredMessage.confirm($t('%MY'), paid ? $t('%1JQ') : $t('%MZ'), paid && hasOrder ? $t('%Ma') : undefined)) {
+        if (!await CenteredMessage.confirm({
+            title: $t('%MY'),
+            confirmText: paid ? $t('%1JQ') : $t('%MZ'),
+            description: paid && hasOrder ? $t('%Ma') : undefined,
+        })) {
             return;
         }
 
