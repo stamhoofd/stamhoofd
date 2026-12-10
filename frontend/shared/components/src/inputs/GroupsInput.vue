@@ -29,12 +29,10 @@
 
 <script setup lang="ts">
 import LoadingBoxTransition from '#containers/LoadingBoxTransition.vue';
+import { useOrganizationRegistrationPeriods } from '#hooks/networking/useFetchOrganizationRegistrationPeriods';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
-import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
-import { useRequestOwner } from '#hooks/networking/useRequestOwner';
-import { GroupType, NamedObject, RegistrationPeriodList } from '@stamhoofd/structures';
-import type { Ref } from 'vue';
+import { GroupType, NamedObject } from '@stamhoofd/structures';
 import { computed, ref, watch, watchEffect } from 'vue';
 
 const props = withDefaults(
@@ -50,22 +48,20 @@ const props = withDefaults(
 
 const model = defineModel<NamedObject[] | null>({ required: true });
 const organization = useOrganization();
-const organizationManager = useOrganizationManager();
-const owner = useRequestOwner();
 const platform = usePlatform();
 
 const lastCachedValue = ref<NamedObject[] | null>(null);
-const periods = ref(RegistrationPeriodList.create({}) as any) as Ref<RegistrationPeriodList>;
-const loading = ref(true);
+const periods = useOrganizationRegistrationPeriods({ shouldRetry: true });
+const loading = computed(() => periods.value === undefined);
 
 const visiblePeriodIds = computed(() => {
-    const pp = periods.value.periods.filter(period => period.startDate <= props.date && period.endDate >= props.date).map(p => p.id);
+    const pp = (periods.value?.periods ?? []).filter(period => period.startDate <= props.date && period.endDate >= props.date).map(p => p.id);
 
     if (pp.length > 0) {
         return pp;
     }
 
-    // Defualt show current
+    // Default to the current periods.
     return [
         platform.value.period.id,
         organization.value?.period.period.id,
@@ -73,7 +69,7 @@ const visiblePeriodIds = computed(() => {
 });
 
 const groups = computed(() => {
-    return periods.value.organizationPeriods.filter(p => visiblePeriodIds.value.includes(p.period.id)).flatMap((p) => {
+    return (periods.value?.organizationPeriods ?? []).filter(p => visiblePeriodIds.value.includes(p.period.id)).flatMap((p) => {
         return p.adminCategoryTree.getAllGroups().filter(g => g.type === GroupType.Membership).map(group => NamedObject.create({
             id: group.id,
             name: group.settings.name.toString(),
@@ -128,11 +124,6 @@ watch(enabledOptions, (options) => {
         model.value = [options[0]];
     }
 }, { immediate: true });
-
-organizationManager.value.loadPeriods(false, true, owner).then((p) => {
-    periods.value = p;
-    loading.value = false;
-}).catch(console.error);
 
 watchEffect(() => {
     if (model.value !== null) {

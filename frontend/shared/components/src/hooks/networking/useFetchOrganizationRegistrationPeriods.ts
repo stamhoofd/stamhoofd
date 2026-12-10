@@ -1,5 +1,6 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder } from '@stamhoofd/common-encoding';
+import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
 import { useContext } from '../useContext';
 import { useRequiredOrganization } from '../useOrganization';
 import type { Organization } from '@stamhoofd/structures';
@@ -7,34 +8,88 @@ import { LimitedFilteredRequest, OrganizationRegistrationPeriod, PaginatedRespon
 import { Sorter } from '@stamhoofd/utility';
 import { useFetchRegistrationPeriods } from './useFetchRegistrationPeriods';
 import { useRequestOwner } from './useRequestOwner';
-import { reactive } from 'vue';
+import { computed, reactive, ref, toRaw, watch } from 'vue';
 import type { Ref } from 'vue';
 
 const periodsCache = new Map<string, RegistrationPeriodList>();
+// Detect a global edit when a view reopens with a previously loaded organization list.
+const sessionPeriodRevisions = new WeakMap<RegistrationPeriodList, number>();
+let periodRevision = 0;
 
-export function clearOrganizationPeriodsCache() {
+export function clearOrganizationPeriodsCache(organization?: Organization | null) {
     periodsCache.clear();
+    periodRevision++;
+    if (organization) {
+        organization.periods = undefined;
+    }
+    void GlobalEventBus.sendEvent('organization-periods-invalidated', undefined);
 }
 
-export function useFetchOrganizationRegistrationPeriods({ organization }: { organization?: Ref<Organization> } = {}) {
+/** Load the current session's periods into the organization cache used by the views. */
+export function useOrganizationRegistrationPeriods({ shouldRetry }: { shouldRetry: boolean }) {
+    const organization = useRequiredOrganization();
+    const fetchPeriods = useFetchOrganizationRegistrationPeriods({ sessionBound: true });
+    const owner = useRequestOwner();
+    const revision = ref(0);
+
+    GlobalEventBus.addListener(owner, 'organization-periods-invalidated', (organizationId?: string) => {
+        const target = organization.value;
+        if (target && (organizationId === undefined || organizationId === target.id)) {
+            target.periods = undefined;
+            revision.value++;
+        }
+    });
+
+    watch([organization, () => organization.value?.periods, revision], async ([target, cached, requestRevision], _, onCleanup) => {
+        if (!target) {
+            return;
+        }
+        if (cached) {
+            const storedRevision = sessionPeriodRevisions.get(toRaw(cached)) ?? periodRevision;
+            if (storedRevision === periodRevision) {
+                sessionPeriodRevisions.set(toRaw(cached), storedRevision);
+            } else {
+                target.periods = undefined;
+            }
+            return;
+        }
+
+        let active = true;
+        onCleanup(() => { active = false; });
+        try {
+            const periods = await fetchPeriods({ shouldRetry });
+            if (active && revision.value === requestRevision && organization.value === target && !target.periods) {
+                sessionPeriodRevisions.set(toRaw(periods), periodRevision);
+                target.periods = periods;
+            }
+        } catch (error) {
+            console.error(error);
+        }
+    }, { immediate: true });
+
+    return computed(() => organization.value?.periods);
+}
+
+export function useFetchOrganizationRegistrationPeriods({ organization, sessionBound = false }: { organization?: Ref<Organization>; sessionBound?: boolean } = {}) {
     const context = useContext();
     const owner = useRequestOwner();
-    const fetchPeriods = useFetchRegistrationPeriods({ organization });
+    const fetchPeriods = useFetchRegistrationPeriods({ organization, sessionBound });
     organization = organization ?? useRequiredOrganization();
 
     return async function ({ shouldRetry, force }: { shouldRetry?: boolean; force?: boolean }) {
-        const cache = periodsCache.get(organization.value.id);
+        const cache = sessionBound ? undefined : periodsCache.get(organization.value.id);
         if (!force && cache) {
             return cache;
         }
 
+        const sessionServer = sessionBound ? context.value.authenticatedServer : undefined;
         // Request data
         const periods = await fetchPeriods({ shouldRetry });
 
         let organizationPeriods: OrganizationRegistrationPeriod[] = [];
 
         if (periods.length !== 0) {
-            const response = await context.value.getAuthenticatedServerForOrganization(organization.value.id).request({
+            const response = await (sessionServer ?? context.value.getAuthenticatedServerForOrganization(organization.value.id)).request({
                 method: 'GET',
                 path: '/organization/registration-periods',
                 query: new LimitedFilteredRequest({
@@ -60,9 +115,11 @@ export function useFetchOrganizationRegistrationPeriods({ organization }: { orga
             });
             organizationPeriods = response.data.results;
 
-            for (const period of organizationPeriods) {
-                if (period.id === organization.value.period.id) {
-                    organization.value.period.deepSet(period);
+            if (!sessionBound) {
+                for (const period of organizationPeriods) {
+                    if (period.id === organization.value.period.id) {
+                        organization.value.period.deepSet(period);
+                    }
                 }
             }
         }
@@ -73,6 +130,10 @@ export function useFetchOrganizationRegistrationPeriods({ organization }: { orga
             organizationPeriods: organizationPeriods,
             periods: periods,
         });
+
+        if (sessionBound) {
+            return list;
+        }
 
         if (!cache) {
             // Using 'reactive' is required when the periods are not immediately used in vue and not made reactive automatically

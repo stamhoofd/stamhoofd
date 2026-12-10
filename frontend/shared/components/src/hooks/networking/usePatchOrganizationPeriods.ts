@@ -1,5 +1,6 @@
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder } from '@stamhoofd/common-encoding';
+import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
 import { useContext } from '../useContext';
 import { useOrganization } from '../useOrganization';
 import { OrganizationRegistrationPeriod } from '@stamhoofd/structures';
@@ -11,6 +12,7 @@ export function usePatchOrganizationPeriods() {
     const owner = useRequestOwner();
 
     return async (patch: PatchableArrayAutoEncoder<OrganizationRegistrationPeriod>, options: { periods?: OrganizationRegistrationPeriod[]; shouldRetry?: boolean; owner?: any; organizationId?: string | null } = {}) => {
+        const organizationId = options.organizationId === undefined ? organization.value?.id : options.organizationId;
         const response = await (options.organizationId !== undefined && (options.organizationId !== (context.value.organization?.id ?? null)) ? context.value.getAuthenticatedServerForOrganization(options.organizationId) : context.value.authenticatedServer).request({
             method: 'PATCH',
             path: '/organization/registration-periods',
@@ -26,6 +28,9 @@ export function usePatchOrganizationPeriods() {
         if (organization.value) {
             // We need to clear because there could be new periods
             organization.value.periods = undefined;
+        }
+        if (organizationId) {
+            void GlobalEventBus.sendEvent('organization-periods-invalidated', organizationId);
         }
 
         if (options.periods) {

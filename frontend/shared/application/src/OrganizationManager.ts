@@ -48,7 +48,7 @@ export class OrganizationManager {
 
     /**
      * @deprecated
-     * useFetchRegistrationPeriods
+     * Use useFetchOrganizationRegistrationPeriods for the combined period list.
      */
     async loadPeriods(force = false, shouldRetry?: boolean, owner?: any) {
         if (!force && this.organization.periods) {

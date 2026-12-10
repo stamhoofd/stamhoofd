@@ -199,7 +199,7 @@ async function save() {
                 shouldRetry: false,
             });
             changedPeriods = response.data;
-            clearOrganizationPeriodsCache();
+            clearOrganizationPeriodsCache(context.value.organization);
             clearRegistrationPeriodsCache();
         }
 

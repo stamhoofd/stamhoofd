@@ -37,6 +37,7 @@ export function usePatchOrganization() {
         if (patch.period) {
             // Clear cached periods
             organization.periods = undefined;
+            void GlobalEventBus.sendEvent('organization-periods-invalidated', patch.id);
         }
 
         await GlobalEventBus.sendEvent('organization-updated', organization);

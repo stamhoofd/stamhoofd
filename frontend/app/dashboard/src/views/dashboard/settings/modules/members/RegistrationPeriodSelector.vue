@@ -13,8 +13,8 @@
 
 <script setup lang="ts">
 import Dropdown from '@stamhoofd/components/inputs/Dropdown.vue';
-import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
-import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
+import { useOrganizationRegistrationPeriods } from '@stamhoofd/components/hooks/networking/useFetchOrganizationRegistrationPeriods';
+import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
 import type { OrganizationRegistrationPeriod } from '@stamhoofd/structures';
 import { computed } from 'vue';
 const props = withDefaults(defineProps<{ modelValue: OrganizationRegistrationPeriod; shouldDisableLockedPeriods?: boolean }>(), {
@@ -23,20 +23,10 @@ const props = withDefaults(defineProps<{ modelValue: OrganizationRegistrationPer
 
 const emit = defineEmits<{ (e: 'update:modelValue', value: OrganizationRegistrationPeriod | null): void }>();
 
-const organizationManager = useOrganizationManager();
-const owner = useRequestOwner();
+const organization = useRequiredOrganization();
+const periodList = useOrganizationRegistrationPeriods({ shouldRetry: false });
 
-// Load groups
-organizationManager.value.loadPeriods(false, false, owner).catch(console.error);
-
-const periods = computed(() => {
-    const periods = organizationManager.value.organization.periods?.organizationPeriods;
-    if (periods === undefined) {
-        return [organizationManager.value.organization.period];
-    }
-
-    return [...periods];
-});
+const periods = computed(() => periodList.value?.organizationPeriods ?? [organization.value.period]);
 
 const isSinglePeriod = computed(() => periods.value.length === 1);
 

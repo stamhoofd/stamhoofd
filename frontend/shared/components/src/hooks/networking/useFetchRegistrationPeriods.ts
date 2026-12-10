@@ -94,7 +94,7 @@ export function useFetchAllRegistrationPeriods() {
     };
 }
 
-export function useFetchRegistrationPeriods({ organization }: { organization?: Ref<Organization | null> | undefined } = {}) {
+export function useFetchRegistrationPeriods({ organization, sessionBound = false }: { organization?: Ref<Organization | null> | undefined; sessionBound?: boolean } = {}) {
     const context = useContext();
     const owner = useRequestOwner();
     organization = organization ?? useOrganization();
@@ -111,7 +111,7 @@ export function useFetchRegistrationPeriods({ organization }: { organization?: R
         startDate.setHours(0, 0, 0, 0);
 
         // Request data
-        const periodsResponse = await (organization.value ? context.value.getAuthenticatedServerForOrganization(organization.value.id) : context.value.authenticatedServer).request({
+        const periodsResponse = await (!sessionBound && organization.value ? context.value.getAuthenticatedServerForOrganization(organization.value.id) : context.value.authenticatedServer).request({
             method: 'GET',
             path: '/registration-periods',
             query: new LimitedFilteredRequest({
@@ -139,6 +139,11 @@ export function useFetchRegistrationPeriods({ organization }: { organization?: R
             owner,
             shouldRetry,
         });
+
+        // The session reader publishes the list only if its organization and request are still valid.
+        if (sessionBound) {
+            return periodsResponse.data.results;
+        }
 
         if (organization.value) {
             for (const period of periodsResponse.data.results) {

@@ -265,7 +265,7 @@ async function goNext() {
             owner,
             shouldRetry: false,
         });
-        clearOrganizationPeriodsCache();
+        clearOrganizationPeriodsCache(context.value.organization);
         clearRegistrationPeriodsCache();
 
         // Keep the in-memory organization in sync so the user resumes with the saved values.
