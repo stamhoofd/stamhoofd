@@ -23,7 +23,7 @@ if (new Date().getTimezoneOffset() !== 0) {
 
 export const boot = async (lifecycle: ApplicationLifecycle) => {
     if (!process.env.STAM_DEV_SESSION || process.env.STAM_DEV_VERBOSE === '1') {
-        logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Started Renderer' });
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Started Renderer' });
     }
     await I18n.load();
 

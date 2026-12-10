@@ -119,7 +119,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
 
     logger.emit({
         body: 'Loaded API configuration',
-        severityNumber: SeverityNumber.DEBUG,
+        severityNumber: SeverityNumber.INFO,
         attributes: { version: Version, port: STAMHOOFD.PORT ?? 9090 },
     });
     if (!process.env.STAM_DEV_SESSION || process.env.STAM_DEV_VERBOSE === '1') {
@@ -219,7 +219,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     const hrend = process.hrtime(bootTime);
     logger.emit({
         body: 'Opening API listener',
-        severityNumber: SeverityNumber.DEBUG,
+        severityNumber: SeverityNumber.INFO,
         attributes: { elapsedMs: Math.ceil(hrend[0] * 1000 + hrend[1] / 1000000) },
     });
 

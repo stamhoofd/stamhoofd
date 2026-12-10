@@ -188,8 +188,8 @@ export async function createInvoicesFor(organization: Organization) {
     }
 
     logger.emit({
-        severityNumber: SeverityNumber.DEBUG,
-        body: 'Created invoices with errors',
+        severityNumber: SeverityNumber.INFO,
+        body: 'Finished creating invoices',
         attributes: { invoicesCount: invoices.length, errorsCount: errors.length },
     });
 
