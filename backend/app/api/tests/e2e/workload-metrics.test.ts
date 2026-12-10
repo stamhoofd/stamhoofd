@@ -40,6 +40,8 @@ const sample = (text: string, name: string, worker: string, outcome?: string) =>
     return line ? Number(line.split(' ').at(-1)) : undefined;
 };
 
+const queueWait = 'queue_wait_duration_milliseconds';
+
 it('scrapes waiting, running, skipped and failed work without exposing dynamic queue keys', async () => {
     const key = 'change-member/private@example.com';
     let release!: () => void;
@@ -82,6 +84,9 @@ it('scrapes waiting, running, skipped and failed work without exposing dynamic q
         ).toBeGreaterThan(age);
 
         QueueHandler.abort(key, new Error('private-abort'));
+        const canceled = await scrape();
+        expect(sample(canceled, 'queue_pending', 'in_process')).toBe(0);
+        expect(sample(canceled, `${queueWait}_count`, 'in_process', 'canceled')).toBe(1);
         release();
         expect((await Promise.allSettled([active, queued])).map((s) => s.status)).toEqual([
             'rejected',

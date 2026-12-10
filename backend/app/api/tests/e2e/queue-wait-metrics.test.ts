@@ -1,0 +1,60 @@
+import { QueueHandler } from '@stamhoofd/queues';
+import { ThrottledQueue } from '../../src/helpers/ThrottledQueue.js';
+import { withApplicationMetrics } from '../helpers/collectApplicationMetrics.js';
+
+afterEach(() => vi.restoreAllMocks());
+
+it('records item wait durations for backlogs that clear before a scrape, without tracing', async () => {
+    await withApplicationMetrics(async (collect) => {
+        let now = performance.now();
+        vi.spyOn(performance, 'now').mockImplementation(() => now);
+        const key = 'private-short-backlog';
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const active = QueueHandler.schedule(key, () => gate);
+        const reason = new Error('private-cancellation');
+        const rejected = expect(QueueHandler.schedule(key, async () => {})).rejects.toBe(reason);
+        now += 20;
+        QueueHandler.cancel(key, reason);
+        now += 10;
+        QueueHandler.cancel(key, reason);
+        const queued = QueueHandler.schedule(key, async () => {});
+        now += 40;
+        release();
+        await Promise.all([active, rejected, queued]);
+
+        const batch = new ThrottledQueue(
+            () => {
+                now += 50;
+            },
+            { maxBatchSize: 2 },
+        );
+        batch.addItem(key);
+        now += 10;
+        batch.addItems([key, 'second', 'third', 'fourth']);
+        await batch.wait();
+
+        const metrics = await collect();
+        const depth = metrics.find((m) => m.descriptor.name === 'stamhoofd.queue.pending');
+        const wait = metrics.find(
+            (m) => m.descriptor.name === 'stamhoofd.queue.wait.duration.milliseconds',
+        );
+        for (const { worker, outcome, count, sum } of [
+            { worker: 'in_process', outcome: 'dequeued', count: 2, sum: 40 },
+            { worker: 'in_process', outcome: 'canceled', count: 1, sum: 20 },
+            { worker: 'throttled_batch', outcome: 'dequeued', count: 4, sum: 110 },
+        ]) {
+            expect(depth?.dataPoints).toContainEqual(
+                expect.objectContaining({ attributes: { worker }, value: 0 }),
+            );
+            expect(wait?.dataPoints).toContainEqual(
+                expect.objectContaining({
+                    attributes: { worker, outcome },
+                    value: expect.objectContaining({ count, sum }),
+                }),
+            );
+        }
+    });
+});
