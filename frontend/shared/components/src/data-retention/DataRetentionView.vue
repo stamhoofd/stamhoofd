@@ -5,7 +5,7 @@
         <main>
             <h1>Bewaartermijnen</h1>
             <p>
-                Kies hoe lang gegevens bewaard blijven. Wat gewist wordt, kondigen we vooraf aan via e-mail.
+                Kies hoe lang gegevens bewaard blijven. Wat gewist wordt, kondigen we vooraf aan via e-mail. Een langere termijn geldt meteen, een kortere termijn vanaf het volgende plan.
                 <a :href="$domains.getDocs('bewaartermijnen')" class="inline-link" target="_blank" rel="noopener">Meer info</a>
             </p>
 
