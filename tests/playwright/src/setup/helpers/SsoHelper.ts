@@ -37,6 +37,7 @@ export class SsoHelper {
         await service.start(context, {
             redirectUris: CaddyConfigHelper.getSsoRedirectUris(workerCount),
             belcotaxRedirectUris: CaddyConfigHelper.getBelcotaxRedirectUris(workerCount),
+            belcotaxWorkerCount: workerCount,
             background: true,
         });
         await service.waitUntilReady(context);
