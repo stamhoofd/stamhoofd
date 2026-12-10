@@ -44,14 +44,14 @@
         "typecheck": "tsc --project tsconfig.build.json --noEmit --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo"
     },
     "dependencies": {
-        "@opentelemetry/exporter-prometheus": "0.302.0",
-        "@opentelemetry/sdk-metrics": "3.1.2",
+        "@opentelemetry/exporter-prometheus": "0.301.2",
+        "@opentelemetry/sdk-metrics": "3.1.1",
         "@opentelemetry/api": "1.10.0",
-        "@opentelemetry/sdk-trace": "3.1.2",
-        "@opentelemetry/sdk-logs": "3.1.2",
-        "@opentelemetry/resources": "3.1.2",
-        "@opentelemetry/context-async-hooks": "3.1.2",
-        "@opentelemetry/core": "3.1.2",
+        "@opentelemetry/sdk-trace": "3.1.1",
+        "@opentelemetry/sdk-logs": "3.1.1",
+        "@opentelemetry/resources": "3.1.1",
+        "@opentelemetry/context-async-hooks": "3.1.1",
+        "@opentelemetry/core": "3.1.1",
         "@stamhoofd/common-errors": "workspace:*"
     },
     "devDependencies": {
