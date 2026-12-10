@@ -59,6 +59,7 @@ const start = async (output: MigrationOutput) => {
     // Create a non-focused datbase instance to run the query without selecting a database
     const globalDatabase = new DatabaseInstance({
         database: null,
+        poolRole: 'migration',
     });
 
     try {
