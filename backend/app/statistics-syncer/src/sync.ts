@@ -834,6 +834,15 @@ function emptyKnownIds() {
     };
 }
 
+/** Fixed table labels for timestamps stored in the sync state. */
+export function syncCompletionTables(): string[] {
+    return [
+        periodsTable().table,
+        ...buildIncrementalTables(emptyKnownIds(), new Set(), []).map(({ table }) => table),
+        'member_responsibility_records',
+    ];
+}
+
 /** The tables the delete reconciliation walks, which is every table it may take a row out of. */
 export function reconciledTables(): string[] {
     return [periodsTable(), ...buildIncrementalTables(emptyKnownIds(), new Set(), [])]

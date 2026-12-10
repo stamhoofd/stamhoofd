@@ -1,49 +1,52 @@
 import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
-import { registerCron } from '@stamhoofd/crons';
+import { registerCron, type CronJobResult } from '@stamhoofd/crons';
+import { refreshStatisticsCompletionMetrics } from './sync-completion-metrics.js';
 import { runStatisticsCycle } from './sync.js';
 
 const cycle = new WorkerMetrics('stats_cycle');
-registerCron('syncPlatformStatistics', syncPlatformStatistics);
+registerCron('syncPlatformStatistics', syncPlatformStatistics, { trackObligation: true });
 
 /**
- * Both passes read the whole administration, which is far more than the five-minute cron cadence is
- * meant for and does not need to be current to the minute: the reports they feed are read by day.
+ * Return why the next cycle is gated, or `undefined` when it may run. Outside development, after
+ * the first successful cycle, the next cycle must start in the nightly window and at least
+ * 12 hours after the last completion.
  */
-export function shouldRunStatisticsSync({
+export function statisticsSkipReason({
     now,
     lastRun,
 }: {
     now: Date;
     lastRun: Date | null;
-}): boolean {
-    if (STAMHOOFD.environment === 'development') {
-        return true;
-    }
-
-    if (lastRun === null) {
-        // Run right away
-        return true;
+}): 'outside_window' | 'not_due' | undefined {
+    if (STAMHOOFD.environment === 'development' || lastRun === null) {
+        return;
     }
 
     const hour = now.getHours();
     if (hour < 3 || hour > 5) {
-        return false;
+        return 'outside_window';
     }
 
-    return lastRun === null || lastRun.getTime() <= now.getTime() - 12 * 60 * 60 * 1000;
+    if (lastRun.getTime() > now.getTime() - 12 * 60 * 60 * 1000) {
+        return 'not_due';
+    }
 }
 
 let lastRun: Date | null = null;
 
-async function syncPlatformStatistics() {
-    if (!shouldRunStatisticsSync({ now: new Date(), lastRun })) {
-        cycle.skip();
-        return;
+async function syncPlatformStatistics(): Promise<CronJobResult> {
+    try {
+        const reason = statisticsSkipReason({ now: new Date(), lastRun });
+        if (reason) {
+            cycle.skip();
+            return reason;
+        }
+
+        await cycle.run(runStatisticsCycle);
+        lastRun = new Date();
+    } finally {
+        void refreshStatisticsCompletionMetrics();
     }
-
-    await cycle.run(runStatisticsCycle);
-
-    lastRun = new Date();
 }
 
 /**
