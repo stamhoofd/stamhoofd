@@ -147,6 +147,7 @@ describe('EmailSendService', () => {
         expect(model.emailErrors).toBe(null);
         expect(model.recipientsErrors).toBe(null);
         expect(model.status).toBe(EmailStatus.Sent);
+        expect(model.queuedAt).toBeInstanceOf(Date);
         expect(await EmailMocker.getSucceededCount()).toBe(1);
         expect(await EmailMocker.getFailedCount()).toBe(0); // never tried to send any failed emails (whitelist)
 

@@ -47,12 +47,9 @@ export class EmailSendService {
         email.throwIfNotReadyToSend();
         email.throwIfNoUnsubscribeButton();
         await email.lock(async (upToDate) => {
-            if (upToDate.status === EmailStatus.Draft) {
+            if (upToDate.status === EmailStatus.Draft || upToDate.status === EmailStatus.Failed) {
                 upToDate.status = EmailStatus.Queued;
-            }
-            if (upToDate.status === EmailStatus.Failed) {
-                // Retry failed email
-                upToDate.status = EmailStatus.Queued;
+                upToDate.queuedAt = new Date();
             }
             await upToDate.save();
         });
