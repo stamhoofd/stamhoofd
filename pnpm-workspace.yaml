@@ -38,6 +38,7 @@ minimumReleaseAge: 10080
 # Security fixes released within minimumReleaseAge.
 minimumReleaseAgeExclude:
     - minimatch@11.0.10
+    - css-what@8.1.0
 strictDepBuilds: true
 allowBuilds:
     protobufjs@7.6.6: false
@@ -94,3 +95,5 @@ overrides:
     'archiver-utils>glob': '14.0.6'
     'js-beautify>glob': '14.0.6'
     'rimraf>glob': '14.0.6'
+    # node-html-parser 5 (docs-migration, @capacitor/assets) > css-select 4 declares css-what ^6; 8.1.0 keeps the same API and is loaded through require(esm).
+    'css-select>css-what': '8.1.0'
