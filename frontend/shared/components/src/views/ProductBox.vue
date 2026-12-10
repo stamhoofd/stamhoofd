@@ -270,10 +270,8 @@ function formatDateRange(dateRange: ProductDateRange) {
                 color: $color-primary;
                 display: flex;
                 flex-direction: row;
-
-                .style-tag {
-                    margin-left: auto;
-                }
+                flex-wrap: wrap;
+                row-gap: 5px;
 
                 .price-value {
                     white-space: nowrap;

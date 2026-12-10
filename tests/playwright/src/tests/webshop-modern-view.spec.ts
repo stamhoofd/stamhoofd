@@ -847,4 +847,35 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(page.locator('.modern-webshop-view').getByTestId('single-order-button')).toBeVisible({ timeout: 15000 });
         await expect(page.getByTestId('cart-item-view')).toHaveCount(0);
     });
+
+    test('Shows the full tag of a ticket that can be ordered later in the product grid', async ({ page }) => {
+        const organization = await createOrganization();
+        const { webshop } = await TestWebshops.create({
+            organization,
+            name: `Modern tags ${WorkerData.id}`,
+            ticketType: WebshopTicketType.Tickets,
+            productCount: 2,
+            cartEnabled: true,
+            paymentMethods: [PaymentMethod.PointOfSale],
+            buildPrices: () => [ProductPrice.create({ name: 'Kind', price: 12_0000 }), ProductPrice.create({ name: 'Volwassen', price: 20_0000 })],
+        });
+        for (const product of webshop.products) {
+            product.enableAfter = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+        }
+        await webshop.save();
+
+        await page.goto(WorkerData.urls.webshopUri(webshop.uri));
+        const tags = page.locator('.modern-webshop-view').getByTestId('product-box').locator('.price .style-tag');
+        await expect(tags).toHaveCount(2, { timeout: 15000 });
+
+        // The cards of the grid are the narrowest just above the width where the grid starts
+        for (const width of [390, 700, 760, 820, 900, 1280]) {
+            await page.setViewportSize({ width, height: 900 });
+            for (const tag of await tags.all()) {
+                await expect(tag).toBeVisible();
+                const clipped = await tag.evaluate(el => el.scrollWidth > el.clientWidth);
+                expect(clipped, `tag clipped at a width of ${width}px`).toBe(false);
+            }
+        }
+    });
 });
