@@ -47,6 +47,26 @@ describe('getDataRetentionPlanWarnings', () => {
         ]);
     });
 
+    test('Warns about a shorter term that a key inherits from its parent', () => {
+        const events = DataRetentionPlanCount.create({
+            objectType: DataRetentionObjectType.Registration,
+            action: DataRetentionAction.Delete,
+            key: DataRetentionKey.Events,
+            count: 5,
+        });
+        const warnings = getDataRetentionPlanWarnings(
+            {
+                counts: [events],
+                terms: [DataRetentionTerm.create({ key: DataRetentionKey.Registrations, months: 36 })],
+                termNames: new Map(),
+            },
+            { counts: [events], terms: [] },
+        );
+        expect(warnings).toEqual([
+            'De termijn voor Inschrijvingen voor activiteiten werd verkort naar 3 jaar.',
+        ]);
+    });
+
     test('Compares nothing for the first plan, but always warns about members that are deleted completely', () => {
         const warnings = getDataRetentionPlanWarnings(
             {

@@ -1,6 +1,6 @@
 import type { DataRetentionPlan } from '@stamhoofd/models';
 import { Organization, Platform, User } from '@stamhoofd/models';
-import type { DataRetentionPlanCount } from '@stamhoofd/structures';
+import type { DataRetentionPlanCount, DataRetentionTermLookup } from '@stamhoofd/structures';
 import {
     appToUri,
     buildDataRetentionContext,
@@ -9,9 +9,11 @@ import {
     EmailTemplateType,
     formatDataRetentionMonths,
     combineDataRetentionAuditLogCounts,
+    getDataRetentionAuditLogTerm,
     getDataRetentionPlanCountName,
+    getDataRetentionTerm,
     getDataRetentionTermName,
-    getOwnDataRetentionTerm,
+    parseDataRetentionAuditLogTypeKey,
     Replacement,
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
@@ -108,6 +110,24 @@ function getRowName(row: DataRetentionPlanCount, termNames: Map<string, string>)
     return getDataRetentionPlanCountName(row, termNames.get(row.key ?? '') ?? row.key ?? '');
 }
 
+const emptyContext = buildDataRetentionContext({
+    platformCategories: [],
+    organizationCategories: [],
+    groups: [],
+});
+
+/**
+ * The term that applies to the key, also when it inherits a shorter term from its parent (e.g. activities from all registrations).
+ * The plan does not store where record categories are, so a record category or record is only compared with its own term.
+ */
+function getAppliedTerm(key: string, lookup: DataRetentionTermLookup): number | null {
+    const auditLogType = parseDataRetentionAuditLogTypeKey(key);
+    if (auditLogType) {
+        return getDataRetentionAuditLogTerm(auditLogType, lookup, emptyContext);
+    }
+    return getDataRetentionTerm(key, lookup, emptyContext);
+}
+
 /**
  * What is unusual compared to the previous plan: a shorter term, a much higher count, and members that are deleted completely.
  */
@@ -122,21 +142,12 @@ export function getDataRetentionPlanWarnings(
         const after = toLookup(plan.terms);
         const keys = new Set(plan.counts.map((row) => row.key).filter((key) => key !== null));
         for (const key of keys) {
-            const oldTerm = getOwnDataRetentionTerm(key, before);
-            const newTerm = getOwnDataRetentionTerm(key, after);
+            const oldTerm = getAppliedTerm(key, before);
+            const newTerm = getAppliedTerm(key, after);
             if (newTerm !== null && (oldTerm === null || newTerm < oldTerm)) {
                 warnings.push(
                     $t('De termijn voor {name} werd verkort naar {term}.', {
-                        name:
-                            plan.termNames.get(key) ??
-                            getDataRetentionTermName(
-                                key,
-                                buildDataRetentionContext({
-                                    platformCategories: [],
-                                    organizationCategories: [],
-                                    groups: [],
-                                }),
-                            ),
+                        name: plan.termNames.get(key) ?? getDataRetentionTermName(key, emptyContext),
                         term: formatDataRetentionMonths(newTerm),
                     }),
                 );
