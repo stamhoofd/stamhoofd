@@ -41,6 +41,13 @@ fatal throws even when the thrown value is not an `Error`. The optional Sentry
 subscriber accepts unexpected `Error` objects only. Fatal exit waits at most
 1.5 seconds for exception delivery, independently of the telemetry flush.
 
+The runner leaves `SIGINT` and `SIGTERM` handling to the application. On Unix,
+if the application handles `SIGTERM`, finishes cleanup and exits with code `0`,
+the supervisor sees a normal exit. Without a handler it sees termination by
+`SIGTERM` instead. `SIGKILL` cannot be handled, so cleanup and telemetry delivery
+cannot run in response. Check the supervisor's signal and restart history, and
+confirm suspected out-of-memory kills in host or container events.
+
 ## Production OTLP configuration
 
 The production runner writes formatted application logs to stdout in emission
@@ -90,5 +97,13 @@ Set `STAM_ERRORS_ENABLED=1` and provide `STAM_ERRORS_DSN`, `STAM_ERRORS_BRAND`,
 match the build whose private source maps were uploaded. If reporting is enabled
 and a required setting is missing or blank, the runner prints the missing
 setting names to stderr and continues startup without exception delivery.
+
+Use the same release identifier in `STAM_ERRORS_RELEASE` and OTLP
+`service.version`, and match `STAM_ERRORS_ENVIRONMENT` to OTLP
+`deployment.environment.name`. Correlate exception reports, logs and supervisor
+events by deployment, service and time. Exception fingerprints include the release,
+so the same defect can open separate groups after a deploy. To compare them, filter
+by service, boundary and error type across both releases, then compare the original
+source locations resolved with each build's private maps.
 
 See [Verify application telemetry delivery on staging](https://github.com/stamhoofd/devops/blob/main/verify-application-telemetry.md).
