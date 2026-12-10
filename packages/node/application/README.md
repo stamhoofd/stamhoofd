@@ -34,17 +34,19 @@ stam-run-production ./dist/src/application.js
 
 To migrate another backend, default-export its `Application` and ensure its build produces `dist/src/application.js`. There are no per-service launcher files, manifests, or runner-selection flags. Both commands expect this path; they do not fall back to `dist/index.js`.
 
-The runtime emits `application.ready` and `application.stopped` at INFO and `application.startup.failed` at ERROR. The runner executable also records `application.unhandled` before terminating on an unhandled rejection. Fatal paths flush the provider before exit. The runner prints bounded error diagnostics to stderr; those fields are not attached to lifecycle records.
+The runtime emits `application.ready` and `application.stopped` at INFO and `application.startup.failed` at ERROR. The runner records `application.unhandled` on an uncaught exception or unhandled rejection. Before exiting with status 1 it prints one bounded diagnostic to stderr and flushes telemetry. The PM2 writer skips the duplicate fatal lifecycle record; the remote log still gets it when configured.
 
-The executable also reports unexpected startup failures and unhandled rejections
-to the optional exception sink. Fatal exit waits at most 1.5 seconds for that
-submission, independently of the telemetry flush.
+Fatal handlers call `reportException` once. The local stderr subscriber handles
+fatal throws even when the thrown value is not an `Error`. The optional Sentry
+subscriber accepts unexpected `Error` objects only. Fatal exit waits at most
+1.5 seconds for exception delivery, independently of the telemetry flush.
 
 ## Production OTLP configuration
 
 The production runner writes formatted application logs to stdout in emission
-order at every severity. Direct runner diagnostics use stderr. It includes the periodic CPU and memory
-samples at DEBUG. Requests and jobs do not wait for these writes or for the
+order at every severity. Direct runner diagnostics use stderr. Local output includes
+periodic CPU and memory samples and bounded unexpected HTTP error details at DEBUG.
+Requests and jobs do not wait for these writes or for the
 collector. If local output stalls, up to 512 records can wait; a warning counts
 skipped records when output resumes. Shutdown gives the writers and exporters
 the same two-second deadline.
@@ -52,6 +54,9 @@ the same two-second deadline.
 To keep local logs and turn off remote export, unset the OTLP endpoint variables.
 `OTEL_SDK_DISABLED=true` turns off both paths. Direct fatal stderr diagnostics
 remain available.
+
+If exception reporting is requested but its configuration is incomplete, the
+runner prints the missing setting names to stderr and continues startup.
 
 Both signals use HTTP/protobuf and are enabled independently:
 

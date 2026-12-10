@@ -27,20 +27,19 @@ function collectorLogs(): LogRecordProcessor | undefined {
 }
 
 async function initializeExceptions(service: string) {
-    if (process.env.STAM_ERRORS_ENABLED === '1' && process.env.STAM_ERRORS_DSN) {
-        try {
-            const { configureBackendExceptions } = await import('./exception-delivery.js');
-            return configureBackendExceptions(service);
-        } catch {
-            process.stderr.write('Application exception delivery could not be initialized.\n');
-        }
+    if (process.env.STAM_ERRORS_ENABLED !== '1') return;
+    try {
+        const { configureBackendExceptions } = await import('./exception-delivery.js');
+        return configureBackendExceptions(service);
+    } catch {
+        process.stderr.write('Application exception delivery could not be initialized.\n');
     }
 }
 
-function startProduction<T>(application: Application<T>) {
+function startProduction<T>(application: Application<T>, commandWritesFatalDiagnostics = false) {
     return runApplication(application, (name) =>
         initializeTelemetry(name, {
-            logs: [localLogs, collectorLogs],
+            logs: [() => localLogs(commandWritesFatalDiagnostics), collectorLogs],
             metrics: prometheusReader,
             traces: collectorTraces,
             sampler: productionSampler(),
@@ -56,8 +55,10 @@ export async function runProduction<T>(application: Application<T>): Promise<T> 
 /** Enable fatal reporting before importing the application; switch identity once it loads. */
 export async function runProductionCommand(): Promise<void> {
     const setService = await initializeExceptions('backend-runner');
+    // Uploaded release maps refer to generated JavaScript positions.
+    if (setService) process.setSourceMapsEnabled(false);
     await runApplicationCommand((application) => {
         setService?.(application.name);
-        return startProduction(application);
+        return startProduction(application, true);
     });
 }

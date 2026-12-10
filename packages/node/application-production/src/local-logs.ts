@@ -18,7 +18,7 @@ async function writeBatch(text: string) {
 }
 
 /** Keep at most one pending stdout write. A blocked PM2 pipe must not hold up callers. */
-export function localLogs(): LogRecordProcessor {
+export function localLogs(commandWritesFatalDiagnostics = false): LogRecordProcessor {
     const pending: ReadableLogRecord[] = [];
     let skipped = 0;
     let draining: Promise<void> | undefined;
@@ -42,6 +42,13 @@ export function localLogs(): LogRecordProcessor {
     const flush = () => draining ?? Promise.resolve();
     return {
         onEmit(record) {
+            if (
+                commandWritesFatalDiagnostics &&
+                record.instrumentationScope.name === '@stamhoofd/node-application' &&
+                (record.eventName === 'application.unhandled' ||
+                    record.eventName === 'application.startup.failed')
+            )
+                return;
             if (
                 (record.severityNumber ?? SeverityNumber.INFO) < SeverityNumber.INFO &&
                 record.eventName !== 'http.request.failed' &&

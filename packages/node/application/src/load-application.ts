@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { reportException, errorDiagnostics } from '@stamhoofd/common-errors';
+import { reportException, errorDiagnostics, subscribeToExceptions } from '@stamhoofd/common-errors';
 import { shutdownTelemetry } from './telemetry.js';
 import { writeSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -7,7 +7,10 @@ import type { Application } from './application.js';
 
 const logger = logs.getLogger('@stamhoofd/node-application');
 
-async function reportFatal(boundary: 'backend.startup' | 'backend.rejection', error: unknown) {
+async function reportFatal(
+    boundary: 'backend.startup' | 'backend.rejection' | 'backend.uncaught',
+    error: unknown,
+) {
     const delivery = reportException(boundary, error);
     if (!delivery) return;
     let timeout: NodeJS.Timeout | undefined;
@@ -20,14 +23,6 @@ async function reportFatal(boundary: 'backend.startup' | 'backend.rejection', er
         ]);
     } finally {
         clearTimeout(timeout);
-    }
-}
-
-function writeFatalDiagnostic(message: string, error: unknown) {
-    try {
-        writeSync(process.stderr.fd, `${message} ${JSON.stringify(errorDiagnostics(error))}\n`);
-    } catch {
-        // A closed diagnostic stream must not prevent telemetry from flushing.
     }
 }
 
@@ -49,33 +44,64 @@ async function loadApplication(path: string): Promise<Application> {
 /** Executable boundary: flush fatal records before exiting; never print a thrown payload. */
 export async function runApplicationCommand(run: (application: Application) => Promise<void>) {
     if (!process.argv[2]) throw new Error('Expected a path to the application module.');
-    let application: Application;
-    try {
-        application = await loadApplication(process.argv[2]);
-    } catch (error) {
-        writeFatalDiagnostic(
-            'Could not load the application module. Expected a default export with name and start.',
-            error,
-        );
-        await reportFatal('backend.startup', error);
-        process.exit(1);
-    }
-    process.once('unhandledRejection', (error) => {
-        writeFatalDiagnostic('Fatal unhandled rejection', error);
+
+    let loaded = false;
+    subscribeToExceptions((boundary, error) => {
+        let message: string;
+        switch (boundary) {
+            case 'backend.startup':
+                message = loaded
+                    ? 'Application startup failed'
+                    : 'Could not load the application module. Expected a default export with name and start.';
+                break;
+            case 'backend.uncaught':
+                message = 'Fatal uncaught exception';
+                break;
+            case 'backend.rejection':
+                message = 'Fatal unhandled rejection';
+                break;
+            default:
+                return;
+        }
+        writeSync(process.stderr.fd, `${message} ${JSON.stringify(errorDiagnostics(error))}\n`);
+    });
+    subscribeToExceptions((boundary) => {
+        if (boundary !== 'backend.uncaught' && boundary !== 'backend.rejection') return;
         logger.emit({
             eventName: 'application.unhandled',
             severityNumber: SeverityNumber.FATAL,
+            attributes: {
+                origin:
+                    boundary === 'backend.rejection' ? 'unhandledRejection' : 'uncaughtException',
+            },
         });
+    });
+    let handlingFatal = false;
+    const handleUnhandled = (
+        error: unknown,
+        origin: 'uncaughtException' | 'unhandledRejection',
+    ) => {
+        // Strict rejection mode may emit both process events for the same failure.
+        if (handlingFatal) return;
+        handlingFatal = true;
+        process.exitCode = 1;
+        const rejection = origin === 'unhandledRejection';
         void Promise.allSettled([
-            reportFatal('backend.rejection', error),
+            reportFatal(rejection ? 'backend.rejection' : 'backend.uncaught', error),
             shutdownTelemetry(),
         ]).finally(() => process.exit(1));
-    });
+    };
+    process.on('uncaughtException', handleUnhandled);
+    process.on('unhandledRejection', (error) => handleUnhandled(error, 'unhandledRejection'));
+
     try {
+        const application = await loadApplication(process.argv[2]);
+        loaded = true;
         await run(application);
     } catch (error) {
-        // runApplication has already recorded and flushed the startup failure.
-        writeFatalDiagnostic('Application startup failed', error);
+        if (handlingFatal) return;
+        handlingFatal = true;
+        // After loading, runApplication has already recorded and flushed the startup failure.
         await reportFatal('backend.startup', error);
         process.exit(1);
     }
