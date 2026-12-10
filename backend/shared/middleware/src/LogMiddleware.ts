@@ -1,9 +1,10 @@
 import { context, logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics, isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
-import type {
-    RequestMiddleware,
-    ResponseMiddleware,
-    RouterServer,
+import {
+    matchedEndpointName,
+    type RequestMiddleware,
+    type ResponseMiddleware,
+    type RouterServer,
 } from '@stamhoofd/node-endpoints';
 import type { IncomingMessage } from 'node:http';
 import { boundedHttpMethod } from './httpMethod.js';
@@ -13,7 +14,6 @@ import { responseLogContext } from './traceHttpRequest.js';
 const responseLogger = logs.getLogger('@stamhoofd/backend-middleware');
 let nextRequestId = 0;
 type RequestLog = {
-    endpointName?: string;
     failure?: ReturnType<typeof errorDiagnostics>;
 };
 const requests = new WeakMap<IncomingMessage, RequestLog>();
@@ -41,12 +41,11 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
         });
         onHttpResponseEnd(responseWriter, ({ status, aborted }) => {
             requests.delete(request);
+            const endpointName = matchedEndpointName(responseWriter);
             context.with(responseLogContext(captured), () => {
                 const fields = {
                     ...requestFields,
-                    ...(diagnostics.endpointName && {
-                        'stamhoofd.endpoint.name': diagnostics.endpointName,
-                    }),
+                    ...(endpointName && { 'stamhoofd.endpoint.name': endpointName }),
                 };
                 if (diagnostics.failure) {
                     responseLogger.emit({
@@ -73,20 +72,12 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
     },
 };
 
-/** Give access logs and optional tracing the same pre-decode route match. */
+/** Register access logs independently of the optional request tracing wrapper. */
 export function registerHttpRequestLogs(
     server: RouterServer,
-    traceRequest = server.wrapHttpRequest,
-) {
+    traceRequest?: RouterServer['wrapHttpRequest'],
+): void {
     server.addRequestMiddleware(LogMiddleware);
     server.addResponseMiddleware(LogMiddleware);
-    server.wrapHttpRequest = (req, res, handle) => {
-        const dispatch: typeof handle = (onMatch) =>
-            handle((name) => {
-                const current = requests.get(req);
-                if (current) current.endpointName = name;
-                onMatch?.(name);
-            });
-        return traceRequest ? traceRequest(req, res, dispatch) : dispatch();
-    };
+    if (traceRequest) server.wrapHttpRequest = traceRequest;
 }

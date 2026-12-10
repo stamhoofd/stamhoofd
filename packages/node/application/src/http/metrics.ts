@@ -19,13 +19,20 @@ function instruments(meter: Meter, options: MetricOptions) {
     };
 }
 
+type ResolveEndpoint = (response: ServerResponse) => string | undefined;
+const observedServers = new WeakSet<Server>();
 let http: ReturnType<typeof instruments> | undefined;
+
 onApplicationMeter((meter) => {
     http = meter ? instruments(meter, durationOptions) : undefined;
 });
 
-/** Observe the final wire status or a premature close, never request content or route names. */
-function measureHttpResponse(method: string | undefined, response: ServerResponse) {
+/** Resolve the endpoint at completion so a matched 404 or premature close keeps its route. */
+function measureHttpResponse(
+    method: string | undefined,
+    response: ServerResponse,
+    resolveEndpoint?: ResolveEndpoint,
+): void {
     const metrics = http;
     if (!metrics) return;
     const start = performance.now();
@@ -40,28 +47,34 @@ function measureHttpResponse(method: string | undefined, response: ServerRespons
         metrics.duration.record(performance.now() - start, {
             method: boundedMethod(method),
             status_class: statusClass,
+            ...(resolveEndpoint && { endpoint: resolveEndpoint(response) ?? 'unmatched' }),
         });
     });
-}
-
-/** Adapts a Node server request event to response measurement. */
-function onRequest(req: IncomingMessage, res: ServerResponse) {
-    measureHttpResponse(req.method, res);
 }
 
 /**
  * Initializes the idle gauge and returns a per-response observer for hosts that
  * don't expose a Node server. Returns `undefined` when metrics are disabled.
  */
-export function observeHttpResponses() {
+export function observeHttpResponses(): typeof measureHttpResponse | undefined {
     if (!http) return;
     http.active.add(0);
     return measureHttpResponse;
 }
 
-/** Attach before the listener serves traffic. The metrics scrape server is never registered. */
-export function observeHttpServer(server: Server | undefined) {
-    if (!server || server.listeners('request').includes(onRequest) || !observeHttpResponses())
-        return;
-    server.prependListener('request', onRequest);
+/**
+ * Attach before the listener serves traffic. Supply a resolver for servers with
+ * named endpoints. It must return a stable name from the router, never a request path.
+ * An undefined result means no route matched. Hosts without a resolver omit the label.
+ * The first registration with metrics enabled sets the resolver for this server.
+ */
+export function observeHttpServer(
+    server: Server | undefined,
+    resolveEndpoint?: ResolveEndpoint,
+): void {
+    if (!server || observedServers.has(server) || !observeHttpResponses()) return;
+    observedServers.add(server);
+    server.prependListener('request', (req: IncomingMessage, res: ServerResponse) => {
+        measureHttpResponse(req.method, res, resolveEndpoint);
+    });
 }

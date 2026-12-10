@@ -2,7 +2,7 @@ import { observeHttpServer } from '@stamhoofd/node-application/http-metrics';
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import type { ApplicationLifecycle } from '@stamhoofd/node-application';
-import { Router, RouterServer } from '@stamhoofd/node-endpoints';
+import { matchedEndpointName, Router, RouterServer } from '@stamhoofd/node-endpoints';
 import { registerHttpRequestLogs } from '@stamhoofd/backend-middleware';
 import { Country } from '@stamhoofd/types/Country';
 import { Geolocator } from './classes/Geolocator.js';
@@ -32,7 +32,7 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
     const routerServer = new RouterServer(router);
     routerServer.verbose = false;
     routerServer.listen(STAMHOOFD.PORT ?? 9090);
-    observeHttpServer(routerServer.server);
+    observeHttpServer(routerServer.server, matchedEndpointName);
 
     // Send the app version along
     registerHttpRequestLogs(routerServer);
