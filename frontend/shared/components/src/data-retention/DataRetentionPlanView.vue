@@ -1,14 +1,14 @@
 <template>
-    <div class="st-view">
+    <div class="st-view" data-testid="data-retention-plan-view">
         <STNavigationBar :title="title" />
 
         <main>
             <h1>{{ title }}</h1>
 
             <LoadingBoxTransition :error-box="errors.errorBox">
-                <div v-if="plan">
+                <div v-if="plan" class="container">
                     <template v-if="plan.recordedAt">
-                        <p class="style-description">
+                        <p class="style-description-block">
                             {{ $t('Dit plan is vastgelegd op {recordedAt} en wordt uitgevoerd vanaf {executeAt}. Er wordt nooit meer gewist dan wat in dit plan staat.', { recordedAt: Formatter.date(plan.recordedAt, true), executeAt }) }}
                         </p>
                         <p class="style-description">

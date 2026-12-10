@@ -105,10 +105,27 @@ test.describe('Data retention of members @data-retention', () => {
         await page.getByTestId('data-retention-members-view').getByRole('button', { name: 'Opslaan' }).click();
         await expect(page.getByTestId('data-retention-members-view')).toBeHidden();
 
-        await expect(activePopup(page).getByTestId('data-retention-members')).toContainText('1 sneller gewist');
+        await expect(activePopup(page).getByTestId('data-retention-members')).toContainText('1 gegeven sneller');
         expect((await getStored(organization, nationalRegisterNumberKey))?.months).toBe(24);
         // Unchanged terms are not stored, so they keep following the default
         expect(await getStored(organization, DataRetentionKey.Members)).toBeNull();
+    });
+
+    test('the plan opens in its own popup, like the terms', async ({ page }) => {
+        const { organization, admin } = await createOrganizationWithAdmin();
+        await loginAs({ page, user: admin, fresh: true });
+        await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}`);
+        await selectTab(page, 'settings');
+        await page.getByTestId('open-privacy-and-data').click();
+        await page.getByTestId('open-data-retention-settings').click();
+
+        await activePopup(page).getByTestId('data-retention-open-plan').click();
+        await expect(activePopup(page).getByTestId('data-retention-plan-view')).toBeVisible();
+        await expect(page.locator('div.popup')).toHaveCount(3);
+
+        await activePopup(page).getByTestId('close-button').click();
+        await expect(page.getByTestId('data-retention-plan-view')).toBeHidden();
+        await expect(activePopup(page).getByTestId('data-retention-open-plan')).toBeVisible();
     });
 
     test('a field cannot be kept longer than anonymizing', async ({ page }) => {
