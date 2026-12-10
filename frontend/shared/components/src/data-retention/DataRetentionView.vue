@@ -5,123 +5,125 @@
         <main>
             <h1>{{ title }}</h1>
             <p>
-                {{ $t('Kies hoe lang gegevens bewaard blijven. Daarna worden ze automatisch geanonimiseerd of verwijderd.') }}
+                {{ $t('Kies hoe lang gegevens bewaard blijven. Wat gewist wordt, kondigen we vooraf aan via e-mail.') }}
                 <a :href="$domains.getDocs('bewaartermijnen')" class="inline-link" target="_blank" rel="noopener">{{ $t('%19t') }}</a>
             </p>
 
             <LoadingBoxTransition :error-box="errors.errorBox">
-                <STList v-if="plan" class="illustration-list">
-                    <STListItem :selectable="true" data-testid="data-retention-open-plan" @click="openPlan">
-                        <template #left>
-                            <span class="icon calendar" />
-                        </template>
-                        <h2 class="style-title-list">
-                            {{ $t('Binnenkort gewist') }}
-                        </h2>
-                        <p class="style-description-small">
-                            {{ planSummary }}
-                        </p>
-                        <template #right>
-                            <span class="icon arrow-right-small gray" />
-                        </template>
-                    </STListItem>
-                </STList>
+                <div v-if="settings || plan" class="container">
+                    <STList v-if="plan" class="illustration-list">
+                        <STListItem :selectable="true" data-testid="data-retention-open-plan" @click="openPlan">
+                            <template #left>
+                                <span class="icon calendar" />
+                            </template>
+                            <h2 class="style-title-list">
+                                {{ $t('Gewist vanaf {date}', { date: Formatter.date(plan.executeAt, true) }) }}
+                            </h2>
+                            <p class="style-description-small">
+                                {{ planSummary }}
+                            </p>
+                            <template #right>
+                                <span class="icon arrow-right-small gray" />
+                            </template>
+                        </STListItem>
+                    </STList>
 
-                <hr v-if="plan">
-                <h2 v-if="plan">
-                    {{ $t('Termijnen') }}
-                </h2>
+                    <hr v-if="plan">
+                    <h2 v-if="plan">
+                        {{ $t('Termijnen') }}
+                    </h2>
 
-                <STList v-if="settings">
-                    <STListItem :selectable="true" data-testid="data-retention-members" @click="openView(() => import('./DataRetentionMembersView.vue'))">
-                        <h3 class="style-title-list">
-                            {{ $t('Leden') }}
-                        </h3>
-                        <p class="style-description-small">
-                            {{ membersSummary }}
-                        </p>
-                        <template #right>
-                            <span class="icon arrow-right-small gray" />
-                        </template>
-                    </STListItem>
-                    <STListItem v-if="canSet(DataRetentionKey.Registrations)" :selectable="true" data-testid="data-retention-registrations" @click="openView(() => import('./DataRetentionRegistrationsView.vue'))">
-                        <h3 class="style-title-list">
-                            {{ $t('Inschrijvingen') }}
-                        </h3>
-                        <p class="style-description-small">
-                            {{ getSummary(DataRetentionKey.Registrations, term => $t('Verwijderen na {term}', { term })) }}
-                        </p>
-                        <template #right>
-                            <span class="icon arrow-right-small gray" />
-                        </template>
-                    </STListItem>
-                    <STListItem v-if="canSet(DataRetentionKey.Orders)" :selectable="true" data-testid="data-retention-orders" @click="openView(() => import('./DataRetentionOrdersView.vue'))">
-                        <h3 class="style-title-list">
-                            {{ $t('Bestellingen') }}
-                        </h3>
-                        <p class="style-description-small">
-                            {{ getSummary(DataRetentionKey.Orders, term => $t('Anonimiseren na {term}', { term })) }}
-                        </p>
-                        <template #right>
-                            <span class="icon arrow-right-small gray" />
-                        </template>
-                    </STListItem>
-                    <STListItem v-if="canSet(DataRetentionKey.Payments) && !isMembershipOrganization" :selectable="true" data-testid="data-retention-payments" @click="openPayments">
-                        <h3 class="style-title-list">
-                            {{ $t('Betalingen, facturen en aanrekeningen') }}
-                        </h3>
-                        <p class="style-description-small">
-                            {{ getSummary(DataRetentionKey.Payments, term => $t('Verwijderen na {term}', { term })) }}
-                        </p>
-                        <template #right>
-                            <span class="icon arrow-right-small gray" />
-                        </template>
-                    </STListItem>
-                    <STListItem v-if="canSet(DataRetentionKey.FiscalDocuments)" :selectable="true" data-testid="data-retention-documents" @click="openView(() => import('./DataRetentionDocumentsView.vue'))">
-                        <h3 class="style-title-list">
-                            {{ $t('Documenten') }}
-                        </h3>
-                        <p class="style-description-small">
-                            {{ documentsSummary }}
-                        </p>
-                        <template #right>
-                            <span class="icon arrow-right-small gray" />
-                        </template>
-                    </STListItem>
-                    <STListItem v-if="canSet(DataRetentionKey.Emails)" :selectable="true" data-testid="data-retention-emails" @click="openEmails">
-                        <h3 class="style-title-list">
-                            {{ $t('E-mails') }}
-                        </h3>
-                        <p class="style-description-small">
-                            {{ getSummary(DataRetentionKey.Emails, term => $t('Verwijderen na {term}', { term })) }}
-                        </p>
-                        <template #right>
-                            <span class="icon arrow-right-small gray" />
-                        </template>
-                    </STListItem>
-                    <STListItem v-if="canSet(DataRetentionKey.Accounts)" :selectable="true" data-testid="data-retention-accounts" @click="openAccounts">
-                        <h3 class="style-title-list">
-                            {{ $t('Accounts') }}
-                        </h3>
-                        <p class="style-description-small">
-                            {{ getSummary(DataRetentionKey.Accounts, term => $t('Verwijderen na {term}', { term })) }}
-                        </p>
-                        <template #right>
-                            <span class="icon arrow-right-small gray" />
-                        </template>
-                    </STListItem>
-                    <STListItem v-if="canSet(DataRetentionKey.AuditLogs)" :selectable="true" data-testid="data-retention-audit-logs" @click="openView(() => import('./DataRetentionAuditLogsView.vue'))">
-                        <h3 class="style-title-list">
-                            {{ $t('Logboek') }}
-                        </h3>
-                        <p class="style-description-small">
-                            {{ auditLogsSummary }}
-                        </p>
-                        <template #right>
-                            <span class="icon arrow-right-small gray" />
-                        </template>
-                    </STListItem>
-                </STList>
+                    <STList v-if="settings">
+                        <STListItem :selectable="true" data-testid="data-retention-members" @click="openView(() => import('./DataRetentionMembersView.vue'))">
+                            <h3 class="style-title-list">
+                                {{ $t('Leden') }}
+                            </h3>
+                            <p class="style-description-small">
+                                {{ membersSummary }}
+                            </p>
+                            <template #right>
+                                <span class="icon arrow-right-small gray" />
+                            </template>
+                        </STListItem>
+                        <STListItem v-if="canSet(DataRetentionKey.Registrations)" :selectable="true" data-testid="data-retention-registrations" @click="openView(() => import('./DataRetentionRegistrationsView.vue'))">
+                            <h3 class="style-title-list">
+                                {{ $t('Inschrijvingen') }}
+                            </h3>
+                            <p class="style-description-small">
+                                {{ getSummary(DataRetentionKey.Registrations, term => $t('Verwijderen na {term}', { term }), count => count === 1 ? $t('1 soort sneller') : $t('{count} soorten sneller', { count })) }}
+                            </p>
+                            <template #right>
+                                <span class="icon arrow-right-small gray" />
+                            </template>
+                        </STListItem>
+                        <STListItem v-if="canSet(DataRetentionKey.Orders)" :selectable="true" data-testid="data-retention-orders" @click="openView(() => import('./DataRetentionOrdersView.vue'))">
+                            <h3 class="style-title-list">
+                                {{ $t('Bestellingen') }}
+                            </h3>
+                            <p class="style-description-small">
+                                {{ getSummary(DataRetentionKey.Orders, term => $t('Anonimiseren na {term}', { term })) }}
+                            </p>
+                            <template #right>
+                                <span class="icon arrow-right-small gray" />
+                            </template>
+                        </STListItem>
+                        <STListItem v-if="canSet(DataRetentionKey.Payments) && !isMembershipOrganization" :selectable="true" data-testid="data-retention-payments" @click="openPayments">
+                            <h3 class="style-title-list">
+                                {{ $t('Betalingen, facturen en aanrekeningen') }}
+                            </h3>
+                            <p class="style-description-small">
+                                {{ getSummary(DataRetentionKey.Payments, term => $t('Verwijderen na {term}', { term })) }}
+                            </p>
+                            <template #right>
+                                <span class="icon arrow-right-small gray" />
+                            </template>
+                        </STListItem>
+                        <STListItem v-if="canSet(DataRetentionKey.FiscalDocuments)" :selectable="true" data-testid="data-retention-documents" @click="openView(() => import('./DataRetentionDocumentsView.vue'))">
+                            <h3 class="style-title-list">
+                                {{ $t('Documenten') }}
+                            </h3>
+                            <p class="style-description-small">
+                                {{ documentsSummary }}
+                            </p>
+                            <template #right>
+                                <span class="icon arrow-right-small gray" />
+                            </template>
+                        </STListItem>
+                        <STListItem v-if="canSet(DataRetentionKey.Emails)" :selectable="true" data-testid="data-retention-emails" @click="openEmails">
+                            <h3 class="style-title-list">
+                                {{ $t('E-mails') }}
+                            </h3>
+                            <p class="style-description-small">
+                                {{ getSummary(DataRetentionKey.Emails, term => $t('Verwijderen na {term}', { term })) }}
+                            </p>
+                            <template #right>
+                                <span class="icon arrow-right-small gray" />
+                            </template>
+                        </STListItem>
+                        <STListItem v-if="canSet(DataRetentionKey.Accounts)" :selectable="true" data-testid="data-retention-accounts" @click="openAccounts">
+                            <h3 class="style-title-list">
+                                {{ $t('Accounts') }}
+                            </h3>
+                            <p class="style-description-small">
+                                {{ getSummary(DataRetentionKey.Accounts, term => $t('Verwijderen na {term}', { term })) }}
+                            </p>
+                            <template #right>
+                                <span class="icon arrow-right-small gray" />
+                            </template>
+                        </STListItem>
+                        <STListItem v-if="canSet(DataRetentionKey.AuditLogs)" :selectable="true" data-testid="data-retention-audit-logs" @click="openView(() => import('./DataRetentionAuditLogsView.vue'))">
+                            <h3 class="style-title-list">
+                                {{ $t('Logboek') }}
+                            </h3>
+                            <p class="style-description-small">
+                                {{ auditLogsSummary }}
+                            </p>
+                            <template #right>
+                                <span class="icon arrow-right-small gray" />
+                            </template>
+                        </STListItem>
+                    </STList>
+                </div>
             </LoadingBoxTransition>
         </main>
     </div>
@@ -130,7 +132,7 @@
 <script lang="ts" setup>
 import { ComponentWithProperties, defineRoutes, NavigationController, useNavigate, usePresent } from '@stamhoofd/browser-navigation';
 import type { DataRetentionPlanSummary, DataRetentionSettings } from '@stamhoofd/structures';
-import { canSetDataRetentionTerm, DATA_RETENTION_ACCOUNT_ACTIVITY_TRACKED_SINCE, DataRetentionKey, formatDataRetentionMonths, getDataRetentionPlanCountName, getDataRetentionTerm, getOwnDataRetentionTerm } from '@stamhoofd/structures';
+import { canSetDataRetentionTerm, DATA_RETENTION_ACCOUNT_ACTIVITY_TRACKED_SINCE, DataRetentionKey, formatDataRetentionMonths, getDataRetentionTerm, getOwnDataRetentionTerm } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, onMounted, ref } from 'vue';
 
@@ -197,15 +199,11 @@ const planSummary = computed(() => {
     if (!plan.value) {
         return '';
     }
-    const date = Formatter.date(plan.value.executeAt, true);
     const count = plan.value.plannedCount;
     if (!plan.value.recordedAt || count === 0) {
-        return $t('Er wordt niets gewist op {date}', { date });
+        return $t('Er wordt niets gewist');
     }
-    const rows = plan.value.planned
-        .slice(0, 3)
-        .map(row => getDataRetentionPlanCountName(row, plan.value!.termNames.get(row.key ?? '') ?? row.key ?? '') + ': ' + Formatter.integer(row.count));
-    return $t('Vanaf {date}', { date }) + ' · ' + rows.join(' · ') + (plan.value.planned.length > 3 ? ' · …' : '');
+    return count === 1 ? $t('1 gegeven wordt gewist') : $t('{count} gegevens worden gewist', { count: Formatter.integer(count) });
 });
 
 async function openPlan() {
@@ -222,13 +220,17 @@ const membersSummary = computed(() => {
     // Children with an own term are erased sooner
     const own = [...settings.value.platformTerms, ...settings.value.organizationTerms]
         .filter(term => term.months !== null && term.key.startsWith('members.') && canSetDataRetentionTerm(term.key, level.value, STAMHOOFD.userMode, retentionContext.value));
-    const sooner = own.length ? ' · ' + $t('{count} sneller gewist', { count: own.length }) : '';
+    const sooner = own.length ? ' · ' + formatSoonerData(own.length) : '';
 
     if (!canSetDataRetentionTerm(DataRetentionKey.Members, level.value, STAMHOOFD.userMode, retentionContext.value)) {
         return $t('Eigen vragenlijsten · de koepel anonimiseert na {term}', { term: anonymize }) + sooner;
     }
     return $t('Anonimiseren na {term}', { term: anonymize }) + sooner;
 });
+
+function formatSoonerData(count: number) {
+    return count === 1 ? $t('1 gegeven sneller') : $t('{count} gegevens sneller', { count });
+}
 
 function canSet(key: string) {
     return canSetDataRetentionTerm(key, level.value, STAMHOOFD.userMode, retentionContext.value);
@@ -237,7 +239,7 @@ function canSet(key: string) {
 /**
  * The term of the key, and how many keys below it have a shorter term of their own (stored, or by default).
  */
-function getSummary(key: string, format: (term: string) => string) {
+function getSummary(key: string, format: (term: string) => string, formatSooner: (count: number) => string = formatSoonerData) {
     if (!settings.value) {
         return '';
     }
@@ -250,7 +252,7 @@ function getSummary(key: string, format: (term: string) => string) {
     const sooner = [...children]
         .filter(child => child.startsWith(key + '.') && canSet(child) && getOwnDataRetentionTerm(child, lookup) !== null)
         .length;
-    return format(term) + (sooner ? ' · ' + $t('{count} sneller gewist', { count: sooner }) : '');
+    return format(term) + (sooner ? ' · ' + formatSooner(sooner) : '');
 }
 
 const documentsSummary = computed(() => {
@@ -259,7 +261,7 @@ const documentsSummary = computed(() => {
     }
     const lookup = settings.value.getLookup();
     const term = (key: string) => formatDataRetentionMonths(getDataRetentionTerm(key, lookup, retentionContext.value));
-    return $t('Fiscale attesten na {fiscal} · andere documenten na {other}', {
+    return $t('Fiscale attesten {fiscal} · andere {other}', {
         fiscal: term(DataRetentionKey.FiscalDocuments),
         other: term(DataRetentionKey.OtherDocuments),
     });
@@ -277,7 +279,7 @@ const auditLogsSummary = computed(() => {
     const own = [...settings.value.platformTerms, ...settings.value.organizationTerms]
         .filter(t => t.months !== null && t.key.startsWith(DataRetentionKey.AuditLogs + '.') && canSet(t.key))
         .length;
-    return $t('Verwijderen na {term}', { term }) + (own ? ' · ' + $t('{count} soorten met een eigen termijn', { count: own }) : '');
+    return $t('Verwijderen na {term}', { term }) + (own ? ' · ' + (own === 1 ? $t('1 soort met een eigen termijn') : $t('{count} soorten met een eigen termijn', { count: own })) : '');
 });
 
 /**
