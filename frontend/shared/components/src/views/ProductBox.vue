@@ -272,6 +272,12 @@ function formatDateRange(dateRange: ProductDateRange) {
                 flex-direction: row;
                 flex-wrap: wrap;
                 row-gap: 5px;
+                // Unlike margin-left: auto, a tag that wraps to its own line stays on the left
+                justify-content: space-between;
+
+                .style-tag:only-child {
+                    margin-left: auto;
+                }
 
                 .price-value {
                     white-space: nowrap;
