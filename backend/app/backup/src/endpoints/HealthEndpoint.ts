@@ -21,9 +21,11 @@ export class BackupWithReplicationHealth extends BackupHealth {
 type ResponseBody = BackupWithReplicationHealth;
 
 /**
- * One endpoint to create, patch and delete groups. Usefull because on organization setup, we need to create multiple groups at once. Also, sometimes we need to link values and update multiple groups at once
+ * Reports backup freshness, full backup size and, on replicas, replication health.
+ * A 200 response does not verify that stored files decrypt or that the binlogs
+ * form a continuous sequence from a particular dump. See the backup service's
+ * README for recovery checks.
  */
-
 export class HealthEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
     queryDecoder = Query;
 
@@ -40,7 +42,7 @@ export class HealthEndpoint extends Endpoint<Params, Query, Body, ResponseBody> 
         return [false];
     }
 
-    async handle(request: DecodedRequest<Params, Query, Body>) {
+    async handle(request: DecodedRequest<Params, Query, Body>): Promise<Response<ResponseBody>> {
         if (!STAMHOOFD.HEALTH_ACCESS_KEY) {
             throw new SimpleError({
                 code: 'unauthorized',
