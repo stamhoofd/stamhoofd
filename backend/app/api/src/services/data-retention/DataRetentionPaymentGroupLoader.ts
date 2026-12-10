@@ -75,6 +75,11 @@ function compact(dates: (Date | null)[]): Date[] {
  * balance_item_payments, invoiced_balance_items and payments.invoiceId.
  */
 export class DataRetentionPaymentGroupLoader {
+    /**
+     * MAX_PAYMENT_GROUP_SIZE, lowered in tests.
+     */
+    static maxSize = MAX_PAYMENT_GROUP_SIZE;
+
     private readonly parts = new Map<NodeKey, PaymentGroupPart>();
     private readonly parent = new Map<NodeKey, NodeKey>();
     private readonly queued = new Set<NodeKey>();
@@ -148,7 +153,7 @@ export class DataRetentionPaymentGroupLoader {
 
     private async run() {
         while (this.pending.b.size > 0 || this.pending.p.size > 0 || this.pending.i.size > 0) {
-            if (this.parts.size >= MAX_PAYMENT_GROUP_SIZE) {
+            if (this.parts.size >= DataRetentionPaymentGroupLoader.maxSize) {
                 // The parts that are still queued are not loaded: their groups stay incomplete
                 for (const kind of ['b', 'p', 'i'] as const) {
                     for (const id of this.pending[kind]) {

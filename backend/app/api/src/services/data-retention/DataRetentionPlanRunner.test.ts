@@ -70,6 +70,7 @@ import { Settlement } from '@stamhoofd/models/models/Settlement.js';
 
 import { TenantContext } from '../../helpers/TenantContext.js';
 import { BalanceItemService } from '../BalanceItemService.js';
+import { DataRetentionPaymentGroupLoader } from './DataRetentionPaymentGroupLoader.js';
 import { DataRetentionPlanRunner } from './DataRetentionPlanRunner.js';
 import { DataRetentionPlanService } from './DataRetentionPlanService.js';
 
@@ -907,6 +908,41 @@ describe('DataRetentionPlanRunner', () => {
         next.organizationId = organization.id;
         await InvoiceCounter.assignNextNumber(next, settings);
         expect(next.number).toBe(InvoiceCounter.formatNumber(settings, 8, new Date()));
+    });
+
+    test('A planned payment group that grew past the size limit is cancelled because of a more recent part', async () => {
+        await setFlags(['data-retention', 'data-retention-payments']);
+        const organization = await new OrganizationFactory({}).create();
+        await setTerm(DataRetentionKey.Payments, 12, organization.id);
+        const old = new Date('2025-01-10T10:00:00.000Z');
+        const item = await createBalanceItem(organization.id, old);
+        const payment = await createPaymentFor([item], old);
+
+        await run(january);
+        const plan = await getOrganizationPlan(organization.id);
+        const [planned] = await getPaymentGroupItems(plan.id);
+        expect(planned.objectId).toBe(item.id);
+
+        const newItem = await createBalanceItem(organization.id, new Date('2026-12-20T10:00:00.000Z'));
+        const link = new BalanceItemPayment();
+        link.organizationId = organization.id;
+        link.balanceItemId = newItem.id;
+        link.paymentId = payment.id;
+        link.price = 0;
+        await link.save();
+
+        // The planned item and payment fill the limit, so the new balance item is not loaded anymore
+        const maxSize = DataRetentionPaymentGroupLoader.maxSize;
+        DataRetentionPaymentGroupLoader.maxSize = 2;
+        try {
+            await DataRetentionPlanService.recalculate(plan, new Date('2027-01-10T10:00:00.000Z'));
+        }
+        finally {
+            DataRetentionPaymentGroupLoader.maxSize = maxSize;
+        }
+
+        const cancelled = await DataRetentionPlannedItem.getByID(planned.id);
+        expect(cancelled?.cancelReason).toBe(DataRetentionCancelReason.LaterStart);
     });
 
     test('Without the payments flag, payment groups are only counted', async () => {

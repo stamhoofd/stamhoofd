@@ -152,6 +152,28 @@ export function planPaymentGroup(facts: PaymentGroupFacts, levels: PaymentGroupL
 }
 
 /**
+ * A planned group was complete and below the size limit. When it is too large to load now, parts were added since.
+ * The parts that were not loaded can't be compared, so the group is never executed: the decision starts after the
+ * execution with the same term, which cancels the item with a later start (a more recent payment or balance item).
+ * The next plan takes the larger group.
+ */
+function getGrownGroupDecision(item: DataRetentionPlannedItem, executeAt: Date): DataRetentionDecision {
+    return {
+        objectType: DataRetentionObjectType.PaymentGroup,
+        objectId: item.objectId,
+        organizationId: item.organizationId,
+        action: item.action,
+        key: item.key,
+        keyName: null,
+        fields: null,
+        termMonths: item.termMonths,
+        startAt: executeAt,
+        dueAt: item.termMonths === null ? null : addDataRetentionMonths(executeAt, item.termMonths),
+        heldBy: [],
+    };
+}
+
+/**
  * Whether a part can be due by itself. The term of its group is at least the term of its own level and starts at
  * its latest date or later, so a part that is not due keeps its whole group.
  */
@@ -291,7 +313,7 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
         };
     }
 
-    async evaluate(items: DataRetentionPlannedItem[]) {
+    async evaluate(items: DataRetentionPlannedItem[], { executeAt }: { executeAt: Date; now: Date }) {
         const fields = items.map((item) => item.fields).filter((f): f is DataRetentionPlannedFields => f !== null);
         const groups = await DataRetentionPaymentGroupLoader.load({
             balanceItemIds: fields.flatMap((f) => f.balanceItemIds),
@@ -312,7 +334,14 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
             const group = groups.find((g) =>
                 [...g.balanceItems, ...g.payments, ...g.invoices].some((part) => planned.has(part.id)),
             );
-            if (!group || group.blocked) {
+            if (!group) {
+                continue;
+            }
+            if (group.tooLarge) {
+                decisions.push(getGrownGroupDecision(item, executeAt));
+                continue;
+            }
+            if (group.blocked) {
                 continue;
             }
             const decision = planPaymentGroup(group, this.levels);
