@@ -7,10 +7,18 @@
 /** Space, tab, carriage return, line feed, form feed and null, per the PDF specification. */
 const WHITESPACE = new Set([0x20, 0x09, 0x0d, 0x0a, 0x0c, 0x00]);
 
+/**
+ * Checks whether a byte counts as whitespace in PDF syntax, which includes
+ * the null byte. Reading past the end of the input is not whitespace.
+ */
 export function isPdfWhitespace(byte: number | undefined): boolean {
     return byte !== undefined && WHITESPACE.has(byte);
 }
 
+/**
+ * Converts an ASCII token to bytes for use in a PDF scan. Callers must pass
+ * ASCII text: the conversion keeps only the lowest eight bits of each code unit.
+ */
 export function asciiBytes(text: string): Uint8Array {
     const bytes = new Uint8Array(text.length);
 
@@ -21,6 +29,10 @@ export function asciiBytes(text: string): Uint8Array {
     return bytes;
 }
 
+/**
+ * Tests for an ASCII token at the specified byte offset. The entire token
+ * must fit within the input for a match.
+ */
 export function startsWithAscii(bytes: Uint8Array, text: string, at: number): boolean {
     if (at < 0 || at + text.length > bytes.length) {
         return false;
@@ -35,6 +47,12 @@ export function startsWithAscii(bytes: Uint8Array, text: string, at: number): bo
     return true;
 }
 
+/**
+ * Finds the first occurrence of an ASCII token at or after the given byte
+ * offset. A negative starting offset is treated as zero.
+ *
+ * @returns The matching byte offset, or `-1` if the token is absent.
+ */
 export function indexOfAscii(bytes: Uint8Array, text: string, from = 0): number {
     const needle = asciiBytes(text);
     const last = bytes.length - needle.length;
@@ -57,6 +75,10 @@ export function indexOfAscii(bytes: Uint8Array, text: string, from = 0): number 
     return -1;
 }
 
+/**
+ * Lists the starting byte offsets of an ASCII token in ascending order.
+ * Overlapping matches count separately.
+ */
 export function indexesOfAscii(bytes: Uint8Array, text: string): number[] {
     const found: number[] = [];
 
@@ -67,7 +89,10 @@ export function indexesOfAscii(bytes: Uint8Array, text: string): number[] {
     return found;
 }
 
-/** Decodes an ASCII string, for the short names and values read out of a PDF dictionary. */
+/**
+ * Reads ASCII bytes from `start` up to but excluding `end`. Use it for short
+ * names and values in a PDF dictionary; it maps each byte to one character.
+ */
 export function decodeAscii(bytes: Uint8Array, start: number, end: number): string {
     let text = '';
 
@@ -95,8 +120,9 @@ function hexValue(byte: number): number {
 }
 
 /**
- * Decodes the hexadecimal string between `start` and `end`, skipping whitespace. Returns null when
- * it holds anything but hexadecimal digits, or an odd number of them.
+ * Decodes the hexadecimal digits from `start` up to but excluding `end`,
+ * skipping PDF whitespace. Pass only the contents between the angle brackets.
+ * Returns `null` if any other byte appears or the number of digits is odd.
  */
 export function decodeHex(bytes: Uint8Array, start: number, end: number): Uint8Array | null {
     const decoded = new Uint8Array(Math.ceil((end - start) / 2));
