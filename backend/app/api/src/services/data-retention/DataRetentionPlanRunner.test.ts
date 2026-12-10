@@ -51,6 +51,7 @@ import {
     getAuditLogTypeReplacements,
     getDataRetentionAuditLogTypeKey,
     getDataRetentionOrderFieldKey,
+    getDataRetentionRecordCategoryKey,
     MemberDetails,
     Permissions,
     RecordAnswer,
@@ -629,6 +630,49 @@ describe('DataRetentionPlanRunner', () => {
         expect([...(await Order.getByID(order.id))!.data.recordAnswers.keys()]).toEqual([
             keptOnOrder.id,
         ]);
+    });
+
+    test('The term of an organization only applies to its own record categories, also when another organization uses the same id', async () => {
+        const recentEnd = new Date('2025-06-30T22:00:00.000Z');
+        const questionA = RecordSettings.create({ id: 'question-a', type: RecordType.Text });
+        const questionB = RecordSettings.create({ id: 'question-b', type: RecordType.Text });
+
+        const organizationB = await new OrganizationFactory({}).create();
+        organizationB.meta.recordsConfiguration.recordCategories = [
+            RecordCategory.create({ id: 'shared-category', records: [questionB] }),
+        ];
+        await organizationB.save();
+
+        // Organization A copies the id of the category of organization B, and sets a short term for it
+        const organizationA = await new OrganizationFactory({}).create();
+        organizationA.meta.recordsConfiguration.recordCategories = [
+            RecordCategory.create({ id: 'shared-category', records: [questionA] }),
+        ];
+        await organizationA.save();
+        await setTerm(getDataRetentionRecordCategoryKey('shared-category'), 1, organizationA.id);
+
+        const createMemberAt = async (organization: Organization, question: RecordSettings) => {
+            const member = await new MemberFactory({ organization }).create();
+            member.details = MemberDetails.create({
+                firstName: 'Vraag',
+                lastName: 'Retentie',
+                recordAnswers: new Map([[question.id, textAnswer(question, 'Antwoord')]]),
+            });
+            await member.save();
+            organizations.set(member.id, organization);
+            await register(member, recentEnd);
+            return member;
+        };
+        const memberA = await createMemberAt(organizationA, questionA);
+        const memberB = await createMemberAt(organizationB, questionB);
+
+        await run(january);
+        const erased = async (member: Member) =>
+            (await getItems(member.id))
+                .filter((item) => item.action === DataRetentionAction.EraseData)
+                .map((item) => item.fields?.recordIds);
+        expect(await erased(memberA)).toEqual([[questionA.id]]);
+        expect(await erased(memberB)).toEqual([]);
     });
 
     test('Documents are deleted after the term of their type, counted from the end of the year of their template', async () => {

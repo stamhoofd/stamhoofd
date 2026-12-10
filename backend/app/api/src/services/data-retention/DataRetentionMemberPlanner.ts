@@ -46,6 +46,15 @@ import { DataRetentionTerms } from './DataRetentionTerms.js';
 /**
  * What planMember needs besides the facts of the member. Built per member by DataRetentionMemberPlanner.
  */
+/**
+ * Record categories with the terms of their owner: the platform or the organization of the categories. Ids are chosen
+ * by the client, so the terms of another organization with the same id must not apply.
+ */
+export type OwnedRecordCategories = {
+    categories: RecordCategory[];
+    lookup: DataRetentionTermLookup;
+};
+
 export type MemberPlanInput = {
     /**
      * The level whose plan the member is in: null for the platform.
@@ -56,11 +65,11 @@ export type MemberPlanInput = {
     /**
      * Record categories whose answers are stored on the member: of the platform, the organizations and recordsConfiguration of the groups.
      */
-    memberRecordCategories: RecordCategory[];
+    memberRecordCategories: OwnedRecordCategories[];
     /**
      * Record categories of a group whose answers are stored on the registration (settings.recordCategories).
      */
-    getRegistrationRecordCategories: (groupId: string) => RecordCategory[];
+    getRegistrationRecordCategories: (groupId: string) => OwnedRecordCategories;
     /**
      * The records configuration that applies to registrations for this group, or null when the group is gone.
      */
@@ -197,7 +206,12 @@ export function planMember(
     );
 
     // Faster erasing is never held: a running registration that asks for the data keeps the term from starting
-    const eraseMemberData = (key: string, data: DataRetentionMemberData, recordIds: string[]) => {
+    const eraseMemberData = (
+        key: string,
+        data: DataRetentionMemberData,
+        recordIds: string[],
+        lookup: DataRetentionTermLookup,
+    ) => {
         decide(
             {
                 ...base,
@@ -208,7 +222,7 @@ export function planMember(
                     field: 'field' in data ? data.field : null,
                     recordIds,
                 }),
-                termMonths: getDataRetentionTerm(key, input.lookup, input.context),
+                termMonths: getDataRetentionTerm(key, lookup, input.context),
                 startAt: getMemberDataTermStart({
                     createdAt: facts.createdAt,
                     registrations: termRegistrations,
@@ -225,13 +239,11 @@ export function planMember(
     for (const field of Object.values(DataRetentionMemberField)) {
         const key = getDataRetentionMemberFieldKey(field);
         if (getOwnDataRetentionTerm(key, input.lookup) !== null) {
-            eraseMemberData(key, { field }, []);
+            eraseMemberData(key, { field }, [], input.lookup);
         }
     }
 
-    forEachKeyWithOwnTerm(input.memberRecordCategories, input.lookup, (key, data, recordIds) =>
-        eraseMemberData(key, data, recordIds),
-    );
+    forEachKeyWithOwnTerm(input.memberRecordCategories, eraseMemberData);
 
     // Answers to questions that were deleted are erased in the next plan, without a term
     const eraseDeletedAnswers = (
@@ -266,9 +278,8 @@ export function planMember(
 
     for (const registration of facts.registrations) {
         forEachKeyWithOwnTerm(
-            input.getRegistrationRecordCategories(registration.groupId),
-            input.lookup,
-            (key, _, recordIds) => {
+            [input.getRegistrationRecordCategories(registration.groupId)],
+            (key, _, recordIds, lookup) => {
                 decide(
                     {
                         objectType: DataRetentionObjectType.Registration,
@@ -278,7 +289,7 @@ export function planMember(
                         key,
                         keyName: getDataRetentionTermName(key, input.context),
                         fields: DataRetentionPlannedFields.create({ recordIds }),
-                        termMonths: getDataRetentionTerm(key, input.lookup, input.context),
+                        termMonths: getDataRetentionTerm(key, lookup, input.context),
                         // The answers belong to this registration only
                         startAt: registration.endDate,
                     },
@@ -292,38 +303,46 @@ export function planMember(
 }
 
 /**
- * Calls back once per record category or record that has its own term, with the records it holds.
+ * Calls back once per record category or record that has its own term in the terms of its owner, with the records it
+ * holds. When owners use the same id and both have a term for it, only the first is used.
  */
 function forEachKeyWithOwnTerm(
-    categories: RecordCategory[],
-    lookup: DataRetentionTermLookup,
-    callback: (key: string, data: DataRetentionMemberData, recordIds: string[]) => void,
+    owned: OwnedRecordCategories[],
+    callback: (
+        key: string,
+        data: DataRetentionMemberData,
+        recordIds: string[],
+        lookup: DataRetentionTermLookup,
+    ) => void,
 ) {
-    const seen = new Set<string>();
-    const visit = (category: RecordCategory) => {
+    const used = new Set<string>();
+    const visit = (category: RecordCategory, lookup: DataRetentionTermLookup) => {
         const key = getDataRetentionRecordCategoryKey(category.id);
-        if (!seen.has(key)) {
-            seen.add(key);
-            if (getOwnDataRetentionTerm(key, lookup) !== null) {
-                callback(
-                    key,
-                    { recordCategoryId: category.id },
-                    category.getAllRecords().map((record) => record.id),
-                );
-            }
+        if (!used.has(key) && getOwnDataRetentionTerm(key, lookup) !== null) {
+            used.add(key);
+            callback(
+                key,
+                { recordCategoryId: category.id },
+                category.getAllRecords().map((record) => record.id),
+                lookup,
+            );
         }
         for (const record of category.records) {
             const recordKey = getDataRetentionRecordKey(record.id);
-            if (!seen.has(recordKey)) {
-                seen.add(recordKey);
-                if (getOwnDataRetentionTerm(recordKey, lookup) !== null) {
-                    callback(recordKey, { recordId: record.id }, [record.id]);
-                }
+            if (!used.has(recordKey) && getOwnDataRetentionTerm(recordKey, lookup) !== null) {
+                used.add(recordKey);
+                callback(recordKey, { recordId: record.id }, [record.id], lookup);
             }
         }
-        category.childCategories.forEach(visit);
+        for (const child of category.childCategories) {
+            visit(child, lookup);
+        }
     };
-    categories.forEach(visit);
+    for (const { categories, lookup } of owned) {
+        for (const category of categories) {
+            visit(category, lookup);
+        }
+    }
 }
 
 /**
@@ -590,18 +609,30 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
                 })),
         });
 
+        const lookup = this.terms.getMemberLookup(planOrganizationId);
+        const getOwnerLookup = (organizationId: string | null) =>
+            this.terms.getRecordLookup(planOrganizationId, organizationId);
+
         return {
             planOrganizationId,
-            lookup: this.terms.getMemberLookup(planOrganizationId),
+            lookup,
             context,
             memberRecordCategories: [
-                ...platformCategories,
-                ...organizationCategories,
-                ...groups.flatMap((group) => group.settings.recordsConfiguration.recordCategories),
+                { categories: platformCategories, lookup: getOwnerLookup(null) },
+                ...organizations.map((organization) => ({
+                    categories: organization.meta.recordsConfiguration.recordCategories,
+                    lookup: getOwnerLookup(organization.id),
+                })),
+                ...groups.map((group) => ({
+                    categories: group.settings.recordsConfiguration.recordCategories,
+                    lookup: getOwnerLookup(group.organizationId),
+                })),
             ],
             getRegistrationRecordCategories: (groupId) => {
                 const group = this.groups.get(groupId);
-                return group && group.deletedAt === null ? group.settings.recordCategories : [];
+                return group && group.deletedAt === null
+                    ? { categories: group.settings.recordCategories, lookup: getOwnerLookup(group.organizationId) }
+                    : { categories: [], lookup };
             },
             getGroupRecordsConfiguration: (groupId) => this.getGroupRecordsConfiguration(groupId),
             getRegistrationTermKey: (groupId) => this.getRegistrationTermKey(groupId, context),

@@ -14,6 +14,9 @@ const RECORD_KEY_PREFIXES = [getDataRetentionRecordCategoryKey(''), getDataReten
  * All stored terms of the tenant, loaded once so the planner does not query per object.
  */
 export class DataRetentionTerms {
+    private readonly recordLookups = new Map<string, DataRetentionTermLookup>();
+    private platformLookup: DataRetentionTermLookup | null = null;
+
     private constructor(
         private readonly platformTerms: DataRetentionTerm[],
         private readonly organizationTerms: Map<string, DataRetentionTerm[]>,
@@ -40,12 +43,8 @@ export class DataRetentionTerms {
     }
 
     /**
-     * The terms that apply to members in the plan of this level. For an organization, these are all its own terms,
-     * so they also cover its orders.
-     *
-     * Within a platform, the platform sets the terms of members, and organizations only set the terms of their own
-     * record categories. Ids of record categories and records are unique, so those terms can be combined in one lookup.
-     * In userMode organization, only the terms of the organization of the member apply.
+     * The terms of the plan of this level, as they are recorded with the plan. For an organization, these are all its
+     * own terms. For the platform, these are its own terms and the terms organizations set for their record categories.
      */
     getPlanTerms(planOrganizationId: string | null): DataRetentionTerm[] {
         if (planOrganizationId !== null) {
@@ -59,15 +58,51 @@ export class DataRetentionTerms {
         ];
     }
 
+    /**
+     * The terms that apply to members in the plan of this level. For an organization, these are all its own terms,
+     * so they also cover its orders. Within a platform, the platform sets the terms of members: the terms organizations
+     * set for their record categories are in getRecordLookup.
+     */
     getMemberLookup(planOrganizationId: string | null): DataRetentionTermLookup {
-        return toLookup(this.getPlanTerms(planOrganizationId));
+        return planOrganizationId === null
+            ? this.getPlatformLookup()
+            : this.getOrganizationLookup(planOrganizationId);
+    }
+
+    /**
+     * The terms that apply to the record categories of one owner: the platform (null) or an organization, including
+     * the record categories of its groups.
+     *
+     * Ids of record categories and records are chosen by the client, so another organization can use the same id.
+     * Its terms must never apply to these categories: only the terms of the owner and the platform are combined.
+     */
+    getRecordLookup(
+        planOrganizationId: string | null,
+        ownerOrganizationId: string | null,
+    ): DataRetentionTermLookup {
+        if (planOrganizationId !== null || ownerOrganizationId === null) {
+            return this.getMemberLookup(planOrganizationId);
+        }
+        let lookup = this.recordLookups.get(ownerOrganizationId);
+        if (!lookup) {
+            const ownTerms = (this.organizationTerms.get(ownerOrganizationId) ?? []).filter((term) =>
+                RECORD_KEY_PREFIXES.some((prefix) => term.key.startsWith(prefix)),
+            );
+            // The terms of the platform come last, so they win for the ids of its own record categories
+            lookup = ownTerms.length === 0
+                ? this.getPlatformLookup()
+                : toLookup([...ownTerms, ...this.platformTerms]);
+            this.recordLookups.set(ownerOrganizationId, lookup);
+        }
+        return lookup;
     }
 
     /**
      * The terms the platform sets itself, e.g. of its own emails and audit logs.
      */
     getPlatformLookup(): DataRetentionTermLookup {
-        return toLookup(this.platformTerms);
+        this.platformLookup ??= toLookup(this.platformTerms);
+        return this.platformLookup;
     }
 
     /**

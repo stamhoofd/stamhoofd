@@ -1,3 +1,4 @@
+import type { DataRetentionTermLookup } from '@stamhoofd/structures';
 import {
     buildDataRetentionContext,
     DataRetentionAction,
@@ -55,18 +56,22 @@ function facts(overrides: Partial<MemberRetentionFacts> = {}): MemberRetentionFa
 
 function input(
     terms: Record<string, number | null>,
-    overrides: Partial<MemberPlanInput> = {},
+    {
+        registrationRecordCategories = [],
+        ...overrides
+    }: Partial<MemberPlanInput> & { registrationRecordCategories?: RecordCategory[] } = {},
 ): MemberPlanInput {
+    const lookup: DataRetentionTermLookup = (key) => (key in terms ? terms[key] : undefined);
     return {
         planOrganizationId: null,
-        lookup: (key) => (key in terms ? terms[key] : undefined),
+        lookup,
         context: buildDataRetentionContext({
             platformCategories: [],
             organizationCategories: [],
             groups: [],
         }),
         memberRecordCategories: [],
-        getRegistrationRecordCategories: () => [],
+        getRegistrationRecordCategories: () => ({ categories: registrationRecordCategories, lookup }),
         getGroupRecordsConfiguration: () => OrganizationRecordsConfiguration.create({}),
         getRegistrationTermKey: () => DataRetentionKey.Registrations,
         isExistingRecord: () => true,
@@ -195,7 +200,7 @@ describe('planMember', () => {
                         organizationCategories: [],
                         groups: [{ recordCategories: [category], isPlatformEvent: false }],
                     }),
-                    getRegistrationRecordCategories: () => [category],
+                    registrationRecordCategories: [category],
                 },
             ),
         );
@@ -204,6 +209,40 @@ describe('planMember', () => {
         expect(erase.objectId).toBe('registration');
         expect(erase.fields?.recordIds).toEqual(['record']);
         expect(erase.keyName).toBe('Kamp');
+    });
+});
+
+describe('Record categories with the same id', () => {
+    test('Each category follows the terms of its own owner', () => {
+        const key = getDataRetentionRecordCategoryKey('shared');
+        const copied = RecordCategory.create({
+            id: 'shared',
+            records: [RecordSettings.create({ id: 'copied-record' })],
+        });
+        const owned = RecordCategory.create({
+            id: 'shared',
+            records: [RecordSettings.create({ id: 'owned-record' })],
+        });
+        const withoutTerm: DataRetentionTermLookup = () => undefined;
+        const withTerm: DataRetentionTermLookup = (k) => (k === key ? 12 : undefined);
+
+        const erased = due(
+            planMember(
+                facts(),
+                input(
+                    { [DataRetentionKey.Members]: 120 },
+                    {
+                        memberRecordCategories: [
+                            { categories: [copied], lookup: withoutTerm },
+                            { categories: [owned], lookup: withTerm },
+                        ],
+                    },
+                ),
+            ),
+        ).filter((decision) => decision.action === DataRetentionAction.EraseData);
+        expect(erased.map((decision) => [decision.key, decision.fields?.recordIds])).toEqual([
+            [key, ['owned-record']],
+        ]);
     });
 });
 
@@ -277,7 +316,7 @@ describe('Registrations', () => {
                 organizationCategories: [],
                 groups: [{ recordCategories: [category], isPlatformEvent: false }],
             }),
-            getRegistrationRecordCategories: () => [category],
+            registrationRecordCategories: [category],
         };
 
         const decisions = planMember(
