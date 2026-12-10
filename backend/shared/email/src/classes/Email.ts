@@ -1,6 +1,7 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { type Counter, logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import { I18n } from '@stamhoofd/backend-i18n/I18n';
+import { onApplicationMeter } from '@stamhoofd/node-application/metrics';
 import { Country } from '@stamhoofd/types/Country';
 import { Language } from '@stamhoofd/types/Language';
 import { DataValidator, Formatter, sleep } from '@stamhoofd/utility';
@@ -13,6 +14,21 @@ import type { EmailInterfaceRecipient } from '../models/EmailInterfaceRecipient.
 export type { EmailInterfaceRecipient } from '../models/EmailInterfaceRecipient.js';
 
 const logger = logs.getLogger('@stamhoofd/email');
+
+let smtpAttempts: Counter | undefined;
+let smtpAccepted: Counter | undefined;
+let smtpRetriesExhausted: Counter | undefined;
+onApplicationMeter((meter) => {
+    smtpAttempts = meter?.createCounter('stamhoofd.email.smtp.attempts', {
+        description: 'SMTP attempts by transport and outcome, including retries and fallback',
+    });
+    smtpAccepted = meter?.createCounter('stamhoofd.email.smtp.accepted', {
+        description: 'Messages accepted by the SMTP transport',
+    });
+    smtpRetriesExhausted = meter?.createCounter('stamhoofd.email.smtp.retries_exhausted', {
+        description: 'Messages that exhausted SMTP retries',
+    });
+});
 
 export type EmailInterfaceBase = {
     to: EmailInterfaceRecipient[];
@@ -335,7 +351,11 @@ class EmailStatic {
         return recipients;
     }
 
-    private async doSend(data: EmailInterface) {
+    /**
+     * Count each SMTP call on its actual transport, including retries. Only the
+     * final transport records acceptance or exhaustion. Skips count as neither.
+     */
+    private async doSend(data: EmailInterface): Promise<void> {
         let recipients = data.to.filter(({ email }) => DataValidator.isEmailValid(email));
 
         // Check if this email is not marked as spam
@@ -477,56 +497,33 @@ class EmailStatic {
             throw new Error('Invalid from email ' + data.from.email);
         }
 
+        // Can we send from the transactional email server?
+        if (STAMHOOFD.TRANSACTIONAL_WHITELIST !== undefined && data.type === 'transactional') {
+            if (!this.matchWhitelist(data.from.email, STAMHOOFD.TRANSACTIONAL_WHITELIST)) {
+                // Not supported
+                data.type = 'broadcast';
+            }
+        }
+
+        const transport = data.type === 'transactional' ? 'transactional' : 'broadcast';
+        const transporter =
+            transport === 'transactional' ? this.transactionalTransporter : this.transporter;
+        mail.headers = {
+            ...mail.headers,
+            ...(transport === 'transactional'
+                ? STAMHOOFD.TRANSACTIONAL_SMTP_HEADERS
+                : STAMHOOFD.SMTP_HEADERS),
+        };
+
         try {
-            // Can we send from the transactional email server?
-            if (STAMHOOFD.TRANSACTIONAL_WHITELIST !== undefined && data.type === 'transactional') {
-                if (!this.matchWhitelist(data.from.email, STAMHOOFD.TRANSACTIONAL_WHITELIST)) {
-                    // Not supported
-                    data.type = 'broadcast';
-                }
-            }
-
-            const transporter =
-                data.type === 'transactional' ? this.transactionalTransporter : this.transporter;
-
-            if (data.type === 'transactional') {
-                mail.headers = {
-                    ...mail.headers,
-                    ...STAMHOOFD.TRANSACTIONAL_SMTP_HEADERS,
-                };
-            } else {
-                mail.headers = {
-                    ...mail.headers,
-                    ...STAMHOOFD.SMTP_HEADERS,
-                };
-            }
-
             await transporter.sendMail(mail);
-            logger.emit({
-                severityNumber: SeverityNumber.INFO,
-                body: 'Email sent',
-                attributes: { type: data.type === 'broadcast' ? 'broadcast' : 'transactional' },
-            });
-
-            if (STAMHOOFD.environment === 'development') {
-                await sleep(100);
-            }
-
-            try {
-                data.callback?.(null);
-            } catch (error) {
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Error in email callback',
-                    attributes: { errorType: errorDiagnostics(error).errorType },
-                });
-            }
         } catch (e: unknown) {
+            smtpAttempts?.add(1, { transport, outcome: 'failed' });
             if (STAMHOOFD.environment !== 'test') {
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to send email',
-                    attributes: { errorType: errorDiagnostics(e).errorType },
+                    attributes: { type: transport, errorType: errorDiagnostics(e).errorType },
                 });
 
                 // Sleep 1 second to give servers some time to fix possible rate limits
@@ -542,10 +539,11 @@ class EmailStatic {
                 }
                 this.send(data);
             } else {
+                smtpRetriesExhausted?.add(1, { transport });
                 logger.emit({
                     eventName: 'email.delivery.failed',
                     severityNumber: SeverityNumber.ERROR,
-                    attributes: { type: data.type === 'broadcast' ? 'broadcast' : 'transactional' },
+                    attributes: { type: transport },
                 });
                 try {
                     if (data.callback) {
@@ -575,6 +573,29 @@ class EmailStatic {
                     }
                 }
             }
+            return;
+        }
+
+        smtpAttempts?.add(1, { transport, outcome: 'accepted' });
+        smtpAccepted?.add(1, { transport });
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Email sent',
+            attributes: { type: transport },
+        });
+
+        if (STAMHOOFD.environment === 'development') {
+            await sleep(100);
+        }
+
+        try {
+            data.callback?.(null);
+        } catch (error) {
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Error in email callback',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
         }
     }
 

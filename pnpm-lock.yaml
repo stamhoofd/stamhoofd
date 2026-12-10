@@ -1015,6 +1015,9 @@ importers:
       '@stamhoofd/common-errors':
         specifier: workspace:*
         version: link:../../../packages/common/errors
+      '@stamhoofd/node-application':
+        specifier: workspace:*
+        version: link:../../../packages/node/application
       '@stamhoofd/node-database':
         specifier: workspace:*
         version: link:../../../packages/node/database

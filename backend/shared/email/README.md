@@ -19,3 +19,15 @@ The gauges read the same cached snapshot. An empty backlog reports three zeroes.
 Before the first sample, or once the latest sample is 15 minutes old, all gauges
 are absent. Scrapes do not query the database. Replicas sharing a database see
 the same backlog; do not sum their gauges.
+
+## SMTP attempts and outcomes
+
+`stamhoofd.email.smtp.attempts` counts every call to the SMTP transport by
+`transport` (`transactional` or `broadcast`) and `outcome` (`accepted` or
+`failed`). Messages skipped before SMTP, including whitelist skips, are excluded.
+
+`stamhoofd.email.smtp.accepted` and `stamhoofd.email.smtp.retries_exhausted`
+count final results once per message, labeled by the last transport used.
+For example, two failed transactional attempts followed by a successful
+broadcast attempt add three attempts and one broadcast acceptance. Acceptance
+means the SMTP server accepted the message, not that it reached the inbox.

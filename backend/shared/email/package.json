@@ -24,6 +24,7 @@
     "dependencies": {
         "@opentelemetry/api": "1.10.0",
         "@stamhoofd/common-errors": "workspace:*",
+        "@stamhoofd/node-application": "workspace:*",
         "@stamhoofd/node-database": "workspace:*",
         "@stamhoofd/backend-i18n": "workspace:*",
         "@stamhoofd/queues": "workspace:*",
