@@ -203,22 +203,18 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                     if (Number.isInteger(retry) && retry >= 0 && retry <= 2) {
                         span.setAttribute('retry.count', retry);
                     }
-                    // Create a new page
-                    const page = await browser.newPage();
-                    await page.setJavaScriptEnabled(false);
-                    await page.emulateMediaType('screen');
-                    await page.setContent(html, { waitUntil: 'load' });
-
-                    // Downlaod the PDF
-                    const pdf = await page.pdf({
-                        // path: directory + this.id + '.pdf',
-                        margin: { top: '50px', right: '50px', bottom: '50px', left: '50px' },
-                        printBackground: true,
-                        format: 'A4',
-                        preferCSSPageSize: true,
-                        displayHeaderFooter: false,
+                    const pdf = await BrowserPool.usePage(browser, async (page) => {
+                        await page.setJavaScriptEnabled(false);
+                        await page.emulateMediaType('screen');
+                        await page.setContent(html, { waitUntil: 'load' });
+                        return await page.pdf({
+                            margin: { top: '50px', right: '50px', bottom: '50px', left: '50px' },
+                            printBackground: true,
+                            format: 'A4',
+                            preferCSSPageSize: true,
+                            displayHeaderFooter: false,
+                        });
                     });
-                    await page.close();
 
                     logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Rendered document pdf' });
                     return pdf;
