@@ -67,6 +67,6 @@ function reportDelay(run: DataRetentionRun, startedAt: Date) {
             run.phase +
             (run.objectType ? ' (' + run.objectType + ')' : '') +
             '.\n\n' +
-            'Tot de planning klaar is, krijgen beheerders geen nieuw plan te zien. Blijft dit gebeuren, dan past de uitvoering niet meer in de nacht.',
+            'Tot de planning klaar is, krijgen beheerders geen nieuw plan te zien. Is ze meer dan 7 dagen na het begin van de periode klaar, dan wordt het plan niet verstuurd en niet uitgevoerd. Blijft dit gebeuren, dan past de uitvoering niet meer in de nacht.',
     });
 }

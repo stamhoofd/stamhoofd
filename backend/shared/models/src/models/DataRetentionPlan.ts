@@ -47,6 +47,13 @@ export class DataRetentionPlan extends QueryableModel {
     @column({ type: 'datetime', nullable: true })
     recordedAt: Date | null = null;
 
+    /**
+     * When the main administrators were emailed about the plan, with execution enabled. Only announced plans are executed:
+     * a plan recorded while execution was off was never sent, so it is closed without executing anything.
+     */
+    @column({ type: 'datetime', nullable: true })
+    announcedAt: Date | null = null;
+
     @column({ type: 'datetime', nullable: true })
     recalculatedAt: Date | null = null;
 
