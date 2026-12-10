@@ -28,6 +28,12 @@ type HttpsOptions = {
 };
 
 type HandleHttpRequest = (onRouteMatch?: OnRouteMatch) => Promise<void>;
+const matchedEndpoints = new WeakMap<http.ServerResponse, string>();
+
+/** Returns the class name selected by the router before decoding, if a route matched. */
+export function matchedEndpointName(response: http.ServerResponse): string | undefined {
+    return matchedEndpoints.get(response);
+}
 
 export class RouterServer {
     router: Router;
@@ -224,7 +230,10 @@ export class RouterServer {
                         }
                     }
 
-                    const decoded = await this.router.decode(request, res, onRouteMatch);
+                    const decoded = await this.router.decode(request, res, (name) => {
+                        matchedEndpoints.set(res, name);
+                        onRouteMatch?.(name);
+                    });
                     let response: Response;
 
                     if (!decoded) {

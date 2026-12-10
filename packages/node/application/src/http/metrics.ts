@@ -19,13 +19,20 @@ function instruments(meter: Meter, options: MetricOptions) {
     };
 }
 
+type ResolveOperationFamily = (response: ServerResponse) => string;
+const observedServers = new WeakSet<Server>();
 let http: ReturnType<typeof instruments> | undefined;
+
 onApplicationMeter((meter) => {
     http = meter ? instruments(meter, durationOptions) : undefined;
 });
 
-/** Observe the final wire status or a premature close, never request content or route names. */
-function measureHttpResponse(method: string | undefined, response: ServerResponse) {
+/** Observe the final wire status or a premature close and any bounded operation family. */
+function measureHttpResponse(
+    method: string | undefined,
+    response: ServerResponse,
+    resolveOperationFamily?: ResolveOperationFamily,
+) {
     const metrics = http;
     if (!metrics) return;
     const start = performance.now();
@@ -40,13 +47,9 @@ function measureHttpResponse(method: string | undefined, response: ServerRespons
         metrics.duration.record(performance.now() - start, {
             method: boundedMethod(method),
             status_class: statusClass,
+            ...(resolveOperationFamily && { operation_family: resolveOperationFamily(response) }),
         });
     });
-}
-
-/** Adapts a Node server request event to response measurement. */
-function onRequest(req: IncomingMessage, res: ServerResponse) {
-    measureHttpResponse(req.method, res);
 }
 
 /**
@@ -59,9 +62,17 @@ export function observeHttpResponses() {
     return measureHttpResponse;
 }
 
-/** Attach before the listener serves traffic. The metrics scrape server is never registered. */
-export function observeHttpServer(server: Server | undefined) {
-    if (!server || server.listeners('request').includes(onRequest) || !observeHttpResponses())
-        return;
-    server.prependListener('request', onRequest);
+/**
+ * Attach before the listener serves traffic. Resolve the optional operation family at
+ * response completion, from trusted routing metadata and a fixed set of labels.
+ */
+export function observeHttpServer(
+    server: Server | undefined,
+    resolveOperationFamily?: ResolveOperationFamily,
+) {
+    if (!server || observedServers.has(server) || !observeHttpResponses()) return;
+    observedServers.add(server);
+    server.prependListener('request', (req: IncomingMessage, res: ServerResponse) => {
+        measureHttpResponse(req.method, res, resolveOperationFamily);
+    });
 }
