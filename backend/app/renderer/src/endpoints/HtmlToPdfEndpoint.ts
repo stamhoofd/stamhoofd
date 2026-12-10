@@ -12,6 +12,7 @@ import { join } from 'node:path';
 
 import { BrowserPool } from '../classes/BrowserPool.js';
 import { FileCache } from '../helpers/FileCache.js';
+import { rendererMetrics } from '../helpers/rendererMetrics.js';
 import { htmlToPdfRoute } from '../helpers/traceRendererHttpRequest.js';
 
 const logger = logs.getLogger('@stamhoofd/backend-renderer');
@@ -203,7 +204,7 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                     if (Number.isInteger(retry) && retry >= 0 && retry <= 2) {
                         span.setAttribute('retry.count', retry);
                     }
-                    const pdf = await BrowserPool.usePage(browser, async (page) => {
+                    const pdf = await BrowserPool.usePage(browser, 'pdf', async (page) => {
                         await page.setJavaScriptEnabled(false);
                         await page.emulateMediaType('screen');
                         await page.setContent(html, { waitUntil: 'load' });
@@ -226,10 +227,9 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                 } finally {
                     span.end();
                 }
-            }),
-        );
+            }), 'pdf');
         if (response === null && options.retryCount > 0 && new Date().getTime() - options.startDate.getTime() < 15000) {
-            // Retry
+            rendererMetrics.recordRetry('pdf');
             return await this.htmlToPdf(html, { ...options, retryCount: options.retryCount - 1 });
         }
         return response;
