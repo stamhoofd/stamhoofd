@@ -35,7 +35,7 @@ function loadGlobalTranslateFunction() {
 export const boot = async (options: { killProcess: boolean; lifecycle?: ApplicationLifecycle }) => {
     const lifecycle = options.lifecycle ?? new ApplicationLifecycle('stats');
     if (!process.env.STAM_DEV_SESSION || process.env.STAM_DEV_VERBOSE === '1') {
-        logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Started Statistics' });
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Started Statistics' });
     }
 
     loadGlobalTranslateFunction();
