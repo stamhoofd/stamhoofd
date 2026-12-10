@@ -2,9 +2,9 @@ import { BaseCommand } from '../../base-command.js';
 import { showHelp } from '../../runtime/show-help.js';
 
 export default class Check extends BaseCommand {
-    static summary = 'Run build, lint, typecheck, and tests';
+    static summary = 'Run formatting, lint, and TypeScript checks';
     static description =
-        'Use these commands to run build, lint, type checks, or the full validation suite locally before opening a PR.';
+        'Run checks individually or together with stam check all. Run tests with stam test all.';
     static examples = [
         'stam check lint',
         'stam check typecheck',

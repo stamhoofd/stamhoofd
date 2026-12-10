@@ -406,7 +406,7 @@ The CLI uses an always-on local sampler; remote export remains opt-in.
 | Tests        | `pnpm stam test all --ci`              | Run unit and E2E tests in CI mode.                                             |
 | Checks       | `pnpm stam check lint`                 | Run each package's owning linter across the monorepo.                          |
 | Checks       | `pnpm stam check typecheck`            | Run TypeScript checks across the monorepo.                                     |
-| Checks       | `pnpm stam check all`                  | Run build, lint, typecheck, unit tests, and E2E tests.                         |
+| Checks       | `pnpm stam check all`                  | Run formatting, lint, and TypeScript checks.                                   |
 | Release      | `pnpm stam release bump-structures`    | Replace `...NextVersion` by the next structures version and bump `Version.ts`. |
 | Release      | `pnpm stam release version`            | Give every public package the next version, then commit, tag and push it.      |
 | Release      | `pnpm stam release npm`                | Follow (or start) the Release workflow run that publishes a tag to npm.        |
@@ -526,7 +526,7 @@ The root and `stam check` lint and typecheck commands use Turbo to select all pa
 
 Use `stam check typecheck mobile` or `stam check lint mobile` for a package in `@stamhoofd`; fully scoped names work too. Repeat `--filter <selector>` for native Turbo selectors, including other scopes, unscoped packages, paths, or dependency selections. Filtering changes only the selected checks, not their declaration prerequisites or cache keys. For example, `stam check lint --filter './backend/shared/*'` checks backend libraries and `stam check typecheck --filter i18n-uuid` checks the translation tooling's production declarations.
 
-Use `stam check lint --fix` to automatically fix lint problems, optionally with a package target or `--filter`. Fix mode forwards `--fix` to the package's linter and disables Turbo caching so source edits are always applied. `stam check all --fix` enables this for its lint step. `stam check format --fix` applies formatting with Oxfmt and ESLint. Typechecking has no automatic-fix mode.
+Use `stam check lint --fix` to automatically fix lint problems, optionally with a package target or `--filter`. Fix mode forwards `--fix` to the package's linter and disables Turbo caching so source edits are always applied. `stam check format --fix` applies formatting with Oxfmt and ESLint. `stam check all --fix` applies both formatting and lint fixes before typechecking.
 
 Source files have exclusive tool ownership by package: ESLint, or Oxfmt/Oxlint.
 The package allowlist and migration instructions are documented in
@@ -884,10 +884,10 @@ Set `STAMHOOFD_E2E_MYSQL_PORT` in your shell profile to make this the default, a
 
 The worker databases are named `stamhoofd-playwright[-<instance>]-<slot>`, after the slot a worker runs on. Since a run reserves a block of slots no other run on this machine uses, several runs can share one MySQL server without sharing a database. Unit tests still always use a container: they all use the same `stamhoofd-tests` database.
 
-Run the full validation flow with:
+`stam check all` runs format, lint, and typecheck in order, even if an earlier check fails. It exits nonzero if any check fails. To run the unit and E2E tests after the static checks pass:
 
 ```bash
-pnpm stam check all
+pnpm stam check all && pnpm stam test all
 ```
 
 ## For CLI Maintainers
