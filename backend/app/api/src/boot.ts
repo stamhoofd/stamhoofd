@@ -4,7 +4,7 @@ import { ApplicationLifecycle } from '@stamhoofd/node-application';
 import { CORSPreflightEndpoint, Router, RouterServer } from '@stamhoofd/node-endpoints';
 import {
     CORSMiddleware,
-    LogMiddleware,
+    registerHttpRequestLogs,
     traceHttpRequest,
     VersionMiddleware,
 } from '@stamhoofd/backend-middleware';
@@ -161,10 +161,9 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     router.endpoints.push(new CORSPreflightEndpoint());
 
     const routerServer = new RouterServer(router);
-    routerServer.wrapHttpRequest = traceHttpRequest;
     routerServer.verbose = false;
 
-    routerServer.addRequestMiddleware(LogMiddleware);
+    registerHttpRequestLogs(routerServer, traceHttpRequest);
 
     routerServer.addResponseMiddleware(FileSignService);
     routerServer.addRequestMiddleware(FileSignService);

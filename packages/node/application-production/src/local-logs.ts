@@ -44,6 +44,7 @@ export function localLogs(): LogRecordProcessor {
         onEmit(record) {
             if (
                 (record.severityNumber ?? SeverityNumber.INFO) < SeverityNumber.INFO &&
+                record.eventName !== 'http.request.failed' &&
                 record.eventName !== 'process.cpu.sample' &&
                 record.eventName !== 'process.memory.sample'
             )

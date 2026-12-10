@@ -18,7 +18,7 @@ import { Router, RouterServer } from '@stamhoofd/node-endpoints';
 import { EventEmitter, once } from 'node:events';
 import { createServer } from 'node:http';
 import { expect, it } from 'vitest';
-import { LogMiddleware } from './LogMiddleware.js';
+import { registerHttpRequestLogs } from './LogMiddleware.js';
 import { continueHttpRequest, traceHttpRequest } from './traceHttpRequest.js';
 
 it('correlates overlapping deferred responses and keeps warnings from unsampled spans', async () => {
@@ -45,9 +45,9 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
     let failureSpan: SpanContext | undefined;
 
     const routerServer = new RouterServer(new Router());
-    routerServer.wrapHttpRequest = (req, res, handle) =>
-        traceHttpRequest(req, res, handle, { defer: (request) => request.method === 'POST' });
-    routerServer.addRequestMiddleware(LogMiddleware);
+    registerHttpRequestLogs(routerServer, (req, res, handle) =>
+        traceHttpRequest(req, res, handle, { defer: (request) => request.method === 'POST' }),
+    );
     routerServer.addRequestMiddleware({
         /** Releases the waiting abort handler on disconnect. */
         onHttpRequestStart(req, res) {
@@ -104,7 +104,9 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
         expect((await failed).status).toBe(503);
         await provider.forceFlush();
 
-        const records = exporter.getFinishedLogRecords();
+        const records = exporter
+            .getFinishedLogRecords()
+            .filter((record) => record.eventName !== 'http.request.started');
         expect(records).toHaveLength(3);
         const [warning, abortedResponse, failedResponse] = records;
         expect(warning.eventName).toBe('test.warning');
@@ -116,6 +118,7 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
         expect(warning.spanContext?.spanId).not.toBe(failureSpan?.spanId);
         expect(abortedResponse.eventName).toBe('http.response');
         expect(abortedResponse.attributes).toEqual({
+            'http.request.id': expect.any(Number),
             'http.request.method': 'POST',
             aborted: true,
             elapsedMs: expect.any(Number),
@@ -126,6 +129,7 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
         expect(abortedResponse.spanContext?.traceId).not.toBe(parent.traceId);
         expect(failedResponse.eventName).toBe('http.response');
         expect(failedResponse.attributes).toEqual({
+            'http.request.id': expect.any(Number),
             'http.request.method': 'POST',
             'http.response.status_code': 503,
             elapsedMs: expect.any(Number),
