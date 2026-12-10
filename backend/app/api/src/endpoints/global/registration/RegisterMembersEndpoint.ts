@@ -48,6 +48,7 @@ import {
 import { Formatter } from '@stamhoofd/utility';
 
 import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructures.js';
+import { recordRegistrationCheckout } from '../../../helpers/CheckoutMetrics.js';
 import { Context } from '../../../helpers/Context.js';
 import { updateMemberDetailsUitpasNumber } from '../../../helpers/updateMemberDetailsUitpasNumber.js';
 import { BalanceItemService } from '../../../services/BalanceItemService.js';
@@ -198,6 +199,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
         return [false];
     }
 
+    @recordRegistrationCheckout
     async handle(request: DecodedRequest<Params, Query, Body>) {
         const organization = await Context.setOrganizationScope();
         const { user } = await Context.authenticate();
