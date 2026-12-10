@@ -1,6 +1,7 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { ROOT_CONTEXT, SpanKind } from '@opentelemetry/api';
 import { SamplingDecision, TraceIdRatioBasedSampler } from '@opentelemetry/sdk-trace';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -9,6 +10,39 @@ import { productionSampler } from './traces.js';
 const entry = new URL('../dist/index.js', import.meta.url).href;
 
 afterEach(() => vi.unstubAllEnvs());
+
+const missingExceptionSettings =
+    'Application exception delivery requires non-empty STAM_ERRORS_DSN, STAM_ERRORS_BRAND, STAM_ERRORS_RELEASE and STAM_ERRORS_ENVIRONMENT.\n';
+
+it.each([
+    ['enabled without a DSN', { STAM_ERRORS_DSN: undefined }, missingExceptionSettings],
+    ['enabled with a blank release', { STAM_ERRORS_RELEASE: '   ' }, missingExceptionSettings],
+    ['disabled without a DSN', { STAM_ERRORS_ENABLED: undefined, STAM_ERRORS_DSN: undefined }, ''],
+] as const)('starts with exception reporting %s', (_scenario, overrides, stderr) => {
+    const child = spawnSync(
+        process.execPath,
+        [
+            fileURLToPath(new URL('../bin/run.js', import.meta.url)),
+            fileURLToPath(new URL('../tests/ready.mjs', import.meta.url)),
+        ],
+        {
+            env: {
+                STAM_ERRORS_ENABLED: '1',
+                STAM_ERRORS_DSN: 'https://fixture@fixture.eu-test.betterstackdata.com/123',
+                STAM_ERRORS_BRAND: 'fixture',
+                STAM_ERRORS_RELEASE: 'a'.repeat(40),
+                STAM_ERRORS_ENVIRONMENT: 'staging',
+                ...overrides,
+            },
+            encoding: 'utf8',
+            timeout: 5000,
+        },
+    );
+    if (child.error) throw child.error;
+    expect(child.status, child.stderr).toBe(0);
+    expect(child.stdout).toBe('ready\n');
+    expect(child.stderr).toBe(stderr);
+});
 
 it.each([undefined, '', 'invalid', '-1', '1.01', 'Infinity'])(
     'uses the default 10%% root ratio for sampler argument %s',

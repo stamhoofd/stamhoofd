@@ -26,13 +26,23 @@ function collectorLogs(): LogRecordProcessor | undefined {
 }
 
 async function initializeExceptions(service: string) {
-    if (process.env.STAM_ERRORS_ENABLED === '1' && process.env.STAM_ERRORS_DSN) {
-        try {
-            const { configureBackendExceptions } = await import('./exception-delivery.js');
-            return configureBackendExceptions(service);
-        } catch {
-            process.stderr.write('Application exception delivery could not be initialized.\n');
-        }
+    if (process.env.STAM_ERRORS_ENABLED !== '1') return;
+    if (
+        !process.env.STAM_ERRORS_DSN?.trim() ||
+        !process.env.STAM_ERRORS_BRAND?.trim() ||
+        !process.env.STAM_ERRORS_RELEASE?.trim() ||
+        !process.env.STAM_ERRORS_ENVIRONMENT?.trim()
+    ) {
+        process.stderr.write(
+            'Application exception delivery requires non-empty STAM_ERRORS_DSN, STAM_ERRORS_BRAND, STAM_ERRORS_RELEASE and STAM_ERRORS_ENVIRONMENT.\n',
+        );
+        return;
+    }
+    try {
+        const { configureBackendExceptions } = await import('./exception-delivery.js');
+        return configureBackendExceptions(service);
+    } catch {
+        process.stderr.write('Application exception delivery could not be initialized.\n');
     }
 }
 
