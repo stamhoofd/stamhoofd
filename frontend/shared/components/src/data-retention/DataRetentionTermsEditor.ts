@@ -45,6 +45,18 @@ export class DataRetentionTermsEditor {
             .map(([key, months]) => DataRetentionTerm.create({ key, months }));
     }
 
+    /**
+     * Whether a changed term now erases sooner. Those changes only take effect in the next plan.
+     */
+    hasShorterTerms(context: DataRetentionContext): boolean {
+        const stored = this.settings.getLookup();
+        return this.getChanges().some(({ key }) => {
+            const before = getDataRetentionTerm(key, stored, context);
+            const after = getDataRetentionTerm(key, this.lookup, context);
+            return after !== null && (before === null || after < before);
+        });
+    }
+
     get hasChanges() {
         return this.getChanges().length > 0;
     }

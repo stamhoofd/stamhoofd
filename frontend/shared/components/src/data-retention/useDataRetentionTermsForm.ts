@@ -8,10 +8,9 @@ import { useErrors } from '#errors/useErrors.ts';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import { useContext } from '#hooks/useContext.ts';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
-import { Toast } from '#overlays/Toast.ts';
 import { DataRetentionTermsEditor } from './DataRetentionTermsEditor';
 import { saveDataRetentionTerms } from './dataRetentionRequests';
-import { getDataRetentionErrorBox, useDataRetentionContext } from './useDataRetention';
+import { getDataRetentionErrorBox, showDataRetentionSavedToast, useDataRetentionContext } from './useDataRetention';
 
 /**
  * Editing, validating and saving terms in a screen with a few terms of its own (documents, emails, accounts, audit logs).
@@ -53,12 +52,12 @@ export function useDataRetentionTermsForm(
             const changes = editor.getChanges();
             editor.validate([...changes.map(c => c.key), ...getValidatedKeys()], retentionContext.value);
 
+            const hasShorterTerms = editor.hasShorterTerms(retentionContext.value);
             const settings = await runFresh(() => saveDataRetentionTerms(context.value, owner, changes));
             props.onSaved(settings);
-            Toast.success($t('De bewaartermijnen zijn opgeslagen.')).show();
+            showDataRetentionSavedToast(hasShorterTerms);
             await pop({ force: true });
-        }
-        catch (e) {
+        } catch (e) {
             errors.errorBox = getDataRetentionErrorBox(e);
         }
         saving.value = false;

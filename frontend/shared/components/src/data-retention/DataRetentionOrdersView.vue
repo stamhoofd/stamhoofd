@@ -68,12 +68,11 @@ import STInputBox from '#inputs/STInputBox.vue';
 import STList from '#layout/STList.vue';
 import SaveView from '#navigation/SaveView.vue';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
-import { Toast } from '#overlays/Toast.ts';
 import DataRetentionMonthsInput from './DataRetentionMonthsInput.vue';
 import DataRetentionOverrideRow from './DataRetentionOverrideRow.vue';
 import { DataRetentionTermsEditor } from './DataRetentionTermsEditor';
 import { saveDataRetentionTerms } from './dataRetentionRequests';
-import { getDataRetentionErrorBox, getDataRetentionErrorField, useDataRetentionContext } from './useDataRetention';
+import { getDataRetentionErrorBox, showDataRetentionSavedToast, getDataRetentionErrorField, useDataRetentionContext } from './useDataRetention';
 
 const props = defineProps<{
     settings: DataRetentionSettings;
@@ -127,12 +126,12 @@ async function save() {
             .filter(key => editor.getOwnTerm(key) !== null);
         editor.validate([...changes.map(c => c.key), ...visibleKeys], retentionContext.value);
 
+        const hasShorterTerms = editor.hasShorterTerms(retentionContext.value);
         const settings = await runFresh(() => saveDataRetentionTerms(context.value, owner, changes));
         props.onSaved(settings);
-        Toast.success($t('De bewaartermijnen zijn opgeslagen.')).show();
+        showDataRetentionSavedToast(hasShorterTerms);
         await pop({ force: true });
-    }
-    catch (e) {
+    } catch (e) {
         errors.errorBox = getDataRetentionErrorBox(e);
     }
     saving.value = false;
