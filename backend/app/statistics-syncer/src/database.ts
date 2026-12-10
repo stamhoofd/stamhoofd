@@ -108,6 +108,7 @@ export function getStatisticsConnection(): DatabaseInstance {
     connection ??= new DatabaseInstance({
         ...getStatisticsPoolOptions(),
         database: getStatisticsDatabaseConfig().DB_DATABASE,
+        poolRole: 'statistics',
     });
     return connection;
 }

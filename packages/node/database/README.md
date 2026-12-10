@@ -123,6 +123,52 @@ also include distinct physical table names supplied by the SQL builder.
 See [SQL builder tracing](../sql/README.md#tracing-built-queries) and
 the [observability guide](../../../contributing/observability.md#traces-which-operation-took-time).
 
+## Pool saturation metrics
+
+When application metrics are enabled, the checkout and query duration
+histograms carry `pool_role` alongside their existing labels. The pool gauges
+use only `pool_role`: `main` for the default pool, `statistics` for the platform
+statistics pool, `migration` for temporary pools that create databases, and
+`other` for unclassified pools. Queries using connections obtained outside the
+wrapper are attributed to `other`. No database names, addresses, SQL or values
+are recorded.
+
+| Metric                                              | Meaning                                                                                               |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `stamhoofd.db.pool.connection_limit`                | Configured limit for the role. Zero means unlimited or no open pools remain.                          |
+| `stamhoofd.db.pool.pending`                         | Wrapper checkouts awaiting a connection, including new connections still opening.                     |
+| `stamhoofd.db.pool.oldest_pending.milliseconds`     | Age of the oldest checkout attempt still waiting.                                                     |
+| `stamhoofd.db.pool.checked_out`                     | Connections held by ordinary queries, transactions, or callers of `DatabaseInstance.getConnection()`. |
+| `stamhoofd.db.pool.oldest_checked_out.milliseconds` | Age of the longest-held checkout, including ordinary queries.                                         |
+| `stamhoofd.db.pool.transactions`                    | `DatabaseInstance.beginTransaction()` calls holding a checkout.                                       |
+| `stamhoofd.db.pool.oldest_transaction.milliseconds` | Age of the oldest transaction checkout, from before `BEGIN` through connection cleanup.               |
+
+Read `pending` alongside `checked_out` and `connection_limit`. For example,
+if all ten connections are checked out and three requests are pending, the
+pool is full. A rising `oldest_pending` shows that at least one request keeps
+waiting. Check `oldest_transaction` to see whether a long transaction could
+be holding a connection. Transactions are already included in `checked_out`.
+
+Within a process, the gauges sum counts and take the maximum age across pools
+of the same role. One pool can be full even if another has spare capacity.
+An idle role reports zero activity and zero age. The gauges include operations
+that have not settled, such as stuck queries, transaction callbacks, or
+`BEGIN`, commit and rollback calls. They measure application-held connections;
+a lease remains visible if its socket is lost while application work still
+holds it. Work waiting for a transaction's checkout appears as pending until
+the connection arrives. After-commit handlers run after the lease has ended.
+
+Queries that borrow an explicit or transaction connection use its original pool
+role without counting it twice. Ordinary queries and transactions release their
+own checkouts. Callers of `getConnection()` must release or destroy the returned
+connection themselves. The wrapper tracks that cleanup even when mysql2 hands
+the connection directly to another caller without emitting a pool release event.
+
+These measurements do not depend on trace sampling and run without querying
+MySQL at scrape time. Raw driver pool operations and transactions created
+outside `DatabaseInstance.beginTransaction()` are outside the respective
+gauges' coverage.
+
 ## Running tests
 
 To run tests, make sure you create a .env file first. Setup a test database and run the migrations first.

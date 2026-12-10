@@ -5,6 +5,7 @@ import type { Histogram } from '@opentelemetry/api';
 import fs from 'fs';
 import { AsyncLocalStorage } from 'async_hooks';
 import mysql from 'mysql2/promise';
+import { DatabasePoolMetrics, type PoolRole } from './DatabasePoolMetrics.js';
 import type { DatabaseStoredValue } from './DatabaseStoredValue.js';
 
 const logger = logs.getLogger('@stamhoofd/node-database');
@@ -42,6 +43,8 @@ export type PoolOptions = {
     database?: string | null; // set to null to not use a default database
     /** Maximum concurrent connections. Zero is unlimited; omit to use DB_CONNECTION_LIMIT. */
     connectionLimit?: number;
+    /** Fixed telemetry role, preserved on reload unless explicitly changed. */
+    poolRole?: PoolRole;
     multipleStatements?: boolean;
     charset?: string;
     useSSL?: boolean;
@@ -73,6 +76,7 @@ type Transaction = {
 export class DatabaseInstance {
     pool: mysql.Pool;
     debug = false;
+    private poolMetrics: DatabasePoolMetrics;
 
     /// Holds the transaction that is currently running for the active async context (if any). Work that
     /// was started inside it without being awaited keeps it after it ended, so it tracks its state.
@@ -100,7 +104,7 @@ export class DatabaseInstance {
     /// The instance built from the environment variables. Only created once something uses it, so a
     /// service that talks to another database doesn't need a default one configured.
     static get default(): DatabaseInstance {
-        DatabaseInstance.defaultInstance ??= new DatabaseInstance();
+        DatabaseInstance.defaultInstance ??= new DatabaseInstance({ poolRole: 'main' });
         return DatabaseInstance.defaultInstance;
     }
 
@@ -161,6 +165,12 @@ export class DatabaseInstance {
                 : undefined,
             allowPublicKeyRetrieval: !settings.useSSL && settings.allowPublicKeyRetrieval,
         });
+        const role = options.poolRole ?? this.poolMetrics?.role ?? 'other';
+        this.poolMetrics?.close();
+        this.poolMetrics = new DatabasePoolMetrics(
+            role,
+            Number.isNaN(settings.connectionLimit) ? 10 : settings.connectionLimit,
+        );
         this.debug = options?.debug ?? false;
 
         if (this.debug) {
@@ -198,7 +208,7 @@ export class DatabaseInstance {
     }
 
     async reload(options: PoolOptions = {}): Promise<void> {
-        await this.pool.end();
+        await this.end();
         this.createPool(options);
     }
 
@@ -206,12 +216,29 @@ export class DatabaseInstance {
         this.debug = enabled;
     }
 
+    /** The caller owns this checkout and must release or destroy it when finished. */
     async getConnection(): Promise<mysql.PoolConnection> {
-        // Todo: use the settings here to provide a good connection pool
-        return await this.traceOperation(
+        const metrics = this.poolMetrics;
+        const connection = await this.acquireConnection();
+        return metrics.callerLease(connection);
+    }
+
+    private acquireConnection(): Promise<mysql.PoolConnection> {
+        const pool = this.pool;
+        const metrics = this.poolMetrics;
+        return this.traceOperation(
             'acquire',
-            () => this.pool.getConnection(),
+            async () => {
+                const finish = metrics.startPending();
+                try {
+                    return await pool.getConnection();
+                } finally {
+                    finish?.();
+                }
+            },
             checkoutDuration,
+            undefined,
+            metrics.role,
         );
     }
 
@@ -294,11 +321,13 @@ export class DatabaseInstance {
         // getTransactionConnection), its own transaction would otherwise keep half of that work
         this.getTransactionConnection();
 
-        const connection = await this.getConnection();
+        const metrics = this.poolMetrics;
+        const connection = await this.acquireConnection();
         const running: Transaction = { connection, state: 'open', warned: false, afterCommit: [] };
         // When the rollback or commit failed, the transaction may still be open on the connection
         let broken = false;
         let result: T;
+        const finish = metrics.startTransaction(connection);
         try {
             await this.traceOperation('begin', () => connection.beginTransaction());
 
@@ -341,10 +370,14 @@ export class DatabaseInstance {
             }
             running.state = 'committed';
         } finally {
-            if (broken) {
-                connection.destroy();
-            } else {
-                connection.release();
+            try {
+                if (broken) {
+                    connection.destroy();
+                } else {
+                    connection.release();
+                }
+            } finally {
+                finish?.();
             }
         }
 
@@ -371,7 +404,12 @@ export class DatabaseInstance {
     }
 
     async end(): Promise<void> {
-        return await this.pool.end();
+        const metrics = this.poolMetrics;
+        try {
+            await this.pool.end();
+        } finally {
+            metrics.close();
+        }
     }
 
     startQuery(): [number, number] {
@@ -409,6 +447,7 @@ export class DatabaseInstance {
         run: () => Promise<T>,
         histogram?: Histogram,
         traceTables?: TraceTables,
+        poolRole?: PoolRole,
     ): Promise<T> {
         try {
             const acquire = operation === 'acquire';
@@ -441,7 +480,9 @@ export class DatabaseInstance {
                     } finally {
                         histogram?.record(
                             performance.now() - start,
-                            acquire ? { outcome } : { operation, outcome },
+                            acquire
+                                ? { outcome, pool_role: poolRole }
+                                : { operation, outcome, pool_role: poolRole },
                         );
                         span.end();
                     }
@@ -466,16 +507,25 @@ export class DatabaseInstance {
         traceTables?: TraceTables,
     ): Promise<[mysql.QueryResult, mysql.FieldPacket[]]> {
         const borrowed = useConnection ?? this.getTransactionConnection();
-        const connection = borrowed ?? (await this.getConnection());
+        const metrics = this.poolMetrics;
+        const connection = borrowed ?? (await this.acquireConnection());
+        const finish = borrowed ? undefined : metrics.startCheckout();
         try {
             return await this.traceOperation(
                 operation,
                 () => connection.query(options),
                 executionDuration,
                 traceTables,
+                borrowed ? DatabasePoolMetrics.roleOf(connection) : metrics.role,
             );
         } finally {
-            if (!borrowed) connection.release();
+            if (!borrowed) {
+                try {
+                    connection.release();
+                } finally {
+                    finish?.();
+                }
+            }
         }
     }
 
