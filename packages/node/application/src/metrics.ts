@@ -44,3 +44,27 @@ onApplicationMeter((meter) => {
         [rss, heapUsed, heapTotal, heapLimit, external],
     );
 });
+
+const eventLoopSampleIntervalMs = 100;
+const eventLoopStallThresholdMs = 50;
+let eventLoopTimer: NodeJS.Timeout | undefined;
+
+onApplicationMeter((meter) => {
+    clearInterval(eventLoopTimer);
+    eventLoopTimer = undefined;
+    if (!meter) return;
+
+    const stalls = meter.createHistogram('stamhoofd.nodejs.event_loop.stall.duration.milliseconds', {
+        description: 'Event-loop timer delays of at least 50 ms beyond the scheduled interval.',
+        unit: 'ms',
+        advice: { explicitBucketBoundaries: [100, 250, 500, 1000, 5000, 30000] },
+    });
+    let nextTickAt = performance.now() + eventLoopSampleIntervalMs;
+    eventLoopTimer = setInterval(() => {
+        const now = performance.now();
+        const delay = now - nextTickAt;
+        // The interval reschedules from the actual tick; missed ticks are not replayed.
+        nextTickAt = now + eventLoopSampleIntervalMs;
+        if (delay >= eventLoopStallThresholdMs) stalls.record(delay);
+    }, eventLoopSampleIntervalMs).unref();
+});
