@@ -70,7 +70,17 @@ two seconds for both exporters to flush. For production, set the endpoints to th
 collector. The collector owns onward routing and vendor credentials.
 
 Set `STAM_METRICS_PORT` in the production runner to expose `/metrics` on
-loopback. Its application-owned meter records pool checkout and driver
+loopback. The `stamhoofd.nodejs.event_loop.delay` gauges report the mean
+(`.mean`), maximum (`.max`) and 99th percentile (`.p99`) delay in milliseconds
+per process since the previous scrape. [Node's monitor](src/metrics.ts) samples
+every 10 ms, so a 35 ms interval represents 25 ms of delay. A scrape with no
+samples omits these gauges.
+
+Compare `.max` with `.p99` to distinguish an isolated pause from repeated
+delays. Read `.p99` per instance; averaging percentiles across replicas
+doesn't give a service-wide percentile.
+
+The application-owned meter records pool checkout and driver
 duration independently of trace export or sampling.
 
 ## Backend exception reporting

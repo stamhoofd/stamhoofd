@@ -1,3 +1,4 @@
+import { monitorEventLoopDelay, type IntervalHistogram } from 'node:perf_hooks';
 import { getHeapStatistics } from 'node:v8';
 import type { Meter } from '@opentelemetry/api';
 
@@ -5,12 +6,13 @@ let current: Meter | undefined;
 const producers = new Set<(meter: Meter | undefined) => void>();
 
 /** Register a process-lifetime producer, whether imported before or after SDK startup. */
-export function onApplicationMeter(producer: (meter: Meter | undefined) => void) {
+export function onApplicationMeter(producer: (meter: Meter | undefined) => void): void {
     producers.add(producer);
     producer(current);
 }
 
-export function setApplicationMeter(meter: Meter | undefined) {
+/** Notify all producers when metrics start, switch meters or stop (`undefined`). */
+export function setApplicationMeter(meter: Meter | undefined): void {
     current = meter;
     for (const producer of producers) producer(meter);
 }
@@ -44,3 +46,49 @@ onApplicationMeter((meter) => {
         [rss, heapUsed, heapTotal, heapLimit, external],
     );
 });
+
+const resolutionMs = 10;
+let eventLoopMonitor: IntervalHistogram | undefined;
+
+/** Node reports elapsed nanoseconds between ticks, including the requested interval. */
+function excessDelayMs(nanoseconds: number): number {
+    return Math.max(0, nanoseconds / 1_000_000 - resolutionMs);
+}
+
+/**
+ * Called when the application meter changes, not on each Prometheus scrape.
+ * Stop the previous monitor on shutdown or before starting one for a replacement
+ * meter, so only one native sampler runs in this process.
+ *
+ * Each scrape reads all three statistics from the same sampling window.
+ * Resetting the histogram clears the samples but keeps the monitor running.
+ * An empty window has no measurements, not zero delay.
+ */
+function configureEventLoopMonitoring(meter: Meter | undefined): void {
+    eventLoopMonitor?.disable();
+    if (!meter) {
+        eventLoopMonitor = undefined;
+        return;
+    }
+
+    const histogram = monitorEventLoopDelay({ resolution: resolutionMs });
+    eventLoopMonitor = histogram;
+    histogram.enable();
+
+    const prefix = 'stamhoofd.nodejs.event_loop.delay';
+    const mean = meter.createObservableGauge(`${prefix}.mean`, { unit: 'ms' });
+    const max = meter.createObservableGauge(`${prefix}.max`, { unit: 'ms' });
+    const p99 = meter.createObservableGauge(`${prefix}.p99`, { unit: 'ms' });
+    meter.addBatchObservableCallback(
+        (result) => {
+            if (histogram !== eventLoopMonitor || !histogram.count) return;
+            result.observe(mean, excessDelayMs(histogram.mean));
+            result.observe(max, excessDelayMs(histogram.max));
+            result.observe(p99, excessDelayMs(histogram.percentile(99)));
+            histogram.reset();
+        },
+        [mean, max, p99],
+    );
+}
+
+onApplicationMeter(configureEventLoopMonitoring);
