@@ -6,6 +6,7 @@ import { MemberUserSyncer } from '../helpers/MemberUserSyncer.js';
 import { SetupStepUpdater } from '../helpers/SetupStepUpdater.js';
 import { DeletionLogService } from './DeletionLogService.js';
 import { GroupService } from './GroupService.js';
+import { JudicialRecordService } from './judicial-record/JudicialRecordService.js';
 import { RegistrationService } from './RegistrationService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -41,6 +42,7 @@ export class MemberDeletionService {
                     updateSteps.add(registration.organizationId);
                 }
 
+                await JudicialRecordService.deleteForDeletedMember(member.id);
                 await member.delete();
             }
         } finally {

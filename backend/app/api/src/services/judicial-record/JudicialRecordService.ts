@@ -232,6 +232,14 @@ export class JudicialRecordService {
     }
 
     /**
+     * Must run before the member row is deleted: the cascade drops the record, which is the only place the
+     * object key is kept, so the document could never be found again.
+     */
+    static async deleteForDeletedMember(memberId: string): Promise<void> {
+        await this.removeCurrentRecord(memberId);
+    }
+
+    /**
      * The newer delivery is the one that gets reviewed, so the one it replaces goes, document and all: nobody
      * is going to look at it, and keeping it would mean holding an extract we have no reason for any more.
      */
