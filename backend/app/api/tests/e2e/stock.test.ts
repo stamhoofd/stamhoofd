@@ -1460,11 +1460,11 @@ describe('E2E.Stock', () => {
                 (await Order.getByID(failed[0].id))!.paymentId!,
             ))!;
             await Promise.all([
-                PaymentService.handlePaymentStatusUpdate(
-                    revivedPayment,
+                PaymentService.handlePaymentStatusUpdate({
+                    payment: revivedPayment,
                     organization,
-                    PaymentStatus.Succeeded,
-                ),
+                    status: PaymentStatus.Succeeded,
+                }),
                 stripeMocker.failPayment(lateIntent),
             ]);
 

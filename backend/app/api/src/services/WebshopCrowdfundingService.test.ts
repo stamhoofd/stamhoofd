@@ -426,11 +426,11 @@ describe('WebshopCrowdfundingService', () => {
             });
 
             // This is what PatchPaymentsEndpoint calls when an admin marks the transfer as paid
-            await PaymentService.handlePaymentStatusUpdate(
+            await PaymentService.handlePaymentStatusUpdate({
                 payment,
                 organization,
-                PaymentStatus.Succeeded,
-            );
+                status: PaymentStatus.Succeeded,
+            });
 
             expect(await getCrowdfunding(webshop)).toMatchObject({
                 progressAmount: 10_0000,
@@ -442,21 +442,21 @@ describe('WebshopCrowdfundingService', () => {
             const webshop = await createLifecycleWebshop();
             const { payment } = await placeOrder(webshop, PaymentMethod.Transfer);
 
-            await PaymentService.handlePaymentStatusUpdate(
+            await PaymentService.handlePaymentStatusUpdate({
                 payment,
                 organization,
-                PaymentStatus.Succeeded,
-            );
+                status: PaymentStatus.Succeeded,
+            });
             expect(await getCrowdfunding(webshop)).toMatchObject({
                 progressAmount: 10_0000,
                 pendingAmount: 0,
             });
 
-            await PaymentService.handlePaymentStatusUpdate(
+            await PaymentService.handlePaymentStatusUpdate({
                 payment,
                 organization,
-                PaymentStatus.Failed,
-            );
+                status: PaymentStatus.Failed,
+            });
             expect(await getCrowdfunding(webshop)).toMatchObject({
                 progressAmount: 0,
                 pendingAmount: 0,
@@ -492,11 +492,11 @@ describe('WebshopCrowdfundingService', () => {
 
             const order = (await Order.getByID(response.body[0].id))!;
             const payment = (await Payment.getByID(order.paymentId!))!;
-            await PaymentService.handlePaymentStatusUpdate(
+            await PaymentService.handlePaymentStatusUpdate({
                 payment,
                 organization,
-                PaymentStatus.Succeeded,
-            );
+                status: PaymentStatus.Succeeded,
+            });
 
             expect(await getCrowdfunding(webshop)).toMatchObject({
                 progressAmount: 10_0000,
@@ -508,11 +508,11 @@ describe('WebshopCrowdfundingService', () => {
             const webshop = await createLifecycleWebshop();
             const { order, payment } = await placeOrder(webshop, PaymentMethod.Transfer);
 
-            await PaymentService.handlePaymentStatusUpdate(
+            await PaymentService.handlePaymentStatusUpdate({
                 payment,
                 organization,
-                PaymentStatus.Succeeded,
-            );
+                status: PaymentStatus.Succeeded,
+            });
             expect(await getCrowdfunding(webshop)).toMatchObject({
                 progressAmount: 10_0000,
                 pendingAmount: 0,
@@ -545,11 +545,11 @@ describe('WebshopCrowdfundingService', () => {
         test('enabling crowdfunding recalculates the amounts of existing orders', async () => {
             const webshop = await createLifecycleWebshop(null);
             const { payment } = await placeOrder(webshop, PaymentMethod.Transfer);
-            await PaymentService.handlePaymentStatusUpdate(
+            await PaymentService.handlePaymentStatusUpdate({
                 payment,
                 organization,
-                PaymentStatus.Succeeded,
-            );
+                status: PaymentStatus.Succeeded,
+            });
             await WebshopCrowdfundingService.flush();
 
             expect((await getMeta(webshop)).crowdfunding).toBeNull();

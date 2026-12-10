@@ -447,12 +447,12 @@ export class ApplicationFeeInvoicer {
             return payment;
         });
 
-        await PaymentService.handlePaymentStatusUpdate(
+        await PaymentService.handlePaymentStatusUpdate({
             payment,
-            sellingOrganization,
-            PaymentStatus.Succeeded,
-            ApplicationFeeInvoicer.paidAt(periodStart),
-        );
+            organization: sellingOrganization,
+            status: PaymentStatus.Succeeded,
+            paidAt: ApplicationFeeInvoicer.paidAt(periodStart),
+        });
         await SettlementService.updatePaymentSettlementsForApplicationFeePayment(payment);
     }
 

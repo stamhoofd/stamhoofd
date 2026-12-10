@@ -69,6 +69,17 @@ const logger = logs.getLogger('@stamhoofd/backend');
 
 type LoadedBalanceItemPayment = BalanceItemPayment & { balanceItem: BalanceItem; payment: Payment };
 
+type PaymentStatusUpdate = {
+    /** The payment whose current status is used to determine the transition. */
+    payment: Payment;
+    /** The organization that owns the payment, which may differ from the payer. */
+    organization: Organization;
+    /** The new status. Reapplying the current status has no effect. */
+    status: PaymentStatus;
+    /** Effective payment date on success. Defaults to the time the update is applied. */
+    paidAt?: Date;
+};
+
 export class PaymentService {
     static async updateReversedPaymentsFor(payment: Payment) {
         if (payment.reversingPaymentId) {
@@ -164,12 +175,13 @@ export class PaymentService {
         await BalanceItemService.flushCaches(organization.id);
     }
 
-    static async handlePaymentStatusUpdate(
-        payment: Payment,
-        organization: Organization,
-        status: PaymentStatus,
-        paidAt?: Date,
-    ) {
+    /** Applies a payment status change and updates the linked balances. */
+    static async handlePaymentStatusUpdate({
+        payment,
+        organization,
+        status,
+        paidAt,
+    }: PaymentStatusUpdate): Promise<void> {
         if (payment.status === status) {
             return;
         }
@@ -615,11 +627,11 @@ export class PaymentService {
                                         body: 'Updating Mollie refund status',
                                         attributes: { status },
                                     });
-                                    await this.handlePaymentStatusUpdate(
+                                    await this.handlePaymentStatusUpdate({
                                         payment,
                                         organization,
                                         status,
-                                    );
+                                    });
                                 } else {
                                     logger.emit({
                                         severityNumber: SeverityNumber.ERROR,
@@ -661,7 +673,11 @@ export class PaymentService {
                                     body: 'Updating Stripe payment status',
                                     attributes: { status },
                                 });
-                                await this.handlePaymentStatusUpdate(payment, organization, status);
+                                await this.handlePaymentStatusUpdate({
+                                    payment,
+                                    organization,
+                                    status,
+                                });
                             } catch (error) {
                                 logger.emit({
                                     severityNumber: SeverityNumber.ERROR,
@@ -673,11 +689,11 @@ export class PaymentService {
                                         severityNumber: SeverityNumber.ERROR,
                                         body: 'Manually marking Stripe payment as expired',
                                     });
-                                    await this.handlePaymentStatusUpdate(
+                                    await this.handlePaymentStatusUpdate({
                                         payment,
                                         organization,
-                                        PaymentStatus.Failed,
-                                    );
+                                        status: PaymentStatus.Failed,
+                                    });
                                 }
                             }
                         } else if (payment.provider === PaymentProvider.Mollie) {
@@ -704,11 +720,11 @@ export class PaymentService {
                                         body: 'Updating Mollie payment status',
                                         attributes: { status },
                                     });
-                                    await this.handlePaymentStatusUpdate(
+                                    await this.handlePaymentStatusUpdate({
                                         payment,
                                         organization,
                                         status,
-                                    );
+                                    });
                                 } else {
                                     logger.emit({
                                         severityNumber: SeverityNumber.ERROR,
@@ -719,11 +735,11 @@ export class PaymentService {
                                             severityNumber: SeverityNumber.ERROR,
                                             body: 'Manually marking Mollie payment as expired',
                                         });
-                                        await this.handlePaymentStatusUpdate(
+                                        await this.handlePaymentStatusUpdate({
                                             payment,
                                             organization,
-                                            PaymentStatus.Failed,
-                                        );
+                                            status: PaymentStatus.Failed,
+                                        });
                                     }
                                 }
                             } catch (error) {
@@ -737,11 +753,11 @@ export class PaymentService {
                                         severityNumber: SeverityNumber.ERROR,
                                         body: 'Manually marking Mollie payment as expired',
                                     });
-                                    await this.handlePaymentStatusUpdate(
+                                    await this.handlePaymentStatusUpdate({
                                         payment,
                                         organization,
-                                        PaymentStatus.Failed,
-                                    );
+                                        status: PaymentStatus.Failed,
+                                    });
                                 }
                             }
                         } else if (payment.provider === PaymentProvider.Buckaroo) {
@@ -766,7 +782,11 @@ export class PaymentService {
                                     body: 'Updating Buckaroo payment status',
                                     attributes: { status },
                                 });
-                                await this.handlePaymentStatusUpdate(payment, organization, status);
+                                await this.handlePaymentStatusUpdate({
+                                    payment,
+                                    organization,
+                                    status,
+                                });
                             } catch (error) {
                                 logger.emit({
                                     severityNumber: SeverityNumber.ERROR,
@@ -778,11 +798,11 @@ export class PaymentService {
                                         severityNumber: SeverityNumber.ERROR,
                                         body: 'Manually marking Buckaroo payment as expired',
                                     });
-                                    await this.handlePaymentStatusUpdate(
+                                    await this.handlePaymentStatusUpdate({
                                         payment,
                                         organization,
-                                        PaymentStatus.Failed,
-                                    );
+                                        status: PaymentStatus.Failed,
+                                    });
                                 }
                             }
                         } else if (payment.provider == PaymentProvider.Payconiq) {
@@ -828,7 +848,11 @@ export class PaymentService {
                                     status = PaymentStatus.Failed;
                                 }
 
-                                await this.handlePaymentStatusUpdate(payment, organization, status);
+                                await this.handlePaymentStatusUpdate({
+                                    payment,
+                                    organization,
+                                    status,
+                                });
                             } else {
                                 logger.emit({
                                     severityNumber: SeverityNumber.WARN,
@@ -840,11 +864,11 @@ export class PaymentService {
                                         severityNumber: SeverityNumber.ERROR,
                                         body: 'Manually marking Payconiq payment as expired because not found',
                                     });
-                                    await this.handlePaymentStatusUpdate(
+                                    await this.handlePaymentStatusUpdate({
                                         payment,
                                         organization,
-                                        PaymentStatus.Failed,
-                                    );
+                                        status: PaymentStatus.Failed,
+                                    });
                                 }
                             }
                         } else {
@@ -857,11 +881,11 @@ export class PaymentService {
                                     severityNumber: SeverityNumber.ERROR,
                                     body: 'Manually marking unknown payment as expired',
                                 });
-                                await this.handlePaymentStatusUpdate(
+                                await this.handlePaymentStatusUpdate({
                                     payment,
                                     organization,
-                                    PaymentStatus.Failed,
-                                );
+                                    status: PaymentStatus.Failed,
+                                });
                             }
                         }
                     } else {
@@ -1282,12 +1306,12 @@ export class PaymentService {
         const organization = await Organization.getByID(chargeback.organizationId!, true);
 
         try {
-            await this.handlePaymentStatusUpdate(
-                chargeback,
+            await this.handlePaymentStatusUpdate({
+                payment: chargeback,
                 organization,
-                PaymentStatus.Succeeded,
-                date,
-            );
+                status: PaymentStatus.Succeeded,
+                paidAt: date,
+            });
         } catch (e) {
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
@@ -1322,7 +1346,12 @@ export class PaymentService {
         const organization = await Organization.getByID(refund.organizationId!, true);
 
         try {
-            await this.handlePaymentStatusUpdate(refund, organization, status, date);
+            await this.handlePaymentStatusUpdate({
+                payment: refund,
+                organization,
+                status,
+                paidAt: date,
+            });
         } catch (e) {
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
@@ -1371,7 +1400,7 @@ export class PaymentService {
         for (const refund of pendingRefunds) {
             try {
                 const { status } = await mollieService.getRefundStatus(refund);
-                await this.handlePaymentStatusUpdate(refund, organization, status);
+                await this.handlePaymentStatusUpdate({ payment: refund, organization, status });
             } catch (error) {
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
@@ -1467,12 +1496,12 @@ export class PaymentService {
         // Most refunds are not executed immediately by Mollie (queued/pending/processing): only
         // mark the refund as succeeded once Mollie reports it as refunded. Status changes are
         // picked up via the payment webhook (pollStatus) and the mollie-refunds cron.
-        await this.handlePaymentStatusUpdate(
-            refund,
+        await this.handlePaymentStatusUpdate({
+            payment: refund,
             organization,
-            mollieRefund.status,
-            mollieRefund.createdAt,
-        );
+            status: mollieRefund.status,
+            paidAt: mollieRefund.createdAt,
+        });
 
         return refund;
     }
@@ -2116,11 +2145,11 @@ export class PaymentService {
                 }
             }
         } catch (e) {
-            await PaymentService.handlePaymentStatusUpdate(
+            await PaymentService.handlePaymentStatusUpdate({
                 payment,
                 organization,
-                PaymentStatus.Failed,
-            );
+                status: PaymentStatus.Failed,
+            });
             throw e;
         }
 
@@ -2135,7 +2164,11 @@ export class PaymentService {
             // force update
             const updateTo = payment.status;
             payment.status = PaymentStatus.Created;
-            await PaymentService.handlePaymentStatusUpdate(payment, organization, updateTo);
+            await PaymentService.handlePaymentStatusUpdate({
+                payment,
+                organization,
+                status: updateTo,
+            });
         } else if (
             payment.method === PaymentMethod.Transfer ||
             payment.method === PaymentMethod.PointOfSale ||

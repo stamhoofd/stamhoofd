@@ -201,7 +201,12 @@ async function reconcileRefundStatus(
     }
 
     try {
-        await PaymentService.handlePaymentStatusUpdate(payment, organization, status, createdAt);
+        await PaymentService.handlePaymentStatusUpdate({
+            payment,
+            organization,
+            status,
+            paidAt: createdAt,
+        });
     } catch (error) {
         logger.emit({
             severityNumber: SeverityNumber.ERROR,
