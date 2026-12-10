@@ -6,6 +6,7 @@ import {
     Platform,
 } from '@stamhoofd/models';
 import { SQLWhereSign } from '@stamhoofd/node-sql';
+import type { DataRetentionObjectType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import {
     DataRetentionPlanStatistic,
@@ -112,7 +113,7 @@ export class DataRetentionPlanRunner {
                         ? await planner.planBatch(run.cursor, { executeAt, now, limit: batchSize })
                         : null;
                     if (batch) {
-                        await this.recordDecisions(batch.decisions, periodStart, executeAt);
+                        await this.recordDecisions(batch.decisions, planner.objectTypes, periodStart, executeAt);
                         await this.recordStatistics(batch.statistics ?? [], periodStart, executeAt);
                         run.cursor = batch.cursor;
                         batches += 1;
@@ -273,6 +274,7 @@ export class DataRetentionPlanRunner {
 
     private static async recordDecisions(
         decisions: DataRetentionDecision[],
+        objectTypes: DataRetentionObjectType[],
         periodStart: Date,
         executeAt: Date,
     ) {
@@ -284,7 +286,8 @@ export class DataRetentionPlanRunner {
             (await this.getPeriodPlans(periodStart)).map((plan) => [plan.organizationId, plan]),
         );
 
-        // A batch that ran before but was not saved (e.g. a deploy halfway) is planned again
+        // A batch that ran before but was not saved (e.g. a deploy halfway) is planned again.
+        // Only items of this planner: another type of object can have the same id (audit logs use the organization id).
         const objectIds = [...new Set(decisions.map((decision) => decision.objectId))];
         if (plans.size > 0) {
             await DataRetentionPlannedItem.delete()
@@ -292,6 +295,7 @@ export class DataRetentionPlanRunner {
                     'planId',
                     [...plans.values()].map((plan) => plan.id),
                 )
+                .where('objectType', objectTypes)
                 .where('objectId', objectIds);
         }
 
@@ -351,6 +355,10 @@ export class DataRetentionPlanRunner {
                     .orderBy('periodStart', 'DESC')
                     .first(false);
                 await DataRetentionPlanEmail.send(plan, previous);
+
+                // Only after the email: a plan whose email failed is never executed
+                plan.announcedAt = now;
+                await plan.save();
             }
         }
     }
