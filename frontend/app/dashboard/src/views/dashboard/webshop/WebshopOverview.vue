@@ -800,7 +800,7 @@ function toggleTodoList() {
     }
 }
 
-const canCreateWebshops = computed(() => context.value.organizationAuth.hasAccessRight(AccessRight.OrganizationCreateWebshops));
+const canCreateWebshops = computed(() => context.value.auth.hasAccessRight(AccessRight.OrganizationCreateWebshops));
 
 function duplicateWebshop() {
     if (!canCreateWebshops.value) {
