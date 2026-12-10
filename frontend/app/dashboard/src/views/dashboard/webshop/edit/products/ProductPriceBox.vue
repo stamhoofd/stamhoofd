@@ -123,7 +123,7 @@ import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import LoadingInputBox from '@stamhoofd/components/navigation/LoadingInputBox.vue';
-import { Toast } from '@stamhoofd/components/overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { useGetOfficialUitpasSocialTariff } from '@stamhoofd/components/uitpas/useGetOfficialUitpasSocialTariff.ts';
 import { useGoToUitpasConfiguration } from './useGoToUitpasConfiguration.ts';

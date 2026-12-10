@@ -3,7 +3,7 @@ import { ArrayDecoder, ObjectData, VersionBox, VersionBoxDecoder } from '@stamho
 import type { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { Checkout, DiscountCode, Version } from '@stamhoofd/structures';
 
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { WebshopManager } from './WebshopManager';
 
 /**

@@ -1,7 +1,7 @@
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
-import { Toast } from '@stamhoofd/components/overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { DisplayOptions, NavigationActions } from '@stamhoofd/components/types/NavigationActions';
 import { runDisplayOptions, useNavigationActions } from '@stamhoofd/components/types/NavigationActions';
 import type { Component } from 'vue';

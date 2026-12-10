@@ -4,7 +4,7 @@ import { LimitedFilteredRequest } from '@stamhoofd/structures';
 import PromiseView from '#containers/PromiseView.vue';
 import { useMembersObjectFetcher } from '#fetchers/useMembersObjectFetcher.ts';
 import { useMemberViewLoaders } from '#members/memberViewLoaders.ts';
-import { Toast } from '../../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 export function useShowMember() {
     const memberFetcher = useMembersObjectFetcher();

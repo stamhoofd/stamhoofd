@@ -13,6 +13,7 @@
     },
     "dependencies": {
         "@stamhoofd/frontend-application": "workspace:*",
+        "@stamhoofd/frontend-notifications": "workspace:*",
         "@stamhoofd/browser-navigation": "workspace:*",
         "@stamhoofd/assets": "workspace:*",
         "@stamhoofd/components": "workspace:*",

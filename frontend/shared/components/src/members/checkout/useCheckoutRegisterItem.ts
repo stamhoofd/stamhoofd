@@ -10,7 +10,7 @@ import { loadFamilyIfNeeded } from '#members/hooks/useLoadFamily.ts';
 import { useAppContext } from '../../context/appContext';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
 import { useContext } from '#hooks/useContext.ts';
-import { Toast } from '../../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { DisplayOptions, NavigationActions } from '../../types/NavigationActions';
 import { runDisplayOptions, useNavigationActions } from '../../types/NavigationActions';
 

@@ -100,7 +100,7 @@ import SegmentedControl from '#inputs/SegmentedControl.vue';
 import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import Spinner from '#Spinner.vue';
 import InfiniteObjectFetcherEnd from '#tables/InfiniteObjectFetcherEnd.vue';
 import type { NavigationActions } from '#types/NavigationActions.ts';

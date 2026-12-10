@@ -13,7 +13,7 @@
         "@stamhoofd/common-errors": "workspace:*",
         "@stamhoofd/common-networking": "workspace:*",
         "@stamhoofd/assets": "workspace:*",
-        "@stamhoofd/components": "workspace:*",
+        "@stamhoofd/frontend-notifications": "workspace:*",
         "@stamhoofd/networking": "workspace:*",
         "@stamhoofd/structures": "workspace:*",
         "@stamhoofd/utility": "workspace:*",

@@ -318,7 +318,7 @@ import { useRequiredRegistrationsFilter } from '#registrations/classes/getRequir
 import { useRegistrationInvitationEventListener } from '#registrations/classes/useRegistrationInvitationEventListener.ts';
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import { ContextMenu, ContextMenuItem } from '../overlays/ContextMenu';
-import { Toast } from '../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 import { useInfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import { countAll } from '#tables/classes/ObjectFetcher.ts';

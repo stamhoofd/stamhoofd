@@ -126,7 +126,7 @@ import { useAuth } from '#hooks/useAuth.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { CenteredMessage } from '../../overlays/CenteredMessage';
-import { Toast } from '../../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { usePlatformFamilyManager } from '../PlatformFamilyManager';
 import { SimpleError } from '@stamhoofd/common-errors';
 

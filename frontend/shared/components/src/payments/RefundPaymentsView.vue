@@ -94,7 +94,7 @@ import STInputBox from '#inputs/STInputBox.vue';
 import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
 import SaveView from '#navigation/SaveView.vue';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 const props = withDefaults(
     defineProps<{

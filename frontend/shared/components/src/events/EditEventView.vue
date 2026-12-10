@@ -298,7 +298,7 @@ import TimeInput from '#inputs/TimeInput.vue';
 import UploadButton from '#inputs/UploadButton.vue';
 import WYSIWYGTextInput from '#inputs/WYSIWYGTextInput.vue';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import ImageComponent from '#views/ImageComponent.vue';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, deepSetArray, PatchableArray } from '@stamhoofd/common-encoding';

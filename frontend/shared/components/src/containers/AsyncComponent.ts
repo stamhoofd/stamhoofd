@@ -1,10 +1,9 @@
 import type { ImportRetryMethod } from '@stamhoofd/browser-navigation';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
-
-import { isModuleImportError } from '#errors/isModuleImportError.ts';
+import { isModuleImportError } from '@stamhoofd/frontend-notifications/isModuleImportError';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { sleep } from '@stamhoofd/utility';
-import { Toast } from '../overlays/Toast';
 import ImportErrorView from './ImportErrorView.vue';
 import PromiseView from './PromiseView.vue';
 

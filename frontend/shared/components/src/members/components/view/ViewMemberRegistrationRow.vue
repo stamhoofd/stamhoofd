@@ -72,7 +72,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { computed, getCurrentInstance } from 'vue';
 import { useAppContext } from '../../../context/appContext';
 import { downloadFile } from '../../../helpers/downloadFile.ts';
-import { Toast } from '../../../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useNow } from '#hooks/useNow.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';

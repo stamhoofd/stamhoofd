@@ -31,7 +31,7 @@ import { CountryHelper, MemberDetails, MemberWithRegistrationsBlob } from '@stam
 import { computed } from 'vue';
 import { useCountry } from '#hooks/useCountry.ts';
 import { CenteredMessage } from '../../../overlays/CenteredMessage';
-import { Toast } from '../../../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { usePlatformFamilyManager } from '../../PlatformFamilyManager';
 import MemberDetailWithButton from '../detail/MemberDetailWithButton.vue';
 

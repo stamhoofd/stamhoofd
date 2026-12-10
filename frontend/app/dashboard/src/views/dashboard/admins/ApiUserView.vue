@@ -86,7 +86,7 @@ import EditUserPermissionsBox from '@stamhoofd/components/admins/components/Edit
 import { useAdminLabels } from '@stamhoofd/components/admins/hooks/useAdminLabels';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';

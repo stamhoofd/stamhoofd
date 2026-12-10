@@ -35,7 +35,7 @@ import { useSetupStepTranslations } from '@stamhoofd/components/hooks/useSetupSt
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import ReviewCheckbox from '@stamhoofd/components/ReviewCheckbox.vue';
 import { useReview } from '@stamhoofd/components/useReview.ts';
 import { OrganizationMetaData, OrganizationPrivateMetaData, PrivatePaymentConfiguration, SetupStepType } from '@stamhoofd/structures';

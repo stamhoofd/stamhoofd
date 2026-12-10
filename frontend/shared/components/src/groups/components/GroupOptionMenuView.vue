@@ -17,7 +17,7 @@ import { computed, ref } from 'vue';
 import { useErrors } from '../../errors/useErrors';
 import { usePatch } from '#hooks/usePatch.ts';
 import { CenteredMessage } from '../../overlays/CenteredMessage';
-import { Toast } from '../../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 import GroupOptionMenuBox from './GroupOptionMenuBox.vue';
 

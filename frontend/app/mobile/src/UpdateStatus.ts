@@ -5,7 +5,7 @@ import { AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import { Server } from '@stamhoofd/common-networking';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { MobileRootEventBus } from '@stamhoofd/components/overlays/ModalStackEventBus.ts';
-import { Toast, ToastButton } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast, ToastButton } from '@stamhoofd/frontend-notifications/Toast';
 import type { UpdateOptions } from '@stamhoofd/frontend-platform/AppManager';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { sleep } from '@stamhoofd/utility/Sleep.js';

@@ -75,7 +75,7 @@ import PreviewPanel from '@stamhoofd/components/layout/PreviewPanel.vue';
 import LegalFooter from '@stamhoofd/components/navigation/LegalFooter.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
-import { Toast, ToastButton } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast, ToastButton } from '@stamhoofd/frontend-notifications/Toast';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import ImageComponent from '@stamhoofd/components/views/ImageComponent.vue';
 import CartItemView from '@stamhoofd/components/views/CartItemView.vue';

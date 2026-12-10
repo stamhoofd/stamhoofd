@@ -1,5 +1,5 @@
 import { SimpleError } from '@stamhoofd/common-errors';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { Version } from '@stamhoofd/structures';
 import { OrderIndexedDBIndex } from '../ordersIndexedDBSorters';
 

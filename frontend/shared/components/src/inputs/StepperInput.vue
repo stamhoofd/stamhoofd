@@ -7,7 +7,7 @@
 </template>
 
 <script setup lang="ts">
-import { Toast } from '../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 const model = defineModel<number>({ default: 1 });
 const props = withDefaults(defineProps<{

@@ -77,7 +77,7 @@ import LoadingButton from '@stamhoofd/components/navigation/LoadingButton.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
 import STToolbar from '@stamhoofd/components/navigation/STToolbar.vue';
 import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { fetchAll } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import { useMemberManager } from '@stamhoofd/frontend-application/MemberManager';
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';

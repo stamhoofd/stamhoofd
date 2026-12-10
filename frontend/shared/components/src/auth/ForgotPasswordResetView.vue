@@ -63,7 +63,7 @@ import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import STInputBox from '#inputs/STInputBox.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { Validator } from '#errors/Validator.ts';
 import { LoginHelper } from '@stamhoofd/frontend-application/LoginHelper';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';

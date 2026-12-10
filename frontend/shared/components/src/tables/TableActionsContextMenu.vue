@@ -26,7 +26,7 @@
 import ContextMenuItemView from '#overlays/ContextMenuItemView.vue';
 import ContextMenuLine from '#overlays/ContextMenuLine.vue';
 import ContextMenuView from '#overlays/ContextMenuView.vue';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { computed, getCurrentInstance, onUnmounted, useTemplateRef } from 'vue';
 

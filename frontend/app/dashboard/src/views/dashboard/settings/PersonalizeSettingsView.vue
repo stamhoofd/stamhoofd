@@ -109,7 +109,7 @@ import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganiza
 import ImageInput from '@stamhoofd/components/inputs/ImageInput.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { Validator } from '@stamhoofd/components/errors/Validator.ts';
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import type { Image } from '@stamhoofd/structures';

@@ -113,7 +113,7 @@ import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import LoadingButton from '@stamhoofd/components/navigation/LoadingButton.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { PrivateWebshop } from '@stamhoofd/structures';
 import { Discount, PrivateDiscountCode } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';

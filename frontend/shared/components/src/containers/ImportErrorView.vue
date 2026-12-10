@@ -25,7 +25,7 @@ import { ref, shallowRef } from 'vue';
 
 import LoadingButton from '#navigation/LoadingButton.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 const props = defineProps<{
     /**

@@ -55,7 +55,7 @@ import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vu
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions';
 import STToolbar from '@stamhoofd/components/navigation/STToolbar.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { LoginHelper } from '@stamhoofd/frontend-application/LoginHelper';
 import type { MFAChallengeResponse, MFASetupResponse } from '@stamhoofd/structures';
 import { AppRoute } from '@stamhoofd/structures';

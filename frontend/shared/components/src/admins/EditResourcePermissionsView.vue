@@ -37,7 +37,7 @@ import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { usePop } from '@stamhoofd/browser-navigation';
 import { usePatch } from '#hooks/usePatch.ts';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import Spinner from '#Spinner.vue';
 import { useSwitchablePeriod } from '#hooks/useSwitchablePeriod.ts';
 import { useAuth } from '#hooks/useAuth.ts';

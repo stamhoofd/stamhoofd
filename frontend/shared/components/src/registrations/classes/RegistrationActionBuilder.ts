@@ -21,7 +21,7 @@ import { EmailRecipientSubfilter, ExcelExportType, GroupType, mergeFilters, Regi
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import { Formatter } from '@stamhoofd/utility';
 import { RegistrationsActionBuilder } from '../../members/classes/RegistrationsActionBuilder';
-import { Toast } from '../../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { getSelectableWorkbook } from './getSelectableWorkbook';
 
 export function useDirectRegistrationActions(options?: {

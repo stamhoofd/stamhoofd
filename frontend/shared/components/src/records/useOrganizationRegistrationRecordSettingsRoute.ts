@@ -3,7 +3,7 @@ import { defineRoute } from '@stamhoofd/browser-navigation';
 import { useRequiredOrganization } from '#hooks/useOrganization';
 import { usePlatform } from '#hooks/usePlatform';
 import { usePatchOrganization } from '#organizations/usePatchOrganization';
-import { Toast } from '#overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { Organization, OrganizationMetaData, OrganizationRecordsConfiguration } from '@stamhoofd/structures';
 
 export function useOrganizationRegistrationRecordSettingsRoute(url: string) {

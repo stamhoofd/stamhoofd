@@ -148,7 +148,7 @@ import STListItem from '#layout/STListItem.vue';
 import LoadingButton from '#navigation/LoadingButton.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
 import IconContainer from '#icons/IconContainer.vue';

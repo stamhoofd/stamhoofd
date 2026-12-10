@@ -8,7 +8,7 @@ import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext'
 import type { Group, OrganizationRegistrationPeriod, RegistrationInvitation, RegistrationInvitationRequest } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { CenteredMessage } from '../../overlays/CenteredMessage';
-import { Toast } from '../../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { RegistrationInvitationEvenOrigin } from './useRegistrationInvitationEventListener';
 import { RegistrationInvitationEventBus } from './useRegistrationInvitationEventListener';
 

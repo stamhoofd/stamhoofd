@@ -41,7 +41,7 @@
 <script setup lang="ts">
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { useVisibilityChange } from '#hooks/useVisibilityChange';
-import { Toast } from '#overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import type { DetailedPayableBalance, DetailedPayableBalanceCollection } from '@stamhoofd/structures';
 import { Sorter } from '@stamhoofd/utility';

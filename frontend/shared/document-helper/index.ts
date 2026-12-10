@@ -1,6 +1,6 @@
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
-import { Toast } from '@stamhoofd/components/overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { NetworkManager } from '@stamhoofd/networking/NetworkManager';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';

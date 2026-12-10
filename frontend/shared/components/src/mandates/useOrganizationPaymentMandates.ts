@@ -1,6 +1,6 @@
 import { ErrorBox } from '#errors/ErrorBox';
 import { useContext } from '#hooks/useContext.ts';
-import { Toast } from '#overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, deepSetArray, PatchableArray } from '@stamhoofd/common-encoding';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';

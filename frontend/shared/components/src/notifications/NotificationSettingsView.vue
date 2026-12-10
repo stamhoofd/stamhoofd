@@ -52,7 +52,7 @@ import Checkbox from '#inputs/Checkbox.vue';
 import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useNotificationActions } from './useNotificationActions';
 
 const user = useUser();

@@ -88,7 +88,7 @@ import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganiza
 import { useUser } from '@stamhoofd/components/hooks/useUser';
 import IconContainer from '@stamhoofd/components/icons/IconContainer.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import type { STPackage, STPackageType } from '@stamhoofd/structures';
 import { OrganizationCheckout, PackagePurchases, PaymentCustomer, PaymentMethod, STPackageBundle, STPackageBundleHelper } from '@stamhoofd/structures';

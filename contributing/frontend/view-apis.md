@@ -250,7 +250,7 @@ pending.hide();
 
 The same API works outside Vue setup without component context. Import `ToastButton` from the same module to create a button for `setButton(...)`. Creation does not display a toast until `show()` is called; shown toasts remain visible after the calling component unmounts unless explicitly hidden or automatically dismissed (8 seconds by default, `setHide(null)` disables this).
 
-The old `Toast`, `ToastButton`, and `ToastListener` imports from `components/overlays/Toast` are deprecated but continue to work. Only the import path needs to change. Migrate them when touching a caller, rather than changing unrelated files.
+For listeners, import the `ToastListener` type from `@stamhoofd/frontend-notifications/Toast`.
 
 _Full API: `frontend/shared/notifications/src/Toast.ts`_
 

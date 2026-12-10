@@ -261,7 +261,7 @@ import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
 
 import { CenteredMessage } from '#overlays/CenteredMessage';
-import { Toast } from '#overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { NavigationActions } from '#types/NavigationActions';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';

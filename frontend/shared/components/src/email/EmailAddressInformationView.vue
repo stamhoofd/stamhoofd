@@ -123,7 +123,7 @@ import type { EmailInformation } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
 import IconContainer from '../icons/IconContainer.vue';
 import { CenteredMessage } from '../overlays/CenteredMessage';
-import { Toast } from '../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
 import { useAuth } from '../hooks/useAuth';
 import { useContext } from '../hooks/useContext';

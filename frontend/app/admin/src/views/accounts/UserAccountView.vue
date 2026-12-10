@@ -152,7 +152,7 @@ import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import { useUser } from '@stamhoofd/components/hooks/useUser.ts';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { ActionButton } from '@stamhoofd/components/payments/components/ActionButtonsBox.vue';
 import ActionButtonsBox from '@stamhoofd/components/payments/components/ActionButtonsBox.vue';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';

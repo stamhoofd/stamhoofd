@@ -72,7 +72,7 @@ import { usePlatform } from '@stamhoofd/components/hooks/usePlatform';
 import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization.ts';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { ContextMenu, ContextMenuItem } from '@stamhoofd/components/overlays/ContextMenu';
-import { Toast } from '@stamhoofd/components/overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 import { useFetchOrganizationRegistrationPeriods } from '@stamhoofd/components/hooks/networking/useFetchOrganizationRegistrationPeriods.ts';
 import { GroupType } from '@stamhoofd/structures/GroupType.js';

@@ -51,7 +51,7 @@ import DateSelection from '@stamhoofd/components/inputs/DateSelection.vue';
 import Dropdown from '@stamhoofd/components/inputs/Dropdown.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { PaymentProvider } from '@stamhoofd/structures';
 import { SETTLING_PAYMENT_PROVIDERS } from '@stamhoofd/structures/PaymentSettlement.js';
 import { Formatter } from '@stamhoofd/utility';

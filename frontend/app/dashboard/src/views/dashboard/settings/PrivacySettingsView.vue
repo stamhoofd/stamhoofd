@@ -45,7 +45,7 @@ import RadioGroup from '@stamhoofd/components/inputs/RadioGroup.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { Validator } from '@stamhoofd/components/errors/Validator.ts';
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import type { File } from '@stamhoofd/structures';

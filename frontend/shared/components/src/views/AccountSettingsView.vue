@@ -237,7 +237,7 @@ import STInputBox from '#inputs/STInputBox.vue';
 import LoadingButton from '#navigation/LoadingButton.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { NavigationActions } from '#types/NavigationActions.ts';
 
 import { SimpleErrors } from '@stamhoofd/common-errors';

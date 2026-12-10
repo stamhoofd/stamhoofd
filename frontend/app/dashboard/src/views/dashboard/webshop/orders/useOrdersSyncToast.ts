@@ -1,4 +1,4 @@
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { onBeforeUnmount, watch } from 'vue';
 import { useTicketSync } from '../tickets/useTicketSync';
 import type { WebshopManager } from '../WebshopManager';

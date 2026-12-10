@@ -148,7 +148,7 @@ import { useErrors } from '#errors/useErrors.ts';
 import { useRequiredOrganization } from '#hooks/useOrganization.ts';
 import Dropdown from '#inputs/Dropdown.vue';
 import STInputBox from '#inputs/STInputBox.vue';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';

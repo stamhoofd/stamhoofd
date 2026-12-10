@@ -1,7 +1,7 @@
 import { useAllRegistrationPeriods, useFetchAllRegistrationPeriods } from '#hooks/networking/useFetchRegistrationPeriods';
 import type { Ref } from 'vue';
 import { computed, onMounted, unref } from 'vue';
-import { Toast } from '../../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 export function useRegistrationPeriods() {
     const fetchPeriods = useFetchAllRegistrationPeriods();

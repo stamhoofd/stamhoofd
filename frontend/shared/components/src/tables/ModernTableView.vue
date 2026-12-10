@@ -153,7 +153,7 @@ import Checkbox from '#inputs/Checkbox.vue';
 import BackButton from '#navigation/BackButton.vue';
 import STButtonToolbar from '#navigation/STButtonToolbar.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { Column } from '#tables/classes/Column.ts';
 import type { TableAction, TableActionSelection } from '#tables/classes/TableAction.ts';
 import { AsyncTableAction, MenuTableAction } from '#tables/classes/TableAction.ts';

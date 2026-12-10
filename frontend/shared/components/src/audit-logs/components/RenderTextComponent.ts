@@ -11,7 +11,7 @@ import type { useOrganizationsObjectFetcher } from '#fetchers/useOrganizationsOb
 import type { usePaymentsObjectFetcher } from '#fetchers/usePaymentsObjectFetcher.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useShowMember } from '#members/hooks/useShowMember.ts';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useShowBalanceItem } from '#payments/hooks/useShowBalanceItem.ts';
 import { useShowPayment } from '#payments/hooks/useShowPayment.ts';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';

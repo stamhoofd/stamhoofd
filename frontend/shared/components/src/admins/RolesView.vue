@@ -77,7 +77,7 @@
 import { useDraggableArray } from '#hooks/useDraggableArray.ts';
 import SaveView from '#navigation/SaveView.vue';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { defineRoute, useNavigate, usePop } from '@stamhoofd/browser-navigation';
 import type { PermissionRoleForResponsibility } from '@stamhoofd/structures';

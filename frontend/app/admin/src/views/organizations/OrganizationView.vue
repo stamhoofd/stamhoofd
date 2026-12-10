@@ -243,7 +243,7 @@ import { CenteredMessage, CenteredMessageButton } from '@stamhoofd/components/ov
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import MemberCountSpan from '@stamhoofd/components/members/components/MemberCountSpan.vue';
 import SetupStepRows from '@stamhoofd/components/setupSteps/SetupStepRows.vue';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useBackForward } from '@stamhoofd/components/hooks/useBackForward.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';

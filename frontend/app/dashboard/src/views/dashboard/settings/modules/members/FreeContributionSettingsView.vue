@@ -58,7 +58,7 @@ import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganiza
 import PriceInput from '@stamhoofd/components/inputs/PriceInput.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { Validator } from '@stamhoofd/components/errors/Validator.ts';
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { FreeContributionSettings, Organization, OrganizationMetaData, OrganizationRecordsConfiguration, Version } from '@stamhoofd/structures';

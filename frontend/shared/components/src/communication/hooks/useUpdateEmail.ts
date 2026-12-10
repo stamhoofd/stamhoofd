@@ -1,6 +1,6 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useContext } from '#hooks/useContext.ts';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import { EmailPreview } from '@stamhoofd/structures';

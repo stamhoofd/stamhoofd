@@ -62,7 +62,7 @@ import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
 import { useContext } from '#hooks/useContext.ts';
 import { usePatch } from '#hooks/usePatch.ts';
 import { CenteredMessage } from '../overlays/CenteredMessage';
-import { Toast } from '../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { Formatter } from '@stamhoofd/utility';
 import { ErrorBox } from '../errors/ErrorBox';
 import { markReviewMoment } from '@stamhoofd/frontend-application/markReviewMoment';

@@ -4,7 +4,7 @@ import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent'
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
 import { useContext } from '@stamhoofd/components/hooks/useContext';
-import { Toast } from '@stamhoofd/components/overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { SelectableWorkbook } from '@stamhoofd/frontend-excel-export/SelectableWorkbook';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import type { ExcelExportType, StamhoofdFilter } from '@stamhoofd/structures';

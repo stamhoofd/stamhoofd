@@ -39,7 +39,7 @@ import { MemberDetails, MemberWithRegistrationsBlob } from '@stamhoofd/structure
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 import { CenteredMessage } from '../../../overlays/CenteredMessage';
-import { Toast } from '../../../overlays/Toast';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { usePlatformFamilyManager } from '../../PlatformFamilyManager';
 
 defineOptions({

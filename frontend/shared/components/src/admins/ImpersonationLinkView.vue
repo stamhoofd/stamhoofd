@@ -39,7 +39,7 @@ import { useContext } from '#hooks/useContext.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import STInputBox from '#inputs/STInputBox.vue';
 import SaveView from '#navigation/SaveView.vue';
-import { Toast } from '#overlays/Toast.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 const props = defineProps<{
     user: User;
