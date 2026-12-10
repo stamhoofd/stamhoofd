@@ -11,7 +11,23 @@ import { ViesApi } from './ViesApi.js';
 
 const logger = logs.getLogger('@stamhoofd/vies');
 
-const CacheMonths = 6;
+// After this, we try to refresh a cached result, but keep using it when VIES is unavailable
+const RefreshAfterMonths = 3;
+
+// After this, a cached result is no longer used when VIES is unavailable
+const ExpireAfterMonths = 8;
+
+function monthsAgo(months: number): Date {
+    const date = new Date();
+    const day = date.getDate();
+
+    // Stay in the target month when it is shorter (31 October minus 8 months is 28 February, not 3 March)
+    date.setDate(1);
+    date.setMonth(date.getMonth() - months);
+    const lastDayOfMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+    date.setDate(Math.min(day, lastDayOfMonth));
+    return date;
+}
 
 export class ViesServiceStatic {
     /**
@@ -234,10 +250,7 @@ export class ViesServiceStatic {
     private async isVATNumberValid(country: Country, VATNumber: string): Promise<boolean> {
         const cached = await ViesCachedResult.getByID(VATNumber);
 
-        const freshAfter = new Date();
-        freshAfter.setMonth(freshAfter.getMonth() - CacheMonths);
-
-        if (cached && cached.checkedAt >= freshAfter) {
+        if (cached && cached.checkedAt >= monthsAgo(RefreshAfterMonths)) {
             return cached.result;
         }
 
@@ -245,8 +258,12 @@ export class ViesServiceStatic {
         try {
             result = await ViesApi.checkVATNumber(country, VATNumber);
         } catch (error) {
-            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'VIES error' });
-            if (cached) {
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'VIES error',
+                attributes: { error: error instanceof Error ? error.message : String(error) },
+            });
+            if (cached && cached.checkedAt >= monthsAgo(ExpireAfterMonths)) {
                 return cached.result;
             }
             throw error;
