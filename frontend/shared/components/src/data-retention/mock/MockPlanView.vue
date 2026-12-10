@@ -6,7 +6,7 @@
 
             <p>Dit plan is vastgelegd op 1 januari en wordt uitgevoerd vanaf 1 februari. Er wordt nooit meer gewist dan wat in dit plan staat.</p>
 
-            <p class="style-description">Na het vastleggen kan het zijn dat sommige gegevens toch niet meer gewist worden, bijvoorbeeld door een verlengde termijn of een nieuwe inschrijving. Herbereken het overzicht om te zien wat nu nog gewist wordt. Gegevens die erbij komen, staan ten vroegste in het plan van volgende maand.</p>
+            <p class="style-description">Na het vastleggen kan het zijn dat sommige gegevens toch niet meer gewist worden, bijvoorbeeld door een verlengde termijn of een nieuwe inschrijving. Herbereken het overzicht om te zien wat nu nog gewist wordt. Gegevens die erbij komen, staan ten vroegste in het volgende plan.</p>
             <p class="style-button-bar">
                 <button class="button text" type="button">
                     <span class="icon sync" />
@@ -52,7 +52,7 @@
 
             <hr>
             <h2>Blijft voorlopig bewaard</h2>
-            <p>De termijn was al verstreken toen het plan vastgelegd werd, maar er was nog een reden om te bewaren. Dit staat niet in het plan.</p>
+            <p>De termijn verstrijkt voor de uitvoering, maar er was bij het vastleggen nog een reden om te bewaren. Dit staat niet in het plan.</p>
             <STList>
                 <STListItem v-for="item of held" :key="item.id" :selectable="true" @click="openDetail(item.name)">
                     <h3 class="style-title-list">
@@ -80,9 +80,9 @@ const show = useShow();
 
 const items = [
     { id: 'anonymize', name: 'Leden anonimiseren', description: null, count: 12 },
-    { id: 'nrn', name: 'Rijksregisternummers wissen', description: 'Termijn verkort naar 2 jaar', count: 34 },
+    { id: 'nrn', name: 'Rijksregisternummers wissen', description: null, count: 34 },
     { id: 'registrations', name: 'Inschrijvingen verwijderen', description: null, count: 210 },
-    { id: 'answers', name: 'Antwoorden op verwijderde vragen wissen', description: '3 vragen', count: 120 },
+    { id: 'answers', name: 'Antwoorden op verwijderde vragen wissen', description: null, count: 120 },
     { id: 'orders', name: 'Bestellingen anonimiseren', description: null, count: 88 },
     { id: 'emails', name: 'E-mails verwijderen', description: null, count: 56 },
 ];

@@ -1,7 +1,7 @@
 <template>
     <SaveView title="Documenten" :disabled="false" @save="() => {}">
         <h1>Documenten</h1>
-        <p>De termijn start op het einde van het jaar waarvoor het document gemaakt werd.</p>
+        <p>Na de termijn wordt een document verwijderd. De termijn start op het einde van het jaar waarvoor het document gemaakt werd, of anders op de dag dat het document aangemaakt werd.</p>
 
         <hr>
         <h2>Fiscale attesten</h2>

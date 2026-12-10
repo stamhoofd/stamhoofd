@@ -1,7 +1,7 @@
 <template>
     <SaveView title="Logboek" :disabled="false" @save="() => {}">
         <h1>Logboek</h1>
-        <p>Na de termijn worden regels uit het logboek verwijderd. Wordt iets verwijderd, zoals een lid, inschrijving of bestelling, dan verdwijnen de regels daarover meteen mee, ook als deze termijn nog niet verstreken is.</p>
+        <p>Na de termijn worden regels uit het logboek verwijderd. Wordt iets verwijderd, zoals een lid, e-mail of account, dan verdwijnen de regels daarover meteen mee, ook als deze termijn nog niet verstreken is.</p>
 
         <STInputBox title="Verwijderen na">
             <DataRetentionMonthsInput v-model="base" />
@@ -19,7 +19,7 @@
 
         <hr>
         <p class="style-description-small">
-            Wijzigingen aan bewaartermijnen blijven altijd 5 jaar in het logboek staan.
+            Wijzigingen aan bewaartermijnen en de plannen om gegevens te wissen blijven altijd 5 jaar in het logboek staan.
         </p>
     </SaveView>
 </template>

@@ -5,7 +5,7 @@
         <main>
             <h1>Bewaartermijnen</h1>
             <p>
-                Kies hoe lang gegevens bewaard blijven. Elke maand worden de gegevens die vanaf het eind van de maand verwijderd of geanonimiseerd zullen worden aangekondigd via mail.
+                Kies hoe lang gegevens bewaard blijven. Wat gewist wordt, kondigen we vooraf aan via e-mail.
                 <a :href="$domains.getDocs('bewaartermijnen')" class="inline-link" target="_blank" rel="noopener">Meer info</a>
             </p>
 
@@ -15,7 +15,7 @@
                         <span class="icon calendar" />
                     </template>
                     <h2 class="style-title-list">
-                        Volgende maand (1 februari)
+                        Gewist vanaf 1 februari
                     </h2>
                     <p class="style-description-small">
                         1.240 gegevens worden gewist
@@ -105,7 +105,7 @@ const rows = [
             initialMonths: 24,
         }),
     },
-    { id: 'audit-logs', name: 'Logboek', summary: 'Verwijderen na 2 jaar · 3 soorten 10 jaar', open: () => present(MockAuditLogsView, {}) },
+    { id: 'audit-logs', name: 'Logboek', summary: 'Verwijderen na 2 jaar · 3 soorten met een eigen termijn', open: () => present(MockAuditLogsView, {}) },
     {
         id: 'accounts',
         name: 'Accounts',
