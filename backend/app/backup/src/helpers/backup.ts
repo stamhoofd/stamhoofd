@@ -328,9 +328,10 @@ export async function backup() {
     if (QueueHandler.isRunning('backup')) {
         fullBackup.skip();
         logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Backup already running' });
-        return;
+        return false;
     }
     await fullBackup.run(createFullBackup);
+    return true;
 }
 
 async function createFullBackup() {

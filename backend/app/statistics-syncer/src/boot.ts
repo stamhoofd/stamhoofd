@@ -83,8 +83,10 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     process.on('SIGINT', handleSignal);
 
     const { statisticsCronOptions } = await import('./crons.js');
+    const { refreshStatisticsCompletionMetrics } = await import('./sync-completion-metrics.js');
 
     // This service runs no seeds of its own.
+    void refreshStatisticsCompletionMetrics();
     startCrons(statisticsCronOptions);
 
     await lifecycle.ready();
