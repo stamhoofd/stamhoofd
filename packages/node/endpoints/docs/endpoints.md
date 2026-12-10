@@ -44,6 +44,8 @@ Use `handleResponse` to set a header or change the reply. If encoding or writing
 
 For context that needs to cover parsing through the response write, set `routerServer.wrapHttpRequest`. The wrapper must invoke `handle()`. It can pass a callback `(endpointName)` to `handle` to receive a matched endpoint's class name before the query and body decoders run. Without a match, the callback is not called.
 
+When observing completion, `matchedEndpointName(responseWriter)` reads the same class name from the Node response, including with no wrapper installed. It returns `undefined` if no endpoint matched.
+
 ---
 
 ## Inputs
