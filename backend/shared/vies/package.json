@@ -41,7 +41,7 @@
         "@stamhoofd/models": "workspace:*",
         "@stamhoofd/structures": "workspace:*",
         "@stamhoofd/types": "workspace:*",
-        "axios": "1.21.1",
+        "axios": "1.22.0",
         "jsvat-next": "3.0.4"
     },
     "devDependencies": {
