@@ -3,10 +3,18 @@
     // Also inherited by packages that load vue.d.ts without a workspace dependency on components.
     "tasks": {
         "lint": {
-            "dependsOn": ["$TURBO_EXTENDS$", "@stamhoofd/components#build:types", "@stamhoofd/components#check-inputs"],
+            "dependsOn": [
+                "$TURBO_EXTENDS$",
+                "@stamhoofd/components#build:types",
+                "@stamhoofd/components#check-inputs",
+            ],
         },
         "typecheck": {
-            "dependsOn": ["$TURBO_EXTENDS$", "@stamhoofd/components#build:types", "@stamhoofd/components#check-inputs"],
+            "dependsOn": [
+                "$TURBO_EXTENDS$",
+                "@stamhoofd/components#build:types",
+                "@stamhoofd/components#check-inputs",
+            ],
         },
     },
 }

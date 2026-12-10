@@ -33,6 +33,7 @@ import { CaddyService } from '../services/definitions/caddy-service.js';
 import * as docker from '../services/docker.js';
 import { startSharedServices } from '../services/shared-services.js';
 import { run, RunVerbosity } from './command-runner.js';
+import type { RunOptions } from './command-runner.js';
 import { runValidation } from './validation.js';
 import { step } from './ux.js';
 import { isPortListening } from './port-probe.js';
@@ -207,6 +208,20 @@ export async function buildAll(context: CliContext): Promise<void> {
             ...turboOutputArgs(context),
         ],
         { env: { STAMHOOFD_ENV: context.env } },
+    );
+}
+
+export async function format(context: CliContext, fix: boolean, verbosity = RunVerbosity.Output) {
+    const options: RunOptions = {
+        cwd: context.rootDir,
+        verbosity,
+        output: verbosity === RunVerbosity.Output ? 'always' : 'on-failure',
+    };
+    await run('pnpm', ['exec', 'oxfmt', fix ? '--write' : '--check'], options);
+    await run(
+        'node',
+        [path.join(context.rootDir, 'shared/eslint/bin/format.mjs'), ...(fix ? ['--fix'] : [])],
+        options,
     );
 }
 

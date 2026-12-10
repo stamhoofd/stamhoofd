@@ -34,11 +34,12 @@ describe('check format', () => {
         expect(run).toHaveBeenCalledWith('pnpm', ['exec', 'oxfmt', mode], {
             cwd: '/repo',
             verbosity: RunVerbosity.Output,
+            output: 'always',
         });
         expect(run).toHaveBeenCalledWith(
             'node',
             ['/repo/shared/eslint/bin/format.mjs', ...(mode === '--write' ? ['--fix'] : [])],
-            { cwd: '/repo', verbosity: RunVerbosity.Output },
+            { cwd: '/repo', verbosity: RunVerbosity.Output, output: 'always' },
         );
         expect(run).toHaveBeenCalledTimes(2);
     });
