@@ -4,8 +4,11 @@ import { signInternal } from '@stamhoofd/backend-env';
 import { initializeTelemetry } from '@stamhoofd/node-application';
 import { Router, RouterServer } from '@stamhoofd/node-endpoints';
 import { Version } from '@stamhoofd/structures';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { rm } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
+import { join } from 'node:path';
 import type { Browser } from 'puppeteer';
 import { traceRendererHttpRequest } from '../helpers/traceRendererHttpRequest.js';
 import { FileCache } from '../helpers/FileCache.js';
@@ -149,13 +152,14 @@ describe('render request trace parentage', () => {
 
     test('records the failed render attempt and its retry under the authenticated request', async () => {
         const pdf = vi.fn().mockRejectedValueOnce(new Error('private browser error')).mockResolvedValueOnce(Buffer.from('PDF'));
+        const close = vi.fn();
         const browser = {
             newPage: () => ({
                 setJavaScriptEnabled: vi.fn(),
                 emulateMediaType: vi.fn(),
                 setContent: vi.fn(),
                 pdf,
-                close: vi.fn(),
+                close,
             }),
         } as unknown as Browser;
         vi.spyOn(HtmlToPdfEndpoint, 'useBrowser').mockImplementation(callback => callback(browser));
@@ -176,6 +180,7 @@ describe('render request trace parentage', () => {
         });
         expect(response.status).toBe(200);
         expect(await response.text()).toBe('PDF');
+        expect(close).toHaveBeenCalledTimes(2);
 
         await expect.poll(() => exporter.getFinishedSpans().length).toBe(3);
         const spans = exporter.getFinishedSpans();
@@ -193,5 +198,32 @@ describe('render request trace parentage', () => {
             { code: SpanStatusCode.ERROR },
             { code: SpanStatusCode.UNSET },
         ]);
+    });
+
+    test('renders a signed synthetic document in Chromium over HTTP and caches the PDF', async () => {
+        const html = '<!doctype html><html><body><h1>Renderer smoke test</h1></body></html>';
+        const cacheId = `renderer-smoke-${randomUUID()}`;
+        const timestamp = String(Date.now());
+        const expires = String(Date.now() + 50_000);
+        const grant = signInternal('html-to-pdf', cacheId, timestamp, expires, html);
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                body: renderForm(html, cacheId, timestamp, expires, grant),
+                redirect: 'error',
+                signal: AbortSignal.timeout(20_000),
+            });
+            expect(response.status).toBe(200);
+            expect(response.headers.get('content-type')).toBe('application/pdf');
+            const pdf = Buffer.from(await response.arrayBuffer());
+            expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+            expect(pdf.subarray(-10).toString().trimEnd()).toMatch(/%%EOF$/);
+            expect(await FileCache.read(cacheId, new Date(Number(timestamp)))).toEqual(pdf);
+        } finally {
+            for (const entry of HtmlToPdfEndpoint.browsers) {
+                if (entry) await HtmlToPdfEndpoint.clearBrowser(entry.browser);
+            }
+            await rm(join(STAMHOOFD.CACHE_PATH!, cacheId), { recursive: true, force: true });
+        }
     });
 });
