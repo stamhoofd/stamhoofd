@@ -1,9 +1,12 @@
 import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
+import { onApplicationMeter } from '@stamhoofd/node-application/metrics';
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
 import { DeleteMessageCommand, ReceiveMessageCommand, SQSClient } from '@aws-sdk/client-sqs';
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import type { Counter } from '@opentelemetry/api';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { registerCron } from '@stamhoofd/crons';
+import type { CronJobResult } from '@stamhoofd/crons';
 import { Email, EmailAddress } from '@stamhoofd/email';
 import { AuditLog, EmailRecipient, Organization } from '@stamhoofd/models';
 import {
@@ -18,9 +21,16 @@ import { Email as EmailModel } from '@stamhoofd/models';
 const logger = logs.getLogger('@stamhoofd/backend');
 
 const messageWorker = new WorkerMetrics('ses_message');
-registerCron('checkComplaints', checkComplaints);
-registerCron('checkReplies', checkReplies);
-registerCron('checkBounces', checkBounces);
+let failedAfterAck: Counter | undefined;
+let notificationsProcessed: Counter | undefined;
+onApplicationMeter((meter) => {
+    failedAfterAck = meter?.createCounter('stamhoofd.email.ses.notifications.failed_after_ack');
+    notificationsProcessed = meter?.createCounter('stamhoofd.email.ses.notifications.processed');
+});
+
+registerCron('checkComplaints', checkComplaints, { trackObligation: true });
+registerCron('checkReplies', checkReplies, { trackObligation: true });
+registerCron('checkBounces', checkBounces, { trackObligation: true });
 
 async function saveLog({
     email,
@@ -382,7 +392,7 @@ function getClient() {
 
 type QueueRole = 'bounce' | 'complaint' | 'reply';
 
-async function readFromQueue(queue: QueueRole, queueUrl: string) {
+export async function readFromQueue(queue: QueueRole, queueUrl: string) {
     logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Checking notifications' });
 
     const client = getClient();
@@ -399,24 +409,24 @@ async function readFromQueue(queue: QueueRole, queueUrl: string) {
             logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Received message' });
 
             const finish = messageWorker.start();
-            if (message.ReceiptHandle) {
-                if (STAMHOOFD.environment !== 'development') {
-                    const deleteCmd = new DeleteMessageCommand({
-                        QueueUrl: queueUrl,
-                        ReceiptHandle: message.ReceiptHandle,
-                    });
+            let acknowledged = false;
+            if (message.ReceiptHandle && STAMHOOFD.environment !== 'development') {
+                const deleteCmd = new DeleteMessageCommand({
+                    QueueUrl: queueUrl,
+                    ReceiptHandle: message.ReceiptHandle,
+                });
 
-                    try {
-                        await client.send(deleteCmd);
-                    } catch (error) {
-                        finish?.('error');
-                        throw error;
-                    }
-                    logger.emit({
-                        severityNumber: SeverityNumber.INFO,
-                        body: 'Deleted from queue',
-                    });
+                try {
+                    await client.send(deleteCmd);
+                    acknowledged = true;
+                } catch (error) {
+                    finish?.('error');
+                    throw error;
                 }
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Deleted from queue',
+                });
             }
             didProcess += 1;
 
@@ -429,19 +439,23 @@ async function readFromQueue(queue: QueueRole, queueUrl: string) {
 
                     if (bounce.Message) {
                         const message = JSON.parse(bounce.Message);
-                        step = 'handle';
 
                         // Docs: https://docs.aws.amazon.com/ses/latest/dg/event-publishing-retrieving-sns-contents.html
                         if (message.bounce) {
+                            step = 'handle';
                             await handleBounce(message);
+                            notificationsProcessed?.add(1, { type: 'bounce' });
                             outcome = 'success';
                         } else if (message.complaint) {
+                            step = 'handle';
                             await handleComplaint(message);
+                            notificationsProcessed?.add(1, { type: 'complaint' });
                             outcome = 'success';
                         }
                         // Read message content
                         // https://docs.aws.amazon.com/ses/latest/dg/receiving-email-notifications-contents.html
                         else if (message.mail && message.content && message.receipt) {
+                            step = 'handle';
                             await handleForward(message);
                             outcome = 'success';
                         } else {
@@ -464,6 +478,12 @@ async function readFromQueue(queue: QueueRole, queueUrl: string) {
                 }
             } catch (error) {
                 outcome = 'error';
+                if (acknowledged) {
+                    failedAfterAck?.add(1, { queue, step });
+                }
+                if (step === 'handle') {
+                    void reportException('backend.ses.notification', error);
+                }
                 logger.emit({
                     eventName: 'ses.notification.failed',
                     severityNumber: SeverityNumber.ERROR,
@@ -508,25 +528,25 @@ async function readAllFromQueue(queue: QueueRole, queueUrl: string) {
     return true;
 }
 
-async function checkBounces() {
+async function checkBounces(): Promise<CronJobResult> {
     if (!STAMHOOFD.AWS_ACCESS_KEY_ID || !STAMHOOFD.AWS_BOUNCE_QUEUE_URL) {
-        return;
+        return 'not_configured';
     }
 
     await readAllFromQueue('bounce', STAMHOOFD.AWS_BOUNCE_QUEUE_URL);
 }
 
-async function checkReplies() {
+async function checkReplies(): Promise<CronJobResult> {
     if (!STAMHOOFD.AWS_ACCESS_KEY_ID || !STAMHOOFD.AWS_FORWARDING_QUEUE_URL) {
-        return;
+        return 'not_configured';
     }
 
     await readAllFromQueue('reply', STAMHOOFD.AWS_FORWARDING_QUEUE_URL);
 }
 
-async function checkComplaints() {
+async function checkComplaints(): Promise<CronJobResult> {
     if (!STAMHOOFD.AWS_ACCESS_KEY_ID || !STAMHOOFD.AWS_COMPLAINTS_QUEUE_URL) {
-        return;
+        return 'not_configured';
     }
 
     await readAllFromQueue('complaint', STAMHOOFD.AWS_COMPLAINTS_QUEUE_URL);

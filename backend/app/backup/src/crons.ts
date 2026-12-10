@@ -1,6 +1,7 @@
 import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { registerCron } from '@stamhoofd/crons';
+import type { CronJobResult } from '@stamhoofd/crons';
 import {
     backup,
     backupBinlogs,
@@ -18,25 +19,27 @@ let lastFullBackup: Date | null = null;
 const backupStartTime = '02:00';
 const backupEndTime = '05:00';
 
-async function createBackups() {
+async function createBackups(): Promise<CronJobResult> {
     const now = new Date();
 
     if (lastFullBackup && Formatter.date(now, true) === Formatter.date(lastFullBackup, true)) {
         fullBackup.skip();
-        return;
+        return 'already_completed';
     }
 
     // Check time
     if (Formatter.timeIso(now) < backupStartTime || Formatter.timeIso(now) > backupEndTime) {
         fullBackup.skip();
-        return;
+        return 'outside_window';
     }
 
     logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Creating full backup' });
-    await backup();
-
-    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Full backup created' });
+    const completed = await backup();
     lastFullBackup = now;
+    if (!completed) {
+        return 'already_running';
+    }
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Full backup created' });
 }
 
 async function backupBinLogs() {
@@ -47,7 +50,7 @@ async function backupBinLogs() {
 let lastClean = new Date(0); // on boot
 const cleanInterval = 1000 * 60 * 60 * 4; // every 4 hours
 
-async function clean() {
+async function clean(): Promise<CronJobResult> {
     const now = new Date();
 
     if (now.getTime() - lastClean.getTime() > cleanInterval) {
@@ -59,10 +62,11 @@ async function clean() {
         lastClean = now;
     } else {
         cleanup.skip();
+        return 'not_due';
     }
 }
 
-registerCron('createBackups', createBackups);
-registerCron('backupBinLogs', backupBinLogs);
+registerCron('createBackups', createBackups, { trackObligation: true });
+registerCron('backupBinLogs', backupBinLogs, { trackObligation: true });
 
-registerCron('clean', clean);
+registerCron('clean', clean, { trackObligation: true });

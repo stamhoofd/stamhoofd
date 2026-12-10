@@ -1,6 +1,6 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Database } from '@stamhoofd/node-database';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import {
     BalanceItem,
     BalanceItemPayment,
@@ -115,14 +115,16 @@ export class ApplicationFeeInvoicer {
         ).toJSDate();
     }
 
-    async generateInvoices(sellingOrganization: Organization): Promise<void> {
+    /** Returns false when the selling organization has no company configured. */
+    async generateInvoices(sellingOrganization: Organization): Promise<boolean> {
         if (!sellingOrganization.meta.companies[0]) {
-            return;
+            return false;
         }
 
         await WebmasterReport.group('Aanrekenen applicatiekosten', async () => {
             await this.#billUninvoicedDays(sellingOrganization);
         });
+        return true;
     }
 
     async #billUninvoicedDays(sellingOrganization: Organization): Promise<void> {
@@ -173,6 +175,7 @@ export class ApplicationFeeInvoicer {
                 await platformSync.syncFees({ start: day, end: nextDay });
                 await this.generateInvoicesForDay(sellingOrganization, day);
             } catch (e) {
+                void reportException('backend.invoice.application_fee_day', e);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Invoicing application fees failed for day',
@@ -230,6 +233,7 @@ export class ApplicationFeeInvoicer {
                         orphanedBefore,
                     });
                 } catch (e) {
+                    void reportException('backend.invoice.application_fee_payer', e);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Invoicing application fees failed for payer',

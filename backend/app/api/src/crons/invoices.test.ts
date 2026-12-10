@@ -1,4 +1,5 @@
 import type { BalanceItem, Organization } from '@stamhoofd/models';
+import { setExceptionReporter, SimpleError } from '@stamhoofd/common-errors';
 import {
     BalanceItemFactory,
     BalanceItemPayment,
@@ -16,6 +17,7 @@ import {
     PaymentType,
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
+import { InvoiceService } from '../services/InvoiceService.js';
 import { createInvoicesFor } from './invoices.js';
 
 describe('Cron.invoices', () => {
@@ -130,6 +132,29 @@ describe('Cron.invoices', () => {
         await createInvoicesFor(context.organization);
 
         expect((await Payment.getByID(payment.id))!.invoiceId).not.toBeNull();
+    });
+
+    test('reports an unexpected invoice defect once and keeps expected invoice rejections local', async () => {
+        const context = await init();
+        const payment = await createPayment({ ...context, price: 10_0000, paidAt: lastMonth() });
+        const unexpected = new Error('private invoice failure');
+        const expected = new SimpleError({ code: 'invoice_rejected', message: 'Expected refusal' });
+        const report = vi.fn();
+        const create = vi
+            .spyOn(InvoiceService, 'createFrom')
+            .mockRejectedValueOnce(unexpected)
+            .mockRejectedValueOnce(expected);
+        setExceptionReporter(report);
+        try {
+            await createInvoicesFor(context.organization);
+            await createInvoicesFor(context.organization);
+            expect(create).toHaveBeenCalledTimes(2);
+            expect(report.mock.calls).toEqual([['backend.invoice.create', unexpected]]);
+            expect((await Payment.getByID(payment.id))?.invoiceId).toBeNull();
+        } finally {
+            setExceptionReporter(undefined);
+            create.mockRestore();
+        }
     });
 
     test('a refund on its own is booked with a credit note', async () => {

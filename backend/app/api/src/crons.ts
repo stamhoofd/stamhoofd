@@ -376,12 +376,12 @@ async function checkReservedUntil() {
 }
 
 registerCron('checkExpirationEmails', checkExpirationEmails);
-registerCron('checkReservedUntil', checkReservedUntil);
+registerCron('checkReservedUntil', checkReservedUntil, { trackObligation: true });
 registerCron('checkDNS', checkDNS);
 registerCron('checkWebshopDNS', checkWebshopDNS);
-registerCron('checkPayments', checkPayments);
-registerCron('checkOldPayments', checkOldPayments);
-registerCron('checkOldDirectDebitPayments', checkOldDirectDebitPayments);
+registerCron('checkPayments', checkPayments, { trackObligation: true });
+registerCron('checkOldPayments', checkOldPayments, { trackObligation: true });
+registerCron('checkOldDirectDebitPayments', checkOldDirectDebitPayments, { trackObligation: true });
 
 // Register other crons
 import './crons/index.js';

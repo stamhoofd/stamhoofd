@@ -5,6 +5,8 @@ import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { statisticsCronOptions } from './crons.js';
 import { getStatisticsConnection } from './database.js';
+import { refreshStatisticsCompletionMetrics } from './sync-completion-metrics.js';
+import { writeSyncState } from './sync-state.js';
 
 it('distinguishes failed, completed and gated statistics cycles at the scheduler and stage boundaries', async () => {
     const port = createServer().listen(0, '127.0.0.1');
@@ -20,11 +22,32 @@ it('distinguishes failed, completed and gated statistics cycles at the scheduler
         await waitForCrons();
     }
     try {
+        const lastSucceededAt = new Date('2000-01-01T03:04:05Z');
+        const lastReconciledAt = new Date('2000-01-01T03:05:06Z');
+        await writeSyncState('registrations', {
+            watermark: new Date('1999-01-01T00:00:00Z'),
+            lastSucceededAt,
+            lastReconciledAt,
+        });
+        await refreshStatisticsCompletionMetrics();
+        const completion = (text: string, pass: string) =>
+            text.split('\n').find(
+                (line) =>
+                    line.startsWith(`stamhoofd_statistics_${pass}_last_completed_timestamp`) &&
+                    line.includes('table="registrations"'),
+            )?.split(' ').at(-1);
+        const before = await scrape();
+        expect(completion(before, 'incremental')).toBe(String(lastSucceededAt.getTime() / 1000));
+        expect(completion(before, 'reconciliation')).toBe(String(lastReconciledAt.getTime() / 1000));
+
         vi.spyOn(getStatisticsConnection().pool, 'getConnection').mockRejectedValueOnce(
             new Error('private failure'),
         );
         await tick();
-        const failed = (await scrape())
+        const failedText = await scrape();
+        expect(completion(failedText, 'incremental')).toBe(completion(before, 'incremental'));
+        expect(completion(failedText, 'reconciliation')).toBe(completion(before, 'reconciliation'));
+        const failed = failedText
             .split('\n')
             .filter((l) => l.startsWith('stamhoofd_worker_outcomes_total{') && !l.endsWith('} 0'));
         for (const worker of ['cron_dispatch', 'stats_cycle', 'stats_incremental']) {
@@ -37,6 +60,15 @@ it('distinguishes failed, completed and gated statistics cycles at the scheduler
         );
         await tick();
         await tick();
+        await vi.waitFor(async () => {
+            const text = await scrape();
+            expect(Number(completion(text, 'incremental'))).toBeGreaterThan(
+                lastSucceededAt.getTime() / 1000,
+            );
+            expect(Number(completion(text, 'reconciliation'))).toBeGreaterThan(
+                lastReconciledAt.getTime() / 1000,
+            );
+        });
         const text = await scrape();
         expect(text).not.toContain('private failure');
         const counts = text
