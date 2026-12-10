@@ -24,6 +24,39 @@ On environment problems such as DNS failures, SSL errors, or blank pages, stop a
 
 In CI, `shared/cli/bin/ci-mysql.mjs` starts pulling and provisioning the pinned MySQL image immediately after checkout, alongside dependency installation and app setup. The workflow waits for an authenticated TCP query before running Playwright. The GitHub-hosted runner is discarded at job completion, so MySQL needs no explicit cleanup. The job summary reports total provisioning time and the remaining wait; the `playwright-mysql-startup-<shard>` artifact contains startup logs and status. This bootstrap uses only Node built-ins because dependencies and the compiled CLI are not available yet. Local test database ownership is unchanged.
 
+## Webshop synthetic journey
+
+`synthetics/webshop-checkout.mjs` is a standalone Chromium probe for an existing,
+operator-approved deployment, separate from `stam test e2e`. Use a dedicated
+public fixture on the webshop build's exact permitted browser origin, with cart
+ordering, one free product, no options, seating, or delivery steps, and checkout
+requiring only name and email. Give the probe the canonical URL without a query
+or fragment and explicitly allow the fixture's API, static assets and locale
+origins as needed. Redirects are blocked, and no write requests are sent.
+
+With the workspace's Playwright dependency and Chromium installed, an external
+monitor can run the probe using:
+
+```bash
+STAM_SYNTHETIC_WEBSHOP_ORIGIN=https://shop.example.invalid \
+STAM_SYNTHETIC_WEBSHOP_URL=https://shop.example.invalid/synthetic \
+STAM_SYNTHETIC_READ_ORIGINS=https://api.example.invalid \
+node tests/playwright/synthetics/webshop-checkout.mjs
+```
+
+The probe starts with a fresh browser context, opens the cart, advances through
+customer details, then intercepts and aborts the order request before it goes
+out. It verifies the browser's `failed` submission measurement for that deliberate
+failure. It covers public startup, routing, assets and checkout interactions;
+the existing database-backed E2E cases cover real order creation and payment
+results.
+
+The runner gets one JSON result with fixed stage and outcome values, elapsed time,
+and available mount and intercepted submission timings. The intercepted timing
+is local to the probe and excludes backend latency. On failure or timeout the
+process exits nonzero. Alert on failure or missing successful runs. The probe
+does not retain browser traces, screenshots, console logs or request payloads.
+
 ## CI reports
 
 GitHub Actions runs four shards with two workers per shard. Each runner owns its MySQL, Caddy, DNS, and SSO services. The aggregate `Playwright Tests` check fails if any shard fails or a shard report is missing; other shards continue so their results are still available.

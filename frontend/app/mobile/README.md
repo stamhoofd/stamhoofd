@@ -26,3 +26,15 @@ node frontend/app/mobile/scripts/update-native-dependencies.mjs --check
 ```
 
 App builds still require building the frontend and running `pnpm run sync` from this directory to copy web assets. If that changes the tracked native manifests, run `pnpm install` again before committing.
+
+## Crash and hang coverage
+
+The Capacitor app does not enable the browser exception transport or the browser
+timings. The `capacitor.webview.vue` boundary identifies a JavaScript exception in
+Vue; it does not indicate that an event was uploaded. JavaScript cannot report a
+native process crash or reliably report a native hang.
+
+Use Android Vitals in Google Play Console for Android crash and ANR rates, and
+Xcode Organizer/App Store Connect for iOS native crash and hang diagnostics where
+available. Verify each against the native build version; a WebView bundle can
+change independently through an over-the-air update.
