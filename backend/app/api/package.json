@@ -116,7 +116,7 @@
         "jsonwebtoken": "9.0.3",
         "libphonenumber-js": "1.13.17",
         "luxon": "3.7.2",
-        "mailparser": "3.15.1",
+        "mailparser": "3.15.2",
         "mockdate": "3.0.5",
         "mollie-api-typescript": "1.12.49",
         "mysql2": "3.26.0",
