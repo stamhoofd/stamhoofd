@@ -59,3 +59,13 @@ collector. The collector owns onward routing and vendor credentials.
 Set `STAM_METRICS_PORT` in the production runner to expose `/metrics` on
 loopback. Its application-owned meter records pool checkout and driver
 duration independently of trace export or sampling.
+
+## Backend exception reporting
+
+Set `STAM_ERRORS_ENABLED=1` and provide `STAM_ERRORS_DSN`, `STAM_ERRORS_BRAND`,
+`STAM_ERRORS_RELEASE`, and `STAM_ERRORS_ENVIRONMENT` at runtime. The release must
+match the build whose private source maps were uploaded. If reporting is enabled
+and a required setting is missing or blank, the runner writes a diagnostic to
+stderr and continues startup without exception delivery.
+
+See [Verify application telemetry delivery on staging](https://github.com/stamhoofd/devops/blob/main/verify-application-telemetry.md).

@@ -26,13 +26,12 @@ function collectorLogs(): LogRecordProcessor | undefined {
 }
 
 async function initializeExceptions(service: string) {
-    if (process.env.STAM_ERRORS_ENABLED === '1' && process.env.STAM_ERRORS_DSN) {
-        try {
-            const { configureBackendExceptions } = await import('./exception-delivery.js');
-            return configureBackendExceptions(service);
-        } catch {
-            process.stderr.write('Application exception delivery could not be initialized.\n');
-        }
+    if (process.env.STAM_ERRORS_ENABLED !== '1') return;
+    try {
+        const { configureBackendExceptions } = await import('./exception-delivery.js');
+        return configureBackendExceptions(service);
+    } catch {
+        process.stderr.write('Application exception delivery could not be initialized.\n');
     }
 }
 
@@ -55,6 +54,8 @@ export async function runProduction<T>(application: Application<T>): Promise<T> 
 /** Enable fatal reporting before importing the application; switch identity once it loads. */
 export async function runProductionCommand(): Promise<void> {
     const setService = await initializeExceptions('backend-runner');
+    // The SDK needs generated JS positions for the uploaded release maps.
+    if (setService) process.setSourceMapsEnabled(false);
     await runApplicationCommand((application) => {
         setService?.(application.name);
         return startProduction(application);
