@@ -468,9 +468,9 @@ export class STPackageService {
             body: 'Marking organization packages as restored',
         });
 
-        // Mark all active packages as failed
-        const activePackages = await this.getActivePackages(organizationId);
-        for (const pack of activePackages) {
+        // Also clear removed packages: their status is still merged in updateOrganizationPackages
+        const packages = await STPackage.select().where('organizationId', organizationId).fetch();
+        for (const pack of packages) {
             if (pack.meta.firstFailedPayment || pack.meta.paymentFailedCount) {
                 logger.emit({
                     severityNumber: SeverityNumber.INFO,

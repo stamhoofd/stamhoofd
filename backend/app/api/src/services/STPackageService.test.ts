@@ -2,6 +2,7 @@ import { logs, type LogRecord } from '@opentelemetry/api';
 import { EmailMocker } from '@stamhoofd/email';
 import {
     EmailTemplateFactory,
+    Organization,
     OrganizationFactory,
     STPackage,
     UserFactory,
@@ -245,6 +246,71 @@ describe('STPackageService', () => {
 
             const fromDatabase = await STPackage.getByID(pack.id);
             expect(fromDatabase!.emailCount).toBe(1);
+        });
+    });
+
+    describe('Failed payments', () => {
+        beforeEach(() => {
+            TestUtils.setEnvironment('userMode', 'organization');
+        });
+
+        /**
+         * Last year's package: expired, but not yet removed (removeAt is one month after validUntil),
+         * and this year's renewal.
+         */
+        async function createRenewedPackages(organizationId: string) {
+            const lastYear = await createPackage({
+                organizationId,
+                type: STPackageType.Members,
+                validAt: new Date(Date.now() - 400 * DAY),
+                validUntil: new Date(Date.now() - 10 * DAY),
+                removeAt: new Date(Date.now() + 20 * DAY),
+            });
+            const thisYear = await createPackage({
+                organizationId,
+                type: STPackageType.Members,
+                validAt: new Date(Date.now() - 10 * DAY),
+                validUntil: new Date(Date.now() + 355 * DAY),
+                removeAt: new Date(Date.now() + 385 * DAY),
+            });
+            return { lastYear, thisYear };
+        }
+
+        async function getMembersStatus(organizationId: string) {
+            const organization = await Organization.getByID(organizationId);
+            return organization!.meta.packages.packages.get(STPackageType.Members)!;
+        }
+
+        test('Restoring the balance also clears packages that were removed in the meantime', async () => {
+            const { organization } = await createOrganizationWithAdmin();
+            const { lastYear, thisYear } = await createRenewedPackages(organization.id);
+
+            await STPackageService.markFailedPayment(organization.id);
+
+            // Last year's package passes its removeAt date before the payment is restored
+            lastYear.removeAt = new Date(Date.now() - DAY);
+            await lastYear.save();
+
+            const failedAt = new Date(Date.now() - 30 * DAY);
+            for (const pack of [lastYear, thisYear]) {
+                const p = (await STPackage.getByID(pack.id))!;
+                p.meta.firstFailedPayment = failedAt;
+                await p.save();
+            }
+            await STPackageService.updateOrganizationPackages(organization.id);
+            expect((await getMembersStatus(organization.id)).isActive).toBe(false);
+
+            await STPackageService.markBalanceRestored(organization.id);
+
+            for (const pack of [lastYear, thisYear]) {
+                const after = await STPackage.getByID(pack.id);
+                expect(after!.meta.firstFailedPayment).toBeNull();
+                expect(after!.meta.paymentFailedCount).toBe(0);
+            }
+
+            const status = await getMembersStatus(organization.id);
+            expect(status.firstFailedPayment).toBeNull();
+            expect(status.isActive).toBe(true);
         });
     });
 });
