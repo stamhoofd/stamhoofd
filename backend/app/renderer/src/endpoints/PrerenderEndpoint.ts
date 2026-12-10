@@ -6,6 +6,7 @@ import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { AutoEncoder, field, URLDecoder } from '@stamhoofd/common-encoding';
 import { TrustedIPWhitelist } from '../classes/TrustedIPWhitelist.js';
+import { rendererMetrics } from '../helpers/rendererMetrics.js';
 import { TTLFileCache } from '../helpers/TTLFileCache.js';
 import { BrowserPool } from '../classes/BrowserPool.js';
 
@@ -182,12 +183,18 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
      * Return `null` when page rendering fails and no further retry is allowed.
      */
     static async getUrlHtml(url: string, options: { retryCount: number; startDate: Date }): Promise<Data | null> {
-        const existing = await this.fileCache.checkCache(url, this.CACHE_TTL_MS);
-        if (existing) {
+        const existing = await this.fileCache.checkCache(url, this.CACHE_TTL_MS).catch((error: unknown) => {
+            rendererMetrics.recordCacheOutcome('read_error');
+            throw error;
+        });
+        if (existing === null) {
+            rendererMetrics.recordCacheOutcome('miss');
+        } else {
             try {
                 const d = JSON.parse(existing);
 
                 if (typeof d === 'object' && d !== null && 'html' in d && 'statusCode' in d && 'headers' in d) {
+                    rendererMetrics.recordCacheOutcome('hit');
                     return d;
                 } else {
                     logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Invalid cached prerender data' });
@@ -195,10 +202,11 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
             } catch (error) {
                 logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Prerender cache read failed', attributes: { errorType: errorDiagnostics(error).errorType } });
             }
+            rendererMetrics.recordCacheOutcome('invalid');
         }
 
         const response = await BrowserPool.useBrowser(browser =>
-            BrowserPool.usePage(browser, async (page) => {
+            BrowserPool.usePage(browser, 'prerender', async (page) => {
                 await page.setUserAgent({
                     userAgent: 'prerender',
                 });
@@ -307,17 +315,21 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
             }).catch((error: unknown) => {
                 logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to render URL', attributes: { errorType: errorDiagnostics(error).errorType } });
                 return null;
-            }),
-        );
+            }), 'prerender');
 
         // Retry logic
         if (response === null && options.retryCount > 0 && Date.now() - options.startDate.getTime() < 15000) {
+            rendererMetrics.recordRetry('prerender');
             return this.getUrlHtml(url, { ...options, retryCount: options.retryCount - 1 });
         }
 
         // Store in cache
         if (response !== null) {
-            await this.fileCache.cacheFile(url, JSON.stringify(response));
+            await this.fileCache.cacheFile(url, JSON.stringify(response)).catch((error: unknown) => {
+                rendererMetrics.recordCacheOutcome('write_error');
+                throw error;
+            });
+            rendererMetrics.recordCacheOutcome('stored');
             return response;
         }
         return null;

@@ -5,6 +5,7 @@ import { BrowserPool } from './BrowserPool.js';
 function mockBrowser(): Browser {
     return {
         connected: true,
+        once: vi.fn<Browser['once']>(),
         close: vi.fn<Browser['close']>().mockResolvedValue(undefined),
     } as unknown as Browser;
 }
@@ -19,15 +20,15 @@ test('replaces a browser before attempt 51, including failed attempts', async ()
     const launch = vi.spyOn(puppeteer, 'launch').mockResolvedValueOnce(first).mockImplementation(async () => mockBrowser());
     await expect(BrowserPool.useBrowser(async () => {
         throw new Error('render failed');
-    })).rejects.toThrow('render failed');
+    }, 'pdf')).rejects.toThrow('render failed');
     const identify = async (browser: Browser): Promise<Browser> => browser;
     for (let i = 1; i < 50; i++) {
-        expect(await BrowserPool.useBrowser(identify)).toBe(first);
+        expect(await BrowserPool.useBrowser(identify, 'pdf')).toBe(first);
     }
     expect(first.close).not.toHaveBeenCalled();
     const replacement = mockBrowser();
     launch.mockResolvedValueOnce(replacement);
-    expect(await BrowserPool.useBrowser(identify)).toBe(replacement);
+    expect(await BrowserPool.useBrowser(identify, 'pdf')).toBe(replacement);
     expect(first.close).toHaveBeenCalledOnce();
 });
 
@@ -44,8 +45,8 @@ test('dispatches queued work in order to the first available browser', async () 
     const busy = Array.from({ length: 4 }, (_, i) => BrowserPool.useBrowser(async (browser) => {
         await (i === 1 ? secondGate : gate);
         return browser;
-    }));
-    const queued = [5, 6].map(id => BrowserPool.useBrowser(async browser => ({ id, browser })));
+    }, 'pdf'));
+    const queued = [5, 6].map(id => BrowserPool.useBrowser(async browser => ({ id, browser }), 'prerender'));
     try {
         releaseSecond();
         const second = await busy[1];
