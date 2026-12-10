@@ -42,17 +42,18 @@ type Attachment = {
  * Sends an email to its recipients: queueing, the per-recipient send and resuming an interrupted send.
  */
 export class EmailSendService {
-    static async queueForSending(email: Email, waitForSending = false) {
+    /**
+     * Start a new queue age for a draft or an explicitly retried failed send.
+     * Resuming an existing send keeps its original enqueue time.
+     */
+    static async queueForSending(email: Email, waitForSending = false): Promise<Email | null> {
         logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Queueing email for sending' });
         email.throwIfNotReadyToSend();
         email.throwIfNoUnsubscribeButton();
         await email.lock(async (upToDate) => {
-            if (upToDate.status === EmailStatus.Draft) {
+            if (upToDate.status === EmailStatus.Draft || upToDate.status === EmailStatus.Failed) {
                 upToDate.status = EmailStatus.Queued;
-            }
-            if (upToDate.status === EmailStatus.Failed) {
-                // Retry failed email
-                upToDate.status = EmailStatus.Queued;
+                upToDate.queuedAt = new Date();
             }
             await upToDate.save();
         });

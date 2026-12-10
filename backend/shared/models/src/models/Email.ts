@@ -222,6 +222,10 @@ export class Email extends QueryableModel {
     @column({ type: 'json', decoder: new ArrayDecoder(EmailAttachment) })
     attachments: EmailAttachment[] = [];
 
+    /** When this send entered the durable queue; reset on manual requeue, preserved while sending. */
+    @column({ type: 'datetime', nullable: true })
+    queuedAt: Date | null = null;
+
     @column({
         type: 'datetime',
         nullable: true,

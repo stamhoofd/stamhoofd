@@ -118,6 +118,29 @@ async function buildFailEmail(
 }
 
 describe('EmailSendService', () => {
+    it.each([EmailStatus.Queued, EmailStatus.Sending, EmailStatus.Failed])(
+        'only resets the original queue time when retrying a failed send from %s',
+        async (status) => {
+            const model = await buildEmail({ recipients: [], status });
+            const original = new Date('2020-01-01T00:00:00Z');
+            model.queuedAt = original;
+            await model.save();
+            const resume = vi.spyOn(EmailSendService, 'resumeSending').mockResolvedValue(model);
+            try {
+                await EmailSendService.queueForSending(model, true);
+            } finally {
+                resume.mockRestore();
+            }
+            await model.refresh();
+            if (status === EmailStatus.Failed) {
+                expect(model.queuedAt?.getTime()).toBeGreaterThan(original.getTime());
+                expect(model.status).toBe(EmailStatus.Queued);
+            } else {
+                expect(model.queuedAt).toEqual(original);
+            }
+        },
+    );
+
     it('Correctly whitelists email recipients', async () => {
         TestUtils.setEnvironment('WHITELISTED_EMAIL_DESTINATIONS', [
             '*@stamhoofd-allowed-domain-tests.be',
@@ -147,6 +170,7 @@ describe('EmailSendService', () => {
         expect(model.emailErrors).toBe(null);
         expect(model.recipientsErrors).toBe(null);
         expect(model.status).toBe(EmailStatus.Sent);
+        expect(model.queuedAt).toBeInstanceOf(Date);
         expect(await EmailMocker.getSucceededCount()).toBe(1);
         expect(await EmailMocker.getFailedCount()).toBe(0); // never tried to send any failed emails (whitelist)
 
