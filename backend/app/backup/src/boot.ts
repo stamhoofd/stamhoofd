@@ -3,7 +3,7 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { waitForListening, type ApplicationLifecycle } from '@stamhoofd/node-application';
 import { CORSPreflightEndpoint, Router, RouterServer } from '@stamhoofd/node-endpoints';
-import { CORSMiddleware, LogMiddleware } from '@stamhoofd/backend-middleware';
+import { CORSMiddleware, httpOperationFamily, LogMiddleware } from '@stamhoofd/backend-middleware';
 import { startCrons, stopCrons, waitForCrons } from '@stamhoofd/crons';
 import { cleanBackups } from './helpers/backup.js';
 
@@ -34,7 +34,7 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
     routerServer.addResponseMiddleware(CORSMiddleware);
 
     routerServer.listen(STAMHOOFD.PORT ?? 9090);
-    observeHttpServer(routerServer.server);
+    observeHttpServer(routerServer.server, httpOperationFamily);
 
     if (routerServer.server) {
         // Default timeout is a bit too short

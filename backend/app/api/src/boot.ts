@@ -4,6 +4,7 @@ import { ApplicationLifecycle } from '@stamhoofd/node-application';
 import { CORSPreflightEndpoint, Router, RouterServer } from '@stamhoofd/node-endpoints';
 import {
     CORSMiddleware,
+    httpOperationFamily,
     LogMiddleware,
     traceHttpRequest,
     VersionMiddleware,
@@ -214,7 +215,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     AuditLog.requestIpResolver = () => AuditLogService.getRequestIp();
 
     routerServer.listen(STAMHOOFD.PORT ?? 9090);
-    observeHttpServer(routerServer.server);
+    observeHttpServer(routerServer.server, httpOperationFamily);
 
     const hrend = process.hrtime(bootTime);
     logger.emit({
