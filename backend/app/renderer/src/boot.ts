@@ -1,7 +1,7 @@
 import { observeHttpServer } from '@stamhoofd/node-application/http-metrics';
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
-import { CORSPreflightEndpoint, Router, RouterServer } from '@stamhoofd/node-endpoints';
+import { CORSPreflightEndpoint, matchedEndpointName, Router, RouterServer } from '@stamhoofd/node-endpoints';
 import type { ApplicationLifecycle } from '@stamhoofd/node-application';
 import { I18n } from '@stamhoofd/backend-i18n';
 import { CORSMiddleware, registerHttpRequestLogs } from '@stamhoofd/backend-middleware';
@@ -44,7 +44,7 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
     routerServer.addResponseMiddleware(CORSMiddleware);
 
     routerServer.listen(STAMHOOFD.PORT ?? 9090);
-    observeHttpServer(routerServer.server);
+    observeHttpServer(routerServer.server, matchedEndpointName);
 
     // Monitor CPU load and memory so the /health endpoint can report an overloaded renderer as unhealthy.
     if (STAMHOOFD.environment !== 'development' && STAMHOOFD.environment !== 'test') {

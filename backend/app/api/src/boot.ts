@@ -1,7 +1,12 @@
 import { observeHttpServer } from '@stamhoofd/node-application/http-metrics';
 import { Column, Database, Migration } from '@stamhoofd/node-database';
 import { ApplicationLifecycle } from '@stamhoofd/node-application';
-import { CORSPreflightEndpoint, Router, RouterServer } from '@stamhoofd/node-endpoints';
+import {
+    CORSPreflightEndpoint,
+    matchedEndpointName,
+    Router,
+    RouterServer,
+} from '@stamhoofd/node-endpoints';
 import {
     CORSMiddleware,
     registerHttpRequestLogs,
@@ -213,7 +218,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     AuditLog.requestIpResolver = () => AuditLogService.getRequestIp();
 
     routerServer.listen(STAMHOOFD.PORT ?? 9090);
-    observeHttpServer(routerServer.server);
+    observeHttpServer(routerServer.server, matchedEndpointName);
 
     const hrend = process.hrtime(bootTime);
     logger.emit({
