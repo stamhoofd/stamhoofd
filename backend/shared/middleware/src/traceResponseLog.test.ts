@@ -14,7 +14,7 @@ import {
     SimpleLogRecordProcessor,
 } from '@opentelemetry/sdk-logs';
 import { AlwaysOffSampler, TracerProvider } from '@opentelemetry/sdk-trace';
-import { Router, RouterServer } from '@stamhoofd/node-endpoints';
+import { Endpoint, type Request, Router, RouterServer } from '@stamhoofd/node-endpoints';
 import { EventEmitter, once } from 'node:events';
 import { createServer } from 'node:http';
 import { expect, it } from 'vitest';
@@ -44,7 +44,26 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
     const release = once(events, 'release');
     let failureSpan: SpanContext | undefined;
 
-    const routerServer = new RouterServer(new Router());
+    class FailureEndpoint extends Endpoint<object, never, undefined, undefined> {
+        protected override queryDecoder = {
+            decode(): never {
+                throw new Error('private decoder error');
+            },
+        };
+
+        protected doesMatch(request: Request): [true, object] | [false] {
+            const params = Endpoint.parseParameters(request.url, '/failure/@id', { id: String });
+            return params ? [true, params] : [false];
+        }
+
+        async handle(): Promise<never> {
+            throw new Error('unreachable');
+        }
+    }
+
+    const router = new Router();
+    router.endpoints.push(new FailureEndpoint());
+    const routerServer = new RouterServer(router);
     routerServer.wrapHttpRequest = (req, res, handle) =>
         traceHttpRequest(req, res, handle, { defer: (request) => request.method === 'POST' });
     routerServer.addRequestMiddleware(LogMiddleware);
@@ -81,7 +100,7 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
     routerServer.addResponseMiddleware({
         /** Forces a server error on the failure path to exercise warning-level logging. */
         handleResponse(request, response) {
-            if (request.url === '/failure') response.status = 503;
+            if (request.url.startsWith('/failure/')) response.status = 503;
         },
     });
     const server = createServer(routerServer.requestListener.bind(routerServer)).listen(
@@ -93,7 +112,7 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
         const address = server.address();
         if (!address || typeof address === 'string') throw new Error('Expected a TCP listener');
         const url = `http://127.0.0.1:${address.port}/v1`;
-        const failed = fetch(`${url}/failure`, { method: 'POST' });
+        const failed = fetch(`${url}/failure/private-id?token=private-query`, { method: 'POST' });
         await verified;
         const abort = new AbortController();
         const aborted = fetch(`${url}/abort`, { method: 'POST', signal: abort.signal });
@@ -128,6 +147,7 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
         expect(failedResponse.attributes).toEqual({
             'http.request.method': 'POST',
             'http.response.status_code': 503,
+            'stamhoofd.endpoint.name': 'FailureEndpoint',
             elapsedMs: expect.any(Number),
         });
         expect(failedResponse.severityNumber).toBe(SeverityNumber.ERROR);

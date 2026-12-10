@@ -6,14 +6,17 @@ import { initializeTelemetry } from './telemetry.js';
 
 it('counts wire completions once, including a streaming client disconnect, without request data', async () => {
     let streaming!: ServerResponse;
+    const families = new WeakMap<ServerResponse, string>();
     const app = createServer((req, res) => {
         if (req.method === 'POST') {
+            families.set(res, 'render');
             streaming = res;
             res.write('streaming');
         } else if (req.method === 'PUT') {
             res.on('error', () => res.end());
             res.emit('error', new Error('private-stream-error'));
         } else {
+            if (req.method === 'HEAD') families.set(res, 'health');
             const status = req.method === 'HEAD' ? 204 : req.method === 'PROPFIND' ? 503 : 404;
             res.writeHead(status).end();
         }
@@ -32,7 +35,7 @@ it('counts wire completions once, including a streaming client disconnect, witho
     const metrics = initializeTelemetry('renderer');
     const scrape = async () => (await fetch(`http://127.0.0.1:${address.port}/metrics`)).text();
     try {
-        observeHttpServer(app);
+        observeHttpServer(app, (response) => families.get(response) ?? 'unmatched');
         observeHttpServer(app);
         app.listen(0, '127.0.0.1');
         await once(app, 'listening');
@@ -59,16 +62,17 @@ it('counts wire completions once, including a streaming client disconnect, witho
                 line.startsWith('stamhoofd_http_request_duration_milliseconds_count{'),
             );
         expect(counts).toHaveLength(5);
-        for (const [method, status] of [
-            ['POST', 'aborted'],
-            ['PUT', 'aborted'],
-            ['GET', '4xx'],
-            ['HEAD', '2xx'],
-            ['_OTHER', '5xx'],
+        for (const [method, status, family] of [
+            ['POST', 'aborted', 'render'],
+            ['PUT', 'aborted', 'unmatched'],
+            ['GET', '4xx', 'unmatched'],
+            ['HEAD', '2xx', 'health'],
+            ['_OTHER', '5xx', 'unmatched'],
         ]) {
-            expect(counts.find((line) => line.includes(`method="${method}"`))).toMatch(
-                new RegExp(`status_class="${status}".*\\} 1$`),
-            );
+            const sample = counts.find((line) => line.includes(`method="${method}"`));
+            expect(sample).toContain(`status_class="${status}"`);
+            expect(sample).toContain(`operation_family="${family}"`);
+            expect(sample).toMatch(/\} 1$/);
         }
         const streamed = text
             .split('\n')

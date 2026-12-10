@@ -55,6 +55,7 @@ describe.skipIf(!process.env.STAM_BACKEND_METRICS_SMOKE)('compiled HTTP metrics'
                     OTEL_EXPORTER_OTLP_ENDPOINT: '',
                     OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: '',
                     OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: '',
+                    OTEL_TRACES_SAMPLER: 'parentbased_always_off',
                 },
                 stdio: ['ignore', 'pipe', 'pipe'],
             });
@@ -88,9 +89,33 @@ describe.skipIf(!process.env.STAM_BACKEND_METRICS_SMOKE)('compiled HTTP metrics'
                 );
                 await response.text();
                 const text = await scrape();
-                expect(text).toMatch(/stamhoofd_http_request_duration_milliseconds_count\{.*\} 1/);
-                expect(text).toContain(`status_class="${Math.floor(response.status / 100)}xx"`);
-                expect(text).not.toContain('private-smoke');
+                const countSamples = (samples: string) =>
+                    samples
+                        .split('\n')
+                        .filter((line) =>
+                            line.startsWith('stamhoofd_http_request_duration_milliseconds_count{'),
+                        );
+                const counts = countSamples(text);
+                expect(counts).toHaveLength(1);
+                const family = service === 'redirecter' ? 'redirect' : 'unmatched';
+                expect(counts[0]).toContain(`operation_family="${family}"`);
+                expect(counts[0]).toContain(`status_class="${Math.floor(response.status / 100)}xx"`);
+                expect(counts[0]).toMatch(/\} 1$/);
+                if (service !== 'redirecter') {
+                    const health = await fetch(
+                        `http://127.0.0.1:${app}/v1/health?key=canary-health-key`,
+                    );
+                    expect(health.status).toBe(401);
+                    await health.text();
+                    const healthMetrics = await scrape();
+                    const sample = countSamples(healthMetrics).find((line) =>
+                        line.includes('operation_family="health"'),
+                    );
+                    expect(sample).toContain('status_class="4xx"');
+                    expect(sample).toMatch(/\} 1$/);
+                    expect(healthMetrics).not.toContain('canary-health-key');
+                }
+                expect(text).not.toMatch(/private-smoke|canary-health-key|canary-member-cookie/);
                 const expected: Record<string, string[]> = {
                     api: [
                         'in_process',

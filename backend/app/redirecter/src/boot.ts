@@ -3,7 +3,7 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import type { ApplicationLifecycle } from '@stamhoofd/node-application';
 import { Router, RouterServer } from '@stamhoofd/node-endpoints';
-import { LogMiddleware } from '@stamhoofd/backend-middleware';
+import { httpOperationFamily, LogMiddleware } from '@stamhoofd/backend-middleware';
 import { Country } from '@stamhoofd/types/Country';
 import { Geolocator } from './classes/Geolocator.js';
 
@@ -32,7 +32,7 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
     const routerServer = new RouterServer(router);
     routerServer.verbose = false;
     routerServer.listen(STAMHOOFD.PORT ?? 9090);
-    observeHttpServer(routerServer.server);
+    observeHttpServer(routerServer.server, httpOperationFamily);
 
     // Send the app version along
     routerServer.addRequestMiddleware(LogMiddleware);
