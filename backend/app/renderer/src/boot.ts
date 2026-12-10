@@ -4,7 +4,7 @@ import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { CORSPreflightEndpoint, Router, RouterServer } from '@stamhoofd/node-endpoints';
 import type { ApplicationLifecycle } from '@stamhoofd/node-application';
 import { I18n } from '@stamhoofd/backend-i18n';
-import { CORSMiddleware, LogMiddleware } from '@stamhoofd/backend-middleware';
+import { CORSMiddleware, registerHttpRequestLogs } from '@stamhoofd/backend-middleware';
 import { CpuService } from '@stamhoofd/logging/CpuService';
 import { MemoryService } from '@stamhoofd/logging/MemoryService';
 import { TrustedIPWhitelist } from './classes/TrustedIPWhitelist.js';
@@ -36,11 +36,9 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
     router.endpoints.push(new CORSPreflightEndpoint());
 
     const routerServer = new RouterServer(router);
-    routerServer.wrapHttpRequest = traceRendererHttpRequest;
     routerServer.verbose = false;
 
-    // Send the app version along
-    routerServer.addRequestMiddleware(LogMiddleware);
+    registerHttpRequestLogs(routerServer, traceRendererHttpRequest);
 
     // Add CORS headers
     routerServer.addResponseMiddleware(CORSMiddleware);
