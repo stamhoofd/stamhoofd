@@ -1,22 +1,36 @@
-import { onApplicationMeter } from './metrics.js';
 /**
- * Pending depth and oldest-item age for process-local queues, alongside worker
- * execution metrics.
+ * Measures waiting time in queues held in this process's memory.
+ *
+ * `pending` and `oldest_pending` describe the queue when Prometheus reads it.
+ * The wait histogram records each item when it starts work or is canceled.
+ * If ten items wait for two seconds and then start before the next scrape,
+ * both gauges can be zero while the histogram still shows ten two-second waits.
+ *
+ * `dequeued` means the handler started, not that it succeeded. Execution time
+ * and failures after dispatch belong to {@link WorkerMetrics}.
  *
  * @packageDocumentation
  */
 
-import type { Meter } from '@opentelemetry/api';
+import type { Histogram, Meter } from '@opentelemetry/api';
+import { durationOptions, onApplicationMeter } from './metrics.js';
 import { WorkerMetrics } from './WorkerMetrics.js';
 
 type Queue = 'in_process' | 'throttled_batch';
+type WaitOutcome = 'dequeued' | 'canceled';
 
 /** Handle for the remaining pending items from one enqueue operation. */
 export interface PendingQueueItems {
     /** Number of items from this group still waiting. */
     readonly count: number;
-    /** Remove the given number of items, or all remaining items by default. */
-    removeFromPending(size?: number): void;
+    /**
+     * Stop timing the items leaving the queue. Each contributes one observation.
+     * Items left on this handle keep their original arrival time.
+     *
+     * @param size - Number leaving now, at most `count`. Defaults to all remaining items.
+     * @param outcome - `dequeued` at dispatch, or `canceled` if the work will not run.
+     */
+    removeFromPending(size?: number, outcome?: WaitOutcome): void;
 }
 
 /**
@@ -33,19 +47,22 @@ export interface PendingQueueItems {
  */
 export class QueueMetrics extends WorkerMetrics {
     private static readonly queues = new Map<Queue, QueueMetrics>();
-    private static enabled = false;
+    private static waitDuration?: Histogram;
     private readonly pending = new Set<{ since: number }>();
     private depth = 0;
 
     /** Registers the queue for pending and execution metrics. */
-    constructor(queue: Queue) {
+    constructor(private readonly queue: Queue) {
         super(queue);
         QueueMetrics.queues.set(queue, this);
     }
 
-    /** Installs scrape-time observations for pending depth and oldest-item age. */
-    static override enable(meter: Meter) {
-        QueueMetrics.enabled = true;
+    /** Installs wait duration and scrape-time observations for pending depth and oldest-item age. */
+    static override enable(meter: Meter): void {
+        QueueMetrics.waitDuration = meter.createHistogram(
+            'stamhoofd.queue.wait.duration.milliseconds',
+            durationOptions,
+        );
         const depth = meter.createObservableGauge('stamhoofd.queue.pending');
         const age = meter.createObservableGauge('stamhoofd.queue.oldest_pending.milliseconds', {
             unit: 'ms',
@@ -63,30 +80,38 @@ export class QueueMetrics extends WorkerMetrics {
     }
 
     /** Stops tracking new pending groups. Existing handles can still remove their items. */
-    static override disable() {
-        QueueMetrics.enabled = false;
+    static override disable(): void {
+        QueueMetrics.waitDuration = undefined;
     }
 
     /**
-     * Tracks a group by arrival time without retaining the queued items.
-     * Returns no handle when metrics are disabled. Remove items from the handle
-     * when they start or leave the queue without running.
+     * Start one timer for items admitted together, without retaining their contents.
+     * If four items start in two batches, call `removeFromPending(2)` when each
+     * batch starts. The second pair's wait includes time spent behind the first.
+     *
+     * @param count - Number of newly admitted items, excluding duplicates.
+     * @returns A handle for this group, or `undefined` when metrics are disabled.
      */
     trackPending(count: number): PendingQueueItems | undefined {
-        if (!QueueMetrics.enabled) return;
+        const waitDuration = QueueMetrics.waitDuration;
+        if (!waitDuration) return;
         const token = { since: performance.now() };
         this.pending.add(token);
         this.depth += count;
         return {
             /** Reports how many items this handle still represents. */
-            get count() {
+            get count(): number {
                 return count;
             },
-            /** Removes a partial batch or all items still represented by the handle. */
-            removeFromPending: (size = count) => {
+            removeFromPending: (size = count, outcome: WaitOutcome = 'dequeued'): void => {
                 this.depth -= size;
                 count -= size;
                 if (!count) this.pending.delete(token);
+                const elapsed = performance.now() - token.since;
+                const attributes = { worker: this.queue, outcome };
+                for (let i = 0; i < size; i++) {
+                    waitDuration.record(elapsed, attributes);
+                }
             },
         };
     }

@@ -227,13 +227,17 @@ export class QueueHandler {
             .map((running) => running.key);
     }
 
-    /** Rejects waiting items for this exact queue key without interrupting running items. */
+    /**
+     * Cancel waiting items for this exact key without interrupting running handlers.
+     * Their measured wait ends now, even if their promises reject later at dispatch.
+     */
     static cancel(key: QueueKey, error?: Error): void {
         const q = this.queues.get(serializeQueueKey(key));
         if (q) {
-            // This doesn't interfere any running items
             for (const item of q.items) {
                 item.canceled = true;
+                item.pending?.removeFromPending(undefined, 'canceled');
+                item.pending = undefined;
                 item.handler = () => {
                     return Promise.reject(
                         error ??

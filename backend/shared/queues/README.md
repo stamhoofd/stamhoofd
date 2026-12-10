@@ -37,4 +37,21 @@ aborts end the execution with a fixed cancellation category. Failure logs
 correlate with the item's execution span, or its wait span if canceled before
 execution. Queue keys and exception details stay out of spans.
 
+## How long did work wait?
+
+`stamhoofd.queue.pending` and `stamhoofd.queue.oldest_pending.milliseconds`
+show how many items are waiting now and how long the oldest has waited.
+Use `stamhoofd.queue.wait.duration.milliseconds` to see waits that ended
+between scrapes, even when no trace was sampled.
+
+The histogram records one wait per item. The `worker` label identifies the
+queue family, never the individual queue key:
+
+- `in_process`: from submission until dispatch (`dequeued`) or cancellation
+  before dispatch (`canceled`). Aborting an already running handler does not
+  change its recorded wait.
+- `throttled_batch`: from admission until the item's batch starts (`dequeued`).
+  Items added inside a transaction enter the queue only after commit. Adding
+  an item that's already pending doesn't restart its timer or add a sample.
+
 See the [observability guide](../../../contributing/observability.md#traces-which-operation-took-time).
