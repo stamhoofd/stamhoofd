@@ -56,11 +56,11 @@ describe('PaymentService.handlePaymentStatusUpdate', () => {
     }
 
     function markPaid(payment: Payment) {
-        return PaymentService.handlePaymentStatusUpdate(
+        return PaymentService.handlePaymentStatusUpdate({
             payment,
             organization,
-            PaymentStatus.Succeeded,
-        );
+            status: PaymentStatus.Succeeded,
+        });
     }
 
     /**
@@ -186,7 +186,7 @@ describe('PaymentService.handlePaymentStatusUpdate', () => {
             for (const status of statuses) {
                 expect(
                     await finishes(
-                        PaymentService.handlePaymentStatusUpdate(payment, organization, status),
+                        PaymentService.handlePaymentStatusUpdate({ payment, organization, status }),
                     ),
                 ).toBe(true);
             }

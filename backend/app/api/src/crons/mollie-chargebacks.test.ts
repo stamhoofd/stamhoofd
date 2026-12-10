@@ -264,11 +264,11 @@ describe('Cron.mollie-chargebacks', () => {
         payment.createMandate = CreateMandateSettings.create({ saveAsDefault: false });
         await payment.save();
 
-        await PaymentService.handlePaymentStatusUpdate(
+        await PaymentService.handlePaymentStatusUpdate({
             payment,
-            sellingOrganization,
-            PaymentStatus.Succeeded,
-        );
+            organization: sellingOrganization,
+            status: PaymentStatus.Succeeded,
+        });
 
         expect(
             (await Organization.getByID(payingOrganization.id))!.serverMeta.blockedMandates,

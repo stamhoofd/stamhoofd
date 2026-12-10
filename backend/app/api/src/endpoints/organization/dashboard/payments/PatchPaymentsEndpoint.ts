@@ -263,12 +263,15 @@ export class PatchPaymentsEndpoint extends Endpoint<Params, Query, Body, Respons
 
             // Mark paid or failed
             if (put.status !== PaymentStatus.Created && put.status !== PaymentStatus.Pending) {
-                await PaymentService.handlePaymentStatusUpdate(
+                await PaymentService.handlePaymentStatusUpdate({
                     payment,
                     organization,
-                    put.status,
-                    put.status === PaymentStatus.Succeeded ? (put.paidAt ?? undefined) : undefined,
-                );
+                    status: put.status,
+                    paidAt:
+                        put.status === PaymentStatus.Succeeded
+                            ? (put.paidAt ?? undefined)
+                            : undefined,
+                });
             } else {
                 await PaymentService.handlePaymentCreated(payment, organization);
             }
@@ -407,11 +410,11 @@ export class PatchPaymentsEndpoint extends Endpoint<Params, Query, Body, Respons
                 await payment.save();
 
                 if (patch.status && patch.status !== payment.status) {
-                    await PaymentService.handlePaymentStatusUpdate(
+                    await PaymentService.handlePaymentStatusUpdate({
                         payment,
                         organization,
-                        patch.status,
-                    );
+                        status: patch.status,
+                    });
                 } else {
                     await PaymentService.handlePaymentUpdated(payment, organization);
                 }
