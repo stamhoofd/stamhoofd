@@ -129,20 +129,7 @@ export class CenteredMessage {
      * Destructive styling defaults to true. requireCheckbox supplies text for a
      * checkbox that must be accepted before confirming. Requires a message listener.
      */
-    static confirm(options: ConfirmOptions): Promise<boolean>;
-    /** @deprecated, use options variant */ static confirm(text: string, confirmText: string, description?: string, cancelText?: string, destructive?: boolean, requireCheckbox?: string): Promise<boolean>;
-    static confirm(options: string | ConfirmOptions, confirmText?: string, description?: string, cancelText?: string, destructive?: boolean, requireCheckbox?: string /* confirmText?: string, description, cancelText?: string, destructive = true, requireCheckbox: string | undefined = undefined */): Promise<boolean> {
-        if (typeof options === 'string') {
-            return this.confirm({
-                title: options,
-                confirmText: confirmText ?? '',
-                description,
-                cancelText,
-                destructive,
-                requireCheckbox,
-                availabilityDelay: destructive && confirmText !== $t('%4X') ? 1_000 : undefined,
-            });
-        }
+    static confirm(options: ConfirmOptions): Promise<boolean> {
         return this.show({
             title: options.title,
             description: options.description,
