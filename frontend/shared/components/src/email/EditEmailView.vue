@@ -141,11 +141,10 @@ import { usePatchPlatform } from '#hooks/usePatchPlatform.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePatchArray } from '#hooks/usePatchArray.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
-import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { usePatchOrganizationPeriod } from '#hooks/networking/usePatchOrganizationPeriod';
-import { useRequestOwner } from '#hooks/networking/useRequestOwner';
+import { usePatchOrganization } from '#organizations/usePatchOrganization';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import { Group, GroupPrivateSettings, OrganizationEmail, OrganizationPrivateMetaData, OrganizationRegistrationPeriod, Platform, PlatformPrivateConfig, WebshopPreview, WebshopPrivateMetaData } from '@stamhoofd/structures';
+import { Group, GroupPrivateSettings, Organization, OrganizationEmail, OrganizationPrivateMetaData, OrganizationRegistrationPeriod, Platform, PlatformPrivateConfig, WebshopPreview, WebshopPrivateMetaData } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
 import { computed, onMounted, ref } from 'vue';
 
@@ -165,8 +164,7 @@ const originalArray = computed(() => (organization.value ? organization.value.pr
 const { patched: patchedArray, patch, hasChanges, addPatch: addAPatch, addPut, addArrayPatch } = usePatchArray(originalArray);
 const patched = computed(() => patchedArray.value.find(e => e.id === props.email.id) ?? props.email);
 const addPatch = (patch: PartialWithoutMethods<AutoEncoderPatchType<OrganizationEmail>>) => addAPatch(OrganizationEmail.patch({ id: props.email.id, ...patch }));
-const organizationManager = useOrganizationManager();
-const owner = useRequestOwner();
+const patchOrganization = usePatchOrganization();
 const pop = usePop();
 const patchOrganizationPeriod = usePatchOrganizationPeriod();
 const present = usePresent();
@@ -287,13 +285,13 @@ async function deleteMe() {
 
     try {
         if (organization.value) {
-            const organizationPatch = organizationManager.value.getPatch().patch({
+            const organizationPatch = Organization.patch({
                 privateMeta: OrganizationPrivateMetaData.patch({
                     emails: arr,
                 }),
             });
 
-            await organizationManager.value.patch(organizationPatch, { owner, shouldRetry: false });
+            await patchOrganization(organizationPatch, { shouldRetry: false });
         } else {
             await patchPlatform(Platform.patch({
                 privateConfig: PlatformPrivateConfig.patch({
@@ -324,7 +322,7 @@ async function save() {
     try {
         if (organization.value) {
             // First save emails
-            const organizationPatch = organizationManager.value.getPatch().patch({
+            const organizationPatch = Organization.patch({
                 privateMeta: OrganizationPrivateMetaData.patch({
                     emails: patch.value,
                 }),
@@ -344,7 +342,7 @@ async function save() {
             }
 
             // Save
-            await organizationManager.value.patch(organizationPatch, { owner, shouldRetry: false });
+            await patchOrganization(organizationPatch, { shouldRetry: false });
 
             // Clear patch
             patch.value = new PatchableArray();

@@ -118,6 +118,7 @@ import type { NavigationActions } from '@stamhoofd/components/types/NavigationAc
 import IconContainer from '@stamhoofd/components/icons/IconContainer.vue';
 import ProgressIcon from '@stamhoofd/components/icons/ProgressIcon.vue';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
+import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
 
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
@@ -126,6 +127,7 @@ import I18nComponent from '@stamhoofd/frontend-i18n/I18nComponent';
 const show = useShow();
 const present = usePresent();
 const organizationManager = useOrganizationManager();
+const patchOrganization = usePatchOrganization();
 const { patched, addPatch, patch } = usePatch(organizationManager.value.organization);
 const navigationActions = useNavigationActions();
 
@@ -173,7 +175,7 @@ const openSearchOrganizer = async () => {
             selectOrganizer: async (organizer: UitpasOrganizerResponse, { pop }: NavigationActions) => {
                 uitpasOrganizerName.value = organizer.name;
                 uitpasOrganizerId.value = organizer.id;
-                await organizationManager.value.patch(patch.value);
+                await patchOrganization(patch.value, { cancelOnUnmount: false });
                 if (props.onFixedAndEventSelected && uitpasClientCredentialsStatus.value === UitpasClientCredentialsStatus.Ok && uitpasEvent.value) {
                     await props.onFixedAndEventSelected(uitpasEvent.value, navigationActions);
                 } else {

@@ -52,6 +52,7 @@ import { useDraggableArray } from '@stamhoofd/components/hooks/useDraggableArray
 import { usePatchArray } from '@stamhoofd/components/hooks/usePatchArray.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
+import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import ReviewCheckbox from '@stamhoofd/components/ReviewCheckbox.vue';
@@ -71,6 +72,7 @@ const saving = ref(false);
 
 const platform$ = usePlatform();
 const organizationManager$ = useOrganizationManager();
+const patchOrganization = usePatchOrganization();
 const { reviewCheckboxData, hasChanges: hasReviewChanges, overrideIsDone, save: saveReview } = useReview(SetupStepType.Premises);
 const pop = usePop();
 const originalPremises = computed(() => organizationManager$.value.organization.privateMeta?.premises ?? []);
@@ -182,11 +184,11 @@ async function save() {
 
     try {
         if (hasChanges.value) {
-            await organizationManager$.value.patch(Organization.patch({
+            await patchOrganization(Organization.patch({
                 privateMeta: OrganizationPrivateMetaData.patch({
                     premises: patch.value as any,
                 }),
-            }));
+            }), { cancelOnUnmount: false });
         }
 
         if (hasReviewChanges.value) {

@@ -42,7 +42,7 @@ import {
     schrappen,
 } from './SGVSyncReport.ts';
 
-import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
+import type { AutoEncoderPatchType, Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import { Sorter } from '@stamhoofd/utility';
@@ -63,6 +63,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
         private readonly organizationManager: OrganizationManager,
         private readonly memberManager: MemberManager,
         private readonly oauth: SGVOAuth,
+        private readonly patchOrganization: (patch: AutoEncoderPatchType<Organization>) => Promise<void>,
     ) {}
 
     async setGroupIfNeeded() {
@@ -116,7 +117,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
                 this.organizationManager.organization.privateMeta
                 && !externalGroupNumber
             ) {
-                await this.organizationManager.patch(
+                await this.patchOrganization(
                     Organization.patch({
                         id: this.organizationManager.organization.id,
                         privateMeta: OrganizationPrivateMetaData.patch({

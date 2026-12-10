@@ -383,7 +383,7 @@ import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { useTwoFactorEnabled } from '@stamhoofd/components/hooks/useTwoFactorEnabled.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
-import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
+import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
 import { judicialRecordFeatureFlag, Organization, OrganizationMetaData, OrganizationPrivateMetaData, PrivatePaymentConfiguration, Version } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
@@ -393,7 +393,7 @@ import useIsStamhoofd from '../../../composables/useIsStamhoofd.ts';
 const context = useContext();
 const baseOrganization = useRequiredOrganization();
 const platform = usePlatform();
-const organizationManager = useOrganizationManager();
+const patchOrganization = usePatchOrganization();
 const show = useShow();
 const present = usePresent();
 const dismiss = useDismiss();
@@ -567,7 +567,7 @@ async function save() {
 
     saving.value = true;
     try {
-        await organizationManager.value.patch(organizationPatch.value);
+        await patchOrganization(organizationPatch.value, { cancelOnUnmount: false });
         organizationPatch.value = Organization.patch({ id: baseOrganization.value.id });
         new Toast('De wijzigingen zijn opgeslagen', 'success green').show();
 
@@ -703,7 +703,7 @@ async function doUploadSettings(blob: unknown) {
             patch.groups.addPut(group);
         }
     }
-    await organizationManager.value.patch(patch);
+    await patchOrganization(patch, { cancelOnUnmount: false });
 }
 
 async function applyDiscountCode() {

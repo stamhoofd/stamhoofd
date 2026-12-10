@@ -112,11 +112,13 @@ import { computed, ref, watch } from 'vue';
 import ReviewCheckbox from '../ReviewCheckbox.vue';
 
 import CompanyRow from '../companies/CompanyRow.vue';
+import { usePatchOrganization } from './usePatchOrganization';
 
 const props = defineProps<{ isReview?: boolean }>();
 
 const title = computed(() => props.isReview ? $t('%4d') : $t('%10T'));
 const organizationManager = useOrganizationManager();
+const patchOrganization = usePatchOrganization();
 const platform = usePlatform();
 const auth = useAuth();
 
@@ -275,7 +277,7 @@ async function save() {
             saving.value = false;
             return;
         }
-        await organizationManager.value.patch(patch.value);
+        await patchOrganization(patch.value, { cancelOnUnmount: false });
 
         if (props.isReview) {
             await saveReview();

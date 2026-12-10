@@ -355,7 +355,7 @@ import { CenteredMessage, CenteredMessageButton } from '@stamhoofd/components/ov
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
-import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
+import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { UrlHelper } from '@stamhoofd/networking/UrlHelper';
 import type { MollieProfile } from '@stamhoofd/structures';
@@ -376,7 +376,7 @@ const creatingStripeAccount = ref(false);
 const stripeAccounts = ref<StripeAccount[]>([]);
 const mollieProfiles = ref<MollieProfile[]>([]);
 const organization = useRequiredOrganization();
-const organizationManager = useOrganizationManager();
+const patchOrganization = usePatchOrganization();
 const owner = useRequestOwner();
 const featureFlag = useFeatureFlag();
 const context = useContext();
@@ -534,7 +534,7 @@ async function save() {
     saving.value = true;
 
     try {
-        await organizationManager.value.patch(organizationPatch.value);
+        await patchOrganization(organizationPatch.value, { cancelOnUnmount: false });
         resetPatch();
         Toast.success($t('%HA')).show();
         dismiss({ force: true }).catch(console.error);

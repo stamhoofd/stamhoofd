@@ -506,11 +506,11 @@ defineRoutes([
                             financialSupport: getFinancialSupportSettingsOrDefault(platform.value, organization.value),
                             saveHandler: async (patch: AutoEncoderPatchType<FinancialSupportSettings>) => {
                                 const isNew = !organization.value?.meta.financialSupport;
-                                await $organizationManager.value.patch(Organization.patch({
+                                await patchOrganization(Organization.patch({
                                     meta: OrganizationMetaData.patch({
                                         financialSupport: isNew ? FinancialSupportSettings.create({}).patch(patch) : patch,
                                     }),
-                                }));
+                                }), { cancelOnUnmount: false });
                                 Toast.success($t('%HU')).show();
                             },
                         };
@@ -526,11 +526,11 @@ defineRoutes([
                             dataPermission: getDataPermissionSettingsOrDefault(platform.value, organization.value),
                             saveHandler: async (patch: AutoEncoderPatchType<DataPermissionsSettings>) => {
                                 const isNew = !organization.value?.meta.dataPermission;
-                                await $organizationManager.value.patch(Organization.patch({
+                                await patchOrganization(Organization.patch({
                                     meta: OrganizationMetaData.patch({
                                         dataPermission: isNew ? DataPermissionsSettings.create({}).patch(patch) : patch,
                                     }),
-                                }));
+                                }), { cancelOnUnmount: false });
                                 Toast.success($t('%HU')).show();
                             },
                         };

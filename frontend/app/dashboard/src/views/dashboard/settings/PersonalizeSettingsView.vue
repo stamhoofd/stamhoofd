@@ -111,13 +111,13 @@ import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { Validator } from '@stamhoofd/components/errors/Validator.ts';
-import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
+import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
 import type { Image } from '@stamhoofd/structures';
 import { Organization, OrganizationMetaData, ResolutionFit, ResolutionRequest, Version } from '@stamhoofd/structures';
 import { computed, ref, shallowRef } from 'vue';
 
 const baseOrganization = useRequiredOrganization();
-const organizationManager = useOrganizationManager();
+const patchOrganization = usePatchOrganization();
 const dismiss = useDismiss();
 const present = usePresent();
 const errorBox = ref<ErrorBox | null>(null);
@@ -227,7 +227,7 @@ async function save() {
     }
     saving.value = true;
     try {
-        await organizationManager.value.patch(organizationPatch.value);
+        await patchOrganization(organizationPatch.value, { cancelOnUnmount: false });
         organizationPatch.value = Organization.patch({ id: baseOrganization.value.id });
         new Toast('De wijzigingen zijn opgeslagen', 'success green').show();
         await dismiss({ force: true });
