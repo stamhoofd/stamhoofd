@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { ROOT_CONTEXT, SpanKind } from '@opentelemetry/api';
@@ -97,7 +97,8 @@ async function receiveTelemetry(
                                 if (parent === 'dropped') {
                                     logger.emit({ severityNumber: SeverityNumber.INFO, body: 'test.info' });
                                     logger.emit({ severityNumber: SeverityNumber.WARN, body: 'test.warning' });
-                                    logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'test.error' });
+                                     logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'test.error' });
+                                    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'test.after' });
                                 }
                                 span.end();
                             });
@@ -124,10 +125,10 @@ async function receiveTelemetry(
             stderr += chunk.toString();
         });
         expect((await once(child, 'close'))[0], stderr).toBe(0);
-        if (development) {
-            expect(stdout + stderr).toContain('test.warning');
-            expect(stdout + stderr).toContain('test.info');
-        }
+        expect(stdout).toContain('test.info');
+        expect(stdout).toContain('test.warning');
+        expect(stdout).toMatch(/test\.warning[^\n]*\n[^\n]*test\.error[^\n]*\n[^\n]*test\.after/);
+        expect(stderr).not.toContain('test.error');
         return requests;
     } finally {
         await new Promise<void>((resolve) => {
@@ -136,6 +137,39 @@ async function receiveTelemetry(
         });
     }
 }
+
+it('writes production records locally without a collector', async () => {
+    expect(await receiveTelemetry(() => ({}))).toEqual([]);
+});
+
+it('initializes the remaining log processors when a factory throws or returns nothing', () => {
+    const child = spawnSync(
+        process.execPath,
+        [
+            '--input-type=module',
+            '-e',
+            `
+        import { logs } from '@opentelemetry/api';
+        import { initializeTelemetry } from '@stamhoofd/node-application';
+        const runtime = initializeTelemetry('test', { logs: [
+            () => { throw new Error('private configuration'); },
+            () => undefined,
+            () => ({
+                onEmit: record => process.stdout.write(record.body),
+                forceFlush: async () => {},
+                shutdown: async () => {},
+            }),
+        ] });
+        logs.getLogger('test').emit({ body: 'still logging' });
+        await runtime.shutdown();
+    `,
+        ],
+        { encoding: 'utf8', env: {}, timeout: 5000 },
+    );
+    expect(child.status, child.stderr).toBe(0);
+    expect(child.stdout).toBe('still logging');
+    expect(child.stderr.trim()).toBe('Application log processor could not be initialized.');
+});
 
 it('keeps development records local and emits lifecycle notifications with OTLP configured', async () => {
     expect(

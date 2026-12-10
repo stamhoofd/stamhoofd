@@ -115,9 +115,9 @@ it.each([false, true])(
         expect(stdout.match(/WARN (?:#[0-9a-f]{8} )?Slow invoice lookup/g)).toHaveLength(1);
         expect(stdout.match(/INFO Waiting for invoice requests/g)).toHaveLength(1);
         expect(
-            stderr.match(/ERROR (?:#[0-9a-f]{8} )?invoices\.lookup\.failed Invoice lookup failed/g),
+            stdout.match(/ERROR (?:#[0-9a-f]{8} )?invoices\.lookup\.failed Invoice lookup failed/g),
         ).toHaveLength(1);
-        expect(stdout).not.toContain('Invoice lookup failed');
+        expect(stderr).not.toContain('Invoice lookup failed');
         expect(stderr).not.toContain('Slow invoice lookup');
     },
 );

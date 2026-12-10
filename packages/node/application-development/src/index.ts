@@ -4,6 +4,6 @@ import { localTraces } from './local-traces.js';
 
 export function runDevelopment<T>(application: Application<T>) {
     return runApplication(application, (name) =>
-        initializeTelemetry(name, { logs: () => terminalLogs, traces: () => localTraces(name) }),
+        initializeTelemetry(name, { logs: [() => terminalLogs], traces: () => localTraces(name) }),
     );
 }
