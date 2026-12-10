@@ -1,7 +1,7 @@
 <template>
     <SaveView :title="title" :loading="saving" :disabled="!hasChanges" data-testid="data-retention-documents-view" @save="save">
         <h1>{{ title }}</h1>
-        <p>{{ $t('Na de termijn wordt een document verwijderd. De termijn start op het einde van het jaar waarvoor het document gemaakt werd, of anders op de dag dat het document aangemaakt werd.') }}</p>
+        <p>{{ $t('Na de termijn wordt een document verwijderd. De termijn start op het einde van het jaar waarvoor het document gemaakt werd.') }}</p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
