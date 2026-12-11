@@ -1,4 +1,11 @@
-import { AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
+import {
+    AutoEncoder,
+    DateDecoder,
+    EnumDecoder,
+    field,
+    IntegerDecoder,
+    StringDecoder,
+} from '@stamhoofd/common-encoding';
 
 export enum BelcotaxSubmissionStatus {
     /**
@@ -28,4 +35,30 @@ export class BelcotaxSubmittedDocument extends AutoEncoder {
      */
     @field({ decoder: StringDecoder, nullable: true })
     previousHash: string | null = null;
+}
+
+/**
+ * A bulk as shown to an administrator, without its documents
+ */
+export class BelcotaxSubmission extends AutoEncoder {
+    @field({ decoder: StringDecoder })
+    id: string;
+
+    @field({ decoder: new EnumDecoder(BelcotaxSubmissionStatus) })
+    status = BelcotaxSubmissionStatus.InProgress;
+
+    /**
+     * Short and without personal data
+     */
+    @field({ decoder: StringDecoder, nullable: true })
+    errorMessage: string | null = null;
+
+    @field({ decoder: IntegerDecoder })
+    documentCount = 0;
+
+    @field({ decoder: DateDecoder })
+    createdAt = new Date();
+
+    @field({ decoder: DateDecoder, nullable: true })
+    finishedAt: Date | null = null;
 }
