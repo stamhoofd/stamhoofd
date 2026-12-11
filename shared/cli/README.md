@@ -392,7 +392,7 @@ The CLI uses an always-on local sampler; remote export remains opt-in.
 | Database     | `pnpm stam db shell`                   | Open a MySQL shell for the current local database.                             |
 | Database     | `pnpm stam db migrate`                 | Build shared packages and run migrations.                                      |
 | SSO          | `pnpm stam sso config`                 | Print local SSO client, user, and issuer settings.                             |
-| SSO          | `pnpm stam sso start <redirect-uri>`   | Start Keycloak and import the local realm.                                     |
+| SSO          | `pnpm stam sso start [redirect-uri]`   | Start Keycloak and import the local realms.                                    |
 | SSO          | `pnpm stam sso logs`                   | Tail Keycloak logs.                                                            |
 | SSO          | `pnpm stam sso stop`                   | Stop the local Keycloak container.                                             |
 | Report       | `pnpm stam platform-report start`      | Migrate the statistics database, start Metabase with the report, and sync.     |
@@ -685,6 +685,10 @@ pnpm stam sso start "https://<organization-id>.api.stamhoofd/openid/callback"
 ```
 
 The command imports a local realm with the printed client and test user.
+
+The same server imports a second realm, `belcotax`, that stands in for the login of FOD Financiën when connecting to Belcotax, with legal representatives of FOD's test companies (printed by `pnpm stam sso config`). The development API uses it by default, together with a mock of the Belcotax API. To only use that realm, start the server without a redirect URI: `pnpm stam sso start --background`.
+
+The development API connects to FOD's acceptance environment instead when two conditions hold: you work in the main worktree (FOD only accepts its redirect URI, `https://api.stamhoofd/oauth/belcotax`), and you can read both `op://DevOps Development/Belcotax/client_id` and `op://Localhost/Belcotax/private_key` in 1Password (not every internal contributor can; without a `.internal-contributor` file it is not tried). Every environment uses the same client ID at FOD but signs with its own private key. FOD checks the key on `https://api.staging.stamhoofd.app/belcotax/jwks`, which publishes the public keys of all environments, the local one included (DevOps creates the local key with `pnpm stam devops belcotax generate-key --vault Localhost`). Reading only one of the two fails at startup. In every other case the local realm is used.
 
 `pnpm stam test e2e` starts a second Keycloak from the same `SsoService`, on its own container, port (6400) and host (`playwright-sso.stamhoofd`), with a realm that allows the `/openid/callback` of every Playwright worker. It is started and stopped by the Playwright global setup, so it never restarts the server you started for manual testing. Like the other e2e services it binds a fixed port, so only one e2e run can be up at a time.
 

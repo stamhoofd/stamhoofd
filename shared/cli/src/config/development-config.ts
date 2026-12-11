@@ -10,6 +10,7 @@ import path from 'node:path';
 import type { CliContext } from '../context/create-context.js';
 import { createContext } from '../context/create-context.js';
 import { buildPorts } from '../context/ports.js';
+import { buildBelcotaxEnvironment } from './belcotax-config.js';
 import { applyInternalSecrets } from './internal-secrets.js';
 import {
     defaultDomain,
@@ -138,7 +139,14 @@ export async function buildDevelopmentEnvironment(
     service: AppService,
 ): Promise<AppEnvironment> {
     const context = await createContext({ env, verbose: false });
-    const appEnv = buildDevelopmentConfig(context, service).appEnv;
+    const config = buildDevelopmentConfig(context, service);
+    let appEnv = config.appEnv;
+    if ('backend' in service && service.backend === BackendApp.Api) {
+        appEnv = {
+            ...appEnv,
+            ...(await buildBelcotaxEnvironment(context, config.domains.sso)),
+        } as BackendEnvironment;
+    }
     return await applyInternalSecrets(context, service, appEnv);
 }
 
