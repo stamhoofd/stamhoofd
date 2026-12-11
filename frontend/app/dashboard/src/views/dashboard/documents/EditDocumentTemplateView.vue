@@ -37,9 +37,12 @@
                 <h2>{{ category.name }}</h2>
                 <p v-if="category.description" class="style-description pre-wrap" v-text="category.description" />
 
-                <template v-for="record of category.filterRecords(patchedDocument).filter(record => isDocumentFieldEditable(record))" :key="record.id">
-                    <FiscalOrganiserInput v-if="isFiscal && record.id === FiscalOrganiserField.CompanyName" :records="fiscalOrganiserRecords" :answers="recordAnswers" :validator="errors.validator" :company-number-locked="isCompanyNumberLocked" @patch="patchAnswers" />
-                    <RecordAnswerInput v-else-if="!isFiscalOrganiserField(record)" :record="getEditorRecord(record)" :answers="recordAnswers" :validator="errors.validator" :mark-reviewed="true" @patch="patchAnswers" />
+                <template v-for="row of getRecordRows(category)" :key="row[0].id">
+                    <div v-if="row.length > 1" class="split-inputs">
+                        <RecordAnswerInput v-for="record of row" :key="record.id" :record="getEditorRecord(record)" :answers="recordAnswers" :validator="errors.validator" :mark-reviewed="true" @patch="patchAnswers" />
+                    </div>
+                    <FiscalOrganiserInput v-else-if="isFiscal && row[0].id === FiscalOrganiserField.CompanyName" :records="fiscalOrganiserRecords" :answers="recordAnswers" :validator="errors.validator" :company-number-locked="isCompanyNumberLocked" @patch="patchAnswers" />
+                    <RecordAnswerInput v-else-if="!isFiscalOrganiserField(row[0])" :record="getEditorRecord(row[0])" :answers="recordAnswers" :validator="errors.validator" :mark-reviewed="true" @patch="patchAnswers" />
                 </template>
             </div>
 
@@ -251,6 +254,27 @@ const fiscalOrganiserFields: string[] = [FiscalOrganiserField.CompanyName, Fisca
 
 function isFiscalOrganiserField(field: RecordSettings) {
     return isFiscal.value && fiscalOrganiserFields.includes(field.id);
+}
+
+/**
+ * Short fields that are shown next to each other when the screen is wide enough
+ */
+const fieldPairs: [string, string][] = [
+    [FiscalOrganiserField.ContactFirstName, FiscalOrganiserField.ContactLastName],
+    [FiscalOrganiserField.Email, FiscalOrganiserField.Phone],
+];
+
+function getRecordRows(category: RecordCategory): RecordSettings[][] {
+    const rows: RecordSettings[][] = [];
+    for (const record of category.filterRecords(patchedDocument.value).filter(r => isDocumentFieldEditable(r))) {
+        const previous = rows.at(-1);
+        if (previous?.length === 1 && !isFiscalOrganiserField(record) && fieldPairs.some(([first, second]) => previous[0].id === first && record.id === second)) {
+            previous.push(record);
+            continue;
+        }
+        rows.push([record]);
+    }
+    return rows;
 }
 
 const fiscalOrganiserRecords = computed(() => fieldCategories.value.flatMap(c => c.getAllRecords()).filter(r => isFiscalOrganiserField(r)).map(r => getEditorRecord(r)));
