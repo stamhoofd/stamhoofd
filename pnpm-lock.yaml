@@ -279,8 +279,8 @@ importers:
         specifier: 3.10.2
         version: 3.10.2
       libphonenumber-js:
-        specifier: 1.13.17
-        version: 1.13.17
+        specifier: 1.13.18
+        version: 1.13.18
       lru-cache:
         specifier: 11.5.4
         version: 11.5.4
@@ -607,8 +607,8 @@ importers:
         specifier: 9.0.3
         version: 9.0.3
       libphonenumber-js:
-        specifier: 1.13.17
-        version: 1.13.17
+        specifier: 1.13.18
+        version: 1.13.18
       luxon:
         specifier: 3.7.2
         version: 3.7.2
@@ -1646,8 +1646,8 @@ importers:
         specifier: 3.10.2
         version: 3.10.2
       libphonenumber-js:
-        specifier: 1.13.17
-        version: 1.13.17
+        specifier: 1.13.18
+        version: 1.13.18
       luxon:
         specifier: 3.7.2
         version: 3.7.2
@@ -2258,8 +2258,8 @@ importers:
         specifier: 3.0.4
         version: 3.0.4
       libphonenumber-js:
-        specifier: 1.13.17
-        version: 1.13.17
+        specifier: 1.13.18
+        version: 1.13.18
       luxon:
         specifier: 3.7.2
         version: 3.7.2
@@ -11899,8 +11899,8 @@ packages:
     resolution: {integrity: sha512-2mbKYlwUP2mWys7kUE0MBHNdOndOe++8TIdmGXtt/hMYWSgbjHkSIXyC4jCpVSc/sAox3GSxWn1dSmyiQimLNA==}
     engines: {node: '>=20.0.0'}
 
-  libphonenumber-js@1.13.17:
-    resolution: {integrity: sha512-V92dxRHhYTsHF5B6IjR8rtKW6qL7xKuERPFFqZt7XQl8A+NikbwEzjhxGpM+R6JnWjaL7/wokWSdTG/eyYAscQ==}
+  libphonenumber-js@1.13.18:
+    resolution: {integrity: sha512-2Llz3WJHYERXg0S23G9oSK2FX2eVDwjJlNiCaujI7CPedP44tFfChBv6f63hzuHQJnkIXoMOxQZ0M+XmEKjc3Q==}
 
   libqp@3.0.2:
     resolution: {integrity: sha512-24oL5vCMpFd6lGLbD3vPrmcAEGFScDPX9eARY8TXsRVBSde93xP2iG7+8pg5M56Yiu9Uy14hCVN1E+yj5LMtyQ==}
@@ -24606,7 +24606,7 @@ snapshots:
       libbase64: 1.4.1
       libqp: 3.0.2
 
-  libphonenumber-js@1.13.17: {}
+  libphonenumber-js@1.13.18: {}
 
   libqp@3.0.2: {}
 
