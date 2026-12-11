@@ -206,7 +206,14 @@ export type BackendSpecificEnvironment = {
     readonly UITPAS_API_CLIENT_ID?: string;
     readonly UITPAS_API_CLIENT_SECRET?: string;
 
-    // Belcotax API of FOD Financiën (OpenID Connect with private_key_jwt client authentication)
+    // Belcotax API of FOD Financiën (OpenID Connect with private_key_jwt client authentication).
+    // Disabled when neither BELCOTAX_ISSUER nor BELCOTAX_CLIENT_ID is set.
+    /**
+     * Client ID that FOD registered for us: connects to FOD's production environment on a
+     * production server and to its acceptance environment otherwise. With BELCOTAX_ISSUER it
+     * defaults to the client of the local realm.
+     */
+    readonly BELCOTAX_CLIENT_ID?: string;
     /**
      * RSA private key (RS256, JWK with `kid`) that signs the client assertion. Its public part is
      * published on /belcotax/jwks.
@@ -218,9 +225,15 @@ export type BackendSpecificEnvironment = {
      */
     readonly BELCOTAX_PUBLIC_KEYS?: jose.JWK[];
     /**
-     * Client ID that FOD Financiën registered for us
+     * Issuer of the local Keycloak realm that stands in for FOD in development and tests. The
+     * endpoints come from its discovery document. Takes precedence over BELCOTAX_CLIENT_ID;
+     * disables Belcotax on a production server.
      */
-    readonly BELCOTAX_CLIENT_ID?: string;
+    readonly BELCOTAX_ISSUER?: string;
+    /**
+     * Overrides the base URL of the Belcotax bulk API.
+     */
+    readonly BELCOTAX_API_URL?: string;
 
     // SMS via gatewayapi.com
     readonly GATEWAYAPI_TOKEN?: string;
