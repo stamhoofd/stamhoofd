@@ -33,12 +33,12 @@
         "lint": "eslint . --quiet"
     },
     "dependencies": {
-        "@vue/shared": "3.5.46",
-        "vue": "3.5.46",
+        "@vue/shared": "3.5.47",
+        "vue": "3.5.47",
         "tslib": "2.9.1"
     },
     "devDependencies": {
-        "@vue/runtime-core": "3.5.46",
+        "@vue/runtime-core": "3.5.47",
         "@vitejs/plugin-vue": "5.2.4",
         "@vitest/browser-playwright": "4.1.12",
         "playwright": "1.65.2",
