@@ -447,7 +447,7 @@ export class BelcotaxConnectionService {
 
     /**
      * Refreshes the tokens (which extends the connection with 7 days) and runs the handler with an
-     * API client. There is no background job keeping connections alive: only actions do.
+     * API client. Besides actions, only the nightly run keeps a connection alive, for templates that still change.
      */
     static async run<T>(
         connection: BelcotaxConnection,

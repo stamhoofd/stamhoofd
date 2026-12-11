@@ -24,6 +24,7 @@ import './terminate-inactive-organizations.js';
 import './replay-deletion-log.js';
 import './delete-unused-uploaded-files.js';
 import './delete-old-belcotax-api-logs.js';
+import './belcotax-daily.js';
 import './mollie-chargebacks.js';
 import './mollie-refunds.js';
 import './fake-settlements.js';
