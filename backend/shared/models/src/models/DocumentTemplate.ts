@@ -10,6 +10,7 @@ import {
     DocumentSettings,
     DocumentStatus,
     DocumentTemplatePrivate,
+    FiscalOrganiser,
     GroupType,
     NationalRegisterNumberOptOut,
     RecordAddressAnswer,
@@ -1320,7 +1321,8 @@ export class DocumentTemplate extends QueryableModel {
     /**
      * Checks the fields of the document and the template-wide fields against the template definition. The template
      * stores some answers with the settings of another field with the same id: the company number is optional for the
-     * certificate, but required in the Belcotax export.
+     * certificate, but required in the Belcotax export. A fiscal certificate without company number needs the full
+     * address of the organiser instead.
      */
     areAnswersComplete(answers: Map<string, RecordAnswer>) {
         for (const field of this.privateSettings.templateDefinition.documentFieldCategories.flatMap(
@@ -1361,6 +1363,14 @@ export class DocumentTemplate extends QueryableModel {
             copy.settings = field;
             try {
                 copy.validate();
+            } catch (e) {
+                return false;
+            }
+        }
+
+        if (this.privateSettings.templateDefinition.type === 'fiscal') {
+            try {
+                FiscalOrganiser.validateAddress(answers);
             } catch (e) {
                 return false;
             }
