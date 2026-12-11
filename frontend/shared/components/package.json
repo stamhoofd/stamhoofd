@@ -59,7 +59,7 @@
         "chart.js": "3.9.1",
         "ibantools": "4.5.4",
         "jsvat-next": "3.0.4",
-        "libphonenumber-js": "1.13.17",
+        "libphonenumber-js": "1.13.18",
         "luxon": "3.7.2",
         "pdfkit": "0.21.0",
         "qr-scanner": "1.4.2",
