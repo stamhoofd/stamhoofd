@@ -61,6 +61,32 @@ describe('checkJudicialRecordContent', () => {
         }
     });
 
+    test('passes every content check on an empty record extract of the member in French', () => {
+        const extract = readJudicialRecordExtract([
+            'Réf. doc : 20261102-5351 - Date : 02/11/2026 Concerne : JANSSENS JAN - 05/04/2006 1 / 1',
+            'Extrait du Casier Judiciaire Central',
+            'Nom : JANSSENS',
+            'Prénom(s) : JAN PIETER',
+            'Date de naissance : 05/04/2006',
+            'Finalité de l\'extrait :',
+            '596.2 - modèle destiné aux contacts avec mineurs',
+            'CASIER JUDICIAIRE NÉANT (02/11/2026)',
+        ]);
+
+        for (const result of checkJudicialRecordContent(extract, MEMBER, SIGNED_AT, NOW, LAID_OUT_AS_AN_EXTRACT)) {
+            expect(result.status, result.check).toBe(JudicialRecordCheckStatus.Passed);
+        }
+    });
+
+    test('fails every content check with one reason on a document that is not a Dutch or French extract', () => {
+        const extract = readJudicialRecordExtract(lines().filter(line => line !== 'UITTREKSEL UIT HET STRAFREGISTER'));
+        const results = checkJudicialRecordContent(extract, MEMBER, SIGNED_AT, NOW, LAID_OUT_AS_AN_EXTRACT);
+
+        expect(results.map(result => result.check)).toEqual([JudicialRecordCheck.Model, JudicialRecordCheck.Identity, JudicialRecordCheck.Age, JudicialRecordCheck.EmptyRecord]);
+        expect(results.every(result => result.isFailed)).toBe(true);
+        expect(new Set(results.map(result => result.reason)).size).toBe(1);
+    });
+
     describe('model', () => {
         test('refuses another model', () => {
             expect(check({ purpose: '596.1 - model bestemd voor gereglementeerde activiteiten' }).get(JudicialRecordCheck.Model)!.isFailed).toBe(true);
