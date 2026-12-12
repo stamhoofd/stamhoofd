@@ -47,7 +47,7 @@ export class RegisterPasskeyEndpoint extends Endpoint<Params, Query, Body, Respo
             });
         }
 
-        const challenge = await WebauthnChallenge.consumeForUser(user.id);
+        const challenge = await WebauthnChallenge.consume(user.id, 'passkey-registration');
         if (!challenge) {
             throw new SimpleError({
                 code: 'invalid_challenge',
@@ -57,7 +57,10 @@ export class RegisterPasskeyEndpoint extends Endpoint<Params, Query, Body, Respo
             });
         }
 
-        const result = await WebauthnHelper.verifyRegistration(request.body.response, challenge);
+        const result = await WebauthnHelper.verifyRegistration(
+            request.body.response,
+            challenge.challenge,
+        );
         if (!result) {
             throw new SimpleError({
                 code: 'invalid_passkey',
