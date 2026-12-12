@@ -1332,7 +1332,7 @@ describe('MFA', () => {
             );
             const options = (response.body as { options: { challenge?: string } }).options;
             expect(options.challenge).toBeTruthy();
-            expect(await WebauthnChallenge.consumeForUser(user.id)).toBeTruthy();
+            expect(await WebauthnChallenge.consume(user.id, 'passkey-registration')).toBeTruthy();
         });
 
         test('an invalid passkey registration response is rejected', async () => {
@@ -2236,7 +2236,11 @@ describe('MFA', () => {
             token.expiresAt = new Date(Date.now() - 1000);
             await token.save();
 
-            const challenge = await WebauthnChallenge.createFor(user.id, 'abandoned-challenge');
+            const challenge = await WebauthnChallenge.createFor(
+                user.id,
+                'passkey-registration',
+                'abandoned-challenge',
+            );
             challenge.expiresAt = new Date(Date.now() - 1000);
             await challenge.save();
 

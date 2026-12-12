@@ -119,7 +119,11 @@ describe('Endpoint.DeleteUser', () => {
         passkey.credentialId = 'cred-' + user.id;
         passkey.publicKey = 'public-key';
         await passkey.save();
-        const challenge = await WebauthnChallenge.createFor(user.id, 'pending-challenge');
+        const challenge = await WebauthnChallenge.createFor(
+            user.id,
+            'passkey-registration',
+            'pending-challenge',
+        );
 
         const session = await freshSession(user);
         await deleteAccount(organization.getApiHost(), session.accessToken);

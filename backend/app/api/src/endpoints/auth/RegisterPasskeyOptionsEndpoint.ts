@@ -42,7 +42,7 @@ export class RegisterPasskeyOptionsEndpoint extends Endpoint<Params, Query, Body
 
         const existing = await WebauthnCredential.getForUser(user.id);
         const options = await WebauthnHelper.generateRegistration(user, existing);
-        await WebauthnChallenge.createFor(user.id, options.challenge);
+        await WebauthnChallenge.createFor(user.id, 'passkey-registration', options.challenge);
 
         return new Response(WebauthnRegistrationOptions.create({ options }));
     }
