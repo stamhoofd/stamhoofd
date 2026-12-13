@@ -2,6 +2,7 @@ import stamhoofdEslint from 'eslint-plugin-stamhoofd';
 
 export default [
     ...stamhoofdEslint.configs.shared,
+    ...stamhoofdEslint.configs.library,
     {
         // The signature check runs in the browser as well as in the backend, so nothing here may
         // reach for a Node built-in.
