@@ -14,7 +14,11 @@ it('preserves the rejection without logging the queue key or exception, and trea
     const canceled = new SimpleError({ code: 'queue-canceled', message: 'private-reason' });
     for (const reason of [error, canceled]) {
         await expect(
-            QueueHandler.schedule('private-queue-key', () => Promise.reject(reason)),
+            QueueHandler.schedule({
+                queue: 'test',
+                id: 'private-queue-key',
+                handler: () => Promise.reject(reason),
+            }),
         ).rejects.toBe(reason);
     }
     expect(emit.mock.calls.map(([{ context: _context, ...record }]) => record)).toEqual([

@@ -14,33 +14,47 @@ const queueMetrics = new QueueMetrics('in_process');
 const logger = logs.getLogger('@stamhoofd/queues');
 const tracer = trace.getTracer('@stamhoofd/queues');
 
+/** Identifies a queue by operation name and, optionally, a scope within that operation. */
+export type QueueKey = {
+    /** Fixed operation name chosen by the caller. Never include user input or IDs. */
+    readonly queue: string;
+    /** Optional scope for independent execution, such as an organization ID. */
+    readonly id?: string;
+};
+
+type QueueWork<T> = QueueKey & {
+    handler: (options: QueueHandlerOptions) => Promise<T>;
+};
+
+function serializeQueueKey({ queue, id }: QueueKey): string {
+    return JSON.stringify([queue, id]);
+}
+
 class Queue {
-    name: string;
     items: QueueItem<any>[] = [];
-    parallel = 1;
     runCount = 0;
     abortSignals: Set<AbortSignal> = new Set();
 
-    constructor(name: string, parallel = 1) {
-        this.name = name;
-        this.parallel = parallel;
-    }
+    constructor(
+        readonly key: QueueKey,
+        readonly parallel: number,
+    ) {}
 
-    addItem(item: QueueItem<any>) {
+    addItem(item: QueueItem<any>): void {
         this.items.push(item);
     }
 
-    createAbortSignal() {
+    createAbortSignal(): AbortSignal {
         const signal = new AbortSignal();
         this.abortSignals.add(signal);
         return signal;
     }
 
-    removeAbortSignal(signal: AbortSignal) {
+    removeAbortSignal(signal: AbortSignal): void {
         this.abortSignals.delete(signal);
     }
 
-    abort(error?: Error) {
+    abort(error?: Error): void {
         for (const signal of this.abortSignals) {
             signal.abort(error);
         }
@@ -56,7 +70,7 @@ export type QueueHandlerOptions = {
 };
 
 type RunningQueue = {
-    queue: string;
+    key: QueueKey;
     finished: boolean;
 };
 
@@ -67,7 +81,7 @@ class QueueItem<T> {
     canceled = false;
     handler: (options: QueueHandlerOptions) => Promise<T>;
     resolve: (value: T) => void;
-    reject: (reason?: any) => void;
+    reject: (reason: unknown) => void;
 
     /** Starts measuring wait time under the context active when the item is enqueued. */
     constructor() {
@@ -76,7 +90,7 @@ class QueueItem<T> {
     }
 
     /** Ends the wait when the item leaves the queue, marking pending cancellation as a failure. */
-    finishWait() {
+    finishWait(): void {
         if (this.canceled) {
             this.waitSpan.setAttribute('error.type', 'cancelled');
             this.waitSpan.setStatus({ code: SpanStatusCode.ERROR });
@@ -185,7 +199,7 @@ export class AbortSignal {
  * https://linear.app/stamhoofd/project/in-process-queue-deprecation-7a1e63f8986d/overview
  */
 export class QueueHandler {
-    static queues = new Map<string, Queue>();
+    private static queues = new Map<string, Queue>();
 
     /**
      * The queue runs of the current async context. Work that was started inside a run without being
@@ -207,14 +221,15 @@ export class QueueHandler {
     /**
      * The queues the current async context is running in.
      */
-    static currentQueues(): string[] {
+    static currentQueues(): QueueKey[] {
         return (this.asyncLocalStorage.getStore() ?? [])
             .filter((running) => !running.finished)
-            .map((running) => running.queue);
+            .map((running) => running.key);
     }
 
-    static cancel(queue: string, error?: Error) {
-        const q = this.queues.get(queue);
+    /** Rejects waiting items for this exact queue key without interrupting running items. */
+    static cancel(key: QueueKey, error?: Error): void {
+        const q = this.queues.get(serializeQueueKey(key));
         if (q) {
             // This doesn't interfere any running items
             for (const item of q.items) {
@@ -224,7 +239,7 @@ export class QueueHandler {
                         error ??
                             new SimpleError({
                                 code: 'queue-canceled',
-                                message: 'Queue ' + queue + ' was canceled',
+                                message: 'Queue ' + q.key.queue + ' was canceled',
                             }),
                     );
                 };
@@ -233,36 +248,37 @@ export class QueueHandler {
     }
 
     /**
-     * Abort any running queue items. Same as 'cancel' but will also reject any running items if they support the 'abort' method (otherwise they will just resolve as normal)
+     * Cancels waiting items and signals running items for this exact queue key.
+     * Running handlers must observe their abort signal to stop early.
      */
-    static abort(queue: string, error?: Error) {
-        const q = this.queues.get(queue);
+    static abort(key: QueueKey, error?: Error): void {
+        const q = this.queues.get(serializeQueueKey(key));
         if (q) {
-            this.cancel(queue, error);
+            this.cancel(key, error);
             q.abort(error);
         }
     }
 
-    static abortAll(error?: Error) {
-        for (const queueName of this.queues.keys()) {
-            this.abort(queueName, error);
+    static abortAll(error?: Error): void {
+        for (const q of this.queues.values()) {
+            this.abort(q.key, error);
         }
     }
 
-    /** $
-     * Waits {timeout} ms before executing the handler, if another call is made to the same queue, the timeout is reset
-     * and the other users will receive an error.
-     *
-     * Note: this will throw if the handler was debounced and not yet executed
+    /**
+     * Waits `timeout` milliseconds before executing the handler. A new debounce for the same
+     * key aborts the previous wait, rejecting it with a debounced error.
      */
-    static async debounce<T>(
-        queue: string,
-        handler: (options: QueueHandlerOptions) => Promise<T>,
-        timeout: number,
-    ): Promise<T> {
+    static async debounce<T>({
+        queue,
+        id,
+        handler,
+        timeout,
+    }: QueueWork<T> & { timeout: number }): Promise<T> {
+        const key = { queue, id };
         // Stop any running items that were not yet executed
         this.abort(
-            queue,
+            key,
             new SimpleError({
                 code: 'queue-debounced',
                 message: 'Debounced',
@@ -271,31 +287,38 @@ export class QueueHandler {
         );
 
         // Schedule timeout (will throw if cancelled)
-        await this.schedule(queue, ({ abort }) => {
-            return new Promise<void>((resolve, reject) => {
-                const timeoutId = setTimeout(() => {
-                    resolve();
-                }, timeout);
+        await this.schedule({
+            ...key,
+            handler: ({ abort }) => {
+                return new Promise<void>((resolve, reject) => {
+                    const timeoutId = setTimeout(() => {
+                        resolve();
+                    }, timeout);
 
-                abort.on('abort', (error) => {
-                    clearTimeout(timeoutId);
-                    reject(error);
+                    abort.on('abort', (error) => {
+                        clearTimeout(timeoutId);
+                        reject(error);
+                    });
                 });
-            });
+            },
         });
 
         // Run the handler
-        return await this.schedule(queue, handler);
+        return await this.schedule({ ...key, handler });
     }
 
-    static async schedule<T>(
-        queue: string,
-        handler: (options: QueueHandlerOptions) => Promise<T>,
+    /**
+     * Runs a handler in the queue for this name and id, defaulting to one job at a time.
+     * The first job sets the parallelism until the queue drains. A recursive call with the
+     * same key runs immediately in the calling context.
+     */
+    static async schedule<T>({
+        queue,
+        id,
+        handler,
         parallel = 1,
-    ): Promise<T> {
-        // console.log("[QUEUE] Schedule "+queue)
-
-        if (this.currentQueues().includes(queue)) {
+    }: QueueWork<T> & { parallel?: number }): Promise<T> {
+        if (this.currentQueues().some((key) => key.queue === queue && key.id === id)) {
             // Recursive usage of queues detected. Ignored running in queue
             return await handler({ abort: new AbortSignal() });
         }
@@ -304,11 +327,13 @@ export class QueueHandler {
         // otherwise we could run items on the queue with the wrong context
         const snapshot = AsyncLocalStorage.snapshot();
 
+        const key: QueueKey = { queue, id };
+        const serializedKey = serializeQueueKey(key);
         const item = new QueueItem<T>();
         item.handler = (options) =>
             snapshot(async () => {
                 const currentQueues = this.asyncLocalStorage.getStore() ?? [];
-                const running: RunningQueue = { queue, finished: false };
+                const running: RunningQueue = { key, finished: false };
                 return await this.asyncLocalStorage.run([...currentQueues, running], async () => {
                     try {
                         return await tracer.startActiveSpan('queue.execute', async (span) => {
@@ -337,12 +362,12 @@ export class QueueHandler {
             item.reject = reject;
 
             // We only add it here because resolve and reject is required
-            const q = this.queues.get(queue) ?? new Queue(queue, parallel);
+            const q = this.queues.get(serializedKey) ?? new Queue(key, parallel);
             q.addItem(item);
-            this.queues.set(queue, q);
+            this.queues.set(serializedKey, q);
 
             // Run the next item if not already running
-            this.runNext(queue).catch(() => {
+            this.runNext(serializedKey).catch(() => {
                 logger.emit({
                     eventName: 'queue.dispatch.failed',
                     severityNumber: SeverityNumber.ERROR,
@@ -353,21 +378,21 @@ export class QueueHandler {
         return promise;
     }
 
-    static isRunning(queue: string) {
-        return this.getSize(queue) > 0;
+    static isRunning(key: QueueKey): boolean {
+        return this.getSize(key) > 0;
     }
 
     /**
      * Returns amount of running jobs + pending jobs for a given queue
      */
-    static getSize(queue: string) {
-        const q = this.queues.get(queue);
+    static getSize(key: QueueKey): number {
+        const q = this.queues.get(serializeQueueKey(key));
         return q ? q.runCount + q.items.length : 0;
     }
 
     static async awaitAll(): Promise<void> {
-        for (const queue of this.queues.keys()) {
-            if (this.getSize(queue) > 0) {
+        for (const q of this.queues.values()) {
+            if (this.getSize(q.key) > 0) {
                 let didResolve = false;
                 let timeout: NodeJS.Timeout | undefined;
                 if (STAMHOOFD.environment !== 'production') {
@@ -380,7 +405,7 @@ export class QueueHandler {
                         }
                     }, 2000);
                 }
-                await this.schedule(queue, async () => {});
+                await this.schedule({ ...q.key, handler: async () => {} });
                 didResolve = true;
                 if (timeout) {
                     clearTimeout(timeout);
@@ -389,27 +414,24 @@ export class QueueHandler {
         }
     }
 
-    private static async runNext(queue: string) {
-        const q = this.queues.get(queue);
+    private static async runNext(serializedKey: string): Promise<void> {
+        const q = this.queues.get(serializedKey);
         if (!q) {
-            // console.warn("[QUEUE] Queue not found (no items left)", queue)
             return;
         }
 
         if (q.runCount >= q.parallel) {
-            //  console.log("[QUEUE] Queue", queue, 'reached maximum of', q.parallel)
             return;
         }
 
         const next = q.items.shift();
 
         if (next === undefined) {
-            this.queues.delete(queue);
+            this.queues.delete(serializedKey);
             return;
         }
 
         q.runCount += 1;
-        // console.log("[QUEUE] ("+q.runCount+"/"+q.parallel+") Executing "+queue+" ("+q.items.length+" remaining)")
         const abort = q.createAbortSignal();
         next.finishWait();
         next.pending?.removeFromPending();
@@ -423,7 +445,6 @@ export class QueueHandler {
                 }),
             );
             finish?.('success');
-            // console.log("[QUEUE] ("+(q.runCount-1)+"/"+q.parallel+") Resolved "+queue+" ("+q.items.length+" remaining)")
         } catch (e) {
             finish?.(abort.wasAbortedWith(e) ? 'aborted' : 'error');
             next.reject(e);
@@ -447,6 +468,6 @@ export class QueueHandler {
         }
 
         q.runCount -= 1;
-        await this.runNext(queue);
+        await this.runNext(serializedKey);
     }
 }

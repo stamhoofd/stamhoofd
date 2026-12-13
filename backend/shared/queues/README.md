@@ -1,5 +1,33 @@
 # In-process queues
 
+Choose a fixed `queue` name at the call site and put dynamic values in `id`.
+Jobs are grouped by the exact `(queue, id)` pair. Omitting `id`
+selects the unscoped queue and is distinct from passing an empty string.
+
+```typescript
+await QueueHandler.schedule({
+    queue: 'webshop-stock',
+    id: webshopId,
+    handler: async ({ abort }) => {
+        abort.throwIfAborted();
+        await updateStock();
+    },
+});
+```
+
+`schedule` runs jobs one at a time by default. An explicit `parallel` limit
+applies when the queue is first created and stays in effect until it drains.
+Scheduling the exact key already held by the current async context runs the
+handler immediately to avoid a deadlock. `currentQueues()` returns those
+active keys in acquisition order.
+
+`getSize`, `isRunning`, `cancel` and `abort` take the same `{ queue, id }` key.
+`cancel` rejects waiting jobs; `abort` also signals running jobs. For
+debouncing, call `debounce({ queue, id, handler, timeout })` with the delay
+in milliseconds.
+
+## Tracing
+
 `QueueHandler.schedule` starts `queue.wait` from submission to dequeue and
 `queue.execute` while the handler runs. The spans share the submitter's active
 parent when there is one; otherwise each starts a new trace. Both are subject
