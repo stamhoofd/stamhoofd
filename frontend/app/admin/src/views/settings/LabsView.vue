@@ -66,6 +66,28 @@
             </STListItem>
         </STList>
 
+        <template v-if="auth.hasPlatformFullAccess()">
+            <hr>
+            <h2>{{ $t('Versleuteling') }}</h2>
+
+            <STList class="illustration-list">
+                <STListItem :selectable="true" class="left-center" data-testid="open-security-keys" @click="openSecurityKeys()">
+                    <template #left>
+                        <img src="@stamhoofd/assets/images/illustrations/lock-with-key.svg">
+                    </template>
+                    <h2 class="style-title-list">
+                        {{ $t('Beveiligingssleutels') }}
+                    </h2>
+                    <p class="style-description">
+                        {{ $t('Beheer de sleutels waarmee gevoelige gegevens worden versleuteld.') }}
+                    </p>
+                    <template #right>
+                        <span class="icon arrow-right-small gray" />
+                    </template>
+                </STListItem>
+            </STList>
+        </template>
+
         <hr>
         <h2>{{ $t('%HJ') }}</h2>
 
@@ -147,11 +169,12 @@
 
 <script lang="ts" setup>
 import type { ConvertArrayToPatchableArray } from '@stamhoofd/common-encoding';
-import { usePop, usePresent } from '@stamhoofd/browser-navigation';
+import { usePop, usePresent, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
+import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
 import { usePatchPlatform } from '@stamhoofd/components/hooks/usePatchPlatform.ts';
@@ -174,6 +197,8 @@ const errors = useErrors();
 const pop = usePop();
 
 const present = usePresent();
+const show = useShow();
+const auth = useAuth();
 
 const { patched, patch, hasChanges, addPatch } = usePatch(platform);
 const saving = ref(false);
@@ -289,6 +314,14 @@ function setLoginMethod(method: LoginMethod, value: boolean) {
 
     addPatch({
         config: p,
+    });
+}
+
+async function openSecurityKeys() {
+    await show({
+        components: [
+            AsyncComponent(() => import('@stamhoofd/components/security-keys/SecurityKeysView.vue'), {}),
+        ],
     });
 }
 

@@ -42,6 +42,28 @@
             </STList>
         </template>
 
+        <template v-if="auth.hasFullAccess()">
+            <hr>
+            <h2>{{ $t('Versleuteling') }}</h2>
+
+            <STList class="illustration-list">
+                <STListItem :selectable="true" class="left-center" data-testid="open-security-keys" @click="openSecurityKeys()">
+                    <template #left>
+                        <img src="@stamhoofd/assets/images/illustrations/lock-with-key.svg">
+                    </template>
+                    <h2 class="style-title-list">
+                        {{ $t('Beveiligingssleutels') }}
+                    </h2>
+                    <p class="style-description">
+                        {{ $t('Beheer de sleutels waarmee gevoelige gegevens worden versleuteld.') }}
+                    </p>
+                    <template #right>
+                        <span class="icon arrow-right-small gray" />
+                    </template>
+                </STListItem>
+            </STList>
+        </template>
+
         <hr>
         <h2>{{ $t('%NN') }}</h2>
 
@@ -453,6 +475,14 @@ async function openApiUsers(animated = true) {
             AsyncComponent(() => import('../admins/ApiUsersView.vue'), {}),
         ],
         animated,
+    });
+}
+
+async function openSecurityKeys() {
+    await show({
+        components: [
+            AsyncComponent(() => import('@stamhoofd/components/security-keys/SecurityKeysView.vue'), {}),
+        ],
     });
 }
 
