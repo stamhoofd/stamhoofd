@@ -41,6 +41,24 @@ file happened to export it.
 Without `exports`, or with a wildcard in it, every file of the package can be imported, whatever
 its entry points list. Internal files then get callers and can no longer change freely.
 
+### `stamhoofd/documented-public-api`
+
+A TSDoc comment (`/** … */`) is mandatory on:
+
+- every function, class, constant, type, interface and enum that an entry point exports;
+- every property and method of an exported interface, object type or class.
+
+It is not mandatory on:
+
+- anything the entry points do not export, even when its own file exports it for another file;
+- private and protected members, and constructors;
+- the members of an enum;
+- names re-exported from another package, which documents them itself.
+
+The comment goes where the name is declared, not in the entry point. The rule reports in the entry
+point, on the line that makes the name public. It reads the other files from disk, so an editor
+shows a fix after saving.
+
 ## Formatting
 
 `pnpm stam check format` uses the syntax-only runner in `bin/format.mjs`. It retains

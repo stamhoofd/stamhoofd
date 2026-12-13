@@ -1,0 +1,6 @@
+{
+    "name": "documentation-fixture",
+    "exports": {
+        ".": "./dist/index.js"
+    }
+}

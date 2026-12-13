@@ -4,6 +4,7 @@ export default stamhoofdPlugin => [
         files: ['**/*.ts'],
         plugins: { stamhoofd: stamhoofdPlugin },
         rules: {
+            'stamhoofd/documented-public-api': 'error',
             'stamhoofd/explicit-entry-point': 'error',
             'stamhoofd/explicit-exports': 'error',
         },

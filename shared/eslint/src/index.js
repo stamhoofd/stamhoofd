@@ -19,6 +19,7 @@ import library from './configs/library.js';
 import typescript from './configs/typescript.js';
 import asyncComponentWithProperties from './rules/async-component-with-properties.js';
 import asyncRouteComponents from './rules/async-route-components.js';
+import documentedPublicApi from './rules/documented-public-api.js';
 import explicitEntryPoint from './rules/explicit-entry-point.js';
 import explicitExports from './rules/explicit-exports.js';
 import hrOnOwnLine from './rules/hr-on-own-line.js';
@@ -32,6 +33,7 @@ import { eslintOwnership } from './ownership.js';
 const rules = {
     'async-component-with-properties': asyncComponentWithProperties,
     'async-route-components': asyncRouteComponents,
+    'documented-public-api': documentedPublicApi,
     'explicit-entry-point': explicitEntryPoint,
     'explicit-exports': explicitExports,
     'hr-on-own-line': hrOnOwnLine,
