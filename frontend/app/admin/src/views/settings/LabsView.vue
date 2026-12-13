@@ -71,20 +71,7 @@
             <h2>{{ $t('Versleuteling') }}</h2>
 
             <STList class="illustration-list">
-                <STListItem :selectable="true" class="left-center" data-testid="open-security-keys" @click="openSecurityKeys()">
-                    <template #left>
-                        <img src="@stamhoofd/assets/images/illustrations/lock-with-key.svg">
-                    </template>
-                    <h2 class="style-title-list">
-                        {{ $t('Beveiligingssleutels') }}
-                    </h2>
-                    <p class="style-description">
-                        {{ $t('Beheer de sleutels waarmee gevoelige gegevens worden versleuteld.') }}
-                    </p>
-                    <template #right>
-                        <span class="icon arrow-right-small gray" />
-                    </template>
-                </STListItem>
+                <SecurityKeysListItem />
             </STList>
         </template>
 
@@ -169,7 +156,7 @@
 
 <script lang="ts" setup>
 import type { ConvertArrayToPatchableArray } from '@stamhoofd/common-encoding';
-import { usePop, usePresent, useShow } from '@stamhoofd/browser-navigation';
+import { usePop, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
@@ -182,6 +169,7 @@ import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import IconContainer from '@stamhoofd/components/icons/IconContainer.vue';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import CheckboxListItem from '@stamhoofd/components/inputs/CheckboxListItem.vue';
+import SecurityKeysListItem from '@stamhoofd/components/security-keys/SecurityKeysListItem.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
@@ -197,7 +185,6 @@ const errors = useErrors();
 const pop = usePop();
 
 const present = usePresent();
-const show = useShow();
 const auth = useAuth();
 
 const { patched, patch, hasChanges, addPatch } = usePatch(platform);
@@ -314,14 +301,6 @@ function setLoginMethod(method: LoginMethod, value: boolean) {
 
     addPatch({
         config: p,
-    });
-}
-
-async function openSecurityKeys() {
-    await show({
-        components: [
-            AsyncComponent(() => import('@stamhoofd/components/security-keys/SecurityKeysView.vue'), {}),
-        ],
     });
 }
 

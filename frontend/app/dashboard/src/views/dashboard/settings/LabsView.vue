@@ -47,20 +47,7 @@
             <h2>{{ $t('Versleuteling') }}</h2>
 
             <STList class="illustration-list">
-                <STListItem :selectable="true" class="left-center" data-testid="open-security-keys" @click="openSecurityKeys()">
-                    <template #left>
-                        <img src="@stamhoofd/assets/images/illustrations/lock-with-key.svg">
-                    </template>
-                    <h2 class="style-title-list">
-                        {{ $t('Beveiligingssleutels') }}
-                    </h2>
-                    <p class="style-description">
-                        {{ $t('Beheer de sleutels waarmee gevoelige gegevens worden versleuteld.') }}
-                    </p>
-                    <template #right>
-                        <span class="icon arrow-right-small gray" />
-                    </template>
-                </STListItem>
+                <SecurityKeysListItem />
             </STList>
         </template>
 
@@ -402,6 +389,7 @@ import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import LoadingButton from '@stamhoofd/components/navigation/LoadingButton.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
+import SecurityKeysListItem from '@stamhoofd/components/security-keys/SecurityKeysListItem.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { useTwoFactorEnabled } from '@stamhoofd/components/hooks/useTwoFactorEnabled.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -475,14 +463,6 @@ async function openApiUsers(animated = true) {
             AsyncComponent(() => import('../admins/ApiUsersView.vue'), {}),
         ],
         animated,
-    });
-}
-
-async function openSecurityKeys() {
-    await show({
-        components: [
-            AsyncComponent(() => import('@stamhoofd/components/security-keys/SecurityKeysView.vue'), {}),
-        ],
     });
 }
 

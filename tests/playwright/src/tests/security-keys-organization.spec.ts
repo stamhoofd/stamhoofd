@@ -25,18 +25,22 @@ async function loginAs({ page, user }: { page: Page; user: User }) {
 /**
  * The security keys live behind the experiments page of the settings.
  */
+function experimentsUrl(organization: Organization) {
+    return WorkerData.urls.dashboard + '/' + appToUri('dashboard') + '/' + organization.uri + '/instellingen/experimenten';
+}
+
 async function openSecurityKeys(page: Page, organization: Organization) {
-    await page.goto(WorkerData.urls.dashboard + '/' + appToUri('dashboard') + '/' + organization.uri + '/instellingen/experimenten');
+    await page.goto(experimentsUrl(organization));
 
     await page.getByTestId('open-security-keys').click({ timeout: 30_000 });
     await expect(page.getByTestId('security-keys-view')).toBeVisible({ timeout: 20_000 });
 }
 
-async function createFullAdmin(organization: Organization) {
+async function createAdmin(organization: Organization, level = PermissionLevel.Full) {
     return await new UserFactory({
         organization,
         email: `security-keys-${Math.random().toString(36).slice(2)}@example.com`,
-        permissions: Permissions.create({ level: PermissionLevel.Full }),
+        permissions: Permissions.create({ level }),
     }).create();
 }
 
@@ -55,7 +59,7 @@ test.describe('Security keys @security-keys', () => {
         const other = await new OrganizationFactory({}).create();
         await new EncryptionKeyFactory({ organization: other, name: 'Sleutel van een andere vereniging' }).create();
 
-        await loginAs({ page, user: await createFullAdmin(organization) });
+        await loginAs({ page, user: await createAdmin(organization) });
         await openSecurityKeys(page, organization);
 
         const view = page.getByTestId('security-keys-view');
@@ -81,7 +85,7 @@ test.describe('Security keys @security-keys', () => {
         }).create();
         await new EncryptionKeyFactory({ organization: other, name: 'Sleutel van een andere vereniging' }).create();
 
-        await loginAs({ page, user: await createFullAdmin(organization) });
+        await loginAs({ page, user: await createAdmin(organization) });
         await openSecurityKeys(page, organization);
 
         const items = page.getByTestId('security-keys-view').getByTestId('security-key-item');
@@ -91,11 +95,26 @@ test.describe('Security keys @security-keys', () => {
         const hardwareKey = items.nth(0);
         await expect(hardwareKey).toContainText('YubiKey van de voorzitter');
         await expect(hardwareKey).toHaveAttribute('data-type', EncryptionKeyType.HardwareKey);
+        await expect(hardwareKey.getByTestId('security-key-type')).toHaveText('Hardwaresleutel');
         await expect(hardwareKey.locator('.icon.security-key')).toBeVisible();
 
         const passkey = items.nth(1);
         await expect(passkey).toContainText('iCloud-sleutelhanger');
         await expect(passkey).toHaveAttribute('data-type', EncryptionKeyType.Passkey);
+        await expect(passkey.getByTestId('security-key-type')).toHaveText('Passkey');
         await expect(passkey.locator('.icon.key')).toBeVisible();
+    });
+
+    test('an administrator without full access cannot open the security keys', async ({ page }) => {
+        const organization = await new OrganizationFactory({}).create();
+        await new EncryptionKeyFactory({ organization }).create();
+
+        await loginAs({ page, user: await createAdmin(organization, PermissionLevel.Write) });
+        await page.goto(experimentsUrl(organization));
+
+        // The dashboard is loaded, without the experiments of the settings
+        await expect(page.locator('[data-testid="tab-button"]:visible').first()).toBeVisible({ timeout: 30_000 });
+        await expect(page.getByTestId('open-security-keys')).toHaveCount(0);
+        await expect(page.getByTestId('security-keys-view')).toHaveCount(0);
     });
 });
