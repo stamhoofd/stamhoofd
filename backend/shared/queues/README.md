@@ -54,4 +54,20 @@ queue family, never the individual queue key:
   Items added inside a transaction enter the queue only after commit. Adding
   an item that's already pending doesn't restart its timer or add a sample.
 
+## Which queue is slow?
+
+For `worker="in_process"`, group by `queue` to compare operations. For example,
+`queue="payments"` includes all payment IDs. Two different IDs can run in
+parallel and still contribute to the same running count. The wait and execution
+spans and failure logs use the same name. IDs never become telemetry labels.
+
+A queue first appears when it is used. The first 128 names are reported
+verbatim, so keep user input and identifiers in `id`. Additional names share
+the `other` label but still run in independent queues.
+
+To combine queues, sum pending and
+running counts, take the maximum oldest wait, and combine histogram buckets
+before calculating a percentile. A long wait with short execution times can
+indicate contention even when the queue has already drained.
+
 See the [observability guide](../../../contributing/observability.md#traces-which-operation-took-time).

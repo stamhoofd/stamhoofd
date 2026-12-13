@@ -6,7 +6,7 @@
  */
 
 import { onApplicationMeter } from './metrics.js';
-import type { Meter } from '@opentelemetry/api';
+import type { Counter, Histogram, Meter } from '@opentelemetry/api';
 
 const attempt = ['success', 'error'] as const;
 const gated = [...attempt, 'skipped'] as const;
@@ -31,7 +31,7 @@ type Job = keyof typeof outcomes;
 type Outcome = (typeof outcomes)[Job][number];
 
 /** Creates the counter and duration histogram shared by all worker reporters. */
-function instruments(meter: Meter) {
+function instruments(meter: Meter): { outcomes: Counter; duration: Histogram } {
     return {
         outcomes: meter.createCounter('stamhoofd.worker.outcomes'),
         duration: meter.createHistogram('stamhoofd.worker.duration.milliseconds', {
@@ -55,36 +55,41 @@ function instruments(meter: Meter) {
  * ```
  */
 export class WorkerMetrics {
-    private static readonly workers = new Map<Job, WorkerMetrics>();
+    private static readonly workers = new Set<WorkerMetrics>();
     private static metrics?: ReturnType<typeof instruments>;
+    protected readonly attributes: { worker: Job; queue?: string };
     private running = 0;
 
-    /** Registers the reporter under a fixed worker label and initializes its known outcomes. */
-    constructor(private readonly job: Job) {
-        WorkerMetrics.workers.set(job, this);
+    /**
+     * Register once per worker or named queue for the lifetime of the process.
+     * `queue` is a fixed operation name shared by all IDs for that operation.
+     */
+    constructor(worker: Job, queue?: string) {
+        this.attributes = queue === undefined ? { worker } : { worker, queue };
+        WorkerMetrics.workers.add(this);
         this.initializeOutcomes();
     }
 
     /** Installs worker instruments and initializes outcomes for existing reporters. */
-    static enable(meter: Meter) {
+    static enable(meter: Meter): void {
         WorkerMetrics.metrics = instruments(meter);
-        for (const worker of WorkerMetrics.workers.values()) worker.initializeOutcomes();
+        for (const worker of WorkerMetrics.workers) worker.initializeOutcomes();
         meter.createObservableGauge('stamhoofd.worker.running').addCallback((result) => {
-            for (const [worker, reporter] of WorkerMetrics.workers) {
-                result.observe(reporter.running, { worker });
+            for (const reporter of WorkerMetrics.workers) {
+                result.observe(reporter.running, reporter.attributes);
             }
         });
     }
 
     /** Stops recording new attempts and skips; in-flight attempts retain their original sink. */
-    static disable() {
+    static disable(): void {
         WorkerMetrics.metrics = undefined;
     }
 
     /** Creates zero-valued counter series for the worker's expected outcomes. */
-    private initializeOutcomes() {
-        for (const outcome of outcomes[this.job]) {
-            WorkerMetrics.metrics?.outcomes.add(0, { worker: this.job, outcome });
+    private initializeOutcomes(): void {
+        for (const outcome of outcomes[this.attributes.worker]) {
+            WorkerMetrics.metrics?.outcomes.add(0, { ...this.attributes, outcome });
         }
     }
 
@@ -92,21 +97,22 @@ export class WorkerMetrics {
      * Counts and times a started attempt. Call the returned callback exactly
      * once with the terminal outcome. Returns no callback if metrics are off.
      */
-    start() {
+    start(): ((outcome: Outcome) => void) | undefined {
         const sink = WorkerMetrics.metrics;
         if (!sink) return;
         const since = performance.now();
         this.running++;
         return (outcome: Outcome) => {
             this.running--;
-            sink.duration.record(performance.now() - since, { worker: this.job, outcome });
-            sink.outcomes.add(1, { worker: this.job, outcome });
+            const attributes = { ...this.attributes, outcome };
+            sink.duration.record(performance.now() - since, attributes);
+            sink.outcomes.add(1, attributes);
         };
     }
 
     /** Counts work that did not start, without recording a duration. */
-    skip(count = 1) {
-        WorkerMetrics.metrics?.outcomes.add(count, { worker: this.job, outcome: 'skipped' });
+    skip(count = 1): void {
+        WorkerMetrics.metrics?.outcomes.add(count, { ...this.attributes, outcome: 'skipped' });
     }
 
     /** Records success or failure around work while preserving its value or error. */

@@ -70,7 +70,10 @@ it('parents both wait and execution to their enqueueing caller', async () => {
                 .getFinishedSpans()
                 .filter((span) => span.parentSpanContext?.spanId === parent.spanContext().spanId);
             expect(children.map((span) => span.name)).toEqual(['queue.wait', 'queue.execute']);
-            expect(children.map((span) => span.attributes)).toEqual([{}, {}]);
+            expect(children.map((span) => span.attributes)).toEqual([
+                { queue: 'test' },
+                { queue: 'test' },
+            ]);
             expect(value).toBe(42);
         } finally {
             parent.end();

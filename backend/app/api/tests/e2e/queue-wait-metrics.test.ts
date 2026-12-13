@@ -44,18 +44,19 @@ it('records item wait durations for backlogs that clear before a scrape, without
         const wait = metrics.find(
             (m) => m.descriptor.name === 'stamhoofd.queue.wait.duration.milliseconds',
         );
-        for (const { worker, outcome, count, sum } of [
-            { worker: 'in_process', outcome: 'dequeued', count: 2, sum: 40 },
-            { worker: 'in_process', outcome: 'canceled', count: 1, sum: 20 },
+        const payments = { worker: 'in_process', queue: 'payments' };
+        for (const { labels, outcome, count, sum } of [
+            { labels: payments, outcome: 'dequeued', count: 2, sum: 40 },
+            { labels: payments, outcome: 'canceled', count: 1, sum: 20 },
             // First batch waits 10 + 0 ms; the second waits 50 + 50 ms behind it.
-            { worker: 'throttled_batch', outcome: 'dequeued', count: 4, sum: 110 },
+            { labels: { worker: 'throttled_batch' }, outcome: 'dequeued', count: 4, sum: 110 },
         ]) {
             expect(depth?.dataPoints).toContainEqual(
-                expect.objectContaining({ attributes: { worker }, value: 0 }),
+                expect.objectContaining({ attributes: labels, value: 0 }),
             );
             expect(wait?.dataPoints).toContainEqual(
                 expect.objectContaining({
-                    attributes: { worker, outcome },
+                    attributes: { ...labels, outcome },
                     value: expect.objectContaining({ count, sum }),
                 }),
             );
