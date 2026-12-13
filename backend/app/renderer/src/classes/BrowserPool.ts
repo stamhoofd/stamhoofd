@@ -8,12 +8,14 @@ const logger = logs.getLogger('@stamhoofd/backend-renderer');
 
 /** Shares up to four Chromium browsers between PDF rendering and HTML prerendering. */
 export class BrowserPool {
-    private static readonly idle: Browser[] = [];
+    private static readonly maxAttempts = 50;
+    private static readonly idle: { browser: Browser; count: number }[] = [];
 
     /**
      * Take an idle browser only when the shared FIFO queue starts this attempt.
      * The queue limits concurrent launches and renders. Keep the browser exclusive
-     * until the callback finishes, including page cleanup.
+     * until the callback finishes, including page cleanup. Failed attempts count
+     * toward recycling too.
      */
     static async useBrowser<T>(callback: (browser: Browser) => Promise<T>): Promise<T> {
         logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Requesting browser' });
@@ -21,16 +23,19 @@ export class BrowserPool {
             queue: 'getBrowser',
             parallel: 4,
             handler: async () => {
-                let browser = this.idle.shift();
-                if (browser && !browser.connected) {
-                    await this.clearBrowser(browser);
-                    browser = undefined;
+                let entry = this.idle.shift();
+                if (entry && (entry.count >= this.maxAttempts || !entry.browser.connected)) {
+                    await this.clearBrowser(entry.browser);
+                    entry = undefined;
                 }
-                browser ??= await puppeteer.launch({});
+                if (!entry) {
+                    entry = { browser: await puppeteer.launch({}), count: 0 };
+                }
+                entry.count++;
                 try {
-                    return await callback(browser);
+                    return await callback(entry.browser);
                 } finally {
-                    this.idle.push(browser);
+                    this.idle.push(entry);
                 }
             },
         });
@@ -38,8 +43,8 @@ export class BrowserPool {
 
     /** Close all browsers once the renderer has finished its outstanding work. */
     static async closeAll(): Promise<void> {
-        for (const browser of this.idle.splice(0)) {
-            await this.clearBrowser(browser);
+        for (const entry of this.idle.splice(0)) {
+            await this.clearBrowser(entry.browser);
         }
     }
 

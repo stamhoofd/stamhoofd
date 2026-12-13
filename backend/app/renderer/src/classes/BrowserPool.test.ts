@@ -14,6 +14,23 @@ afterEach(async () => {
     vi.restoreAllMocks();
 });
 
+test('replaces a browser before attempt 51, including failed attempts', async () => {
+    const first = mockBrowser();
+    const launch = vi.spyOn(puppeteer, 'launch').mockResolvedValueOnce(first).mockImplementation(async () => mockBrowser());
+    await expect(BrowserPool.useBrowser(async () => {
+        throw new Error('render failed');
+    })).rejects.toThrow('render failed');
+    const identify = async (browser: Browser): Promise<Browser> => browser;
+    for (let i = 1; i < 50; i++) {
+        expect(await BrowserPool.useBrowser(identify)).toBe(first);
+    }
+    expect(first.close).not.toHaveBeenCalled();
+    const replacement = mockBrowser();
+    launch.mockResolvedValueOnce(replacement);
+    expect(await BrowserPool.useBrowser(identify)).toBe(replacement);
+    expect(first.close).toHaveBeenCalledOnce();
+});
+
 test('dispatches queued work in order to the first available browser', async () => {
     const launch = vi.spyOn(puppeteer, 'launch').mockImplementation(async () => mockBrowser());
     let release!: () => void;
