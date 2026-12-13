@@ -455,18 +455,28 @@ export class DatabaseInstance {
         }
     }
 
+    /**
+     * Borrow an explicit connection first, then the current transaction's connection.
+     * Only a checkout owned by this query is released here, including on failure.
+     */
     private async query(
         operation: QueryOperation,
-        connection: mysql.PoolConnection,
+        useConnection: mysql.PoolConnection | undefined,
         options: mysql.QueryOptions,
         traceTables?: TraceTables,
-    ): Promise<[any, mysql.FieldPacket[] | undefined]> {
-        return await this.traceOperation(
-            operation,
-            () => connection.query(options),
-            executionDuration,
-            traceTables,
-        );
+    ): Promise<[mysql.QueryResult, mysql.FieldPacket[]]> {
+        const borrowed = useConnection ?? this.getTransactionConnection();
+        const connection = borrowed ?? (await this.getConnection());
+        try {
+            return await this.traceOperation(
+                operation,
+                () => connection.query(options),
+                executionDuration,
+                traceTables,
+            );
+        } finally {
+            if (!borrowed) connection.release();
+        }
     }
 
     select(
@@ -484,24 +494,13 @@ export class DatabaseInstance {
         values?: any,
         options: SelectOptions = {},
     ): Promise<[(SQLResultNamespacedRow | SQLResultRow)[], mysql.FieldPacket[] | undefined]> {
-        const explicitConnection = options.connection ?? this.getTransactionConnection();
-        const connection: mysql.PoolConnection = explicitConnection ?? (await this.getConnection());
-        try {
-            const q = await this.query(
-                'select',
-                connection,
-                { sql: query, nestTables: options.nestTables ?? true, values },
-                options.traceTables,
-            );
-            return [
-                q[0] as (SQLResultNamespacedRow | SQLResultRow)[],
-                q[1] as mysql.FieldPacket[] | undefined,
-            ];
-        } finally {
-            if (!explicitConnection) {
-                connection.release();
-            }
-        }
+        const [rows, fields] = await this.query(
+            'select',
+            options.connection,
+            { sql: query, nestTables: options.nestTables ?? true, values },
+            options.traceTables,
+        );
+        return [rows as (SQLResultNamespacedRow | SQLResultRow)[], fields];
     }
 
     async insert(
@@ -510,19 +509,13 @@ export class DatabaseInstance {
         useConnection?: mysql.PoolConnection,
         traceTables?: TraceTables,
     ): Promise<[{ insertId: any; affectedRows: number }, mysql.FieldPacket[] | undefined]> {
-        const explicitConnection = useConnection ?? this.getTransactionConnection();
-        const connection: mysql.PoolConnection = explicitConnection ?? (await this.getConnection());
-        try {
-            const q = await this.query('insert', connection, { sql: query, values }, traceTables);
-            return [
-                q[0] as { insertId: any; affectedRows: number },
-                q[1] as mysql.FieldPacket[] | undefined,
-            ];
-        } finally {
-            if (!explicitConnection) {
-                connection.release();
-            }
-        }
+        const [result, fields] = await this.query(
+            'insert',
+            useConnection,
+            { sql: query, values },
+            traceTables,
+        );
+        return [result as mysql.ResultSetHeader, fields];
     }
 
     async update(
@@ -536,19 +529,13 @@ export class DatabaseInstance {
             mysql.FieldPacket[] | undefined,
         ]
     > {
-        const explicitConnection = useConnection ?? this.getTransactionConnection();
-        const connection: mysql.PoolConnection = explicitConnection ?? (await this.getConnection());
-        try {
-            const q = await this.query('update', connection, { sql: query, values }, traceTables);
-            return [
-                q[0] as { changedRows: number; affectedRows: number },
-                q[1] as mysql.FieldPacket[] | undefined,
-            ];
-        } finally {
-            if (!explicitConnection) {
-                connection.release();
-            }
-        }
+        const [result, fields] = await this.query(
+            'update',
+            useConnection,
+            { sql: query, values },
+            traceTables,
+        );
+        return [result as mysql.ResultSetHeader, fields];
     }
 
     async delete(
@@ -557,16 +544,13 @@ export class DatabaseInstance {
         useConnection?: mysql.PoolConnection,
         traceTables?: TraceTables,
     ): Promise<[{ affectedRows: number }, mysql.FieldPacket[] | undefined]> {
-        const explicitConnection = useConnection ?? this.getTransactionConnection();
-        const connection: mysql.PoolConnection = explicitConnection ?? (await this.getConnection());
-        try {
-            const q = await this.query('delete', connection, { sql: query, values }, traceTables);
-            return [q[0] as { affectedRows: number }, q[1] as mysql.FieldPacket[] | undefined];
-        } finally {
-            if (!explicitConnection) {
-                connection.release();
-            }
-        }
+        const [result, fields] = await this.query(
+            'delete',
+            useConnection,
+            { sql: query, values },
+            traceTables,
+        );
+        return [result as mysql.ResultSetHeader, fields];
     }
 
     async statement(
@@ -574,16 +558,7 @@ export class DatabaseInstance {
         values?: any,
         useConnection?: mysql.PoolConnection,
     ): Promise<[any, any]> {
-        const explicitConnection = useConnection ?? this.getTransactionConnection();
-        const connection: mysql.PoolConnection = explicitConnection ?? (await this.getConnection());
-        try {
-            const q = await this.query('statement', connection, { sql: query, values: values });
-            return [q[0] as any, q[1] as any];
-        } finally {
-            if (!explicitConnection) {
-                connection.release();
-            }
-        }
+        return await this.query('statement', useConnection, { sql: query, values });
     }
 }
 
