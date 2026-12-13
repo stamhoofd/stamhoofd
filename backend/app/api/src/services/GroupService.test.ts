@@ -304,7 +304,7 @@ describe('Group occupancy', () => {
         ];
 
         // E.g. when shutting down
-        QueueHandler.cancel('group-occupancy-' + group.id);
+        QueueHandler.cancel({ queue: 'group-occupancy', id: group.id });
         release();
         await first;
         for (const update of waiting) {

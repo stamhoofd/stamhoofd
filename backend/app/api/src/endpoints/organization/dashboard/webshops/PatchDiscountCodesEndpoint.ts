@@ -59,7 +59,7 @@ export class PatchWebshopDiscountCodesEndpoint extends Endpoint<Params, Query, B
         const puts = request.body.getPuts();
 
         // Updating discoutn codes should happen in the stock queue (because they are also edited when placing orders)
-        await QueueHandler.schedule('webshop-stock/' + request.params.id, async () => {
+        const patchDiscountCodes = async () => {
             if (puts.length > 0) {
                 const existingDiscountCodes = await WebshopDiscountCode.select()
                     .where('webshopId', webshop.id)
@@ -173,6 +173,11 @@ export class PatchWebshopDiscountCodesEndpoint extends Endpoint<Params, Query, B
 
                 await model.delete();
             }
+        };
+        await QueueHandler.schedule({
+            queue: 'webshop-stock',
+            id: request.params.id,
+            handler: patchDiscountCodes,
         });
 
         return new Response(discountCodes.map((d) => d.getPrivateStructure()));

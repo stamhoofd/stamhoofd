@@ -354,9 +354,9 @@ export class Organization extends QueryableModel {
         let oPeriod: OrganizationRegistrationPeriod;
         if (oPeriods.length == 0) {
             // Automatically create a period
-            oPeriod = await QueueHandler.schedule(
-                'create-missing-organization-period',
-                async () => {
+            oPeriod = await QueueHandler.schedule({
+                queue: 'create-missing-organization-period',
+                handler: async () => {
                     // Race condition check
                     const updatedPeriods = await OrganizationRegistrationPeriod.where(
                         { periodId: this.periodId, organizationId: this.id },
@@ -377,7 +377,7 @@ export class Organization extends QueryableModel {
                     await created.save();
                     return created;
                 },
-            );
+            });
         } else {
             oPeriod = oPeriods[0];
         }

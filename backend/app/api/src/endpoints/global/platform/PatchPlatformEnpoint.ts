@@ -309,13 +309,16 @@ export class PatchPlatformEndpoint extends Endpoint<Params, Query, Body, Respons
         await platform.save();
 
         if (shouldUpdateMemberships) {
-            if (!QueueHandler.isRunning('update-membership-prices')) {
-                QueueHandler.schedule('update-membership-prices', async () => {
-                    // Update all membership prices (required to update temporary memberships)
-                    await MembershipCharger.updatePrices();
+            if (!QueueHandler.isRunning({ queue: 'update-membership-prices' })) {
+                QueueHandler.schedule({
+                    queue: 'update-membership-prices',
+                    handler: async () => {
+                        // Update all membership prices (required to update temporary memberships)
+                        await MembershipCharger.updatePrices();
 
-                    // Update memberships of all members (note: this only updates non-day memberships)
-                    await PlatformMembershipService.updateAll();
+                        // Update memberships of all members (note: this only updates non-day memberships)
+                        await PlatformMembershipService.updateAll();
+                    },
                 }).catch(() =>
                     logger.emit({
                         body: 'Failed to refresh platform memberships and prices',

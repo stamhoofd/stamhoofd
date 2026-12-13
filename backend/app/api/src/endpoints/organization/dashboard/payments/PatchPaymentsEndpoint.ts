@@ -281,7 +281,7 @@ export class PatchPaymentsEndpoint extends Endpoint<Params, Query, Body, Respons
 
         // Modify payments
         for (const patch of request.body.getPatches()) {
-            await QueueHandler.schedule('payments/' + patch.id, async () => {
+            const patchPayment = async () => {
                 const payment = await Payment.getByID(patch.id);
                 if (
                     !payment ||
@@ -420,7 +420,8 @@ export class PatchPaymentsEndpoint extends Endpoint<Params, Query, Body, Respons
                 }
 
                 changedPayments.push(payment);
-            });
+            };
+            await QueueHandler.schedule({ queue: 'payments', id: patch.id, handler: patchPayment });
         }
 
         // Update balances before we return the up to date versions

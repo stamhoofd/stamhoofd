@@ -112,54 +112,28 @@ export class InvoiceCounter {
         const organizationId = invoice.organizationId;
         const isReceipt = invoice.isReceipt;
         const cacheKey = organizationId + (isReceipt ? '-receipt' : '');
-        return await QueueHandler.schedule('invoice/numbers-' + organizationId, async () => {
-            // Invoice date should be inside the queue to ensure it is chronologically generated
-            const invoicedAt = new Date();
+        return await QueueHandler.schedule({
+            queue: 'invoice/numbers',
+            id: organizationId,
+            handler: async () => {
+                // Invoice date should be inside the queue to ensure it is chronologically generated
+                const invoicedAt = new Date();
 
-            const c = this.numberCache.get(cacheKey);
-            if (c !== undefined) {
-                const lastNumber = c.lastNumber;
+                const c = this.numberCache.get(cacheKey);
+                if (c !== undefined) {
+                    const lastNumber = c.lastNumber;
 
-                // check date
-                if (!this.shouldStartNewSeries(settings, c.date, invoicedAt)) {
-                    // Set and save.
-                    // we do this here because it assures we'll not increase the next number if the save fails
-                    invoice.number = this.formatNumber(settings, lastNumber + 1, invoicedAt, {
-                        isReceipt,
-                    });
-                    invoice.invoicedAt = invoicedAt;
-                    await invoice.save();
-
-                    // If save succeeds, increase cache:
-                    this.numberCache.set(cacheKey, {
-                        lastNumber: lastNumber + 1,
-                        date: new Date(invoicedAt),
-                    });
-                    return;
-                }
-            }
-
-            const lastInvoice = await Invoice.select()
-                .where('organizationId', organizationId)
-                .where('isReceipt', isReceipt)
-                .where('number', '!=', null)
-                .where('invoicedAt', '!=', null)
-                .orderBy('invoicedAt', 'DESC')
-                .orderBy('number', 'DESC')
-                .first(false);
-
-            if (lastInvoice && lastInvoice.number && lastInvoice.invoicedAt) {
-                // check date
-                if (!this.shouldStartNewSeries(settings, lastInvoice.invoicedAt, invoicedAt)) {
-                    const lastNumber = this.parseNumber(settings, lastInvoice.number);
-
-                    if (lastNumber) {
+                    // check date
+                    if (!this.shouldStartNewSeries(settings, c.date, invoicedAt)) {
+                        // Set and save.
+                        // we do this here because it assures we'll not increase the next number if the save fails
                         invoice.number = this.formatNumber(settings, lastNumber + 1, invoicedAt, {
                             isReceipt,
                         });
                         invoice.invoicedAt = invoicedAt;
                         await invoice.save();
 
+                        // If save succeeds, increase cache:
                         this.numberCache.set(cacheKey, {
                             lastNumber: lastNumber + 1,
                             date: new Date(invoicedAt),
@@ -167,28 +141,67 @@ export class InvoiceCounter {
                         return;
                     }
                 }
-            }
 
-            // Start new
-            invoice.number = this.formatNumber(settings, 1, invoicedAt, { isReceipt });
-            invoice.invoicedAt = invoicedAt;
-            await invoice.save();
+                const lastInvoice = await Invoice.select()
+                    .where('organizationId', organizationId)
+                    .where('isReceipt', isReceipt)
+                    .where('number', '!=', null)
+                    .where('invoicedAt', '!=', null)
+                    .orderBy('invoicedAt', 'DESC')
+                    .orderBy('number', 'DESC')
+                    .first(false);
 
-            this.numberCache.set(cacheKey, {
-                lastNumber: 1,
-                date: new Date(invoicedAt),
-            });
-            return;
+                if (lastInvoice && lastInvoice.number && lastInvoice.invoicedAt) {
+                    // check date
+                    if (!this.shouldStartNewSeries(settings, lastInvoice.invoicedAt, invoicedAt)) {
+                        const lastNumber = this.parseNumber(settings, lastInvoice.number);
+
+                        if (lastNumber) {
+                            invoice.number = this.formatNumber(
+                                settings,
+                                lastNumber + 1,
+                                invoicedAt,
+                                {
+                                    isReceipt,
+                                },
+                            );
+                            invoice.invoicedAt = invoicedAt;
+                            await invoice.save();
+
+                            this.numberCache.set(cacheKey, {
+                                lastNumber: lastNumber + 1,
+                                date: new Date(invoicedAt),
+                            });
+                            return;
+                        }
+                    }
+                }
+
+                // Start new
+                invoice.number = this.formatNumber(settings, 1, invoicedAt, { isReceipt });
+                invoice.invoicedAt = invoicedAt;
+                await invoice.save();
+
+                this.numberCache.set(cacheKey, {
+                    lastNumber: 1,
+                    date: new Date(invoicedAt),
+                });
+                return;
+            },
         });
     }
 
     static async resetNumbers(organizationId: string): Promise<void> {
         // Prevent race conditions: create a queue
         // The queue can only run one at a time for the same webshop (so multiple webshops at the same time are allowed)
-        return await QueueHandler.schedule('invoice/numbers-' + organizationId, async () => {
-            this.numberCache.delete(organizationId);
-            this.numberCache.delete(organizationId + '-receipt');
-            return Promise.resolve();
+        return await QueueHandler.schedule({
+            queue: 'invoice/numbers',
+            id: organizationId,
+            handler: async () => {
+                this.numberCache.delete(organizationId);
+                this.numberCache.delete(organizationId + '-receipt');
+                return Promise.resolve();
+            },
         });
     }
 

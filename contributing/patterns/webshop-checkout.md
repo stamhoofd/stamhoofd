@@ -39,10 +39,14 @@ Frontend: still uses Vue class components in most places. This has to be replace
 
 ### Queues (backend)
 
-Because the stock is stored in every webshop’s product, we use Queue’s when we modify a webshop. This makes sure we only modify a webshop once at a time. You can compare it with database transactions, but on the application level.
+Because the stock is stored in every webshop’s product, we use an [in-process queue](../../backend/shared/queues/README.md) to serialize modifications for the same webshop.
 
 ```typescript
-await QueueHandler.schedule('webshop-stock/' + request.params.id, async () => {
-		...
+await QueueHandler.schedule({
+    queue: 'webshop-stock',
+    id: request.params.id,
+    handler: async () => {
+        // Update the webshop.
+    },
 });
 ```

@@ -5577,11 +5577,11 @@ describe('Endpoint.RegisterMembers', () => {
                 }).create();
                 const [{ member, token }] = await initUsers({ organization, amount: 1 });
 
-                const queue = 'register-members-' + organization.id;
+                const queue = { queue: 'register-members', id: organization.id } as const;
                 const released = new Promise<void>((resolve) => {
                     unblockQueue = resolve;
                 });
-                const blocker = QueueHandler.schedule(queue, () => released);
+                const blocker = QueueHandler.schedule({ ...queue, handler: () => released });
 
                 const request = Request.buildJson(
                     'POST',
@@ -5680,7 +5680,11 @@ describe('Endpoint.RegisterMembers', () => {
                 const released = new Promise<void>((resolve) => {
                     unblockQueue = resolve;
                 });
-                void QueueHandler.schedule('register-members-' + organization.id, () => released);
+                void QueueHandler.schedule({
+                    queue: 'register-members',
+                    id: organization.id,
+                    handler: () => released,
+                });
             }
 
             test('Checkouts that wait for the queue together are reserved in one batch', async () => {
@@ -6237,7 +6241,9 @@ describe('Endpoint.RegisterMembers', () => {
                     ),
                 );
                 await vitest.waitFor(() =>
-                    expect(QueueHandler.getSize('register-members-' + organization.id)).toBe(3),
+                    expect(
+                        QueueHandler.getSize({ queue: 'register-members', id: organization.id }),
+                    ).toBe(3),
                 );
                 unblockQueue?.();
 

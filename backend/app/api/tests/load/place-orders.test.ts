@@ -110,38 +110,36 @@ function perSecond(times: number[]) {
 }
 
 /**
- * Time spent waiting for and running inside each queue, grouped by the queue name up to the first
- * slash. Queues that run one item at a time limit the throughput to 1000 / runMs per second.
+ * Time spent waiting for and running inside each queue, grouped by operation name. Queues
+ * that run one item at a time limit the throughput to 1000 / runMs per second.
  */
 function measureQueues() {
     const stats = new Map<string, { count: number; waitMs: number; runMs: number }>();
 
     // Not with vi.spyOn: a spy keeps the arguments and result of every call in memory
-    const schedule = QueueHandler.schedule;
-    QueueHandler.schedule = (queue, handler, parallel) => {
+    const originalSchedule = QueueHandler.schedule;
+    const schedule = originalSchedule.bind(QueueHandler);
+    QueueHandler.schedule = ({ handler, ...options }) => {
         const scheduledAt = performance.now();
-        return schedule.call(
-            QueueHandler,
-            queue,
-            async (options) => {
+        const { queue } = options;
+        return schedule({
+            ...options,
+            handler: async (handlerOptions) => {
                 const startedAt = performance.now();
                 try {
-                    return await handler(options);
+                    return await handler(handlerOptions);
                 } finally {
-                    // Without the id, e.g. balance-item-update/order
-                    const name = queue.replace(/\/[^/]*$/, '');
-                    const stat = stats.get(name) ?? { count: 0, waitMs: 0, runMs: 0 };
+                    const stat = stats.get(queue) ?? { count: 0, waitMs: 0, runMs: 0 };
                     stat.count++;
                     stat.waitMs += startedAt - scheduledAt;
                     stat.runMs += performance.now() - startedAt;
-                    stats.set(name, stat);
+                    stats.set(queue, stat);
                 }
             },
-            parallel,
-        );
+        });
     };
     TestUtils.scheduleAfterThisTest(() => {
-        QueueHandler.schedule = schedule;
+        QueueHandler.schedule = originalSchedule;
     });
 
     return () =>

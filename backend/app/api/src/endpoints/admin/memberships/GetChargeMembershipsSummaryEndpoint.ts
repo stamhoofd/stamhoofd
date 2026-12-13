@@ -49,7 +49,7 @@ export class GetChargeMembershipsSummaryEndpoint extends Endpoint<
             throw Context.auth.error();
         }
 
-        if (QueueHandler.isRunning('charge-memberships')) {
+        if (QueueHandler.isRunning({ queue: 'charge-memberships' })) {
             return new Response(
                 ChargeMembershipsSummary.create({
                     running: true,

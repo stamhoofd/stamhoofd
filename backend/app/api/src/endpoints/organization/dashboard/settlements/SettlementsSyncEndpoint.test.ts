@@ -129,10 +129,13 @@ describe('Endpoint.SettlementsSync', () => {
 
         // Occupy the queue, so the sync is still waiting its turn when the shutdown aborts it
         let release = () => {};
-        const occupied = QueueHandler.schedule('settlement-sync', async () => {
-            await new Promise<void>((resolve) => {
-                release = resolve;
-            });
+        const occupied = QueueHandler.schedule({
+            queue: 'settlement-sync',
+            handler: async () => {
+                await new Promise<void>((resolve) => {
+                    release = resolve;
+                });
+            },
         });
 
         try {

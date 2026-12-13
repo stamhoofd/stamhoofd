@@ -34,7 +34,7 @@ export class ChargeMembershipsEndpoint extends Endpoint<Params, Query, Body, Res
             throw Context.auth.error();
         }
 
-        if (QueueHandler.isRunning('charge-memberships')) {
+        if (QueueHandler.isRunning({ queue: 'charge-memberships' })) {
             throw new SimpleError({
                 code: 'charge_pending',
                 message: 'Charge already pending',
@@ -42,8 +42,11 @@ export class ChargeMembershipsEndpoint extends Endpoint<Params, Query, Body, Res
             });
         }
 
-        QueueHandler.schedule('charge-memberships', async () => {
-            await MembershipCharger.charge();
+        QueueHandler.schedule({
+            queue: 'charge-memberships',
+            handler: async () => {
+                await MembershipCharger.charge();
+            },
         }).catch(() =>
             logger.emit({
                 body: 'Failed to charge platform memberships',

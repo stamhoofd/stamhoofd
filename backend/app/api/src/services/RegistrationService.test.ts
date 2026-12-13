@@ -148,12 +148,12 @@ describe('RegistrationService.updateStock', () => {
         const registration = await new RegistrationFactory({ member, group }).create();
 
         // Keep the stock queue of the registration busy, so both updates wait
-        const queue = 'registration-stock-update-' + registration.id;
+        const queue = { queue: 'registration-stock-update', id: registration.id } as const;
         let release!: () => void;
         const released = new Promise<void>((resolve) => {
             release = resolve;
         });
-        const blocker = QueueHandler.schedule(queue, () => released);
+        const blocker = QueueHandler.schedule({ ...queue, handler: () => released });
 
         const update = RegistrationService.updateStock(registration.id);
         // Replaces the waiting update

@@ -54,7 +54,7 @@ export async function streamForBreakdown<T>(options: {
 }): Promise<void> {
     // Clicking through the tabs of a breakdown would otherwise stack up requests that each block a
     // connection until the one before it is done
-    if (QueueHandler.isRunning('breakdown-' + options.userId)) {
+    if (QueueHandler.isRunning({ queue: 'breakdown', id: options.userId })) {
         throw new SimpleError({
             code: 'breakdown_pending',
             message: 'A breakdown is already running for this user',
@@ -66,35 +66,39 @@ export async function streamForBreakdown<T>(options: {
     breakdownLimiter.track(options.userId, 1);
 
     // One breakdown per user at a time, and never more than 5 for all users together
-    await QueueHandler.schedule('breakdown-' + options.userId, async () => {
-        await QueueHandler.schedule(
-            'breakdown',
-            async () => {
-                const request = new LimitedFilteredRequest({
-                    filter: options.filter,
-                    search: options.search,
-                    limit: PAGE_SIZE,
-                    sort: [{ key: 'id', order: SortItemDirection.ASC }],
-                });
+    await QueueHandler.schedule({
+        queue: 'breakdown',
+        id: options.userId,
+        handler: async () => {
+            await QueueHandler.schedule({
+                queue: 'breakdown',
+                handler: async () => {
+                    const request = new LimitedFilteredRequest({
+                        filter: options.filter,
+                        search: options.search,
+                        limit: PAGE_SIZE,
+                        sort: [{ key: 'id', order: SortItemDirection.ASC }],
+                    });
 
-                // Asked up front so a selection that is too big costs one query instead of reading it all
-                assertBreakdownSize(await options.count(request));
+                    // Asked up front so a selection that is too big costs one query instead of reading it all
+                    assertBreakdownSize(await options.count(request));
 
-                let count = 0;
+                    let count = 0;
 
-                for await (const results of fetchToAsyncIterator(request, {
-                    fetch: options.fetch,
-                })) {
-                    count += results.length;
+                    for await (const results of fetchToAsyncIterator(request, {
+                        fetch: options.fetch,
+                    })) {
+                        count += results.length;
 
-                    // The selection can still have grown since it was counted
-                    assertBreakdownSize(count);
+                        // The selection can still have grown since it was counted
+                        assertBreakdownSize(count);
 
-                    await options.handle(results);
-                }
-            },
-            5,
-        );
+                        await options.handle(results);
+                    }
+                },
+                parallel: 5,
+            });
+        },
     });
 }
 

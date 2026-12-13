@@ -9,35 +9,38 @@ const logger = logs.getLogger('@stamhoofd/backend');
 
 export class TagHelper extends SharedTagHelper {
     static async updateOrganizations() {
-        const queueId = 'update-tags-on-organizations';
-        QueueHandler.abort(queueId);
+        const queue = { queue: 'update-tags-on-organizations' } as const;
+        QueueHandler.abort(queue);
 
         await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
-            await QueueHandler.schedule(queueId, async ({ abort }) => {
-                const sharedPlatform = await Platform.getShared();
+            await QueueHandler.schedule({
+                ...queue,
+                handler: async ({ abort }) => {
+                    const sharedPlatform = await Platform.getShared();
 
-                const tagCounts = new Map<string, number>();
+                    const tagCounts = new Map<string, number>();
 
-                for await (const organization of Organization.select().all()) {
-                    abort.throwIfAborted();
-                    organization.meta.tags = this.getAllTagsFromHierarchy(
-                        organization.meta.tags,
-                        sharedPlatform.config.tags,
-                    );
+                    for await (const organization of Organization.select().all()) {
+                        abort.throwIfAborted();
+                        organization.meta.tags = this.getAllTagsFromHierarchy(
+                            organization.meta.tags,
+                            sharedPlatform.config.tags,
+                        );
 
-                    for (const tag of organization.meta.tags) {
-                        tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
+                        for (const tag of organization.meta.tags) {
+                            tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
+                        }
+                        await organization.save();
                     }
-                    await organization.save();
-                }
 
-                // Reload platform to avoid race conditions
-                const platform = await Platform.getForEditing();
-                for (const tagObject of platform.config.tags) {
-                    abort.throwIfAborted();
-                    tagObject.organizationCount = tagCounts.get(tagObject.id) ?? 0;
-                }
-                await platform.save();
+                    // Reload platform to avoid race conditions
+                    const platform = await Platform.getForEditing();
+                    for (const tagObject of platform.config.tags) {
+                        abort.throwIfAborted();
+                        tagObject.organizationCount = tagCounts.get(tagObject.id) ?? 0;
+                    }
+                    await platform.save();
+                },
             });
         });
     }

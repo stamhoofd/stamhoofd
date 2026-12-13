@@ -195,51 +195,59 @@ export class ApplicationFeeInvoicer {
         const nextPeriodStart = nextUtcDay(periodStart);
         const reference = ApplicationFeeInvoicer.reference(periodStart);
 
-        await QueueHandler.schedule(reference, async () => {
-            const totalsPerPayer = new Map<string, AccountTotals>();
+        await QueueHandler.schedule({
+            queue: 'application-fee-invoice',
+            id: reference,
+            handler: async () => {
+                const totalsPerPayer = new Map<string, AccountTotals>();
 
-            for await (const fee of this.#selectUninvoicedFees(
-                sellingOrganization,
-                periodStart,
-                nextPeriodStart,
-                snapshot,
-                orphanedBefore,
-            ).all()) {
-                const key =
-                    (fee.payingOrganizationId ?? '') + ':' + (fee.payingStripeAccountId ?? '');
-                const totals = totalsPerPayer.get(key) ?? {
-                    payingOrganizationId: fee.payingOrganizationId,
-                    payingStripeAccountId: fee.payingStripeAccountId,
-                    amountPerType: new Map<ApplicationFeeType, number>(),
-                };
-                totals.amountPerType.set(
-                    fee.type,
-                    (totals.amountPerType.get(fee.type) ?? 0) + fee.amount,
-                );
-                totalsPerPayer.set(key, totals);
-            }
-
-            for (const [key, totals] of totalsPerPayer) {
-                try {
-                    await this.#invoiceGroup({
-                        sellingOrganization,
-                        totals,
-                        periodStart,
-                        nextPeriodStart,
-                        snapshot,
-                        orphanedBefore,
-                    });
-                } catch (e) {
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
-                        body: 'Invoicing application fees failed for payer',
-                    });
-                    WebmasterReport.report(
-                        'Aanrekenen applicatiekosten voor ' + key + ' - ' + reference + ' mislukt',
-                        e,
+                for await (const fee of this.#selectUninvoicedFees(
+                    sellingOrganization,
+                    periodStart,
+                    nextPeriodStart,
+                    snapshot,
+                    orphanedBefore,
+                ).all()) {
+                    const key =
+                        (fee.payingOrganizationId ?? '') + ':' + (fee.payingStripeAccountId ?? '');
+                    const totals = totalsPerPayer.get(key) ?? {
+                        payingOrganizationId: fee.payingOrganizationId,
+                        payingStripeAccountId: fee.payingStripeAccountId,
+                        amountPerType: new Map<ApplicationFeeType, number>(),
+                    };
+                    totals.amountPerType.set(
+                        fee.type,
+                        (totals.amountPerType.get(fee.type) ?? 0) + fee.amount,
                     );
+                    totalsPerPayer.set(key, totals);
                 }
-            }
+
+                for (const [key, totals] of totalsPerPayer) {
+                    try {
+                        await this.#invoiceGroup({
+                            sellingOrganization,
+                            totals,
+                            periodStart,
+                            nextPeriodStart,
+                            snapshot,
+                            orphanedBefore,
+                        });
+                    } catch (e) {
+                        logger.emit({
+                            severityNumber: SeverityNumber.ERROR,
+                            body: 'Invoicing application fees failed for payer',
+                        });
+                        WebmasterReport.report(
+                            'Aanrekenen applicatiekosten voor ' +
+                                key +
+                                ' - ' +
+                                reference +
+                                ' mislukt',
+                            e,
+                        );
+                    }
+                }
+            },
         });
     }
 

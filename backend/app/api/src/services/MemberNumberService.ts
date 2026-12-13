@@ -15,30 +15,33 @@ export class MemberNumberService {
             return;
         }
 
-        return await QueueHandler.schedule('assignMemberNumber', async function (this: undefined) {
-            try {
-                const memberNumber = await MemberNumberService.createMemberNumber(
-                    member,
-                    membership,
-                );
+        return await QueueHandler.schedule({
+            queue: 'assignMemberNumber',
+            handler: async function (this: undefined) {
+                try {
+                    const memberNumber = await MemberNumberService.createMemberNumber(
+                        member,
+                        membership,
+                    );
 
-                if (memberNumber === undefined) {
-                    return;
-                }
+                    if (memberNumber === undefined) {
+                        return;
+                    }
 
-                member.details.memberNumber = memberNumber;
-                await member.save();
-            } catch (error) {
-                if (isSimpleError(error) || isSimpleErrors(error)) {
-                    throw error;
-                } else {
-                    throw new SimpleError({
-                        code: 'assign_member_number',
-                        message: error.message,
-                        human: $t('%Fw'),
-                    });
+                    member.details.memberNumber = memberNumber;
+                    await member.save();
+                } catch (error) {
+                    if (isSimpleError(error) || isSimpleErrors(error)) {
+                        throw error;
+                    } else {
+                        throw new SimpleError({
+                            code: 'assign_member_number',
+                            message: error.message,
+                            human: $t('%Fw'),
+                        });
+                    }
                 }
-            }
+            },
         });
     }
 

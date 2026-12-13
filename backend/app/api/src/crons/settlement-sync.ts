@@ -66,23 +66,26 @@ export async function syncSettlements() {
     // shutdown aborts this run instead of waiting for the whole window. An aborted run throws, so
     // it is not remembered as the sync of this day: a later tick within the hour runs it again,
     // and otherwise the next day re-walks the same window anyway
-    await QueueHandler.schedule('settlement-sync', async ({ abort }) => {
-        const finish = reconciliation.start();
-        try {
-            const runner = new SettlementSyncRunner();
-            const summary = await runner.run({
-                start,
-                providers: [PaymentProvider.Stripe, PaymentProvider.Mollie],
-                stripe: { retryUnsynced: true },
-                abort,
-            });
-            await reportProblemSettlements();
-            const clean = summary.failed === 0 && summary.failedFeeMonths === 0;
-            finish?.(clean ? 'success' : 'error');
-        } catch (error) {
-            finish?.(abort.wasAbortedWith(error) ? 'aborted' : 'error');
-            throw error;
-        }
+    await QueueHandler.schedule({
+        queue: 'settlement-sync',
+        handler: async ({ abort }) => {
+            const finish = reconciliation.start();
+            try {
+                const runner = new SettlementSyncRunner();
+                const summary = await runner.run({
+                    start,
+                    providers: [PaymentProvider.Stripe, PaymentProvider.Mollie],
+                    stripe: { retryUnsynced: true },
+                    abort,
+                });
+                await reportProblemSettlements();
+                const clean = summary.failed === 0 && summary.failedFeeMonths === 0;
+                finish?.(clean ? 'success' : 'error');
+            } catch (error) {
+                finish?.(abort.wasAbortedWith(error) ? 'aborted' : 'error');
+                throw error;
+            }
+        },
     });
 
     lastSettlementSync = new Date();

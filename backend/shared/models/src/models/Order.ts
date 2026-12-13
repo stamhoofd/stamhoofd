@@ -282,20 +282,24 @@ export class Order extends QueryableModel {
         this.markUpdated();
         this.status = OrderStatus.Created;
 
-        const webshop = await QueueHandler.schedule('webshop-stock/' + this.webshopId, async () => {
-            // Fetch webshop inside queue to make sure the stock is up to date
-            const webshop = await Webshop.getByID(this.webshopId);
-            if (!webshop) {
-                // ignore for now
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Missing webshop with id in webshop stock queue for order',
-                });
-                return;
-            }
+        const webshop = await QueueHandler.schedule({
+            queue: 'webshop-stock',
+            id: this.webshopId,
+            handler: async () => {
+                // Fetch webshop inside queue to make sure the stock is up to date
+                const webshop = await Webshop.getByID(this.webshopId);
+                if (!webshop) {
+                    // ignore for now
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Missing webshop with id in webshop stock queue for order',
+                    });
+                    return;
+                }
 
-            await this.setRelation(Order.webshop, webshop).updateStock(null, true); // readd reserved stock
-            return webshop;
+                await this.setRelation(Order.webshop, webshop).updateStock(null, true); // readd reserved stock
+                return webshop;
+            },
         });
         await this.save();
 
@@ -308,20 +312,24 @@ export class Order extends QueryableModel {
         this.status = OrderStatus.Deleted;
         await this.save();
 
-        const webshop = await QueueHandler.schedule('webshop-stock/' + this.webshopId, async () => {
-            // Fetch webshop inside queue to make sure the stock is up to date
-            const webshop = await Webshop.getByID(this.webshopId);
-            if (!webshop) {
-                // ignore for now
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Missing webshop with id in webshop stock queue for order',
-                });
-                return;
-            }
+        const webshop = await QueueHandler.schedule({
+            queue: 'webshop-stock',
+            id: this.webshopId,
+            handler: async () => {
+                // Fetch webshop inside queue to make sure the stock is up to date
+                const webshop = await Webshop.getByID(this.webshopId);
+                if (!webshop) {
+                    // ignore for now
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Missing webshop with id in webshop stock queue for order',
+                    });
+                    return;
+                }
 
-            await this.setRelation(Order.webshop, webshop).updateStock(); // readd reserved stock
-            return webshop;
+                await this.setRelation(Order.webshop, webshop).updateStock(); // readd reserved stock
+                return webshop;
+            },
         });
 
         if (webshop) {
@@ -337,9 +345,10 @@ export class Order extends QueryableModel {
             }
             await this.save();
 
-            const webshop = await QueueHandler.schedule(
-                'webshop-stock/' + this.webshopId,
-                async () => {
+            const webshop = await QueueHandler.schedule({
+                queue: 'webshop-stock',
+                id: this.webshopId,
+                handler: async () => {
                     // Fetch webshop inside queue to make sure the stock is up to date
                     const webshop = await Webshop.getByID(this.webshopId);
                     if (!webshop) {
@@ -354,7 +363,7 @@ export class Order extends QueryableModel {
                     await this.setRelation(Order.webshop, webshop).updateStock(); // remove reserved stock
                     return webshop;
                 },
-            );
+            });
 
             if (webshop) {
                 await this.setRelation(Order.webshop, webshop).updateTickets();

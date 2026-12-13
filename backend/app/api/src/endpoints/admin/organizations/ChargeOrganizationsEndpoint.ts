@@ -43,9 +43,9 @@ export class ChargeOrganizationsEndpoint extends Endpoint<Params, Query, Body, R
         const body = request.body;
         ChargeMembersEndpoint.throwIfInvalidBody(body);
 
-        const queueId = 'charge-organizations';
+        const queue = { queue: 'charge-organizations' } as const;
 
-        if (QueueHandler.isRunning(queueId)) {
+        if (QueueHandler.isRunning(queue)) {
             throw new SimpleError({
                 code: 'charge_pending',
                 message: 'Charge organizations already pending',
@@ -53,32 +53,35 @@ export class ChargeOrganizationsEndpoint extends Endpoint<Params, Query, Body, R
             });
         }
 
-        await QueueHandler.schedule(queueId, async () => {
-            const dataGenerator = fetchToAsyncIterator(
-                new LimitedFilteredRequest({
-                    filter: body.filter,
-                    limit: 100,
-                }),
-                {
-                    fetch: (request) => GetOrganizationsEndpoint.buildData(request),
-                },
-            );
+        await QueueHandler.schedule({
+            ...queue,
+            handler: async () => {
+                const dataGenerator = fetchToAsyncIterator(
+                    new LimitedFilteredRequest({
+                        filter: body.filter,
+                        limit: 100,
+                    }),
+                    {
+                        fetch: (request) => GetOrganizationsEndpoint.buildData(request),
+                    },
+                );
 
-            for await (const data of dataGenerator) {
-                await OrganizationCharger.chargeMany({
-                    chargingOrganizationId: organization.id,
-                    organizationsToCharge: data,
-                    price: body.price,
-                    amount: body.amount ?? 1,
-                    name: body.name,
-                    description: body.description,
-                    VATPercentage: body.VATPercentage,
-                    VATIncluded: body.VATIncluded,
-                    VATExcempt: body.VATExcempt,
-                    dueAt: body.dueAt,
-                    createdAt: body.createdAt,
-                });
-            }
+                for await (const data of dataGenerator) {
+                    await OrganizationCharger.chargeMany({
+                        chargingOrganizationId: organization.id,
+                        organizationsToCharge: data,
+                        price: body.price,
+                        amount: body.amount ?? 1,
+                        name: body.name,
+                        description: body.description,
+                        VATPercentage: body.VATPercentage,
+                        VATIncluded: body.VATIncluded,
+                        VATExcempt: body.VATExcempt,
+                        dueAt: body.dueAt,
+                        createdAt: body.createdAt,
+                    });
+                }
+            },
         });
 
         return new Response(undefined);

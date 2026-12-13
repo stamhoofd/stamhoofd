@@ -2,8 +2,8 @@
 
 exports[`PlaceOrderEndpoint performance > A transfer payment 1`] = `
 [
-  "1× email-address/create-<email>-<organization> | INSERT INTO \`email_addresses\` SET ?",
-  "1× email-address/create-<email>-<organization> | SELECT \`email_addresses\`.* FROM \`email_addresses\`WHERE \`email_addresses\`.\`email\` = ? AND \`email_addresses\`.\`organizationId\` = ? LIMIT ?",
+  "1× email-address/create/<email>-<organization> | INSERT INTO \`email_addresses\` SET ?",
+  "1× email-address/create/<email>-<organization> | SELECT \`email_addresses\`.* FROM \`email_addresses\`WHERE \`email_addresses\`.\`email\` = ? AND \`email_addresses\`.\`organizationId\` = ? LIMIT ?",
   "1× no queue | INSERT INTO \`balance_item_payments\` SET ?",
   "1× no queue | INSERT INTO \`balance_items\` SET ?",
   "1× no queue | INSERT INTO \`payments\` SET ?",

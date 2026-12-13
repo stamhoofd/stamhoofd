@@ -10,7 +10,11 @@ let metrics: ReturnType<typeof initializeTelemetry>;
 let scrape: () => Promise<string>;
 beforeEach(async () => {
     vi.stubEnv('STAM_METRICS_PORT', undefined);
-    await QueueHandler.schedule('private-disabled-key', async () => {});
+    await QueueHandler.schedule({
+        queue: 'test',
+        id: 'private-disabled-key',
+        handler: async () => {},
+    });
     const port = createServer().listen(0, '127.0.0.1');
     await once(port, 'listening');
     const address = port.address();
@@ -41,7 +45,8 @@ const sample = (text: string, name: string, worker: string, outcome?: string) =>
 };
 
 it('scrapes waiting, running, skipped and failed work without exposing dynamic queue keys', async () => {
-    const key = 'change-member/private@example.com';
+    const key = { queue: 'change-member', id: 'private@example.com' } as const;
+    const batchKey = `${key.queue}/${key.id}`;
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
         release = resolve;
@@ -53,11 +58,14 @@ it('scrapes waiting, running, skipped and failed work without exposing dynamic q
         expect(idle).not.toContain('stats_incremental');
         expect(sample(idle, 'worker_outcomes_total', 'in_process', 'success')).toBe(0);
 
-        const active = QueueHandler.schedule(key, async ({ abort }) => {
-            await gate;
-            abort.throwIfAborted();
+        const active = QueueHandler.schedule({
+            ...key,
+            handler: async ({ abort }) => {
+                await gate;
+                abort.throwIfAborted();
+            },
         });
-        const queued = QueueHandler.schedule(key, async () => {});
+        const queued = QueueHandler.schedule({ ...key, handler: async () => {} });
         const batch = new ThrottledQueue(
             async () => {
                 await gate;
@@ -65,8 +73,8 @@ it('scrapes waiting, running, skipped and failed work without exposing dynamic q
             },
             { maxDelay: null, maxBatchSize: 2 },
         );
-        batch.addItem(key);
-        batch.addItems([key, 'second', 'third', 'fourth']);
+        batch.addItem(batchKey);
+        batch.addItems([batchKey, 'second', 'third', 'fourth']);
         const waiting = await scrape();
         expect(sample(waiting, 'worker_running', 'in_process')).toBe(1);
         expect(sample(waiting, 'queue_pending', 'in_process')).toBe(1);
@@ -87,11 +95,14 @@ it('scrapes waiting, running, skipped and failed work without exposing dynamic q
             'rejected',
             'rejected',
         ]);
-        await QueueHandler.schedule(key, async () => {});
+        await QueueHandler.schedule({ ...key, handler: async () => {} });
         await expect(
-            QueueHandler.schedule(key, async () => {
-                QueueHandler.abort(key);
-                throw new Error('independent private failure');
+            QueueHandler.schedule({
+                ...key,
+                handler: async () => {
+                    QueueHandler.abort(key);
+                    throw new Error('independent private failure');
+                },
             }),
         ).rejects.toThrow('independent private failure');
         await batch.flushAndWait();

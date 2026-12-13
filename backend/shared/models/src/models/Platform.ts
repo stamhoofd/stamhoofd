@@ -166,42 +166,49 @@ export class Platform extends QueryableModel {
     }
 
     static async getForEditing(tenantId: string = ROOT_TENANT_ID): Promise<Platform> {
-        return QueueHandler.schedule('Platform.getModel-' + tenantId, async () => {
-            // Build a new one
-            let model = await this.getByID(tenantId);
+        return QueueHandler.schedule({
+            queue: 'Platform.getModel',
+            id: tenantId,
+            handler: async () => {
+                // Build a new one
+                let model = await this.getByID(tenantId);
 
-            if (!model) {
-                if (tenantId !== ROOT_TENANT_ID) {
-                    // Only the root tenant bootstraps itself. Any other tenant is created explicitly.
-                    throw new SimpleError({
-                        code: 'tenant_not_found',
-                        message: 'Tenant ' + tenantId + ' not found',
-                        statusCode: 404,
+                if (!model) {
+                    if (tenantId !== ROOT_TENANT_ID) {
+                        // Only the root tenant bootstraps itself. Any other tenant is created explicitly.
+                        throw new SimpleError({
+                            code: 'tenant_not_found',
+                            message: 'Tenant ' + tenantId + ' not found',
+                            statusCode: 404,
+                        });
+                    }
+
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'Creating new platform',
                     });
+
+                    // Create a new platform
+                    model = new Platform();
+                    model.id = tenantId;
+                    model.feesTenantId = model.id;
+                    model.uri = STAMHOOFD.platformName;
+                    model.domain = STAMHOOFD.domains.dashboard ?? null;
+
+                    if (STAMHOOFD.userMode === 'platform') {
+                        model.periodId = (await RegistrationPeriod.all())[0].id;
+                    } else {
+                        const period = await RegistrationPeriod.select()
+                            .where('organizationId', null)
+                            .first(true);
+                        model.periodId = period.id;
+                    }
+
+                    await model.save();
                 }
 
-                logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Creating new platform' });
-
-                // Create a new platform
-                model = new Platform();
-                model.id = tenantId;
-                model.feesTenantId = model.id;
-                model.uri = STAMHOOFD.platformName;
-                model.domain = STAMHOOFD.domains.dashboard ?? null;
-
-                if (STAMHOOFD.userMode === 'platform') {
-                    model.periodId = (await RegistrationPeriod.all())[0].id;
-                } else {
-                    const period = await RegistrationPeriod.select()
-                        .where('organizationId', null)
-                        .first(true);
-                    model.periodId = period.id;
-                }
-
-                await model.save();
-            }
-
-            return model;
+                return model;
+            },
         });
     }
 
@@ -231,13 +238,17 @@ export class Platform extends QueryableModel {
 
     static async loadCachesForTenant(tenantId: string): Promise<void> {
         // Keyed per tenant: a global key would stall every tenant behind one tenant's reload.
-        await QueueHandler.schedule('Platform.loadCaches-' + tenantId, async () => {
-            if (this.caches.has(tenantId)) {
-                // Already loaded (possible if multiple calls were made)
-                return;
-            }
-            const model = await this.getForEditing(tenantId);
-            await this.setCachesFromModel(model);
+        await QueueHandler.schedule({
+            queue: 'Platform.loadCaches',
+            id: tenantId,
+            handler: async () => {
+                if (this.caches.has(tenantId)) {
+                    // Already loaded (possible if multiple calls were made)
+                    return;
+                }
+                const model = await this.getForEditing(tenantId);
+                await this.setCachesFromModel(model);
+            },
         });
     }
 
@@ -317,8 +328,12 @@ export class Platform extends QueryableModel {
     }
 
     static async clearCacheForTenantWithoutRefresh(tenantId: string) {
-        await QueueHandler.schedule('Platform.loadCaches-' + tenantId, async () => {
-            this.caches.delete(tenantId);
+        await QueueHandler.schedule({
+            queue: 'Platform.loadCaches',
+            id: tenantId,
+            handler: async () => {
+                this.caches.delete(tenantId);
+            },
         });
     }
 

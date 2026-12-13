@@ -42,24 +42,31 @@ export class VerifyWebshopDomainEndpoint extends Endpoint<Params, Query, Body, R
             throw Context.auth.error();
         }
 
-        return await QueueHandler.schedule('webshop-stock/' + request.params.id, async () => {
-            const webshop = await Webshop.getByID(request.params.id);
-            if (!webshop || !(await Context.auth.canAccessWebshop(webshop, PermissionLevel.Full))) {
-                throw Context.auth.notFoundOrNoAccess();
-            }
+        return await QueueHandler.schedule({
+            queue: 'webshop-stock',
+            id: request.params.id,
+            handler: async () => {
+                const webshop = await Webshop.getByID(request.params.id);
+                if (
+                    !webshop ||
+                    !(await Context.auth.canAccessWebshop(webshop, PermissionLevel.Full))
+                ) {
+                    throw Context.auth.notFoundOrNoAccess();
+                }
 
-            if (webshop.domain !== null) {
-                webshop.privateMeta.dnsRecords = WebshopPrivateMetaData.buildDNSRecords(
-                    webshop.domain,
-                );
-                await webshop.updateDNSRecords();
-            } else {
-                webshop.privateMeta.dnsRecords = [];
-                webshop.meta.domainActive = false;
-            }
+                if (webshop.domain !== null) {
+                    webshop.privateMeta.dnsRecords = WebshopPrivateMetaData.buildDNSRecords(
+                        webshop.domain,
+                    );
+                    await webshop.updateDNSRecords();
+                } else {
+                    webshop.privateMeta.dnsRecords = [];
+                    webshop.meta.domainActive = false;
+                }
 
-            await webshop.save();
-            return new Response(PrivateWebshop.create(webshop));
+                await webshop.save();
+                return new Response(PrivateWebshop.create(webshop));
+            },
         });
     }
 }

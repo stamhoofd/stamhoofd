@@ -94,9 +94,10 @@ export class SettlementService {
         handler: (abort: AbortSignal) => Promise<T>,
         { abort }: { abort?: AbortSignal } = {},
     ): Promise<T> {
-        return QueueHandler.schedule(
-            'settlement-sync-' + provider + '-' + externalId,
-            async (o) => {
+        return QueueHandler.schedule({
+            queue: 'settlement-sync',
+            id: provider + '-' + externalId,
+            handler: async (o) => {
                 const signal = abort ?? o.abort;
 
                 // Waiting behind another settlement may have taken a while: don't start a walk that is
@@ -105,7 +106,7 @@ export class SettlementService {
 
                 return await handler(signal);
             },
-        );
+        });
     }
 
     static getPeriodStart(date: Date): Date {

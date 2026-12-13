@@ -1059,12 +1059,19 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             // Set before scheduling: the queue can run the batch right away, and the batch removes it again
             RegisterMembersEndpoint.waitingReservations.set(organization.id, newBatch);
 
-            QueueHandler.schedule('register-members-' + organization.id, async () => {
-                // Checkouts from now on are reserved in a next batch
-                if (RegisterMembersEndpoint.waitingReservations.get(organization.id) === newBatch) {
-                    RegisterMembersEndpoint.waitingReservations.delete(organization.id);
-                }
-                await this.reserveBatch(newBatch);
+            QueueHandler.schedule({
+                queue: 'register-members',
+                id: organization.id,
+                handler: async () => {
+                    // Checkouts from now on are reserved in a next batch
+                    if (
+                        RegisterMembersEndpoint.waitingReservations.get(organization.id) ===
+                        newBatch
+                    ) {
+                        RegisterMembersEndpoint.waitingReservations.delete(organization.id);
+                    }
+                    await this.reserveBatch(newBatch);
+                },
             }).catch((e) => {
                 // Only when the batch was canceled before it started: reserveBatch handles its own errors
                 if (RegisterMembersEndpoint.waitingReservations.get(organization.id) === newBatch) {

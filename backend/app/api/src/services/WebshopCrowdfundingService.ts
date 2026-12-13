@@ -41,13 +41,17 @@ export class WebshopCrowdfundingService {
      */
     static async updateForWebshop(webshopId: string) {
         // Same queue as stock updates: all webshop writes are serialized to prevent conflicting saves
-        await QueueHandler.schedule('webshop-stock/' + webshopId, async () => {
-            const webshop = await Webshop.getByID(webshopId);
-            if (!webshop) {
-                return;
-            }
+        await QueueHandler.schedule({
+            queue: 'webshop-stock',
+            id: webshopId,
+            handler: async () => {
+                const webshop = await Webshop.getByID(webshopId);
+                if (!webshop) {
+                    return;
+                }
 
-            await this.updateWebshop(webshop);
+                await this.updateWebshop(webshop);
+            },
         });
     }
 

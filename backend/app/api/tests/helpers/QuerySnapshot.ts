@@ -30,7 +30,7 @@ const methods = ['select', 'insert', 'update', 'delete', 'statement'] as const;
 export type QuerySnapshotOptions = {
     /**
      * Ids of the objects that all requests share, by name (e.g. the organization). A queue whose
-     * name contains no other ids or values is shared.
+     * ID contains no other ids or values is shared.
      */
     sharedIds: Record<string, string>;
 
@@ -155,7 +155,9 @@ export async function recordQueries(
                 this: DatabaseInstance,
                 ...args: unknown[]
             ) {
-                const queues = QueueHandler.currentQueues();
+                const queues = QueueHandler.currentQueues().map(({ queue, id }) =>
+                    id === undefined ? queue : `${queue}/${id}`,
+                );
                 const sharedQueue = notAwaited.getStore()
                     ? undefined
                     : (queues.find(isSharedQueue) ??

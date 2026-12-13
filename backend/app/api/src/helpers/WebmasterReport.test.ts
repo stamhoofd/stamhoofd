@@ -64,8 +64,12 @@ describe('WebmasterReport', () => {
 
     test('problems reported in queued work land in the surrounding group', async () => {
         await WebmasterReport.group('Synchroniseren uitbetalingen', async () => {
-            await QueueHandler.schedule('webmaster-report-test', async () => {
-                WebmasterReport.report('Uitbetaling po_1 mislukt');
+            await QueueHandler.schedule({
+                queue: 'test',
+                id: 'webmaster-report-test',
+                handler: async () => {
+                    WebmasterReport.report('Uitbetaling po_1 mislukt');
+                },
             });
         });
 

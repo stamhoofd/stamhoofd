@@ -295,9 +295,10 @@ export const RegistrationService = {
 
     async updateDiscounts(registrationId: string) {
         await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
-            await QueueHandler.schedule(
-                'registration-discounts-update-' + registrationId,
-                async function (this: undefined) {
+            await QueueHandler.schedule({
+                queue: 'registration-discounts-update',
+                id: registrationId,
+                handler: async function (this: undefined) {
                     const registration = await Registration.getByID(registrationId);
                     if (!registration) {
                         throw new Error('Registration not found');
@@ -367,7 +368,7 @@ export const RegistrationService = {
                     await registration.save();
                     return true;
                 },
-            );
+            });
         });
     },
 
@@ -502,9 +503,10 @@ export const RegistrationService = {
     async deleteForDeletedMember(id: string): Promise<void> {
         try {
             await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
-                await QueueHandler.schedule(
-                    'registration-stock-update-' + id,
-                    async function (this: undefined) {
+                await QueueHandler.schedule({
+                    queue: 'registration-stock-update',
+                    id,
+                    handler: async function (this: undefined) {
                         const registration = await Registration.getByID(id);
                         if (!registration) {
                             return;
@@ -525,7 +527,7 @@ export const RegistrationService = {
                             });
                         }
                     },
-                );
+                });
             });
         } catch (e) {
             if (!isCanceledError(e)) {
@@ -548,9 +550,10 @@ export const RegistrationService = {
     ): Promise<void> {
         try {
             await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
-                await QueueHandler.schedule(
-                    'registration-stock-update-' + id,
-                    async function (this: undefined) {
+                await QueueHandler.schedule({
+                    queue: 'registration-stock-update',
+                    id,
+                    handler: async function (this: undefined) {
                         const registration = await Registration.getByID(id);
                         if (!registration || registration.reservedUntil === null) {
                             return;
@@ -567,7 +570,7 @@ export const RegistrationService = {
                         await RegistrationService.unsafeStockUpdate(registration);
                         await registration.save();
                     },
-                );
+                });
             });
         } catch (e) {
             if (!isCanceledError(e)) {
@@ -617,7 +620,7 @@ export const RegistrationService = {
     },
 
     async scheduleStockUpdateAsync(id: string) {
-        QueueHandler.cancel('registration-stock-update-' + id);
+        QueueHandler.cancel({ queue: 'registration-stock-update', id });
 
         await RegistrationService.scheduleStockUpdateJob(id).catch((e) => {
             // A newer update for the same registration replaced this one
@@ -650,9 +653,10 @@ export const RegistrationService = {
 
     async scheduleStockUpdateJob(id: string) {
         await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
-            await QueueHandler.schedule(
-                'registration-stock-update-' + id,
-                async function (this: undefined) {
+            await QueueHandler.schedule({
+                queue: 'registration-stock-update',
+                id,
+                handler: async function (this: undefined) {
                     const updated = await Registration.getByID(id);
 
                     if (!updated) {
@@ -661,7 +665,7 @@ export const RegistrationService = {
 
                     await RegistrationService.unsafeStockUpdate(updated);
                 },
-            );
+            });
         });
     },
 };

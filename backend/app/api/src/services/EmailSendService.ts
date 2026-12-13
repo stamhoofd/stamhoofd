@@ -239,238 +239,213 @@ export class EmailSendService {
         singleRecipientId: string | null = null,
     ): Promise<Email | null> {
         const id = email.id;
-        return await QueueHandler.schedule('send-email', async ({ abort }) => {
-            return await email.lock(async function (upToDate: Email) {
-                if (upToDate.status === EmailStatus.Sent) {
-                    // Already done
-                    // In other cases -> queue has stopped and we can retry
-                    if (!singleRecipientId) {
-                        logger.emit({
-                            severityNumber: SeverityNumber.INFO,
-                            body: 'Email already sent, skipping',
-                        });
-                        return upToDate;
-                    }
-                } else {
-                    if (singleRecipientId) {
-                        // Not possible
-                        throw new SimpleError({
-                            code: 'invalid_state',
-                            message: 'Cannot retry single recipient for email that is not yet sent',
-                        });
-                    }
-
-                    if (upToDate.status === EmailStatus.Sending) {
-                        // This is an automatic retry.
-                        if (upToDate.emailType) {
-                            // Not eligible for retry
-                            upToDate.status = EmailStatus.Failed;
-                            await upToDate.save();
-                            return upToDate;
-                        }
-                        if (
-                            upToDate.createdAt <
-                            new Date(new Date().getTime() - 1000 * 60 * 60 * 24 * 2)
-                        ) {
-                            // Too long
+        return await QueueHandler.schedule({
+            queue: 'send-email',
+            handler: async ({ abort }) => {
+                return await email.lock(async function (upToDate: Email) {
+                    if (upToDate.status === EmailStatus.Sent) {
+                        // Already done
+                        // In other cases -> queue has stopped and we can retry
+                        if (!singleRecipientId) {
                             logger.emit({
-                                severityNumber: SeverityNumber.ERROR,
-                                body: 'Email has been sending for too long. Marking as failed',
+                                severityNumber: SeverityNumber.INFO,
+                                body: 'Email already sent, skipping',
                             });
-                            upToDate.status = EmailStatus.Failed;
-                            await upToDate.save();
                             return upToDate;
                         }
-                    } else if (upToDate.status !== EmailStatus.Queued) {
-                        logger.emit({
-                            severityNumber: SeverityNumber.ERROR,
-                            body: 'Email is not queued or sending, cannot send',
-                        });
-                        return upToDate;
-                    }
-                }
+                    } else {
+                        if (singleRecipientId) {
+                            // Not possible
+                            throw new SimpleError({
+                                code: 'invalid_state',
+                                message:
+                                    'Cannot retry single recipient for email that is not yet sent',
+                            });
+                        }
 
-                const organization = upToDate.organizationId
-                    ? await Organization.getByID(upToDate.organizationId)
-                    : null;
-                let from = upToDate.getDefaultFromAddress(organization);
-                let replyTo: EmailInterfaceRecipient | null = upToDate.getFromAddress();
-                let succeededCount = 0;
-                let softFailedCount = 0;
-                let failedCount = 0;
-
-                try {
-                    upToDate.throwIfNotReadyToSend();
-                    upToDate.throwIfNoUnsubscribeButton();
-
-                    if (!from) {
-                        throw new SimpleError({
-                            code: 'invalid_field',
-                            message: 'Missing from',
-                            human: $t('%ww'),
-                        });
-                    }
-
-                    // Can we send from this e-mail or reply-to?
-                    if (
-                        upToDate.fromAddress &&
-                        (await canSendFromEmail(upToDate.fromAddress, organization ?? null))
-                    ) {
-                        from = upToDate.getFromAddress();
-                        replyTo = null;
-                    }
-
-                    abort.throwIfAborted();
-
-                    if (!singleRecipientId) {
-                        upToDate.status = EmailStatus.Sending;
-                    }
-                    upToDate.sentAt = upToDate.sentAt ?? new Date();
-                    await upToDate.save();
-
-                    // Create recipients if not yet created
-                    await EmailSendService.buildRecipients(upToDate);
-                    abort.throwIfAborted();
-
-                    // Refresh model
-                    const c = (await Email.getByID(id))!;
-                    if (!c) {
-                        throw new SimpleError({
-                            code: 'not_found',
-                            message: 'Email not found',
-                            human: $t('%wz'),
-                        });
-                    }
-                    upToDate.copyFrom(c);
-
-                    if (upToDate.recipientsStatus !== EmailRecipientsStatus.Created) {
-                        throw new SimpleError({
-                            code: 'recipients_not_created',
-                            message: 'Failed to create recipients',
-                            human: $t('%x0'),
-                        });
-                    }
-
-                    // Create a buffer of all attachments
-                    if (upToDate.sendAsEmail === true) {
-                        const attachments = await EmailSendService.loadAttachments(upToDate);
-
-                        // Start actually sending in batches of recipients that are not yet sent
-                        let idPointer = '';
-                        const batchSize = 100;
-                        let isSavingStatus = false;
-                        let lastStatusSave = new Date();
-
-                        async function saveStatus() {
-                            if (singleRecipientId) {
-                                // Don't save during looping
-                                return;
-                            }
-
-                            if (!upToDate) {
-                                return;
-                            }
-                            if (isSavingStatus) {
-                                return;
-                            }
-                            if (new Date().getTime() - lastStatusSave.getTime() < 1000 * 5) {
-                                // Save at most every 5 seconds
-                                return;
+                        if (upToDate.status === EmailStatus.Sending) {
+                            // This is an automatic retry.
+                            if (upToDate.emailType) {
+                                // Not eligible for retry
+                                upToDate.status = EmailStatus.Failed;
+                                await upToDate.save();
+                                return upToDate;
                             }
                             if (
-                                succeededCount < upToDate.succeededCount ||
-                                softFailedCount < upToDate.softFailedCount ||
-                                failedCount < upToDate.failedCount
+                                upToDate.createdAt <
+                                new Date(new Date().getTime() - 1000 * 60 * 60 * 24 * 2)
                             ) {
-                                // Do not update on retries
-                                return;
-                            }
-
-                            lastStatusSave = new Date();
-                            isSavingStatus = true;
-                            upToDate.succeededCount = succeededCount;
-                            upToDate.softFailedCount = softFailedCount;
-                            upToDate.failedCount = failedCount;
-
-                            try {
+                                // Too long
+                                logger.emit({
+                                    severityNumber: SeverityNumber.ERROR,
+                                    body: 'Email has been sending for too long. Marking as failed',
+                                });
+                                upToDate.status = EmailStatus.Failed;
                                 await upToDate.save();
-                            } finally {
-                                isSavingStatus = false;
+                                return upToDate;
                             }
+                        } else if (upToDate.status !== EmailStatus.Queued) {
+                            logger.emit({
+                                severityNumber: SeverityNumber.ERROR,
+                                body: 'Email is not queued or sending, cannot send',
+                            });
+                            return upToDate;
+                        }
+                    }
+
+                    const organization = upToDate.organizationId
+                        ? await Organization.getByID(upToDate.organizationId)
+                        : null;
+                    let from = upToDate.getDefaultFromAddress(organization);
+                    let replyTo: EmailInterfaceRecipient | null = upToDate.getFromAddress();
+                    let succeededCount = 0;
+                    let softFailedCount = 0;
+                    let failedCount = 0;
+
+                    try {
+                        upToDate.throwIfNotReadyToSend();
+                        upToDate.throwIfNoUnsubscribeButton();
+
+                        if (!from) {
+                            throw new SimpleError({
+                                code: 'invalid_field',
+                                message: 'Missing from',
+                                human: $t('%ww'),
+                            });
                         }
 
-                        while (true) {
-                            abort.throwIfAborted();
-                            const data = await SQL.select()
-                                .from('email_recipients')
-                                .where('emailId', upToDate.id)
-                                .where('id', SQLWhereSign.Greater, idPointer)
-                                .orderBy(SQL.column('id'), 'ASC')
-                                .limit(batchSize)
-                                .fetch();
+                        // Can we send from this e-mail or reply-to?
+                        if (
+                            upToDate.fromAddress &&
+                            (await canSendFromEmail(upToDate.fromAddress, organization ?? null))
+                        ) {
+                            from = upToDate.getFromAddress();
+                            replyTo = null;
+                        }
 
-                            const recipients = EmailRecipient.fromRows(data, 'email_recipients');
+                        abort.throwIfAborted();
 
-                            if (recipients.length === 0) {
-                                break;
+                        if (!singleRecipientId) {
+                            upToDate.status = EmailStatus.Sending;
+                        }
+                        upToDate.sentAt = upToDate.sentAt ?? new Date();
+                        await upToDate.save();
+
+                        // Create recipients if not yet created
+                        await EmailSendService.buildRecipients(upToDate);
+                        abort.throwIfAborted();
+
+                        // Refresh model
+                        const c = (await Email.getByID(id))!;
+                        if (!c) {
+                            throw new SimpleError({
+                                code: 'not_found',
+                                message: 'Email not found',
+                                human: $t('%wz'),
+                            });
+                        }
+                        upToDate.copyFrom(c);
+
+                        if (upToDate.recipientsStatus !== EmailRecipientsStatus.Created) {
+                            throw new SimpleError({
+                                code: 'recipients_not_created',
+                                message: 'Failed to create recipients',
+                                human: $t('%x0'),
+                            });
+                        }
+
+                        // Create a buffer of all attachments
+                        if (upToDate.sendAsEmail === true) {
+                            const attachments = await EmailSendService.loadAttachments(upToDate);
+
+                            // Start actually sending in batches of recipients that are not yet sent
+                            let idPointer = '';
+                            const batchSize = 100;
+                            let isSavingStatus = false;
+                            let lastStatusSave = new Date();
+
+                            async function saveStatus() {
+                                if (singleRecipientId) {
+                                    // Don't save during looping
+                                    return;
+                                }
+
+                                if (!upToDate) {
+                                    return;
+                                }
+                                if (isSavingStatus) {
+                                    return;
+                                }
+                                if (new Date().getTime() - lastStatusSave.getTime() < 1000 * 5) {
+                                    // Save at most every 5 seconds
+                                    return;
+                                }
+                                if (
+                                    succeededCount < upToDate.succeededCount ||
+                                    softFailedCount < upToDate.softFailedCount ||
+                                    failedCount < upToDate.failedCount
+                                ) {
+                                    // Do not update on retries
+                                    return;
+                                }
+
+                                lastStatusSave = new Date();
+                                isSavingStatus = true;
+                                upToDate.succeededCount = succeededCount;
+                                upToDate.softFailedCount = softFailedCount;
+                                upToDate.failedCount = failedCount;
+
+                                try {
+                                    await upToDate.save();
+                                } finally {
+                                    isSavingStatus = false;
+                                }
                             }
 
-                            const sendingPromises: Promise<void>[] = [];
-                            let skipped = 0;
+                            while (true) {
+                                abort.throwIfAborted();
+                                const data = await SQL.select()
+                                    .from('email_recipients')
+                                    .where('emailId', upToDate.id)
+                                    .where('id', SQLWhereSign.Greater, idPointer)
+                                    .orderBy(SQL.column('id'), 'ASC')
+                                    .limit(batchSize)
+                                    .fetch();
 
-                            for (const recipient of recipients) {
-                                idPointer = recipient.id;
+                                const recipients = EmailRecipient.fromRows(
+                                    data,
+                                    'email_recipients',
+                                );
 
-                                if (recipient.sentAt) {
-                                    succeededCount += 1;
-                                    await saveStatus();
-                                    skipped++;
-                                    continue;
+                                if (recipients.length === 0) {
+                                    break;
                                 }
 
-                                if (!recipient.email) {
-                                    skipped++;
-                                    continue;
-                                }
+                                const sendingPromises: Promise<void>[] = [];
+                                let skipped = 0;
 
-                                if (recipient.duplicateOfRecipientId) {
-                                    skipped++;
-                                    continue;
-                                }
+                                for (const recipient of recipients) {
+                                    idPointer = recipient.id;
 
-                                if (singleRecipientId) {
-                                    if (recipient.id !== singleRecipientId) {
-                                        // Failed or soft-failed
-                                        if (
-                                            recipient.failError &&
-                                            isSoftEmailRecipientError(recipient.failError)
-                                        ) {
-                                            softFailedCount += 1;
-                                        } else {
-                                            failedCount += 1;
-                                        }
-                                        skipped++;
+                                    if (recipient.sentAt) {
+                                        succeededCount += 1;
                                         await saveStatus();
+                                        skipped++;
                                         continue;
                                     }
-                                }
 
-                                const promise = EmailSendService.sendSingleRecipient(
-                                    upToDate,
-                                    recipient,
-                                    organization ?? null,
-                                    {
-                                        from,
-                                        replyTo,
-                                        attachments,
-                                    },
-                                );
-                                sendingPromises.push(
-                                    promise.then(async () => {
-                                        if (recipient.sentAt) {
-                                            succeededCount += 1;
-                                            await saveStatus();
-                                        } else {
+                                    if (!recipient.email) {
+                                        skipped++;
+                                        continue;
+                                    }
+
+                                    if (recipient.duplicateOfRecipientId) {
+                                        skipped++;
+                                        continue;
+                                    }
+
+                                    if (singleRecipientId) {
+                                        if (recipient.id !== singleRecipientId) {
                                             // Failed or soft-failed
                                             if (
                                                 recipient.failError &&
@@ -480,100 +455,133 @@ export class EmailSendService {
                                             } else {
                                                 failedCount += 1;
                                             }
+                                            skipped++;
                                             await saveStatus();
+                                            continue;
                                         }
-                                    }),
-                                );
-                            }
+                                    }
 
-                            if (sendingPromises.length > 0 || skipped > 0) {
-                                await Promise.all(sendingPromises);
-                            } else {
-                                break;
+                                    const promise = EmailSendService.sendSingleRecipient(
+                                        upToDate,
+                                        recipient,
+                                        organization ?? null,
+                                        {
+                                            from,
+                                            replyTo,
+                                            attachments,
+                                        },
+                                    );
+                                    sendingPromises.push(
+                                        promise.then(async () => {
+                                            if (recipient.sentAt) {
+                                                succeededCount += 1;
+                                                await saveStatus();
+                                            } else {
+                                                // Failed or soft-failed
+                                                if (
+                                                    recipient.failError &&
+                                                    isSoftEmailRecipientError(recipient.failError)
+                                                ) {
+                                                    softFailedCount += 1;
+                                                } else {
+                                                    failedCount += 1;
+                                                }
+                                                await saveStatus();
+                                            }
+                                        }),
+                                    );
+                                }
+
+                                if (sendingPromises.length > 0 || skipped > 0) {
+                                    await Promise.all(sendingPromises);
+                                } else {
+                                    break;
+                                }
                             }
                         }
-                    }
-                } catch (e) {
-                    if (!upToDate) {
+                    } catch (e) {
+                        if (!upToDate) {
+                            throw e;
+                        }
+
+                        if (!singleRecipientId) {
+                            upToDate.succeededCount = succeededCount;
+                            upToDate.softFailedCount = softFailedCount;
+                            upToDate.failedCount = failedCount;
+
+                            if (
+                                isAbortedError(e) ||
+                                ((isSimpleError(e) || isSimpleErrors(e)) && e.hasCode('SHUTDOWN'))
+                            ) {
+                                // Keep sending status: we'll resume after the reboot
+                                await upToDate.save();
+                                throw e;
+                            }
+
+                            upToDate.emailErrors = errorToSimpleErrors(e);
+                            upToDate.status = EmailStatus.Failed;
+                            await upToDate.save();
+                        }
                         throw e;
                     }
 
                     if (!singleRecipientId) {
-                        upToDate.succeededCount = succeededCount;
-                        upToDate.softFailedCount = softFailedCount;
-                        upToDate.failedCount = failedCount;
-
                         if (
-                            isAbortedError(e) ||
-                            ((isSimpleError(e) || isSimpleErrors(e)) && e.hasCode('SHUTDOWN'))
+                            upToDate.sendAsEmail &&
+                            upToDate.emailRecipientsCount === 0 &&
+                            upToDate.userId === null
                         ) {
-                            // Keep sending status: we'll resume after the reboot
-                            await upToDate.save();
-                            throw e;
+                            // We only delete automated emails (email type) if they have no recipients
+                            logger.emit({
+                                severityNumber: SeverityNumber.INFO,
+                                body: 'No recipients found for email',
+                            });
+                            await upToDate.delete();
+                            return null;
                         }
 
-                        upToDate.emailErrors = errorToSimpleErrors(e);
-                        upToDate.status = EmailStatus.Failed;
-                        await upToDate.save();
-                    }
-                    throw e;
-                }
-
-                if (!singleRecipientId) {
-                    if (
-                        upToDate.sendAsEmail &&
-                        upToDate.emailRecipientsCount === 0 &&
-                        upToDate.userId === null
-                    ) {
-                        // We only delete automated emails (email type) if they have no recipients
                         logger.emit({
                             severityNumber: SeverityNumber.INFO,
-                            body: 'No recipients found for email',
+                            body: 'Finished sending email',
                         });
-                        await upToDate.delete();
-                        return null;
+                        // Mark email as sent
+
+                        if (
+                            upToDate.sendAsEmail &&
+                            !upToDate.showInMemberPortal &&
+                            succeededCount + failedCount + softFailedCount === 0
+                        ) {
+                            upToDate.status = EmailStatus.Failed;
+                            upToDate.emailErrors = new SimpleErrors(
+                                new SimpleError({
+                                    code: 'no_recipients',
+                                    message: 'No recipients',
+                                    human: $t('%1EG'),
+                                }),
+                            );
+                        } else {
+                            upToDate.status = EmailStatus.Sent;
+                            upToDate.emailErrors = null;
+                        }
                     }
 
-                    logger.emit({
-                        severityNumber: SeverityNumber.INFO,
-                        body: 'Finished sending email',
-                    });
-                    // Mark email as sent
+                    upToDate.succeededCount = succeededCount;
+                    upToDate.softFailedCount = softFailedCount;
+                    upToDate.failedCount = failedCount;
 
-                    if (
-                        upToDate.sendAsEmail &&
-                        !upToDate.showInMemberPortal &&
-                        succeededCount + failedCount + softFailedCount === 0
-                    ) {
-                        upToDate.status = EmailStatus.Failed;
-                        upToDate.emailErrors = new SimpleErrors(
-                            new SimpleError({
-                                code: 'no_recipients',
-                                message: 'No recipients',
-                                human: $t('%1EG'),
-                            }),
-                        );
-                    } else {
-                        upToDate.status = EmailStatus.Sent;
-                        upToDate.emailErrors = null;
-                    }
-                }
-
-                upToDate.succeededCount = succeededCount;
-                upToDate.softFailedCount = softFailedCount;
-                upToDate.failedCount = failedCount;
-
-                await upToDate.save();
-                return upToDate;
-            });
+                    await upToDate.save();
+                    return upToDate;
+                });
+            },
         });
     }
 
     static async buildRecipients(email: Email) {
         const id = email.id;
-        await QueueHandler.schedule(
-            'email-build-recipients-' + email.id,
-            async function ({ abort }) {
+        await QueueHandler.schedule({
+            queue: 'email-build-recipients',
+            id: email.id,
+            handler: async function ({ abort }) {
                 const upToDate = await Email.getByID(id);
 
                 if (!upToDate || !upToDate.id) {
@@ -757,99 +765,103 @@ export class EmailSendService {
                     await upToDate.save();
                 }
             },
-        );
+        });
     }
 
     static async buildExampleRecipient(email: Email, isNewlyCreated = false) {
         const id = email.id;
-        await QueueHandler.schedule('email-build-recipients-' + email.id, async function () {
-            const upToDate = await Email.getByID(id);
+        await QueueHandler.schedule({
+            queue: 'email-build-recipients',
+            id: email.id,
+            handler: async function () {
+                const upToDate = await Email.getByID(id);
 
-            if (!upToDate || upToDate.sentAt || !upToDate.id) {
-                return;
-            }
-
-            if (upToDate.recipientsStatus !== EmailRecipientsStatus.NotCreated) {
-                return;
-            }
-
-            try {
-                // Delete all recipients
-                if (!isNewlyCreated) {
-                    await SQL.delete()
-                        .from(SQL.table('email_recipients'))
-                        .where(SQL.column('emailId'), upToDate.id);
+                if (!upToDate || upToDate.sentAt || !upToDate.id) {
+                    return;
                 }
 
-                for (const subfilter of upToDate.recipientFilter.filters) {
-                    // Create recipients
-                    const loader = Email.recipientLoaders.get(subfilter.type);
+                if (upToDate.recipientsStatus !== EmailRecipientsStatus.NotCreated) {
+                    return;
+                }
 
-                    if (!loader) {
-                        throw new Error(
-                            'Loader for type ' +
-                                subfilter.type +
-                                ' has not been initialised on the Email model',
-                        );
+                try {
+                    // Delete all recipients
+                    if (!isNewlyCreated) {
+                        await SQL.delete()
+                            .from(SQL.table('email_recipients'))
+                            .where(SQL.column('emailId'), upToDate.id);
                     }
 
-                    let request: LimitedFilteredRequest | null = new LimitedFilteredRequest({
-                        filter: subfilter.filter,
-                        sort: [{ key: 'id', order: SortItemDirection.ASC }],
-                        limit: 10,
-                        search: subfilter.search,
-                    });
+                    for (const subfilter of upToDate.recipientFilter.filters) {
+                        // Create recipients
+                        const loader = Email.recipientLoaders.get(subfilter.type);
 
-                    const beforeFetchAllResult = loader.beforeFetchAll
-                        ? await loader.beforeFetchAll(request, subfilter.subfilter)
-                        : undefined;
-
-                    while (request) {
-                        const response = await loader.fetch(
-                            request,
-                            subfilter.subfilter,
-                            beforeFetchAllResult,
-                            { allowedLanguages: upToDate.getLanguages() },
-                        );
-
-                        // Note: it is possible that a result in the database doesn't return a recipient (in memory filtering)
-                        // so we do need pagination
-
-                        for (const item of response.results) {
-                            const recipient = new EmailRecipient();
-                            recipient.emailType = upToDate.emailType;
-                            recipient.emailId = upToDate.id;
-                            recipient.objectId = item.objectId;
-                            recipient.email = item.email;
-                            recipient.firstName = item.firstName;
-                            recipient.lastName = item.lastName;
-                            recipient.language = item.language ?? null;
-                            recipient.replacements = item.replacements;
-                            recipient.memberId = item.memberId ?? null;
-                            recipient.userId = item.userId ?? null;
-                            recipient.organizationId = upToDate.organizationId ?? null;
-                            await recipient.save();
-
-                            if (recipient.email || recipient.userId) {
-                                return;
-                            }
+                        if (!loader) {
+                            throw new Error(
+                                'Loader for type ' +
+                                    subfilter.type +
+                                    ' has not been initialised on the Email model',
+                            );
                         }
 
-                        request = null;
-                    }
-                }
+                        let request: LimitedFilteredRequest | null = new LimitedFilteredRequest({
+                            filter: subfilter.filter,
+                            sort: [{ key: 'id', order: SortItemDirection.ASC }],
+                            limit: 10,
+                            search: subfilter.search,
+                        });
 
-                logger.emit({
-                    severityNumber: SeverityNumber.WARN,
-                    body: 'No example recipient found for email',
-                });
-            } catch (error) {
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Failed to build example email recipient',
-                    attributes: { errorType: errorDiagnostics(error).errorType },
-                });
-            }
+                        const beforeFetchAllResult = loader.beforeFetchAll
+                            ? await loader.beforeFetchAll(request, subfilter.subfilter)
+                            : undefined;
+
+                        while (request) {
+                            const response = await loader.fetch(
+                                request,
+                                subfilter.subfilter,
+                                beforeFetchAllResult,
+                                { allowedLanguages: upToDate.getLanguages() },
+                            );
+
+                            // Note: it is possible that a result in the database doesn't return a recipient (in memory filtering)
+                            // so we do need pagination
+
+                            for (const item of response.results) {
+                                const recipient = new EmailRecipient();
+                                recipient.emailType = upToDate.emailType;
+                                recipient.emailId = upToDate.id;
+                                recipient.objectId = item.objectId;
+                                recipient.email = item.email;
+                                recipient.firstName = item.firstName;
+                                recipient.lastName = item.lastName;
+                                recipient.language = item.language ?? null;
+                                recipient.replacements = item.replacements;
+                                recipient.memberId = item.memberId ?? null;
+                                recipient.userId = item.userId ?? null;
+                                recipient.organizationId = upToDate.organizationId ?? null;
+                                await recipient.save();
+
+                                if (recipient.email || recipient.userId) {
+                                    return;
+                                }
+                            }
+
+                            request = null;
+                        }
+                    }
+
+                    logger.emit({
+                        severityNumber: SeverityNumber.WARN,
+                        body: 'No example recipient found for email',
+                    });
+                } catch (error) {
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to build example email recipient',
+                        attributes: { errorType: errorDiagnostics(error).errorType },
+                    });
+                }
+            },
         });
     }
 }

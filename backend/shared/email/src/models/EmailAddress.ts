@@ -83,9 +83,10 @@ export class EmailAddress extends QueryableModel {
 
     static async getOrCreate(email: string, organizationId: string | null): Promise<EmailAddress> {
         // Prevent race conditions when checking the same email address at the same time, and creating a new one
-        return await QueueHandler.schedule(
-            'email-address/create-' + email + '-' + organizationId,
-            async () => {
+        return await QueueHandler.schedule({
+            queue: 'email-address/create',
+            id: email + '-' + organizationId,
+            handler: async () => {
                 const existing = await this.getByEmail(email, organizationId);
                 if (existing) {
                     return existing;
@@ -101,7 +102,7 @@ export class EmailAddress extends QueryableModel {
 
                 return n;
             },
-        );
+        });
     }
 
     // Methods

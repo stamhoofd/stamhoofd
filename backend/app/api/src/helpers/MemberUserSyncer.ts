@@ -82,7 +82,7 @@ export class MemberUserSyncerStatic {
      * - email addresses have changed
      */
     async onChangeMember(member: Member) {
-        await QueueHandler.schedule('change-member/' + member.id, async () => {
+        const syncMember = async () => {
             await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
                 // Note: Refresh member data is not really required because we'll just schedule a new task if it changes again
                 // Reload member users
@@ -179,7 +179,8 @@ export class MemberUserSyncerStatic {
                     await member.save();
                 }
             });
-        });
+        };
+        await QueueHandler.schedule({ queue: 'change-member', id: member.id, handler: syncMember });
     }
 
     getMemberAccessEmails(details: MemberDetails) {
@@ -436,7 +437,7 @@ export class MemberUserSyncerStatic {
         name: { firstName: string; lastName: string } | null = null,
     ) {
         // This needs to happen in the queue to prevent creating duplicate users in the database
-        await QueueHandler.schedule('link-user/' + email, async () => {
+        const linkUser = async () => {
             let user =
                 member.users.find(
                     (u) => u.email.toLocaleLowerCase() === email.toLocaleLowerCase(),
@@ -547,7 +548,8 @@ export class MemberUserSyncerStatic {
                 // Update balance of this user, as it could have changed
                 await this.updateUserBalance(user.id, member.id);
             }
-        });
+        };
+        await QueueHandler.schedule({ queue: 'link-user', id: email, handler: linkUser });
     }
 
     /**

@@ -36,7 +36,7 @@ import { WebshopCrowdfundingService } from './WebshopCrowdfundingService.js';
 const logger = logs.getLogger('@stamhoofd/backend');
 
 // The queues of BalanceItemService.runLocked
-const lockQueuePrefix = 'balance-item-update/';
+const lockQueue = 'balance-item-update';
 
 export const reallocationOperations: ReallocationOperations = {
     runLocked: (balanceItemIds, handler) => BalanceItemService.runLocked(balanceItemIds, handler),
@@ -286,7 +286,7 @@ export class BalanceItemService {
      * while holding one of those locks never ends.
      */
     private static assertNotLocked() {
-        if (QueueHandler.currentQueues().some((queue) => queue.startsWith(lockQueuePrefix))) {
+        if (QueueHandler.currentQueues().some(({ queue }) => queue === lockQueue)) {
             throw new Error('Waiting for balance updates while holding a balance item lock');
         }
     }
@@ -314,13 +314,11 @@ export class BalanceItemService {
         const ids = Formatter.uniqueArray(balanceItemIds).sort();
 
         return await this.runInQueues(
-            ids.map((id) => lockQueuePrefix + 'item/' + id),
+            ids.map((id) => 'item/' + id),
             async () => {
                 const balanceItems = await BalanceItem.getByIDs(...ids);
                 const queues = balanceItems.map((item) =>
-                    item.orderId
-                        ? lockQueuePrefix + 'order/' + item.orderId
-                        : lockQueuePrefix + 'organization/' + item.organizationId,
+                    item.orderId ? 'order/' + item.orderId : 'organization/' + item.organizationId,
                 );
 
                 return await this.runInQueues(Formatter.uniqueArray(queues).sort(), () =>
@@ -358,11 +356,15 @@ export class BalanceItemService {
         if (index >= queues.length) {
             return await handler();
         }
-        return await QueueHandler.schedule(queues[index], async () => {
-            // Free queues start synchronously: continue on a new stack, or a payment with
-            // hundreds of balance items overflows it
-            await Promise.resolve();
-            return await this.runInQueuesFrom(queues, index + 1, handler);
+        return await QueueHandler.schedule({
+            queue: lockQueue,
+            id: queues[index],
+            handler: async () => {
+                // Free queues start synchronously: continue on a new stack, or a payment with
+                // hundreds of balance items overflows it
+                await Promise.resolve();
+                return await this.runInQueuesFrom(queues, index + 1, handler);
+            },
         });
     }
 

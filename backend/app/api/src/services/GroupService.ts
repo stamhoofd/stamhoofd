@@ -55,16 +55,20 @@ export const GroupService = {
         // Set before scheduling: the queue can run the job right away, and the job removes it again
         waitingOccupancyUpdates.set(groupId, update);
 
-        QueueHandler.schedule('group-occupancy-' + groupId, async () => {
-            // Changes from now on are not counted anymore, so they need a new update
-            waitingOccupancyUpdates.delete(groupId);
+        QueueHandler.schedule({
+            queue: 'group-occupancy',
+            id: groupId,
+            handler: async () => {
+                // Changes from now on are not counted anymore, so they need a new update
+                waitingOccupancyUpdates.delete(groupId);
 
-            const group = await Group.getByID(groupId);
-            if (group) {
-                await GroupService.refreshOccupancy(group);
-                await group.save();
-            }
-            return group;
+                const group = await Group.getByID(groupId);
+                if (group) {
+                    await GroupService.refreshOccupancy(group);
+                    await group.save();
+                }
+                return group;
+            },
         }).then(resolve, (error: unknown) => {
             // A job that was canceled before it started would otherwise stay in the map
             if (waitingOccupancyUpdates.get(groupId) === update) {

@@ -54,9 +54,12 @@ export class ChargeReceivableBalancesEndpoint extends Endpoint<Params, Query, Bo
         if (!(await Context.auth.canManageFinances(sellingOrganization.id))) {
             throw Context.auth.error();
         }
-        const queueId = 'charge-receivable-balances/' + sellingOrganization.id;
+        const queue = {
+            queue: 'charge-receivable-balances',
+            id: sellingOrganization.id,
+        } as const;
 
-        if (QueueHandler.isRunning(queueId)) {
+        if (QueueHandler.isRunning(queue)) {
             throw new SimpleError({
                 code: 'charge_pending',
                 message: 'Already pending charge',
@@ -64,7 +67,7 @@ export class ChargeReceivableBalancesEndpoint extends Endpoint<Params, Query, Bo
             });
         }
 
-        await QueueHandler.schedule(queueId, async () => {
+        const chargeBalances = async () => {
             const query = await GetReceivableBalancesEndpoint.buildQuery(request.body);
 
             for await (const cachedBalance of query.all()) {
@@ -211,7 +214,8 @@ export class ChargeReceivableBalancesEndpoint extends Endpoint<Params, Query, Bo
                 // Make sure the user can refresh data and see the updated cached amounts
                 await BalanceItemService.flushCaches(sellingOrganization.id);
             }
-        });
+        };
+        await QueueHandler.schedule({ ...queue, handler: chargeBalances });
 
         return new Response(undefined, 201);
     }

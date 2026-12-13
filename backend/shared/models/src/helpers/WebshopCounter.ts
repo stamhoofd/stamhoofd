@@ -18,41 +18,49 @@ export class WebshopCounter {
 
         // Prevent race conditions: create a queue
         // The queue can only run one at a time for the same webshop (so multiple webshops at the same time are allowed)
-        return await QueueHandler.schedule('webshop/numbers-' + webshopId, async () => {
-            if (this.numberCache.has(webshopId)) {
-                const nextNumber = this.numberCache.get(webshopId)!;
+        return await QueueHandler.schedule({
+            queue: 'webshop/numbers',
+            id: webshopId,
+            handler: async () => {
+                if (this.numberCache.has(webshopId)) {
+                    const nextNumber = this.numberCache.get(webshopId)!;
+                    this.numberCache.set(webshopId, nextNumber + 1);
+                    return nextNumber;
+                }
+
+                const [rows] = await Database.select(
+                    'select max(number) as previousNumber from webshop_orders where webshopId = ? AND number < 100000000',
+                    [webshopId],
+                );
+                let nextNumber: number | undefined;
+
+                if (rows.length === 0) {
+                    nextNumber = Math.min(maxStartNumber, webshop.privateMeta.startNumber ?? 1);
+                } else {
+                    const previousNumber: number | null = rows[0]['']['previousNumber'] as
+                        | number
+                        | null;
+                    nextNumber =
+                        (previousNumber ??
+                            Math.min(maxStartNumber, webshop.privateMeta.startNumber ?? 1) - 1) + 1;
+                }
+
                 this.numberCache.set(webshopId, nextNumber + 1);
                 return nextNumber;
-            }
-
-            const [rows] = await Database.select(
-                'select max(number) as previousNumber from webshop_orders where webshopId = ? AND number < 100000000',
-                [webshopId],
-            );
-            let nextNumber: number | undefined;
-
-            if (rows.length === 0) {
-                nextNumber = Math.min(maxStartNumber, webshop.privateMeta.startNumber ?? 1);
-            } else {
-                const previousNumber: number | null = rows[0]['']['previousNumber'] as
-                    | number
-                    | null;
-                nextNumber =
-                    (previousNumber ??
-                        Math.min(maxStartNumber, webshop.privateMeta.startNumber ?? 1) - 1) + 1;
-            }
-
-            this.numberCache.set(webshopId, nextNumber + 1);
-            return nextNumber;
+            },
         });
     }
 
     static async resetNumbers(webshopId: string): Promise<void> {
         // Prevent race conditions: create a queue
         // The queue can only run one at a time for the same webshop (so multiple webshops at the same time are allowed)
-        return await QueueHandler.schedule('webshop/numbers-' + webshopId, async () => {
-            this.numberCache.delete(webshopId);
-            return Promise.resolve();
+        return await QueueHandler.schedule({
+            queue: 'webshop/numbers',
+            id: webshopId,
+            handler: async () => {
+                this.numberCache.delete(webshopId);
+                return Promise.resolve();
+            },
         });
     }
 

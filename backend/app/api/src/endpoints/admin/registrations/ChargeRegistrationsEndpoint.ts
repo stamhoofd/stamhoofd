@@ -45,9 +45,9 @@ export class ChargeRegistrationsEndpoint extends Endpoint<Params, Query, Body, R
 
         ChargeMembersEndpoint.throwIfInvalidBody(body);
 
-        const queueId = 'charge-registrations-' + organization.id;
+        const queue = { queue: 'charge-registrations', id: organization.id } as const;
 
-        if (QueueHandler.isRunning(queueId)) {
+        if (QueueHandler.isRunning(queue)) {
             throw new SimpleError({
                 code: 'charge_pending',
                 message: 'Charge registrations already pending',
@@ -55,43 +55,46 @@ export class ChargeRegistrationsEndpoint extends Endpoint<Params, Query, Body, R
             });
         }
 
-        await QueueHandler.schedule(queueId, async () => {
-            const dataGenerator = fetchToAsyncIterator(
-                new LimitedFilteredRequest({
-                    filter: body.filter,
-                    limit: 100,
-                }),
-                {
-                    fetch: (request) =>
-                        GetRegistrationsEndpoint.buildData(request, PermissionLevel.Write),
-                },
-            );
+        await QueueHandler.schedule({
+            ...queue,
+            handler: async () => {
+                const dataGenerator = fetchToAsyncIterator(
+                    new LimitedFilteredRequest({
+                        filter: body.filter,
+                        limit: 100,
+                    }),
+                    {
+                        fetch: (request) =>
+                            GetRegistrationsEndpoint.buildData(request, PermissionLevel.Write),
+                    },
+                );
 
-            const chargedMemberIds = new Set<string>();
+                const chargedMemberIds = new Set<string>();
 
-            for await (const data of dataGenerator) {
-                for (const registration of data.registrations) {
-                    const memberId = registration.member.id;
+                for await (const data of dataGenerator) {
+                    for (const registration of data.registrations) {
+                        const memberId = registration.member.id;
 
-                    // only charge members once
-                    if (!chargedMemberIds.has(memberId)) {
-                        chargedMemberIds.add(memberId);
-                        await MemberCharger.charge({
-                            chargingOrganizationId: organization.id,
-                            memberToCharge: registration.member,
-                            price: body.price,
-                            amount: body.amount ?? 1,
-                            name: body.name,
-                            description: body.description,
-                            VATPercentage: body.VATPercentage,
-                            VATIncluded: body.VATIncluded,
-                            VATExcempt: body.VATExcempt,
-                            dueAt: body.dueAt,
-                            createdAt: body.createdAt,
-                        });
+                        // only charge members once
+                        if (!chargedMemberIds.has(memberId)) {
+                            chargedMemberIds.add(memberId);
+                            await MemberCharger.charge({
+                                chargingOrganizationId: organization.id,
+                                memberToCharge: registration.member,
+                                price: body.price,
+                                amount: body.amount ?? 1,
+                                name: body.name,
+                                description: body.description,
+                                VATPercentage: body.VATPercentage,
+                                VATIncluded: body.VATIncluded,
+                                VATExcempt: body.VATExcempt,
+                                dueAt: body.dueAt,
+                                createdAt: body.createdAt,
+                            });
+                        }
                     }
                 }
-            }
+            },
         });
 
         return new Response(undefined);

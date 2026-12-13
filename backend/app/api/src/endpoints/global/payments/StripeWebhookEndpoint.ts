@@ -232,9 +232,10 @@ export class StripeWebookEndpoint extends Endpoint<Params, Query, Body, Response
         organizationId: string,
     ): Promise<StripeWebhookOutcome> {
         try {
-            return await QueueHandler.debounce(
-                'stripe-webhook/payment-' + paymentId,
-                async (): Promise<StripeWebhookOutcome> => {
+            return await QueueHandler.debounce({
+                queue: 'stripe-webhook/payment',
+                id: paymentId,
+                handler: async (): Promise<StripeWebhookOutcome> => {
                     const organization = await Organization.getByID(organizationId);
                     if (!organization) {
                         logger.emit({
@@ -257,8 +258,8 @@ export class StripeWebookEndpoint extends Endpoint<Params, Query, Body, Response
                     if (failed) return 'technical_failure';
                     return payment ? 'handled' : 'missing_local_state';
                 },
-                1000,
-            );
+                timeout: 1000,
+            });
         } catch (e) {
             if (isDebouncedError(e)) {
                 return 'coalesced';

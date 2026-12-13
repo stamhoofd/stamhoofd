@@ -136,43 +136,47 @@ class MemberRecordStoreService {
 
         // We use a queue here so we can abort this long running task properly
         // + can await it when shutting down the server or tests
-        await QueueHandler.schedule('MemberRecordStore.loadAll', async ({ abort }) => {
-            this.cache = new Map<string, RecordCacheEntry>();
+        await QueueHandler.schedule({
+            queue: 'MemberRecordStore.loadAll',
+            handler: async ({ abort }) => {
+                this.cache = new Map<string, RecordCacheEntry>();
 
-            const platform = await Platform.getShared();
-            for (const recordCategory of platform.config.recordsConfiguration.recordCategories) {
-                for (const record of recordCategory.getAllRecords()) {
-                    // Add to cache
-                    this.cache.set(record.id, {
-                        record: record.clone(),
-                        organizationId: null,
-                        rootCategoryId: recordCategory.id,
-                    });
-                }
-            }
-            abort.throwIfAborted();
-
-            for await (const organization of Organization.select().all()) {
-                for (const recordCategory of organization.meta.recordsConfiguration
+                const platform = await Platform.getShared();
+                for (const recordCategory of platform.config.recordsConfiguration
                     .recordCategories) {
                     for (const record of recordCategory.getAllRecords()) {
-                        if (this.cache.has(record.id)) {
-                            logger.emit({
-                                severityNumber: SeverityNumber.ERROR,
-                                body: 'Found duplicate record ID in organization',
-                            });
-                            continue;
-                        }
                         // Add to cache
                         this.cache.set(record.id, {
                             record: record.clone(),
-                            organizationId: organization.id,
+                            organizationId: null,
                             rootCategoryId: recordCategory.id,
                         });
                     }
                 }
                 abort.throwIfAborted();
-            }
+
+                for await (const organization of Organization.select().all()) {
+                    for (const recordCategory of organization.meta.recordsConfiguration
+                        .recordCategories) {
+                        for (const record of recordCategory.getAllRecords()) {
+                            if (this.cache.has(record.id)) {
+                                logger.emit({
+                                    severityNumber: SeverityNumber.ERROR,
+                                    body: 'Found duplicate record ID in organization',
+                                });
+                                continue;
+                            }
+                            // Add to cache
+                            this.cache.set(record.id, {
+                                record: record.clone(),
+                                organizationId: organization.id,
+                                rootCategoryId: recordCategory.id,
+                            });
+                        }
+                    }
+                    abort.throwIfAborted();
+                }
+            },
         });
 
         // Create listeners to update data as organizations and platform is updated.

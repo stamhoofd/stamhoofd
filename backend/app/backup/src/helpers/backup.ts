@@ -325,7 +325,7 @@ export function getBackupFileDate(filename: string) {
 export const fullBackup = new WorkerMetrics('backup_full');
 
 export async function backup() {
-    if (QueueHandler.isRunning('backup')) {
+    if (QueueHandler.isRunning({ queue: 'backup' })) {
         fullBackup.skip();
         logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Backup already running' });
         return;
@@ -334,7 +334,7 @@ export async function backup() {
 }
 
 async function createFullBackup() {
-    await QueueHandler.schedule('backup', async () => {
+    const runBackup = async () => {
         // Create a backup of the local server and stores it in a .sql.gz file
         const localBackupFolder = STAMHOOFD.localBackupFolder;
 
@@ -509,7 +509,8 @@ async function createFullBackup() {
             date: new Date(),
             size: fileSize,
         };
-    });
+    };
+    await QueueHandler.schedule({ queue: 'backup', handler: runBackup });
 }
 
 export async function backupBinlogs() {

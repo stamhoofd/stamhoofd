@@ -101,8 +101,8 @@ export class MailchimpService {
         return (await Platform.getSharedPrivateStruct()).privateConfig.mailchimp;
     }
 
-    static getQueueName(organization: Organization | null) {
-        return 'mailchimp-sync-' + (organization?.id ?? 'platform');
+    static getSyncQueue(organization: Organization | null) {
+        return { queue: 'mailchimp-sync', id: organization?.id ?? 'platform' } as const;
     }
 
     static async getClient(organization: Organization | null) {
@@ -141,12 +141,13 @@ export class MailchimpService {
         organization: Organization | null,
         apiKey: string,
     ): Promise<MailchimpSettings> {
-        return await QueueHandler.schedule(
-            'mailchimp-connect-' + (organization?.id ?? 'platform'),
-            async () => {
+        return await QueueHandler.schedule({
+            queue: 'mailchimp-connect',
+            id: organization?.id ?? 'platform',
+            handler: async () => {
                 return await this.connectInQueue(organization, apiKey);
             },
-        );
+        });
     }
 
     private static async connectInQueue(
@@ -185,7 +186,7 @@ export class MailchimpService {
     }
 
     static async disconnect(organization: Organization | null) {
-        if (QueueHandler.isRunning(this.getQueueName(organization))) {
+        if (QueueHandler.isRunning(this.getSyncQueue(organization))) {
             throw new SimpleError({
                 code: 'sync_running',
                 message: 'A synchronisation is running',
@@ -559,7 +560,7 @@ export class MailchimpService {
             });
         }
 
-        const queue = this.getQueueName(organization);
+        const queue = this.getSyncQueue(organization);
         if (QueueHandler.isRunning(queue)) {
             throw new SimpleError({
                 code: 'sync_running',
@@ -577,9 +578,12 @@ export class MailchimpService {
         const saved = sync.save();
 
         this.runningSyncIds.add(sync.id);
-        QueueHandler.schedule(queue, async ({ abort }) => {
-            await saved;
-            await this.run(sync, organization, settings, abort);
+        QueueHandler.schedule({
+            ...queue,
+            handler: async ({ abort }) => {
+                await saved;
+                await this.run(sync, organization, settings, abort);
+            },
         })
             .catch(() =>
                 logger.emit({

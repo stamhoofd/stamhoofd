@@ -562,18 +562,22 @@ export class Email extends QueryableModel {
             await this.save();
         }
         const id = this.id;
-        return await QueueHandler.schedule('lock-email-' + id, async (options) => {
-            const upToDate = await Email.getByID(id);
-            if (!upToDate) {
-                throw new SimpleError({
-                    code: 'not_found',
-                    message: 'Email not found',
-                    human: $t('%wz'),
-                });
-            }
-            const c = await callback(upToDate, options);
-            this.copyFrom(upToDate);
-            return c;
+        return await QueueHandler.schedule({
+            queue: 'lock-email',
+            id,
+            handler: async (options) => {
+                const upToDate = await Email.getByID(id);
+                if (!upToDate) {
+                    throw new SimpleError({
+                        code: 'not_found',
+                        message: 'Email not found',
+                        human: $t('%wz'),
+                    });
+                }
+                const c = await callback(upToDate, options);
+                this.copyFrom(upToDate);
+                return c;
+            },
         });
     }
 
@@ -661,73 +665,77 @@ export class Email extends QueryableModel {
     }
 
     static async updateNotificationsCounts(emailId: string) {
-        QueueHandler.cancel('updateNotificationsCounts-' + emailId);
-        return await QueueHandler.schedule('updateNotificationsCounts-' + emailId, async () => {
-            const query = SQL.select(
-                new SQLSelectAs(
-                    new SQLCount(SQL.column('hardBounceError')),
-                    new SQLAlias('data__hardBounces'),
-                ),
-                // If the current amount_due is negative, we can ignore that negative part if there is a future due item
-                new SQLSelectAs(
-                    new SQLCount(SQL.column('softBounceError')),
-                    new SQLAlias('data__softBounces'),
-                ),
+        QueueHandler.cancel({ queue: 'updateNotificationsCounts', id: emailId });
+        return await QueueHandler.schedule({
+            queue: 'updateNotificationsCounts',
+            id: emailId,
+            handler: async () => {
+                const query = SQL.select(
+                    new SQLSelectAs(
+                        new SQLCount(SQL.column('hardBounceError')),
+                        new SQLAlias('data__hardBounces'),
+                    ),
+                    // If the current amount_due is negative, we can ignore that negative part if there is a future due item
+                    new SQLSelectAs(
+                        new SQLCount(SQL.column('softBounceError')),
+                        new SQLAlias('data__softBounces'),
+                    ),
 
-                new SQLSelectAs(
-                    new SQLCount(SQL.column('spamComplaintError')),
-                    new SQLAlias('data__complaints'),
-                ),
-            )
-                .from(EmailRecipient.table)
-                .where('emailId', emailId);
+                    new SQLSelectAs(
+                        new SQLCount(SQL.column('spamComplaintError')),
+                        new SQLAlias('data__complaints'),
+                    ),
+                )
+                    .from(EmailRecipient.table)
+                    .where('emailId', emailId);
 
-            const result = await query.fetch();
-            if (result.length !== 1) {
+                const result = await query.fetch();
+                if (result.length !== 1) {
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Unexpected number of rows for email notification counts',
+                        attributes: { resultCount: result.length },
+                    });
+                    return;
+                }
+                const row = result[0]['data'];
+                if (!row) {
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Missing counts for email notifications',
+                    });
+                    return;
+                }
+
+                const hardBounces = row['hardBounces'];
+                const softBounces = row['softBounces'];
+                const complaints = row['complaints'];
+
+                if (
+                    typeof hardBounces !== 'number' ||
+                    typeof softBounces !== 'number' ||
+                    typeof complaints !== 'number'
+                ) {
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Non-numeric email notification counts',
+                    });
+                    return;
+                }
+
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Unexpected number of rows for email notification counts',
-                    attributes: { resultCount: result.length },
+                    severityNumber: SeverityNumber.DEBUG,
+                    body: 'Updating email notification counts',
                 });
-                return;
-            }
-            const row = result[0]['data'];
-            if (!row) {
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Missing counts for email notifications',
-                });
-                return;
-            }
 
-            const hardBounces = row['hardBounces'];
-            const softBounces = row['softBounces'];
-            const complaints = row['complaints'];
-
-            if (
-                typeof hardBounces !== 'number' ||
-                typeof softBounces !== 'number' ||
-                typeof complaints !== 'number'
-            ) {
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Non-numeric email notification counts',
-                });
-                return;
-            }
-
-            logger.emit({
-                severityNumber: SeverityNumber.DEBUG,
-                body: 'Updating email notification counts',
-            });
-
-            // Send an update query
-            await Email.update()
-                .where('id', emailId)
-                .set('hardBouncesCount', hardBounces)
-                .set('softBouncesCount', softBounces)
-                .set('spamComplaintsCount', complaints)
-                .update();
+                // Send an update query
+                await Email.update()
+                    .where('id', emailId)
+                    .set('hardBouncesCount', hardBounces)
+                    .set('softBouncesCount', softBounces)
+                    .set('spamComplaintsCount', complaints)
+                    .update();
+            },
         });
     }
 
@@ -735,124 +743,132 @@ export class Email extends QueryableModel {
         // First reset
         const id = this.id;
 
-        await QueueHandler.schedule('email-count-' + this.id, async function () {
-            const upToDate = await Email.getByID(id);
+        await QueueHandler.schedule({
+            queue: 'email-count',
+            id: this.id,
+            handler: async function () {
+                const upToDate = await Email.getByID(id);
 
-            if (
-                !upToDate ||
-                upToDate.sentAt ||
-                !upToDate.id ||
-                upToDate.status !== EmailStatus.Draft
-            ) {
-                return;
-            }
+                if (
+                    !upToDate ||
+                    upToDate.sentAt ||
+                    !upToDate.id ||
+                    upToDate.status !== EmailStatus.Draft
+                ) {
+                    return;
+                }
 
-            if (upToDate.recipientsStatus === EmailRecipientsStatus.Created) {
-                return;
-            }
+                if (upToDate.recipientsStatus === EmailRecipientsStatus.Created) {
+                    return;
+                }
 
-            upToDate.emailRecipientsCount = null;
-            upToDate.recipientsErrors = null;
-            await upToDate.save();
+                upToDate.emailRecipientsCount = null;
+                upToDate.recipientsErrors = null;
+                await upToDate.save();
+            },
         });
         await this.refresh();
 
-        QueueHandler.abort('email-count-' + this.id);
-        QueueHandler.schedule('email-count-' + this.id, async function ({ abort }) {
-            let upToDate = await Email.getByID(id);
+        QueueHandler.abort({ queue: 'email-count', id: this.id });
+        QueueHandler.schedule({
+            queue: 'email-count',
+            id: this.id,
+            handler: async function ({ abort }) {
+                let upToDate = await Email.getByID(id);
 
-            if (
-                !upToDate ||
-                upToDate.sentAt ||
-                !upToDate.id ||
-                upToDate.status !== EmailStatus.Draft
-            ) {
-                return;
-            }
-
-            if (upToDate.recipientsStatus === EmailRecipientsStatus.Created) {
-                return;
-            }
-
-            let count = 0;
-
-            logger.emit({
-                severityNumber: SeverityNumber.DEBUG,
-                body: 'Updating recipient count for email',
-            });
-
-            try {
-                for (const subfilter of upToDate.recipientFilter.filters) {
-                    // Create recipients
-                    const loader = Email.recipientLoaders.get(subfilter.type);
-
-                    if (!loader) {
-                        throw new Error(
-                            'Loader for type ' +
-                                subfilter.type +
-                                ' has not been initialised on the Email model',
-                        );
-                    }
-
-                    const request = new LimitedFilteredRequest({
-                        filter: subfilter.filter,
-                        sort: [{ key: 'id', order: SortItemDirection.ASC }],
-                        limit: 1,
-                        search: subfilter.search,
-                    });
-
-                    abort.throwIfAborted();
-                    const c = await loader.count(request, subfilter.subfilter);
-
-                    count += c;
-                }
-                abort.throwIfAborted();
-
-                // Check if we have a more reliable emailRecipientsCount in the meantime
-                upToDate = await Email.getByID(id);
-
-                if (!upToDate) {
+                if (
+                    !upToDate ||
+                    upToDate.sentAt ||
+                    !upToDate.id ||
+                    upToDate.status !== EmailStatus.Draft
+                ) {
                     return;
                 }
+
                 if (upToDate.recipientsStatus === EmailRecipientsStatus.Created) {
+                    return;
+                }
+
+                let count = 0;
+
+                logger.emit({
+                    severityNumber: SeverityNumber.DEBUG,
+                    body: 'Updating recipient count for email',
+                });
+
+                try {
+                    for (const subfilter of upToDate.recipientFilter.filters) {
+                        // Create recipients
+                        const loader = Email.recipientLoaders.get(subfilter.type);
+
+                        if (!loader) {
+                            throw new Error(
+                                'Loader for type ' +
+                                    subfilter.type +
+                                    ' has not been initialised on the Email model',
+                            );
+                        }
+
+                        const request = new LimitedFilteredRequest({
+                            filter: subfilter.filter,
+                            sort: [{ key: 'id', order: SortItemDirection.ASC }],
+                            limit: 1,
+                            search: subfilter.search,
+                        });
+
+                        abort.throwIfAborted();
+                        const c = await loader.count(request, subfilter.subfilter);
+
+                        count += c;
+                    }
+                    abort.throwIfAborted();
+
+                    // Check if we have a more reliable emailRecipientsCount in the meantime
+                    upToDate = await Email.getByID(id);
+
+                    if (!upToDate) {
+                        return;
+                    }
+                    if (upToDate.recipientsStatus === EmailRecipientsStatus.Created) {
+                        logger.emit({
+                            severityNumber: SeverityNumber.INFO,
+                            body: 'Canceled recipient count update for email',
+                        });
+                        return;
+                    }
+                    upToDate.emailRecipientsCount = count;
+                    upToDate.recipientsErrors = null;
+                    await upToDate.save();
+
                     logger.emit({
                         severityNumber: SeverityNumber.INFO,
-                        body: 'Canceled recipient count update for email',
+                        body: 'Updated recipient count for email',
+                        attributes: { count: count },
                     });
-                    return;
-                }
-                upToDate.emailRecipientsCount = count;
-                upToDate.recipientsErrors = null;
-                await upToDate.save();
+                } catch (e) {
+                    if (isAbortedError(e)) {
+                        return;
+                    }
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to update count for email',
+                        attributes: { errorType: errorDiagnostics(e).errorType },
+                    });
 
-                logger.emit({
-                    severityNumber: SeverityNumber.INFO,
-                    body: 'Updated recipient count for email',
-                    attributes: { count: count },
-                });
-            } catch (e) {
-                if (isAbortedError(e)) {
-                    return;
-                }
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Failed to update count for email',
-                    attributes: { errorType: errorDiagnostics(e).errorType },
-                });
+                    // Check if we have a more reliable emailRecipientsCount in the meantime
+                    upToDate = await Email.getByID(id);
 
-                // Check if we have a more reliable emailRecipientsCount in the meantime
-                upToDate = await Email.getByID(id);
-
-                if (!upToDate) {
-                    return;
+                    if (!upToDate) {
+                        return;
+                    }
+                    if (upToDate.recipientsStatus === EmailRecipientsStatus.Created) {
+                        return;
+                    }
+                    upToDate.recipientsErrors = errorToSimpleErrors(e);
+                    upToDate.emailRecipientsCount = null;
+                    await upToDate.save();
                 }
-                if (upToDate.recipientsStatus === EmailRecipientsStatus.Created) {
-                    return;
-                }
-                upToDate.recipientsErrors = errorToSimpleErrors(e);
-                upToDate.emailRecipientsCount = null;
-                await upToDate.save();
-            }
+            },
         }).catch((error) => {
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
