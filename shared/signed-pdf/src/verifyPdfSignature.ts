@@ -88,6 +88,7 @@ function findSignerCertificate(signedData: pkijs.SignedData, signerInfo: pkijs.S
     return null;
 }
 
+/** What a signature that passed every check establishes about the file. */
 export interface VerifiedPdfSignature {
     /**
      * The moment the signature itself says it was made, which is the only date here that is covered
