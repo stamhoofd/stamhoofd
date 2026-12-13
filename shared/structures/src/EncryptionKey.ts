@@ -18,6 +18,15 @@ export enum EncryptionKeyType {
     Passkey = 'passkey',
 }
 
+export function getEncryptionKeyTypeName(type: EncryptionKeyType): string {
+    switch (type) {
+        case EncryptionKeyType.HardwareKey:
+            return $t('Hardwaresleutel');
+        case EncryptionKeyType.Passkey:
+            return $t('%Zhp');
+    }
+}
+
 /**
  * A security key that can decrypt the encrypted data of an organization or the platform.
  */
