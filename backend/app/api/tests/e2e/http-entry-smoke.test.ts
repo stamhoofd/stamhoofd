@@ -92,15 +92,14 @@ describe.skipIf(!process.env.STAM_BACKEND_METRICS_SMOKE)('compiled HTTP metrics'
                 expect(text).toContain(`status_class="${Math.floor(response.status / 100)}xx"`);
                 expect(text).not.toContain('private-smoke');
                 const expected: Record<string, string[]> = {
+                    // Named queues register on first use, not at service startup.
                     api: [
-                        'in_process',
                         'throttled_batch',
                         'cron_dispatch',
                         'invoice_create',
                         'settlement_reconciliation',
                         'ses_message',
                     ],
-                    renderer: ['in_process'],
                     backup: ['backup_full'],
                 };
                 if (expected[service]) {

@@ -46,15 +46,15 @@ export interface PendingQueueItems {
  * ```
  */
 export class QueueMetrics extends WorkerMetrics {
-    private static readonly queues = new Map<Queue, QueueMetrics>();
+    private static readonly queues = new Set<QueueMetrics>();
     private static waitDuration?: Histogram;
     private readonly pending = new Set<{ since: number }>();
     private depth = 0;
 
-    /** Registers the queue for pending and execution metrics. */
-    constructor(private readonly queue: Queue) {
-        super(queue);
-        QueueMetrics.queues.set(queue, this);
+    /** Use the same labels for waiting and execution, across all IDs of a named queue. */
+    constructor(worker: Queue, queue?: string) {
+        super(worker, queue);
+        QueueMetrics.queues.add(this);
     }
 
     /** Installs wait duration and scrape-time observations for pending depth and oldest-item age. */
@@ -69,10 +69,14 @@ export class QueueMetrics extends WorkerMetrics {
         });
         meter.addBatchObservableCallback(
             (result) => {
-                for (const [worker, queue] of QueueMetrics.queues) {
+                for (const queue of QueueMetrics.queues) {
                     const oldest = queue.pending.values().next().value;
-                    result.observe(depth, queue.depth, { worker });
-                    result.observe(age, oldest ? performance.now() - oldest.since : 0, { worker });
+                    result.observe(depth, queue.depth, queue.attributes);
+                    result.observe(
+                        age,
+                        oldest ? performance.now() - oldest.since : 0,
+                        queue.attributes,
+                    );
                 }
             },
             [depth, age],
@@ -108,7 +112,7 @@ export class QueueMetrics extends WorkerMetrics {
                 count -= size;
                 if (!count) this.pending.delete(token);
                 const elapsed = performance.now() - token.since;
-                const attributes = { worker: this.queue, outcome };
+                const attributes = { ...this.attributes, outcome };
                 for (let i = 0; i < size; i++) {
                     waitDuration.record(elapsed, attributes);
                 }

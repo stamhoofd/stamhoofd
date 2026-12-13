@@ -1,4 +1,4 @@
-import { QueueMetrics } from '@stamhoofd/node-application/queue-metrics';
+import { type PendingQueueItems, QueueMetrics } from '@stamhoofd/node-application/queue-metrics';
 import {
     context,
     logs,
@@ -10,9 +10,15 @@ import {
 import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-const queueMetrics = new QueueMetrics('in_process');
+const reporters = new Map<string, QueueMetrics>();
+const maxNamedQueues = 128;
 const logger = logs.getLogger('@stamhoofd/queues');
 const tracer = trace.getTracer('@stamhoofd/queues');
+
+/** Bound process-lifetime reporters without changing which jobs run together. */
+function telemetryName(queue: string): string {
+    return reporters.has(queue) || reporters.size < maxNamedQueues ? queue : 'other';
+}
 
 /** Identifies a queue by operation name and, optionally, a scope within that operation. */
 export type QueueKey = {
@@ -75,7 +81,9 @@ type RunningQueue = {
 };
 
 class QueueItem<T> {
-    pending = queueMetrics.trackPending(1);
+    pending: PendingQueueItems | undefined;
+    readonly metrics: QueueMetrics;
+    readonly name: string;
     private waitSpan: Span;
     failureContext = context.active();
     canceled = false;
@@ -84,8 +92,20 @@ class QueueItem<T> {
     reject: (reason: unknown) => void;
 
     /** Starts measuring wait time under the context active when the item is enqueued. */
-    constructor() {
-        this.waitSpan = tracer.startSpan('queue.wait', {}, this.failureContext);
+    constructor(queue: string) {
+        this.name = telemetryName(queue);
+        let reporter = reporters.get(this.name);
+        if (!reporter) {
+            reporter = new QueueMetrics('in_process', this.name);
+            reporters.set(this.name, reporter);
+        }
+        this.metrics = reporter;
+        this.pending = reporter.trackPending(1);
+        this.waitSpan = tracer.startSpan(
+            'queue.wait',
+            { attributes: { queue: this.name } },
+            this.failureContext,
+        );
         this.failureContext = trace.setSpan(this.failureContext, this.waitSpan);
     }
 
@@ -333,7 +353,7 @@ export class QueueHandler {
 
         const key: QueueKey = { queue, id };
         const serializedKey = serializeQueueKey(key);
-        const item = new QueueItem<T>();
+        const item = new QueueItem<T>(queue);
         item.handler = (options) =>
             snapshot(async () => {
                 const currentQueues = this.asyncLocalStorage.getStore() ?? [];
@@ -341,6 +361,7 @@ export class QueueHandler {
                 return await this.asyncLocalStorage.run([...currentQueues, running], async () => {
                     try {
                         return await tracer.startActiveSpan('queue.execute', async (span) => {
+                            span.setAttribute('queue', item.name);
                             try {
                                 return await handler(options);
                             } catch (error) {
@@ -374,6 +395,7 @@ export class QueueHandler {
             this.runNext(serializedKey).catch(() => {
                 logger.emit({
                     eventName: 'queue.dispatch.failed',
+                    attributes: { queue: item.name },
                     severityNumber: SeverityNumber.ERROR,
                 });
             });
@@ -404,6 +426,7 @@ export class QueueHandler {
                         if (!didResolve) {
                             logger.emit({
                                 severityNumber: SeverityNumber.WARN,
+                                attributes: { queue: telemetryName(q.key.queue) },
                                 body: 'Still waiting for queue to finish. This might indicate a deadlock or a long-running task',
                             });
                         }
@@ -439,8 +462,8 @@ export class QueueHandler {
         const abort = q.createAbortSignal();
         next.finishWait();
         next.pending?.removeFromPending();
-        const finish = next.canceled ? undefined : queueMetrics.start();
-        if (next.canceled) queueMetrics.skip();
+        const finish = next.canceled ? undefined : next.metrics.start();
+        if (next.canceled) next.metrics.skip();
 
         try {
             next.resolve(
@@ -462,6 +485,7 @@ export class QueueHandler {
                 severityNumber:
                     eventName === 'queue.work.failed' ? SeverityNumber.ERROR : SeverityNumber.INFO,
                 attributes: {
+                    queue: next.name,
                     running: q.runCount - 1,
                     parallel: q.parallel,
                     waiting: q.items.length,
