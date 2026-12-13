@@ -15,9 +15,11 @@ import unicornPlugin from 'eslint-plugin-unicorn';
 import defaultRules from './configs/default.js';
 import frontend from './configs/frontend.js';
 import node from './configs/node.js';
+import library from './configs/library.js';
 import typescript from './configs/typescript.js';
 import asyncComponentWithProperties from './rules/async-component-with-properties.js';
 import asyncRouteComponents from './rules/async-route-components.js';
+import explicitEntryPoint from './rules/explicit-entry-point.js';
 import hrOnOwnLine from './rules/hr-on-own-line.js';
 import noMultilineT from './rules/no-multiline-t.js';
 import noPackageSelfImport from './rules/no-package-self-import.js';
@@ -29,6 +31,7 @@ import { eslintOwnership } from './ownership.js';
 const rules = {
     'async-component-with-properties': asyncComponentWithProperties,
     'async-route-components': asyncRouteComponents,
+    'explicit-entry-point': explicitEntryPoint,
     'hr-on-own-line': hrOnOwnLine,
     'no-multiline-t': noMultilineT,
     'no-package-self-import': noPackageSelfImport,
@@ -283,5 +286,7 @@ export default {
             ...baseRules,
             ...node,
         ],
+        // Optional: a library adds this after `shared` or `backend`. See README.md.
+        library: library(stamhoofdPlugin),
     },
 };

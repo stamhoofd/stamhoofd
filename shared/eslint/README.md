@@ -8,6 +8,32 @@ The presets exclude whole Oxc-owned packages through `src/ownership.js`, includi
 when invoked from nested package directories. See the
 [shared Oxlint guide](../oxlint/README.md) for policy reuse and package migration.
 
+## Libraries
+
+The `library` preset is optional. A package that other packages import as a library adds it after
+its usual preset:
+
+```js
+import stamhoofdEslint from 'eslint-plugin-stamhoofd';
+
+export default [...stamhoofdEslint.configs.shared, ...stamhoofdEslint.configs.library];
+```
+
+Its rules look at the entry points of the package: the source files that `exports` in
+`package.json` points to, usually only `src/index.ts`. A package with several entry points needs no
+extra configuration.
+
+### `stamhoofd/explicit-entry-point`
+
+An entry point may not contain `export * from` or `export * as`. Write each name:
+
+```ts
+export { verifyPdfSignature } from './verifyPdfSignature.js';
+```
+
+Adding to the public API is then one visible line in a diff, and nothing becomes public because a
+file happened to export it.
+
 ## Formatting
 
 `pnpm stam check format` uses the syntax-only runner in `bin/format.mjs`. It retains

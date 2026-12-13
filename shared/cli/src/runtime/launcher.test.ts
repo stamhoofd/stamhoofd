@@ -71,7 +71,9 @@ it.skipIf(process.platform === 'win32').each(['bootstrap', 'shortcut'])(
             const outputAtExit = output;
             await closed;
             expect(interrupted).toBe(true);
-            expect(outputAtExit).toContain(`first PATH entry: ${path.join(root, 'node_modules/.bin')}\n`);
+            expect(outputAtExit).toContain(
+                `first PATH entry: ${path.join(root, 'node_modules/.bin')}\n`,
+            );
             expect(outputAtExit).toContain('cleanup complete\n');
         } finally {
             if (child?.pid) {
