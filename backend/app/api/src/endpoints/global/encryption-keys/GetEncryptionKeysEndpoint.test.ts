@@ -27,7 +27,7 @@ describe('Endpoint.GetEncryptionKeys', () => {
     }
 
     afterEach(async () => {
-        // Keys of the platform are not removed together with an organization
+        // The shared reset only runs once per file, and keys of the platform are visible to every test
         await EncryptionKey.delete().where('organizationId', null);
     });
 
