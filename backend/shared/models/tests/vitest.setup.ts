@@ -31,6 +31,8 @@ afterAll(async () => {
     await Database.delete('DELETE FROM `email_recipients`');
     await Database.delete('DELETE FROM `emails`');
     await Database.delete('DELETE FROM `email_addresses`');
+    await Database.delete('DELETE FROM `encrypted_data`');
+    await Database.delete('DELETE FROM `encryption_keys`');
 
     // Force reload Platform (membership organization id might be cleared)
     await Platform.clearCache();

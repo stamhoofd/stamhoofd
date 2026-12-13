@@ -34,6 +34,8 @@ export async function setup() {
     await Database.delete('DELETE FROM `email_recipients`');
     await Database.delete('DELETE FROM `emails`');
     await Database.delete('DELETE FROM `email_addresses`');
+    await Database.delete('DELETE FROM `encrypted_data`');
+    await Database.delete('DELETE FROM `encryption_keys`');
     await Database.delete('DELETE FROM `postal_codes`');
     await Database.delete('DELETE FROM `cities`');
     await Database.delete('DELETE FROM `provinces`');

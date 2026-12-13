@@ -62,6 +62,8 @@ beforeAll(async () => {
     await Database.delete('DELETE FROM `webshops`');
     await Database.delete('DELETE FROM `groups`');
     await Database.delete('DELETE FROM `email_addresses`');
+    await Database.delete('DELETE FROM `encrypted_data`');
+    await Database.delete('DELETE FROM `encryption_keys`');
 
     // invoiced_balance_items and application_fees restrict deleting balance items, which blocks the
     // organizations cascade below, so they have to be cleared first
