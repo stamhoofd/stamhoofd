@@ -15,9 +15,12 @@
                         <template #left>
                             <IconContainer :icon="key.icon" />
                         </template>
-                        <h3 class="style-title-list">
+                        <h2 class="style-title-list">
                             {{ key.name }}
-                        </h3>
+                        </h2>
+                        <p class="style-description-small" data-testid="security-key-type">
+                            {{ getEncryptionKeyTypeName(key.type) }}
+                        </p>
                         <p class="style-description-small">
                             {{ $t('%g7', { date: Formatter.dateTime(key.createdAt) }) }}
                         </p>
@@ -32,14 +35,14 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
-import { EncryptionKey } from '@stamhoofd/structures';
+import { EncryptionKey, getEncryptionKeyTypeName } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { onMounted, ref } from 'vue';
 
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import { useErrors } from '#errors/useErrors.ts';
-import { useRequestOwner } from '#hooks/networking/useRequestOwner';
+import { useRequestOwner } from '#hooks/networking/useRequestOwner.ts';
 import { useContext } from '#hooks/useContext.ts';
 import IconContainer from '#icons/IconContainer.vue';
 import STList from '#layout/STList.vue';
