@@ -15,10 +15,6 @@
         ".": {
             "types": "./dist-types/index.d.ts",
             "default": "./dist/index.js"
-        },
-        "./*.js": {
-            "types": "./dist-types/*.d.ts",
-            "default": "./dist/*.js"
         }
     },
     "files": [

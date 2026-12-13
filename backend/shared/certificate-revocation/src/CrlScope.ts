@@ -1,4 +1,4 @@
-import { isCertificateAuthority } from '@stamhoofd/signed-pdf/Certificates.js';
+import { isCertificateAuthority } from '@stamhoofd/signed-pdf';
 import * as pkijs from 'pkijs';
 
 const DELTA_CRL_INDICATOR_OID = '2.5.29.27';

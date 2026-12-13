@@ -1,4 +1,4 @@
-import { getSubjectAttribute } from '@stamhoofd/signed-pdf/Certificates.js';
+import { getSubjectAttribute } from '@stamhoofd/signed-pdf';
 import type * as pkijs from 'pkijs';
 import type { CertificateAndIssuer } from './Revocation.js';
 
