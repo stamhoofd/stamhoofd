@@ -304,12 +304,13 @@ export class CaddyHelper {
         };
     }
 
+    /** CI DNS points to 127.0.0.1. A wildcard bind can collide with the runner proxy on 127.0.0.2:443. */
     private createHostCaddyRuntime(): CaddyRuntime {
         return {
             adminUrl: `http://${localIpv4Host}:${caddyAdminPort}`,
             adminListen: `${localIpv4Host}:${caddyAdminPort}`,
-            httpListen: ':80',
-            httpsListen: ':443',
+            httpListen: `${localIpv4Host}:80`,
+            httpsListen: `${localIpv4Host}:443`,
             proxyHost: localIpv4Host,
         };
     }
