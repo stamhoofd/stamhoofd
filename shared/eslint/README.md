@@ -59,6 +59,23 @@ The comment goes where the name is declared, not in the entry point. The rule re
 point, on the line that makes the name public. It reads the other files from disk, so an editor
 shows a fix after saving.
 
+### Strict typing
+
+In the source of the library, outside tests:
+
+- `any` is not written;
+- a value whose type is `any` is not assigned, passed, called, returned or read from;
+- every function states its return type, and every exported function the types of its parameters.
+
+The base configuration turns these rules off, because of untyped dependencies and Vue templates.
+They cover the whole source and not only the entry points: a value typed `any` inside a library
+reaches its callers as soon as a public function returns it. Where a dependency really has no
+types, disable the rule on that line and say why:
+
+```ts
+// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- tiptap ships no types for marks
+```
+
 ## Formatting
 
 `pnpm stam check format` uses the syntax-only runner in `bin/format.mjs`. It retains
