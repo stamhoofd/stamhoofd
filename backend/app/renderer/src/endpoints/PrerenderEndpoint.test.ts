@@ -3,6 +3,7 @@ import { PrerenderEndpoint } from './PrerenderEndpoint.js';
 import nock from 'nock';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import fs from 'fs/promises';
+import { BrowserPool } from '../classes/BrowserPool.js';
 import { TrustedIPWhitelist } from '../classes/TrustedIPWhitelist.js';
 
 describe('cleanHeaders dictionary isolation', () => {
@@ -58,8 +59,9 @@ describe('Endpoint.Prerender', () => {
         expect(response.body.startsWith('<!doctype html>')).toBe(true);
     });
 
-    test('Uses cache', async () => {
-        nock.disableNetConnect();
+    test('Uses cache', async ({ onTestFinished }) => {
+        const render = vi.spyOn(BrowserPool, 'useBrowser').mockRejectedValue(new Error('Browser unavailable'));
+        onTestFinished(() => render.mockRestore());
 
         const request = Request.post({
             path: '/prerender',
@@ -69,13 +71,15 @@ describe('Endpoint.Prerender', () => {
         });
 
         const response = await testServer.test(endpoint, request);
+        expect(render).not.toHaveBeenCalled();
         expect(response.status).toBe(200);
         expect(typeof response.body).toBe('string');
         expect(response.body.startsWith('<!doctype html>')).toBe(true);
     });
 
-    test('Does not use stale cache', async () => {
-        nock.disableNetConnect();
+    test('Does not use stale cache', async ({ onTestFinished }) => {
+        const render = vi.spyOn(BrowserPool, 'useBrowser').mockRejectedValue(new Error('Browser unavailable'));
+        onTestFinished(() => render.mockRestore());
 
         const file = PrerenderEndpoint.fileCache.keyToFilePath('https://shop.stamhoofd.be/test/');
         const mtimeMs = Date.now() - 13 * 60 * 1000 * 60;
@@ -89,6 +93,7 @@ describe('Endpoint.Prerender', () => {
         });
 
         await expect(testServer.test(endpoint, request)).rejects.toThrow(STExpect.simpleError({ code: 'unavailable', statusCode: 503 }));
+        expect(render).toHaveBeenCalledOnce();
     });
 
     test('Purges stale cache', async () => {

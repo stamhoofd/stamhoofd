@@ -6,50 +6,49 @@ import puppeteer from 'puppeteer';
 
 const logger = logs.getLogger('@stamhoofd/backend-renderer');
 
-/** Shares four Chromium slots between PDF rendering and HTML prerendering. */
+/** Shares up to four Chromium browsers between PDF rendering and HTML prerendering. */
 export class BrowserPool {
-    private static readonly browsers: ({ browser: Browser; count: number } | null)[] = [null, null, null, null];
-    private static nextBrowserIndex = 0;
+    private static readonly idle: Browser[] = [];
 
-    /** Schedule a render on one of four round-robin browser queues. */
+    /**
+     * Take an idle browser only when the shared FIFO queue starts this attempt.
+     * The queue limits concurrent launches and renders. Keep the browser exclusive
+     * until the callback finishes, including page cleanup.
+     */
     static async useBrowser<T>(callback: (browser: Browser) => Promise<T>): Promise<T> {
         logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Requesting browser' });
-        this.nextBrowserIndex++;
-        if (this.nextBrowserIndex >= this.browsers.length) {
-            this.nextBrowserIndex = 0;
-        }
         return await QueueHandler.schedule({
             queue: 'getBrowser',
-            id: String(this.nextBrowserIndex),
+            parallel: 4,
             handler: async () => {
-                if (!this.browsers[this.nextBrowserIndex]) {
-                    this.browsers[this.nextBrowserIndex] = { browser: await puppeteer.launch({}), count: 0 };
+                let browser = this.idle.shift();
+                if (browser && !browser.connected) {
+                    await this.clearBrowser(browser);
+                    browser = undefined;
                 }
-                const browser = this.browsers[this.nextBrowserIndex]!;
-                if (browser.count > 50 || !browser.browser.connected) {
-                    try {
-                        await browser.browser.close();
-                    } catch (error) {
-                        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Renderer browser close failed', attributes: { errorType: errorDiagnostics(error).errorType } });
-                    }
-                    this.browsers[this.nextBrowserIndex] = { browser: await puppeteer.launch({}), count: 0 };
+                browser ??= await puppeteer.launch({});
+                try {
+                    return await callback(browser);
+                } finally {
+                    this.idle.push(browser);
                 }
-
-                return await callback(browser.browser);
             },
         });
     }
 
-    /** Close a browser and remove it from the pool. */
-    static async clearBrowser(browser: Browser): Promise<void> {
+    /** Close all browsers once the renderer has finished its outstanding work. */
+    static async closeAll(): Promise<void> {
+        for (const browser of this.idle.splice(0)) {
+            await this.clearBrowser(browser);
+        }
+    }
+
+    /** Retire a browser removed from the pool. A failed close must not block its replacement. */
+    private static async clearBrowser(browser: Browser): Promise<void> {
         try {
             await browser.close();
         } catch (error) {
             logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Renderer browser close failed', attributes: { errorType: errorDiagnostics(error).errorType } });
-        }
-        const i = this.browsers.findIndex(b => b?.browser === browser);
-        if (i >= 0) {
-            this.browsers[i] = null;
         }
     }
 
