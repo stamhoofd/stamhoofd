@@ -272,6 +272,8 @@ export class OrganizationAnonymizationService {
             'mailchimp_credentials',
             'mollie_tokens',
             'uitpas_client_credentials',
+            'encrypted_data',
+            'encryption_keys',
             'impersonation_tokens',
             'email_verification_codes',
             'audit_logs',

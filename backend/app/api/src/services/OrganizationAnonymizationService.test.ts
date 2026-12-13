@@ -5,6 +5,10 @@ import {
     BalanceItemFactory,
     Email,
     EmailRecipient,
+    EncryptedData,
+    EncryptedDataKey,
+    EncryptionKey,
+    EncryptionKeyFactory,
     Invoice,
     Member,
     MemberFactory,
@@ -275,6 +279,47 @@ describe('OrganizationAnonymizationService', () => {
         const balanceItem = (await BalanceItem.getByID(otherData.balanceItem.id))!;
         expect(balanceItem.relations.has(BalanceItemRelationType.Member)).toBe(true);
         expect((await OrganizationModel.getByID(other.id))!.active).toBe(true);
+    });
+
+    test('removes the security keys and encrypted data of the organization only', async () => {
+        async function createEncryptedData(organization: Organization | null) {
+            const key = await new EncryptionKeyFactory({ organization }).create();
+            const data = new EncryptedData();
+            data.organizationId = organization?.id ?? null;
+            await data.save();
+
+            const wrap = new EncryptedDataKey();
+            wrap.dataId = data.id;
+            wrap.keyId = key.id;
+            wrap.wrappedKey = 'wrapped';
+            await wrap.save();
+            return { key, data };
+        }
+
+        const organization = await new OrganizationFactory({}).create();
+        const other = await new OrganizationFactory({}).create();
+        const own = await createEncryptedData(organization);
+        const ofOther = await createEncryptedData(other);
+        const ofPlatform = await createEncryptedData(null);
+
+        try {
+            await OrganizationAnonymizationService.anonymize(organization);
+
+            expect(await EncryptionKey.getByID(own.key.id)).toBeUndefined();
+            expect(await EncryptedData.getByID(own.data.id)).toBeUndefined();
+            expect(await EncryptedDataKey.select().where('dataId', own.data.id).count()).toBe(0);
+
+            for (const kept of [ofOther, ofPlatform]) {
+                expect(await EncryptionKey.getByID(kept.key.id)).toBeDefined();
+                expect(await EncryptedData.getByID(kept.data.id)).toBeDefined();
+                expect(await EncryptedDataKey.select().where('dataId', kept.data.id).count()).toBe(
+                    1,
+                );
+            }
+        } finally {
+            await ofPlatform.data.delete();
+            await ofPlatform.key.delete();
+        }
     });
 
     test('keeps what the organization owes and paid to the selling organization', async () => {
