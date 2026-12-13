@@ -45,18 +45,26 @@ it('parents both wait and execution to their enqueueing caller', async () => {
     });
     const first = tracer.startActiveSpan('first caller', async (parent) => {
         try {
-            await QueueHandler.schedule('private-queue-key', () => promise);
+            await QueueHandler.schedule({
+                queue: 'test',
+                id: 'private-queue-key',
+                handler: () => promise,
+            });
         } finally {
             parent.end();
         }
     });
     const second = tracer.startActiveSpan('second caller', async (parent) => {
         try {
-            const value = await QueueHandler.schedule('private-queue-key', async () => {
-                expect(trace.getActiveSpan()?.spanContext().traceId).toBe(
-                    parent.spanContext().traceId,
-                );
-                return 42;
+            const value = await QueueHandler.schedule({
+                queue: 'test',
+                id: 'private-queue-key',
+                handler: async () => {
+                    expect(trace.getActiveSpan()?.spanContext().traceId).toBe(
+                        parent.spanContext().traceId,
+                    );
+                    return 42;
+                },
             });
             const children = exporter
                 .getFinishedSpans()
@@ -78,21 +86,26 @@ it('records pending cancellation without executing, and identifies a cooperative
     const caller = tracer.startSpan('caller');
     const active = trace.setSpan(context.active(), caller);
     const running = context.with(active, () =>
-        QueueHandler.schedule(
-            'private-queue-key',
-            ({ abort }) => new Promise<void>((_, reject) => abort.on('abort', reject)),
-        ),
+        QueueHandler.schedule({
+            queue: 'test',
+            id: 'private-queue-key',
+            handler: ({ abort }) => new Promise<void>((_, reject) => abort.on('abort', reject)),
+        }),
     );
     const queued = context.with(active, () =>
-        QueueHandler.schedule('private-queue-key', async () => {
-            throw new Error('queued handler should not run');
+        QueueHandler.schedule({
+            queue: 'test',
+            id: 'private-queue-key',
+            handler: async () => {
+                throw new Error('queued handler should not run');
+            },
         }),
     );
     const rejection = Promise.all([
         expect(running).rejects.toBe(reason),
         expect(queued).rejects.toBe(reason),
     ]);
-    QueueHandler.abort('private-queue-key', reason);
+    QueueHandler.abort({ queue: 'test', id: 'private-queue-key' }, reason);
     try {
         await rejection;
 
@@ -122,14 +135,18 @@ it('starts root wait and execution spans and correlates the failure to execution
     });
     const first = tracer.startActiveSpan('draining caller', async (span) => {
         try {
-            await QueueHandler.schedule('queue', () => blocking);
+            await QueueHandler.schedule({ queue: 'test', id: 'queue', handler: () => blocking });
         } finally {
             span.end();
         }
     });
     const reason = new Error('unscoped failure');
     const rejection = expect(
-        QueueHandler.schedule('queue', () => Promise.reject(reason)),
+        QueueHandler.schedule({
+            queue: 'test',
+            id: 'queue',
+            handler: () => Promise.reject(reason),
+        }),
     ).rejects.toBe(reason);
     release();
     await Promise.all([first, rejection]);
@@ -179,14 +196,14 @@ it.each([
 ])(
     'correlates a $name log to the failed item instead of the drainer',
     async ({ canceled, reason, eventName, severityNumber }) => {
-        const queueKey = 'private-queue-key';
+        const queueKey = { queue: 'test', id: 'private-queue-key' } as const;
         let release!: () => void;
         const blocking = new Promise<void>((resolve) => {
             release = resolve;
         });
         const first = tracer.startActiveSpan('draining caller', async (span) => {
             try {
-                await QueueHandler.schedule(queueKey, () => blocking);
+                await QueueHandler.schedule({ ...queueKey, handler: () => blocking });
             } finally {
                 span.end();
             }
@@ -196,7 +213,7 @@ it.each([
             throw reason;
         });
         const second = context.with(trace.setSpan(context.active(), secondCaller), () =>
-            QueueHandler.schedule(queueKey, handler),
+            QueueHandler.schedule({ ...queueKey, handler }),
         );
         const rejection = expect(second).rejects.toBe(reason);
         if (canceled) {
