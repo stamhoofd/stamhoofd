@@ -40,6 +40,7 @@ export type PoolOptions = {
     password?: string;
     port?: number;
     database?: string | null; // set to null to not use a default database
+    /** Maximum concurrent connections. Zero is unlimited; omit to use DB_CONNECTION_LIMIT. */
     connectionLimit?: number;
     multipleStatements?: boolean;
     charset?: string;
@@ -116,9 +117,8 @@ export class DatabaseInstance {
             password: options.password ?? process.env.DB_PASS ?? 'root',
             port: options.port ? options.port : parseInt(process.env.DB_PORT ?? '3306'),
             database: options.database === undefined ? process.env.DB_DATABASE : options.database,
-            connectionLimit: options.connectionLimit
-                ? options.connectionLimit
-                : parseInt(process.env.DB_CONNECTION_LIMIT ?? '10'),
+            connectionLimit:
+                options.connectionLimit ?? parseInt(process.env.DB_CONNECTION_LIMIT ?? '10'),
             multipleStatements:
                 options.multipleStatements ??
                 (process.env.DB_MULTIPLE_STATEMENTS ?? 'true') === 'true',
