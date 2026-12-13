@@ -7,7 +7,7 @@ import type { Decoder } from '@stamhoofd/common-encoding';
 import { AutoEncoder, field, URLDecoder } from '@stamhoofd/common-encoding';
 import { TrustedIPWhitelist } from '../classes/TrustedIPWhitelist.js';
 import { TTLFileCache } from '../helpers/TTLFileCache.js';
-import { HtmlToPdfEndpoint } from './HtmlToPdfEndpoint.js';
+import { BrowserPool } from '../classes/BrowserPool.js';
 
 const logger = logs.getLogger('@stamhoofd/backend-renderer');
 
@@ -26,10 +26,7 @@ type Data = {
 
 type ResponseBody = string;
 
-/**
- * One endpoint to create, patch and delete groups. Usefull because on organization setup, we need to create multiple groups at once. Also, sometimes we need to link values and update multiple groups at once
- */
-
+/** Serves cached or browser-rendered HTML to crawlers allowed by the renderer. */
 export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
     queryDecoder = Query as Decoder<Query>;
 
@@ -46,7 +43,8 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
         return [false];
     }
 
-    async handle(request: DecodedRequest<Params, Query, Body>) {
+    /** Check caller access before looking up the URL without tracking parameters. */
+    async handle(request: DecodedRequest<Params, Query, Body>): Promise<Response<ResponseBody>> {
         // Only trusted IPs (legitimate crawlers/bots) may trigger a (potentially expensive)
         // prerender. Throws a 403 for non-whitelisted IPs when whitelisting is enabled.
         TrustedIPWhitelist.shared.assertAllowed(request.request.getIP());
@@ -178,6 +176,11 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
         return Object.fromEntries(cleanedHeaders);
     }
 
+    /**
+     * Check the cache before each render attempt, including retries. A concurrent
+     * render may have populated it since the previous attempt released its browser.
+     * Return `null` when page rendering fails and no further retry is allowed.
+     */
     static async getUrlHtml(url: string, options: { retryCount: number; startDate: Date }): Promise<Data | null> {
         const existing = await this.fileCache.checkCache(url, this.CACHE_TTL_MS);
         if (existing) {
@@ -194,7 +197,7 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
             }
         }
 
-        const response = await HtmlToPdfEndpoint.useBrowser(async (browser) => {
+        const response = await BrowserPool.useBrowser(async (browser) => {
             try {
                 const page = await browser.newPage();
 

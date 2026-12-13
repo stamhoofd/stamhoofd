@@ -4,15 +4,13 @@ import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import { verifyInternalSignature } from '@stamhoofd/backend-env';
 import { continueHttpRequest } from '@stamhoofd/backend-middleware';
-import { QueueHandler } from '@stamhoofd/queues';
 import formidable from 'formidable';
 import { firstValues } from 'formidable/src/helpers/firstValues.js';
 import { promises as fs } from 'fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Browser } from 'puppeteer';
-import puppeteer from 'puppeteer';
 
+import { BrowserPool } from '../classes/BrowserPool.js';
 import { FileCache } from '../helpers/FileCache.js';
 import { htmlToPdfRoute } from '../helpers/traceRendererHttpRequest.js';
 
@@ -43,10 +41,7 @@ function authenticatedRenderParent(request: Request, grant: string) {
     return isSpanContextValid(parent) ? parent : undefined;
 }
 
-/**
- * One endpoint to create, patch and delete groups. Usefull because on organization setup, we need to create multiple groups at once. Also, sometimes we need to link values and update multiple groups at once
- */
-
+/** Verifies a signed HTML render grant and returns the generated PDF. */
 export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
     protected doesMatch(request: Request): [true, Params] | [false] {
         if (request.method !== 'POST') {
@@ -68,7 +63,7 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
      * The html-to-pdf grant binds the HTML bytes, cache ID, version and expiry;
      * expired grants or expiries beyond the next minute are rejected before rendering.
      */
-    async handle(request: DecodedRequest<Params, Query, Body>) {
+    async handle(request: DecodedRequest<Params, Query, Body>): Promise<Response<ResponseBody>> {
         const uploadDir = await fs.mkdtemp(join(tmpdir(), 'stamhoofd-renderer-'));
         const form = formidable({
             uploadDir,
@@ -175,7 +170,7 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
     }
 
     /** Renders and caches the PDF after grant verification, then returns a non-cacheable HTTP response. */
-    private async renderResponse(html: string, cacheId: string, timestamp: Date) {
+    private async renderResponse(html: string, cacheId: string, timestamp: Date): Promise<Response<ResponseBody>> {
         let pdf: Uint8Array | null = null;
         try {
             pdf = await this.htmlToPdf(html, { retryCount: 2, startDate: new Date() });
@@ -196,51 +191,12 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
         return response;
     }
 
-    static browsers: ({ browser: Browser; count: number } | null)[] = [null, null, null, null];
-    static nextBrowserIndex = 0;
-
-    static async useBrowser<T>(callback: (browser: Browser) => Promise<T>): Promise<T> {
-        logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Requesting browser' });
-        this.nextBrowserIndex++;
-        if (this.nextBrowserIndex >= this.browsers.length) {
-            this.nextBrowserIndex = 0;
-        }
-        return await QueueHandler.schedule({
-            queue: 'getBrowser',
-            id: String(this.nextBrowserIndex),
-            handler: async () => {
-                if (!this.browsers[this.nextBrowserIndex]) {
-                    this.browsers[this.nextBrowserIndex] = { browser: await puppeteer.launch({}), count: 0 };
-                }
-                const browser = this.browsers[this.nextBrowserIndex]!;
-                if (browser.count > 50 || !browser.browser.connected) {
-                    try {
-                        await browser.browser.close();
-                    } catch (error) {
-                        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Renderer browser close failed', attributes: { errorType: errorDiagnostics(error).errorType } });
-                    }
-                    this.browsers[this.nextBrowserIndex] = { browser: await puppeteer.launch({}), count: 0 };
-                }
-
-                return await callback(browser.browser);
-            },
-        });
-    }
-
-    static async clearBrowser(browser: Browser) {
-        try {
-            await browser.close();
-        } catch (error) {
-            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Renderer browser close failed', attributes: { errorType: errorDiagnostics(error).errorType } });
-        }
-        const i = this.browsers.findIndex(b => b?.browser === browser);
-        if (i >= 0) {
-            this.browsers[i] = null;
-        }
-    }
-
+    /**
+     * Retry page failures only after releasing the browser. Return `null` when
+     * the retry count or time budget runs out. Browser launch errors propagate.
+     */
     async htmlToPdf(html: string, options: { retryCount: number; startDate: Date }): Promise<Uint8Array | null> {
-        const response = await HtmlToPdfEndpoint.useBrowser(browser =>
+        const response = await BrowserPool.useBrowser(browser =>
             tracer.startActiveSpan('pdf.render', async (span) => {
                 try {
                     const retry = 2 - options.retryCount;

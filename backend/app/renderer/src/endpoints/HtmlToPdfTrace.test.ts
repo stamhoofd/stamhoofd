@@ -9,6 +9,7 @@ import { createServer, request } from 'node:http';
 import type { Browser } from 'puppeteer';
 import { traceRendererHttpRequest } from '../helpers/traceRendererHttpRequest.js';
 import { FileCache } from '../helpers/FileCache.js';
+import { BrowserPool } from '../classes/BrowserPool.js';
 import { HtmlToPdfEndpoint } from './HtmlToPdfEndpoint.js';
 
 describe('render request trace parentage', () => {
@@ -158,7 +159,7 @@ describe('render request trace parentage', () => {
                 close: vi.fn(),
             }),
         } as unknown as Browser;
-        vi.spyOn(HtmlToPdfEndpoint, 'useBrowser').mockImplementation(callback => callback(browser));
+        vi.spyOn(BrowserPool, 'useBrowser').mockImplementation(callback => callback(browser));
         vi.spyOn(FileCache, 'write').mockResolvedValue();
 
         const html = '<html>Private document content</html>';
