@@ -1,5 +1,18 @@
 import { Database, DatabaseInstance } from './Database.js';
 
+test('an explicit unlimited pool overrides the environment connection limit', async () => {
+    vi.stubEnv('DB_CONNECTION_LIMIT', '1');
+    const database = new DatabaseInstance({ connectionLimit: 0 });
+    try {
+        expect(database.pool.pool.config.connectionLimit).toBe(0);
+        await database.reload();
+        expect(database.pool.pool.config.connectionLimit).toBe(1);
+    } finally {
+        vi.unstubAllEnvs();
+        await database.end();
+    }
+});
+
 describe('DatabaseInstance.use', () => {
     // An instance without a default database: 'SELECT DATABASE()' tells the two apart.
     let other: DatabaseInstance;
