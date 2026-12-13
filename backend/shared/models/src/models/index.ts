@@ -68,6 +68,10 @@ export * from './RegistrationPeriod.js';
 
 export * from './UitpasClientCredential.js';
 
+export * from './EncryptionKey.js';
+export * from './EncryptedData.js';
+export * from './EncryptedDataKey.js';
+
 export * from './Invoice.js';
 export * from './InvoicedBalanceItem.js';
 export * from './RegistrationInvitation.js';

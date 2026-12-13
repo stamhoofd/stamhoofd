@@ -28,3 +28,4 @@ export * from './RecordAnswerFactory.js';
 export * from './DocumentTemplateFactory.js';
 export * from './STPackageFactory.js';
 export * from './RegistrationInvitationFactory.js';
+export * from './EncryptionKeyFactory.js';
