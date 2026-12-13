@@ -1,0 +1,6 @@
+{
+    "name": "only-wildcard-fixture",
+    "exports": {
+        "./*": "./src/*.ts"
+    }
+}

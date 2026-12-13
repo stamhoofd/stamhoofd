@@ -20,6 +20,7 @@ import typescript from './configs/typescript.js';
 import asyncComponentWithProperties from './rules/async-component-with-properties.js';
 import asyncRouteComponents from './rules/async-route-components.js';
 import explicitEntryPoint from './rules/explicit-entry-point.js';
+import explicitExports from './rules/explicit-exports.js';
 import hrOnOwnLine from './rules/hr-on-own-line.js';
 import noMultilineT from './rules/no-multiline-t.js';
 import noPackageSelfImport from './rules/no-package-self-import.js';
@@ -32,6 +33,7 @@ const rules = {
     'async-component-with-properties': asyncComponentWithProperties,
     'async-route-components': asyncRouteComponents,
     'explicit-entry-point': explicitEntryPoint,
+    'explicit-exports': explicitExports,
     'hr-on-own-line': hrOnOwnLine,
     'no-multiline-t': noMultilineT,
     'no-package-self-import': noPackageSelfImport,

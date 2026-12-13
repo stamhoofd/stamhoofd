@@ -1,0 +1,4 @@
+{
+    "name": "no-exports-fixture",
+    "main": "./dist/index.js"
+}

@@ -34,6 +34,13 @@ export { verifyPdfSignature } from './verifyPdfSignature.js';
 Adding to the public API is then one visible line in a diff, and nothing becomes public because a
 file happened to export it.
 
+### `stamhoofd/explicit-exports`
+
+`package.json` has an `exports` field, and none of its keys holds a wildcard such as `./*.js`.
+
+Without `exports`, or with a wildcard in it, every file of the package can be imported, whatever
+its entry points list. Internal files then get callers and can no longer change freely.
+
 ## Formatting
 
 `pnpm stam check format` uses the syntax-only runner in `bin/format.mjs`. It retains

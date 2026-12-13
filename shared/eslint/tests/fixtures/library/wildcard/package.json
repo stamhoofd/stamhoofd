@@ -1,0 +1,7 @@
+{
+    "name": "wildcard-fixture",
+    "exports": {
+        ".": "./dist/index.js",
+        "./*.js": "./dist/*.js"
+    }
+}

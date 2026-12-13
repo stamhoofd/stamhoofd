@@ -5,6 +5,7 @@ export default stamhoofdPlugin => [
         plugins: { stamhoofd: stamhoofdPlugin },
         rules: {
             'stamhoofd/explicit-entry-point': 'error',
+            'stamhoofd/explicit-exports': 'error',
         },
     },
 ];
