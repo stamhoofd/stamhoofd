@@ -205,21 +205,25 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
         if (this.nextBrowserIndex >= this.browsers.length) {
             this.nextBrowserIndex = 0;
         }
-        return await QueueHandler.schedule('getBrowser' + this.nextBrowserIndex, async () => {
-            if (!this.browsers[this.nextBrowserIndex]) {
-                this.browsers[this.nextBrowserIndex] = { browser: await puppeteer.launch({}), count: 0 };
-            }
-            const browser = this.browsers[this.nextBrowserIndex]!;
-            if (browser.count > 50 || !browser.browser.connected) {
-                try {
-                    await browser.browser.close();
-                } catch (error) {
-                    logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Renderer browser close failed', attributes: { errorType: errorDiagnostics(error).errorType } });
+        return await QueueHandler.schedule({
+            queue: 'getBrowser',
+            id: String(this.nextBrowserIndex),
+            handler: async () => {
+                if (!this.browsers[this.nextBrowserIndex]) {
+                    this.browsers[this.nextBrowserIndex] = { browser: await puppeteer.launch({}), count: 0 };
                 }
-                this.browsers[this.nextBrowserIndex] = { browser: await puppeteer.launch({}), count: 0 };
-            }
+                const browser = this.browsers[this.nextBrowserIndex]!;
+                if (browser.count > 50 || !browser.browser.connected) {
+                    try {
+                        await browser.browser.close();
+                    } catch (error) {
+                        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Renderer browser close failed', attributes: { errorType: errorDiagnostics(error).errorType } });
+                    }
+                    this.browsers[this.nextBrowserIndex] = { browser: await puppeteer.launch({}), count: 0 };
+                }
 
-            return await callback(browser.browser);
+                return await callback(browser.browser);
+            },
         });
     }
 

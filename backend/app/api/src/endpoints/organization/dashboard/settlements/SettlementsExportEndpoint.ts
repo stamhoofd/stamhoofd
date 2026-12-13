@@ -119,19 +119,22 @@ export class SettlementsExportEndpoint extends Endpoint<Params, Query, Body, Res
         const includeSyncErrors = Context.auth.hasPlatformFullAccess();
 
         // Serialized so concurrent exports can't compete for memory; the result arrives by email
-        QueueHandler.schedule('settlements-export', async () => {
-            const exporter = new SettlementExporter({
-                start,
-                end,
-                provider,
-                organization,
-                sellingOrganization: membershipOrganization,
-                includeSyncErrors,
-            });
+        QueueHandler.schedule({
+            queue: 'settlements-export',
+            handler: async () => {
+                const exporter = new SettlementExporter({
+                    start,
+                    end,
+                    provider,
+                    organization,
+                    sellingOrganization: membershipOrganization,
+                    includeSyncErrors,
+                });
 
-            await exporter.sendEmail({
-                to: [{ email: user.email, name: user.name }],
-            });
+                await exporter.sendEmail({
+                    to: [{ email: user.email, name: user.name }],
+                });
+            },
         }).catch((e) => {
             // The request already returned: without this the export just never arrives
             logger.emit({

@@ -1067,10 +1067,13 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
         }
 
         if (updateMembershipsForOrganizations.size) {
-            QueueHandler.schedule('update-organization-membership-prices', async () => {
-                for (const id of updateMembershipsForOrganizations) {
-                    await MembershipCharger.updatePrices(id);
-                }
+            QueueHandler.schedule({
+                queue: 'update-organization-membership-prices',
+                handler: async () => {
+                    for (const id of updateMembershipsForOrganizations) {
+                        await MembershipCharger.updatePrices(id);
+                    }
+                },
             }).catch(() =>
                 logger.emit({
                     body: 'Failed to update organization membership prices',

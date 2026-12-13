@@ -55,7 +55,7 @@ export class PatchWebshopEndpoint extends Endpoint<Params, Query, Body, Response
         }
 
         // Halt all order placement and validation + pause stock updates
-        return await QueueHandler.schedule('webshop-stock/' + request.params.id, async () => {
+        const patchWebshop = async () => {
             const webshop = await Webshop.getByID(request.params.id);
             if (!webshop || !(await Context.auth.canAccessWebshop(webshop, PermissionLevel.Full))) {
                 throw Context.auth.notFoundOrNoAccess();
@@ -283,6 +283,11 @@ export class PatchWebshopEndpoint extends Endpoint<Params, Query, Body, Response
             }
 
             return new Response(PrivateWebshop.create(webshop));
+        };
+        return await QueueHandler.schedule({
+            queue: 'webshop-stock',
+            id: request.params.id,
+            handler: patchWebshop,
         });
     }
 }

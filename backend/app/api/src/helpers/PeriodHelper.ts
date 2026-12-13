@@ -113,25 +113,28 @@ export class PeriodHelper {
     }
 
     static async moveAllOrganizationsToPeriod(period: RegistrationPeriod) {
-        const tag = 'moveAllOrganizationsToPeriod';
-        if (QueueHandler.isRunning(tag)) {
+        const queue = { queue: 'moveAllOrganizationsToPeriod' } as const;
+        if (QueueHandler.isRunning(queue)) {
             throw new SimpleError({
                 code: 'move_period_pending',
                 message: $t('%1cP'),
             });
         }
 
-        await QueueHandler.schedule(tag, async () => {
-            for await (const organization of Organization.select().all()) {
-                try {
-                    await this.moveOrganizationToPeriod(organization, period);
-                } catch (error) {
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
-                        body: 'Error moving organization to period',
-                    });
+        await QueueHandler.schedule({
+            ...queue,
+            handler: async () => {
+                for await (const organization of Organization.select().all()) {
+                    try {
+                        await this.moveOrganizationToPeriod(organization, period);
+                    } catch (error) {
+                        logger.emit({
+                            severityNumber: SeverityNumber.ERROR,
+                            body: 'Error moving organization to period',
+                        });
+                    }
                 }
-            }
+            },
         });
 
         // When done: update setup steps
@@ -139,9 +142,9 @@ export class PeriodHelper {
     }
 
     static async updateGroupsInPeriod(period: RegistrationPeriod) {
-        const tag = 'updateGroupsInPeriod-' + period.id;
+        const queue = { queue: 'updateGroupsInPeriod', id: period.id } as const;
 
-        if (QueueHandler.isRunning(tag)) {
+        if (QueueHandler.isRunning(queue)) {
             return;
         }
 
@@ -150,15 +153,18 @@ export class PeriodHelper {
             severityNumber: SeverityNumber.INFO,
         });
 
-        await QueueHandler.schedule(tag, async () => {
-            await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
-                for await (const group of Group.select().where('periodId', period.id).all()) {
-                    await PatchOrganizationRegistrationPeriodsEndpoint.patchGroup(
-                        GroupStruct.patch({ id: group.id, periodId: period.id }),
-                        period,
-                    );
-                }
-            });
+        await QueueHandler.schedule({
+            ...queue,
+            handler: async () => {
+                await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
+                    for await (const group of Group.select().where('periodId', period.id).all()) {
+                        await PatchOrganizationRegistrationPeriodsEndpoint.patchGroup(
+                            GroupStruct.patch({ id: group.id, periodId: period.id }),
+                            period,
+                        );
+                    }
+                });
+            },
         });
     }
 }

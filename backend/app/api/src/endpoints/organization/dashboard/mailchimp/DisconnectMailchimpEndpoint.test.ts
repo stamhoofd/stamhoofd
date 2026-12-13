@@ -46,13 +46,13 @@ describe('Endpoint.DisconnectMailchimp', () => {
         await connectMailchimp(mailchimp, context);
 
         let release!: () => void;
-        const running = QueueHandler.schedule(
-            MailchimpService.getQueueName(context.organization),
-            () =>
+        const running = QueueHandler.schedule({
+            ...MailchimpService.getSyncQueue(context.organization),
+            handler: () =>
                 new Promise<void>((resolve) => {
                     release = resolve;
                 }),
-        );
+        });
 
         try {
             await expect(

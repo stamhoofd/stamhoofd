@@ -132,9 +132,10 @@ export class PatchWebshopOrdersEndpoint extends Endpoint<Params, Query, Body, Re
         let clearNumbers = false;
 
         // Need to happen in the queue because we are updating the webshop stock
-        const orders = await QueueHandler.schedule(
-            'webshop-stock/' + request.params.id,
-            async () => {
+        const orders = await QueueHandler.schedule({
+            queue: 'webshop-stock',
+            id: request.params.id,
+            handler: async () => {
                 const webshop = await Webshop.getByID(request.params.id);
                 if (
                     !webshop ||
@@ -458,7 +459,7 @@ export class PatchWebshopOrdersEndpoint extends Endpoint<Params, Query, Body, Re
                 const mapped = orders.map((order) => order.setRelation(Order.webshop, webshop));
                 return mapped;
             },
-        );
+        });
 
         if (clearNumbers) {
             await WebshopCounter.resetNumbers(request.params.id);

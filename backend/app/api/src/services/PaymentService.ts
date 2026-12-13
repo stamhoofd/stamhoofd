@@ -566,7 +566,7 @@ export class PaymentService {
         options?: { onStripeError?: () => void },
     ): Promise<Payment | undefined> {
         // Prevent polling the same payment multiple times at the same time: create a queue to prevent races
-        return await QueueHandler.schedule('payments/' + paymentId, async () => {
+        const updatePaymentStatus = async () => {
             // Get a new copy of the payment (is required to prevent concurreny bugs)
             const payment = await Payment.getByID(paymentId);
             if (!payment) {
@@ -929,6 +929,11 @@ export class PaymentService {
                     return payment;
                 },
             );
+        };
+        return await QueueHandler.schedule({
+            queue: 'payments',
+            id: paymentId,
+            handler: updatePaymentStatus,
         });
     }
 

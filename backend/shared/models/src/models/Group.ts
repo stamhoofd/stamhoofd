@@ -250,17 +250,21 @@ export class Group extends QueryableModel {
         groupId: string,
         { free, add }: { free: StockReservation[]; add: StockReservation[] },
     ) {
-        await QueueHandler.schedule('group-stock-update-' + groupId, async () => {
-            const updatedGroup = await Group.getByID(groupId);
-            if (!updatedGroup) {
-                throw new Error('Expected group');
-            }
+        await QueueHandler.schedule({
+            queue: 'group-stock-update',
+            id: groupId,
+            handler: async () => {
+                const updatedGroup = await Group.getByID(groupId);
+                if (!updatedGroup) {
+                    throw new Error('Expected group');
+                }
 
-            updatedGroup.stockReservations = StockReservation.added(
-                StockReservation.removed(updatedGroup.stockReservations, free),
-                add,
-            );
-            await updatedGroup.save();
+                updatedGroup.stockReservations = StockReservation.added(
+                    StockReservation.removed(updatedGroup.stockReservations, free),
+                    add,
+                );
+                await updatedGroup.save();
+            },
         });
     }
 

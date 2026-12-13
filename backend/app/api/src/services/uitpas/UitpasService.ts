@@ -190,7 +190,7 @@ export class UitpasService {
         const ticketSales = ticketSalesHint ?? getUitpasTicketSales(order);
 
         // queue on order, so no race conditions if the same order is updated multiple times in short time period
-        return await QueueHandler.schedule('uitpas-order-' + order.id, async () => {
+        const syncTicketSales = async () => {
             const registered = isNewOrder ? [] : await this.getWebshopUitpasNumberFromDb(order);
 
             const unchangedRegistered: WebshopUitpasNumber[] = [];
@@ -286,6 +286,11 @@ export class UitpasService {
                 };
             });
             await this.createUitpasNumbers(inserts);
+        };
+        return await QueueHandler.schedule({
+            queue: 'uitpas-order',
+            id: order.id,
+            handler: syncTicketSales,
         });
     }
 

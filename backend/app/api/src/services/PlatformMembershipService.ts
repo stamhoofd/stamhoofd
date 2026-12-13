@@ -68,67 +68,72 @@ export class PlatformMembershipService {
         let c = 0;
         let failedAssignments = 0;
         let id: string = '';
-        const tag = 'updateAllMemberships';
+        const queue = { queue: 'updateAllMemberships' } as const;
         const batch = 100;
 
-        QueueHandler.cancel(tag);
+        QueueHandler.cancel(queue);
 
-        await QueueHandler.schedule(tag, async () => {
-            logger.emit({
-                severityNumber: SeverityNumber.DEBUG,
-                body: 'Starting updateAllMemberships',
-            });
-            while (true) {
-                await sleep(200);
-                const rawMembers = await Member.where(
-                    {
-                        id: {
-                            value: id,
-                            sign: '>',
-                        },
-                    },
-                    { limit: batch, sort: ['id'] },
-                );
-
-                if (rawMembers.length === 0) {
-                    break;
-                }
-
-                const promises: Promise<any>[] = [];
-
-                for (const member of rawMembers) {
-                    promises.push(
-                        (async () => {
-                            const failures =
-                                await PlatformMembershipService.updateMemberMemberships(member.id);
-                            failedAssignments += failures;
-                            c++;
-
-                            if (c % 10000 === 0) {
-                                logger.emit({
-                                    severityNumber: SeverityNumber.INFO,
-                                    body: 'Updating member memberships',
-                                    attributes: { updatedCount: c },
-                                });
-                            }
-                        })(),
-                    );
-                }
-
-                await Promise.all(promises);
-                id = rawMembers[rawMembers.length - 1].id;
-
-                if (rawMembers.length < batch) {
-                    break;
-                }
-            }
-            if (failedAssignments > 0) {
+        await QueueHandler.schedule({
+            ...queue,
+            handler: async () => {
                 logger.emit({
-                    severityNumber: SeverityNumber.WARN,
-                    body: 'Failed to assign member numbers during bulk membership update',
-                    attributes: { failedAssignments },
+                    severityNumber: SeverityNumber.DEBUG,
+                    body: 'Starting updateAllMemberships',
                 });
-            }
+                while (true) {
+                    await sleep(200);
+                    const rawMembers = await Member.where(
+                        {
+                            id: {
+                                value: id,
+                                sign: '>',
+                            },
+                        },
+                        { limit: batch, sort: ['id'] },
+                    );
+
+                    if (rawMembers.length === 0) {
+                        break;
+                    }
+
+                    const promises: Promise<any>[] = [];
+
+                    for (const member of rawMembers) {
+                        promises.push(
+                            (async () => {
+                                const failures =
+                                    await PlatformMembershipService.updateMemberMemberships(
+                                        member.id,
+                                    );
+                                failedAssignments += failures;
+                                c++;
+
+                                if (c % 10000 === 0) {
+                                    logger.emit({
+                                        severityNumber: SeverityNumber.INFO,
+                                        body: 'Updating member memberships',
+                                        attributes: { updatedCount: c },
+                                    });
+                                }
+                            })(),
+                        );
+                    }
+
+                    await Promise.all(promises);
+                    id = rawMembers[rawMembers.length - 1].id;
+
+                    if (rawMembers.length < batch) {
+                        break;
+                    }
+                }
+                if (failedAssignments > 0) {
+                    logger.emit({
+                        severityNumber: SeverityNumber.WARN,
+                        body: 'Failed to assign member numbers during bulk membership update',
+                        attributes: { failedAssignments },
+                    });
+                }
+            },
         });
     }
 
@@ -137,21 +142,24 @@ export class PlatformMembershipService {
             return;
         }
 
-        QueueHandler.schedule('bulk-lock-memberships', async () => {
-            logger.emit({
-                severityNumber: SeverityNumber.INFO,
-                body: 'Locking memberships for registration period',
-            });
+        QueueHandler.schedule({
+            queue: 'bulk-lock-memberships',
+            handler: async () => {
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Locking memberships for registration period',
+                });
 
-            await MemberPlatformMembership.update()
-                .set('locked', true)
-                .where('periodId', periodId)
-                .update();
+                await MemberPlatformMembership.update()
+                    .set('locked', true)
+                    .where('periodId', periodId)
+                    .update();
 
-            logger.emit({
-                severityNumber: SeverityNumber.INFO,
-                body: 'Locked memberships for registration period',
-            });
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Locked memberships for registration period',
+                });
+            },
         }).catch((e) => {
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
@@ -164,31 +172,34 @@ export class PlatformMembershipService {
         if (STAMHOOFD.userMode === 'organization') {
             return;
         }
-        QueueHandler.schedule('bulk-update-memberships', async () => {
-            logger.emit({
-                severityNumber: SeverityNumber.INFO,
-                body: 'Updating memberships for group',
-            });
+        QueueHandler.schedule({
+            queue: 'bulk-update-memberships',
+            handler: async () => {
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Updating memberships for group',
+                });
 
-            // Get all members that are registered in this group
-            const memberIds = (
-                await SQL.select(SQL.column('members', 'id'))
-                    .from(SQL.table(Member.table))
-                    .join(
-                        SQL.leftJoin(SQL.table(Registration.table)).where(
-                            SQL.column(Registration.table, 'memberId'),
-                            SQL.column(Member.table, 'id'),
-                        ),
-                    )
-                    .where(SQL.column(Registration.table, 'groupId'), id)
-                    .fetch()
-            ).flatMap((r) =>
-                r.members && typeof r.members.id === 'string' ? [r.members.id as string] : [],
-            );
+                // Get all members that are registered in this group
+                const memberIds = (
+                    await SQL.select(SQL.column('members', 'id'))
+                        .from(SQL.table(Member.table))
+                        .join(
+                            SQL.leftJoin(SQL.table(Registration.table)).where(
+                                SQL.column(Registration.table, 'memberId'),
+                                SQL.column(Member.table, 'id'),
+                            ),
+                        )
+                        .where(SQL.column(Registration.table, 'groupId'), id)
+                        .fetch()
+                ).flatMap((r) =>
+                    r.members && typeof r.members.id === 'string' ? [r.members.id as string] : [],
+                );
 
-            for (const id of memberIds) {
-                await PlatformMembershipService.updateMembershipsForId(id);
-            }
+                for (const id of memberIds) {
+                    await PlatformMembershipService.updateMembershipsForId(id);
+                }
+            },
         }).catch((e) => {
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
@@ -216,9 +227,10 @@ export class PlatformMembershipService {
 
         let failedAssignments = 0;
         await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
-            await QueueHandler.schedule(
-                'updateMemberships-' + id,
-                async function (this: undefined) {
+            await QueueHandler.schedule({
+                queue: 'updateMemberships',
+                id,
+                handler: async function (this: undefined) {
                     const me = await Member.getByIdWithRegistrationsAndGroups(id);
                     if (!me) {
                         return;
@@ -529,7 +541,7 @@ export class PlatformMembershipService {
                         await membership.save();
                     }
                 },
-            );
+            });
         });
         return failedAssignments;
     }

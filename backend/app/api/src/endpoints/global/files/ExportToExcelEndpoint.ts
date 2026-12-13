@@ -89,7 +89,7 @@ export class ExportToExcelEndpoint extends Endpoint<Params, Query, Body, Respons
             });
         }
 
-        if (QueueHandler.isRunning('user-export-to-excel-' + user.id)) {
+        if (QueueHandler.isRunning({ queue: 'user-export-to-excel', id: user.id })) {
             throw new SimpleError({
                 code: 'not_allowed',
                 message: 'Export is pending',
@@ -174,50 +174,54 @@ export class ExportToExcelEndpoint extends Endpoint<Params, Query, Body, Respons
         userId: string,
     ): Promise<string> {
         // Only run 1 export per user at the same time
-        return await QueueHandler.schedule('user-export-to-excel-' + userId, async () => {
-            // Allow maximum 5 running Excel jobs at the same time for all users; queue the rest.
-            return await QueueHandler.schedule(
-                'export-to-excel',
-                async () => {
-                    // Estimate how long it will take.
-                    // If too long, we'll schedule it and write it to Digitalocean Spaces
-                    // Otherwise we'll just return the file directly
-                    const platform = await Platform.getSharedStruct();
-                    const { file, stream } = await FileCache.getWriteStream('.xlsx');
+        return await QueueHandler.schedule({
+            queue: 'user-export-to-excel',
+            id: userId,
+            handler: async () => {
+                // Allow maximum 5 running Excel jobs at the same time for all users; queue the rest.
+                return await QueueHandler.schedule({
+                    queue: 'export-to-excel',
+                    handler: async () => {
+                        // Estimate how long it will take.
+                        // If too long, we'll schedule it and write it to Digitalocean Spaces
+                        // Otherwise we'll just return the file directly
+                        const platform = await Platform.getSharedStruct();
+                        const { file, stream } = await FileCache.getWriteStream('.xlsx');
 
-                    const zipWriterAdapter = new ArchiverWriterAdapter(stream);
-                    const writer = new XlsxWriter(zipWriterAdapter);
+                        const zipWriterAdapter = new ArchiverWriterAdapter(stream);
+                        const writer = new XlsxWriter(zipWriterAdapter);
 
-                    // Limit to pages of 100
-                    request.filter.limit = STAMHOOFD.environment === 'development' ? 1000 : 100; // in development, we need to check if total count matches and pagination is working correctly
+                        // Limit to pages of 100
+                        request.filter.limit = STAMHOOFD.environment === 'development' ? 1000 : 100; // in development, we need to check if total count matches and pagination is working correctly
 
-                    await exportToExcel({
-                        definitions: loader.getSheets(platform),
-                        writer,
-                        dataGenerator: fetchToAsyncIterator(request.filter, loader, {
-                            signFiles: true,
-                        }),
-                        filter: request.workbookFilter,
-                    });
+                        await exportToExcel({
+                            definitions: loader.getSheets(platform),
+                            writer,
+                            dataGenerator: fetchToAsyncIterator(request.filter, loader, {
+                                signFiles: true,
+                            }),
+                            filter: request.workbookFilter,
+                        });
 
-                    logger.emit({
-                        severityNumber: SeverityNumber.INFO,
-                        body: 'Done writing excel file',
-                    });
+                        logger.emit({
+                            severityNumber: SeverityNumber.INFO,
+                            body: 'Done writing excel file',
+                        });
 
-                    const url =
-                        'https://' +
-                        STAMHOOFD.domains.api +
-                        '/v' +
-                        Version +
-                        '/file-cache?file=' +
-                        encodeURIComponent(file) +
-                        '&name=' +
-                        encodeURIComponent(request.title ?? type);
-                    return url;
-                },
-                5,
-            );
+                        const url =
+                            'https://' +
+                            STAMHOOFD.domains.api +
+                            '/v' +
+                            Version +
+                            '/file-cache?file=' +
+                            encodeURIComponent(file) +
+                            '&name=' +
+                            encodeURIComponent(request.title ?? type);
+                        return url;
+                    },
+                    parallel: 5,
+                });
+            },
         });
     }
 }

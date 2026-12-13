@@ -45,10 +45,11 @@ export class UitpasTokenRepository {
         organizationId: string | null,
         handler: () => Promise<T>,
     ): Promise<T> {
-        return await QueueHandler.schedule(
-            'uitpas/token-' + (organizationId ?? 'platform'),
+        return await QueueHandler.schedule({
+            queue: 'uitpas/token',
+            id: organizationId ?? 'platform',
             handler,
-        );
+        });
     }
 
     static async storeIfValid(

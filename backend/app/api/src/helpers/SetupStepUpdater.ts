@@ -165,66 +165,73 @@ export class SetupStepUpdater {
     static async updateSetupStepsForAllOrganizationsInCurrentPeriod({
         batchSize,
     }: { batchSize?: number } = {}) {
-        const tag = 'updateSetupStepsForAllOrganizationsInCurrentPeriod';
-        QueueHandler.cancel(tag);
+        const queue = { queue: 'updateSetupStepsForAllOrganizationsInCurrentPeriod' } as const;
+        QueueHandler.cancel(queue);
 
-        await QueueHandler.schedule(tag, async () => {
-            const platform = (await Platform.getSharedPrivateStruct()).clone();
+        await QueueHandler.schedule({
+            ...queue,
+            handler: async () => {
+                const platform = (await Platform.getSharedPrivateStruct()).clone();
 
-            const periodId = platform.period.id;
+                const periodId = platform.period.id;
 
-            let lastId = '';
+                let lastId = '';
 
-            while (true) {
-                const organizationRegistrationPeriods = await OrganizationRegistrationPeriod.where(
-                    {
-                        id: { sign: '>', value: lastId },
-                        periodId: periodId,
-                    },
-                    { limit: batchSize ?? 10, sort: ['id'] },
-                );
+                while (true) {
+                    const organizationRegistrationPeriods =
+                        await OrganizationRegistrationPeriod.where(
+                            {
+                                id: { sign: '>', value: lastId },
+                                periodId: periodId,
+                            },
+                            { limit: batchSize ?? 10, sort: ['id'] },
+                        );
 
-                if (organizationRegistrationPeriods.length === 0) {
-                    lastId = '';
-                    break;
-                }
-
-                const organizationPeriodMap = new Map(
-                    organizationRegistrationPeriods.map((period) => {
-                        return [period.organizationId, period];
-                    }),
-                );
-
-                const organizations = await Organization.getByIDs(...organizationPeriodMap.keys());
-
-                for (const organization of organizations) {
-                    const organizationId = organization.id;
-                    const organizationRegistrationPeriod =
-                        organizationPeriodMap.get(organizationId);
-
-                    if (!organizationRegistrationPeriod) {
-                        logger.emit({
-                            severityNumber: SeverityNumber.ERROR,
-                            body: 'Organization registration period not found',
-                        });
-                        continue;
+                    if (organizationRegistrationPeriods.length === 0) {
+                        lastId = '';
+                        break;
                     }
 
-                    logger.emit({
-                        severityNumber: SeverityNumber.DEBUG,
-                        body: 'Checking flag moments for organization',
-                    });
-
-                    await SetupStepUpdater.updateFor(
-                        organizationRegistrationPeriod,
-                        platform,
-                        organization,
+                    const organizationPeriodMap = new Map(
+                        organizationRegistrationPeriods.map((period) => {
+                            return [period.organizationId, period];
+                        }),
                     );
-                }
 
-                lastId =
-                    organizationRegistrationPeriods[organizationRegistrationPeriods.length - 1].id;
-            }
+                    const organizations = await Organization.getByIDs(
+                        ...organizationPeriodMap.keys(),
+                    );
+
+                    for (const organization of organizations) {
+                        const organizationId = organization.id;
+                        const organizationRegistrationPeriod =
+                            organizationPeriodMap.get(organizationId);
+
+                        if (!organizationRegistrationPeriod) {
+                            logger.emit({
+                                severityNumber: SeverityNumber.ERROR,
+                                body: 'Organization registration period not found',
+                            });
+                            continue;
+                        }
+
+                        logger.emit({
+                            severityNumber: SeverityNumber.DEBUG,
+                            body: 'Checking flag moments for organization',
+                        });
+
+                        await SetupStepUpdater.updateFor(
+                            organizationRegistrationPeriod,
+                            platform,
+                            organization,
+                        );
+                    }
+
+                    lastId =
+                        organizationRegistrationPeriods[organizationRegistrationPeriods.length - 1]
+                            .id;
+                }
+            },
         });
     }
 

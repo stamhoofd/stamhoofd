@@ -137,9 +137,10 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
         trackCustomerOrder(request.params.id, request);
 
         // Read + validate + update stock in one go, to prevent race conditions
-        const { webshop, order } = await QueueHandler.schedule(
-            'webshop-stock/' + request.params.id,
-            async () => {
+        const { webshop, order } = await QueueHandler.schedule({
+            queue: 'webshop-stock',
+            id: request.params.id,
+            handler: async () => {
                 const webshopWithoutOrganization = await Webshop.getByID(request.params.id);
                 if (
                     !webshopWithoutOrganization ||
@@ -262,7 +263,7 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
 
                 return { webshop, order, organization };
             },
-        );
+        });
 
         // The order now is valid, the stock is reserved for now (until the payment fails or expires)
         let totalPrice = request.body.totalPrice;

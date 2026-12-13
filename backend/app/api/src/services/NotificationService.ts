@@ -58,20 +58,18 @@ export class NotificationService {
         if (options.group) {
             const group = options.group;
             // Serializes merges per group within this process only; the notificationId_userId unique key catches cross-process races
-            const queue =
-                'notifications/group/' +
-                (options.organizationId ?? '') +
-                '/' +
-                options.type +
-                '/' +
-                group.key;
-            return await QueueHandler.schedule(queue, async () => {
-                const existing = await this.findGroupedNotification(options, group.key);
-                if (existing) {
-                    await this.mergeInto(existing, group.resource, enabledUserIds);
-                    return existing;
-                }
-                return await this.create(options, enabledUserIds);
+            const queueId = (options.organizationId ?? '') + '/' + options.type + '/' + group.key;
+            return await QueueHandler.schedule({
+                queue: 'notifications/group',
+                id: queueId,
+                handler: async () => {
+                    const existing = await this.findGroupedNotification(options, group.key);
+                    if (existing) {
+                        await this.mergeInto(existing, group.resource, enabledUserIds);
+                        return existing;
+                    }
+                    return await this.create(options, enabledUserIds);
+                },
             });
         }
 

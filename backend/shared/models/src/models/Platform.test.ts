@@ -336,8 +336,11 @@ describe('Model.Platform', () => {
 
             // Occupy the key a process-wide cache would have used. If the per-tenant load shares it,
             // this never resolves and the test times out.
-            const blocker = QueueHandler.schedule('Platform.loadCaches', async () => {
-                await held;
+            const blocker = QueueHandler.schedule({
+                queue: 'Platform.loadCaches',
+                handler: async () => {
+                    await held;
+                },
             });
 
             await Platform.getStructForTenant('second-tenant');

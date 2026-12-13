@@ -1191,35 +1191,97 @@ export class DocumentTemplate extends QueryableModel {
     }
 
     async buildAll({ generateNumbers = false } = {}) {
-        QueueHandler.abort('documents-build-all/' + this.id);
-        return await QueueHandler.schedule('documents-build-all/' + this.id, async ({ abort }) => {
-            if (this.isLocked || this.deletedAt) {
-                return await Document.where({ templateId: this.id });
-            }
+        QueueHandler.abort({ queue: 'documents-build-all', id: this.id });
+        return await QueueHandler.schedule({
+            queue: 'documents-build-all',
+            id: this.id,
+            handler: async ({ abort }) => {
+                if (this.isLocked || this.deletedAt) {
+                    return await Document.where({ templateId: this.id });
+                }
 
-            if (!this.updatesEnabled) {
-                // Check status
+                if (!this.updatesEnabled) {
+                    // Check status
+                    const documents = await Document.where({ templateId: this.id });
+                    for (const document of documents) {
+                        abort.throwIfAborted();
+
+                        if (document.isLocked) {
+                            continue;
+                        }
+
+                        await this.updateAnswers(document); // Only update global data
+                        if (
+                            document.status === DocumentStatus.Draft ||
+                            document.status === DocumentStatus.Published
+                        ) {
+                            document.status = this.status;
+                            await document.save();
+                        }
+                    }
+
+                    // Generate numbers for all documents
+                    if (generateNumbers) {
+                        for (const document of documents) {
+                            abort.throwIfAborted();
+
+                            if (document.isLocked) {
+                                continue;
+                            }
+
+                            if (
+                                document.number === null &&
+                                document.status === DocumentStatus.Published
+                            ) {
+                                document.number = this.nextNumberForDocuments(documents);
+                                await document.save();
+                            }
+                        }
+                    }
+                    return documents;
+                }
+
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Building all documents for template',
+                });
+                const documentSet: Map<string, Document> = new Map();
+
+                for (const groupDefinition of this.privateSettings.groups) {
+                    abort.throwIfAborted();
+
+                    // Get the registrations for this group with this cycle
+                    const registrations = await Member.getRegistrationWithMembersForGroup(
+                        groupDefinition.group.id,
+                    );
+                    const documents = await this.updateForRegistrations(registrations);
+                    for (const document of documents) {
+                        documentSet.set(document.id, document);
+                    }
+                }
+
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Built all documents for template',
+                    attributes: { documentSetCount: documentSet.size },
+                });
+                abort.throwIfAborted();
+
+                // Documents without a matching registration, also when the group or member was deleted
                 const documents = await Document.where({ templateId: this.id });
                 for (const document of documents) {
                     abort.throwIfAborted();
 
-                    if (document.isLocked) {
-                        continue;
-                    }
-
-                    await this.updateAnswers(document); // Only update global data
-                    if (
-                        document.status === DocumentStatus.Draft ||
-                        document.status === DocumentStatus.Published
-                    ) {
-                        document.status = this.status;
-                        await document.save();
+                    if (!documentSet.has(document.id)) {
+                        await this.deleteDocument(document);
                     }
                 }
 
+                const allDocuments = [...documentSet.values()];
+
                 // Generate numbers for all documents
                 if (generateNumbers) {
-                    for (const document of documents) {
+                    for (const document of allDocuments) {
                         abort.throwIfAborted();
 
                         if (document.isLocked) {
@@ -1230,69 +1292,14 @@ export class DocumentTemplate extends QueryableModel {
                             document.number === null &&
                             document.status === DocumentStatus.Published
                         ) {
-                            document.number = this.nextNumberForDocuments(documents);
+                            document.number = this.nextNumberForDocuments(allDocuments);
                             await document.save();
                         }
                     }
                 }
-                return documents;
-            }
 
-            logger.emit({
-                severityNumber: SeverityNumber.INFO,
-                body: 'Building all documents for template',
-            });
-            const documentSet: Map<string, Document> = new Map();
-
-            for (const groupDefinition of this.privateSettings.groups) {
-                abort.throwIfAborted();
-
-                // Get the registrations for this group with this cycle
-                const registrations = await Member.getRegistrationWithMembersForGroup(
-                    groupDefinition.group.id,
-                );
-                const documents = await this.updateForRegistrations(registrations);
-                for (const document of documents) {
-                    documentSet.set(document.id, document);
-                }
-            }
-
-            logger.emit({
-                severityNumber: SeverityNumber.INFO,
-                body: 'Built all documents for template',
-                attributes: { documentSetCount: documentSet.size },
-            });
-            abort.throwIfAborted();
-
-            // Documents without a matching registration, also when the group or member was deleted
-            const documents = await Document.where({ templateId: this.id });
-            for (const document of documents) {
-                abort.throwIfAborted();
-
-                if (!documentSet.has(document.id)) {
-                    await this.deleteDocument(document);
-                }
-            }
-
-            const allDocuments = [...documentSet.values()];
-
-            // Generate numbers for all documents
-            if (generateNumbers) {
-                for (const document of allDocuments) {
-                    abort.throwIfAborted();
-
-                    if (document.isLocked) {
-                        continue;
-                    }
-
-                    if (document.number === null && document.status === DocumentStatus.Published) {
-                        document.number = this.nextNumberForDocuments(allDocuments);
-                        await document.save();
-                    }
-                }
-            }
-
-            return allDocuments;
+                return allDocuments;
+            },
         });
     }
 

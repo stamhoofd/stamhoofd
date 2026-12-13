@@ -7003,12 +7003,12 @@ describe('Endpoint.PatchOrganizationMembersEndpoint', () => {
             await RegistrationService.scheduleStockUpdateAsync(registration.id);
 
             // Keep the stock queue of the registration busy, so the delete has to wait
-            const queue = 'registration-stock-update-' + registration.id;
+            const queue = { queue: 'registration-stock-update', id: registration.id } as const;
             let release!: () => void;
-            const busy = QueueHandler.schedule(
-                queue,
-                () => new Promise<void>((resolve) => (release = resolve)),
-            );
+            const busy = QueueHandler.schedule({
+                ...queue,
+                handler: () => new Promise<void>((resolve) => (release = resolve)),
+            });
 
             const response = deleteMembers([member], organization, token);
             // Avoid an unhandled rejection if we fail before awaiting the response
