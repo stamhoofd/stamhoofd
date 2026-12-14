@@ -120,7 +120,7 @@ export class ExceptionDelivery {
                 values: [
                     {
                         type,
-                        value: 'Unexpected exception',
+                        value: error.message,
                         stacktrace: site ? { frames } : undefined,
                     },
                 ],

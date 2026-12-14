@@ -104,9 +104,9 @@ it('keeps maps outside distributable assets and resolves real generated coordina
         expect(envelopes).toHaveLength(3);
         const groups: string[][] = [];
         for (const [index, envelope] of envelopes.entries()) {
-            expect(envelope).not.toContain('canary');
             expect(envelope).not.toContain(url);
             const event: ErrorEvent = JSON.parse(envelope);
+            expect(event.exception?.values?.[0]?.value).toBe(index % 2 ? 'canary-two' : 'canary-one');
             assert.isDefined(event.fingerprint);
             groups.push(event.fingerprint);
             const frame = event.exception?.values?.[0]?.stacktrace?.frames?.at(-1);

@@ -21,7 +21,7 @@ it('only sends the public first-party Origin, never a tenant or embedding origin
             import { reportException, SimpleError } from ${JSON.stringify(path.join(components, 'node_modules/@stamhoofd/common-errors/dist/index.js'))};
             import { createApp } from ${JSON.stringify(path.join(components, 'node_modules/vue/dist/vue.runtime.esm-bundler.js'))};
             export async function probe(dsn) {
-                const defect = new TypeError('member-canary');
+                const defect = new TypeError('Component failed');
                 const app = createApp({ mounted() { throw defect; }, render() {} });
                 app.config.errorHandler = () => {};
                 const client = configureVueExceptions(app, { browserOrigin: 'https://approved.invalid', service: 'web-app', dsn }, url => url === import.meta.url ? '84ef940a-247c-421a-a31c-e65c08aa6254' : undefined);
@@ -29,8 +29,8 @@ it('only sends the public first-party Origin, never a tenant or embedding origin
                 app.mount(document.createElement('div'));
                 await new Promise(resolve => setTimeout(resolve, 10));
                 window.dispatchEvent(new ErrorEvent('error', { error: defect }));
-                window.dispatchEvent(new ErrorEvent('error', { error: new RangeError('member-canary') }));
-                const handled = Object.freeze(Object.assign(new Error('handled-canary'), { name: 'ChunkLoadError' }));
+                window.dispatchEvent(new ErrorEvent('error', { error: new RangeError('Out of range') }));
+                const handled = Object.freeze(Object.assign(new Error('Chunk failed to load'), { name: 'ChunkLoadError' }));
                 void reportException('browser.form', handled);
                 void reportException('browser.form', handled);
                 void reportException('browser.form', new SimpleError({ code: 'invalid', message: 'expected-canary' }));
@@ -95,6 +95,8 @@ it('only sends the public first-party Origin, never a tenant or embedding origin
                     .toEqual(['browser.form', 'browser.global', 'browser.vue']);
                 for (const request of wire) expect(request.body.split('\n')).toHaveLength(3);
                 expect(events.map(event => event.exception?.values?.[0]?.type)).toContain('ChunkLoadError');
+                expect(events.map(event => event.exception?.values?.[0]?.value).sort())
+                    .toEqual(['Chunk failed to load', 'Component failed', 'Out of range']);
                 expect(wire[0].origin).toBe(allowed);
                 expect(wire[0].referrer).toBeUndefined();
                 expect(JSON.stringify(wire)).not.toContain('canary');

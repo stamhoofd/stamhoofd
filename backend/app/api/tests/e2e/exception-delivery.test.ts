@@ -53,8 +53,7 @@ function run(entry: string, enabled: boolean, release: string = 'a'.repeat(40)):
         expect(readdirSync(dir)).toEqual(['.env.json']);
         const bytes = child.output[3];
         if (typeof bytes !== 'string') throw new Error('Missing exception receiver output');
-        expect(child.stdout + child.stderr + bytes).not.toContain('canary');
-        expect(bytes).not.toContain(entry);
+        expect(child.stdout + child.stderr).not.toContain('canary');
         if (!bytes.trim()) return [];
         return bytes
             .trim()
@@ -73,6 +72,16 @@ function run(entry: string, enabled: boolean, release: string = 'a'.repeat(40)):
                 const items = request.body.split('\n');
                 expect(items).toHaveLength(3);
                 const event: ErrorEvent = JSON.parse(items[2]);
+                // Node's own import errors include the module path in their message.
+                const exception = event.exception?.values?.[0];
+                const metadata = JSON.stringify(
+                    [request.uri, request.headers, items[0], items[1], event],
+                    function (key, value: unknown) {
+                        return this === exception && key === 'value' ? undefined : value;
+                    },
+                );
+                expect(metadata).not.toContain('canary');
+                expect(metadata).not.toContain(entry);
                 expect(JSON.parse(items[0])).toMatchObject({ event_id: event.event_id });
                 expect(JSON.parse(items[1])).toEqual({ type: 'event' });
                 return event;
@@ -184,7 +193,7 @@ describe('exception HTTP transport', () => {
                         values: [
                             {
                                 type: 'TypeError',
-                                value: 'Unexpected exception',
+                                value: 'canary-member',
                                 stacktrace: {
                                     frames: [
                                         {
