@@ -1,10 +1,21 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
+
+it('runs the package executable that pnpm links into dependent projects', async () => {
+    const root = fileURLToPath(new URL('../../', import.meta.url));
+    const manifest = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
+    const output = execFileSync(
+        process.execPath,
+        [path.resolve(root, manifest.bin.stam), '--version'],
+        { encoding: 'utf8' },
+    );
+    expect(output).toContain(manifest.version);
+});
 
 it.skipIf(process.platform === 'win32').each(['bootstrap', 'shortcut'])(
     'keeps the %s foreground process alive until interrupted CLI cleanup completes',
