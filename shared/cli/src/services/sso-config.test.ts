@@ -89,6 +89,25 @@ describe('buildBelcotaxKeycloakRealm', () => {
             belcotaxRepresentatives.map((r) => r.companyNumber),
         );
     });
+
+    it('adds a copy of every representative per Playwright worker', () => {
+        const realm = buildBelcotaxKeycloakRealm({
+            redirectUris: ['https://api.stamhoofd/oauth/belcotax'],
+            publicJwk,
+            workerCount: 2,
+        }) as any;
+
+        expect(
+            realm.users
+                .filter((u: any) => u.attributes.customerEcb[0] === '0662348959')
+                .map((u: any) => u.username),
+        ).toEqual([
+            'vertegenwoordiger@example.com',
+            'vertegenwoordiger+worker0@example.com',
+            'vertegenwoordiger+worker1@example.com',
+        ]);
+        expect(realm.users).toHaveLength(belcotaxRepresentatives.length * 3);
+    });
 });
 
 describe('readOrCreateBelcotaxClientKey', () => {

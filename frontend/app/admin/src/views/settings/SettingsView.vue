@@ -260,11 +260,11 @@
                 </STList>
             </template>
 
-            <template v-if="$feature('mailchimp')">
+            <template v-if="$feature('mailchimp') || $feature(BelcotaxFeatureFlag)">
                 <hr>
                 <h2>{{ $t('%ZvE') }}</h2>
                 <STList class="illustration-list">
-                    <STListItem :selectable="true" class="left-center" data-testid="open-mailchimp-settings" @click="$navigate(Routes.Mailchimp)">
+                    <STListItem v-if="$feature('mailchimp')" :selectable="true" class="left-center" data-testid="open-mailchimp-settings" @click="$navigate(Routes.Mailchimp)">
                         <template #left>
                             <img src="@stamhoofd/assets/images/partners/mailchimp/mailchimp.svg">
                         </template>
@@ -273,6 +273,21 @@
                         </h2>
                         <p class="style-description-small">
                             {{ $t('%Zvc') }}
+                        </p>
+                        <template #right>
+                            <span class="icon arrow-right-small gray" />
+                        </template>
+                    </STListItem>
+
+                    <STListItem v-if="$feature(BelcotaxFeatureFlag)" :selectable="true" class="left-center" data-testid="open-belcotax-settings" @click="$navigate(Routes.Belcotax)">
+                        <template #left>
+                            <img src="@stamhoofd/assets/images/illustrations/company.svg">
+                        </template>
+                        <h2 class="style-title-list">
+                            {{ $t('Belcotax') }}
+                        </h2>
+                        <p class="style-description-small">
+                            {{ $t('Fiscale attesten van feitelijke verenigingen automatisch doorsturen naar FOD Financiën') }}
                         </p>
                         <template #right>
                             <span class="icon arrow-right-small gray" />
@@ -336,6 +351,7 @@ import {
     Platform,
     PlatformConfig,
 } from '@stamhoofd/structures';
+import { BelcotaxFeatureFlag } from '@stamhoofd/structures/belcotax/BelcotaxConnection.js';
 import { computed } from 'vue';
 
 // todo translations
@@ -358,6 +374,7 @@ enum Routes {
     Labs = 'experimenten',
     OrganizationRecordConfiguration = 'organisatie-gegevens',
     Mailchimp = 'mailchimp',
+    Belcotax = 'belcotax',
 }
 
 const platform = usePlatform();
@@ -424,6 +441,11 @@ const unusedSettingItems = computed(() =>
 );
 
 defineRoutes([
+    {
+        url: Routes.Belcotax,
+        present: 'popup',
+        component: async () => (await import('./belcotax/BelcotaxPlatformSettingsView.vue')).default,
+    },
     {
         url: Routes.Mailchimp,
         present: 'popup',

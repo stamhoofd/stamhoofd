@@ -37,6 +37,7 @@ export {
     belcotaxClientId,
     belcotaxRealm,
     belcotaxRepresentatives,
+    belcotaxWorkerEmail,
     readOrCreateBelcotaxClientKey,
     ssoClientId,
     ssoClientSecret,
