@@ -497,6 +497,11 @@ describe('setup machine workflow', () => {
                     details: 'stam not installed in /usr/local/bin',
                     remediation: { instructions: 'pnpm stam setup shortcut' },
                 });
+                expect(report.npm).toMatchObject({
+                    ok: false,
+                    optional: true,
+                    remediation: { instructions: expect.stringContaining('pnpm install') },
+                });
                 const output = log.mock.calls.flat().join('\n');
                 expect(output.indexOf('Optional')).toBeGreaterThan(
                     output.indexOf('Caddy local CA'),
@@ -886,22 +891,13 @@ describe('setup machine workflow', () => {
 
     it('does not report a generated but untrusted macOS CA as ready', async () => {
         setPlatform('darwin');
-        mockSetupCommands({ resolver: 'nameserver 127.0.0.1\n' });
+        mockSetupCommands({ resolver: 'nameserver 127.0.0.1\n', untrustedCert: true });
         vi.mocked(corednsService.status).mockResolvedValue({
             name: 'CoreDNS',
             running: false,
             detail: '',
         });
         vi.spyOn(fs, 'access').mockResolvedValue(undefined);
-        vi.mocked(run).mockImplementation(async (command, args) => {
-            if (command === 'security' && args[0] === 'verify-cert') {
-                return { stdout: '', stderr: 'certificate not trusted', status: 1 };
-            }
-            if (command === 'caddy' && args[0] === 'version') {
-                return { stdout: 'v2.11.4', stderr: '', status: 0 };
-            }
-            throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
-        });
 
         const report = await checkSetup({ rootDir: '/repo', generatedDir: '/repo' } as any);
 
@@ -957,6 +953,7 @@ function setupReport(overrides: Partial<SetupReport>): SetupReport {
         dns: ok(),
         cert: ok(),
         shell: { ...ok(), optional: true },
+        npm: { ...ok(), optional: true },
         ...overrides,
     };
 }
@@ -984,6 +981,7 @@ function mockSetupCommands(options: {
     resolver?: string;
     missingRedirects?: boolean;
     caddyMissing?: boolean;
+    untrustedCert?: boolean;
 }): void {
     vi.spyOn(fs, 'readFile').mockImplementation(async (filePath) => {
         if (filePath === '/etc/resolver/stamhoofd') {
@@ -1008,6 +1006,9 @@ function mockSetupCommands(options: {
     vi.spyOn(fs, 'rm').mockResolvedValue(undefined as any);
 
     vi.mocked(run).mockImplementation(async (command, args) => {
+        if (command === '/repo/node_modules/.bin/npm' && args[0] === '--version') {
+            return { stdout: '', stderr: 'missing', status: 1 };
+        }
         if (command === 'caddy' && args[0] === 'version') {
             return options.caddyMissing
                 ? { stdout: '', stderr: 'missing', status: 1 }
@@ -1032,6 +1033,8 @@ function mockSetupCommands(options: {
                 : { stdout: '', stderr: '', status: 0 };
         }
         if (command === 'security' && args[0] === 'verify-cert') {
+            if (options.untrustedCert)
+                return { stdout: '', stderr: 'certificate not trusted', status: 1 };
             return { stdout: '', stderr: '', status: 0 };
         }
         if (command === 'sudo' || command === 'brew') {

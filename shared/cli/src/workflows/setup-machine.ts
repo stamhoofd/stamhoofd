@@ -46,12 +46,14 @@ import { checkPackageManager, setupPackageManager } from './setup-package-manage
 import { checkVcs, setupVcs } from './setup-vcs.js';
 import { checkShellShortcut } from './setup-shell.js';
 import { getOptionalDevopsSetupChecks } from '../runtime/devops-plugin.js';
+import { checkTrustNpm } from '../runtime/release-trust.js';
 
 const directDnsQueryTimeoutMs = 1000;
 
 export type SetupReport = {
     node: CheckResult;
     pnpm: CheckResult;
+    npm: CheckResult;
     vcs: CheckResult;
     docker: CheckResult;
     privilegedPorts: CheckResult;
@@ -170,6 +172,12 @@ function setupCheckDefinitions(context: CliContext): {
     return [
         { key: 'node', label: 'Node.js', check: () => nodeCheck(context) },
         { key: 'pnpm', label: 'pnpm', check: () => packageManagerCheck(context) },
+        {
+            key: 'npm',
+            label: 'npm (trusted publishing)',
+            optional: true,
+            check: async () => optionalManualCheck(await checkTrustNpm(context.rootDir)),
+        },
         { key: 'vcs', label: 'Git / JJ', optional: true, check: () => vcsCheck(context) },
         { key: 'docker', label: 'Podman / Docker', check: () => dockerCheck(context.verbosity) },
         {
@@ -276,6 +284,7 @@ export function printSetupReport(report: SetupReport): void {
     const checks: [string, CheckResult][] = [
         ['Node.js', report.node],
         ['pnpm', report.pnpm],
+        ['npm (trusted publishing)', report.npm],
         ['Git / JJ', report.vcs],
         ['Podman / Docker', report.docker],
         ['Privileged port redirects', report.privilegedPorts],
@@ -371,6 +380,7 @@ function setupChecks(report: SetupReport): CheckResult[] {
     return [
         report.node,
         report.pnpm,
+        report.npm,
         report.vcs,
         report.docker,
         report.privilegedPorts,

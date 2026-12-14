@@ -77,6 +77,7 @@
         "eslint-plugin-stamhoofd": "workspace:*",
         "maildev": "2.2.1",
         "nodemon": "3.1.14",
+        "npm": "12.2.3",
         "oxfmt": "0.81.0",
         "oxlint": "1.96.0",
         "oxlint-plugin-stamhoofd": "workspace:*",

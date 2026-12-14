@@ -1,10 +1,14 @@
+import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { run, RunVerbosity } from './command-runner.js';
 import { execResult } from './process.js';
 import { listReleasePackages, releaseWorkflow } from './release-version.js';
+import { getCliTelemetry } from './telemetry-context.js';
 import { info, success, warning } from './ux.js';
 
-const minimumNpmVersion = [11, 15, 0];
+function localNpm(cwd: string) {
+    return path.join(cwd, 'node_modules/.bin/npm');
+}
 
 export async function configureTrust(
     cwd: string,
@@ -18,15 +22,18 @@ export async function configureTrust(
     }
     const packages = requested.length > 0 ? requested : publicPackages;
 
+    const signal = getCliTelemetry()?.signal;
     if (!dryRun) {
-        await assertNpmVersion(cwd);
+        const check = await checkTrustNpm(cwd);
+        if (!check.ok) throw new Error(`${check.details}. ${check.manualFix}`);
     }
 
     const missing: string[] = [];
     const failed: string[] = [];
     let configured = 0;
     for (const name of packages) {
-        if (!(await existsOnNpm(name))) {
+        signal?.throwIfAborted();
+        if (!(await existsOnNpm(name, signal))) {
             missing.push(name);
             continue;
         }
@@ -48,14 +55,14 @@ export async function configureTrust(
             continue;
         }
         // npm asks for 2FA in the browser and waits for it, which needs the terminal itself.
-        const result = await execResult('npm', args, { cwd, inheritStdio: true });
+        const result = await execResult(localNpm(cwd), args, { cwd, inheritStdio: true });
         if (result.code === 0) {
             configured += 1;
         } else {
             failed.push(name);
         }
         // npm rate limits trust calls; its documentation recommends 2 seconds between them.
-        await sleep(2000);
+        await sleep(2000, undefined, { signal });
     }
 
     if (!dryRun) {
@@ -76,26 +83,33 @@ export async function configureTrust(
     }
 }
 
-async function assertNpmVersion(cwd: string): Promise<void> {
-    const { stdout } = await run('npm', ['--version'], {
+export async function checkTrustNpm(cwd: string) {
+    const { stdout, status } = await run(localNpm(cwd), ['--version'], {
         cwd,
         capture: true,
+        allowFailure: true,
         verbosity: RunVerbosity.Quiet,
     });
-    const version = stdout.trim().split('.').map(Number);
-    for (let i = 0; i < minimumNpmVersion.length; i++) {
-        if ((version[i] ?? 0) > minimumNpmVersion[i]) return;
-        if ((version[i] ?? 0) < minimumNpmVersion[i]) {
-            throw new Error(
-                `npm trust needs npm ${minimumNpmVersion.join('.')} or later (found ${stdout.trim()}). Install it with: npm install --global npm@11`,
-            );
-        }
+    getCliTelemetry()?.signal.throwIfAborted();
+    const version = stdout.trim();
+    const [major, minor] = version.split('.').map(Number);
+    if (status === 0 && (major > 11 || (major === 11 && minor >= 15))) {
+        return { ok: true, details: version };
     }
+    return {
+        ok: false,
+        details:
+            status === 0
+                ? `npm trust needs npm 11.15.0 or later (found ${version})`
+                : 'Repository-local npm unavailable',
+        manualFix: 'Run pnpm install at the repository root.',
+    };
 }
 
-async function existsOnNpm(name: string): Promise<boolean> {
+async function existsOnNpm(name: string, signal?: AbortSignal): Promise<boolean> {
     const response = await fetch(`https://registry.npmjs.org/${name.replace('/', '%2f')}`, {
         method: 'HEAD',
+        signal,
     });
     if (response.status === 404) return false;
     if (!response.ok) {

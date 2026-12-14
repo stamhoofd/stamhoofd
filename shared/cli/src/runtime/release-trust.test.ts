@@ -3,6 +3,8 @@ import { run } from './command-runner.js';
 import { execResult } from './process.js';
 import { listReleasePackages } from './release-version.js';
 import { configureTrust } from './release-trust.js';
+import { withCliTelemetry } from './telemetry.js';
+import { RunVerbosity } from './verbosity.js';
 
 vi.mock('./command-runner.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('./command-runner.js')>()),
@@ -52,6 +54,7 @@ describe('configureTrust', () => {
         await configureTrust('/repo', [], false);
 
         expect(trustCalls()).toEqual(['@stamhoofd/structures', '@stamhoofd/utility']);
+        expect(vi.mocked(execResult).mock.calls[0][0]).toBe('/repo/node_modules/.bin/npm');
         expect(vi.mocked(execResult).mock.calls[0][1]).toEqual([
             'trust',
             'github',
@@ -85,6 +88,21 @@ describe('configureTrust', () => {
 
         expect(run).not.toHaveBeenCalled();
         expect(execResult).not.toHaveBeenCalled();
+    });
+
+    it('cancels the active dry-run lookup on Ctrl+C and skips remaining packages', async () => {
+        vi.mocked(fetch).mockImplementationOnce(async (_, options) => {
+            expect(options?.signal).toBeInstanceOf(AbortSignal);
+            process.emit('SIGINT');
+            options?.signal?.throwIfAborted();
+            return new Response();
+        });
+        await expect(
+            withCliTelemetry('release', RunVerbosity.Quiet, () =>
+                configureTrust('/repo', [], true),
+            ),
+        ).rejects.toMatchObject({ name: 'AbortError' });
+        expect(fetch).toHaveBeenCalledOnce();
     });
 
     it('requires npm 11.15 or later', async () => {

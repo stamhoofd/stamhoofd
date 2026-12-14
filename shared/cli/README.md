@@ -29,6 +29,9 @@ development readiness or appear in recommended fixes.
 Shortcut installation creates `/usr/local/bin` only when missing and ensures the
 platform completion directories exist before installing files.
 
+Setup also checks the repository-local npm for trusted publishing under **Optional**.
+Run `pnpm install` at the repository root to install the pinned version.
+
 When the private DevOps checkout is present, a **DevOps** section follows Optional.
 It checks OpenTofu, Scaleway CLI, 1Password CLI, TFLint and Sentry CLI. Run `pnpm install`
 at the repository root to install the pinned `sentry-cli` for source-map uploads.
@@ -462,7 +465,7 @@ Setting up publishing once:
 
 1. In the GitHub repository settings, create the `npm` environment and limit its deployment branches and tags to `v*` tags. Optionally require a reviewer, or limit who can create `v*` tags with a tag ruleset: anyone who can push such a tag can publish.
 2. Publish the packages that are not on npm yet once by hand, after `npm login`. `stam release --trust --dry-run` lists them with the command to run.
-3. Run `stam release --trust` (npm 11.15 or later, logged in with 2FA) to let the Release workflow publish every package.
+3. Run `stam release --trust` while logged in with 2FA to let the Release workflow publish every package. This uses the repository-local npm.
 4. Optionally set every package to "Require two-factor authentication and disallow tokens" on npmjs.com; trusted publishing keeps working.
 
 ### Translations
