@@ -218,8 +218,8 @@ export async function runCronJobs(options: {
     if (!options.allowBeforeSeeds && areSeedsNotFinished) {
         skipDispatch('waiting_for_seeds', registeredCronJobs);
         logger.emit({
-            severityNumber: SeverityNumber.ERROR,
-            body: 'Not all seeds are finished: crons are disabled',
+            severityNumber: SeverityNumber.INFO,
+            body: 'Skipped this cron run: startup seeds have not completed',
         });
         return;
     }
