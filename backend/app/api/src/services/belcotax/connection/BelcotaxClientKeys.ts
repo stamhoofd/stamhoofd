@@ -1,10 +1,12 @@
 import * as jose from 'jose';
 
+import { BelcotaxConfig } from './BelcotaxConfig.js';
+
 type LoadedKey = { privateKey: jose.KeyLike; publicJwk: jose.JWK; kid: string };
 
 /**
- * The key that signs our client assertion (private_key_jwt) at FOD Financiën. FOD fetches the
- * public part from our JWKS URL to check it.
+ * The key that signs our client assertion (private_key_jwt). FOD fetches the public part from
+ * our JWKS URL to check it.
  */
 export class BelcotaxClientKeys {
     static readonly alg = 'RS256';
@@ -78,7 +80,7 @@ export class BelcotaxClientKeys {
         let privateJwk = STAMHOOFD.BELCOTAX_PRIVATE_KEY;
 
         if (!privateJwk) {
-            // Tests generate a key; without a key the JWKS is empty
+            // Development gets the key of the local realm from `stam`; tests mock the other side
             if (STAMHOOFD.environment !== 'test') {
                 return null;
             }
@@ -101,5 +103,27 @@ export class BelcotaxClientKeys {
             publicJwk,
             kid: publicJwk.kid,
         };
+    }
+
+    /**
+     * RFC 7523 client assertion in the exact shape FOD documents (§4.3.1.1): `typ` and `kid` in the
+     * header, a single `aud` string (the token endpoint) and an expiry below 30 minutes.
+     */
+    static async createClientAssertion(audience: string): Promise<string> {
+        const key = await this.get();
+        if (!key) {
+            throw BelcotaxConfig.notConfiguredError();
+        }
+        const clientId = BelcotaxConfig.clientId;
+
+        return await new jose.SignJWT({})
+            .setProtectedHeader({ alg: this.alg, typ: 'JWT', kid: key.kid })
+            .setIssuer(clientId)
+            .setSubject(clientId)
+            .setAudience(audience)
+            .setIssuedAt()
+            .setExpirationTime('5m')
+            .setJti(crypto.randomUUID())
+            .sign(key.privateKey);
     }
 }
