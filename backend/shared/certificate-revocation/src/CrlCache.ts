@@ -12,7 +12,10 @@ export interface FetchedCrl {
 
 /** Fetching a list costs seconds, while it is the same list for every verification. */
 export class CrlCache {
-    private readonly entries = new Map<string, { bytes: Uint8Array; fetchedAt: Date; expiresAt: Date }>();
+    private readonly entries = new Map<
+        string,
+        { bytes: Uint8Array; fetchedAt: Date; expiresAt: Date }
+    >();
     private readonly pending = new Map<string, Promise<FetchedCrl>>();
 
     /** How many lists are kept, so a test can see that an expired one is gone rather than stale. */
@@ -39,8 +42,9 @@ export class CrlCache {
             return await pending;
         }
 
-        const fetching = client.get(url, MAXIMUM_BYTES)
-            .then(bytes => ({ bytes, fetchedAt: new Date() }))
+        const fetching = client
+            .get(url, MAXIMUM_BYTES)
+            .then((bytes) => ({ bytes, fetchedAt: new Date() }))
             .finally(() => this.pending.delete(url));
 
         this.pending.set(url, fetching);

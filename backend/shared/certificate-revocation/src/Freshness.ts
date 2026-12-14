@@ -8,7 +8,11 @@ export const MAXIMUM_FRESHNESS_IN_MS = 24 * 60 * 60 * 1000;
  * A statement that names no next update is the awkward one: the authority is saying newer information
  * is always available, so it is believed only while it is too young for a revocation to hide behind.
  */
-export function isCurrent(thisUpdate: Date, nextUpdate: Date | null, now: Date = new Date()): boolean {
+export function isCurrent(
+    thisUpdate: Date,
+    nextUpdate: Date | null,
+    now: Date = new Date(),
+): boolean {
     if (thisUpdate.getTime() > now.getTime() + CLOCK_TOLERANCE_IN_MS) {
         return false;
     }

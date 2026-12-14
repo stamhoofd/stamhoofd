@@ -8,7 +8,15 @@ import { locatePdfSignature } from '../src/PdfSignatureLocator.js';
  * These cases need no cryptography: they are about what the signature claims to cover. Building the
  * documents by hand keeps the offsets visible, which is the whole point of the checks.
  */
-function document(options: { byteRange?: string; contents?: string; subFilter?: string; trailer?: string; header?: string } = {}): Uint8Array {
+function document(
+    options: {
+        byteRange?: string;
+        contents?: string;
+        subFilter?: string;
+        trailer?: string;
+        header?: string;
+    } = {},
+): Uint8Array {
     const header = options.header ?? '%PDF-1.7\n';
     const subFilter = options.subFilter ?? '/SubFilter /ETSI.CAdES.detached ';
     const contents = options.contents ?? '<abcdef>';
@@ -16,12 +24,14 @@ function document(options: { byteRange?: string; contents?: string; subFilter?: 
 
     const prefix = `${header}5 0 obj\n<< /Type /Sig ${subFilter}/ByteRange `;
     // Two passes: the first learns where /Contents lands, the second fills in the real offsets.
-    const measure = (byteRange: string) => `${prefix}${byteRange} /Contents ${contents} >>\nendobj\n${trailer}`;
+    const measure = (byteRange: string) =>
+        `${prefix}${byteRange} /Contents ${contents} >>\nendobj\n${trailer}`;
     const placeholder = measure('[0000000000 0000000000 0000000000 0000000000]');
     const contentsStart = placeholder.indexOf(contents, prefix.length);
     const contentsEnd = contentsStart + contents.length;
-    const byteRange = options.byteRange
-        ?? `[${[0, contentsStart, contentsEnd, placeholder.length - contentsEnd].map(value => String(value).padStart(10, '0')).join(' ')}]`;
+    const byteRange =
+        options.byteRange ??
+        `[${[0, contentsStart, contentsEnd, placeholder.length - contentsEnd].map((value) => String(value).padStart(10, '0')).join(' ')}]`;
 
     return new TextEncoder().encode(measure(byteRange));
 }
@@ -67,11 +77,16 @@ describe('locatePdfSignature', () => {
     });
 
     test('rejects a PDF without a signature', () => {
-        expectFailure(new TextEncoder().encode('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n'), 'no_signature');
+        expectFailure(
+            new TextEncoder().encode('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n'),
+            'no_signature',
+        );
     });
 
     test('rejects a PDF with more than one signature', () => {
-        const bytes = new TextEncoder().encode('%PDF-1.7\n5 0 obj\n<< /ByteRange [0 1 2 3] >>\nendobj\n6 0 obj\n<< /ByteRange [0 1 2 3] >>\nendobj\n%%EOF\n');
+        const bytes = new TextEncoder().encode(
+            '%PDF-1.7\n5 0 obj\n<< /ByteRange [0 1 2 3] >>\nendobj\n6 0 obj\n<< /ByteRange [0 1 2 3] >>\nendobj\n%%EOF\n',
+        );
 
         expectFailure(bytes, 'multiple_signatures');
     });
@@ -79,7 +94,9 @@ describe('locatePdfSignature', () => {
     test('rejects a second /SubFilter, even without a second byte range', () => {
         // A decoy signature format earlier in the file. Before the uniqueness rule this was the one
         // that got read, which is not the dictionary whose byte range was checked.
-        const bytes = document({ header: '%PDF-1.7\n9 0 obj\n<< /Type /Sig /SubFilter /ETSI.CAdES.detached >>\nendobj\n' });
+        const bytes = document({
+            header: '%PDF-1.7\n9 0 obj\n<< /Type /Sig /SubFilter /ETSI.CAdES.detached >>\nendobj\n',
+        });
 
         expectFailure(bytes, 'multiple_signatures');
     });
@@ -92,7 +109,12 @@ describe('locatePdfSignature', () => {
 
     test('rejects a byte range that does not start at the first byte', () => {
         const bytes = document();
-        const shifted = document({ byteRange: new TextDecoder().decode(bytes).match(/\[[^\]]*\]/)![0].replace('0000000000', '0000000001') });
+        const shifted = document({
+            byteRange: new TextDecoder()
+                .decode(bytes)
+                .match(/\[[^\]]*\]/)![0]
+                .replace('0000000000', '0000000001'),
+        });
 
         expectFailure(shifted, 'malformed_signature_dictionary');
     });
@@ -132,13 +154,18 @@ describe('locatePdfSignature', () => {
     });
 
     test('rejects a signature format it does not verify', () => {
-        expectFailure(document({ subFilter: '/SubFilter /adbe.x509.rsa_sha1 ' }), 'unsupported_signature_format');
+        expectFailure(
+            document({ subFilter: '/SubFilter /adbe.x509.rsa_sha1 ' }),
+            'unsupported_signature_format',
+        );
         expectFailure(document({ subFilter: '' }), 'malformed_signature_dictionary');
     });
 
     test('accepts both detached CMS formats', () => {
         for (const subFilter of ['ETSI.CAdES.detached', 'adbe.pkcs7.detached']) {
-            expect(locatePdfSignature(document({ subFilter: `/SubFilter /${subFilter} ` })).subFilter).toBe(subFilter);
+            expect(
+                locatePdfSignature(document({ subFilter: `/SubFilter /${subFilter} ` })).subFilter,
+            ).toBe(subFilter);
         }
     });
 });

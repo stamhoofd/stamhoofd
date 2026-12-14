@@ -35,7 +35,7 @@ export function isCertificateAuthority(certificate: pkijs.Certificate): boolean 
  * or several.
  */
 export function getSubjectAttribute(certificate: pkijs.Certificate, oid: string): string | null {
-    const attributes = certificate.subject.typesAndValues.filter(entry => entry.type === oid);
+    const attributes = certificate.subject.typesAndValues.filter((entry) => entry.type === oid);
 
     if (attributes.length !== 1) {
         return null;

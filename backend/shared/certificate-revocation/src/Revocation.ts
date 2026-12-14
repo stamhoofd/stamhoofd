@@ -23,7 +23,11 @@ export interface CertificateAndIssuer {
     name: string;
 }
 
-export async function checkCertificateRevocation(certificate: pkijs.Certificate, issuer: pkijs.Certificate, options: RevocationOptions = {}): Promise<RevocationStatus> {
+export async function checkCertificateRevocation(
+    certificate: pkijs.Certificate,
+    issuer: pkijs.Certificate,
+    options: RevocationOptions = {},
+): Promise<RevocationStatus> {
     const client = options.client ?? new FetchRevocationHttpClient();
     const cache = options.cache ?? sharedCrlCache;
 
@@ -62,7 +66,10 @@ export async function assertChainNotRevoked(certificatePath: Uint8Array[]): Prom
 }
 
 /** Separate from the public entry point because it takes the seam the tests stub. */
-export async function assertLinksNotRevoked(chain: CertificateAndIssuer[], options: RevocationOptions = {}): Promise<void> {
+export async function assertLinksNotRevoked(
+    chain: CertificateAndIssuer[],
+    options: RevocationOptions = {},
+): Promise<void> {
     let unknown: string | null = null;
 
     for (const { certificate, issuer, name } of chain) {
@@ -72,7 +79,9 @@ export async function assertLinksNotRevoked(chain: CertificateAndIssuer[], optio
             throw new SimpleError({
                 code: 'certificate_revoked',
                 message: `The certificate of ${name} was revoked.`,
-                human: $t('De digitale ondertekening van dit bestand werd ingetrokken. Vraag een nieuw document aan bij de uitgever en laad dat op.'),
+                human: $t(
+                    'De digitale ondertekening van dit bestand werd ingetrokken. Vraag een nieuw document aan bij de uitgever en laad dat op.',
+                ),
                 statusCode: 400,
             });
         }
@@ -86,7 +95,9 @@ export async function assertLinksNotRevoked(chain: CertificateAndIssuer[], optio
         throw new SimpleError({
             code: 'revocation_unavailable',
             message: `Whether the certificate of ${unknown} is still valid could not be established.`,
-            human: $t('We konden de digitale ondertekening van dit bestand niet volledig controleren. Probeer het later opnieuw.'),
+            human: $t(
+                'We konden de digitale ondertekening van dit bestand niet volledig controleren. Probeer het later opnieuw.',
+            ),
             // Nothing is wrong with what was uploaded: an authority did not answer us.
             statusCode: 500,
         });

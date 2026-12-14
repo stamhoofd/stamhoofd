@@ -20,11 +20,13 @@ export function getOcspUrls(certificate: pkijs.Certificate): string[] {
         return [];
     }
 
-    return acceptableUrls(infoAccess.accessDescriptions
-        .filter(description => description.accessMethod === OCSP_ACCESS_METHOD_OID)
-        .map(description => description.accessLocation)
-        .filter(location => location.type === URI_GENERAL_NAME)
-        .map(location => String(location.value)));
+    return acceptableUrls(
+        infoAccess.accessDescriptions
+            .filter((description) => description.accessMethod === OCSP_ACCESS_METHOD_OID)
+            .map((description) => description.accessLocation)
+            .filter((location) => location.type === URI_GENERAL_NAME)
+            .map((location) => String(location.value)),
+    );
 }
 
 export function getCrlUrls(certificate: pkijs.Certificate): string[] {
@@ -94,16 +96,18 @@ function isLocalHostname(hostname: string): boolean {
     }
 
     // A bare name is a name of this network, and these suffixes are reserved for one
-    return !name.includes('.')
-        || name === 'localhost'
-        || name.endsWith('.localhost')
-        || name.endsWith('.local')
-        || name.endsWith('.internal')
-        || name.endsWith('.home.arpa');
+    return (
+        !name.includes('.') ||
+        name === 'localhost' ||
+        name.endsWith('.localhost') ||
+        name.endsWith('.local') ||
+        name.endsWith('.internal') ||
+        name.endsWith('.home.arpa')
+    );
 }
 
 function findExtension(certificate: pkijs.Certificate, oid: string): ArrayBuffer | null {
-    const extension = (certificate.extensions ?? []).find(candidate => candidate.extnID === oid);
+    const extension = (certificate.extensions ?? []).find((candidate) => candidate.extnID === oid);
 
     if (!extension) {
         return null;

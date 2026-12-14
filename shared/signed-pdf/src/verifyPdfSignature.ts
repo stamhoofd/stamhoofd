@@ -4,7 +4,13 @@ import * as pkijs from 'pkijs';
 
 import { toArrayBuffer } from './Bytes.js';
 import { checkSigningCertificateAttribute } from './EssSigningCertificate.js';
-import { ORGANIZATION_IDENTIFIER_OID, getSpkiHash, getSubjectAttribute, isCertificateAuthority, parsePemCertificate } from './Certificates.js';
+import {
+    ORGANIZATION_IDENTIFIER_OID,
+    getSpkiHash,
+    getSubjectAttribute,
+    isCertificateAuthority,
+    parsePemCertificate,
+} from './Certificates.js';
 import { locatePdfSignature, unreadableSignature } from './PdfSignatureLocator.js';
 import type { PdfSignaturePolicy } from './PdfSignaturePolicy.js';
 
@@ -23,7 +29,9 @@ const SHA256_WITH_RSA_OID = '1.2.840.113549.1.1.11'; // for the signature over t
 const CLOCK_TOLERANCE_IN_MS = 5 * 60 * 1000;
 
 function notSignedBy(): string {
-    return $t('Dit bestand werd niet ondertekend door de organisatie die we verwachten. Kijk na of je het juiste bestand koos.');
+    return $t(
+        'Dit bestand werd niet ondertekend door de organisatie die we verwachten. Kijk na of je het juiste bestand koos.',
+    );
 }
 
 function couldNotEstablishIssuer(): string {
@@ -36,7 +44,9 @@ function couldNotEstablishIssuer(): string {
  * unacceptable time must not pass on whichever comes first.
  */
 function readSigningTime(signerInfo: pkijs.SignerInfo): Date | null {
-    const attributes = (signerInfo.signedAttrs?.attributes ?? []).filter(attribute => attribute.type === SIGNING_TIME_OID);
+    const attributes = (signerInfo.signedAttrs?.attributes ?? []).filter(
+        (attribute) => attribute.type === SIGNING_TIME_OID,
+    );
 
     if (attributes.length !== 1 || attributes[0].values.length !== 1) {
         return null;
@@ -66,7 +76,10 @@ function readSignedContentType(signerInfo: pkijs.SignerInfo): string | null {
     return null;
 }
 
-function findSignerCertificate(signedData: pkijs.SignedData, signerInfo: pkijs.SignerInfo): pkijs.Certificate | null {
+function findSignerCertificate(
+    signedData: pkijs.SignedData,
+    signerInfo: pkijs.SignerInfo,
+): pkijs.Certificate | null {
     const sid: unknown = signerInfo.sid;
 
     if (!(sid instanceof pkijs.IssuerAndSerialNumber)) {
@@ -80,7 +93,10 @@ function findSignerCertificate(signedData: pkijs.SignedData, signerInfo: pkijs.S
             continue;
         }
 
-        if (certificate.issuer.isEqual(sid.issuer) && certificate.serialNumber.isEqual(sid.serialNumber)) {
+        if (
+            certificate.issuer.isEqual(sid.issuer) &&
+            certificate.serialNumber.isEqual(sid.serialNumber)
+        ) {
             return certificate;
         }
     }
@@ -124,12 +140,17 @@ export interface VerifiedPdfSignature {
  * @throws A `SimpleError` with status 400 on every rejection. Its `code` says which check failed and
  * its `human` message can be shown to the person who uploaded the file.
  */
-export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignaturePolicy): Promise<VerifiedPdfSignature> {
+export async function verifyPdfSignature(
+    bytes: Uint8Array,
+    policy: PdfSignaturePolicy,
+): Promise<VerifiedPdfSignature> {
     if (bytes.length > policy.maximumFileSize) {
         throw new SimpleError({
             code: 'file_too_large',
             message: `The file is ${bytes.length} bytes, the maximum is ${policy.maximumFileSize}.`,
-            human: $t('Dit bestand is te groot om te controleren. Laad het originele pdf-bestand op.'),
+            human: $t(
+                'Dit bestand is te groot om te controleren. Laad het originele pdf-bestand op.',
+            ),
             statusCode: 400,
         });
     }
@@ -189,7 +210,9 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
         throw new SimpleError({
             code: 'multiple_signers',
             message: `The signature holds ${signedData.signerInfos.length} signers.`,
-            human: $t('Dit bestand werd door meer dan één partij ondertekend. Laad het originele pdf-bestand op.'),
+            human: $t(
+                'Dit bestand werd door meer dan één partij ondertekend. Laad het originele pdf-bestand op.',
+            ),
             statusCode: 400,
         });
     }
@@ -200,7 +223,9 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
         throw new SimpleError({
             code: 'unsupported_digest_algorithm',
             message: `The signature uses digest algorithm ${signerInfo.digestAlgorithm.algorithmId}, expected SHA-256.`,
-            human: $t('De digitale ondertekening van dit bestand gebruikt een beveiliging die we niet aanvaarden. Laad het originele pdf-bestand op.'),
+            human: $t(
+                'De digitale ondertekening van dit bestand gebruikt een beveiliging die we niet aanvaarden. Laad het originele pdf-bestand op.',
+            ),
             statusCode: 400,
         });
     }
@@ -213,7 +238,9 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
         throw new SimpleError({
             code: 'unsupported_signature_algorithm',
             message: `The signature uses signature algorithm ${signerInfo.signatureAlgorithm.algorithmId}, expected sha256WithRSAEncryption.`,
-            human: $t('De digitale ondertekening van dit bestand gebruikt een beveiliging die we niet aanvaarden. Laad het originele pdf-bestand op.'),
+            human: $t(
+                'De digitale ondertekening van dit bestand gebruikt een beveiliging die we niet aanvaarden. Laad het originele pdf-bestand op.',
+            ),
             statusCode: 400,
         });
     }
@@ -260,7 +287,9 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
         throw new SimpleError({
             code: 'invalid_signature',
             message: 'The signature does not match the signed bytes.',
-            human: $t('De digitale ondertekening van dit bestand klopt niet. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.'),
+            human: $t(
+                'De digitale ondertekening van dit bestand klopt niet. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.',
+            ),
             statusCode: 400,
         });
     }
@@ -281,10 +310,13 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
 
     // CAdES binds a signature to its signer certificate with this attribute, which is what stops the
     // embedded certificate being swapped for another one holding the same public key.
-    if (await checkSigningCertificateAttribute(signerInfo, signerCertificate) === 'does_not_match') {
+    if (
+        (await checkSigningCertificateAttribute(signerInfo, signerCertificate)) === 'does_not_match'
+    ) {
         throw new SimpleError({
             code: 'unexpected_signing_certificate',
-            message: 'The signing-certificate attribute does not name the certificate the signature was verified with.',
+            message:
+                'The signing-certificate attribute does not name the certificate the signature was verified with.',
             human: unreadableSignature(),
             statusCode: 400,
         });
@@ -299,7 +331,9 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
         throw new SimpleError({
             code: 'signed_in_the_future',
             message: `The signature claims to be made at ${signedAt.toISOString()}, which is after ${now.toISOString()}.`,
-            human: $t('Volgens de digitale ondertekening werd dit bestand in de toekomst ondertekend. Laad het originele pdf-bestand op.'),
+            human: $t(
+                'Volgens de digitale ondertekening werd dit bestand in de toekomst ondertekend. Laad het originele pdf-bestand op.',
+            ),
             statusCode: 400,
         });
     }
@@ -307,7 +341,10 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
     // The signer has to have held a valid certificate at the moment it signed. Taking the signing
     // time rather than today keeps an extract verifiable after the certificate expires, which it
     // should be: it was authentic when it was issued.
-    if (signedAt < signerCertificate.notBefore.value || signedAt > signerCertificate.notAfter.value) {
+    if (
+        signedAt < signerCertificate.notBefore.value ||
+        signedAt > signerCertificate.notAfter.value
+    ) {
         throw new SimpleError({
             code: 'certificate_expired_at_signing_time',
             message: `The signer certificate was valid from ${signerCertificate.notBefore.value.toISOString()} until ${signerCertificate.notAfter.value.toISOString()}, but the signature claims ${signedAt.toISOString()}.`,
@@ -316,7 +353,9 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
         });
     }
 
-    const certificates = (signedData.certificates ?? []).filter((certificate): certificate is pkijs.Certificate => certificate instanceof pkijs.Certificate);
+    const certificates = (signedData.certificates ?? []).filter(
+        (certificate): certificate is pkijs.Certificate => certificate instanceof pkijs.Certificate,
+    );
     const anchor = parsePemCertificate(policy.trustAnchorPem);
     const anchorHash = await getSpkiHash(anchor);
 
@@ -334,7 +373,10 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
     // The validation engine treats the last entry as the certificate to validate.
     const engine = new pkijs.CertificateChainValidationEngine({
         trustedCerts: [anchor],
-        certs: [...certificates.filter(certificate => certificate !== signerCertificate), signerCertificate],
+        certs: [
+            ...certificates.filter((certificate) => certificate !== signerCertificate),
+            signerCertificate,
+        ],
         checkDate: signedAt,
     });
 
@@ -350,7 +392,10 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
     if (validated === null || !validated.result) {
         throw new SimpleError({
             code: 'untrusted_certificate_chain',
-            message: validationError ?? validated?.resultMessage ?? 'The certificate chain does not validate to the pinned trust anchor.',
+            message:
+                validationError ??
+                validated?.resultMessage ??
+                'The certificate chain does not validate to the pinned trust anchor.',
             human: couldNotEstablishIssuer(),
             statusCode: 400,
         });
@@ -367,7 +412,7 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
         });
     }
 
-    const pathHashes = await Promise.all(path.map(certificate => getSpkiHash(certificate)));
+    const pathHashes = await Promise.all(path.map((certificate) => getSpkiHash(certificate)));
 
     if (pathHashes[pathHashes.length - 1] !== policy.trustAnchorSpkiHash) {
         throw new SimpleError({
@@ -383,7 +428,10 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
     const intermediates = pathHashes.slice(1, -1).sort();
     const expected = [...policy.intermediateSpkiHashes].sort();
 
-    if (intermediates.length !== expected.length || intermediates.some((hash, index) => hash !== expected[index])) {
+    if (
+        intermediates.length !== expected.length ||
+        intermediates.some((hash, index) => hash !== expected[index])
+    ) {
         throw new SimpleError({
             code: 'unexpected_certificate_chain',
             message: `The path runs through ${intermediates.length > 0 ? intermediates.join(', ') : 'no intermediates'}, which is not the pinned set. A certificate authority rotation looks like this.`,
@@ -402,7 +450,10 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
         });
     }
 
-    const organizationIdentifier = getSubjectAttribute(signerCertificate, ORGANIZATION_IDENTIFIER_OID);
+    const organizationIdentifier = getSubjectAttribute(
+        signerCertificate,
+        ORGANIZATION_IDENTIFIER_OID,
+    );
 
     if (organizationIdentifier !== policy.signerOrganizationIdentifier) {
         throw new SimpleError({
@@ -413,5 +464,10 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
         });
     }
 
-    return { signedAt, certificatePath: path.map(certificate => new Uint8Array(certificate.toSchema().toBER(false))) };
+    return {
+        signedAt,
+        certificatePath: path.map(
+            (certificate) => new Uint8Array(certificate.toSchema().toBER(false)),
+        ),
+    };
 }

@@ -41,13 +41,17 @@ export class FetchRevocationHttpClient implements RevocationHttpClient {
         const announced = response.headers.get('content-length');
 
         if (announced !== null && Number(announced) > maximumBytes) {
-            throw new Error(`${url} announced ${announced} bytes, more than the ${maximumBytes} we read`);
+            throw new Error(
+                `${url} announced ${announced} bytes, more than the ${maximumBytes} we read`,
+            );
         }
 
         const bytes = new Uint8Array(await response.arrayBuffer());
 
         if (bytes.length > maximumBytes) {
-            throw new Error(`${url} returned ${bytes.length} bytes, more than the ${maximumBytes} we read`);
+            throw new Error(
+                `${url} returned ${bytes.length} bytes, more than the ${maximumBytes} we read`,
+            );
         }
 
         return bytes;

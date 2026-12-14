@@ -10,7 +10,12 @@ export interface CrlOptions {
     cache: CrlCache;
 }
 
-export async function checkCrl(certificate: pkijs.Certificate, issuer: pkijs.Certificate, url: string, options: CrlOptions): Promise<RevocationStatus> {
+export async function checkCrl(
+    certificate: pkijs.Certificate,
+    issuer: pkijs.Certificate,
+    url: string,
+    options: CrlOptions,
+): Promise<RevocationStatus> {
     const list = await readCrl(url, issuer, options);
 
     if (list === null) {
@@ -26,7 +31,11 @@ export async function checkCrl(certificate: pkijs.Certificate, issuer: pkijs.Cer
     return coversCertificate(list, certificate, url) ? 'good' : 'unknown';
 }
 
-async function readCrl(url: string, issuer: pkijs.Certificate, { client, cache }: CrlOptions): Promise<pkijs.CertificateRevocationList | null> {
+async function readCrl(
+    url: string,
+    issuer: pkijs.Certificate,
+    { client, cache }: CrlOptions,
+): Promise<pkijs.CertificateRevocationList | null> {
     let list: pkijs.CertificateRevocationList;
     let fetched: FetchedCrl;
 
@@ -34,7 +43,7 @@ async function readCrl(url: string, issuer: pkijs.Certificate, { client, cache }
         fetched = await cache.fetch(url, client);
         list = pkijs.CertificateRevocationList.fromBER(fetched.bytes.slice().buffer as ArrayBuffer);
 
-        if (!await list.verify({ issuerCertificate: issuer })) {
+        if (!(await list.verify({ issuerCertificate: issuer }))) {
             return null;
         }
     } catch {

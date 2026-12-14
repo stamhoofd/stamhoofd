@@ -8,7 +8,15 @@ import { toArrayBuffer } from '../src/Bytes.js';
 import { getSpkiHash } from '../src/Certificates.js';
 import { verifyPdfSignature } from '../src/verifyPdfSignature.js';
 import type { TestChain } from './helpers/SignedPdfBuilder.js';
-import { TEST_SIGNER_COMMON_NAME, TEST_SIGNER_ORGANIZATION, TEST_SIGNER_ORGANIZATION_IDENTIFIER, createSignedPdf, createTestChain, issueCertificate, toPem } from './helpers/SignedPdfBuilder.js';
+import {
+    TEST_SIGNER_COMMON_NAME,
+    TEST_SIGNER_ORGANIZATION,
+    TEST_SIGNER_ORGANIZATION_IDENTIFIER,
+    createSignedPdf,
+    createTestChain,
+    issueCertificate,
+    toPem,
+} from './helpers/SignedPdfBuilder.js';
 
 const SIGNED_AT = new Date('2026-11-02T17:02:46Z');
 
@@ -21,7 +29,10 @@ describe('verifyPdfSignature', () => {
     });
 
     async function expectFailure(bytes: Uint8Array, code: string, policy = chain.policy) {
-        const thrown = await verifyPdfSignature(bytes, policy).then(() => null, (error: unknown) => error);
+        const thrown = await verifyPdfSignature(bytes, policy).then(
+            () => null,
+            (error: unknown) => error,
+        );
 
         expect(isSimpleError(thrown)).toBe(true);
         expect((thrown as SimpleError).code).toBe(code);
@@ -33,7 +44,10 @@ describe('verifyPdfSignature', () => {
     }
 
     async function expectFailureWithMessage(bytes: Uint8Array, code: string, message: string) {
-        const thrown = await verifyPdfSignature(bytes, chain.policy).then(() => null, (error: unknown) => error);
+        const thrown = await verifyPdfSignature(bytes, chain.policy).then(
+            () => null,
+            (error: unknown) => error,
+        );
 
         expect(isSimpleError(thrown)).toBe(true);
         expect((thrown as SimpleError).code).toBe(code);
@@ -50,7 +64,13 @@ describe('verifyPdfSignature', () => {
         // What a caller that looks certificates up afterwards has to run over, so it is part of the
         // contract rather than a detail: the signer, then its issuer, up to the pinned anchor. By key
         // rather than by instance, since the anchor is the one parsed out of the policy.
-        expect(await Promise.all(certificatePath.map(der => getSpkiHash(pkijs.Certificate.fromBER(toArrayBuffer(der)))))).toEqual([
+        expect(
+            await Promise.all(
+                certificatePath.map((der) =>
+                    getSpkiHash(pkijs.Certificate.fromBER(toArrayBuffer(der))),
+                ),
+            ),
+        ).toEqual([
             await getSpkiHash(chain.signer.certificate),
             await getSpkiHash(chain.intermediate.certificate),
             await getSpkiHash(chain.anchor.certificate),
@@ -70,7 +90,9 @@ describe('verifyPdfSignature', () => {
     test('rejects a document changed after signing', async () => {
         const bytes = await createSignedPdf({ chain });
         // One byte inside the signed range, outside the signature itself: the page size.
-        const index = new TextDecoder().decode(bytes).indexOf('/MediaBox [0 0 595 842]') + '/MediaBox [0 0 '.length;
+        const index =
+            new TextDecoder().decode(bytes).indexOf('/MediaBox [0 0 595 842]') +
+            '/MediaBox [0 0 '.length;
         const changed = Uint8Array.from(bytes);
         changed[index] = '6'.charCodeAt(0);
 
@@ -83,7 +105,10 @@ describe('verifyPdfSignature', () => {
         // such a container against its own attached bytes and ignores the detached ones it is handed,
         // which would leave the byte range above constraining nothing — so the container is turned
         // down for its shape, before any of that can happen.
-        await expectFailure(await createSignedPdf({ chain, attachSignedContent: true }), 'signature_not_detached');
+        await expectFailure(
+            await createSignedPdf({ chain, attachSignedContent: true }),
+            'signature_not_detached',
+        );
     });
 
     test('rejects a document changed after the signature, in the range that follows it', async () => {
@@ -116,7 +141,11 @@ describe('verifyPdfSignature', () => {
             embedCertificates: [chain.intermediate.certificate, chain.anchor.certificate],
         });
 
-        await expectFailureWithMessage(bytes, 'malformed_signature_container', 'The signer certificate is not embedded in the signature.');
+        await expectFailureWithMessage(
+            bytes,
+            'malformed_signature_container',
+            'The signer certificate is not embedded in the signature.',
+        );
     });
 
     test('rejects a signer named by subject key identifier', async () => {
@@ -124,12 +153,20 @@ describe('verifyPdfSignature', () => {
         // rather than silently matched against the wrong certificate.
         const bytes = await createSignedPdf({ chain, useSubjectKeyIdentifier: true });
 
-        await expectFailureWithMessage(bytes, 'malformed_signature_container', 'The signer certificate is not embedded in the signature.');
+        await expectFailureWithMessage(
+            bytes,
+            'malformed_signature_container',
+            'The signer certificate is not embedded in the signature.',
+        );
     });
 
     test('rejects a validly signed document from another signer', async () => {
         const other = await issueCertificate({
-            subject: [['2.5.4.3', 'Someone Else'], ['2.5.4.10', 'Someone Else bv'], ['2.5.4.97', 'VATBE-0999999999']],
+            subject: [
+                ['2.5.4.3', 'Someone Else'],
+                ['2.5.4.10', 'Someone Else bv'],
+                ['2.5.4.97', 'VATBE-0999999999'],
+            ],
             issuer: chain.intermediate,
         });
 
@@ -154,14 +191,21 @@ describe('verifyPdfSignature', () => {
         const bytes = await createSignedPdf({
             chain,
             signWith: authority,
-            embedCertificates: [authority.certificate, chain.intermediate.certificate, chain.anchor.certificate],
+            embedCertificates: [
+                authority.certificate,
+                chain.intermediate.certificate,
+                chain.anchor.certificate,
+            ],
         });
 
         await expectFailure(bytes, 'signer_is_certificate_authority');
     });
 
     test('rejects a chain that does not validate to the pinned anchor', async () => {
-        const foreignAnchor = await issueCertificate({ subject: [['2.5.4.3', 'Foreign Root']], isCertificateAuthority: true });
+        const foreignAnchor = await issueCertificate({
+            subject: [['2.5.4.3', 'Foreign Root']],
+            isCertificateAuthority: true,
+        });
         const foreignSigner = await issueCertificate({
             subject: [
                 ['2.5.4.3', TEST_SIGNER_COMMON_NAME],
@@ -183,7 +227,10 @@ describe('verifyPdfSignature', () => {
 
     test('rejects a chain through an intermediate that is not pinned', async () => {
         const otherIntermediate = await issueCertificate({
-            subject: [['2.5.4.3', 'Rotated AATL CA'], ['2.5.4.10', 'Test nv-sa']],
+            subject: [
+                ['2.5.4.3', 'Rotated AATL CA'],
+                ['2.5.4.10', 'Test nv-sa'],
+            ],
             issuer: chain.anchor,
             isCertificateAuthority: true,
         });
@@ -200,7 +247,11 @@ describe('verifyPdfSignature', () => {
         const bytes = await createSignedPdf({
             chain,
             signWith: rotatedSigner,
-            embedCertificates: [rotatedSigner.certificate, otherIntermediate.certificate, chain.anchor.certificate],
+            embedCertificates: [
+                rotatedSigner.certificate,
+                otherIntermediate.certificate,
+                chain.anchor.certificate,
+            ],
         });
 
         await expectFailure(bytes, 'unexpected_certificate_chain');
@@ -210,9 +261,21 @@ describe('verifyPdfSignature', () => {
         // Two intermediates on one key pair, which is what a cross signed certificate authority looks
         // like: the path then holds the same public key twice. Both occurrences are in the pinned set,
         // so a membership test passes a path that is not the pinned set.
-        const anchor = await issueCertificate({ subject: [['2.5.4.3', 'Shared Key Root']], isCertificateAuthority: true });
-        const first = await issueCertificate({ subject: [['2.5.4.3', 'Shared Key CA 1']], issuer: anchor, isCertificateAuthority: true });
-        const second = await issueCertificate({ subject: [['2.5.4.3', 'Shared Key CA 2']], issuer: first, isCertificateAuthority: true, reuseKeysOf: first });
+        const anchor = await issueCertificate({
+            subject: [['2.5.4.3', 'Shared Key Root']],
+            isCertificateAuthority: true,
+        });
+        const first = await issueCertificate({
+            subject: [['2.5.4.3', 'Shared Key CA 1']],
+            issuer: anchor,
+            isCertificateAuthority: true,
+        });
+        const second = await issueCertificate({
+            subject: [['2.5.4.3', 'Shared Key CA 2']],
+            issuer: first,
+            isCertificateAuthority: true,
+            reuseKeysOf: first,
+        });
         const signer = await issueCertificate({
             subject: [
                 ['2.5.4.3', TEST_SIGNER_COMMON_NAME],
@@ -225,7 +288,12 @@ describe('verifyPdfSignature', () => {
         const bytes = await createSignedPdf({
             chain,
             signWith: signer,
-            embedCertificates: [signer.certificate, second.certificate, first.certificate, anchor.certificate],
+            embedCertificates: [
+                signer.certificate,
+                second.certificate,
+                first.certificate,
+                anchor.certificate,
+            ],
         });
 
         const policy = {
@@ -233,7 +301,10 @@ describe('verifyPdfSignature', () => {
             trustAnchorPem: toPem(anchor.certificate),
             trustAnchorSpkiHash: await getSpkiHash(anchor.certificate),
             // The shared key, and one more the path never reaches.
-            intermediateSpkiHashes: [await getSpkiHash(first.certificate), await getSpkiHash(chain.intermediate.certificate)],
+            intermediateSpkiHashes: [
+                await getSpkiHash(first.certificate),
+                await getSpkiHash(chain.intermediate.certificate),
+            ],
         };
 
         await expectFailure(bytes, 'unexpected_certificate_chain', policy);
@@ -254,28 +325,45 @@ describe('verifyPdfSignature', () => {
         // The signature is genuine and the container still says it covers detached data; only the
         // content type the signer put its name to disagrees. CAdES requires the two to match, and
         // pkijs checks that the attribute is there without ever reading it.
-        const bytes = await createSignedPdf({ chain, contentTypeAttributeOid: '1.2.840.113549.1.9.16.1.4' });
+        const bytes = await createSignedPdf({
+            chain,
+            contentTypeAttributeOid: '1.2.840.113549.1.9.16.1.4',
+        });
 
         await expectFailure(bytes, 'unexpected_signed_content_type');
     });
 
     test('accepts a signing-certificate-v2 attribute that names the signer', async () => {
-        const bytes = await createSignedPdf({ chain, signedAt: SIGNED_AT, signingCertificate: chain.signer.certificate });
+        const bytes = await createSignedPdf({
+            chain,
+            signedAt: SIGNED_AT,
+            signingCertificate: chain.signer.certificate,
+        });
 
-        await expect(verifyPdfSignature(bytes, chain.policy)).resolves.toHaveProperty('certificatePath.length', 3);
+        await expect(verifyPdfSignature(bytes, chain.policy)).resolves.toHaveProperty(
+            'certificatePath.length',
+            3,
+        );
     });
 
     test('rejects a signing-certificate-v2 attribute that names another certificate', async () => {
         // CAdES' binding between the signature and the certificate it belongs to. A signature whose
         // own attributes point at a different certificate than the one it was verified with is not a
         // signature by that certificate.
-        const bytes = await createSignedPdf({ chain, signedAt: SIGNED_AT, signingCertificate: chain.anchor.certificate });
+        const bytes = await createSignedPdf({
+            chain,
+            signedAt: SIGNED_AT,
+            signingCertificate: chain.anchor.certificate,
+        });
 
         await expectFailure(bytes, 'unexpected_signing_certificate');
     });
 
     test('rejects a signature without a signing time', async () => {
-        await expectFailure(await createSignedPdf({ chain, withoutSigningTime: true }), 'missing_signing_time');
+        await expectFailure(
+            await createSignedPdf({ chain, withoutSigningTime: true }),
+            'missing_signing_time',
+        );
     });
 
     test('rejects a signature carrying two signing times', async () => {
@@ -306,7 +394,11 @@ describe('verifyPdfSignature', () => {
         const bytes = await createSignedPdf({
             chain,
             signWith: ambiguous,
-            embedCertificates: [ambiguous.certificate, chain.intermediate.certificate, chain.anchor.certificate],
+            embedCertificates: [
+                ambiguous.certificate,
+                chain.intermediate.certificate,
+                chain.anchor.certificate,
+            ],
         });
 
         await expectFailure(bytes, 'unexpected_signer');
@@ -314,8 +406,14 @@ describe('verifyPdfSignature', () => {
 
     test('rejects a digest algorithm that is not SHA-256', async () => {
         // SHA-512 first, to show this is an exact pin and not a filter on weak hashes, then SHA-1.
-        await expectFailure(await createSignedPdf({ chain, digestAlgorithm: '2.16.840.1.101.3.4.2.3' }), 'unsupported_digest_algorithm');
-        await expectFailure(await createSignedPdf({ chain, digestAlgorithm: '1.3.14.3.2.26' }), 'unsupported_digest_algorithm');
+        await expectFailure(
+            await createSignedPdf({ chain, digestAlgorithm: '2.16.840.1.101.3.4.2.3' }),
+            'unsupported_digest_algorithm',
+        );
+        await expectFailure(
+            await createSignedPdf({ chain, digestAlgorithm: '1.3.14.3.2.26' }),
+            'unsupported_digest_algorithm',
+        );
     });
 
     test('rejects a signature algorithm that is not sha256WithRSAEncryption', async () => {
@@ -329,7 +427,10 @@ describe('verifyPdfSignature', () => {
     });
 
     test('rejects a signature dated in the future', async () => {
-        const bytes = await createSignedPdf({ chain, signedAt: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000) });
+        const bytes = await createSignedPdf({
+            chain,
+            signedAt: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000),
+        });
 
         await expectFailure(bytes, 'signed_in_the_future');
     });
@@ -338,26 +439,39 @@ describe('verifyPdfSignature', () => {
         // Rounded to the second, since that is all a UTCTime signing time holds.
         const signedAt = new Date(Math.floor((Date.now() + 60 * 1000) / 1000) * 1000);
 
-        await expect(verifyPdfSignature(await createSignedPdf({ chain, signedAt }), chain.policy)).resolves.toHaveProperty('signedAt', signedAt);
+        await expect(
+            verifyPdfSignature(await createSignedPdf({ chain, signedAt }), chain.policy),
+        ).resolves.toHaveProperty('signedAt', signedAt);
     });
 
     test('does not judge how old a signature is, and answers the date so a caller can', async () => {
         // Rounded to the second, since that is all a UTCTime signing time holds.
-        const signedAt = new Date(Math.floor((Date.now() - 900 * 24 * 60 * 60 * 1000) / 1000) * 1000);
+        const signedAt = new Date(
+            Math.floor((Date.now() - 900 * 24 * 60 * 60 * 1000) / 1000) * 1000,
+        );
         const bytes = await createSignedPdf({ chain, signedAt });
 
         // Years old and still authentic: it was signed by the pinned signer and has not been
         // touched since. Whether that is recent enough is the caller's policy, and differs per
         // caller, so the only thing this package owes them is the date it established.
-        await expect(verifyPdfSignature(bytes, chain.policy)).resolves.toHaveProperty('signedAt', signedAt);
+        await expect(verifyPdfSignature(bytes, chain.policy)).resolves.toHaveProperty(
+            'signedAt',
+            signedAt,
+        );
     });
 
     test('rejects a trust anchor that does not match its pin', async () => {
         const bytes = await createSignedPdf({ chain });
-        const other = await issueCertificate({ subject: [['2.5.4.3', 'Swapped Root']], isCertificateAuthority: true });
+        const other = await issueCertificate({
+            subject: [['2.5.4.3', 'Swapped Root']],
+            isCertificateAuthority: true,
+        });
 
         // Swapping the bundled PEM without touching the pin must not move the trust anchor.
-        await expectFailure(bytes, 'untrusted_certificate_chain', { ...chain.policy, trustAnchorPem: toPem(other.certificate) });
+        await expectFailure(bytes, 'untrusted_certificate_chain', {
+            ...chain.policy,
+            trustAnchorPem: toPem(other.certificate),
+        });
     });
 
     test('rejects a file larger than the policy allows', async () => {
@@ -387,7 +501,13 @@ describe('verifyPdfSignature', () => {
         async function expectGenuinePath(bytes: Uint8Array) {
             const { certificatePath } = await verifyPdfSignature(bytes, chain.policy);
 
-            expect(await Promise.all(certificatePath.map(der => getSpkiHash(pkijs.Certificate.fromBER(toArrayBuffer(der)))))).toEqual([
+            expect(
+                await Promise.all(
+                    certificatePath.map((der) =>
+                        getSpkiHash(pkijs.Certificate.fromBER(toArrayBuffer(der))),
+                    ),
+                ),
+            ).toEqual([
                 await getSpkiHash(chain.signer.certificate),
                 await getSpkiHash(chain.intermediate.certificate),
                 await getSpkiHash(chain.anchor.certificate),
@@ -398,28 +518,48 @@ describe('verifyPdfSignature', () => {
             // The real intermediate's name on a key of its own, ahead of the real one in the set, so
             // picking an issuer by name rather than by signature would pick this.
             const decoy = await issueCertificate({
-                subject: [['2.5.4.3', 'Test AATL CA'], ['2.5.4.10', 'Test nv-sa']],
+                subject: [
+                    ['2.5.4.3', 'Test AATL CA'],
+                    ['2.5.4.10', 'Test nv-sa'],
+                ],
                 isCertificateAuthority: true,
             });
 
-            await expectGenuinePath(await createSignedPdf({
-                chain,
-                embedCertificates: [chain.signer.certificate, decoy.certificate, chain.intermediate.certificate, chain.anchor.certificate],
-            }));
+            await expectGenuinePath(
+                await createSignedPdf({
+                    chain,
+                    embedCertificates: [
+                        chain.signer.certificate,
+                        decoy.certificate,
+                        chain.intermediate.certificate,
+                        chain.anchor.certificate,
+                    ],
+                }),
+            );
         });
 
         test('cannot displace the real intermediate by being a self-signed authority of its own', async () => {
             // Self-issued, so it is its own anchor. A walk that stops at the first self-signed
             // certificate it reaches would end here instead of at the pinned anchor.
             const decoy = await issueCertificate({
-                subject: [['2.5.4.3', 'Test Rogue Root'], ['2.5.4.10', 'Test nv-sa']],
+                subject: [
+                    ['2.5.4.3', 'Test Rogue Root'],
+                    ['2.5.4.10', 'Test nv-sa'],
+                ],
                 isCertificateAuthority: true,
             });
 
-            await expectGenuinePath(await createSignedPdf({
-                chain,
-                embedCertificates: [chain.signer.certificate, decoy.certificate, chain.intermediate.certificate, chain.anchor.certificate],
-            }));
+            await expectGenuinePath(
+                await createSignedPdf({
+                    chain,
+                    embedCertificates: [
+                        chain.signer.certificate,
+                        decoy.certificate,
+                        chain.intermediate.certificate,
+                        chain.anchor.certificate,
+                    ],
+                }),
+            );
         });
 
         test('cannot displace the signer by carrying the signer public key under another issuer', async () => {
@@ -427,7 +567,10 @@ describe('verifyPdfSignature', () => {
             // public key, so the signature verifies against it too. What separates them is the issuer
             // and serial the container names, and the signing-certificate attribute.
             const rogueRoot = await issueCertificate({
-                subject: [['2.5.4.3', 'Test Rogue Root'], ['2.5.4.10', 'Test nv-sa']],
+                subject: [
+                    ['2.5.4.3', 'Test Rogue Root'],
+                    ['2.5.4.10', 'Test nv-sa'],
+                ],
                 isCertificateAuthority: true,
             });
             const decoy = await issueCertificate({
@@ -440,10 +583,18 @@ describe('verifyPdfSignature', () => {
                 reuseKeysOf: chain.signer,
             });
 
-            await expectGenuinePath(await createSignedPdf({
-                chain,
-                embedCertificates: [decoy.certificate, rogueRoot.certificate, chain.signer.certificate, chain.intermediate.certificate, chain.anchor.certificate],
-            }));
+            await expectGenuinePath(
+                await createSignedPdf({
+                    chain,
+                    embedCertificates: [
+                        decoy.certificate,
+                        rogueRoot.certificate,
+                        chain.signer.certificate,
+                        chain.intermediate.certificate,
+                        chain.anchor.certificate,
+                    ],
+                }),
+            );
         });
     });
 });
