@@ -1,13 +1,15 @@
+/**
+ * Checks the bundled root’s identity and derives its public key pin from the certificate
+ * so changing the PEM or the configured pin alone fails the test.
+ *
+ * @module
+ */
+
 import { describe, expect, test } from 'vitest';
 
 import { getSpkiHash, getSubjectAttribute, parsePemCertificate } from '../src/Certificates.js';
 import { FOD_JUSTITIE_SIGNATURE_POLICY, GLOBALSIGN_DOCUMENT_SIGNING_ROOT_R45_PEM } from '../src/FodJustitieSignaturePolicy.js';
 
-/**
- * Only what a reviewer reading the diff could not catch. Asserting that a pin equals the literal it
- * is set to is bookkeeping, not a test: it fails only when someone edits the constant, and they edit
- * the copy here in the same breath.
- */
 describe('FOD_JUSTITIE_SIGNATURE_POLICY', () => {
     test('the bundled trust anchor is GlobalSign Document Signing Root R45 and matches its pin', async () => {
         const anchor = parsePemCertificate(GLOBALSIGN_DOCUMENT_SIGNING_ROOT_R45_PEM);

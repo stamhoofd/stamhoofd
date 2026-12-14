@@ -1,3 +1,10 @@
+/**
+ * Extracts the detached signature and reconstructs the bytes for cryptographic verification.
+ * Only the signature’s own hexadecimal string may fall outside the signed ranges.
+ *
+ * @module
+ */
+
 import { SimpleError } from '@stamhoofd/common-errors';
 
 import { decodeAscii, decodeHex, indexesOfAscii, isPdfWhitespace, startsWithAscii } from './Bytes.js';
@@ -5,19 +12,22 @@ import { decodeAscii, decodeHex, indexesOfAscii, isPdfWhitespace, startsWithAsci
 /** The detached CMS sub filters we verify. An attached or timestamp-only signature is rejected. */
 const SUPPORTED_SUB_FILTERS = ['ETSI.CAdES.detached', 'adbe.pkcs7.detached'];
 
+/** Extracted bytes and format for verification. No signature or certificate has been authenticated yet. */
 export interface LocatedPdfSignature {
     /** `[offset, length, offset, length]`, exactly as the signature dictionary holds it. */
     byteRange: readonly [number, number, number, number];
 
-    /** The DER encoded CMS taken from `/Contents`. */
+    /** Hex-decoded `/Contents`, including any padding after the CMS container. */
     container: Uint8Array;
 
     /** The two byte ranges concatenated: precisely the bytes the signature covers. */
     signedBytes: Uint8Array;
 
+    /** Detached signature format from `/SubFilter`, without the leading slash. */
     subFilter: string;
 }
 
+/** Localized prompt to upload the original PDF when the signature cannot be read. */
 export function unreadableSignature(): string {
     return $t('De digitale ondertekening van dit bestand is onleesbaar. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.');
 }
@@ -99,10 +109,10 @@ function readName(bytes: Uint8Array, from: number): string | null {
  * exposes far less code to an untrusted file.
  *
  * Coverage is the central check: the two signed ranges must end exactly at the end of the file, and
- * the gap between them must be exactly the `/Contents` hex span. Together that means nothing was
- * appended, removed or changed after signing, an incremental update included.
+ * the gap between them must be exactly the `/Contents` hex span. This rules out unsigned
+ * incremental updates. Only `verifyPdfSignature` checks the bytes against the signature.
  *
- * Throws a `SimpleError` when the file carries no usable signature.
+ * @throws `SimpleError` when the file does not have exactly one supported, full-coverage signature.
  */
 export function locatePdfSignature(bytes: Uint8Array): LocatedPdfSignature {
     if (!startsWithAscii(bytes, '%PDF-', 0)) {

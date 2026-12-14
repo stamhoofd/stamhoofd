@@ -1,9 +1,16 @@
+/**
+ * Exercises the public verifier with synthetic signatures, checking the signing time
+ * and validated path as well as rejection of modified documents and untrusted signers.
+ *
+ * @module
+ */
+
 import { isSimpleError } from '@stamhoofd/common-errors';
 import type { SimpleError } from '@stamhoofd/common-errors';
 import { beforeAll, describe, expect, test } from 'vitest';
 
 import { getSpkiHash } from '../src/Certificates.js';
-import { verifyPdfSignature } from '../src/verifyPdfSignature.js';
+import { verifyPdfSignature } from '../src/index.js';
 import type { TestChain } from '../src/testing/SignedPdfBuilder.js';
 import { TEST_SIGNER_COMMON_NAME, TEST_SIGNER_ORGANIZATION, TEST_SIGNER_ORGANIZATION_IDENTIFIER, createSignedPdf, createTestChain, issueCertificate, toPem } from '../src/testing/SignedPdfBuilder.js';
 
@@ -374,12 +381,8 @@ describe('verifyPdfSignature', () => {
         await expectFailure(broken, 'malformed_signature_container');
     });
 
-    /**
-     * The CMS certificate set sits inside `/Contents`, which the byte range leaves out, so it is the
-     * one part of a genuine document that can be edited without breaking the signature. Nothing here
-     * may therefore be believed because it is present and looks right: what counts is the path that
-     * validated to the pinned anchor.
-     */
+    // The signed ranges exclude the CMS certificate set in `/Contents`. Only the path that
+    // validates to the pinned anchor is trustworthy, even when other certificates look genuine.
     describe('a decoy certificate in the signature container', () => {
         async function expectGenuinePath(bytes: Uint8Array) {
             const { certificatePath } = await verifyPdfSignature(bytes, chain.policy);

@@ -1,3 +1,10 @@
+/**
+ * Pins the organization and certificate chain for Belgian judicial records independently
+ * of the certificates supplied in the uploaded PDF.
+ *
+ * @module
+ */
+
 import type { PdfSignaturePolicy } from './PdfSignaturePolicy.js';
 
 /**
@@ -40,19 +47,20 @@ export const GLOBALSIGN_DOCUMENT_SIGNING_ROOT_R45_PEM
         + 'Rn7JhIJYRobXTF+4bZk=\n'
         + '-----END CERTIFICATE-----\n';
 
+/** Shared pins for Belgian FOD Justitie extracts, with a 1 MiB input limit. Copy before customizing. */
 export const FOD_JUSTITIE_SIGNATURE_POLICY: PdfSignaturePolicy = {
-    /** The VAT number of FOD Justitie. */
+    // The VAT number of FOD Justitie.
     signerOrganizationIdentifier: 'VATBE-0308357753',
 
     trustAnchorPem: GLOBALSIGN_DOCUMENT_SIGNING_ROOT_R45_PEM,
 
-    /** GlobalSign Document Signing Root R45 */
+    // GlobalSign Document Signing Root R45
     trustAnchorSpkiHash: 'btDb2Vni7L6DI5gWCCb2Au5EHhqW8BVXm/OmcpKmDT4=',
 
     intermediateSpkiHashes: [
-        /** GlobalSign R45 AATL Root CA 2020, cross signed by the anchor */
+        // GlobalSign R45 AATL Root CA 2020, cross signed by the anchor
         'YYwt/weuIJ/XnAZWL4qYeoq6hL+A1z5bCNWtoVP3Ook=',
-        /** GlobalSign GCC R45 AATL CA 2020, the issuer of the FOD Justitie certificate */
+        // GlobalSign GCC R45 AATL CA 2020, the issuer of the FOD Justitie certificate
         '3sf39Oyj72N3CQ7MAwRYNOEpzRmJb/XLdDdG3ZGaPXM=',
     ],
 

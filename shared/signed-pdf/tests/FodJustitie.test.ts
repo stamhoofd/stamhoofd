@@ -1,3 +1,10 @@
+/**
+ * Checks that the FOD Justitie shortcut preserves the verifier’s error code and
+ * keeps the signer’s name out of the message shown to the uploader.
+ *
+ * @module
+ */
+
 import { isSimpleError } from '@stamhoofd/common-errors';
 import type { SimpleError } from '@stamhoofd/common-errors';
 import { describe, expect, test } from 'vitest';
