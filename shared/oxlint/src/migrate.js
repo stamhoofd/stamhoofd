@@ -8,6 +8,12 @@ import compat from './compat.js';
 const eslintRequire = createRequire(import.meta.resolve('eslint-plugin-stamhoofd'));
 const plugins = Object.assign({}, ...Object.values(stamhoofd.configs).flat().map(config => config.plugins));
 const aliases = {
+    'jsdoc/require-file-overview': 'jsdoc-js',
+    'jsdoc/require-description': 'jsdoc-js',
+    'jsdoc/require-jsdoc': 'jsdoc-js',
+    'jsdoc/check-param-names': 'jsdoc-js',
+    'jsdoc/no-types': 'jsdoc-js',
+    'jsdoc/no-blank-blocks': 'jsdoc-js',
     'unicorn/no-unsafe-json-serialization': 'unicorn-js',
     'import/no-extraneous-dependencies': 'import-js',
     'import/no-relative-packages': 'import-js',
@@ -17,11 +23,12 @@ const aliases = {
     'no-octal': 'eslint-js',
     'no-unsafe-optional-chaining': 'eslint-js',
 };
-const extraPlugins = Object.fromEntries(Object.entries({ 'unicorn-js': plugins.unicorn, 'import-js': plugins.import, 'node-js': plugins.n, 'eslint-js': compat }).map(([name, plugin]) => [name, {
+const extraPlugins = Object.fromEntries(Object.entries({ 'jsdoc-js': plugins.jsdoc, 'unicorn-js': plugins.unicorn, 'import-js': plugins.import, 'node-js': plugins.n, 'eslint-js': compat }).map(([name, plugin]) => [name, {
     ...plugin,
     meta: { ...plugin.meta, name: `eslint-plugin-${name}` },
 }]));
 const pluginPaths = {
+    'jsdoc-js': eslintRequire.resolve('eslint-plugin-jsdoc'),
     'unicorn-js': eslintRequire.resolve('eslint-plugin-unicorn'),
     'import-js': eslintRequire.resolve('eslint-plugin-import'),
     'node-js': eslintRequire.resolve('eslint-plugin-n'),

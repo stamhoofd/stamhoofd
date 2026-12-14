@@ -8,6 +8,23 @@ The presets exclude whole Oxc-owned packages through `src/ownership.js`, includi
 when invoked from nested package directories. See the
 [shared Oxlint guide](../oxlint/README.md) for policy reuse and package migration.
 
+## Library checks
+
+Spread `...eslint.configs.library` from `eslint-plugin-stamhoofd` after the package’s
+existing preset. For Oxlint, pass the combined array to `createOxlintConfig`.
+Add a package [tsdoc.json](../object-differ/tsdoc.json) with the required `$schema`
+and a relative `extends` path to the [root configuration](../../tsdoc.json).
+`tsdoc/syntax` validates TSDoc; selected `jsdoc` rules
+check coverage, summaries and parameter names. The package overview belongs in
+`index.ts` or `src/index.ts`. Adjust the entry point override for other layouts.
+Review re-exports and indirectly exposed types manually.
+The typing override covers `index.ts` and `src/**/*.ts`; adjust `files` if the
+library has other source roots.
+
+The final override relaxes annotation and mock-related checks for `*.test.ts`,
+`*.spec.ts` and TypeScript files under `tests/`. Keep exported testing utilities
+outside those paths. Ensure the package’s `typecheck` script checks `tsconfig.test.json`.
+
 ## Formatting
 
 `pnpm stam check format` uses the syntax-only runner in `bin/format.mjs`. It retains

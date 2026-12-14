@@ -1,5 +1,7 @@
 # Development do’s and don’ts
 
+For reusable TypeScript packages, follow [Writing and reviewing TypeScript libraries](libraries.md).
+
 #### ✅ Ask questions early and often
 
 > External contributors can ask questions in Slack (invitation only) or via email at support@stamhoofd.be

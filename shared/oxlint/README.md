@@ -23,6 +23,7 @@ upstream JS plugins. Compatibility aliases retain these upstream rules:
 | `unicorn/no-unsafe-json-serialization`                                             | `unicorn-js/no-unsafe-json-serialization` |
 | `import/no-extraneous-dependencies`                                                | `import-js/no-extraneous-dependencies`    |
 | `import/no-relative-packages`                                                      | `import-js/no-relative-packages`          |
+| Library documentation rules from `eslint-plugin-jsdoc`                             | The same rules under `jsdoc-js/`          |
 | `n/file-extension-in-import`                                                       | `node-js/file-extension-in-import`        |
 | `no-restricted-imports`, `no-dupe-args`, `no-octal`, `no-unsafe-optional-chaining` | The same rule under `eslint-js/`          |
 
