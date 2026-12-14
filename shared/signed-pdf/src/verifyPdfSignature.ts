@@ -119,7 +119,10 @@ export interface VerifiedPdfSignature {
  * own limit, which differs per caller. A signature dated in the future is still refused, since that
  * is the signature failing to be coherent rather than a limit being exceeded.
  *
- * Throws a `SimpleError` on every rejection.
+ * @param bytes - The whole file, exactly as it was received.
+ * @param policy - The signer to accept.
+ * @throws A `SimpleError` with status 400 on every rejection. Its `code` says which check failed and
+ * its `human` message can be shown to the person who uploaded the file.
  */
 export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignaturePolicy): Promise<VerifiedPdfSignature> {
     if (bytes.length > policy.maximumFileSize) {
