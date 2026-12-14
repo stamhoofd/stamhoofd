@@ -18,6 +18,8 @@ Two things keep it that way:
   every new name used by a caller? ([B1](#b1-is-each-public-name-needed))
 - Does each new comment tell you something you could not read from the signature?
   ([B2](#b2-does-the-tsdoc-say-something-the-signature-does-not))
+- Can you tell from the README alone what to call and what comes back? Does each term you had to
+  look up appear in it? ([B3](#b3-can-someone-who-does-not-know-the-domain-follow-the-readme))
 - Was a rule of the preset disabled on a line? Then ask why.
 
 ## B0. Does a new library use the `library` preset?
@@ -53,3 +55,37 @@ switches it on when its code follows the rules.
   should not exist.
 
 Internal code: comment a decision someone would otherwise undo, nothing else.
+
+## B3. Can someone who does not know the domain follow the README?
+
+Same order in every library. Stop as soon as the library is explained.
+
+1. **What it is for and when to use it.** Two or three sentences without jargon.
+2. **The smallest working example**, importing from the package name.
+3. **What you get back and what can fail.**
+4. **The domain knowledge you need, and no more.** Only for libraries that need it.
+5. **What it does not do.** The limits a caller would otherwise assume are covered.
+6. **Less common use.**
+7. **References.** The sources the code follows: RFCs, standards, official documentation. Say per
+   link what it is used for.
+8. **Tests.** How to run them and anything unusual about them.
+
+How far to go depends on the library:
+
+- **A simple library** stops after step 3. If the README needs more, the API is probably too large.
+- **A library in a hard domain** (`signed-pdf`) gets a short primer: "A PDF signature in five
+  sentences". It defines only the terms the reader meets in the API and in the error codes. It is
+  not a course on cryptography.
+- **A library built on another technology** does not explain that technology again. It says in one
+  or two sentences what the reader needs from it, and links to the official documentation for the
+  rest.
+
+Rules that keep it readable:
+
+- Define a term the first time it appears, then keep using that exact term.
+- Explain _why_ for the choices a reader would question. "Revocation is not checked here, because
+  it needs a network request and this package also runs in the browser."
+- Link to a trustworthy source where a rule comes from outside: an RFC, a standard, the site of the
+  authority. Not a blog post or a forum answer.
+- When errors have codes, list them next to the question they answer.
+- Internal design does not go in the README. It goes next to the code.
