@@ -96,8 +96,8 @@ export class StripeAccount extends QueryableModel {
             capabilities: new Map(
                 Object.entries<'active' | 'pending' | 'inactive'>(account.capabilities ?? {}),
             ),
-            requirements: Requirements.create(account.requirements),
-            future_requirements: Requirements.create(account.future_requirements),
+            requirements: Requirements.create(account.requirements ?? {}),
+            future_requirements: Requirements.create(account.future_requirements ?? {}),
             settings: StripeMetaAccountSettings.create({
                 dashboard: account.settings?.dashboard
                     ? StripeMetaAccountDashboardSettings.create(account.settings?.dashboard)

@@ -3,6 +3,17 @@ import { PaymentMethod, Version } from '@stamhoofd/structures';
 import { StripeAccount } from './StripeAccount.js';
 
 describe('Model.StripeAccount', () => {
+    test('defaults missing Stripe requirements and keeps supplied deadlines', () => {
+        const model = new StripeAccount();
+        model.setMetaFromStripeAccount({});
+        expect(model.meta.requirements.currently_due).toEqual([]);
+        expect(model.meta.future_requirements.current_deadline).toBeNull();
+
+        model.setMetaFromStripeAccount({ requirements: { current_deadline: 1800000000 } });
+        expect(model.meta.requirements.current_deadline).toBe(1800000000);
+        expect(model.meta.future_requirements.current_deadline).toBeNull();
+    });
+
     test('converts Stripe capabilities to a Map without changing the external blob', () => {
         const account = {
             charges_enabled: true,
