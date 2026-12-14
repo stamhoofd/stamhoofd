@@ -1,4 +1,5 @@
-import { logs, type LogRecord } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
+import type { LogRecord } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Document, DocumentTemplateFactory, Organization } from '@stamhoofd/models';
 import { render } from '@stamhoofd/models/helpers/Handlebars.js';

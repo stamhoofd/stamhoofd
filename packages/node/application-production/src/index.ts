@@ -1,15 +1,12 @@
 import { SeverityNumber } from '@opentelemetry/api';
-import {
-    runApplication,
-    runApplicationCommand,
-    initializeTelemetry,
-    type Application,
-} from '@stamhoofd/node-application';
+import { runApplication, runApplicationCommand, initializeTelemetry } from '@stamhoofd/node-application';
+import type { Application } from '@stamhoofd/node-application';
 import { collectorTraces, productionSampler } from './traces.js';
 import { localLogs } from './local-logs.js';
 import { prometheusReader } from '@stamhoofd/node-application/prometheus';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
-import { BatchLogRecordProcessor, type LogRecordProcessor } from '@opentelemetry/sdk-logs';
+import { BatchLogRecordProcessor } from '@opentelemetry/sdk-logs';
+import type { LogRecordProcessor } from '@opentelemetry/sdk-logs';
 
 function collectorLogs(): LogRecordProcessor | undefined {
     if (!process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT) return;

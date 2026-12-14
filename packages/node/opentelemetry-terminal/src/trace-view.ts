@@ -1,4 +1,5 @@
-import { Chalk, type ChalkInstance } from 'chalk';
+import { Chalk } from 'chalk';
+import type { ChalkInstance } from 'chalk';
 import { stripVTControlCharacters } from 'node:util';
 import { traceReference } from './trace-reference.js';
 

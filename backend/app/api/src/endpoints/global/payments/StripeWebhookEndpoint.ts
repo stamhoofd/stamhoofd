@@ -13,10 +13,8 @@ import {
 import { isDebouncedError, QueueHandler } from '@stamhoofd/queues';
 import Stripe from 'stripe';
 
-import {
-    recordStripeWebhookOutcome,
-    type StripeWebhookOutcome,
-} from '../../../helpers/PaymentMetrics.js';
+import { recordStripeWebhookOutcome } from '../../../helpers/PaymentMetrics.js';
+import type { StripeWebhookOutcome } from '../../../helpers/PaymentMetrics.js';
 import { StripeHelper } from '../../../helpers/StripeHelper.js';
 import { PaymentService } from '../../../services/PaymentService.js';
 import { AuditLog, AuditLogSource } from '@stamhoofd/structures';

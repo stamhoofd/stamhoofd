@@ -2,7 +2,8 @@ import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
 import { logs, SeverityNumber } from '@opentelemetry/api';
 // Nightly settlement sync for all providers. Everything is an upsert and synced payouts are
 // skipped, so the windowed re-walk is cheap.
-import { registerCron, type CronJobResult } from '@stamhoofd/crons';
+import { registerCron } from '@stamhoofd/crons';
+import type { CronJobResult } from '@stamhoofd/crons';
 import { Email } from '@stamhoofd/email';
 import { Settlement } from '@stamhoofd/models/models/Settlement.js';
 import { QueueHandler } from '@stamhoofd/queues';

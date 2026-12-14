@@ -3,7 +3,8 @@ import { promises as fs } from 'fs';
 import type http from 'http';
 
 import { Response } from './Response.js';
-import { Endpoint, type OnRouteMatch } from './Endpoint.js';
+import { Endpoint } from './Endpoint.js';
+import type { OnRouteMatch } from './Endpoint.js';
 import type { Request } from './Request.js';
 import type { DecodedRequest } from './DecodedRequest.js';
 

@@ -1,5 +1,6 @@
 import { Platform } from '@stamhoofd/models';
-import { SQL, type SQLWhere } from '@stamhoofd/node-sql';
+import { SQL } from '@stamhoofd/node-sql';
+import type { SQLWhere } from '@stamhoofd/node-sql';
 import { PaymentProvider } from '@stamhoofd/structures';
 import { SettlementStatus } from '@stamhoofd/structures/settlements/SettlementStatus.js';
 

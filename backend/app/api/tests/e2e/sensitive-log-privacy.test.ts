@@ -1,4 +1,5 @@
-import { logs, SeverityNumber, type LogRecord } from '@opentelemetry/api';
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import type { LogRecord } from '@opentelemetry/api';
 import { I18n } from '@stamhoofd/backend-i18n';
 import { Email, EmailMocker } from '@stamhoofd/email';
 import {

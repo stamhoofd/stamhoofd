@@ -20,11 +20,8 @@ import { onApplicationMeter } from '@stamhoofd/node-application/metrics';
 import type { SQLWhere } from '@stamhoofd/node-sql';
 import { SQL, SQLAlias, SQLCount, SQLSelectAs } from '@stamhoofd/node-sql';
 import { PaymentMethod, PaymentMethodHelper, PaymentType } from '@stamhoofd/structures';
-import {
-    type PaymentExpiryCutoffs,
-    PaymentService,
-    pendingPaymentStatuses,
-} from '../services/PaymentService.js';
+import { PaymentService, pendingPaymentStatuses } from '../services/PaymentService.js';
+import type { PaymentExpiryCutoffs } from '../services/PaymentService.js';
 import { getProblemSettlementFilters } from './helpers/settlementCriteria.js';
 import { maxBacklogSnapshotAgeMs } from './helpers/backlogMetrics.js';
 

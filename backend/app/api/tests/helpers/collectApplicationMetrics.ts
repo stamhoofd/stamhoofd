@@ -1,4 +1,5 @@
-import { MeterProvider, type MetricData } from '@opentelemetry/sdk-metrics';
+import { MeterProvider } from '@opentelemetry/sdk-metrics';
+import type { MetricData } from '@opentelemetry/sdk-metrics';
 import { setApplicationMeter } from '@stamhoofd/node-application/metrics';
 import { ApplicationPrometheusExporter } from '@stamhoofd/node-application/prometheus';
 

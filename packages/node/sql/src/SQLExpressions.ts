@@ -6,7 +6,8 @@ import type {
     SQLQuery,
 } from './SQLExpression.js';
 import { joinSQLQuery } from './SQLExpression.js';
-import { SQLSelectBase, type SQLJoinExpression } from './SQLQueryContracts.js';
+import { SQLSelectBase } from './SQLQueryContracts.js';
+import type { SQLJoinExpression } from './SQLQueryContracts.js';
 
 export type SQLScalarValue = string | number | boolean | Date;
 export type SQLDynamicExpression = SQLScalarValue | SQLScalarValue[] | null | SQLExpression;

@@ -1,4 +1,5 @@
-import { logs, type LogRecord } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
+import type { LogRecord } from '@opentelemetry/api';
 import { Column, Database } from '@stamhoofd/node-database';
 import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray, PatchMap } from '@stamhoofd/common-encoding';

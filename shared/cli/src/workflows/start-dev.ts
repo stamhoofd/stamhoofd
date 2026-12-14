@@ -2,7 +2,8 @@ import { markSpanFailed, withSpan } from '@stamhoofd/common-opentelemetry-decora
 import { context as otelContext, propagation } from '@opentelemetry/api';
 import { openDevEventChannel } from '@stamhoofd/node-dev-tools/channel';
 import { DevLifecycle } from '../runtime/dev-lifecycle.js';
-import { startDevTraceView, type TraceDetail } from '../runtime/dev-trace-view.js';
+import { startDevTraceView } from '../runtime/dev-trace-view.js';
+import type { TraceDetail } from '../runtime/dev-trace-view.js';
 import { processError } from '@stamhoofd/node-opentelemetry-process';
 import { execResult } from '../runtime/process.js';
 import { getCliTelemetry, withCliCleanup } from '../runtime/telemetry.js';

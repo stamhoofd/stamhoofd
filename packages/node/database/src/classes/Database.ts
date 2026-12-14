@@ -5,7 +5,8 @@ import type { Histogram } from '@opentelemetry/api';
 import fs from 'fs';
 import { AsyncLocalStorage } from 'async_hooks';
 import mysql from 'mysql2/promise';
-import { DatabasePoolMetrics, type PoolRole } from './DatabasePoolMetrics.js';
+import { DatabasePoolMetrics } from './DatabasePoolMetrics.js';
+import type { PoolRole } from './DatabasePoolMetrics.js';
 import type { DatabaseStoredValue } from './DatabaseStoredValue.js';
 
 const logger = logs.getLogger('@stamhoofd/node-database');

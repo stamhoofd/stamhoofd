@@ -1,7 +1,9 @@
 import { DeleteMessageCommand, ReceiveMessageCommand, SQSClient } from '@aws-sdk/client-sqs';
-import { logs, SeverityNumber, type Counter } from '@opentelemetry/api';
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import type { Counter } from '@opentelemetry/api';
 import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
-import { registerCron, type CronJobResult } from '@stamhoofd/crons';
+import { registerCron } from '@stamhoofd/crons';
+import type { CronJobResult } from '@stamhoofd/crons';
 import { Email, EmailAddress } from '@stamhoofd/email';
 import { AuditLog, Email as EmailModel, EmailRecipient, Organization } from '@stamhoofd/models';
 import { onApplicationMeter } from '@stamhoofd/node-application/metrics';

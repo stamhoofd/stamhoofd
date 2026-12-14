@@ -1,4 +1,5 @@
-import { runApplication as run, type ApplicationLifecycle } from '@stamhoofd/node-application';
+import { runApplication as run } from '@stamhoofd/node-application';
+import type { ApplicationLifecycle } from '@stamhoofd/node-application';
 import { initializeTelemetry } from './telemetry.js';
 
 export function runApplication<T>(

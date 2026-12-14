@@ -1,5 +1,6 @@
 import type { Attributes } from '@opentelemetry/api';
-import { DataPointType, type MetricData } from '@opentelemetry/sdk-metrics';
+import { DataPointType } from '@opentelemetry/sdk-metrics';
+import type { MetricData } from '@opentelemetry/sdk-metrics';
 import { startPaymentProviderRequest } from '@stamhoofd/models/helpers/paymentProviderRequest.js';
 import {
     BuckarooPayment,

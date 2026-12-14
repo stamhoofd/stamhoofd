@@ -1,12 +1,7 @@
-import { type PendingQueueItems, QueueMetrics } from '@stamhoofd/node-application/queue-metrics';
-import {
-    context,
-    logs,
-    SeverityNumber,
-    type Span,
-    SpanStatusCode,
-    trace,
-} from '@opentelemetry/api';
+import { QueueMetrics } from '@stamhoofd/node-application/queue-metrics';
+import type { PendingQueueItems } from '@stamhoofd/node-application/queue-metrics';
+import { context, logs, SeverityNumber, SpanStatusCode, trace } from '@opentelemetry/api';
+import type { Span } from '@opentelemetry/api';
 import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
 import { AsyncLocalStorage } from 'node:async_hooks';
 

@@ -1,4 +1,5 @@
-import { logs, type LogRecord } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
+import type { LogRecord } from '@opentelemetry/api';
 import { Email, EmailMocker } from '@stamhoofd/email';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { withApplicationMetrics } from '../../tests/helpers/collectApplicationMetrics.js';

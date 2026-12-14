@@ -1,5 +1,6 @@
 import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
-import { registerCron, type CronJobResult } from '@stamhoofd/crons';
+import { registerCron } from '@stamhoofd/crons';
+import type { CronJobResult } from '@stamhoofd/crons';
 import { refreshStatisticsCompletionMetrics } from './sync-completion-metrics.js';
 import { runStatisticsCycle } from './sync.js';
 

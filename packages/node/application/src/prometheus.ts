@@ -1,10 +1,6 @@
 import { PrometheusExporter } from '@opentelemetry/exporter-prometheus';
-import {
-    AggregationTemporality,
-    type CollectionResult,
-    InstrumentType,
-    type MetricCollectOptions,
-} from '@opentelemetry/sdk-metrics';
+import { AggregationTemporality, InstrumentType } from '@opentelemetry/sdk-metrics';
+import type { CollectionResult, MetricCollectOptions } from '@opentelemetry/sdk-metrics';
 
 /**
  * Serves application metrics when Prometheus requests `/metrics` (a scrape).

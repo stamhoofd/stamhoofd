@@ -12,9 +12,11 @@
  * @packageDocumentation
  */
 import type { Counter } from '@opentelemetry/api';
-import { isSimpleError, isSimpleErrors, type SimpleError } from '@stamhoofd/common-errors';
+import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
+import type { SimpleError } from '@stamhoofd/common-errors';
 import { onApplicationMeter } from '@stamhoofd/node-application/metrics';
-import { PaymentStatus, type OrderResponse, type RegisterResponse } from '@stamhoofd/structures';
+import { PaymentStatus } from '@stamhoofd/structures';
+import type { OrderResponse, RegisterResponse } from '@stamhoofd/structures';
 
 import { observeAsyncMethod } from './observeAsyncMethod.js';
 import { StaleCheckoutError } from './StaleCheckoutError.js';

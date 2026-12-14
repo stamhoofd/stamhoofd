@@ -9,12 +9,8 @@ import {
     RegisterResponse,
 } from '@stamhoofd/structures';
 import { withApplicationMetrics } from '../../tests/helpers/collectApplicationMetrics.js';
-import {
-    type CheckoutFlow,
-    type CheckoutOutcome,
-    recordRegistrationCheckout,
-    recordWebshopCheckout,
-} from './CheckoutMetrics.js';
+import { recordRegistrationCheckout, recordWebshopCheckout } from './CheckoutMetrics.js';
+import type { CheckoutFlow, CheckoutOutcome } from './CheckoutMetrics.js';
 
 class Checkout {
     @recordWebshopCheckout

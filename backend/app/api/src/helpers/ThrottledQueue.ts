@@ -1,4 +1,5 @@
-import { QueueMetrics, type PendingQueueItems } from '@stamhoofd/node-application/queue-metrics';
+import { QueueMetrics } from '@stamhoofd/node-application/queue-metrics';
+import type { PendingQueueItems } from '@stamhoofd/node-application/queue-metrics';
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { Database } from '@stamhoofd/node-database';

@@ -1,4 +1,5 @@
-import { type Counter, logs, SeverityNumber } from '@opentelemetry/api';
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import type { Counter } from '@opentelemetry/api';
 import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import { I18n } from '@stamhoofd/backend-i18n/I18n';
 import { onApplicationMeter } from '@stamhoofd/node-application/metrics';

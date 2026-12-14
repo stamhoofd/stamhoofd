@@ -1,6 +1,8 @@
-import { subscribeDevSpans, type DevSpan } from '@stamhoofd/node-dev-tools/spans';
+import { subscribeDevSpans } from '@stamhoofd/node-dev-tools/spans';
+import type { DevSpan } from '@stamhoofd/node-dev-tools/spans';
 import type { ChalkInstance } from 'chalk';
-import { createTraceView, type TraceViewOptions } from '@stamhoofd/node-opentelemetry-terminal';
+import { createTraceView } from '@stamhoofd/node-opentelemetry-terminal';
+import type { TraceViewOptions } from '@stamhoofd/node-opentelemetry-terminal';
 export { traceDetails, type TraceDetail } from '@stamhoofd/node-opentelemetry-terminal';
 import { SpanStatusCode } from '@opentelemetry/api';
 export const devCaptureSelectors = [

@@ -1,4 +1,5 @@
-import { PutObjectCommand, type PutObjectCommandOutput, S3Client } from '@aws-sdk/client-s3';
+import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import type { PutObjectCommandOutput } from '@aws-sdk/client-s3';
 import { context, propagation, SpanStatusCode, trace } from '@opentelemetry/api';
 import { initializeTelemetry } from '@stamhoofd/node-application';
 import { putObject } from '@stamhoofd/node-s3';

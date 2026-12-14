@@ -1,4 +1,5 @@
-import { initializeTelemetry, runApplication, type Application } from '@stamhoofd/node-application';
+import { initializeTelemetry, runApplication } from '@stamhoofd/node-application';
+import type { Application } from '@stamhoofd/node-application';
 import { terminalLogs } from '@stamhoofd/node-opentelemetry-terminal/application-logs';
 import { localTraces } from './local-traces.js';
 

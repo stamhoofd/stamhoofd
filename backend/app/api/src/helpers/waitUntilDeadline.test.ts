@@ -1,4 +1,5 @@
-import { logs, SeverityNumber, type LogRecord } from '@opentelemetry/api';
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import type { LogRecord } from '@opentelemetry/api';
 import { sleep } from '@stamhoofd/utility';
 import { waitUntilDeadline } from './waitUntilDeadline.js';
 

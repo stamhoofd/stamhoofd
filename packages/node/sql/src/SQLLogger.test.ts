@@ -1,4 +1,5 @@
-import { SeverityNumber, type LogRecord } from '@opentelemetry/api';
+import { SeverityNumber } from '@opentelemetry/api';
+import type { LogRecord } from '@opentelemetry/api';
 import { afterEach, expect, it, vi } from 'vitest';
 import { SQLLogger } from './SQLLogger.js';
 

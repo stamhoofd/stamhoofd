@@ -1,4 +1,5 @@
-import { SeverityNumber, type LogRecord } from '@opentelemetry/api';
+import { SeverityNumber } from '@opentelemetry/api';
+import type { LogRecord } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { QueueHandler } from './QueueHandler.js';

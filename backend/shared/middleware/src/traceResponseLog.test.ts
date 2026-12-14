@@ -1,12 +1,5 @@
-import {
-    context,
-    isSpanContextValid,
-    logs,
-    SeverityNumber,
-    type SpanContext,
-    trace,
-    TraceFlags,
-} from '@opentelemetry/api';
+import { context, isSpanContextValid, logs, SeverityNumber, trace, TraceFlags } from '@opentelemetry/api';
+import type { SpanContext } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import {
     InMemoryLogRecordExporter,
@@ -14,7 +7,8 @@ import {
     SimpleLogRecordProcessor,
 } from '@opentelemetry/sdk-logs';
 import { AlwaysOffSampler, TracerProvider } from '@opentelemetry/sdk-trace';
-import { Endpoint, type Request, Router, RouterServer } from '@stamhoofd/node-endpoints';
+import { Endpoint, Router, RouterServer } from '@stamhoofd/node-endpoints';
+import type { Request } from '@stamhoofd/node-endpoints';
 import { EventEmitter, once } from 'node:events';
 import { createServer } from 'node:http';
 import { expect, it } from 'vitest';

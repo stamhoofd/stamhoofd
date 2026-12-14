@@ -156,4 +156,5 @@ describe('SES recipient email addresses', () => {
         expect(emailAddress?.markedAsSpam).toBe(true);
     });
 });
-import { logs, SeverityNumber, type LogRecord } from '@opentelemetry/api';
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import type { LogRecord } from '@opentelemetry/api';

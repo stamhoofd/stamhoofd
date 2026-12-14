@@ -1,4 +1,5 @@
-import { logs, type LogRecord } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
+import type { LogRecord } from '@opentelemetry/api';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { Database } from './Database.js';

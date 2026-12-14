@@ -19,7 +19,8 @@ import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import type {
     MemberWithUsersAndRegistrations,
     MemberWithUsersRegistrationsAndGroups,
-} from '@stamhoofd/models';
+
+    Registration} from '@stamhoofd/models';
 import {
     AuditLog,
     Group,
@@ -30,7 +31,6 @@ import {
     Organization,
     Platform,
     RateLimiter,
-    Registration,
     RegistrationPeriod,
 } from '@stamhoofd/models';
 import { DocumentService } from '../../../services/DocumentService.js';

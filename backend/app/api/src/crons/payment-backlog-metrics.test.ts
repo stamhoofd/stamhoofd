@@ -1,4 +1,5 @@
-import { DataPointType, type MetricData } from '@opentelemetry/sdk-metrics';
+import { DataPointType } from '@opentelemetry/sdk-metrics';
+import type { MetricData } from '@opentelemetry/sdk-metrics';
 import { OrganizationFactory, Payment, Platform } from '@stamhoofd/models';
 import { Database } from '@stamhoofd/node-database';
 import { PaymentMethod, PaymentProvider, PaymentStatus, PaymentType } from '@stamhoofd/structures';

@@ -1,7 +1,9 @@
-import { DataPointType, type MetricData } from '@opentelemetry/sdk-metrics';
+import { DataPointType } from '@opentelemetry/sdk-metrics';
+import type { MetricData } from '@opentelemetry/sdk-metrics';
 import { OrganizationFactory, Payment, StripePaymentIntent } from '@stamhoofd/models';
 import { Database } from '@stamhoofd/node-database';
-import { Request, type Response } from '@stamhoofd/node-endpoints';
+import { Request } from '@stamhoofd/node-endpoints';
+import type { Response } from '@stamhoofd/node-endpoints';
 import { PaymentMethod, PaymentProvider, PaymentStatus } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import Stripe from 'stripe';

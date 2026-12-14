@@ -1,18 +1,13 @@
-import { context, SpanKind, SpanStatusCode, trace, type SpanContext } from '@opentelemetry/api';
+import { context, SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
+import type { SpanContext } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import {
     InMemorySpanExporter,
     SimpleSpanProcessor,
     TracerProvider,
 } from '@opentelemetry/sdk-trace';
-import {
-    type DecodedRequest,
-    Endpoint,
-    type Request,
-    Response,
-    Router,
-    RouterServer,
-} from '@stamhoofd/node-endpoints';
+import { Endpoint, Response, Router, RouterServer } from '@stamhoofd/node-endpoints';
+import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { EventEmitter, once } from 'node:events';
 import { createServer, get } from 'node:http';
 import { Readable } from 'node:stream';

@@ -1,7 +1,8 @@
 import { observeHttpServer } from '@stamhoofd/node-application/http-metrics';
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
-import { waitForListening, type ApplicationLifecycle } from '@stamhoofd/node-application';
+import { waitForListening } from '@stamhoofd/node-application';
+import type { ApplicationLifecycle } from '@stamhoofd/node-application';
 import {
     CORSPreflightEndpoint,
     matchedEndpointName,

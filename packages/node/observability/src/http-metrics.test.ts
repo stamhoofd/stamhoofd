@@ -1,5 +1,6 @@
 import { once } from 'node:events';
-import { createServer, type ServerResponse } from 'node:http';
+import { createServer } from 'node:http';
+import type { ServerResponse } from 'node:http';
 import { expect, it, vi } from 'vitest';
 import { observeHttpServer } from '@stamhoofd/node-application/http-metrics';
 import { initializeTelemetry } from './telemetry.js';

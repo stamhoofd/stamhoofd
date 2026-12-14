@@ -1,5 +1,6 @@
 import { createHistogram, monitorEventLoopDelay } from 'node:perf_hooks';
-import { DataPointType, MeterProvider, type MetricData } from '@opentelemetry/sdk-metrics';
+import { DataPointType, MeterProvider } from '@opentelemetry/sdk-metrics';
+import type { MetricData } from '@opentelemetry/sdk-metrics';
 import { afterEach, expect, it, vi } from 'vitest';
 import { runApplication } from './application.js';
 import { setApplicationMeter } from './metrics.js';

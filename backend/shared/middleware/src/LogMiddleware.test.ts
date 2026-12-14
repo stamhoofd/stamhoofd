@@ -1,9 +1,11 @@
-import { SeverityNumber, type LogRecord } from '@opentelemetry/api';
+import { SeverityNumber } from '@opentelemetry/api';
+import type { LogRecord } from '@opentelemetry/api';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { expect, it, vi } from 'vitest';
-import { Endpoint, type Request, Router, RouterServer, Response } from '@stamhoofd/node-endpoints';
+import { Endpoint, Router, RouterServer, Response } from '@stamhoofd/node-endpoints';
+import type { Request } from '@stamhoofd/node-endpoints';
 import { registerHttpRequestLogs } from './LogMiddleware.js';
 import { traceHttpRequest } from './traceHttpRequest.js';
 

@@ -1,6 +1,7 @@
 import { stripVTControlCharacters } from 'node:util';
 import { channel } from 'node:diagnostics_channel';
-import { maxDevTraceSpans, type DevSpan } from '@stamhoofd/node-dev-tools/spans';
+import { maxDevTraceSpans } from '@stamhoofd/node-dev-tools/spans';
+import type { DevSpan } from '@stamhoofd/node-dev-tools/spans';
 import { createDevEmitter } from '@stamhoofd/node-dev-tools/events';
 import { afterEach, expect, it, vi } from 'vitest';
 import { startDevTraceView } from './dev-trace-view.js';

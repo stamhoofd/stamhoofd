@@ -1,15 +1,7 @@
-import {
-    context,
-    type Context,
-    createContextKey,
-    ROOT_CONTEXT,
-    type Span,
-    type SpanContext,
-    SpanKind,
-    SpanStatusCode,
-    trace,
-} from '@opentelemetry/api';
-import { Request, type RouterServer } from '@stamhoofd/node-endpoints';
+import { context, createContextKey, ROOT_CONTEXT, SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
+import type { Context, Span, SpanContext } from '@opentelemetry/api';
+import { Request } from '@stamhoofd/node-endpoints';
+import type { RouterServer } from '@stamhoofd/node-endpoints';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { boundedHttpMethod } from './httpMethod.js';
 import { onHttpResponseEnd } from './onHttpResponseEnd.js';

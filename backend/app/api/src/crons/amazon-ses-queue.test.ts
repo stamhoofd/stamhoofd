@@ -1,9 +1,5 @@
-import {
-    DeleteMessageCommand,
-    ReceiveMessageCommand,
-    SQSClient,
-    type Message,
-} from '@aws-sdk/client-sqs';
+import { DeleteMessageCommand, ReceiveMessageCommand, SQSClient } from '@aws-sdk/client-sqs';
+import type { Message } from '@aws-sdk/client-sqs';
 import { DataPointType } from '@opentelemetry/sdk-metrics';
 import { setExceptionReporter, SimpleError } from '@stamhoofd/common-errors';
 import { Organization } from '@stamhoofd/models';

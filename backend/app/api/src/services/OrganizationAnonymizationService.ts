@@ -1,11 +1,12 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
+import type {
+    Organization} from '@stamhoofd/models';
 import {
     BalanceItem,
     Invoice,
     MollieToken,
     Order,
-    Organization,
     Payment,
     Platform,
     STInvoice,
