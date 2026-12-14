@@ -198,7 +198,7 @@ export class BelcotaxSubmissionService {
         return result;
     }
 
-    private static async getEnabledOrganizationIds(organizationIds: string[]) {
+    static async getEnabledOrganizationIds(organizationIds: string[]) {
         const ids = [...new Set(organizationIds)];
         const platform = await Platform.getSharedStruct();
         if (platform.config.featureFlags.includes(BelcotaxFeatureFlag)) {

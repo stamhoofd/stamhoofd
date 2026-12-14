@@ -53,6 +53,26 @@ export class EditorSmartButton extends AutoEncoder {
 
         buttons.push(
             EditorSmartButton.create({
+                id: 'documentTemplateUrl',
+                name: $t('Knop naar de documenten'),
+                text: $t('Attesten bekijken'),
+                hint: $t('Opent de documenten in het beheerdersportaal.'),
+            }),
+        );
+
+        buttons.push(
+            EditorSmartButton.create({
+                id: 'belcotaxSettingsUrl',
+                name: $t('Knop naar de Belcotax-instellingen'),
+                text: $t('Verbinden met Belcotax'),
+                hint: $t(
+                    'Opent de instellingen waar een wettelijk vertegenwoordiger opnieuw verbindt met Belcotax.',
+                ),
+            }),
+        );
+
+        buttons.push(
+            EditorSmartButton.create({
                 id: 'downloadUrl',
                 name: $t('%oJ'),
                 text: $t('%2E'),

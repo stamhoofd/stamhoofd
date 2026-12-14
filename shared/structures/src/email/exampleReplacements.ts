@@ -162,6 +162,22 @@ function getReplacements() {
             token: 'reviewUrl',
             value: 'https://www.example.com/review',
         }),
+        documentTemplateName: Replacement.create({
+            token: 'documentTemplateName',
+            value: $t('Fiscaal attest kinderopvang 2026'),
+        }),
+        documentCount: Replacement.create({
+            token: 'documentCount',
+            value: '3',
+        }),
+        documentTemplateUrl: Replacement.create({
+            token: 'documentTemplateUrl',
+            value: 'https://www.example.com/documents',
+        }),
+        belcotaxSettingsUrl: Replacement.create({
+            token: 'belcotaxSettingsUrl',
+            value: 'https://www.example.com/belcotax',
+        }),
         submitterName: Replacement.create({
             token: 'submitterName',
             value: $t('%13f'),
