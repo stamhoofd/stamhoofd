@@ -19,6 +19,10 @@ import stamhoofdEslint from 'eslint-plugin-stamhoofd';
 export default [...stamhoofdEslint.configs.shared, ...stamhoofdEslint.configs.library];
 ```
 
+It works the same in a package linted by Oxlint: that package keeps this `eslint.config.js` as its
+policy and converts it in `oxlint.config.mts`, as described in the
+[shared Oxlint guide](../oxlint/README.md). `signed-pdf` and `certificate-revocation` do this.
+
 Its rules look at the entry points of the package: the source files that `exports` in
 `package.json` points to, usually only `src/index.ts`. A package with several entry points needs no
 extra configuration.
