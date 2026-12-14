@@ -2,24 +2,56 @@
 
 `TerminalRenderer` implements the official OpenTelemetry `SpanProcessor` and
 provides a scoped `log` sink. Applications own SDK initialization and shutdown.
-It renders spans with an `operation.label` attribute, including nesting, duration
-and failure status. It has no knowledge of CLI commands or infrastructure items.
+Use it to show nested progress, duration and failure status for recording spans
+with an `operation.label` attribute. Redact labels and log content before sending them.
+
+## Render an operation
+
+In a Node.js ES module with no SDK already registered, install the three packages
+imported below. Redirect stderr to see permanent lines instead of a live spinner.
 
 ```ts
-const terminal = new TerminalRenderer({ verbosity: 'normal', groupBy: ['environment'] });
+import { readdir } from 'node:fs/promises';
+import { NodeSDK } from '@opentelemetry/sdk-node';
+import { log, withLogSink, withSpan } from '@stamhoofd/common-opentelemetry-decorators';
+import { TerminalRenderer } from '@stamhoofd/node-opentelemetry-terminal';
+
+const terminal = new TerminalRenderer({ groupBy: ['environment'] });
 const sdk = new NodeSDK({ spanProcessors: [terminal] });
 sdk.start();
 try {
-    await withLogSink(terminal.log, () => withSpan('sync', sync, { label: 'Synchronizing' }));
+    const files = await withLogSink(terminal.log, () =>
+        withSpan(
+            'scan',
+            () => {
+                log('debug', 'Reading current directory');
+                return readdir('.');
+            },
+            { label: 'Scanning files', fields: { environment: 'staging' } },
+        ),
+    );
+    console.log(files.length);
 } finally {
     await sdk.shutdown();
 }
 ```
 
-Imports come from `@stamhoofd/node-opentelemetry-terminal`, `@opentelemetry/sdk-node`, and
-`@stamhoofd/common-opentelemetry-decorators`. Add an exporter processor alongside the
-renderer for remote traces. Progress requires recording spans; a sampler that
-drops spans also removes their progress notifications.
+The count goes to stdout. The [normal-mode SDK test](src/terminal.test.ts)
+checks the heading, start and completion on a redirected stream and verifies
+that debug output is hidden. Elapsed time varies:
+
+```text
+staging
+  Scanning files...
+  ✓ Scanning files — 0.1s
+```
+
+## Missing progress and failures
+
+If no progress appears, check that the sampler records the span and that the
+label is present at span start. Add an exporter processor alongside the
+renderer for remote traces. If the directory read fails, the operation shows
+`✗` and the rejection still reaches your caller. Report it at the command boundary.
 
 Normal mode shows descriptively labelled operations and info/warning/error messages.
 Spans with `operation.label.kind: 'command'` are trace-only unless verbosity is
@@ -51,8 +83,9 @@ completion line, for example `✓ Tests: api — 42 passed — 1.0s`. Progress e
 with `operation.progress.liveOnly: true` update TTY progress but do not print
 intermediate lines in redirected/CI output. Neither replaces the operation label.
 Verbose adds debug messages, including command/output diagnostics. Quiet shows
-warnings and errors. Errors thrown by the application are reported by its command
-boundary; the renderer only marks failed progress lines.
+warnings and errors and keeps plain process output at non-debug levels.
+
+## Output and interaction
 
 Output defaults to stderr, or the supplied `stream`. Inject a shared `terminal`
 from `@stamhoofd/node-terminal` to coordinate multiple renderers and prompts. The renderer
@@ -60,8 +93,7 @@ disposes only its own region; the application disposes the injected coordinator.
 `TerminalRendererOptions` accepts either `terminal` or `stream`, not both. Color
 detection uses the actual destination, including when a terminal is injected.
 Non-TTY streams receive plain start/completion lines.
-`groupBy` selects context attributes to display as headings. Secrets must be
-sanitized before reaching this renderer.
+`groupBy` selects context attributes to display as headings.
 
 Chalk styling uses bold group headings, cyan progress, green/red completion,
 dim commands and timings, and yellow warnings. Labels marked
@@ -95,12 +127,28 @@ false and produces no output.
 `forceFlush()` is a no-op: rendering is synchronous, and any prompt buffering is
 owned by the terminal coordinator rather than the span processor.
 
-`createTraceView` formats completed spans as a summary or a tree with a timeline.
-The caller owns the span transport and bounded retention. The `application-logs`
-entry point shows SDK log records once on process output using their severity,
-event name and body. Records with a valid span context use the same trace
-reference as the waterfall; unscoped logs are displayed without a reference.
+## How it works
 
-Run `pnpm stam test opentelemetry-terminal` and `pnpm stam test terminal` for
-renderer and terminal-coordination verification. Public API contracts are available
-as TSDoc in `src/terminal.ts`.
+[TerminalRenderer](src/terminal.ts) owns live progress. The separate
+[trace view](src/trace-view.ts) formats snapshots of completed spans; the caller
+owns transport and retention. The [application-logs subpath](src/application-logs.ts)
+exports `terminalLogs` for SDK logs on stdout and `formatApplicationLog` for
+callers that write the result themselves. Both use the same short
+[trace reference](src/trace-reference.ts) as the trace view for valid span contexts.
+
+1. In the scan example, `onStart` records the parent before checking visibility.
+   This lets children find the nearest visible ancestor through hidden spans.
+   The environment heading adds one indentation level. A TTY gets a live region;
+   redirected stderr gets the permanent start line.
+2. `log` filters the debug message at normal verbosity. Live progress can change
+   the active row's detail, but `onEnd` uses the saved label and SDK duration
+   for both success and failure. It removes the span from both maps. `shutdown`
+   clears any remaining entries and stops the renderer's timer.
+3. For completed traces, `createTraceView` calls `formatTree` on each snapshot.
+   In default compact mode a healthy child without its parent can yield no text
+   until the final snapshot. A missing remote parent can instead mark a local
+   root. See [the snapshot and log correlation tests](src/trace-view.test.ts).
+
+To change command visibility, start with `onStart` and the verbosity cases in
+[terminal.test.ts](src/terminal.test.ts). Run `stam test opentelemetry-terminal`
+from the repository root.

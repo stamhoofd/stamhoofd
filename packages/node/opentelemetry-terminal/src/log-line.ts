@@ -1,3 +1,10 @@
+/**
+ * Applies stdout styling and appends attributes after the SDK adapter has
+ * chosen a severity and assembled the message.
+ *
+ * @module
+ */
+
 import { styleText } from 'node:util';
 
 /** Formats the line for its destination stream without writing to it. */
@@ -5,7 +12,7 @@ export function formatLogLine(
     level: 'DEBUG' | 'INFO' | 'WARN' | 'ERROR' | 'FATAL',
     message: string,
     attributes?: Record<string, unknown>,
-) {
+): string {
     const color = {
         DEBUG: 'dim',
         INFO: 'cyan',

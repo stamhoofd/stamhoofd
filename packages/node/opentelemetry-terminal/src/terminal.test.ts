@@ -1,9 +1,16 @@
+/**
+ * Exercises live and redirected output through the renderer's public API,
+ * including how verbosity and shutdown affect subsequent diagnostics.
+ *
+ * @module
+ */
+
 import { PassThrough } from 'node:stream';
 import { afterEach, expect, it, vi } from 'vitest';
 import { stripVTControlCharacters } from 'node:util';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { withSpan, log, withLogSink } from '@stamhoofd/common-opentelemetry-decorators';
-import { TerminalRenderer } from './terminal.js';
+import { TerminalRenderer } from '../index.js';
 import { Terminal } from '@stamhoofd/node-terminal';
 
 afterEach(() => vi.unstubAllEnvs());

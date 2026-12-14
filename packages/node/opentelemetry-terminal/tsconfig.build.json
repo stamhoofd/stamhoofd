@@ -1,6 +1,7 @@
 {
     "extends": ["./tsconfig.json", "../../../tsconfig.runtime.json"],
     "compilerOptions": {
+        "strict": true,
         "rootDir": ".",
         "outDir": "dist",
         "tsBuildInfoFile": ".cache/build.tsbuildinfo"
