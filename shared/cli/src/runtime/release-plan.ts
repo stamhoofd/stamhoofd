@@ -31,7 +31,7 @@ export type ReleaseState = {
     private: boolean;
     /** Only set when finishing an existing public tag. */
     services?: ReleaseServices;
-    translated: boolean;
+    translated: boolean | undefined;
     structures?: { pending: boolean; version: number };
 };
 
@@ -56,8 +56,15 @@ export function releaseChoices(state: ReleaseState, only?: ReleaseStep[], skip?:
             disabled: done ? 'already done' : excluded ? 'skipped' : false,
         });
     }
-    if (!services && !state.private)
-        add('translations', 'Translations · register keys and machine-translate', state.translated);
+    if (!services && !state.private) {
+        const label =
+            state.translated === undefined
+                ? 'status unknown'
+                : state.translated
+                  ? 'up to date'
+                  : 'register keys and machine-translate';
+        add('translations', `Translations · ${label}`, false, !state.translated);
+    }
     if (structures) {
         add(
             'structures',

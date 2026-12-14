@@ -21,8 +21,12 @@ import type { ProgressCallback } from '../shared/progress.js';
  * rather than the number of source occurrences replaced.
  */
 export async function mergeDuplicates(onProgress?: ProgressCallback, onSourceWrite?: (file: string) => void) {
-    const translationsWithPath = getTranslationsWithPath();
+    const merge = await findDuplicateKeys(getTranslationsWithPath(), onProgress);
+    await replaceOccurrences(merge, undefined, onProgress, onSourceWrite);
+    return merge.size;
+}
 
+export async function findDuplicateKeys(translationsWithPath: ReturnType<typeof getTranslationsWithPath>, onProgress?: ProgressCallback) {
     // Index by key across files, e.g. %2 → { nl.json → 'Opslaan', fr.json → 'Enregistrer' }.
     // Paths also distinguish namespace overrides, such as fr.json and digit/fr.json.
     const translationsForKeys = new Map<string, Map<string, string>>();
@@ -72,9 +76,5 @@ export async function mergeDuplicates(onProgress?: ProgressCallback, onSourceWri
         }
     }
 
-    // Targets are not themselves replaced, so one source pass reaches the final key in any order.
-    // Global key patterns cover repeated and nested usages: $t('%z', { label: $t('%5') })
-    // becomes $t('%2', { label: $t('%2') }); the same mappings apply to {{$t "%z"}}.
-    await replaceOccurrences(merge, undefined, onProgress, onSourceWrite);
-    return merge.size;
+    return merge;
 }

@@ -4,11 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getProjectPath } from '../context/project-path.js';
-import {
-    prepareTranslations,
-    recordTranslationsPrepared,
-    translationsPrepared,
-} from './release-preparation.js';
+import { prepareTranslations } from './release-preparation.js';
 import { increaseStructuresVersion } from './structures-version.js';
 import { translate } from './translate.js';
 import { confirm } from './ux.js';
@@ -43,7 +39,7 @@ describe('translation preparation', () => {
         git('config', 'commit.gpgsign', 'false');
         await writeFile('shared/structures/src/Version.ts', 'export const ReleasedVersion = 12;\n');
         await writeFile('field.ts', pendingField);
-        await writeFile('source.ts', "$t('Opslaan');\n");
+        await writeFile('source.ts', 'Original source\n');
         git('add', '.');
         git('commit', '-m', 'Initial');
     });
@@ -54,7 +50,7 @@ describe('translation preparation', () => {
 
     it('commits rewritten source and new locales without pushing', async () => {
         vi.mocked(translate).mockImplementationOnce(async (options) => {
-            await writeFile('source.ts', "$t('new-key');\n");
+            await writeFile('source.ts', 'Translated source\n');
             options?.onSourceWrite?.(path.join(cwd, 'source.ts'));
             await writeFile('shared/locales/src/en.json', '{"new-key":"Save"}\n');
         });
@@ -64,15 +60,14 @@ describe('translation preparation', () => {
         expect(translate).toHaveBeenCalledOnce();
         expect(confirm).not.toHaveBeenCalled();
         expect(git('log', '-1', '--format=%s')).toBe('Prepared translations for release');
-        expect(git('show', 'HEAD:source.ts')).toBe("$t('new-key');");
+        expect(git('show', 'HEAD:source.ts')).toBe('Translated source');
         expect(git('show', 'HEAD:shared/locales/src/en.json')).toBe('{"new-key":"Save"}');
         expect(git('status', '--porcelain')).toBe('');
-        expect(await translationsPrepared(cwd)).toBe(true);
     });
 
-    it('keeps generated edits unstaged and records no receipt when approval is declined', async () => {
+    it('keeps generated edits unstaged when approval is declined', async () => {
         vi.mocked(translate).mockImplementationOnce(async (options) => {
-            await writeFile('source.ts', "$t('new-key');\n");
+            await writeFile('source.ts', 'Translated source\n');
             options?.onSourceWrite?.(path.join(cwd, 'source.ts'));
         });
         vi.mocked(confirm).mockResolvedValue(false);
@@ -82,7 +77,6 @@ describe('translation preparation', () => {
         expect(git('log', '-1', '--format=%s')).toBe('Initial');
         expect(git('diff', '--cached', '--name-only')).toBe('');
         expect(git('diff', '--name-only')).toBe('source.ts');
-        expect(await translationsPrepared(cwd)).toBe(false);
     });
 
     it('rejects pre-existing staged changes before invoking translation', async () => {
@@ -98,7 +92,7 @@ describe('translation preparation', () => {
     it('stops before staging when unrelated files change during translation', async () => {
         vi.mocked(translate).mockImplementationOnce(async () => {
             await writeFile('field.ts', 'Unrelated\n');
-            await writeFile('source.ts', "$t('new-key');\n");
+            await writeFile('source.ts', 'Translated source\n');
         });
 
         await expect(prepareTranslations(cwd, 'main', true)).rejects.toThrow('Unexpected files');
@@ -107,25 +101,18 @@ describe('translation preparation', () => {
         expect(git('diff', '--cached', '--name-only')).toBe('');
     });
 
-    it('records a no-op and invalidates it when the HEAD tree changes until explicitly refreshed', async () => {
-        expect(await translationsPrepared(cwd)).toBe(false);
+    it('creates no empty translation commit', async () => {
         await prepareTranslations(cwd, 'main', true);
         expect(git('log', '-1', '--format=%s')).toBe('Initial');
-        expect(await translationsPrepared(cwd)).toBe(true);
+    });
 
+    it('keeps unrelated staged changes out of the structures commit', async () => {
         await writeFile('unrelated.md', 'Unrelated\n');
         git('add', 'unrelated.md');
         await increaseStructuresVersion({ cwd, force: true });
         expect(git('diff', '--cached', '--name-only')).toBe('unrelated.md');
         expect(git('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD')).toBe(
             'field.ts\nshared/structures/src/Version.ts',
-        );
-        expect(await translationsPrepared(cwd)).toBe(false);
-
-        await recordTranslationsPrepared(cwd);
-        expect(await translationsPrepared(cwd)).toBe(true);
-        expect(git('config', '--local', '--get-all', 'stamhoofd-release.translatedTree')).toBe(
-            git('rev-parse', 'HEAD^{tree}'),
         );
     });
 
@@ -136,7 +123,7 @@ describe('translation preparation', () => {
             git('branch', 'private');
             command('jj', 'git', 'init', '--colocate');
             vi.mocked(translate).mockImplementationOnce(async (options) => {
-                await writeFile('source.ts', "$t('new-key');\n");
+                await writeFile('source.ts', 'Translated source\n');
                 options?.onSourceWrite?.(path.join(cwd, 'source.ts'));
             });
 
@@ -144,8 +131,7 @@ describe('translation preparation', () => {
 
             expect(git('rev-parse', 'main')).toBe(initial);
             expect(git('rev-parse', 'private')).toBe(git('rev-parse', 'HEAD'));
-            expect(git('show', 'HEAD:source.ts')).toBe("$t('new-key');");
-            expect(await translationsPrepared(cwd)).toBe(true);
+            expect(git('show', 'HEAD:source.ts')).toBe('Translated source');
         },
     );
 });

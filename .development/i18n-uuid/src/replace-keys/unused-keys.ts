@@ -5,8 +5,7 @@ import type { ProgressCallback } from '../shared/progress.js';
 import { reportProgress } from '../shared/progress.js';
 import { getFilesToSearch, translatableFileTypes } from '../shared/get-files-to-search.js';
 
-export async function unusedKeys(onProgress?: ProgressCallback) {
-    const translationsWithPath = getTranslationsWithPath();
+export function translationKeys(translationsWithPath: ReturnType<typeof getTranslationsWithPath>) {
     const keys = new Set<string>();
     for (const translations of translationsWithPath.values()) {
         for (const [key, value] of translations) {
@@ -19,6 +18,12 @@ export async function unusedKeys(onProgress?: ProgressCallback) {
         }
     }
 
+    return keys;
+}
+
+export async function unusedKeys(onProgress?: ProgressCallback) {
+    const translationsWithPath = getTranslationsWithPath();
+    const keys = translationKeys(translationsWithPath);
     const files = keys.size ? getFilesToSearch(translatableFileTypes) : [];
     const overallTotal = files.length + translationsWithPath.size;
     const unusedKeys = await findUnusedTranslationKeys(keys, files, progress => onProgress?.({ ...progress, overallCompleted: progress.completed, overallTotal }));

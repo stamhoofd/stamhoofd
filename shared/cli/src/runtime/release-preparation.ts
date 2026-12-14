@@ -1,13 +1,13 @@
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import type { LocaleResolver } from 'i18n-uuid/translations-prepared';
 import { getProjectPath } from '../context/project-path.js';
 import { inspectCheckout, localBookmarks } from './checkout.js';
-import { exec, execResult } from './process.js';
+import { exec } from './process.js';
 import { requireInteractive } from './prompts.js';
 import { confirm, info } from './ux.js';
 import { Vcs } from './vcs.js';
-
-const translationReceiptKey = 'stamhoofd-release.translatedTree';
 
 /** Runs keys, cleanup and machine translation, then reviews and commits the resulting changes locally. */
 export async function prepareTranslations(
@@ -136,7 +136,6 @@ export async function prepareTranslations(
             'The checkout changed during translation preparation. Review the changes before continuing.',
         );
     }
-    await recordTranslationsPrepared(cwd);
 }
 
 function isTranslationChange(entry: string, rewritten: Set<string>): boolean {
@@ -146,33 +145,12 @@ function isTranslationChange(entry: string, rewritten: Set<string>): boolean {
     return entry.startsWith(' M ') && (locale || rewritten.has(file));
 }
 
-/** Checks whether the current committed tree matches the local translation preparation receipt. */
-export async function translationsPrepared(cwd: string): Promise<boolean> {
-    const result = await execResult('git', ['config', '--local', '--get', translationReceiptKey], {
-        cwd,
-        capture: true,
-        label: false,
-    });
-    if (result.code !== 0 && result.code !== 1) {
-        throw new Error(`Could not read the translation preparation receipt: ${result.stderr}`);
-    }
-    return result.code === 0 && result.stdout.trim() === (await committedTree(cwd));
-}
-
-/** Records the current committed tree after successful translation preparation or a release bump. */
-export async function recordTranslationsPrepared(cwd: string): Promise<void> {
-    const tree = await committedTree(cwd);
-    await exec('git', ['config', '--local', '--replace-all', translationReceiptKey, tree], {
-        cwd,
-        label: false,
-    });
-}
-
-async function committedTree(cwd: string): Promise<string> {
-    const { stdout } = await exec('git', ['rev-parse', 'HEAD^{tree}'], {
-        cwd,
-        capture: true,
-        label: false,
-    });
-    return stdout.trim();
+export async function translationsPrepared(): Promise<boolean> {
+    const inspection = await import('i18n-uuid/translations-prepared');
+    const resolverPath = path.join(getProjectPath(), 'shared/locales/resolve.js');
+    // eslint-disable-next-line no-unsanitized/method -- Fixed build helper from the checkout that owns this CLI.
+    const { createLocaleResolver } = (await import(pathToFileURL(resolverPath).href)) as {
+        createLocaleResolver: () => LocaleResolver;
+    };
+    return inspection.translationsPrepared(createLocaleResolver());
 }

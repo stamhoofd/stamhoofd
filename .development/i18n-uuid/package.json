@@ -3,6 +3,10 @@
     "version": "1.0.0",
     "type": "module",
     "exports": {
+        "./translations-prepared": {
+            "types": "./dist-types/translations-prepared.d.ts",
+            "default": "./dist/translations-prepared.js"
+        },
         "./progress": {
             "types": "./dist-types/shared/progress.d.ts",
             "default": "./dist/shared/progress.js"

@@ -9,6 +9,7 @@ import type { AutoTranslateOptions } from '../types/AutoTranslateOptions.js';
 import type { Translations } from '../types/Translations.js';
 import type { TranslationWithVariant } from '../types/TranslationWithVariant.js';
 import { OutdatedTranslationFinder } from './OutdatedTranslationFinder.js';
+import { needsNamespaceTranslation } from './needs-namespace-translation.js';
 import { promptLogger } from './PromptLogger.js';
 import type { TranslationManager } from './TranslationManager.js';
 import { ClaudeTranslator } from './translators/ClaudeTranslator.js';
@@ -358,10 +359,11 @@ export class AutoTranslator {
             namespace,
         );
 
-        const missingTranslationIds = this.getMissingTranslationIds(
-            baseTranslations,
-            distTranslations,
-            namespace,
+        const defaultTexts = namespace === globals.DEFAULT_NAMESPACE
+            ? undefined
+            : this.manager.readDist(globals.DEFAULT_LOCALE, globals.DEFAULT_NAMESPACE);
+        const missingTranslationIds = [...distTranslations.keys()].filter(key =>
+            !baseTranslations.has(key) && needsNamespaceTranslation(key, defaultDistTranslations, defaultTexts),
         );
 
         const missingTranslations: Translations = new Map(
@@ -377,72 +379,6 @@ export class AutoTranslator {
         );
 
         return missingTranslations;
-    }
-
-    /**
-     *
-     * @param baseTranslations
-     * @param distTranslations
-     * @param locale
-     * @param namespace
-     * @returns
-     */
-    private getMissingTranslationIds(
-        baseTranslations: Translations,
-        distTranslations: Translations,
-        namespace: string,
-    ): string[] {
-        const isDefaultNamespace = namespace === globals.DEFAULT_NAMESPACE;
-
-        if (isDefaultNamespace) {
-            // if already in default namespace
-            return [...distTranslations]
-                .filter(
-                    entry =>
-                        baseTranslations.has(entry[0]) === false,
-                )
-                .map(entry => entry[0]);
-        }
-
-        // if not in default namespace
-        const defaultTexts = this.manager.readDist(
-            'nl-BE',
-            globals.DEFAULT_NAMESPACE,
-        );
-
-        const defaultNamespaceTexts = this.manager.readDist(
-            'nl-BE',
-            namespace,
-        );
-
-        return [...distTranslations]
-            .filter((entry) => {
-                const key = entry[0];
-                if (baseTranslations.has(key) === false) {
-                    // Only translate this key for this namespace if the
-                    // value in dutch for the default namespace is not the same for the value in dutch for this namespace
-                    const defaultText = defaultTexts.get(key);
-                    const defaultNamespaceText = defaultNamespaceTexts.get(key);
-
-                    if (defaultText === undefined) {
-                        throw new Error(
-                            `Missing default translation for ${key} in default namespace`,
-                        );
-                    }
-
-                    if (defaultNamespaceText === undefined) {
-                        throw new Error(
-                            `Missing default translation for ${key} in namespace ${namespace}`,
-                        );
-                    }
-
-                    return defaultNamespaceText !== defaultText;
-                }
-
-                // This translation is already present in the base translations (machine translations + custom)
-                return false;
-            })
-            .map(entry => entry[0]);
     }
 
     private createTranslator(): ITranslator {

@@ -10,7 +10,7 @@ import { prepareTranslations, translationsPrepared } from '../runtime/release-pr
 import { announcePublishedRelease, inspectReleaseServices } from '../runtime/release-services.js';
 import { releaseVersion } from '../runtime/release-version.js';
 import { increaseStructuresVersion, inspectStructures } from '../runtime/structures-version.js';
-import { confirm, info } from '../runtime/ux.js';
+import { confirm, info, warning } from '../runtime/ux.js';
 import Release from './release.js';
 import { publishNpm } from '../runtime/release-npm.js';
 import { previewNotes, publishGithub } from '../runtime/release-publish.js';
@@ -24,7 +24,6 @@ vi.mock('../runtime/release-checkout.js', () => ({
 }));
 vi.mock('../runtime/release-preparation.js', () => ({
     prepareTranslations: vi.fn(),
-    recordTranslationsPrepared: vi.fn(),
     translationsPrepared: vi.fn(),
 }));
 vi.mock('../runtime/release-services.js', () => ({
@@ -151,6 +150,56 @@ describe('release wizard', () => {
         expect(publishNpm).not.toHaveBeenCalled();
         expect(publishGithub).toHaveBeenCalledWith('/repo', 'v1.1.0', expect.anything());
         expect(announcePublishedRelease).not.toHaveBeenCalled();
+    });
+
+    it('allows rerunning translations even when the check found no work', async () => {
+        vi.mocked(translationsPrepared).mockResolvedValue(true);
+        vi.mocked(checkbox).mockResolvedValue(['translations']);
+        await release();
+        expect(checkbox).toHaveBeenCalledWith(
+            expect.objectContaining({
+                choices: expect.arrayContaining([
+                    expect.objectContaining({
+                        value: 'translations',
+                        checked: false,
+                        disabled: false,
+                    }),
+                ]),
+            }),
+        );
+        expect(prepareTranslations).toHaveBeenCalledOnce();
+    });
+
+    it('keeps release selection available when translation inspection fails', async () => {
+        vi.mocked(translationsPrepared).mockRejectedValue(new Error('unreadable locale'));
+        vi.mocked(checkbox).mockResolvedValue(['version']);
+        await release('patch');
+        expect(warning).toHaveBeenCalledWith(expect.stringContaining('unreadable locale'));
+        expect(checkbox).toHaveBeenCalledWith(
+            expect.objectContaining({
+                choices: expect.arrayContaining([
+                    expect.objectContaining({
+                        value: 'translations',
+                        checked: true,
+                        disabled: false,
+                        name: expect.stringContaining('unknown'),
+                    }),
+                ]),
+            }),
+        );
+        expect(prepareTranslations).not.toHaveBeenCalled();
+        expect(releaseVersion).toHaveBeenCalledOnce();
+    });
+
+    it('bypasses inspection for explicit steps and still stops on a translation error', async () => {
+        await release('patch', '--skip', 'translations', '--dry-run');
+        await release('--only', 'structures', '--dry-run');
+        vi.mocked(prepareTranslations).mockRejectedValueOnce(new Error('translator failed'));
+        await expect(release('--only', 'translations,structures', '--yes')).rejects.toThrow(
+            'translator failed',
+        );
+        expect(translationsPrepared).not.toHaveBeenCalled();
+        expect(increaseStructuresVersion).not.toHaveBeenCalled();
     });
 
     it('does not publish notes after npm failure and resumes without a second tag', async () => {

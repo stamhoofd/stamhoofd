@@ -181,8 +181,8 @@ export async function replaceOccurrences(
     }
 }
 
-export async function findUnusedTranslationKeys(keys: Set<string>, files: string[] = getFilesToSearch(translatableFileTypes), onProgress?: ProgressCallback) {
-    if (keys.size === 0) return new Set<string>();
+export async function findUnusedTranslationKeys(keys: Set<string>, files: string[] = getFilesToSearch(translatableFileTypes), onProgress?: ProgressCallback, inspectSource?: (content: string) => void) {
+    if (!inspectSource && keys.size === 0) return new Set<string>();
 
     const remaining = new Set<string>(keys);
     let maxKeyLength = 0;
@@ -195,6 +195,7 @@ export async function findUnusedTranslationKeys(keys: Set<string>, files: string
     for (const file of files) {
         const fileContent = fs.readFileSync(file, 'utf8');
 
+        inspectSource?.(fileContent);
         for (const match of fileContent.matchAll(keyStart)) {
             const quote = match[1] ?? match[2];
             const start = match.index + match[0].length;
@@ -206,7 +207,7 @@ export async function findUnusedTranslationKeys(keys: Set<string>, files: string
         }
         await reportProgress(onProgress, { phase: 'scan', completed: ++completed, total: files.length });
 
-        if (remaining.size === 0) {
+        if (!inspectSource && remaining.size === 0) {
             // all found
             break;
         }

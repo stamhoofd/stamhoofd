@@ -20,11 +20,7 @@ import {
     releaseSteps,
 } from '../runtime/release-plan.js';
 import type { ReleaseServices, ReleaseState, ReleaseStep } from '../runtime/release-plan.js';
-import {
-    prepareTranslations,
-    recordTranslationsPrepared,
-    translationsPrepared,
-} from '../runtime/release-preparation.js';
+import { prepareTranslations, translationsPrepared } from '../runtime/release-preparation.js';
 import { announcePublishedRelease, inspectReleaseServices } from '../runtime/release-services.js';
 import { getNextReleaseVersion, releaseBumps, releaseVersion } from '../runtime/release-version.js';
 import { increaseStructuresVersion, inspectStructures } from '../runtime/structures-version.js';
@@ -188,7 +184,14 @@ export default class Release extends BaseCommand {
         }
         const [structures, translated] = await Promise.all([
             services ? undefined : inspectStructures(cwd),
-            !flags.private && !services ? translationsPrepared(cwd) : false,
+            !flags.private && !services && !only && !skip?.includes('translations')
+                ? translationsPrepared().catch((error: unknown) => {
+                      warning(
+                          `Could not determine translation status: ${error instanceof Error ? error.message : String(error)}`,
+                      );
+                      return undefined;
+                  })
+                : false,
         ]);
         const state = { private: !!flags.private, services, structures, translated };
         const choices = releaseChoices(state, only, skip);
@@ -239,8 +242,6 @@ export default class Release extends BaseCommand {
                             force: true,
                             verbosity,
                         });
-                        if (translated || steps.includes('translations'))
-                            await recordTranslationsPrepared(cwd);
                         break;
                     case 'version':
                         await releaseVersion({
