@@ -106,7 +106,7 @@ async function readPages(data: Uint8Array): Promise<{ pageCount: number; pages: 
                 throw new SimpleError({
                     code: 'pdf_too_many_pages',
                     message: `More than ${MAX_PAGES} pages.`,
-                    human: $t("%aD9", { pages: MAX_PAGES.toString() }),
+                    human: $t('%aD9', { pages: MAX_PAGES.toString() }),
                     statusCode: 400,
                 });
             }

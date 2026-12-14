@@ -186,9 +186,7 @@ export class PatchDocumentEndpoint extends Endpoint<Params, Query, Body, Respons
             throw new SimpleError({
                 code: 'document_replaced',
                 message: 'This registration already has another document for the same template',
-                human: $t(
-                    '%aBD',
-                ),
+                human: $t('%aBD'),
                 field: 'status',
             });
         }

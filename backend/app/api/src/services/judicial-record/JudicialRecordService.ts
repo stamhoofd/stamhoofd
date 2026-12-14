@@ -146,9 +146,7 @@ export class JudicialRecordService {
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'This outcome needs a comment',
-                human: $t(
-                    '%aAm',
-                ),
+                human: $t('%aAm'),
                 field: 'comment',
                 statusCode: 400,
             });
@@ -166,9 +164,7 @@ export class JudicialRecordService {
             throw new SimpleError({
                 code: 'judicial_record_already_reviewed',
                 message: 'This judicial record was already reviewed',
-                human: $t(
-                    '%aDe',
-                ),
+                human: $t('%aDe'),
                 statusCode: 409,
             });
         }
@@ -180,9 +176,7 @@ export class JudicialRecordService {
             throw new SimpleError({
                 code: 'judicial_record_document_removed',
                 message: 'The document of this judicial record is no longer stored',
-                human: $t(
-                    '%aBf',
-                ),
+                human: $t('%aBf'),
                 statusCode: 409,
             });
         }
@@ -283,13 +277,10 @@ export class JudicialRecordService {
             throw new SimpleError({
                 code: 'judicial_record_not_required',
                 message: 'No judicial record extract is required for this member',
-                human: $t(
-                    '%aEH',
-                    {
-                        name: member.details.firstName,
-                        reason: description,
-                    },
-                ),
+                human: $t('%aEH', {
+                    name: member.details.firstName,
+                    reason: description,
+                }),
                 statusCode: 400,
             });
         }
@@ -303,14 +294,11 @@ export class JudicialRecordService {
             throw new SimpleError({
                 code: 'judicial_record_not_expected',
                 message: 'No new judicial record extract is expected for this member',
-                human: $t(
-                    '%aCZ',
-                    {
-                        name: member.details.firstName,
-                        status: JudicialRecordHelper.getStatusName(status),
-                        reason: description,
-                    },
-                ),
+                human: $t('%aCZ', {
+                    name: member.details.firstName,
+                    status: JudicialRecordHelper.getStatusName(status),
+                    reason: description,
+                }),
                 statusCode: 400,
             });
         }

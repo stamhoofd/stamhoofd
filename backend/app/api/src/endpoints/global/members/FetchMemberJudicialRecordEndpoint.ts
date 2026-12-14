@@ -112,9 +112,7 @@ export class FetchMemberJudicialRecordEndpoint extends Endpoint<Params, Query, B
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'Not a url of FOD Justitie',
-                human: $t(
-                    '%aDr',
-                ),
+                human: $t('%aDr'),
                 field: 'url',
                 statusCode: 400,
             });
@@ -222,9 +220,7 @@ export class FetchMemberJudicialRecordEndpoint extends Endpoint<Params, Query, B
         return new SimpleError({
             code: 'judicial_record_not_available',
             message: 'FOD Justitie did not return a pdf',
-            human: $t(
-                '%aEU',
-            ),
+            human: $t('%aEU'),
             statusCode: 400,
         });
     }

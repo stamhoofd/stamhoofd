@@ -957,9 +957,7 @@ async function throwIfNoJudicialRecordStatusAccess() {
         throw new SimpleError({
             code: 'permission_denied',
             message: 'No permissions to filter on the judicial record status.',
-            human: $t(
-                '%aCw',
-            ),
+            human: $t('%aCw'),
             statusCode: 400,
         });
     }

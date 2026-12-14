@@ -185,9 +185,7 @@ export class DeliverMemberJudicialRecordEndpoint extends Endpoint<
             return new SimpleError({
                 code: 'file_too_large',
                 message: 'The uploaded file is too large',
-                human: $t(
-                    '%aBM',
-                ),
+                human: $t('%aBM'),
                 field: 'file',
                 statusCode: 400,
             });

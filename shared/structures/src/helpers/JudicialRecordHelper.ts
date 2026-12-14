@@ -396,19 +396,13 @@ export class JudicialRecordHelper {
         if (!record.identityMatches) {
             // "Het vorige uittreksel" rather than "de goedkeuring": a delivery nobody looked at, or one that was
             // refused, stops holding on a new name just the same.
-            return $t(
-                `%aAc`,
-                { name: firstName },
-            );
+            return $t(`%aAc`, { name: firstName });
         }
 
         if (record.reviewDecision === JudicialRecordReviewDecision.UnderReview) {
             return record.hasDocument
                 ? null
-                : $t(
-                      `%aBg`,
-                      { date: Formatter.date(record.deliveredAt, true) },
-                  );
+                : $t(`%aBg`, { date: Formatter.date(record.deliveredAt, true) });
         }
 
         const expiryDate = this.getExpiryDate(record.reviewedAt);
@@ -512,10 +506,7 @@ export class JudicialRecordHelper {
 
         if (requiredFrom === null) {
             return holdsResponsibility
-                ? $t(
-                      `%aET`,
-                      { name: firstName },
-                  )
+                ? $t(`%aET`, { name: firstName })
                 : $t(`%aEB`, { name: firstName });
         }
 

@@ -107,9 +107,7 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
                     throw new SimpleError({
                         code: 'document_template_deleted',
                         message: 'Document template is deleted',
-                        human: $t(
-                            '%aAZ',
-                        ),
+                        human: $t('%aAZ'),
                     });
                 }
 
@@ -152,9 +150,7 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
                         code: 'document_template_already_published',
                         field: 'status',
                         message: 'A published document template cannot be unpublished',
-                        human: $t(
-                            '%aAa',
-                        ),
+                        human: $t('%aAa'),
                     });
                 }
                 template.status = patch.status;
@@ -261,10 +257,7 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
                     field: 'year',
                     message:
                         'This year already has another fiscal document, so this one can not be restored',
-                    human: $t(
-                        '%aCK',
-                        { year: template.year.toString() },
-                    ),
+                    human: $t('%aCK', { year: template.year.toString() }),
                 });
             }
             throw new SimpleError({

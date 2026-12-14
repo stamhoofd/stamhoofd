@@ -725,9 +725,7 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.OrganizationDNSSetupComplete:
                 return $t('%q4');
             case EmailTemplateType.OrganizationInactivityNotice:
-                return $t(
-                    '%aDP',
-                );
+                return $t('%aDP');
 
             case EmailTemplateType.OrderOnlinePaymentFailed:
                 return $t('%q5');

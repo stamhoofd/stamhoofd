@@ -143,13 +143,9 @@ export class AccessRightHelper {
             case AccessRight.MemberManageNRN:
                 return $t('%lY');
             case AccessRight.MemberViewJudicialRecord:
-                return $t(
-                    `%aD1`,
-                );
+                return $t(`%aD1`);
             case AccessRight.MemberReviewJudicialRecord:
-                return $t(
-                    `%aBj`,
-                );
+                return $t(`%aBj`);
             case AccessRight.ManageEmailTemplates:
                 return $t('%1DF');
         }

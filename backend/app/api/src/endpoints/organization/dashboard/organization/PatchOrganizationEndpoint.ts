@@ -567,11 +567,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                 request.body.anonymizeAfter?.getTime() !== organization.anonymizeAfter?.getTime()
             ) {
                 if (!Context.auth.hasPlatformFullAccess()) {
-                    throw Context.auth.error(
-                        $t(
-                            '%aAu',
-                        ),
-                    );
+                    throw Context.auth.error($t('%aAu'));
                 }
                 if (organization.anonymizedAt) {
                     throw new SimpleError({
@@ -588,18 +584,14 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                     throw new SimpleError({
                         code: 'anonymization_not_supported',
                         message: 'An organization of a platform is archived, not anonymized',
-                        human: $t(
-                            '%aBB',
-                        ),
+                        human: $t('%aBB'),
                         field: 'anonymizeAfter',
                     });
                 } else if (request.body.active ?? organization.active) {
                     throw new SimpleError({
                         code: 'organization_active',
                         message: 'Cannot anonymize an active organization',
-                        human: $t(
-                            '%aBp',
-                        ),
+                        human: $t('%aBp'),
                         field: 'anonymizeAfter',
                     });
                 } else if (await OrganizationAnonymizationService.isSeller(organization)) {
@@ -607,9 +599,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                         code: 'organization_is_seller',
                         message:
                             'Cannot anonymize an organization that charges other organizations',
-                        human: $t(
-                            '%aC3',
-                        ),
+                        human: $t('%aC3'),
                         field: 'anonymizeAfter',
                     });
                 }
@@ -624,9 +614,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                     throw new SimpleError({
                         code: 'organization_anonymized',
                         message: 'An anonymized organization cannot be activated again',
-                        human: $t(
-                            '%aEg',
-                        ),
+                        human: $t('%aEg'),
                     });
                 }
 
@@ -1017,9 +1005,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'Only platform responsibilities can require a judicial record extract',
-                human: $t(
-                    '%aAW',
-                ),
+                human: $t('%aAW'),
                 field: 'judicialRecordMinimumAge',
                 statusCode: 400,
             });
