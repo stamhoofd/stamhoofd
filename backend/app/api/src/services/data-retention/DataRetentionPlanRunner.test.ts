@@ -116,6 +116,7 @@ async function createMember(name: string, registrationEnd = lastRegistrationEnd)
 async function register(member: Member, endDate: Date) {
     const group = await new GroupFactory({ organization: organizations.get(member.id)! }).create();
     const registration = await new RegistrationFactory({ member, group }).create();
+    registration.registeredAt = endDate;
     registration.endDate = endDate;
     await registration.save();
     return registration;

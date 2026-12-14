@@ -9,6 +9,7 @@ import {
     OrderFactory,
     OrganizationFactory,
     RegistrationFactory,
+    RegistrationPeriod,
     UserFactory,
     WebshopFactory,
 } from '@stamhoofd/models';
@@ -27,6 +28,10 @@ import { DataRetentionFactsLoader } from './DataRetentionFactsLoader.js';
 
 const longAgo = new Date('2018-08-31T00:00:00.000Z');
 const later = new Date('2019-06-30T00:00:00.000Z');
+
+function addDays(date: Date, days: number) {
+    return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
+}
 
 async function loadMember(member: Member) {
     const loader = await DataRetentionFactsLoader.create();
@@ -55,21 +60,58 @@ describe('DataRetentionFactsLoader', () => {
     describe('Members', () => {
         test('A registration ends at its own end date, or else at the end of its group', async () => {
             const organization = await new OrganizationFactory({}).create();
+            const period = (await RegistrationPeriod.getByID(organization.periodId))!;
             const member = await new MemberFactory({ organization }).create();
 
             const withEndDate = await new RegistrationFactory({ member, organization }).create();
-            withEndDate.endDate = longAgo;
+            withEndDate.registeredAt = period.startDate;
+            withEndDate.endDate = addDays(period.startDate, 30);
             await withEndDate.save();
 
             const group = await new GroupFactory({ organization }).create();
-            group.settings.endDate = later;
+            group.settings.endDate = addDays(period.startDate, 60);
             await group.save();
-            await new RegistrationFactory({ member, group }).create();
+            const inGroup = await new RegistrationFactory({ member, group }).create();
+            inGroup.registeredAt = period.startDate;
+            await inGroup.save();
 
             const facts = await loadMember(member);
             expect(
                 facts.registrations.map((r) => r.endDate).sort((a, b) => a.getTime() - b.getTime()),
-            ).toEqual([longAgo, later]);
+            ).toEqual([addDays(period.startDate, 30), addDays(period.startDate, 60)]);
+        });
+
+        test('A group end date before the start of its period is ignored: the registration ends at the end of the period', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const period = (await RegistrationPeriod.getByID(organization.periodId))!;
+            const member = await new MemberFactory({ organization }).create();
+
+            // A group that was reused in a new period without updating its dates
+            const group = await new GroupFactory({ organization }).create();
+            group.settings.endDate = addDays(period.startDate, -365);
+            await group.save();
+            const registration = await new RegistrationFactory({ member, group }).create();
+            registration.registeredAt = addDays(period.startDate, 30);
+            await registration.save();
+
+            const facts = await loadMember(member);
+            expect(facts.registrations.map((r) => r.endDate)).toEqual([period.endDate]);
+        });
+
+        test('A registration never ends before it was registered', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const period = (await RegistrationPeriod.getByID(organization.periodId))!;
+            const member = await new MemberFactory({ organization }).create();
+
+            const group = await new GroupFactory({ organization }).create();
+            group.settings.endDate = addDays(period.startDate, 30);
+            await group.save();
+            const registration = await new RegistrationFactory({ member, group }).create();
+            registration.registeredAt = addDays(period.startDate, 90);
+            await registration.save();
+
+            const facts = await loadMember(member);
+            expect(facts.registrations.map((r) => r.endDate)).toEqual([addDays(period.startDate, 90)]);
         });
 
         test('A registration that was deactivated earlier ends at the deactivation', async () => {

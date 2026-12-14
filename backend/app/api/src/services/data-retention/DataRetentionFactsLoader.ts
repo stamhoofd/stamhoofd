@@ -128,14 +128,14 @@ const ACCOUNT_COLUMNS = [
 export class DataRetentionFactsLoader {
     private readonly groupEndDates = new Map<string, Date | null>();
 
-    private constructor(private readonly periodEndDates: Map<string, Date>) {}
+    private constructor(private readonly periods: Map<string, { startDate: Date; endDate: Date }>) {}
 
     static async create(): Promise<DataRetentionFactsLoader> {
-        const periodEndDates = new Map<string, Date>();
-        for (const period of await RegistrationPeriod.select('id', 'endDate').fetch()) {
-            periodEndDates.set(period.id, period.endDate);
+        const periods = new Map<string, { startDate: Date; endDate: Date }>();
+        for (const period of await RegistrationPeriod.select('id', 'startDate', 'endDate').fetch()) {
+            periods.set(period.id, { startDate: period.startDate, endDate: period.endDate });
         }
-        return new DataRetentionFactsLoader(periodEndDates);
+        return new DataRetentionFactsLoader(periods);
     }
 
     /**
@@ -239,10 +239,7 @@ export class DataRetentionFactsLoader {
                 });
                 continue;
             }
-            const endDate =
-                registration.endDate ??
-                this.groupEndDates.get(registration.groupId) ??
-                this.periodEndDates.get(registration.periodId);
+            const endDate = this.getRegistrationEndDate(registration, registration.registeredAt);
             if (!endDate) {
                 continue;
             }
@@ -251,10 +248,7 @@ export class DataRetentionFactsLoader {
                 groupId: registration.groupId,
                 organizationId: registration.organizationId,
                 periodId: registration.periodId,
-                endDate:
-                    registration.deactivatedAt && registration.deactivatedAt < endDate
-                        ? registration.deactivatedAt
-                        : endDate,
+                endDate,
                 answerIds,
             });
         }
@@ -454,6 +448,33 @@ export class DataRetentionFactsLoader {
             hasLinkedMember: !!user.memberId || linked.has(user.id),
             hasOpenBalance: withOpenBalance.has(user.id),
         }));
+    }
+
+    /**
+     * The end of a registration: its own end date, or else the end of its group, or else the end of its period.
+     * Groups are often reused in later periods without updating their dates, so a group end date before the start of
+     * the period is ignored. A registration never ends before it was registered, and ends earlier when it was deactivated.
+     */
+    private getRegistrationEndDate(
+        registration: { endDate: Date | null; deactivatedAt: Date | null; groupId: string; periodId: string },
+        registeredAt: Date,
+    ): Date | null {
+        const period = this.periods.get(registration.periodId);
+        const groupEndDate = this.groupEndDates.get(registration.groupId) ?? null;
+        const validGroupEndDate =
+            groupEndDate && (!period || groupEndDate >= period.startDate) ? groupEndDate : null;
+
+        let endDate = registration.endDate ?? validGroupEndDate ?? period?.endDate ?? null;
+        if (!endDate) {
+            return null;
+        }
+        if (endDate < registeredAt) {
+            endDate = registeredAt;
+        }
+        if (registration.deactivatedAt && registration.deactivatedAt < endDate) {
+            endDate = registration.deactivatedAt;
+        }
+        return endDate;
     }
 
     /**
