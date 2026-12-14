@@ -14,7 +14,7 @@ export default class ReleaseVersion extends BaseCommand {
     static override verbosity = RunVerbosity.Command;
     static summary = 'Give every public package the next version, then commit, tag and push it';
     static description =
-        'Sets the next version in the root package.json and in every public workspace package, commits it as "v<version>", creates the matching tag and pushes both to the remote. Pushing the tag to origin starts the Release workflow, which publishes the packages to npm. Runs as part of "pnpm ship". Needs a clean Git checkout on a branch.';
+        'Sets the next version in the root package.json and in every public workspace package, commits it as "v<version>", creates the matching tag and pushes both to the remote. Pushing the tag to origin starts the Release workflow, which publishes the packages to npm. Runs as part of "pnpm ship". Needs a clean Git branch or an empty colocated JJ working commit directly above the release bookmark.';
     static examples = [
         'stam release version',
         'stam release version minor',

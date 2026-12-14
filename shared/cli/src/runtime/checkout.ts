@@ -4,6 +4,23 @@ import { detectVcs, Vcs } from './vcs.js';
 /** The committed revision underlying a clean checkout, or the current revision when dirty. */
 export type Checkout = { vcs: Vcs; revision: string; clean: boolean };
 
+/** Only unambiguous local bookmarks can identify the branch to release. */
+export async function localBookmarks(cwd: string, revision: string): Promise<string[]> {
+    const { stdout } = await run(
+        'jj',
+        [
+            'log',
+            '--no-graph',
+            '-r',
+            revision,
+            '-T',
+            'local_bookmarks.filter(|b| !b.conflict()).map(|b| b.name()).join("\n")',
+        ],
+        { cwd, capture: true, verbosity: RunVerbosity.Quiet },
+    );
+    return stdout.trim().split('\n').filter(Boolean);
+}
+
 /**
  * JJ represents uncommitted work as a commit. A clean checkout is an empty working
  * commit with exactly one parent; that parent is the revision to validate.

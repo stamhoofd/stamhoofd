@@ -106,17 +106,22 @@ describe('releaseVersion', () => {
 
     type Result = { stdout?: string; status?: number; fails?: boolean };
 
-    function mockGit(overrides: Record<string, Result> = {}) {
+    const tag = 'refs/tags/v2.160.0';
+    const main = 'refs/heads/main';
+    const porcelain = 'git --no-optional-locks status --porcelain --untracked-files=all';
+    const ancestorCheck = 'git merge-base --is-ancestor def456 abc123';
+
+    function mockGit(overrides: Record<string, Result> = {}, jjCheckout?: string) {
         const results: Record<string, Result> = {
-            'git status --porcelain': { stdout: '' },
+            [porcelain]: { stdout: '' },
             'git branch --show-current': { stdout: 'main\n' },
             'git rev-parse HEAD': { stdout: 'abc123\n' },
             'git remote': { stdout: 'origin\nprivate\n' },
-            'git ls-remote --exit-code private refs/tags/v2.160.0': { status: 2 },
-            'git rev-parse --quiet --verify refs/tags/v2.160.0': { status: 1 },
-            'git ls-remote --exit-code origin refs/tags/v2.160.0': { status: 2 },
-            'git ls-remote --exit-code origin refs/heads/main': { status: 0 },
-            'git merge-base --is-ancestor FETCH_HEAD HEAD': { status: 0 },
+            [`git ls-remote --exit-code -- private ${tag}`]: { status: 2 },
+            [`git rev-parse --quiet --verify ${tag}`]: { status: 1 },
+            [`git ls-remote --exit-code -- origin ${tag}`]: { status: 2 },
+            [`git ls-remote --exit-code -- origin ${main}`]: { stdout: `def456\t${main}\n` },
+            [ancestorCheck]: { status: 0 },
             'pnpm ls --recursive --depth -1 --json': {
                 stdout: JSON.stringify([
                     { name: 'stamhoofd', path: root, private: true },
@@ -127,6 +132,9 @@ describe('releaseVersion', () => {
             ...overrides,
         };
         vi.mocked(run).mockImplementation((async (command: string, args: string[]) => {
+            if (command === 'jj' && args[0] === '--ignore-working-copy' && args[1] === 'log') {
+                return { stdout: jjCheckout ?? '', stderr: '', status: 0 };
+            }
             const result = results[[command, ...args].join(' ')];
             if (result?.fails) throw new Error(`${command} failed.`);
             return { stdout: result?.stdout ?? '', stderr: '', status: result?.status ?? 0 };
@@ -176,12 +184,29 @@ describe('releaseVersion', () => {
         expect(gitWrites()).toEqual([]);
     });
 
+    it.each([Vcs.Git, Vcs.Jj])('writes the skip-npm trailer only to the %s commit', async (vcs) => {
+        vi.mocked(detectVcs).mockResolvedValue(vcs);
+        mockGit(
+            {
+                'git rev-parse --path-format=absolute --git-common-dir': { stdout: '/repo/.git\n' },
+                'jj --ignore-working-copy git root': { stdout: '/repo/.git\n' },
+                'jj log --no-graph -r @- -T commit_id': { stdout: 'released\n' },
+            },
+            'abc123\nmain\n',
+        );
+
+        await releaseVersion({ cwd: root, version: '2.160.0', remote: 'origin', skipNpm: true });
+
+        expect(calls(/^(?:git|jj) commit/)[0]).toContain('-m v2.160.0\n\nStamhoofd-Skip-Npm: true');
+        expect(calls(/^git tag --annotate/)).toEqual([
+            vcs === Vcs.Git
+                ? 'git tag --annotate v2.160.0 -m v2.160.0'
+                : 'git tag --annotate v2.160.0 -m v2.160.0 released',
+        ]);
+    });
+
     it.each([
-        [
-            'pending changes',
-            { 'git status --porcelain': { stdout: ' M package.json\n' } },
-            'pending changes',
-        ],
+        ['pending changes', { [porcelain]: { stdout: ' M package.json\n' } }, 'pending changes'],
         ['a detached HEAD', { 'git branch --show-current': { stdout: '' } }, 'not on a branch'],
         [
             'a branch other than main on origin',
@@ -190,42 +215,42 @@ describe('releaseVersion', () => {
         ],
         [
             'an existing local tag',
-            { 'git rev-parse --quiet --verify refs/tags/v2.160.0': { status: 0 } },
+            { [`git rev-parse --quiet --verify ${tag}`]: { stdout: 'tag123\n' } },
             'Tag v2.160.0 already exists locally',
         ],
         [
             'an existing remote tag',
-            { 'git ls-remote --exit-code origin refs/tags/v2.160.0': { status: 0 } },
+            { [`git ls-remote --exit-code -- origin ${tag}`]: { stdout: `tag123\t${tag}\n` } },
             'already exists on origin. It is not on origin/main',
         ],
         [
             'a version the private remote already released',
-            { 'git ls-remote --exit-code private refs/tags/v2.160.0': { status: 0 } },
+            { [`git ls-remote --exit-code -- private ${tag}`]: { stdout: `tag123\t${tag}\n` } },
             'already exists on private. Publish the private release to main first',
         ],
         [
             'an unreachable remote',
-            { 'git ls-remote --exit-code origin refs/tags/v2.160.0': { status: 128 } },
+            { [`git ls-remote --exit-code -- origin ${tag}`]: { status: 128 } },
             'Could not read origin',
         ],
         [
             'a branch behind the remote',
-            { 'git merge-base --is-ancestor FETCH_HEAD HEAD': { status: 1 } },
+            { [ancestorCheck]: { status: 1 } },
             'is behind or has diverged',
         ],
         [
             'a branch behind the remote that already has the tag',
             {
-                'git merge-base --is-ancestor FETCH_HEAD HEAD': { status: 1 },
-                'git ls-remote --exit-code origin refs/tags/v2.160.0': { status: 0 },
+                [ancestorCheck]: { status: 1 },
+                [`git ls-remote --exit-code -- origin ${tag}`]: { stdout: `tag123\t${tag}\n` },
             },
             'is behind or has diverged',
         ],
         [
             'a branch behind the remote whose tag was fetched',
             {
-                'git merge-base --is-ancestor FETCH_HEAD HEAD': { status: 1 },
-                'git rev-parse --quiet --verify refs/tags/v2.160.0': { status: 0 },
+                [ancestorCheck]: { status: 1 },
+                [`git rev-parse --quiet --verify ${tag}`]: { stdout: 'tag123\n' },
             },
             'is behind or has diverged',
         ],
@@ -242,9 +267,9 @@ describe('releaseVersion', () => {
 
     it('refuses a custom remote when a release remote already has the version', async () => {
         mockGit({
-            'git ls-remote --exit-code fork refs/heads/main': { status: 2 },
-            'git ls-remote --exit-code fork refs/tags/v2.160.0': { status: 2 },
-            'git ls-remote --exit-code origin refs/tags/v2.160.0': { status: 0 },
+            [`git ls-remote --exit-code -- fork ${main}`]: { status: 2 },
+            [`git ls-remote --exit-code -- fork ${tag}`]: { status: 2 },
+            [`git ls-remote --exit-code -- origin ${tag}`]: { stdout: `tag123\t${tag}\n` },
         });
 
         await expect(
@@ -259,24 +284,14 @@ describe('releaseVersion', () => {
         await releaseVersion({ cwd: root, version: '2.160.0', remote: 'origin' });
 
         expect(calls(/^git ls-remote .* refs\/tags\//)).toEqual([
-            'git ls-remote --exit-code origin refs/tags/v2.160.0',
+            `git ls-remote --exit-code -- origin ${tag}`,
         ]);
-    });
-
-    it('refuses to release from JJ', async () => {
-        mockGit();
-        vi.mocked(detectVcs).mockResolvedValue(Vcs.Jj);
-
-        await expect(
-            releaseVersion({ cwd: root, version: '2.160.0', remote: 'origin' }),
-        ).rejects.toThrow('JJ');
-        expect(gitWrites()).toEqual([]);
     });
 
     describe('to the private remote', () => {
         const privateRemote = {
             'git branch --show-current': { stdout: 'private\n' },
-            'git ls-remote --exit-code private refs/heads/private': { status: 2 },
+            'git ls-remote --exit-code -- private refs/heads/private': { status: 2 },
         };
 
         it('releases the private branch', async () => {
@@ -299,7 +314,7 @@ describe('releaseVersion', () => {
             ],
             [
                 'a version that origin already released',
-                { 'git ls-remote --exit-code origin refs/tags/v2.160.0': { status: 0 } },
+                { [`git ls-remote --exit-code -- origin ${tag}`]: { stdout: `tag123\t${tag}\n` } },
                 'already exists on origin. Rebase private onto main first',
             ],
         ])('refuses %s', async (_reason, overrides, expected) => {

@@ -59,16 +59,21 @@ describe('increaseStructuresVersion', () => {
 
     it('commits with JJ, which snapshots the working copy and has no add step', async () => {
         vi.mocked(detectVcs).mockResolvedValue(Vcs.Jj);
+        vi.mocked(run).mockResolvedValueOnce({ stdout: 'private', stderr: '', status: 0 });
         await writePendingField();
 
         await increaseStructuresVersion({ cwd, force: true, verbosity: RunVerbosity.Output });
 
         expect(detectVcs).toHaveBeenCalledWith(cwd, RunVerbosity.Output);
-        expect(run).toHaveBeenCalledExactlyOnceWith(
+        expect(run).toHaveBeenCalledWith(
             'jj',
             ['commit', '-m', 'Increased structures to version 13'],
             { cwd, verbosity: RunVerbosity.Output },
         );
+        expect(run).toHaveBeenLastCalledWith('jj', ['bookmark', 'set', 'private', '-r', '@-'], {
+            cwd,
+            verbosity: RunVerbosity.Output,
+        });
     });
 
     it('accepts an empty JJ working copy directly above synchronized main', async () => {

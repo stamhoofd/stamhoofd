@@ -2,8 +2,9 @@ import chalk from 'chalk';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { run, RunVerbosity } from './command-runner.js';
+import { assertReleaseVersionAvailable, inspectReleaseBranch } from './release-checkout.js';
 import { info, success, warning } from './ux.js';
-import { detectVcs, Vcs } from './vcs.js';
+import { Vcs } from './vcs.js';
 
 /** The repository, workflow and GitHub environment that publish releases to npm (.github/workflows/release.yml). */
 export const releaseWorkflow = {
@@ -13,9 +14,6 @@ export const releaseWorkflow = {
 };
 
 export const releaseBumps = ['patch', 'minor', 'major'] as const;
-
-/** The branch each known remote is released from. */
-const releaseBranches: Record<string, string> = { origin: 'main', private: 'private' };
 
 type Version = [major: number, minor: number, patch: number];
 
@@ -89,6 +87,8 @@ export type ReleaseVersionOptions = {
     remote: string;
     /** Report what would change without writing, committing or pushing */
     dryRun?: boolean;
+    /** Tell the Release workflow to skip npm for this release */
+    skipNpm?: boolean;
     verbosity?: RunVerbosity;
 };
 
@@ -99,9 +99,18 @@ export type ReleaseVersionOptions = {
  * undone, so the release can be retried.
  */
 export async function releaseVersion(options: ReleaseVersionOptions): Promise<void> {
-    const { cwd, version, remote, dryRun = false, verbosity = RunVerbosity.Quiet } = options;
+    const {
+        cwd,
+        version,
+        remote,
+        dryRun = false,
+        skipNpm = false,
+        verbosity = RunVerbosity.Quiet,
+    } = options;
     const tag = `v${version}`;
-    const { branch, head } = await assertReleasableCheckout(cwd, tag, remote);
+    const message = skipNpm ? `${tag}\n\nStamhoofd-Skip-Npm: true` : tag;
+    const { branch, revision: head, vcs } = await inspectReleaseBranch(cwd, remote);
+    await assertReleaseVersionAvailable(cwd, remote, version, branch);
 
     const packages = await listReleasePackages(cwd);
     const files = [cwd, ...packages.map((releasePackage) => releasePackage.path)].map((directory) =>
@@ -123,19 +132,35 @@ export async function releaseVersion(options: ReleaseVersionOptions): Promise<vo
         return;
     }
 
+    let jjRevision: string | undefined;
+    let tagged = false;
     try {
         for (const { file, content } of updates) {
             await writeFile(file, content);
         }
-        await run('git', ['add', '--', ...files], { cwd, verbosity });
-        await run('git', ['commit', '-m', tag], { cwd, verbosity });
-        await run('git', ['tag', '--annotate', tag, '-m', tag], { cwd, verbosity });
+        if (vcs === Vcs.Jj) {
+            await run('jj', ['commit', '-m', message, '--', ...files], { cwd, verbosity });
+            const result = await run('jj', ['log', '--no-graph', '-r', '@-', '-T', 'commit_id'], {
+                cwd,
+                capture: true,
+                verbosity: RunVerbosity.Quiet,
+            });
+            jjRevision = result.stdout.trim();
+        } else {
+            await run('git', ['add', '--', ...files], { cwd, verbosity });
+            await run('git', ['commit', '-m', message], { cwd, verbosity });
+        }
+        const tagArgs = ['tag', '--annotate', tag, '-m', tag];
+        if (jjRevision) tagArgs.push(jjRevision);
+        await run('git', tagArgs, { cwd, verbosity });
+        tagged = true;
+        // Colocated JJ keeps Git HEAD detached at @-. Move the bookmark only after the push.
+        const source = jjRevision ? `${jjRevision}:refs/heads/${branch}` : `refs/heads/${branch}`;
         // Atomic, so a rejected branch push never leaves a published tag behind.
-        await run(
-            'git',
-            ['push', '--atomic', '--no-verify', remote, `refs/heads/${branch}`, `refs/tags/${tag}`],
-            { cwd, verbosity },
-        );
+        await run('git', ['push', '--atomic', '--no-verify', remote, source, `refs/tags/${tag}`], {
+            cwd,
+            verbosity,
+        });
     } catch (error) {
         const undo = {
             cwd,
@@ -143,16 +168,19 @@ export async function releaseVersion(options: ReleaseVersionOptions): Promise<vo
             allowFailure: true,
             verbosity: RunVerbosity.Quiet,
         };
-        const steps = [
-            ['tag', '--delete', tag],
-            ['reset', '--quiet', head],
-            ['checkout', '--', ...files],
-        ];
         let undone = true;
-        for (const args of steps) {
-            // The tag or commit may not exist yet, depending on which step failed.
-            const result = await run('git', args, undo);
-            undone &&= result.status === 0 || args[0] === 'tag';
+        if (tagged) {
+            undone = (await run('git', ['tag', '--delete', tag], undo)).status === 0;
+        }
+        if (vcs === Vcs.Jj) {
+            const args = jjRevision ? ['abandon', jjRevision] : ['restore', '--', ...files];
+            const result = await run('jj', args, undo);
+            if (result.status !== 0) warning(result.stderr);
+            undone = result.status === 0 && undone;
+        } else {
+            const reset = await run('git', ['reset', '--quiet', head], undo);
+            const restore = await run('git', ['checkout', '--', ...files], undo);
+            undone = undone && reset.status === 0 && restore.status === 0;
         }
         warning(
             undone
@@ -163,116 +191,7 @@ export async function releaseVersion(options: ReleaseVersionOptions): Promise<vo
     }
 
     success(`Pushed ${tag} to ${remote}.`);
-}
-
-/**
- * Requires a clean Git checkout on a branch that is not behind `remote`, and a tag that does not exist
- * yet locally, on `remote` or on any configured release remote. Only main is released to origin and
- * only private to private, so a private branch never ends up on the public repository and a private
- * release always contains the fixes.
- */
-async function assertReleasableCheckout(
-    cwd: string,
-    tag: string,
-    remote: string,
-): Promise<{ branch: string; head: string }> {
-    const options = { cwd, capture: true as const, verbosity: RunVerbosity.Quiet };
-
-    if ((await detectVcs(cwd)) === Vcs.Jj) {
-        // JJ keeps Git on a detached HEAD and moves bookmarks itself. lerna did not support it either.
-        throw new Error(
-            'Releasing from a JJ repository is not supported yet. Release from a Git checkout; if pnpm ship already committed the structures version, undo it with jj undo first.',
-        );
+    if (jjRevision) {
+        await run('jj', ['bookmark', 'set', branch, '-r', jjRevision], { cwd, verbosity });
     }
-
-    const { stdout: status } = await run('git', ['status', '--porcelain'], options);
-    if (status.trim()) {
-        throw new Error('You have pending changes. Commit them before releasing a new version.');
-    }
-
-    const branch = (await run('git', ['branch', '--show-current'], options)).stdout.trim();
-    if (!branch) {
-        throw new Error('Git is not on a branch. Check out the branch you release from.');
-    }
-    const expectedBranch = releaseBranches[remote];
-    if (expectedBranch && branch !== expectedBranch) {
-        throw new Error(
-            `Only ${expectedBranch} is released to ${remote}, but you are on ${branch}.`,
-        );
-    }
-    const head = (await run('git', ['rev-parse', 'HEAD'], options)).stdout.trim();
-
-    if (await remoteHasRef(cwd, remote, `refs/heads/${branch}`)) {
-        await run(
-            'git',
-            ['fetch', '--quiet', '--no-tags', remote, `refs/heads/${branch}`],
-            options,
-        );
-        const ancestor = await run('git', ['merge-base', '--is-ancestor', 'FETCH_HEAD', 'HEAD'], {
-            ...options,
-            allowFailure: true,
-        });
-        if (ancestor.status !== 0) {
-            throw new Error(
-                `${branch} is behind or has diverged from ${remote}/${branch}. Pull or rebase before releasing.`,
-            );
-        }
-    }
-
-    // After the behind check: a stale branch is the usual reason why a tag for this version already exists.
-    const local = await run('git', ['rev-parse', '--quiet', '--verify', `refs/tags/${tag}`], {
-        ...options,
-        allowFailure: true,
-    });
-    if (local.status === 0) {
-        throw new Error(
-            `Tag ${tag} already exists locally. Check where it came from (git show ${tag}), delete it with git tag -d ${tag} if it is a leftover, or ${higherVersionHint}.`,
-        );
-    }
-
-    // A version released to private must not be released to origin again with other code, and vice versa.
-    const configuredRemotes = (await run('git', ['remote'], options)).stdout.split('\n');
-    const releaseRemotes = Object.keys(releaseBranches).filter((name) =>
-        configuredRemotes.includes(name),
-    );
-    for (const target of new Set([remote, ...releaseRemotes])) {
-        if (await remoteHasRef(cwd, target, `refs/tags/${tag}`)) {
-            throw new Error(
-                `Tag ${tag} already exists on ${target}. ${existingTagHint(remote, target, branch)}`,
-            );
-        }
-    }
-
-    return { branch, head };
-}
-
-const higherVersionHint = 'pass a higher version (stam release version <major.minor.patch>)';
-
-/** What to do when `target` already has the tag of a release of `branch` to `remote`. */
-function existingTagHint(remote: string, target: string, branch: string): string {
-    if (remote === 'origin' && target === 'private') {
-        return `Publish the private release to main first (the security-fix-publish skill), or ${higherVersionHint}.`;
-    }
-    if (remote === 'private' && target === 'origin') {
-        return `Rebase private onto main first, or ${higherVersionHint}.`;
-    }
-    if (target === remote) {
-        // The branch is not behind the remote branch, so the tagged release commit is not on it.
-        return `It is not on ${target}/${branch}: check where it came from, or ${higherVersionHint}.`;
-    }
-    return `${target} already released this version, so ${higherVersionHint}.`;
-}
-
-async function remoteHasRef(cwd: string, remote: string, ref: string): Promise<boolean> {
-    const result = await run('git', ['ls-remote', '--exit-code', remote, ref], {
-        cwd,
-        capture: true,
-        allowFailure: true,
-        verbosity: RunVerbosity.Quiet,
-    });
-    // ls-remote exits with 2 when the ref is missing; anything else means the remote was not reachable.
-    if (result.status !== 0 && result.status !== 2) {
-        throw new Error(`Could not read ${remote}: ${result.stderr.trim()}`);
-    }
-    return result.status === 0;
 }

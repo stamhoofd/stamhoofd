@@ -441,9 +441,11 @@ DevOps release-tag validation; tag validation does not require a particular bran
 `pnpm ship` releases a new version:
 
 1. `stam release bump-structures` replaces `...NextVersion` and commits the structures version.
-2. `stam release version` asks for patch, minor or major, writes that version to the root `package.json` and to every public workspace package, commits it as `v<version>`, tags it and pushes the branch and the tag atomically. It needs a clean Git checkout of the branch you release (only `main` goes to `origin`) that is not behind the remote, and a version that neither `origin` nor `private` has tagged yet. Releasing from JJ is not supported yet.
+2. `stam release version` asks for patch, minor or major, writes that version to the root `package.json` and to every public workspace package, commits it as `v<version>`, tags it and pushes the branch and the tag atomically. It needs a clean Git or colocated JJ checkout of the release branch (`main` for `origin`, `private` for `private`) that is not behind the remote, and a version that neither remote has tagged yet.
 3. `stam release npm` follows the Release workflow that the tag started, and fails when it fails.
 4. `stam release publish` creates the GitHub release and announces it in Slack.
+
+In JJ, start with an empty working commit directly above the release bookmark. The structures bump advances the bookmark locally. If the version push fails, retry `pnpm stam release version` from there, followed by `pnpm stam release npm` and `pnpm stam release publish` for a public release.
 
 The Release workflow (`.github/workflows/release.yml`) builds the packages and runs `pnpm -r publish` with npm trusted publishing, so nobody needs an npm token or one-time password, and npm adds provenance. Only the public repository publishes, and only from the `npm` GitHub environment. The tag is public before the workflow builds it; when the build fails, fix it and release a patch version. `pnpm ship:fix` starts the workflow again for the current version (versions already on npm are skipped) and publishes the release notes again. `pnpm ship:private` versions and tags on the `private` remote; that tag is published once it reaches `origin`.
 

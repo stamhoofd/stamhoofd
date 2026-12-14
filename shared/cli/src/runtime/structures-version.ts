@@ -9,7 +9,7 @@ import {
 } from './next-version-scanner.js';
 import { info, success, warning } from './ux.js';
 import { detectVcs, Vcs } from './vcs.js';
-import { assertMainCheckout } from './checkout.js';
+import { assertMainCheckout, localBookmarks } from './checkout.js';
 
 const excludedFolders = ['node_modules', 'dist', 'dist-types', '.development'];
 const versionFile = 'shared/structures/src/Version.ts';
@@ -106,7 +106,7 @@ export async function increaseStructuresVersion(
     info(chalk.bold('Commiting changes...'));
 
     if (!dryRun) {
-        await commitVersionBump(cwd, nextVersion, verbosity);
+        await commitVersionBump(cwd, nextVersion, verbosity, force);
     } else {
         warning(chalk.yellow('Dry run: Changes not commited.'));
     }
@@ -123,12 +123,22 @@ async function commitVersionBump(
     cwd: string,
     nextVersion: number,
     verbosity: RunVerbosity,
+    force: boolean,
 ): Promise<void> {
     const message = 'Increased structures to version ' + nextVersion;
     const vcs = await detectVcs(cwd, verbosity);
 
     if (vcs === Vcs.Jj) {
+        // The normal flow already validated main. Forced bumps can also run on private.
+        const bookmarks = force
+            ? (await localBookmarks(cwd, '@-')).filter(
+                  (name) => name === 'main' || name === 'private',
+              )
+            : ['main'];
         await run('jj', ['commit', '-m', message], { cwd, verbosity });
+        if (bookmarks.length === 1) {
+            await run('jj', ['bookmark', 'set', bookmarks[0], '-r', '@-'], { cwd, verbosity });
+        }
         return;
     }
 
