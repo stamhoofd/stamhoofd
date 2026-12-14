@@ -14,9 +14,29 @@ Two things keep it that way:
 ## Review checklist
 
 - Is it a new library? Then it switches the `library` preset on. ([B0](#b0-does-a-new-library-use-the-library-preset))
+- Did an entry point or the `exports` in `package.json` change? Then the public API changed: is
+  every new name used by a caller? ([B1](#b1-is-each-public-name-needed))
 - Was a rule of the preset disabled on a line? Then ask why.
 
 ## B0. Does a new library use the `library` preset?
 
 The preset is optional, but a new library switches it on from its first commit. An existing library
 switches it on when its code follows the rules.
+
+## B1. Is each public name needed?
+
+- **Export what a caller outside the package uses today.** Not what might be useful later.
+  Exporting more is easy afterwards; removing is a breaking change.
+- **One name for one thing.** Do not add a shorthand for something a caller can already do with the
+  names that exist. A caller of `signed-pdf` passes the policy itself:
+  `verifyPdfSignature(bytes, FOD_JUSTITIE_SIGNATURE_POLICY)`.
+- **Test helpers live in `tests/`.** Code in `src` ships to callers.
+- **No parameters that only tests use.** A function does not take a `now` parameter. A test moves
+  the clock instead (`vi.useFakeTimers().setSystemTime(date)`), so the test runs the same function
+  as production.
+- **No types of a dependency in the public API.** Otherwise every caller needs that dependency too,
+  and replacing it is a breaking change. `signed-pdf` answers with certificates as bytes
+  (`Uint8Array[]`), not as `pkijs.Certificate[]`.
+- **A second entry point needs a reason.** It is allowed when it is listed by name in `exports` and
+  holds code that should not load for every caller: another runtime, a heavy dependency, or code
+  only tests use. Otherwise the name belongs in the main entry point.
