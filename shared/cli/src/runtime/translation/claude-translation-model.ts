@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { COMMIT_DIFF_TOOL, GREP_TOOL, MAX_TOOL_ITERATIONS } from './translation-model.js';
 import type { TranslationModel, TranslationRequest } from './translation-model.js';
 
-export const DEFAULT_CLAUDE_MODEL = 'claude-opus-4-8';
+export const DEFAULT_CLAUDE_MODEL = 'claude-opus-5-5';
 
 /**
  * Claude-backed translation model. Not the default today (OpenAI translates these notes slightly

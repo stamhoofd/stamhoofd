@@ -18,24 +18,21 @@ describe('resolveTranslationModel', () => {
     it('defaults to OpenAI and uses the env key when present', async () => {
         process.env.OPENAI_API_KEY = 'sk-test';
         const result = await resolveTranslationModel();
-        expect('model' in result && result.model.name).toBe('openai:gpt-5.5');
+        expect('model' in result && result.model.name).toBe('openai:gpt-6.3-astra');
         expect(read1PasswordCli).not.toHaveBeenCalled();
     });
 
     it('fetches the OpenAI key from 1Password when the env var is missing', async () => {
         const result = await resolveTranslationModel({ provider: 'openai' });
-        expect('model' in result && result.model.name).toBe('openai:gpt-5.5');
+        expect('model' in result && result.model.name).toBe('openai:gpt-6.3-astra');
         expect(read1PasswordCli).toHaveBeenCalledTimes(1);
         expect(process.env.OPENAI_API_KEY).toBe('sk-from-1password');
     });
 
     it('selects Claude when requested and the key is present', async () => {
         process.env.ANTHROPIC_API_KEY = 'sk-ant';
-        const result = await resolveTranslationModel({
-            provider: 'claude',
-            model: 'claude-opus-4-8',
-        });
-        expect('model' in result && result.model.name).toBe('claude:claude-opus-4-8');
+        const result = await resolveTranslationModel({ provider: 'claude' });
+        expect('model' in result && result.model.name).toBe('claude:claude-opus-5-5');
     });
 
     it('reports Claude as unavailable when its key is missing', async () => {

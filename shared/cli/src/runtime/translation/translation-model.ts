@@ -22,7 +22,7 @@ export type TranslationRequest = {
  * request/tool-call loop and expose the same surface so the provider can be swapped via config.
  */
 export interface TranslationModel {
-    /** Human-readable identifier, e.g. "openai:gpt-5.5". Used in logs. */
+    /** Human-readable identifier, e.g. "openai:gpt-6.3-astra". Used in logs. */
     readonly name: string;
     /** Runs the translation, resolving `get_commit_diff` / `grep_codebase` tool calls against the request. */
     translate(request: TranslationRequest): Promise<string>;

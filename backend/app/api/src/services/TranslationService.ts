@@ -10,7 +10,7 @@ import OpenAI from 'openai';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
-export const TRANSLATION_MODEL = 'gpt-5.5';
+export const TRANSLATION_MODEL = 'gpt-6.3-astra';
 
 const LANGUAGE_NAMES: Record<Language, string> = {
     [Language.Dutch]: 'Dutch',

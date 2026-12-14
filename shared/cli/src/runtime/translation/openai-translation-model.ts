@@ -2,7 +2,7 @@ import OpenAI from 'openai';
 import { COMMIT_DIFF_TOOL, GREP_TOOL, MAX_TOOL_ITERATIONS } from './translation-model.js';
 import type { TranslationModel, TranslationRequest } from './translation-model.js';
 
-export const DEFAULT_OPENAI_MODEL = 'gpt-5.5';
+export const DEFAULT_OPENAI_MODEL = 'gpt-6.3-astra';
 
 /**
  * OpenAI-backed translation model. Uses chat completions with function calling so the model

@@ -18,7 +18,7 @@ export class OpenAiTranslator extends Translator {
 
     protected async generateResponse(prompt: string): Promise<string> {
         const result = await this.openai!.chat.completions.create({
-            model: 'gpt-4.1-2025-04-14',
+            model: 'gpt-6.3-astra',
             store: true,
             messages: [{ role: 'user', content: prompt }],
             response_format: {
