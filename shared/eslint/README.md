@@ -8,6 +8,78 @@ The presets exclude whole Oxc-owned packages through `src/ownership.js`, includi
 when invoked from nested package directories. See the
 [shared Oxlint guide](../oxlint/README.md) for policy reuse and package migration.
 
+## Libraries
+
+The `library` preset is optional. A package that other packages import as a library adds it after
+its usual preset:
+
+```js
+import stamhoofdEslint from 'eslint-plugin-stamhoofd';
+
+export default [...stamhoofdEslint.configs.shared, ...stamhoofdEslint.configs.library];
+```
+
+It works the same in a package linted by Oxlint: that package keeps this `eslint.config.js` as its
+policy and converts it in `oxlint.config.mts`, as described in the
+[shared Oxlint guide](../oxlint/README.md). `signed-pdf` and `certificate-revocation` do this.
+
+Its rules look at the entry points of the package: the source files that `exports` in
+`package.json` points to, usually only `src/index.ts`. A package with several entry points needs no
+extra configuration.
+
+### `stamhoofd/explicit-entry-point`
+
+An entry point may not contain `export * from` or `export * as`. Write each name:
+
+```ts
+export { verifyPdfSignature } from './verifyPdfSignature.js';
+```
+
+Adding to the public API is then one visible line in a diff, and nothing becomes public because a
+file happened to export it.
+
+### `stamhoofd/explicit-exports`
+
+`package.json` has an `exports` field, and none of its keys holds a wildcard such as `./*.js`.
+
+Without `exports`, or with a wildcard in it, every file of the package can be imported, whatever
+its entry points list. Internal files then get callers and can no longer change freely.
+
+### `stamhoofd/documented-public-api`
+
+A TSDoc comment (`/** … */`) is mandatory on:
+
+- every function, class, constant, type, interface and enum that an entry point exports;
+- every property and method of an exported interface, object type or class.
+
+It is not mandatory on:
+
+- anything the entry points do not export, even when its own file exports it for another file;
+- private and protected members, and constructors;
+- the members of an enum;
+- names re-exported from another package, which documents them itself.
+
+The comment goes where the name is declared, not in the entry point. The rule reports in the entry
+point, on the line that makes the name public. It reads the other files from disk, so an editor
+shows a fix after saving.
+
+### Strict typing
+
+In the source of the library, outside tests:
+
+- `any` is not written;
+- a value whose type is `any` is not assigned, passed, called, returned or read from;
+- every function states its return type, and every exported function the types of its parameters.
+
+The base configuration turns these rules off, because of untyped dependencies and Vue templates.
+They cover the whole source and not only the entry points: a value typed `any` inside a library
+reaches its callers as soon as a public function returns it. Where a dependency really has no
+types, disable the rule on that line and say why:
+
+```ts
+// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- tiptap ships no types for marks
+```
+
 ## Formatting
 
 `pnpm stam check format` uses the syntax-only runner in `bin/format.mjs`. It retains

@@ -1,6 +1,7 @@
 # Getting started
 
 [Development do’s and don’ts](development-guidelines.md)
+[Libraries: public API, TSDoc and README](libraries.md)
 [Playwright tests](../tests/playwright/README.md)
 
 ## Installation

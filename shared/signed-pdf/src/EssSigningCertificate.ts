@@ -34,7 +34,10 @@ function readObjectIdentifier(value: unknown): string | null {
 }
 
 /** The `certHash` of the first `ESSCertID` in the attribute, and the hash it was made with. */
-function readFirstCertificateHash(attributeValue: unknown, isVersion2: boolean): { digestName: string; certificateHash: Uint8Array } | null {
+function readFirstCertificateHash(
+    attributeValue: unknown,
+    isVersion2: boolean,
+): { digestName: string; certificateHash: Uint8Array } | null {
     if (!(attributeValue instanceof asn1js.Sequence)) {
         return null;
     }
@@ -56,7 +59,11 @@ function readFirstCertificateHash(attributeValue: unknown, isVersion2: boolean):
     // `ESSCertIDv2` opens with an optional hash algorithm, left out when it is SHA-256; `ESSCertID`
     // has no such field and is always SHA-1. Either way the hash itself follows it.
     const hasAlgorithm = fields[0] instanceof asn1js.Sequence;
-    const digestName = hasAlgorithm ? DIGEST_NAMES.get(readObjectIdentifier(fields[0]) ?? '') : (isVersion2 ? 'SHA-256' : 'SHA-1');
+    const digestName = hasAlgorithm
+        ? DIGEST_NAMES.get(readObjectIdentifier(fields[0]) ?? '')
+        : isVersion2
+          ? 'SHA-256'
+          : 'SHA-1';
     const certificateHash: unknown = fields[hasAlgorithm ? 1 : 0];
 
     if (digestName === undefined || !(certificateHash instanceof asn1js.OctetString)) {
@@ -79,20 +86,31 @@ function readFirstCertificateHash(attributeValue: unknown, isVersion2: boolean):
  * Anything unreadable reads as `does_not_match`: an attribute that is there and cannot be checked is
  * not an attribute that passed.
  */
-export async function checkSigningCertificateAttribute(signerInfo: pkijs.SignerInfo, signerCertificate: pkijs.Certificate): Promise<SigningCertificateBinding> {
+export async function checkSigningCertificateAttribute(
+    signerInfo: pkijs.SignerInfo,
+    signerCertificate: pkijs.Certificate,
+): Promise<SigningCertificateBinding> {
     for (const attribute of signerInfo.signedAttrs?.attributes ?? []) {
-        if (attribute.type !== SIGNING_CERTIFICATE_OID && attribute.type !== SIGNING_CERTIFICATE_V2_OID) {
+        if (
+            attribute.type !== SIGNING_CERTIFICATE_OID &&
+            attribute.type !== SIGNING_CERTIFICATE_V2_OID
+        ) {
             continue;
         }
 
-        const claimed = readFirstCertificateHash(attribute.values[0], attribute.type === SIGNING_CERTIFICATE_V2_OID);
+        const claimed = readFirstCertificateHash(
+            attribute.values[0],
+            attribute.type === SIGNING_CERTIFICATE_V2_OID,
+        );
 
         if (claimed === null) {
             return 'does_not_match';
         }
 
         const certificate = new Uint8Array(signerCertificate.toSchema().toBER(false));
-        const digest = new Uint8Array(await pkijs.getCrypto(true).digest(claimed.digestName, toArrayBuffer(certificate)));
+        const digest = new Uint8Array(
+            await pkijs.getCrypto(true).digest(claimed.digestName, toArrayBuffer(certificate)),
+        );
 
         if (digest.length !== claimed.certificateHash.length) {
             return 'does_not_match';

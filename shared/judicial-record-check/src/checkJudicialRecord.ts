@@ -1,10 +1,9 @@
 import { isSimpleError } from '@stamhoofd/common-errors';
 import type { PdfText } from '@stamhoofd/pdf-parse';
 import { extractPdfText } from '@stamhoofd/pdf-parse';
-import { verifyPdfFromFodJustitie } from '@stamhoofd/signed-pdf';
+import { FOD_JUSTITIE_SIGNATURE_POLICY, verifyPdfSignature } from '@stamhoofd/signed-pdf';
 import { JudicialRecordCheck, JudicialRecordCheckReport, JudicialRecordCheckResult, JudicialRecordCheckStatus } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
-import type * as pkijs from 'pkijs';
 import type { JudicialRecordExtract } from './JudicialRecordExtract.js';
 import { JUDICIAL_RECORD_MODEL, readJudicialRecordExtract } from './JudicialRecordExtract.js';
 import type { JudicialRecordLayout } from './JudicialRecordLayout.js';
@@ -46,12 +45,12 @@ export interface JudicialRecordCheckOutcome {
     report: JudicialRecordCheckReport;
 
     /**
-     * The validated path, from the signer up to the pinned trust anchor, null when the Authentic
-     * check did not pass. Answered rather than kept inside because revocation is looked up on these
+     * The validated path as DER encoded certificates, from the signer up to the pinned trust anchor,
+     * null when the Authentic check did not pass. Answered rather than kept inside because revocation is looked up on these
      * certificates, and that lookup talks to the authorities that issued them - which cannot happen
      * everywhere this package runs.
      */
-    certificatePath: pkijs.Certificate[] | null;
+    certificatePath: Uint8Array[] | null;
 
     /**
      * The values read off the document, null when its text was never read. Answered because a caller
@@ -108,9 +107,9 @@ export async function checkJudicialRecord(request: JudicialRecordCheckRequest): 
 }
 
 /** Answers with the signing time too, because that is the one date here covered by the signature. */
-async function checkSignature(data: Uint8Array): Promise<{ authentic: JudicialRecordCheckResult; signedAt: Date | null; certificatePath: pkijs.Certificate[] | null }> {
+async function checkSignature(data: Uint8Array): Promise<{ authentic: JudicialRecordCheckResult; signedAt: Date | null; certificatePath: Uint8Array[] | null }> {
     try {
-        const { signedAt, certificatePath } = await verifyPdfFromFodJustitie(data);
+        const { signedAt, certificatePath } = await verifyPdfSignature(data, FOD_JUSTITIE_SIGNATURE_POLICY);
 
         return {
             authentic: result(JudicialRecordCheck.Authentic, JudicialRecordCheckStatus.Passed, $t('Digitaal ondertekend door {signerName} op {date}.', { signerName: SIGNER_NAME, date: Formatter.dateTime(signedAt) })),

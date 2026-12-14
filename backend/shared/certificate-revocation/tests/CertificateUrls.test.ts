@@ -13,8 +13,12 @@ async function crlUrls(crlUrl: string): Promise<string[]> {
 
 describe('the urls a certificate says to ask', () => {
     test('are read from the certificate', async () => {
-        expect(await ocspUrls('http://ocsp.example.com/signing')).toEqual(['http://ocsp.example.com/signing']);
-        expect(await crlUrls('https://crl.example.com/signing.crl')).toEqual(['https://crl.example.com/signing.crl']);
+        expect(await ocspUrls('http://ocsp.example.com/signing')).toEqual([
+            'http://ocsp.example.com/signing',
+        ]);
+        expect(await crlUrls('https://crl.example.com/signing.crl')).toEqual([
+            'https://crl.example.com/signing.crl',
+        ]);
     });
 
     test('are none when the certificate names none', async () => {

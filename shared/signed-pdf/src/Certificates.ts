@@ -39,7 +39,10 @@ export async function getSpkiHash(certificate: pkijs.Certificate): Promise<strin
     return encodeBase64(new Uint8Array(digest));
 }
 
-/** Whether the certificate says it is a certificate authority. */
+/**
+ * Whether the certificate says it is a certificate authority: one that may issue other certificates,
+ * as opposed to one that signs documents. A certificate whose answer cannot be read counts as one.
+ */
 export function isCertificateAuthority(certificate: pkijs.Certificate): boolean {
     for (const extension of certificate.extensions ?? []) {
         if (extension.extnID !== BASIC_CONSTRAINTS_OID) {
@@ -65,12 +68,16 @@ export function isCertificateAuthority(certificate: pkijs.Certificate): boolean 
 }
 
 /**
- * The one value the subject holds for this attribute, or null. A subject that names the attribute
+ * The one value the subject of the certificate holds for this attribute, or null. The subject is who
+ * the certificate was issued to, and `oid` names the attribute: `2.5.4.3` is the common name,
+ * `2.5.4.97` the organization identifier.
+ *
+ * A subject that names the attribute
  * twice has no single answer, so it gets none: taking the first of two would let the value this is
  * compared against sit beside another the comparison never sees.
  */
 export function getSubjectAttribute(certificate: pkijs.Certificate, oid: string): string | null {
-    const attributes = certificate.subject.typesAndValues.filter(entry => entry.type === oid);
+    const attributes = certificate.subject.typesAndValues.filter((entry) => entry.type === oid);
 
     if (attributes.length !== 1) {
         return null;

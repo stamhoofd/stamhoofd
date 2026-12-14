@@ -1,0 +1,10 @@
+{
+    "name": "explicit-fixture",
+    "exports": {
+        ".": {
+            "types": "./dist-types/index.d.ts",
+            "default": "./dist/index.js"
+        },
+        "./testing": "./dist/testing.js"
+    }
+}

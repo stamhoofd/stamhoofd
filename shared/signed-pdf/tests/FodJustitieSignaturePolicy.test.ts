@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'vitest';
 
 import { getSpkiHash, getSubjectAttribute, parsePemCertificate } from '../src/Certificates.js';
-import { FOD_JUSTITIE_SIGNATURE_POLICY, GLOBALSIGN_DOCUMENT_SIGNING_ROOT_R45_PEM } from '../src/FodJustitieSignaturePolicy.js';
+import {
+    FOD_JUSTITIE_SIGNATURE_POLICY,
+    GLOBALSIGN_DOCUMENT_SIGNING_ROOT_R45_PEM,
+} from '../src/FodJustitieSignaturePolicy.js';
 
 /**
  * Only what a reviewer reading the diff could not catch. Asserting that a pin equals the literal it

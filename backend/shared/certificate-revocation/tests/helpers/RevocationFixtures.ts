@@ -28,6 +28,11 @@ export interface TestCertificate {
     privateKey: CryptoKey;
 }
 
+/** The form a certificate has in a path that `@stamhoofd/signed-pdf` answers with. */
+export function toDer(certificate: TestCertificate): Uint8Array {
+    return new Uint8Array(certificate.certificate.toSchema().toBER(false));
+}
+
 let nextSerialNumber = 1;
 
 export async function issueCertificate(options: {
@@ -53,45 +58,75 @@ export async function issueCertificate(options: {
         new pkijs.Extension({
             extnID: BASIC_CONSTRAINTS_OID,
             critical: true,
-            extnValue: new pkijs.BasicConstraints({ cA: options.isCertificateAuthority ?? false }).toSchema().toBER(false),
+            extnValue: new pkijs.BasicConstraints({ cA: options.isCertificateAuthority ?? false })
+                .toSchema()
+                .toBER(false),
         }),
     ];
 
     if (options.extendedKeyUsage !== undefined) {
-        certificate.extensions.push(new pkijs.Extension({
-            extnID: EXTENDED_KEY_USAGE_OID,
-            critical: false,
-            extnValue: new pkijs.ExtKeyUsage({ keyPurposes: options.extendedKeyUsage }).toSchema().toBER(false),
-        }));
+        certificate.extensions.push(
+            new pkijs.Extension({
+                extnID: EXTENDED_KEY_USAGE_OID,
+                critical: false,
+                extnValue: new pkijs.ExtKeyUsage({ keyPurposes: options.extendedKeyUsage })
+                    .toSchema()
+                    .toBER(false),
+            }),
+        );
     }
 
     if (options.ocspUrl !== undefined) {
-        certificate.extensions.push(new pkijs.Extension({
-            extnID: AUTHORITY_INFO_ACCESS_OID,
-            critical: false,
-            extnValue: new pkijs.InfoAccess({
-                accessDescriptions: [new pkijs.AccessDescription({
-                    accessMethod: OCSP_ACCESS_METHOD_OID,
-                    accessLocation: new pkijs.GeneralName({ type: URI_GENERAL_NAME, value: options.ocspUrl }),
-                })],
-            }).toSchema().toBER(false),
-        }));
+        certificate.extensions.push(
+            new pkijs.Extension({
+                extnID: AUTHORITY_INFO_ACCESS_OID,
+                critical: false,
+                extnValue: new pkijs.InfoAccess({
+                    accessDescriptions: [
+                        new pkijs.AccessDescription({
+                            accessMethod: OCSP_ACCESS_METHOD_OID,
+                            accessLocation: new pkijs.GeneralName({
+                                type: URI_GENERAL_NAME,
+                                value: options.ocspUrl,
+                            }),
+                        }),
+                    ],
+                })
+                    .toSchema()
+                    .toBER(false),
+            }),
+        );
     }
 
     if (options.crlUrl !== undefined) {
-        certificate.extensions.push(new pkijs.Extension({
-            extnID: CRL_DISTRIBUTION_POINTS_OID,
-            critical: false,
-            extnValue: new pkijs.CRLDistributionPoints({
-                distributionPoints: [new pkijs.DistributionPoint({
-                    distributionPoint: [new pkijs.GeneralName({ type: URI_GENERAL_NAME, value: options.crlUrl })],
-                })],
-            }).toSchema().toBER(false),
-        }));
+        certificate.extensions.push(
+            new pkijs.Extension({
+                extnID: CRL_DISTRIBUTION_POINTS_OID,
+                critical: false,
+                extnValue: new pkijs.CRLDistributionPoints({
+                    distributionPoints: [
+                        new pkijs.DistributionPoint({
+                            distributionPoint: [
+                                new pkijs.GeneralName({
+                                    type: URI_GENERAL_NAME,
+                                    value: options.crlUrl,
+                                }),
+                            ],
+                        }),
+                    ],
+                })
+                    .toSchema()
+                    .toBER(false),
+            }),
+        );
     }
 
     await certificate.subjectPublicKeyInfo.importKey(keys.publicKey, crypto);
-    await certificate.sign(options.issuer ? options.issuer.privateKey : keys.privateKey, 'SHA-256', crypto);
+    await certificate.sign(
+        options.issuer ? options.issuer.privateKey : keys.privateKey,
+        'SHA-256',
+        crypto,
+    );
 
     return { certificate, privateKey: keys.privateKey };
 }
@@ -133,10 +168,14 @@ export async function createOcspResponse(options: {
     const signer = options.signedBy ?? options.issuer;
 
     const single = new pkijs.SingleResponse();
-    await single.certID.createForCertificate(options.about ?? options.certificate, {
-        hashAlgorithm: 'SHA-256',
-        issuerCertificate: options.issuer.certificate,
-    }, crypto);
+    await single.certID.createForCertificate(
+        options.about ?? options.certificate,
+        {
+            hashAlgorithm: 'SHA-256',
+            issuerCertificate: options.issuer.certificate,
+        },
+        crypto,
+    );
     single.certStatus = certStatus(options.status);
     single.thisUpdate = options.thisUpdate ?? new Date('2026-11-04T00:00:00Z');
 
@@ -146,16 +185,21 @@ export async function createOcspResponse(options: {
 
     const basic = new pkijs.BasicOCSPResponse();
     basic.tbsResponseData.responderID = signer.certificate.subject;
-    basic.tbsResponseData.producedAt = options.producedAt ?? options.thisUpdate ?? new Date('2026-11-04T00:00:00Z');
+    basic.tbsResponseData.producedAt =
+        options.producedAt ?? options.thisUpdate ?? new Date('2026-11-04T00:00:00Z');
     basic.tbsResponseData.responses.push(single);
     basic.certs = options.omitCerts === true ? [] : [signer.certificate];
 
     if (options.echoNonce !== undefined) {
-        basic.tbsResponseData.responseExtensions = [new pkijs.Extension({
-            extnID: '1.3.6.1.5.5.7.48.1.2',
-            critical: false,
-            extnValue: new asn1js.OctetString({ valueHex: options.echoNonce.slice().buffer as ArrayBuffer }).toBER(false),
-        })];
+        basic.tbsResponseData.responseExtensions = [
+            new pkijs.Extension({
+                extnID: '1.3.6.1.5.5.7.48.1.2',
+                critical: false,
+                extnValue: new asn1js.OctetString({
+                    valueHex: options.echoNonce.slice().buffer as ArrayBuffer,
+                }).toBER(false),
+            }),
+        ];
     }
     await basic.sign(signer.privateKey, 'SHA-256', crypto);
 
@@ -188,10 +232,16 @@ export async function createCrl(options: {
     const list = new pkijs.CertificateRevocationList();
     list.version = 1;
     list.issuer = options.issuer.certificate.subject;
-    list.thisUpdate = new pkijs.Time({ type: 0, value: options.thisUpdate ?? new Date('2026-11-01T00:00:00Z') });
+    list.thisUpdate = new pkijs.Time({
+        type: 0,
+        value: options.thisUpdate ?? new Date('2026-11-01T00:00:00Z'),
+    });
 
     if (options.nextUpdate !== null) {
-        list.nextUpdate = new pkijs.Time({ type: 0, value: options.nextUpdate ?? new Date('2026-12-01T00:00:00Z') });
+        list.nextUpdate = new pkijs.Time({
+            type: 0,
+            value: options.nextUpdate ?? new Date('2026-12-01T00:00:00Z'),
+        });
     }
 
     const extensions = crlExtensions(options);
@@ -200,10 +250,16 @@ export async function createCrl(options: {
         list.crlExtensions = new pkijs.Extensions({ extensions });
     }
 
-    list.revokedCertificates = (options.revoked ?? []).map(certificate => new pkijs.RevokedCertificate({
-        userCertificate: certificate.serialNumber,
-        revocationDate: new pkijs.Time({ type: 0, value: new Date('2026-10-01T00:00:00Z') }),
-    }));
+    list.revokedCertificates = (options.revoked ?? []).map(
+        (certificate) =>
+            new pkijs.RevokedCertificate({
+                userCertificate: certificate.serialNumber,
+                revocationDate: new pkijs.Time({
+                    type: 0,
+                    value: new Date('2026-10-01T00:00:00Z'),
+                }),
+            }),
+    );
 
     await list.sign(signer.privateKey, 'SHA-256', crypto);
 
@@ -244,30 +300,53 @@ export class StubRevocationHttpClient implements RevocationHttpClient {
     }
 }
 
-function crlExtensions({ scope, deltaOf }: { scope?: CrlScope; deltaOf?: number }): pkijs.Extension[] {
+function crlExtensions({
+    scope,
+    deltaOf,
+}: {
+    scope?: CrlScope;
+    deltaOf?: number;
+}): pkijs.Extension[] {
     const extensions: pkijs.Extension[] = [];
 
     if (deltaOf !== undefined) {
-        extensions.push(new pkijs.Extension({
-            extnID: DELTA_CRL_INDICATOR_OID,
-            critical: true,
-            extnValue: new asn1js.Integer({ value: deltaOf }).toBER(false),
-        }));
+        extensions.push(
+            new pkijs.Extension({
+                extnID: DELTA_CRL_INDICATOR_OID,
+                critical: true,
+                extnValue: new asn1js.Integer({ value: deltaOf }).toBER(false),
+            }),
+        );
     }
 
     if (scope !== undefined) {
-        extensions.push(new pkijs.Extension({
-            extnID: ISSUING_DISTRIBUTION_POINT_OID,
-            critical: true,
-            extnValue: new pkijs.IssuingDistributionPoint({
-                ...scope.distributionPointUrl === undefined ? {} : { distributionPoint: [new pkijs.GeneralName({ type: URI_GENERAL_NAME, value: scope.distributionPointUrl })] },
-                ...scope.onlySomeReasons === undefined ? {} : { onlySomeReasons: scope.onlySomeReasons },
-                onlyContainsUserCerts: scope.onlyContainsUserCerts ?? false,
-                onlyContainsCACerts: scope.onlyContainsCACerts ?? false,
-                indirectCRL: scope.indirectCrl ?? false,
-                onlyContainsAttributeCerts: false,
-            }).toSchema().toBER(false),
-        }));
+        extensions.push(
+            new pkijs.Extension({
+                extnID: ISSUING_DISTRIBUTION_POINT_OID,
+                critical: true,
+                extnValue: new pkijs.IssuingDistributionPoint({
+                    ...(scope.distributionPointUrl === undefined
+                        ? {}
+                        : {
+                              distributionPoint: [
+                                  new pkijs.GeneralName({
+                                      type: URI_GENERAL_NAME,
+                                      value: scope.distributionPointUrl,
+                                  }),
+                              ],
+                          }),
+                    ...(scope.onlySomeReasons === undefined
+                        ? {}
+                        : { onlySomeReasons: scope.onlySomeReasons }),
+                    onlyContainsUserCerts: scope.onlyContainsUserCerts ?? false,
+                    onlyContainsCACerts: scope.onlyContainsCACerts ?? false,
+                    indirectCRL: scope.indirectCrl ?? false,
+                    onlyContainsAttributeCerts: false,
+                })
+                    .toSchema()
+                    .toBER(false),
+            }),
+        );
     }
 
     return extensions;
@@ -290,6 +369,11 @@ function certStatus(status: TestOcspStatus): asn1js.BaseBlock {
 
 function distinguishedName(commonName: string): pkijs.RelativeDistinguishedNames {
     return new pkijs.RelativeDistinguishedNames({
-        typesAndValues: [new pkijs.AttributeTypeAndValue({ type: '2.5.4.3', value: new asn1js.Utf8String({ value: commonName }) })],
+        typesAndValues: [
+            new pkijs.AttributeTypeAndValue({
+                type: '2.5.4.3',
+                value: new asn1js.Utf8String({ value: commonName }),
+            }),
+        ],
     });
 }

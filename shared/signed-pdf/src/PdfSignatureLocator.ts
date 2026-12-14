@@ -1,6 +1,12 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 
-import { decodeAscii, decodeHex, indexesOfAscii, isPdfWhitespace, startsWithAscii } from './Bytes.js';
+import {
+    decodeAscii,
+    decodeHex,
+    indexesOfAscii,
+    isPdfWhitespace,
+    startsWithAscii,
+} from './Bytes.js';
 
 /** The detached CMS sub filters we verify. An attached or timestamp-only signature is rejected. */
 const SUPPORTED_SUB_FILTERS = ['ETSI.CAdES.detached', 'adbe.pkcs7.detached'];
@@ -19,15 +25,22 @@ export interface LocatedPdfSignature {
 }
 
 export function unreadableSignature(): string {
-    return $t('De digitale ondertekening van dit bestand is onleesbaar. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.');
+    return $t(
+        'De digitale ondertekening van dit bestand is onleesbaar. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.',
+    );
 }
 
 function changedAfterSigning(): string {
-    return $t('Dit bestand werd gewijzigd. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.');
+    return $t(
+        'Dit bestand werd gewijzigd. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.',
+    );
 }
 
 /** Reads `[ a b c d ]` of non-negative integers, starting at the `[`. */
-function readByteRange(bytes: Uint8Array, at: number): readonly [number, number, number, number] | null {
+function readByteRange(
+    bytes: Uint8Array,
+    at: number,
+): readonly [number, number, number, number] | null {
     let i = at;
 
     while (isPdfWhitespace(bytes[i])) {
@@ -63,7 +76,7 @@ function readByteRange(bytes: Uint8Array, at: number): readonly [number, number,
         numbers.push(Number(decodeAscii(bytes, start, i)));
     }
 
-    if (numbers.length !== 4 || numbers.some(number => !Number.isSafeInteger(number))) {
+    if (numbers.length !== 4 || numbers.some((number) => !Number.isSafeInteger(number))) {
         return null;
     }
 
@@ -84,7 +97,14 @@ function readName(bytes: Uint8Array, from: number): string | null {
 
     let end = at + 1;
 
-    while (end < bytes.length && !isPdfWhitespace(bytes[end]) && bytes[end] !== 0x2f && bytes[end] !== 0x3e && bytes[end] !== 0x5b && bytes[end] !== 0x5d) {
+    while (
+        end < bytes.length &&
+        !isPdfWhitespace(bytes[end]) &&
+        bytes[end] !== 0x2f &&
+        bytes[end] !== 0x3e &&
+        bytes[end] !== 0x5b &&
+        bytes[end] !== 0x5d
+    ) {
         end++;
     }
 
@@ -120,7 +140,9 @@ export function locatePdfSignature(bytes: Uint8Array): LocatedPdfSignature {
         throw new SimpleError({
             code: 'no_signature',
             message: 'The document holds no signature.',
-            human: $t('Dit bestand is niet digitaal ondertekend. Een afdruk, een scan of een foto kan niet gecontroleerd worden. Laad het originele pdf-bestand op.'),
+            human: $t(
+                'Dit bestand is niet digitaal ondertekend. Een afdruk, een scan of een foto kan niet gecontroleerd worden. Laad het originele pdf-bestand op.',
+            ),
             statusCode: 400,
         });
     }
@@ -129,7 +151,9 @@ export function locatePdfSignature(bytes: Uint8Array): LocatedPdfSignature {
         throw new SimpleError({
             code: 'multiple_signatures',
             message: `The document holds ${byteRangeKeys.length} signatures.`,
-            human: $t('Dit bestand bevat meer dan één digitale ondertekening. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.'),
+            human: $t(
+                'Dit bestand bevat meer dan één digitale ondertekening. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.',
+            ),
             statusCode: 400,
         });
     }
@@ -212,12 +236,15 @@ export function locatePdfSignature(bytes: Uint8Array): LocatedPdfSignature {
         throw new SimpleError({
             code: 'multiple_signatures',
             message: `The document holds ${subFilterKeys.length} signature formats.`,
-            human: $t('Dit bestand bevat meer dan één digitale ondertekening. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.'),
+            human: $t(
+                'Dit bestand bevat meer dan één digitale ondertekening. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.',
+            ),
             statusCode: 400,
         });
     }
 
-    const subFilter = subFilterKeys.length === 0 ? null : readName(bytes, subFilterKeys[0] + '/SubFilter'.length);
+    const subFilter =
+        subFilterKeys.length === 0 ? null : readName(bytes, subFilterKeys[0] + '/SubFilter'.length);
 
     if (subFilter === null) {
         throw new SimpleError({
@@ -232,7 +259,9 @@ export function locatePdfSignature(bytes: Uint8Array): LocatedPdfSignature {
         throw new SimpleError({
             code: 'unsupported_signature_format',
             message: `Unsupported signature format /${subFilter}.`,
-            human: $t('De digitale ondertekening van dit bestand heeft een vorm die we niet kunnen controleren. Laad het originele pdf-bestand op.'),
+            human: $t(
+                'De digitale ondertekening van dit bestand heeft een vorm die we niet kunnen controleren. Laad het originele pdf-bestand op.',
+            ),
             statusCode: 400,
         });
     }

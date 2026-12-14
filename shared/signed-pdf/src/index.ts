@@ -1,5 +1,4 @@
-export * from './FodJustitie.js';
-export * from './FodJustitieSignaturePolicy.js';
-export * from './PdfSignatureLocator.js';
-export * from './PdfSignaturePolicy.js';
-export * from './verifyPdfSignature.js';
+export { FOD_JUSTITIE_SIGNATURE_POLICY } from './FodJustitieSignaturePolicy.js';
+export type { PdfSignaturePolicy } from './PdfSignaturePolicy.js';
+export { verifyPdfSignature } from './verifyPdfSignature.js';
+export type { VerifiedPdfSignature } from './verifyPdfSignature.js';
