@@ -28,6 +28,11 @@ export interface TestCertificate {
     privateKey: CryptoKey;
 }
 
+/** The form a certificate has in a path that `@stamhoofd/signed-pdf` answers with. */
+export function toDer(certificate: TestCertificate): Uint8Array {
+    return new Uint8Array(certificate.certificate.toSchema().toBER(false));
+}
+
 let nextSerialNumber = 1;
 
 export async function issueCertificate(options: {

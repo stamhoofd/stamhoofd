@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { toCertificateChain } from '../src/CertificateChain.js';
-import { issueCertificate } from './helpers/RevocationFixtures.js';
+import { issueCertificate, toDer } from './helpers/RevocationFixtures.js';
 
 describe('the chain the revocation lookup runs over', () => {
     test('pairs every certificate of the path with the next one, and leaves the anchor out', async () => {
@@ -9,7 +9,7 @@ describe('the chain the revocation lookup runs over', () => {
         const intermediate = await issueCertificate({ commonName: 'Test AATL CA', issuer: anchor, isCertificateAuthority: true });
         const signer = await issueCertificate({ commonName: 'Test Signer', issuer: intermediate });
 
-        const links = toCertificateChain([signer.certificate, intermediate.certificate, anchor.certificate]);
+        const links = toCertificateChain([signer, intermediate, anchor].map(toDer));
 
         // Two links for three certificates: the anchor is pinned by the hash of its public key, so
         // there is nothing to ask an authority about it.
@@ -23,6 +23,6 @@ describe('the chain the revocation lookup runs over', () => {
     test('is empty for a path that is nothing but an anchor', async () => {
         const anchor = await issueCertificate({ commonName: 'Test Document Signing Root', isCertificateAuthority: true });
 
-        expect(toCertificateChain([anchor.certificate])).toEqual([]);
+        expect(toCertificateChain([toDer(anchor)])).toEqual([]);
     });
 });

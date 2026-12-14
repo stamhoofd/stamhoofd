@@ -47,12 +47,13 @@ export async function checkCertificateRevocation(certificate: pkijs.Certificate,
 }
 
 /**
- * `certificatePath` is the path a signature check answered with, signer first and anchor last.
+ * `certificatePath` is the path a signature check answered with, signer first and anchor last, each
+ * certificate in DER encoding.
  *
  * Throws when a certificate is revoked, and when a status could not be established: accepting a
  * signature we did not finish checking is not an option.
  */
-export async function assertChainNotRevoked(certificatePath: pkijs.Certificate[]): Promise<void> {
+export async function assertChainNotRevoked(certificatePath: Uint8Array[]): Promise<void> {
     await assertLinksNotRevoked(toCertificateChain(certificatePath));
 }
 

@@ -6,7 +6,7 @@ import type * as pkijs from 'pkijs';
 import { CrlCache } from '../src/CrlCache.js';
 import { assertChainNotRevoked, assertLinksNotRevoked, checkCertificateRevocation } from '../src/Revocation.js';
 import type { TestCertificate } from './helpers/RevocationFixtures.js';
-import { createCrl, createOcspResponse, issueCertificate, StubRevocationHttpClient } from './helpers/RevocationFixtures.js';
+import { createCrl, createOcspResponse, issueCertificate, StubRevocationHttpClient, toDer } from './helpers/RevocationFixtures.js';
 
 const OCSP_SIGNING_OID = '1.3.6.1.5.5.7.3.9';
 const OCSP_URL = 'http://ocsp.example.com/signing';
@@ -366,7 +366,7 @@ describe('assertChainNotRevoked', () => {
         const signer = await issueCertificate({ commonName: 'Test Signer', issuer: intermediate });
         setNow(NOW);
 
-        const thrown = await assertChainNotRevoked([signer.certificate, intermediate.certificate, anchor.certificate]).then(() => null, (error: unknown) => error);
+        const thrown = await assertChainNotRevoked([signer, intermediate, anchor].map(toDer)).then(() => null, (error: unknown) => error);
 
         expect(isSimpleError(thrown)).toBe(true);
         expect((thrown as SimpleError).code).toBe('revocation_unavailable');
