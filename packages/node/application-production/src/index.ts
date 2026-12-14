@@ -18,7 +18,15 @@ function collectorLogs(): LogRecordProcessor | undefined {
     });
     return {
         onEmit(record) {
-            if ((record.severityNumber ?? 0) < SeverityNumber.WARN) return;
+            const severity = record.severityNumber;
+            if (severity === undefined || severity < SeverityNumber.WARN) return;
+            // OTLP keeps text and number separate. Better Stack needs text for its level field.
+            record.severityText ??=
+                severity >= SeverityNumber.FATAL
+                    ? 'FATAL'
+                    : severity >= SeverityNumber.ERROR
+                      ? 'ERROR'
+                      : 'WARN';
             batch.onEmit(record);
         },
         forceFlush: () => batch.forceFlush(),

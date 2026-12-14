@@ -164,9 +164,10 @@ async function receiveTelemetry(
                             tracer.startActiveSpan('test.' + parent + '.child', {}, parentContext, span => {
                                 if (parent === 'dropped') {
                                     logger.emit({ severityNumber: SeverityNumber.INFO, body: 'test.info' });
-                                    logger.emit({ severityNumber: SeverityNumber.WARN, body: 'test.warning' });
-                                     logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'test.error' });
+                                    logger.emit({ severityNumber: SeverityNumber.WARN4, body: 'test.warning' });
+                                    logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'test.error' });
                                     logger.emit({ severityNumber: SeverityNumber.INFO, body: 'test.after' });
+                                    logger.emit({ severityNumber: SeverityNumber.FATAL, body: 'test.fatal' });
                                 }
                                 span.end();
                             });
@@ -254,6 +255,9 @@ it('exports each warning and error once alongside local output', async () => {
     expect(requests).toHaveLength(1);
     expect(requests[0].body.match(/test\.warning/g)).toHaveLength(1);
     expect(requests[0].body.match(/test\.error/g)).toHaveLength(1);
+    expect(requests[0].body).toMatch(/WARN.*test\.warning/s);
+    expect(requests[0].body).toMatch(/ERROR.*test\.error/s);
+    expect(requests[0].body).toMatch(/FATAL.*test\.fatal/s);
     expect(requests[0].body).not.toContain('test.info');
 });
 

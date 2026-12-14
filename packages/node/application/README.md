@@ -75,6 +75,8 @@ Logs and traces use HTTP/protobuf and are enabled independently:
 Export requests have a 1.5-second timeout per signal; application shutdown waits up to
 two seconds for both exporters to flush. For production, set the endpoints to the
 collector. The collector owns onward routing and vendor credentials.
+For exported logs, the production runner fills missing `severityText` from
+`severityNumber` (`WARN`, `ERROR` or `FATAL`) and preserves the numeric severity.
 
 Set `STAM_METRICS_PORT` in the production runner to expose `/metrics` on
 loopback. The `stamhoofd.nodejs.event_loop.delay` gauges report the mean
