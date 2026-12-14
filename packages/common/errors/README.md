@@ -29,7 +29,7 @@ reports an accepted error object once. Fatal Node boundaries wait briefly for a
 flush; ordinary request handlers do not flush the client.
 
 `ExceptionDelivery.prepareExceptionEvent` selects the deployment tags, `error.name`
-(falling back to `Error`), fixed message `Unexpected exception`, and up to eight
+(falling back to `Error`), fixed message `Unexpected exception`, and up to 20
 matching application frames. Use stable error names: names are sent and used for
 grouping, so keep instance-specific details out of them. Frames contain only debug
 IDs and generated coordinates. Window errors need an owned frame. The transport

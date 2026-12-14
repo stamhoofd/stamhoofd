@@ -1,5 +1,7 @@
 import type { ErrorEvent, StackFrame, Transport } from '@sentry/core';
 
+const MAX_EXCEPTION_FRAMES = 20;
+
 /** Build or runtime configuration supplied by the deployment, never by the request or tenant. */
 export type ExceptionDeployment = {
     dsn?: string;
@@ -75,7 +77,7 @@ export class ExceptionDelivery {
         const type = error.name || 'Error';
         const frames: StackFrame[] = [];
         const bundles = new Map<string, string>();
-        // Sentry orders frames oldest first; retain the eight closest application frames.
+        // Sentry orders frames oldest first; retain the closest application frames.
         for (const frame of (event.exception?.values?.[0]?.stacktrace?.frames ?? [])
             .slice()
             .reverse()) {
@@ -86,7 +88,7 @@ export class ExceptionDelivery {
             const file = `app:///${id}.js`;
             bundles.set(file, id);
             frames.unshift({ filename: file, lineno, colno, in_app: true });
-            if (frames.length === 8) break;
+            if (frames.length === MAX_EXCEPTION_FRAMES) break;
         }
         const site = frames.at(-1);
         // Window handlers also catch third-party errors, so require a frame from our build.

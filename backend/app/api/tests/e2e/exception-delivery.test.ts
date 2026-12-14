@@ -103,7 +103,9 @@ describe('exception HTTP transport', () => {
                     'function two() { throw new TypeError("canary"); }',
                     `import { reportException } from ${JSON.stringify(import.meta.resolve('@stamhoofd/common-errors'))};`,
                     `export default { name: 'api', async start() {`,
-                    `for (const fn of [one, two, one]) { try { fn(); } catch (e) { await reportException('backend.request', e); } }`,
+                    `Error.stackTraceLimit = 50;`,
+                    `function recurse(fn, depth) { if (depth) return recurse(fn, depth - 1); fn(); }`,
+                    `for (const fn of [one, two, one]) { try { recurse(fn, 25); } catch (e) { await reportException('backend.request', e); } }`,
                     'throw new Error("shutdown"); } };',
                     '//# sourceMappingURL=application.js.map',
                 ].join('\n'),
@@ -120,6 +122,7 @@ describe('exception HTTP transport', () => {
             );
             const events = run(entry, true);
             expect(events.at(-1)?.tags?.boundary).toBe('backend.startup');
+            expect(events[0].exception?.values?.[0]?.stacktrace?.frames).toHaveLength(20);
             expect(
                 events
                     .slice(0, -1)
