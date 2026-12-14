@@ -63,6 +63,8 @@ export function configureBackendExceptions(service: string): ((name: string) => 
     const scope = new Scope();
     scope.setClient(client);
     setExceptionReporter(async (boundary, error) => {
+        // A handled exception may leave the enclosing operation successful.
+        trace.getActiveSpan()?.setAttribute('stamhoofd.exception.reported', true);
         scope.captureException(error, { data: { boundary } });
         if (
             boundary === 'backend.startup' ||

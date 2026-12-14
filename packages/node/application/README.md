@@ -104,7 +104,9 @@ Use the same release identifier in `STAM_ERRORS_RELEASE` and OTLP
 `service.version`, and match `STAM_ERRORS_ENVIRONMENT` to OTLP
 `deployment.environment.name`. When an OpenTelemetry span is active, the exception
 includes its trace and span IDs in `contexts.trace`. Use the trace ID to find related
-logs and sampled spans. Otherwise correlate by deployment, service and time.
+logs and sampled spans. Reporting also marks the active span with
+`stamhoofd.exception.reported=true` so a tail sampler can retain a recovered failure
+without copying the exception message into the trace. Otherwise correlate by deployment, service and time.
 Exception fingerprints include the release,
 so the same defect can open separate groups after a deploy. To compare them, filter
 by service, boundary and error type across both releases, then compare the original

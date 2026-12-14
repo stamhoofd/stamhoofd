@@ -138,6 +138,7 @@ async function receiveTelemetry(
                 '-e',
                 `
                 import { logs, ROOT_CONTEXT, SeverityNumber, trace, TraceFlags } from '@opentelemetry/api';
+                import { reportException } from '@stamhoofd/common-errors';
                 import { channel } from 'node:diagnostics_channel';
                 import { deepStrictEqual } from 'node:assert';
                 import { ${development ? 'runDevelopment' : 'runProduction'} as run } from '${development ? new URL('../../application-development/dist/index.js', import.meta.url).href : entry}';
@@ -150,6 +151,12 @@ async function receiveTelemetry(
                         await lifecycle.ready();
                         const tracer = trace.getTracer('test');
                         const logger = logs.getLogger('test');
+                        if (process.env.STAM_ERRORS_ENABLED) {
+                            await tracer.startActiveSpan('test.recovered', async span => {
+                                await reportException('backend.request', new Error('handled failure'));
+                                span.end();
+                            });
+                        }
                         tracer.startSpan('test.root', {}, ROOT_CONTEXT).end();
                         for (const [parent, traceFlags] of [
                             ['sampled', TraceFlags.SAMPLED],
@@ -289,6 +296,22 @@ it('exports WARN and ERROR independently of sampling and keeps a sampled parent 
     expect(logs).toContain('test.warning');
     expect(logs).toContain('test.error');
     expect(logs).not.toContain('test.info');
+});
+
+it('marks a reported exception for tail sampling even when the operation recovers', async () => {
+    const requests = await receiveTelemetry((endpoint) => ({
+        OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
+        OTEL_TRACES_SAMPLER: 'parentbased_always_on',
+        STAM_ERRORS_ENABLED: '1',
+        STAM_ERRORS_DSN: endpoint.replace('http://', 'http://fixture@') + '/123',
+        STAM_ERRORS_BRAND: 'fixture',
+        STAM_ERRORS_RELEASE: 'test',
+        STAM_ERRORS_ENVIRONMENT: 'production',
+    }));
+    const traces = requests.find(({ path }) => path === '/v1/traces')?.body;
+    expect(traces).toContain('test.recovered');
+    expect(traces).toContain('stamhoofd.exception.reported');
+    expect(traces).not.toContain('handled failure');
 });
 
 it('keeps an unsampled parent at root ratio 1 and exports traces alone through the generic endpoint', async () => {
