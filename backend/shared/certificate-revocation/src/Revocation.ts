@@ -47,10 +47,14 @@ export async function checkCertificateRevocation(certificate: pkijs.Certificate,
 }
 
 /**
- * `certificatePath` is the path a signature check answered with, signer first and anchor last, each
- * certificate in DER encoding.
+ * Asks the issuing authorities whether any certificate in the path was revoked. Resolves when none
+ * was. Makes network requests, so it only runs on the backend.
  *
- * Throws when a certificate is revoked, and when a status could not be established: accepting a
+ * @param certificatePath - The path a signature check answered with, signer first and trust anchor
+ * last, each certificate in DER encoding: the `certificatePath` of `verifyPdfSignature` in
+ * `@stamhoofd/signed-pdf`.
+ * @throws A `SimpleError` with code `certificate_revoked` (400) when a certificate was revoked, and
+ * with code `revocation_unavailable` (500) when a status could not be established: accepting a
  * signature we did not finish checking is not an option.
  */
 export async function assertChainNotRevoked(certificatePath: Uint8Array[]): Promise<void> {
