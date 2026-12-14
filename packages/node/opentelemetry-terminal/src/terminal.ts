@@ -1,3 +1,10 @@
+/**
+ * Coordinates span progress and scoped logs in a shared terminal region.
+ * Hidden spans still connect visible descendants to their ancestors.
+ *
+ * @module
+ */
+
 import { diagnosticKind, operationLabel } from '@stamhoofd/common-opentelemetry-decorators';
 import type { LogSink } from '@stamhoofd/common-opentelemetry-decorators';
 import { SpanStatusCode } from '@opentelemetry/api';
@@ -8,7 +15,7 @@ import type { TerminalRegion } from '@stamhoofd/node-terminal';
 import chalk, { Chalk, chalkStderr } from 'chalk';
 import type { ChalkInstance } from 'chalk';
 
-/** Quiet shows warnings/errors; normal adds descriptive spans and info; verbose adds command spans and debug diagnostics. */
+/** Quiet shows warnings/errors and plain process output; normal adds descriptive spans and info; verbose adds command spans and debug diagnostics. */
 export type TerminalVerbosity = 'quiet' | 'normal' | 'verbose';
 
 /** Presentation settings and ownership of the renderer's output destination. */
@@ -17,15 +24,17 @@ export type TerminalRendererOptions = {
     verbosity?: TerminalVerbosity;
     /** String-valued span/log attributes used for headings, in this order. */
     groupBy?: string[];
-    /** Force basic colors or disable them. NO_COLOR always disables renderer styling. */
+    /** Override destination color detection. NO_COLOR takes precedence even when true. */
     color?: boolean;
 } & (
     | {
           /** Shared application-owned coordinator. Shutdown disposes only this renderer's region. */
           terminal: Terminal;
+          /** A shared terminal already determines the destination. */
           stream?: never;
       }
     | {
+          /** Omit to let the renderer own the coordinator. */
           terminal?: never;
           /** Destination for an owned coordinator; defaults to process.stderr. */
           stream?: NodeJS.WriteStream;
@@ -51,11 +60,14 @@ export class TerminalRenderer implements SpanProcessor {
     private readonly output: Terminal;
     private readonly region: TerminalRegion;
     private readonly colors: ChalkInstance;
+    /** Visible spans in start order. Progress only updates these entries, never their labels. */
     private readonly operations = new Map<string, Operation>();
+    /** Includes hidden spans so diagnostics and children can find the nearest visible ancestor. */
     private readonly parents = new Map<string, string | undefined>();
     private group = '';
     private frame = 0;
     private timer?: ReturnType<typeof setInterval>;
+    /** Span and stream owning the unfinished line; a different source must start a new line. */
     private outputLine?: string;
     private closed = false;
 
@@ -98,7 +110,11 @@ export class TerminalRenderer implements SpanProcessor {
         this.group = group;
     }
 
-    /** Tracks ancestry and starts labelled progress. SDK notifications after shutdown are ignored. */
+    /**
+     * Tracks ancestry even for hidden spans. Visible spans start a live TTY row
+     * or a permanent start line. SDK notifications after shutdown are ignored.
+     * @throws If writing a heading or start line fails. Shutdown still releases tracked state.
+     */
     onStart(span: Span): void {
         if (this.closed) return;
         const id = span.spanContext().spanId;
@@ -132,7 +148,11 @@ export class TerminalRenderer implements SpanProcessor {
         if (this.output.isTTY && !this.timer) this.timer = setInterval(() => this.render(), 80);
     }
 
-    /** Prints the original operation label, failure/success marker and SDK-measured duration. */
+    /**
+     * Releases ancestry and finishes visible spans with the original label, optional
+     * string `operation.summary` and SDK duration in seconds. Only ERROR marks failure.
+     * @throws If terminal output fails. The span is already removed from tracking.
+     */
     onEnd(span: ReadableSpan): void {
         if (this.closed) return;
         const id = span.spanContext().spanId;
@@ -157,8 +177,10 @@ export class TerminalRenderer implements SpanProcessor {
 
     /**
      * Bound sink suitable for `withLogSink(renderer.log, callback)`.
-     * @returns True when presented outside a suspended prompt; filtered messages
-     * are unacknowledged, and calls after shutdown return false.
+     * @returns True for unsuspended output or intentionally skipped live-only progress.
+     * Suspended output, quiet filtering and calls after shutdown return false;
+     * debug filtering otherwise returns undefined.
+     * @throws If writing a diagnostic fails, possibly after partial output.
      * @remarks Progress attributes update live detail without replacing the original
      * label. Redirected progress is printed as ordinary log lines. Subprocess output
      * preserves split lines and uses gutters unless its style is plain.
@@ -219,6 +241,7 @@ export class TerminalRenderer implements SpanProcessor {
         return !this.output.isSuspended;
     };
 
+    /** Nest under the closest visible span, or reserve one indentation level below the group. */
     private diagnosticDepth(fields: Attributes): number {
         let id = typeof fields.span_id === 'string' ? fields.span_id : undefined;
         while (id) {
@@ -234,6 +257,7 @@ export class TerminalRenderer implements SpanProcessor {
         this.outputLine = undefined;
     }
 
+    /** Stop animation on redraw failure so a timer cannot repeatedly throw outside the SDK. */
     private render(): void {
         try {
             this.renderProgress();
@@ -269,8 +293,9 @@ export class TerminalRenderer implements SpanProcessor {
     /**
      * Runs an interactive callback while ordinary diagnostics are buffered.
      * @param label - Already-redacted command or description for the static marker.
-     * @param callback - Interaction using the supplied writer for prompt output.
-     * @returns The callback's result; application failures propagate unchanged.
+     * @param callback - Use the writer only during the interaction. It returns true after
+     * writing directly to the terminal, or false when invoked through a closed renderer.
+     * @returns A promise for the callback's result. Callback or output failures reject it.
      * @remarks Successful short interactions collapse to a completion line; failures
      * retain output. Quiet mode omits markers. After shutdown the callback still
      * executes, but its writer returns false and no terminal output is produced.
