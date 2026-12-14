@@ -39,6 +39,7 @@
     "devDependencies": {
         "@stamhoofd/test-utils": "workspace:*",
         "@stamhoofd/types": "workspace:*",
+        "eslint-plugin-stamhoofd": "workspace:*",
         "uuid": "14.0.3",
         "vitest": "4.1.12"
     },
