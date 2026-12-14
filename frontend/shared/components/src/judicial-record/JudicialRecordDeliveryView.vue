@@ -1,6 +1,6 @@
 <template>
     <div class="st-view judicial-record-delivery-view" v-on="dropHandlers">
-        <STNavigationBar :title="$t('Uittreksel uit het strafregister')" />
+        <STNavigationBar :title="$t('%aEG')" />
 
         <main>
             <p class="style-title-prefix">
@@ -8,13 +8,13 @@
             </p>
 
             <h1>
-                {{ $t('Uittreksel uit het strafregister') }}
+                {{ $t('%aEG') }}
             </h1>
 
             <p>
                 {{ voice(
-                    $t('Laat je uittreksel uit het strafregister hieronder controleren, het moet voldoen aan deze voorwaarden:'),
-                    $t('Laat het uittreksel uit het strafregister van {member} hieronder controleren, het moet voldoen aan deze voorwaarden:', { member: memberName }),
+                    $t('%aE8'),
+                    $t('%aEO', { member: memberName }),
                 ) }}
             </p>
 
@@ -25,10 +25,10 @@
                     </template>
 
                     <h3 class="style-title-list">
-                        {{ $t('Model 596.2') }}
+                        {{ $t('%aDk') }}
                     </h3>
                     <p class="style-description-small">
-                        {{ $t('Het uittreksel voor activiteiten met minderjarigen (artikel 596, tweede lid). Een gewoon uittreksel (596.1) is niet geldig.') }}
+                        {{ $t('%aCA') }}
                     </p>
                 </STListItem>
 
@@ -38,10 +38,10 @@
                     </template>
 
                     <h3 class="style-title-list">
-                        {{ $t('Maximaal 1 maand oud') }}
+                        {{ $t('%aEE') }}
                     </h3>
                     <p class="style-description-small">
-                        {{ $t('Het uittreksel mag maximaal 1 maand oud zijn op het moment dat je het instuurt.') }}
+                        {{ $t('%aDK') }}
                     </p>
                 </STListItem>
 
@@ -51,12 +51,12 @@
                     </template>
 
                     <h3 class="style-title-list">
-                        {{ $t('Gratis aan te vragen') }}
+                        {{ $t('%aDh') }}
                     </h3>
                     <p class="style-description-small">
                         {{ voice(
-                            $t('Via Mijn Burgerprofiel, de website of het loket van je gemeente. Zonder eID of vaste woonplaats via de Dienst Centraal Strafregister.'),
-                            $t('Via Mijn Burgerprofiel, de website of het loket van de gemeente van {member}. Zonder eID of vaste woonplaats via de Dienst Centraal Strafregister.', { member: memberName }),
+                            $t('%aD5'),
+                            $t('%aCT', { member: memberName }),
                         ) }}
                     </p>
                 </STListItem>
@@ -67,18 +67,18 @@
                     </template>
 
                     <h3 class="style-title-list">
-                        {{ $t('Het originele document') }}
+                        {{ $t('%aBc') }}
                     </h3>
                     <p class="style-description-small">
                         {{ voice(
-                            $t('Ontving je het document digitaal? Upload het hieronder.'),
-                            $t('Ontving {member} het document digitaal? Upload het hieronder.', { member: memberName }),
+                            $t('%aBL'),
+                            $t('%aDj', { member: memberName }),
                         ) }}
                     </p>
                     <p class="style-description-small">
                         {{ voice(
-                            $t('Heb je een papieren versie? Gebruik onze scanner om de QR-code te scannen op het uittreksel.'),
-                            $t('Is er een papieren versie? Gebruik onze scanner om de QR-code te scannen op het uittreksel.'),
+                            $t('%aDm'),
+                            $t('%aCo'),
                         ) }}
                     </p>
                 </STListItem>
@@ -90,8 +90,8 @@
                 <a class="button text selected" :href="AMBRASSADE_URL" target="_blank" rel="noopener">
                     <span class="icon external" />
                     <span>{{ voice(
-                        $t('Hoe vraag ik een uittreksel aan?'),
-                        $t('Hoe vraagt een lid een uittreksel aan?'),
+                        $t('%aBy'),
+                        $t('%aCW'),
                     ) }}</span>
                 </a>
             </p>
@@ -100,7 +100,7 @@
             <FileDropZone
                 v-if="!$isMobile"
                 class="judicial-record-drop-zone"
-                :title="$t('Sleep het bestand hierheen')"
+                :title="$t('%aD3')"
                 accept="application/pdf"
                 :dragging="dragging"
                 data-testid="judicial-record-pdf-drop-area"
@@ -110,12 +110,12 @@
             <p v-if="!$isMobile" class="style-button-bar right-align judicial-record-delivery-actions">
                 <button class="button secundary" type="button" data-testid="judicial-record-scan-qr" @click="scanQrCode">
                     <span class="icon qr-code" />
-                    <span>{{ $t('QR-code scannen') }}</span>
+                    <span>{{ $t('%aD7') }}</span>
                 </button>
 
                 <label class="button primary" data-testid="judicial-record-pdf-upload">
                     <span class="icon upload" />
-                    <span>{{ $t('Bestand kiezen') }}</span>
+                    <span>{{ $t('%ZuJ') }}</span>
                     <!-- Last, so the icon is the first child the button styles align -->
                     <input type="file" accept="application/pdf" class="file-upload" data-testid="judicial-record-pdf-input" @change="onChangeFile">
                 </label>
@@ -126,12 +126,12 @@
             <template #right>
                 <button class="button secundary" type="button" data-testid="judicial-record-scan-qr" @click="scanQrCode">
                     <span class="icon qr-code" />
-                    <span>{{ $t('QR-code scannen') }}</span>
+                    <span>{{ $t('%aD7') }}</span>
                 </button>
 
                 <label class="button primary" data-testid="judicial-record-pdf-upload">
                     <span class="icon upload" />
-                    <span>{{ $t('Bestand kiezen') }}</span>
+                    <span>{{ $t('%ZuJ') }}</span>
                     <!-- Last, so the icon is the first child the button styles align -->
                     <input type="file" accept="application/pdf" class="file-upload" data-testid="judicial-record-pdf-input" @change="onChangeFile">
                 </label>

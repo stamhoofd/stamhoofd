@@ -1,20 +1,20 @@
 <template>
     <PreviewPanel v-model:wide="previewWide" class="judicial-record-preview-panel" :min-view-width="JUDICIAL_RECORD_MIN_VIEW_WIDTH">
         <div class="st-view judicial-record-review-view">
-            <STNavigationBar :title="decided ? $t('Uittreksel') : $t('Beoordelen')">
+            <STNavigationBar :title="decided ? $t('%aEX') : $t('%aBA')">
                 <template #right>
-                    <button v-if="hasPrevious || hasNext" v-tooltip="$t('Vorige')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" data-testid="judicial-record-previous" @click="goBack" />
-                    <button v-if="hasNext || hasPrevious" v-tooltip="$t('Volgende')" type="button" class="button icon arrow-down" :disabled="!hasNext" data-testid="judicial-record-next" @click="goForward" />
+                    <button v-if="hasPrevious || hasNext" v-tooltip="$t('%1O5')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" data-testid="judicial-record-previous" @click="goBack" />
+                    <button v-if="hasNext || hasPrevious" v-tooltip="$t('%19q')" type="button" class="button icon arrow-down" :disabled="!hasNext" data-testid="judicial-record-next" @click="goForward" />
                 </template>
             </STNavigationBar>
 
             <main>
                 <h1>
-                    {{ decided ? $t('Uittreksel van {member}', { member: memberName }) : $t('Uittreksel van {member} beoordelen', { member: memberName }) }}
+                    {{ decided ? $t('%aAQ', { member: memberName }) : $t('Uittreksel van {member} beoordelen', { member: memberName }) }}
                 </h1>
 
                 <p v-if="deliveredAt" class="style-description">
-                    {{ $t('Aangeleverd op {date}.', { date: Formatter.dateTime(deliveredAt) }) }}
+                    {{ $t('%aEW', { date: Formatter.dateTime(deliveredAt) }) }}
                 </p>
 
                 <STErrorsDefault :error-box="errors.errorBox" />
@@ -22,7 +22,7 @@
                 <!-- Already decided: the document is gone, what is left is who decided what, and when -->
                 <template v-if="decided">
                     <hr>
-                    <h2>{{ $t('Beslissing') }}</h2>
+                    <h2>{{ $t('%al') }}</h2>
 
                     <STList>
                         <STListItem class="left-center" data-testid="judicial-record-decision">
@@ -38,12 +38,12 @@
                                 {{ JudicialRecordHelper.getReviewDecisionName(decided.reviewDecision) }}
                             </h3>
                             <p v-if="decided.reviewDetails?.comment" class="style-description-small pre-wrap">
-                                {{ $t('Opmerking: {comment}', { comment: decided.reviewDetails.comment }) }}
+                                {{ $t('%aC0', { comment: decided.reviewDetails.comment }) }}
                             </p>
                             <p v-if="decided.reviewedAt" class="style-description-small">
                                 {{ decided.reviewDetails?.name
-                                    ? $t('Beoordeeld op {date} door {name}.', { date: Formatter.dateTime(decided.reviewedAt), name: decided.reviewDetails.name })
-                                    : $t('Automatisch beoordeeld op {date}.', { date: Formatter.dateTime(decided.reviewedAt) }) }}
+                                    ? $t('%aBa', { date: Formatter.dateTime(decided.reviewedAt), name: decided.reviewDetails.name })
+                                    : $t('%aBZ', { date: Formatter.dateTime(decided.reviewedAt) }) }}
                             </p>
                         </STListItem>
                     </STList>
@@ -51,13 +51,13 @@
 
                 <template v-else-if="documentMissing">
                     <p class="error-box icon file">
-                        {{ $t('Het document is niet meer beschikbaar, dus er is niets meer om te bekijken. Vraag het lid om een nieuw uittreksel aan te leveren.') }}
+                        {{ $t('%aBI') }}
                     </p>
                 </template>
 
                 <template v-else-if="!loadFailed">
                     <hr>
-                    <h2>{{ $t('Automatische controle') }}</h2>
+                    <h2>{{ $t('%aCC') }}</h2>
 
                     <JudicialRecordCheckList :report="report" />
 
@@ -68,11 +68,11 @@
                     </div>
 
                     <p v-if="viewerFailed" class="warning-box icon file">
-                        {{ $t('We konden dit document niet weergeven. Download het om het te bekijken.') }}
+                        {{ $t('%aBq') }}
                     </p>
 
                     <hr>
-                    <h2>{{ $t('Beslissing') }}</h2>
+                    <h2>{{ $t('%al') }}</h2>
 
                     <STList>
                         <STListItem v-for="outcome of judicialRecordReviewOutcomes" :key="outcome" :selectable="!saving" :disabled="saving" element-name="button" :data-testid="'judicial-record-outcome-' + outcome" @click="decide(outcome)">
@@ -98,7 +98,7 @@
                     </STList>
 
                     <p class="style-description-small">
-                        {{ $t('Het document wordt verwijderd zodra je een beslissing neemt. Enkel je beslissing en je opmerking blijven bewaard.') }}
+                        {{ $t('%aB9') }}
                     </p>
                 </template>
             </main>
@@ -198,11 +198,11 @@ function getOutcomeAppearance(outcome: JudicialRecordReviewDecision): { color: s
 function getOutcomeDescription(outcome: JudicialRecordReviewDecision): string {
     switch (outcome) {
         case JudicialRecordReviewDecision.Ok:
-            return $t('Dit lid mag werken met minderjarigen.');
+            return $t('%aBo');
         case JudicialRecordReviewDecision.TemporarilyRejected:
-            return $t('Het lid moet een nieuw attest uploaden.');
+            return $t('%aDz');
         case JudicialRecordReviewDecision.PermanentlyRejected:
-            return $t('Dit lid mag niet werken met minderjarigen.');
+            return $t('%aDE');
         case JudicialRecordReviewDecision.UnderReview:
             return '';
     }
@@ -223,8 +223,8 @@ const fileMenuItems = computed((): ContextMenuItem[] => {
     }
 
     return [
-        ...(AppManager.shared.isNative ? [] : [new ContextMenuItem({ name: $t('Openen in nieuw tabblad'), icon: 'external', action: () => openInNewTab(file) })]),
-        new ContextMenuItem({ name: $t('Downloaden'), icon: 'download', action: () => download(file) }),
+        ...(AppManager.shared.isNative ? [] : [new ContextMenuItem({ name: $t('%aBt'), icon: 'external', action: () => openInNewTab(file) })]),
+        new ContextMenuItem({ name: $t('%1B7'), icon: 'download', action: () => download(file) }),
     ];
 });
 
@@ -323,7 +323,7 @@ async function fetchAndCheck() {
         console.error(error);
         errors.errorBox = new ErrorBox(new SimpleError({
             code: 'judicial_record_check_crashed',
-            message: $t('We konden de automatische controle niet uitvoeren. Beoordeel het document zelf.'),
+            message: $t('%aCx'),
         }));
     }
 }
@@ -336,9 +336,9 @@ function onViewerError(error: Error) {
 /** What the comment sheet asks for, for the outcome where the comment is the decision. */
 function getCommentPrompt(): { description: string; placeholder: string; missing: string } {
     return {
-        description: $t('Schrijf op wat er mis is. {member} en de beheerders die de status mogen zien, krijgen deze opmerking te zien.', { member: memberName }),
-        placeholder: $t('Waarom dit uittreksel niet in orde is, en wat dit lid moet aanleveren'),
-        missing: $t('Schrijf op waarom dit uittreksel niet in orde is, en wat dit lid moet aanleveren.'),
+        description: $t('%aEL', { member: memberName }),
+        placeholder: $t('%aE2'),
+        missing: $t('%aAm'),
     };
 }
 
@@ -355,9 +355,9 @@ async function decide(outcome: JudicialRecordReviewDecision) {
         const name = JudicialRecordHelper.getReviewDecisionName(outcome);
 
         const confirmed = await CenteredMessage.confirm({
-            title: $t('Uittreksel van {member} {outcome}?', { member: memberName, outcome: name.toLocaleLowerCase() }),
+            title: $t('%aDg', { member: memberName, outcome: name.toLocaleLowerCase() }),
             confirmText: name,
-            description: $t('Het document wordt meteen verwijderd.'),
+            description: $t('%aCH'),
             destructive: outcome === JudicialRecordReviewDecision.PermanentlyRejected,
         });
 

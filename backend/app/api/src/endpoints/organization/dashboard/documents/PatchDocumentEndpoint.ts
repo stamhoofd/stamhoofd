@@ -187,7 +187,7 @@ export class PatchDocumentEndpoint extends Endpoint<Params, Query, Body, Respons
                 code: 'document_replaced',
                 message: 'This registration already has another document for the same template',
                 human: $t(
-                    'Dit document kan niet teruggezet worden omdat er voor deze inschrijving intussen al een nieuw document werd aangemaakt.',
+                    '%aBD',
                 ),
                 field: 'status',
             });

@@ -123,41 +123,41 @@ export class JudicialRecordHelper {
     static getStatusName(status: JudicialRecordStatus): string {
         switch (status) {
             case JudicialRecordStatus.Required:
-                return $t(`Ontbreekt`);
+                return $t(`%zX`);
             case JudicialRecordStatus.NotRequired:
-                return $t(`Niet vereist`);
+                return $t(`%aDI`);
             case JudicialRecordStatus.UnderReview:
-                return $t(`Wordt beoordeeld`);
+                return $t(`%aBu`);
             case JudicialRecordStatus.TemporarilyRejected:
-                return $t(`Tijdelijk afgekeurd`);
+                return $t(`%aCa`);
             case JudicialRecordStatus.PermanentlyRejected:
-                return $t(`Permanent afgekeurd`);
+                return $t(`%aBO`);
             case JudicialRecordStatus.Ok:
-                return $t(`Gecontroleerd`);
+                return $t(`%aCl`);
         }
     }
 
     static getReviewedByName(reviewedBy: JudicialRecordReviewedBy): string {
         switch (reviewedBy) {
             case JudicialRecordReviewedBy.Automatic:
-                return $t(`Automatisch`);
+                return $t(`%RW`);
             case JudicialRecordReviewedBy.Organization:
-                return $t(`Door de organisatie`);
+                return $t(`%aBN`);
             case JudicialRecordReviewedBy.Platform:
-                return $t(`Door de koepel`);
+                return $t(`%aBv`);
         }
     }
 
     static getReviewDecisionName(status: JudicialRecordReviewDecision): string {
         switch (status) {
             case JudicialRecordReviewDecision.UnderReview:
-                return $t(`Wordt beoordeeld`);
+                return $t(`%aBu`);
             case JudicialRecordReviewDecision.Ok:
-                return $t(`Goedgekeurd`);
+                return $t(`%aCX`);
             case JudicialRecordReviewDecision.TemporarilyRejected:
-                return $t(`Tijdelijk afgekeurd`);
+                return $t(`%aCa`);
             case JudicialRecordReviewDecision.PermanentlyRejected:
-                return $t(`Permanent afgekeurd`);
+                return $t(`%aBO`);
         }
     }
 
@@ -397,7 +397,7 @@ export class JudicialRecordHelper {
             // "Het vorige uittreksel" rather than "de goedkeuring": a delivery nobody looked at, or one that was
             // refused, stops holding on a new name just the same.
             return $t(
-                `Opnieuw verplicht omdat de naam of geboortedatum van {name} gewijzigd is sinds het vorige uittreksel.`,
+                `%aAc`,
                 { name: firstName },
             );
         }
@@ -406,7 +406,7 @@ export class JudicialRecordHelper {
             return record.hasDocument
                 ? null
                 : $t(
-                      `Opnieuw verplicht omdat het uittreksel dat op {date} geüpload werd, verwijderd is voordat het beoordeeld werd.`,
+                      `%aBg`,
                       { date: Formatter.date(record.deliveredAt, true) },
                   );
         }
@@ -424,7 +424,7 @@ export class JudicialRecordHelper {
 
         // "Beoordeling" rather than "goedkeuring": an expired PermanentlyRejected lands here too, and telling that
         // member their approval expired would be plainly wrong.
-        return $t(`Opnieuw verplicht sinds {date}, toen de vorige beoordeling verliep.`, {
+        return $t(`%aCz`, {
             date: Formatter.date(expiryDate, true),
         });
     }
@@ -458,7 +458,7 @@ export class JudicialRecordHelper {
         switch (status) {
             case JudicialRecordStatus.UnderReview:
                 if (record !== null) {
-                    return $t(`Geüpload op {date}.`, {
+                    return $t(`%aDw`, {
                         date: Formatter.date(record.deliveredAt, true),
                     });
                 }
@@ -466,7 +466,7 @@ export class JudicialRecordHelper {
 
             case JudicialRecordStatus.Ok:
                 if (reviewedAt !== null && expiryDate !== null) {
-                    return $t(`Gecontroleerd op {date}, geldig tot {expiryDate}.`, {
+                    return $t(`%aDp`, {
                         date: Formatter.date(reviewedAt, true),
                         expiryDate: Formatter.date(expiryDate, true),
                     });
@@ -475,7 +475,7 @@ export class JudicialRecordHelper {
 
             case JudicialRecordStatus.TemporarilyRejected:
                 if (reviewedAt !== null) {
-                    return $t(`Afgekeurd op {date}. {name} moet een nieuw uittreksel uploaden.`, {
+                    return $t(`%aAz`, {
                         date: Formatter.date(reviewedAt, true),
                         name: firstName,
                     });
@@ -484,7 +484,7 @@ export class JudicialRecordHelper {
 
             case JudicialRecordStatus.PermanentlyRejected:
                 if (reviewedAt !== null && expiryDate !== null) {
-                    return $t(`Afgekeurd op {date}. Deze beslissing geldt tot {expiryDate}.`, {
+                    return $t(`%aE1`, {
                         date: Formatter.date(reviewedAt, true),
                         expiryDate: Formatter.date(expiryDate, true),
                     });
@@ -513,17 +513,17 @@ export class JudicialRecordHelper {
         if (requiredFrom === null) {
             return holdsResponsibility
                 ? $t(
-                      `Geen enkele functie van {name} vraagt een uittreksel uit het strafregister.`,
+                      `%aET`,
                       { name: firstName },
                   )
-                : $t(`{name} heeft geen functies.`, { name: firstName });
+                : $t(`%aEB`, { name: firstName });
         }
 
         const date = Formatter.date(requiredFrom.date, true);
 
         // Only responsibilities the member already holds count, so one decided by its start date started in the past.
         if (requiredFrom.minimumAge === null) {
-            return $t(`Verplicht sinds {date}, toen {name} deze functie kreeg.`, {
+            return $t(`%aCP`, {
                 date,
                 name: firstName,
             });
@@ -532,12 +532,12 @@ export class JudicialRecordHelper {
         const ordinal = Formatter.ordinalNumber(requiredFrom.minimumAge);
 
         return requiredFrom.date <= atDate
-            ? $t(`Verplicht sinds {date}, {name}'s {ordinal} verjaardag.`, {
+            ? $t(`%aDf`, {
                   date,
                   ordinal,
                   name: firstName,
               })
-            : $t(`Verplicht vanaf {date}, {name}'s {ordinal} verjaardag.`, {
+            : $t(`%aC1`, {
                   date,
                   ordinal,
                   name: firstName,

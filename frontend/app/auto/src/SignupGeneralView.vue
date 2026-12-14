@@ -200,7 +200,7 @@ async function checkName() {
         throw new SimpleError({
             code: 'invalid_field',
             message: 'Organization name is too long',
-            human: $t('De naam van jouw vereniging is te lang. Probeer de naam wat te verkorten en probeer opnieuw.'),
+            human: $t('%aC8'),
             field: 'name',
         });
     }
@@ -354,7 +354,7 @@ async function validateCode() {
                     throw new SimpleError({
                         code: 'invalid_code',
                         message: 'The referral code is invalid',
-                        human: $t('De gebruikte doorverwijzingslink is niet meer geldig. Je kan verder met registereren, maar je ontvangt geen tegoed.'),
+                        human: $t('%aCv'),
                         field: 'registerCode',
                     });
                 }
@@ -375,7 +375,7 @@ async function goNext() {
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'Organization name is required',
-                human: $t('Vul de naam van jouw vereniging in'),
+                human: $t('%aCQ'),
                 field: 'name',
             });
         }
@@ -383,7 +383,7 @@ async function goNext() {
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'Organization name is too short',
-                human: $t('De naam van jouw vereniging is te kort'),
+                human: $t('%aDt'),
                 field: 'name',
             });
         }
@@ -392,7 +392,7 @@ async function goNext() {
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'Organization type is required',
-                human: $t('Maak een keuze'),
+                human: $t('%1Fq'),
                 field: 'type',
             });
         }
@@ -404,7 +404,7 @@ async function goNext() {
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'Organization name is already in use',
-                human: $t('Er bestaat al een vereniging met deze naam. Probeer de naam wat te wijzigen (mogelijks bestaan er meerdere verenigingen met dezelfde naam) of kijk na of jouw vereniging niet al is geregistreerd.'),
+                human: $t('%aBR'),
                 field: 'name',
             });
         }

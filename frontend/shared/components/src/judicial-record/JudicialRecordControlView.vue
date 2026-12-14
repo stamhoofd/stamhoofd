@@ -1,6 +1,6 @@
 <template>
     <div class="st-view judicial-record-control-view">
-        <STNavigationBar :title="$t('Controle')" />
+        <STNavigationBar :title="$t('%aE9')" />
 
         <main>
             <p class="style-title-prefix">
@@ -8,7 +8,7 @@
             </p>
 
             <h1>
-                {{ $t('Controle') }}
+                {{ $t('%aE9') }}
             </h1>
 
             <!-- What happens to the file and what went wrong with it share a place, so the result lands where the member was already looking -->
@@ -136,8 +136,8 @@ const processingDescription = computed(() => {
         return null;
     }
     switch (processing.value) {
-        case 'checking': return $t('Controleren…');
-        case 'sending': return $t('Verzenden…');
+        case 'checking': return $t('%aBG');
+        case 'sending': return $t('%aAi');
         default: return null;
     }
 });
@@ -184,14 +184,14 @@ async function readFile() {
     // A scan or a photo of an extract can never be checked, the QR-code on it can
     if (!isPdf) {
         failBasic(voice(
-            $t('Dit is geen pdf. Kies de pdf die je digitaal ontvangen hebt of scan de QR-code op je uittreksel.'),
-            $t('Dit is geen pdf. Kies de pdf die {member} digitaal ontvangen heeft of scan de QR-code op het uittreksel.', { member: memberName }),
+            $t('%aDG'),
+            $t('%aAg', { member: memberName }),
         ));
         return;
     }
 
     if (file.size > JUDICIAL_RECORD_MAX_PDF_SIZE) {
-        failBasic($t('Dit bestand is te groot (maximaal {size}), dit is wellicht niet het juiste bestand.', { size: Formatter.fileSize(JUDICIAL_RECORD_MAX_PDF_SIZE) }));
+        failBasic($t('%aCU', { size: Formatter.fileSize(JUDICIAL_RECORD_MAX_PDF_SIZE) }));
         return;
     }
 
@@ -202,8 +202,8 @@ async function readFile() {
         // The file was moved or deleted since it was picked, or the browser lost access to it
         console.error(error);
         failBasic(voice(
-            $t('We konden dit bestand niet lezen. Kies het opnieuw, of scan de QR-code op je uittreksel.'),
-            $t('We konden dit bestand niet lezen. Kies het opnieuw, of scan de QR-code op het uittreksel.'),
+            $t('%aCu'),
+            $t('%aBi'),
         ));
         return;
     }
@@ -243,8 +243,8 @@ async function check(data: Uint8Array) {
         errorBox.value = new ErrorBox(new SimpleError({
             code: 'judicial_record_check_crashed',
             message: voice(
-                $t('We konden dit document niet controleren. Probeer een ander document, of scan de QR-code op je uittreksel.'),
-                $t('We konden dit document niet controleren. Probeer een ander document, of scan de QR-code op het uittreksel.'),
+                $t('%aEc'),
+                $t('%aCi'),
             ),
         }));
         failure.value = { layer: 'checks', crashed: true };
@@ -275,8 +275,8 @@ function judge(result: JudicialRecordCheckReport): boolean {
     errorBox.value = new ErrorBox(new SimpleError({
         code: 'judicial_record_check_failed',
         message: firstProblem(result) ?? voice(
-            $t('We konden je uittreksel niet automatisch goedkeuren.'),
-            $t('We konden het uittreksel van {member} niet automatisch goedkeuren.', { member: memberName }),
+            $t('%aCm'),
+            $t('%aCB', { member: memberName }),
         ),
     }));
     return false;
@@ -371,12 +371,12 @@ const externalUrl = computed(() => {
 /** FOD Justitie's own page shows the original; without it, the file itself. The app has no tabs. */
 const openAction = computed(() => {
     if (externalUrl.value !== null) {
-        return { icon: 'external', label: $t('Openen bij FOD Justitie') };
+        return { icon: 'external', label: $t('%aBm') };
     }
     if (!AppManager.shared.isNative) {
-        return { icon: 'external', label: $t('Openen in nieuw tabblad') };
+        return { icon: 'external', label: $t('%aBt') };
     }
-    return { icon: 'download', label: $t('Downloaden') };
+    return { icon: 'download', label: $t('%1B7') };
 });
 
 let objectUrl: string | null = null;
@@ -424,9 +424,9 @@ const fileMenuItems = computed(() => {
 
     const url = externalUrl.value;
     return [
-        ...(AppManager.shared.isNative ? [] : [new ContextMenuItem({ name: $t('Openen in nieuw tabblad'), icon: 'external', action: () => openInNewTab(file) })]),
-        ...(url === null ? [] : [new ContextMenuItem({ name: $t('Origineel bij FOD Justitie bekijken'), icon: 'government', action: () => openOriginal(url) })]),
-        new ContextMenuItem({ name: $t('Downloaden'), icon: 'download', action: () => download(file) }),
+        ...(AppManager.shared.isNative ? [] : [new ContextMenuItem({ name: $t('%aBt'), icon: 'external', action: () => openInNewTab(file) })]),
+        ...(url === null ? [] : [new ContextMenuItem({ name: $t('%aEM'), icon: 'government', action: () => openOriginal(url) })]),
+        new ContextMenuItem({ name: $t('%1B7'), icon: 'download', action: () => download(file) }),
     ];
 });
 
@@ -453,7 +453,7 @@ function sendAction(label: string, isPreferred: boolean): Action {
 function otherDocumentAction(isPreferred: boolean): Action {
     return {
         key: 'other-document',
-        label: $t('Ander document kiezen'),
+        label: $t('%aAh'),
         icon: 'sync',
         isPreferred,
         disabled: processing.value !== null,
@@ -468,7 +468,7 @@ function otherDocumentAction(isPreferred: boolean): Action {
 function closeAction(): Action {
     return {
         key: 'close',
-        label: $t('Sluiten'),
+        label: $t('%9b'),
         isPreferred: true,
         disabled: false,
         loading: false,
@@ -500,12 +500,12 @@ const actions = computed((): Action[] => {
     if (current.layer === 'checks') {
         return current.crashed
             ? [otherDocumentAction(true)]
-            : [sendAction($t('Toch inzenden'), false), otherDocumentAction(true)];
+            : [sendAction($t('%aEQ'), false), otherDocumentAction(true)];
     }
 
     switch (current.reason) {
         // Nothing is wrong with the document, only with the connection
-        case 'offline': return [sendAction($t('Opnieuw proberen'), true)];
+        case 'offline': return [sendAction($t('%1EU'), true)];
 
         // Trying again right away is exactly what is not allowed
         case 'too-many-requests': return [closeAction()];
@@ -513,7 +513,7 @@ const actions = computed((): Action[] => {
         // The same document gets the same answer
         case 'revoked': return [otherDocumentAction(true)];
 
-        case 'other': return [otherDocumentAction(false), sendAction($t('Opnieuw proberen'), true)];
+        case 'other': return [otherDocumentAction(false), sendAction($t('%1EU'), true)];
     }
 });
 
@@ -537,8 +537,8 @@ const isUnsent = computed(() => {
 
 usePreventLeave(() => isUnsent.value
     ? voice(
-            $t('Je uittreksel is nog niet ingezonden.'),
-            $t('Het uittreksel van {member} is nog niet ingezonden.', { member: memberName }),
+            $t('%aEC'),
+            $t('%aDd', { member: memberName }),
         )
     : null);
 
@@ -548,10 +548,10 @@ async function shouldNavigateAway() {
     }
     return await CenteredMessage.confirm({
         title: voice(
-            $t('Je uittreksel is nog niet ingezonden. Wil je toch stoppen?'),
-            $t('Het uittreksel van {member} is nog niet ingezonden. Wil je toch stoppen?', { member: memberName }),
+            $t('%aDC'),
+            $t('%aCO', { member: memberName }),
         ),
-        confirmText: $t('Stoppen'),
+        confirmText: $t('%aBQ'),
     });
 }
 

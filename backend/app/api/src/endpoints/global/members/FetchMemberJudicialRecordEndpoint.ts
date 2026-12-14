@@ -113,7 +113,7 @@ export class FetchMemberJudicialRecordEndpoint extends Endpoint<Params, Query, B
                 code: 'invalid_field',
                 message: 'Not a url of FOD Justitie',
                 human: $t(
-                    'Deze QR-code komt niet van FOD Justitie. Scan de QR-code op het uittreksel dat je van FOD Justitie kreeg.',
+                    '%aDr',
                 ),
                 field: 'url',
                 statusCode: 400,
@@ -143,7 +143,7 @@ export class FetchMemberJudicialRecordEndpoint extends Endpoint<Params, Query, B
             throw new SimpleError({
                 code: 'too_many_requests',
                 message: 'Too many judicial record fetches',
-                human: $t('Er werden te veel uittreksels opgehaald. Probeer het later opnieuw.'),
+                human: $t('%aDo'),
                 statusCode: 429,
             });
         }
@@ -223,7 +223,7 @@ export class FetchMemberJudicialRecordEndpoint extends Endpoint<Params, Query, B
             code: 'judicial_record_not_available',
             message: 'FOD Justitie did not return a pdf',
             human: $t(
-                'We konden je uittreksel niet ophalen bij FOD Justitie. Probeer het over 20 minuten nog eens of upload het originele document.',
+                '%aEU',
             ),
             statusCode: 400,
         });

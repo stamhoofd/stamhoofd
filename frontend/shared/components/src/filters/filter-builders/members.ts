@@ -740,7 +740,7 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
     if (asksForJudicialRecord) {
         all.push(
             new MultipleChoiceFilterBuilder({
-                name: $t('Uittreksel uit het strafregister'),
+                name: $t('%aEG'),
                 options: Object.values(JudicialRecordStatus).map((status) => {
                     return new MultipleChoiceUIFilterOption(JudicialRecordHelper.getStatusName(status), status);
                 }),

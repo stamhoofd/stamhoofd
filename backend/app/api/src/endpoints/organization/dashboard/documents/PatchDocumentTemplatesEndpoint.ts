@@ -108,7 +108,7 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
                         code: 'document_template_deleted',
                         message: 'Document template is deleted',
                         human: $t(
-                            'Dit document is verwijderd. Zet het eerst terug om het te wijzigen.',
+                            '%aAZ',
                         ),
                     });
                 }
@@ -153,7 +153,7 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
                         field: 'status',
                         message: 'A published document template cannot be unpublished',
                         human: $t(
-                            'Een gepubliceerd document kan niet meer terug naar klad worden gezet.',
+                            '%aAa',
                         ),
                     });
                 }
@@ -262,7 +262,7 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
                     message:
                         'This year already has another fiscal document, so this one can not be restored',
                     human: $t(
-                        'Je kan dit document niet terugzetten omdat er al een ander fiscaal attest voor {year} is. Verwijder dat eerst.',
+                        '%aCK',
                         { year: template.year.toString() },
                     ),
                 });

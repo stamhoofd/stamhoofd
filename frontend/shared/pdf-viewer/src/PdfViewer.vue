@@ -1,7 +1,7 @@
 <template>
     <div ref="el" class="pdf-viewer" :class="{ horizontal, 'fixed-height': scrollsVertically, zoomed: zoom > 1 }" :style="rootStyle">
         <p v-if="failed" class="error-box">
-            {{ $t('Deze pdf kon niet worden geopend.') }}
+            {{ $t('%aBH') }}
         </p>
 
         <template v-else-if="pdf">

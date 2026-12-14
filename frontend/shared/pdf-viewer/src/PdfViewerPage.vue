@@ -7,7 +7,7 @@
         <div ref="textLayerElement" class="textLayer" />
 
         <p v-if="failed" class="pdf-viewer-page-error">
-            {{ $t('Deze pagina kon niet worden weergegeven.') }}
+            {{ $t('%aBP') }}
         </p>
     </div>
 </template>

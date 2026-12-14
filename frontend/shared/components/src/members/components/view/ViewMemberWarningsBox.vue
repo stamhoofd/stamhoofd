@@ -82,11 +82,11 @@ const judicialRecordStatusWarning = computed(() => {
 
     switch (props.member.judicialRecord.status) {
         case JudicialRecordStatus.Required:
-            return $t('Uittreksel uit het strafregister ontbreekt');
+            return $t('%aB2');
         case JudicialRecordStatus.TemporarilyRejected:
-            return $t('Uittreksel uit het strafregister tijdelijk afgekeurd');
+            return $t('%aDM');
         case JudicialRecordStatus.PermanentlyRejected:
-            return $t('Uittreksel uit het strafregister permanent afgekeurd');
+            return $t('%aEf');
         default:
             return null;
     }

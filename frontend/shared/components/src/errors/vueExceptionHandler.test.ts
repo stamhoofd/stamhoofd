@@ -24,7 +24,7 @@ it('keeps handled feedback separate from the original exception submitted to the
     form.handle({ error: new SimpleError({ code: 'network_abort', message: 'Cancelled' }), message });
     expect(form.errorBox).toBe(previous);
     form.handle({ error: 'private thrown value' });
-    expect(form.errorBox?.remaining.getHuman()).toBe($t('Er is iets misgegaan.'));
+    expect(form.errorBox?.remaining.getHuman()).toBe($t('%aDU'));
     expect(sink).not.toHaveBeenCalled();
 
     const error = new TypeError('private exception message');
@@ -102,7 +102,7 @@ it('presents a safe action error while reporting the original defect once', asyn
     app.mount(root);
     try {
         root.querySelector('button')!.click();
-        await vi.waitFor(() => expect(root.textContent).toContain($t('Er is iets misgegaan.')));
+        await vi.waitFor(() => expect(root.textContent).toContain($t('%aDU')));
         expect(root.textContent).not.toContain(defect.message);
         expect(sink).toHaveBeenCalledTimes(1);
         expect(sink.mock.calls[0]?.[1]).toBe(defect);

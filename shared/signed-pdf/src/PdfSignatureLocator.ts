@@ -19,11 +19,11 @@ export interface LocatedPdfSignature {
 }
 
 export function unreadableSignature(): string {
-    return $t('De digitale ondertekening van dit bestand is onleesbaar. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.');
+    return $t('%aEN');
 }
 
 function changedAfterSigning(): string {
-    return $t('Dit bestand werd gewijzigd. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.');
+    return $t('%aBU');
 }
 
 /** Reads `[ a b c d ]` of non-negative integers, starting at the `[`. */
@@ -109,7 +109,7 @@ export function locatePdfSignature(bytes: Uint8Array): LocatedPdfSignature {
         throw new SimpleError({
             code: 'not_a_pdf',
             message: 'The file does not start with a PDF header.',
-            human: $t('Dit bestand is geen pdf. Laad het originele pdf-bestand op.'),
+            human: $t('%aDa'),
             statusCode: 400,
         });
     }
@@ -120,7 +120,7 @@ export function locatePdfSignature(bytes: Uint8Array): LocatedPdfSignature {
         throw new SimpleError({
             code: 'no_signature',
             message: 'The document holds no signature.',
-            human: $t('Dit bestand is niet digitaal ondertekend. Een afdruk, een scan of een foto kan niet gecontroleerd worden. Laad het originele pdf-bestand op.'),
+            human: $t('%aBS'),
             statusCode: 400,
         });
     }
@@ -129,7 +129,7 @@ export function locatePdfSignature(bytes: Uint8Array): LocatedPdfSignature {
         throw new SimpleError({
             code: 'multiple_signatures',
             message: `The document holds ${byteRangeKeys.length} signatures.`,
-            human: $t('Dit bestand bevat meer dan één digitale ondertekening. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.'),
+            human: $t('%aDZ'),
             statusCode: 400,
         });
     }
@@ -212,7 +212,7 @@ export function locatePdfSignature(bytes: Uint8Array): LocatedPdfSignature {
         throw new SimpleError({
             code: 'multiple_signatures',
             message: `The document holds ${subFilterKeys.length} signature formats.`,
-            human: $t('Dit bestand bevat meer dan één digitale ondertekening. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.'),
+            human: $t('%aDZ'),
             statusCode: 400,
         });
     }
@@ -232,7 +232,7 @@ export function locatePdfSignature(bytes: Uint8Array): LocatedPdfSignature {
         throw new SimpleError({
             code: 'unsupported_signature_format',
             message: `Unsupported signature format /${subFilter}.`,
-            human: $t('De digitale ondertekening van dit bestand heeft een vorm die we niet kunnen controleren. Laad het originele pdf-bestand op.'),
+            human: $t('%aAt'),
             statusCode: 400,
         });
     }

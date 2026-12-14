@@ -74,7 +74,7 @@ export async function checkJudicialRecord(request: JudicialRecordCheckRequest): 
 
     if (signedAt === null) {
         return {
-            report: report([authentic, ...pending(CONTENT_CHECKS, $t('We lazen dit document niet: eerst moet vaststaan dat het van {signerName} komt.', { signerName: SIGNER_NAME }))]),
+            report: report([authentic, ...pending(CONTENT_CHECKS, $t('%aDN', { signerName: SIGNER_NAME }))]),
             certificatePath,
             extract: null,
         };
@@ -113,7 +113,7 @@ async function checkSignature(data: Uint8Array): Promise<{ authentic: JudicialRe
         const { signedAt, certificatePath } = await verifyPdfFromFodJustitie(data);
 
         return {
-            authentic: result(JudicialRecordCheck.Authentic, JudicialRecordCheckStatus.Passed, $t('Digitaal ondertekend door {signerName} op {date}.', { signerName: SIGNER_NAME, date: Formatter.dateTime(signedAt) })),
+            authentic: result(JudicialRecordCheck.Authentic, JudicialRecordCheckStatus.Passed, $t('%aE4', { signerName: SIGNER_NAME, date: Formatter.dateTime(signedAt) })),
             signedAt,
             certificatePath,
         };
@@ -141,7 +141,7 @@ export function checkJudicialRecordContent(extract: JudicialRecordExtract, reque
     if (extract.language === null) {
         // Nothing was read off this document, so every check failing on a value it did not find
         // would hide the one thing there is to say about it
-        return failed(CONTENT_CHECKS, $t('We herkennen dit document niet als een uittreksel uit het strafregister. We lezen enkel Nederlandstalige en Franstalige uittreksels: laad het originele pdf-bestand op dat je van {signerName} kreeg.', { signerName: SIGNER_NAME }));
+        return failed(CONTENT_CHECKS, $t('%aEJ', { signerName: SIGNER_NAME }));
     }
 
     return [
@@ -161,40 +161,40 @@ export function checkJudicialRecordContent(extract: JudicialRecordExtract, reque
  */
 function checkModel(extract: JudicialRecordExtract, layout: JudicialRecordLayout): JudicialRecordCheckResult {
     if (extract.purpose === null) {
-        return result(JudicialRecordCheck.Model, JudicialRecordCheckStatus.Failed, $t('We vonden niet terug waarvoor dit uittreksel werd opgemaakt.'));
+        return result(JudicialRecordCheck.Model, JudicialRecordCheckStatus.Failed, $t('%aCr'));
     }
 
     if (!extract.purpose.startsWith(JUDICIAL_RECORD_MODEL)) {
-        return result(JudicialRecordCheck.Model, JudicialRecordCheckStatus.Failed, $t('Dit is geen uittreksel model {model}, het soort dat nodig is voor activiteiten met minderjarigen.', { model: JUDICIAL_RECORD_MODEL }));
+        return result(JudicialRecordCheck.Model, JudicialRecordCheckStatus.Failed, $t('%aE6', { model: JUDICIAL_RECORD_MODEL }));
     }
 
     if (layout.hasUnexpectedPageCount) {
-        return result(JudicialRecordCheck.Model, JudicialRecordCheckStatus.Failed, $t('Een uittreksel model {model} is één pagina, dit document bevat meer. Laad het originele pdf-bestand op dat je van {signerName} kreeg.', { model: JUDICIAL_RECORD_MODEL, signerName: SIGNER_NAME }));
+        return result(JudicialRecordCheck.Model, JudicialRecordCheckStatus.Failed, $t('%aCs', { model: JUDICIAL_RECORD_MODEL, signerName: SIGNER_NAME }));
     }
 
     if (layout.hasUnexpectedPositions) {
-        return result(JudicialRecordCheck.Model, JudicialRecordCheckStatus.Failed, $t('De opmaak van dit document is niet die van een uittreksel van {signerName}. Laad het originele pdf-bestand op dat je van {signerName} kreeg, of scan de QR-code erop.', { signerName: SIGNER_NAME }));
+        return result(JudicialRecordCheck.Model, JudicialRecordCheckStatus.Failed, $t('%aDS', { signerName: SIGNER_NAME }));
     }
 
-    return result(JudicialRecordCheck.Model, JudicialRecordCheckStatus.Passed, $t('Uittreksel model {model}, het soort dat nodig is voor activiteiten met minderjarigen.', { model: JUDICIAL_RECORD_MODEL }));
+    return result(JudicialRecordCheck.Model, JudicialRecordCheckStatus.Passed, $t('%aAl', { model: JUDICIAL_RECORD_MODEL }));
 }
 
 function checkIdentity(extract: JudicialRecordExtract, member: Pick<JudicialRecordCheckRequest, 'firstName' | 'lastName' | 'birthDay'>): JudicialRecordCheckResult {
     if (extract.firstName === null || extract.lastName === null || extract.birthDay === null) {
-        return result(JudicialRecordCheck.Identity, JudicialRecordCheckStatus.Failed, $t('We vonden geen naam en geboortedatum op dit document terug.'));
+        return result(JudicialRecordCheck.Identity, JudicialRecordCheckStatus.Failed, $t('%aBX'));
     }
 
     const expected = member.firstName + ' ' + member.lastName;
 
     if (!isSameName(extract.lastName, member.lastName) || !isSameFirstName(extract.firstName, member.firstName)) {
-        return result(JudicialRecordCheck.Identity, JudicialRecordCheckStatus.Failed, $t('Dit document werd niet opgemaakt voor {name}, maar voor {otherName}.', { name: expected, otherName: extract.firstName + ' ' + extract.lastName }));
+        return result(JudicialRecordCheck.Identity, JudicialRecordCheckStatus.Failed, $t('%aD2', { name: expected, otherName: extract.firstName + ' ' + extract.lastName }));
     }
 
     if (member.birthDay === null || !isSameDay(extract.birthDay, member.birthDay)) {
-        return result(JudicialRecordCheck.Identity, JudicialRecordCheckStatus.Failed, $t('De geboortedatum ({date}) komt niet overeen met de geboortedatum van {name} ({otherDate}).', { date: Formatter.date(extract.birthDay, true), name: expected, otherDate: member.birthDay ? Formatter.date(member.birthDay, true) : 'onbekend' }));
+        return result(JudicialRecordCheck.Identity, JudicialRecordCheckStatus.Failed, $t('%aBn', { date: Formatter.date(extract.birthDay, true), name: expected, otherDate: member.birthDay ? Formatter.date(member.birthDay, true) : 'onbekend' }));
     }
 
-    return result(JudicialRecordCheck.Identity, JudicialRecordCheckStatus.Passed, $t('Opgemaakt voor {name}, met dezelfde geboortedatum.', { name: expected }));
+    return result(JudicialRecordCheck.Identity, JudicialRecordCheckStatus.Passed, $t('%aB8', { name: expected }));
 }
 
 /**
@@ -204,11 +204,11 @@ function checkIdentity(extract: JudicialRecordExtract, member: Pick<JudicialReco
  */
 function checkAge(extract: JudicialRecordExtract, signedAt: Date, { maxAgeInDays, review }: Pick<JudicialRecordCheckRequest, 'maxAgeInDays' | 'review'>, atDate: Date): JudicialRecordCheckResult {
     if (extract.documentDate === null) {
-        return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Failed, $t('We vonden de datum van dit document niet terug.'));
+        return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Failed, $t('%aDR'));
     }
 
     if (!isSameDay(extract.documentDate, signedAt)) {
-        return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Failed, $t('De datum op dit document ({printed}) is niet de dag waarop het digitaal ondertekend werd ({signed}).', {
+        return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Failed, $t('%aC9', {
             printed: Formatter.date(extract.documentDate, true),
             signed: Formatter.date(signedAt, true),
         }));
@@ -218,28 +218,28 @@ function checkAge(extract: JudicialRecordExtract, signedAt: Date, { maxAgeInDays
     const days = maxAgeInDays.toString();
 
     if (ageInDays(extract.documentDate, review?.deliveredAt ?? atDate) < 0 || ageInDays(extract.documentDate, atDate) < 0) {
-        return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Failed, $t('Dit uittreksel werd opgemaakt op {date}, een datum in de toekomst.', { date }));
+        return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Failed, $t('%aDx', { date }));
     }
 
     if (!review) {
         if (ageInDays(extract.documentDate, atDate) > maxAgeInDays) {
-            return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Failed, $t('Dit uittreksel werd opgemaakt op {date} en mag niet ouder zijn dan {days} dagen.', { date, days }));
+            return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Failed, $t('%aBJ', { date, days }));
         }
 
-        return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Passed, $t('Opgemaakt op {date}, niet ouder dan {days} dagen.', { date, days }));
+        return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Passed, $t('%aDJ', { date, days }));
     }
 
     if (ageInDays(extract.documentDate, review.deliveredAt) > maxAgeInDays) {
-        return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Failed, $t('Dit uittreksel werd opgemaakt op {date} en was ouder dan {days} dagen toen het op {deliveredAt} geüpload werd.', { date, days, deliveredAt: Formatter.date(review.deliveredAt, true) }));
+        return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Failed, $t('%aBr', { date, days, deliveredAt: Formatter.date(review.deliveredAt, true) }));
     }
 
     const reviewDays = review.maxAgeInDays.toString();
 
     if (ageInDays(extract.documentDate, atDate) > review.maxAgeInDays) {
-        return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Failed, $t('Dit uittreksel werd opgemaakt op {date} en is intussen ouder dan {days} dagen.', { date, days: reviewDays }));
+        return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Failed, $t('%aAq', { date, days: reviewDays }));
     }
 
-    return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Passed, $t('Opgemaakt op {date}: niet ouder dan {days} dagen bij het uploaden, en vandaag niet ouder dan {reviewDays} dagen.', { date, days, reviewDays }));
+    return result(JudicialRecordCheck.Age, JudicialRecordCheckStatus.Passed, $t('%aCL', { date, days, reviewDays }));
 }
 
 /**
@@ -254,21 +254,21 @@ function checkAge(extract: JudicialRecordExtract, signedAt: Date, { maxAgeInDays
  */
 function checkEmptyRecord(extract: JudicialRecordExtract, signedAt: Date, layout: JudicialRecordLayout): JudicialRecordCheckResult {
     if (extract.emptyRecordSince === null) {
-        return result(JudicialRecordCheck.EmptyRecord, JudicialRecordCheckStatus.Failed, $t('Dit is geen blanco uittreksel uit het strafregister.'));
+        return result(JudicialRecordCheck.EmptyRecord, JudicialRecordCheckStatus.Failed, $t('%aBd'));
     }
 
     if (layout.hasUnexpectedMarker) {
-        return result(JudicialRecordCheck.EmptyRecord, JudicialRecordCheckStatus.Failed, $t('De vermelding dat dit uittreksel blanco is, staat niet waar {signerName} ze op een uittreksel afdrukt. Laad het originele pdf-bestand op dat je van {signerName} kreeg, of scan de QR-code erop.', { signerName: SIGNER_NAME }));
+        return result(JudicialRecordCheck.EmptyRecord, JudicialRecordCheckStatus.Failed, $t('%aAo', { signerName: SIGNER_NAME }));
     }
 
     if (!isSameDay(extract.emptyRecordSince, signedAt)) {
-        return result(JudicialRecordCheck.EmptyRecord, JudicialRecordCheckStatus.Failed, $t('Dit uittreksel is blanco sinds {since}, niet sinds de dag waarop het werd opgemaakt ({document}).', {
+        return result(JudicialRecordCheck.EmptyRecord, JudicialRecordCheckStatus.Failed, $t('%aCn', {
             since: Formatter.date(extract.emptyRecordSince, true),
             document: Formatter.date(signedAt, true),
         }));
     }
 
-    return result(JudicialRecordCheck.EmptyRecord, JudicialRecordCheckStatus.Passed, $t('Blanco uittreksel uit het strafregister op {date}.', { date: Formatter.date(extract.emptyRecordSince, true) }));
+    return result(JudicialRecordCheck.EmptyRecord, JudicialRecordCheckStatus.Passed, $t('%aC6', { date: Formatter.date(extract.emptyRecordSince, true) }));
 }
 
 function report(checks: JudicialRecordCheckResult[]): JudicialRecordCheckReport {
@@ -289,7 +289,7 @@ function pending(checks: JudicialRecordCheck[], reason: string): JudicialRecordC
 
 /** Every rejection of both packages carries one, but the type allows it to be absent. */
 function human(error: { human?: string; code: string }): string {
-    return error.human ?? $t('We konden dit document niet controleren. Laad het originele pdf-bestand op dat je van {signerName} kreeg.', { signerName: SIGNER_NAME });
+    return error.human ?? $t('%aDW', { signerName: SIGNER_NAME });
 }
 
 /** Accents, capitals and punctuation are how a name is written, not which name it is. */

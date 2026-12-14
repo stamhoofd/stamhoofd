@@ -395,7 +395,7 @@ export class EmailTemplate extends AutoEncoder {
             case EmailTemplateType.OrganizationDNSSetupComplete:
                 return $t('%pZ');
             case EmailTemplateType.OrganizationInactivityNotice:
-                return $t('Stopzetting van een inactieve vereniging');
+                return $t('%aC5');
 
             case EmailTemplateType.OrganizationDripWelcome:
                 return $t('%pa');
@@ -726,7 +726,7 @@ export class EmailTemplate extends AutoEncoder {
                 return $t('%q4');
             case EmailTemplateType.OrganizationInactivityNotice:
                 return $t(
-                    'Verwittiging aan de hoofdbeheerders, één maand voor een vereniging wordt stopgezet omdat ze twee jaar inactief is',
+                    '%aDP',
                 );
 
             case EmailTemplateType.OrderOnlinePaymentFailed:

@@ -61,7 +61,7 @@ export async function extractPdfText(data: Uint8Array): Promise<PdfText> {
         throw new SimpleError({
             code: 'invalid_pdf',
             message: 'Empty file.',
-            human: $t('Dit bestand is leeg. Laad het document opnieuw op.'),
+            human: $t('%aDA'),
             statusCode: 400,
         });
     }
@@ -70,7 +70,7 @@ export async function extractPdfText(data: Uint8Array): Promise<PdfText> {
         throw new SimpleError({
             code: 'pdf_too_large',
             message: `File larger than ${MAX_BYTES} bytes.`,
-            human: $t('Dit bestand is te groot. Laad het originele document op, van maximaal {megabytes} MB.', { megabytes: Math.floor(MAX_BYTES / (1024 * 1024)).toString() }),
+            human: $t('%aCt', { megabytes: Math.floor(MAX_BYTES / (1024 * 1024)).toString() }),
             statusCode: 400,
         });
     }
@@ -86,7 +86,7 @@ export async function extractPdfText(data: Uint8Array): Promise<PdfText> {
         throw new SimpleError({
             code: 'pdf_without_text',
             message: 'This pdf has no text layer.',
-            human: $t('Dit document bevat geen tekst. Een scan of een foto kunnen we niet lezen: laad het originele pdf-bestand op.'),
+            human: $t('%aAV'),
             statusCode: 400,
         });
     }
@@ -106,7 +106,7 @@ async function readPages(data: Uint8Array): Promise<{ pageCount: number; pages: 
                 throw new SimpleError({
                     code: 'pdf_too_many_pages',
                     message: `More than ${MAX_PAGES} pages.`,
-                    human: $t("Dit document bevat te veel pagina's. Laad een document van maximaal {pages} pagina's op.", { pages: MAX_PAGES.toString() }),
+                    human: $t("%aD9", { pages: MAX_PAGES.toString() }),
                     statusCode: 400,
                 });
             }
@@ -136,7 +136,7 @@ async function loadDocument(data: Uint8Array, worker: ReturnType<typeof createMa
         throw new SimpleError({
             code: 'invalid_pdf',
             message: `Not a readable pdf: ${error instanceof Error ? error.message : 'unknown error'}.`,
-            human: $t('Dit bestand is geen leesbare pdf. Laad het originele pdf-bestand op.'),
+            human: $t('%aBC'),
             statusCode: 400,
         });
     }
@@ -151,7 +151,7 @@ async function extractItems(pdf: Awaited<ReturnType<typeof loadDocument>>): Prom
         throw new SimpleError({
             code: 'invalid_pdf',
             message: `Text extraction failed: ${error instanceof Error ? error.message : 'unknown error'}.`,
-            human: $t('We konden de tekst van dit bestand niet lezen. Laad het originele pdf-bestand op.'),
+            human: $t('%aE3'),
             statusCode: 400,
         });
     }

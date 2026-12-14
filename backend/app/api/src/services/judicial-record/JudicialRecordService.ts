@@ -121,7 +121,7 @@ export class JudicialRecordService {
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'UnderReview is not a decision',
-                human: $t('Kies een beoordeling.'),
+                human: $t('%aAr'),
                 field: 'reviewDecision',
                 statusCode: 400,
             });
@@ -133,7 +133,7 @@ export class JudicialRecordService {
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'The review comment is too long',
-                human: $t('Je opmerking is te lang.'),
+                human: $t('%aCM'),
                 field: 'comment',
                 statusCode: 400,
             });
@@ -147,7 +147,7 @@ export class JudicialRecordService {
                 code: 'invalid_field',
                 message: 'This outcome needs a comment',
                 human: $t(
-                    'Schrijf op waarom dit uittreksel niet in orde is, en wat dit lid moet aanleveren.',
+                    '%aAm',
                 ),
                 field: 'comment',
                 statusCode: 400,
@@ -167,7 +167,7 @@ export class JudicialRecordService {
                 code: 'judicial_record_already_reviewed',
                 message: 'This judicial record was already reviewed',
                 human: $t(
-                    'Over dit uittreksel werd al beslist. Herlaad de pagina om de beoordeling te zien.',
+                    '%aDe',
                 ),
                 statusCode: 409,
             });
@@ -181,7 +181,7 @@ export class JudicialRecordService {
                 code: 'judicial_record_document_removed',
                 message: 'The document of this judicial record is no longer stored',
                 human: $t(
-                    'Dit uittreksel is niet meer beschikbaar, dus er kan niet meer over beslist worden. Het lid moet een nieuw uittreksel aanleveren.',
+                    '%aBf',
                 ),
                 statusCode: 409,
             });
@@ -223,7 +223,7 @@ export class JudicialRecordService {
             throw new SimpleError({
                 code: 'judicial_record_not_found',
                 message: 'This member has no judicial record to review',
-                human: $t('Er is geen uittreksel om te beoordelen.'),
+                human: $t('%aCb'),
                 statusCode: 404,
             });
         }
@@ -284,7 +284,7 @@ export class JudicialRecordService {
                 code: 'judicial_record_not_required',
                 message: 'No judicial record extract is required for this member',
                 human: $t(
-                    'Er is geen uittreksel uit het strafregister nodig voor {name}. {reason}',
+                    '%aEH',
                     {
                         name: member.details.firstName,
                         reason: description,
@@ -304,7 +304,7 @@ export class JudicialRecordService {
                 code: 'judicial_record_not_expected',
                 message: 'No new judicial record extract is expected for this member',
                 human: $t(
-                    'Er kan nu geen nieuw uittreksel uit het strafregister geüpload worden voor {name} ({status}). {reason}',
+                    '%aCZ',
                     {
                         name: member.details.firstName,
                         status: JudicialRecordHelper.getStatusName(status),
@@ -339,7 +339,7 @@ export class JudicialRecordService {
             throw new SimpleError({
                 code: 'judicial_record_feature_disabled',
                 message: 'The judicial record feature is not enabled',
-                human: $t('Uittreksels uit het strafregister kunnen nog niet bezorgd worden.'),
+                human: $t('%aAX'),
                 statusCode: 400,
             });
         }

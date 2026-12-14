@@ -23,11 +23,11 @@ const SHA256_WITH_RSA_OID = '1.2.840.113549.1.1.11'; // for the signature over t
 const CLOCK_TOLERANCE_IN_MS = 5 * 60 * 1000;
 
 function notSignedBy(): string {
-    return $t('Dit bestand werd niet ondertekend door de organisatie die we verwachten. Kijk na of je het juiste bestand koos.');
+    return $t('%aE7');
 }
 
 function couldNotEstablishIssuer(): string {
-    return $t('We konden niet controleren van wie dit bestand komt.');
+    return $t('%aAx');
 }
 
 /**
@@ -124,7 +124,7 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
         throw new SimpleError({
             code: 'file_too_large',
             message: `The file is ${bytes.length} bytes, the maximum is ${policy.maximumFileSize}.`,
-            human: $t('Dit bestand is te groot om te controleren. Laad het originele pdf-bestand op.'),
+            human: $t('%aAO'),
             statusCode: 400,
         });
     }
@@ -184,7 +184,7 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
         throw new SimpleError({
             code: 'multiple_signers',
             message: `The signature holds ${signedData.signerInfos.length} signers.`,
-            human: $t('Dit bestand werd door meer dan één partij ondertekend. Laad het originele pdf-bestand op.'),
+            human: $t('%aAs'),
             statusCode: 400,
         });
     }
@@ -195,7 +195,7 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
         throw new SimpleError({
             code: 'unsupported_digest_algorithm',
             message: `The signature uses digest algorithm ${signerInfo.digestAlgorithm.algorithmId}, expected SHA-256.`,
-            human: $t('De digitale ondertekening van dit bestand gebruikt een beveiliging die we niet aanvaarden. Laad het originele pdf-bestand op.'),
+            human: $t('%aDq'),
             statusCode: 400,
         });
     }
@@ -208,7 +208,7 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
         throw new SimpleError({
             code: 'unsupported_signature_algorithm',
             message: `The signature uses signature algorithm ${signerInfo.signatureAlgorithm.algorithmId}, expected sha256WithRSAEncryption.`,
-            human: $t('De digitale ondertekening van dit bestand gebruikt een beveiliging die we niet aanvaarden. Laad het originele pdf-bestand op.'),
+            human: $t('%aDq'),
             statusCode: 400,
         });
     }
@@ -255,7 +255,7 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
         throw new SimpleError({
             code: 'invalid_signature',
             message: 'The signature does not match the signed bytes.',
-            human: $t('De digitale ondertekening van dit bestand klopt niet. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.'),
+            human: $t('%aDO'),
             statusCode: 400,
         });
     }
@@ -294,7 +294,7 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
         throw new SimpleError({
             code: 'signed_in_the_future',
             message: `The signature claims to be made at ${signedAt.toISOString()}, which is after ${now.toISOString()}.`,
-            human: $t('Volgens de digitale ondertekening werd dit bestand in de toekomst ondertekend. Laad het originele pdf-bestand op.'),
+            human: $t('%aEV'),
             statusCode: 400,
         });
     }

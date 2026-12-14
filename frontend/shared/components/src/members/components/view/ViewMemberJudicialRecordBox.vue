@@ -1,7 +1,7 @@
 <template>
     <div v-if="isVisible" id="judicial-record" class="container">
         <hr>
-        <h2>{{ $t('Uittreksel strafregister') }}</h2>
+        <h2>{{ $t('%aDD') }}</h2>
 
         <STList>
             <!-- Not centered: the status reads over several lines, like the rows of the responsibilities above it -->
@@ -15,7 +15,7 @@
                 </h3>
 
                 <p v-if="restsOnDecision && record?.comment" class="style-description-small pre-wrap">
-                    {{ $t('Opmerking: {comment}', { comment: record.comment }) }}
+                    {{ $t('%aC0', { comment: record.comment }) }}
                 </p>
 
                 <p class="style-description-small">
@@ -27,7 +27,7 @@
                 </p>
 
                 <template v-if="canDeliver" #right>
-                    <span v-tooltip="$t('Uploaden')" class="icon upload gray" />
+                    <span v-tooltip="$t('%Hf')" class="icon upload gray" />
                 </template>
             </STListItem>
         </STList>
@@ -124,7 +124,7 @@ const reviewedByDescription = computed(() => {
     const name = record.value.reviewDetails?.name;
 
     if (name) {
-        return $t('Door {name}', { name });
+        return $t('%aBK', { name });
     }
 
     const reviewedBy = record.value.reviewedBy;

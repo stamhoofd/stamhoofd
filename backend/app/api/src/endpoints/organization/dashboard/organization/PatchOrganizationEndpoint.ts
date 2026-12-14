@@ -569,7 +569,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                 if (!Context.auth.hasPlatformFullAccess()) {
                     throw Context.auth.error(
                         $t(
-                            'Enkel een platform hoofdbeheerder kan de anonimisatie van een vereniging plannen',
+                            '%aAu',
                         ),
                     );
                 }
@@ -577,7 +577,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                     throw new SimpleError({
                         code: 'organization_anonymized',
                         message: 'This organization is anonymized already',
-                        human: $t('De gegevens van deze vereniging zijn al geanonimiseerd.'),
+                        human: $t('%aDH'),
                     });
                 }
 
@@ -589,7 +589,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                         code: 'anonymization_not_supported',
                         message: 'An organization of a platform is archived, not anonymized',
                         human: $t(
-                            'Een vereniging van een platform kan niet geanonimiseerd worden.',
+                            '%aBB',
                         ),
                         field: 'anonymizeAfter',
                     });
@@ -598,7 +598,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                         code: 'organization_active',
                         message: 'Cannot anonymize an active organization',
                         human: $t(
-                            'Je kan een actieve vereniging niet laten anonimiseren. Zet de vereniging eerst op inactief.',
+                            '%aBp',
                         ),
                         field: 'anonymizeAfter',
                     });
@@ -608,7 +608,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                         message:
                             'Cannot anonymize an organization that charges other organizations',
                         human: $t(
-                            'Deze vereniging kan niet geanonimiseerd worden omdat ze aanrekent aan andere verenigingen.',
+                            '%aC3',
                         ),
                         field: 'anonymizeAfter',
                     });
@@ -625,7 +625,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                         code: 'organization_anonymized',
                         message: 'An anonymized organization cannot be activated again',
                         human: $t(
-                            'De gegevens van deze vereniging zijn verwijderd. Ze kan niet opnieuw geactiveerd worden.',
+                            '%aEg',
                         ),
                     });
                 }
@@ -1018,7 +1018,7 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                 code: 'invalid_field',
                 message: 'Only platform responsibilities can require a judicial record extract',
                 human: $t(
-                    'Enkel functies van de koepel kunnen een uittreksel uit het strafregister vereisen.',
+                    '%aAW',
                 ),
                 field: 'judicialRecordMinimumAge',
                 statusCode: 400,

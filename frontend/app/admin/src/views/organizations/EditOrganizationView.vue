@@ -60,22 +60,22 @@
 
             <STList>
                 <CheckboxListItem v-model="active" :label="$t('%1H0')" :description="$t(`%Gj`)" />
-                <CheckboxListItem v-if="canPlanAnonymization" v-model="planAnonymization" data-testid="plan-anonymization" :label="$t('Gegevens anonimiseren')" :description="$t('Verwijdert de persoonsgegevens van deze vereniging definitief vanaf een datum die je kiest.')" />
+                <CheckboxListItem v-if="canPlanAnonymization" v-model="planAnonymization" data-testid="plan-anonymization" :label="$t('%aBF')" :description="$t('%aBE')" />
             </STList>
 
             <template v-if="canPlanAnonymization && anonymizeAfter">
-                <STInputBox :title="$t('Anonimiseren vanaf')" error-fields="anonymizeAfter" :error-box="errors.errorBox">
+                <STInputBox :title="$t('%aD4')" error-fields="anonymizeAfter" :error-box="errors.errorBox">
                     <DateSelection v-model="anonymizeAfter" :required="true" :time="{hours: 0, minutes: 0}" />
                 </STInputBox>
                 <p class="warning-box">
-                    {{ $t('Vanaf {date} worden alle persoonsgegevens van deze vereniging definitief verwijderd: leden, bestellingen, betalingen, e-mails, logboeken, beheerders en accounts. Dit kan niet ongedaan gemaakt worden. Enkel de boekhoudkundige gegevens blijven bewaard.', { date: Formatter.date(anonymizeAfter, true) }) }}
+                    {{ $t('%aBY', { date: Formatter.date(anonymizeAfter, true) }) }}
                 </p>
             </template>
             <p v-else-if="canPlanAnonymization" class="info-box">
-                {{ $t('De gegevens van deze vereniging blijven bewaard. Stel een anonimisatiedatum in om een anonimisatie in te plannen.') }}
+                {{ $t('%aCG') }}
             </p>
             <p v-if="patched.anonymizedAt" class="info-box">
-                {{ $t('De gegevens van deze vereniging zijn geanonimiseerd op {date}.', { date: Formatter.date(patched.anonymizedAt, true) }) }}
+                {{ $t('%aCf', { date: Formatter.date(patched.anonymizedAt, true) }) }}
             </p>
         </template>
     </SaveView>
@@ -278,9 +278,9 @@ async function save() {
         const plannedAnonymization = patch.value.anonymizeAfter;
         const isPlanChanged = plannedAnonymization?.getTime() !== props.organization.anonymizeAfter?.getTime();
         if (plannedAnonymization && isPlanChanged && !await CenteredMessage.confirm({
-            title: $t('Ben je zeker dat je de gegevens van {name} wilt laten verwijderen?', { name: name.value }),
-            description: $t('Vanaf {date} worden alle persoonsgegevens van deze vereniging definitief verwijderd. Dit kan niet ongedaan gemaakt worden.', { date: Formatter.date(plannedAnonymization, true) }),
-            confirmText: $t('Ja, anonimiseren'),
+            title: $t('%aB0', { name: name.value }),
+            description: $t('%aBe', { date: Formatter.date(plannedAnonymization, true) }),
+            confirmText: $t('%aDY'),
             availabilityDelay: 2_000,
         })) {
             saving.value = false;

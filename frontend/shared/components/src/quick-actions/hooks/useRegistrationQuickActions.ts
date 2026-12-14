@@ -192,8 +192,8 @@ export function useRegistrationQuickActions(): QuickActions {
             for (const member of membersNeedingJudicialRecord.value) {
                 arr.push({
                     illustration: privacyPolicySvg,
-                    prefix: $t('Verplicht voor jouw functie'),
-                    title: $t('Upload het uittreksel uit het strafregister van {member}', { member: member.patchedMember.firstName }),
+                    prefix: $t('%aAP'),
+                    title: $t('%aE5', { member: member.patchedMember.firstName }),
                     // A member who is renewing is told why, because the general rule reads as a first request
                     // and leaves them wondering what happened to the extract they already delivered. A reviewer
                     // who refused the previous one wrote down what is wrong with it, which outranks both.
@@ -203,7 +203,7 @@ export function useRegistrationQuickActions(): QuickActions {
                         ?? (member.judicialRecord.status === JudicialRecordStatus.Required && member.patchedMember.judicialRecord
                             ? member.judicialRecord.description
                             : null)
-                        ?? $t('Wie met minderjarigen werkt, moet om de 3 jaar een uittreksel (model 596.2) laten controleren'),
+                        ?? $t('%aCc'),
                     // Through the route, like the payments action above, so the flow has the same
                     // url here as it does when a member arrives on it from an e-mail
                     action: () => $navigate('judicialRecord', { params: { id: member.id } }),

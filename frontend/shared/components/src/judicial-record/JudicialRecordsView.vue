@@ -1,9 +1,9 @@
 <template>
     <div class="st-view judicial-records-view">
-        <STNavigationBar :title="$t('Uittreksels strafregister')" />
+        <STNavigationBar :title="$t('%aAd')" />
 
         <main>
-            <h1>{{ $t('Uittreksels strafregister') }}</h1>
+            <h1>{{ $t('%aAd') }}</h1>
 
             <STList class="illustration-list">
                 <STListItem :selectable="true" class="left-center right-stack" data-testid="judicial-records-review" @click="openReview">
@@ -11,10 +11,10 @@
                         <img src="~@stamhoofd/assets/images/illustrations/magnifier.svg">
                     </template>
                     <h2 class="style-title-list">
-                        {{ $t('Uittreksels nakijken') }}
+                        {{ $t('%aEI') }}
                     </h2>
                     <p class="style-description">
-                        {{ $t('Bekijk en verifieer geüploade uittreksels') }}
+                        {{ $t('%aAk') }}
                     </p>
                     <template #right>
                         <span v-if="waitingCount" class="style-bubble primary" data-testid="judicial-records-waiting-count">{{ waitingCount }}</span>
@@ -27,10 +27,10 @@
                         <img src="~@stamhoofd/assets/images/illustrations/missing-data.svg">
                     </template>
                     <h2 class="style-title-list">
-                        {{ $t('Ontbrekende leden') }}
+                        {{ $t('%aEa') }}
                     </h2>
                     <p class="style-description">
-                        {{ $t('Leden die een uittreksel moeten uploaden') }}
+                        {{ $t('%aEZ') }}
                     </p>
                     <template #right>
                         <span class="icon arrow-right-small gray" />
@@ -88,7 +88,7 @@ async function openMissing() {
     await show({
         components: [
             AsyncComponent(() => import('../members/MembersTableView.vue'), {
-                customTitle: $t('Ontbrekende leden'),
+                customTitle: $t('%aEa'),
                 customFilter: missingFilter,
             }),
         ],

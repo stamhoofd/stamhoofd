@@ -17,9 +17,9 @@
             </p>
 
             <p v-if="isDeleted" class="error-box with-button">
-                {{ $t('Verwijderd. Leden zien deze documenten niet meer en ze worden niet meer automatisch gewijzigd.') }}
+                {{ $t('%aAS') }}
                 <button class="button text" type="button" :disabled="restoring" @click="restoreTemplate">
-                    {{ $t('Terugzetten') }}
+                    {{ $t('%KL') }}
                 </button>
             </p>
 
@@ -170,9 +170,9 @@ async function restoreTemplate() {
     }
 
     if (!(await CenteredMessage.confirm({
-        title: $t('Dit document terugzetten?'),
-        confirmText: $t('Terugzetten'),
-        description: $t('Het document wordt opnieuw gepubliceerd en leden kunnen de documenten weer bekijken. Ze worden ook weer automatisch bijgewerkt, tenzij de periode daarvoor al voorbij is.'),
+        title: $t('%aE0'),
+        confirmText: $t('%KL'),
+        description: $t('%aDV'),
     }))) {
         return;
     }
@@ -192,7 +192,7 @@ async function publishTemplate() {
     if (!(await CenteredMessage.confirm({
         title: $t('%a3W'),
         confirmText: $t('%1Fe'),
-        description: $t('Je kan de documenten hierna niet meer bewerken of terug naar klad zetten, en ze zijn zichtbaar voor alle leden.'),
+        description: $t('%aAw'),
     }))) {
         return;
     }
@@ -302,7 +302,7 @@ async function deleteTemplate() {
         : {
                 title: $t('%Zn2', { name: props.template.settings.name }),
                 confirmText: $t('%CJ'),
-                description: $t('Leden zien de documenten niet meer en ze worden niet meer automatisch gewijzigd. Je kan het document later terugzetten.'),
+                description: $t('%aED'),
             }))) {
         return;
     }
@@ -477,7 +477,7 @@ const documentTemplateActions = computed<ActionButton[]>(() => [
     },
     {
         name: $t('%Ki'),
-        description: isDraft.value ? $t('%Kj') : $t('Leden zien de documenten niet meer. Je kan het document later terugzetten.'),
+        description: isDraft.value ? $t('%Kj') : $t('%aBT'),
         icon: 'file-pdf',
         iconClass: 'error',
         asideIcon: 'trash stroke small',

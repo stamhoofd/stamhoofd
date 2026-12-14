@@ -27,8 +27,8 @@
                         <option v-if="details && details.defaultAge < 40" :value="$t('%i')" />
                         <option v-if="details && details.defaultAge < 40" :value="$t('%h')" />
                         <option v-if="details && details.defaultAge < 40" :value="$t('%151')" />
-                        <option v-if="details && details.defaultAge < 40" :value="$t('Grootmoeder')" />
-                        <option v-if="details && details.defaultAge >= 18" :value="$t('Partner')" />
+                        <option v-if="details && details.defaultAge < 40" :value="$t('%aDb')" />
+                        <option v-if="details && details.defaultAge >= 18" :value="$t('%aBh')" />
                     </datalist>
                 </STInputBox>
                 <p class="style-description-small">

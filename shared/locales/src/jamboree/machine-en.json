@@ -1963,6 +1963,78 @@
     "original": "Rechten bij een eenheid",
     "translation": "Permissions within a unit"
   },
+  "%aAu": {
+    "original": "Enkel een platform hoofdbeheerder kan de anonimisatie van een eenheid plannen",
+    "translation": "Only a platform super administrator can schedule the anonymisation of a unit's data"
+  },
+  "%aBB": {
+    "original": "Een eenheid van een platform kan niet geanonimiseerd worden.",
+    "translation": "A unit that belongs to a platform cannot be anonymised."
+  },
+  "%aBE": {
+    "original": "Verwijdert de persoonsgegevens van deze eenheid definitief vanaf een datum die je kiest.",
+    "translation": "Permanently deletes this unit's personal data from a date of your choice."
+  },
+  "%aBR": {
+    "original": "Er bestaat al een eenheid met deze naam. Probeer de naam wat te wijzigen (mogelijks bestaan er meerdere eenheden met dezelfde naam) of kijk na of jouw eenheid niet al is geregistreerd.",
+    "translation": "A unit with this name already exists. Try changing the name slightly (there may be several units with the same name) or check whether your unit is already registered."
+  },
+  "%aBY": {
+    "original": "Vanaf {date} worden alle persoonsgegevens van deze eenheid definitief verwijderd: leden, bestellingen, betalingen, e-mails, logboeken, beheerders en accounts. Dit kan niet ongedaan gemaakt worden. Enkel de boekhoudkundige gegevens blijven bewaard.",
+    "translation": "From {date} onwards, all personal data belonging to this unit will be permanently deleted: members, orders, payments, emails, logs, administrators and accounts. This cannot be undone. Only accounting data will be retained."
+  },
+  "%aBe": {
+    "original": "Vanaf {date} worden alle persoonsgegevens van deze eenheid definitief verwijderd. Dit kan niet ongedaan gemaakt worden.",
+    "translation": "From {date} onwards, all personal data belonging to this unit will be permanently deleted. This cannot be undone."
+  },
+  "%aBp": {
+    "original": "Je kan een actieve eenheid niet laten anonimiseren. Zet de eenheid eerst op inactief.",
+    "translation": "You cannot anonymise an active unit. Set the unit to inactive first."
+  },
+  "%aC3": {
+    "original": "Deze eenheid kan niet geanonimiseerd worden omdat ze aanrekent aan andere eenheden.",
+    "translation": "This unit cannot be anonymised because it charges other units."
+  },
+  "%aC5": {
+    "original": "Stopzetting van een inactieve eenheid",
+    "translation": "Closure of an inactive unit"
+  },
+  "%aC8": {
+    "original": "De naam van jouw eenheid is te lang. Probeer de naam wat te verkorten en probeer opnieuw.",
+    "translation": "Your unit's name is too long. Shorten it slightly and try again."
+  },
+  "%aCG": {
+    "original": "De gegevens van deze eenheid blijven bewaard. Stel een anonimisatiedatum in om een anonimisatie in te plannen.",
+    "translation": "This unit's data will be retained. Set an anonymisation date to schedule anonymisation."
+  },
+  "%aCQ": {
+    "original": "Vul de naam van jouw eenheid in",
+    "translation": "Enter the name of your unit"
+  },
+  "%aCf": {
+    "original": "De gegevens van deze eenheid zijn geanonimiseerd op {date}.",
+    "translation": "This unit's data was anonymised on {date}."
+  },
+  "%aDH": {
+    "original": "De gegevens van deze eenheid zijn al geanonimiseerd.",
+    "translation": "This unit's data has already been anonymised."
+  },
+  "%aDP": {
+    "original": "Verwittiging aan de hoofdbeheerders, één maand voor een eenheid wordt stopgezet omdat ze twee jaar inactief is",
+    "translation": "Notification to the main administrators one month before a unit is closed due to two years of inactivity"
+  },
+  "%aDl": {
+    "original": "De gegevens van deze eenheid worden definitief verwijderd vanaf {date}.",
+    "translation": "This unit's data will be permanently deleted from {date} onwards."
+  },
+  "%aDt": {
+    "original": "De naam van jouw eenheid is te kort",
+    "translation": "Your unit's name is too short"
+  },
+  "%aEg": {
+    "original": "De gegevens van deze eenheid zijn verwijderd. Ze kan niet opnieuw geactiveerd worden.",
+    "translation": "This unit's data has been deleted. The unit cannot be reactivated."
+  },
   "%ad": {
     "original": "Een hoofdbeheerder van jouw eenheid moet eerst een afzender toevoegen die je kan gebruiken voor je een bericht kan versturen.",
     "translation": "A main administrator of your unit must first add a sender that you can use before you can send a message."

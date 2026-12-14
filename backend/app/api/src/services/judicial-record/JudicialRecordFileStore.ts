@@ -48,7 +48,7 @@ export class JudicialRecordFileStore {
             throw new SimpleError({
                 code: 'judicial_record_document_not_available',
                 message: 'The stored judicial record extract is empty',
-                human: $t('We konden dit uittreksel niet openen.'),
+                human: $t('%aBs'),
                 statusCode: 500,
             });
         }

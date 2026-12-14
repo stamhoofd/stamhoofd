@@ -1,6 +1,6 @@
 <template>
     <div class="st-view">
-        <STNavigationBar :title="$t('Toestemming')" />
+        <STNavigationBar :title="$t('%1QC')" />
 
         <main>
             <p class="style-title-prefix">
@@ -8,13 +8,13 @@
             </p>
 
             <h1>
-                {{ $t('Toestemming') }}
+                {{ $t('%1QC') }}
             </h1>
 
             <p>
                 {{ onBehalfOfMember
-                    ? $t('Om het uittreksel uit het strafregister van {member} te laten controleren, moet het gedeeld worden met {reviewer}. Lees hieronder wat er met het document gebeurt.', { member: member.patchedMember.firstName, reviewer })
-                    : $t('Om je uittreksel uit het strafregister te laten controleren, moet je het delen met {reviewer}. Lees hieronder wat er met je document gebeurt.', { reviewer }) }}
+                    ? $t('%aER', { member: member.patchedMember.firstName, reviewer })
+                    : $t('%aDi', { reviewer }) }}
             </p>
 
             <STList>
@@ -24,10 +24,10 @@
                     </template>
 
                     <h3 class="style-title-list">
-                        {{ $t('Wie kan het bekijken?') }}
+                        {{ $t('%aAy') }}
                     </h3>
                     <p class="style-description-small">
-                        {{ $t('Enkel de aangeduide controleurs van {reviewer}, beheerders zien enkel de status (bv. ‘Gecontroleerd’).', { reviewer }) }}
+                        {{ $t('%aB3', { reviewer }) }}
                     </p>
                 </STListItem>
 
@@ -37,12 +37,12 @@
                     </template>
 
                     <h3 class="style-title-list">
-                        {{ $t('Waarvoor?') }}
+                        {{ $t('%aCp') }}
                     </h3>
                     <p class="style-description-small">
                         {{ onBehalfOfMember
-                            ? $t('Enkel om na te gaan of {member} mag werken met minderjarigen.', { member: member.patchedMember.firstName })
-                            : $t('Enkel om na te gaan of je mag werken met minderjarigen.') }}
+                            ? $t('%aEb', { member: member.patchedMember.firstName })
+                            : $t('%aAf') }}
                     </p>
                 </STListItem>
 
@@ -52,10 +52,10 @@
                     </template>
 
                     <h3 class="style-title-list">
-                        {{ $t('Hoe lang?') }}
+                        {{ $t('%aCF') }}
                     </h3>
                     <p class="style-description-small">
-                        {{ $t('Tot het gecontroleerd is, maximaal 3 maanden. Daarna wordt het document verwijderd.') }}
+                        {{ $t('%aCJ') }}
                     </p>
                 </STListItem>
             </STList>
@@ -71,7 +71,7 @@
             <template v-if="!$isMobile">
                 <p class="style-button-bar right-align">
                     <button class="button primary" type="button" :disabled="!consent" data-testid="judicial-record-continue" @click="goToDelivery">
-                        <span>{{ $t('Doorgaan') }}</span>
+                        <span>{{ $t('%16p') }}</span>
                         <span class="icon arrow-right" />
                     </button>
                 </p>
@@ -81,7 +81,7 @@
         <STToolbar v-if="$isMobile">
             <template #right>
                 <button class="button primary" type="button" :disabled="!consent" data-testid="judicial-record-continue" @click="goToDelivery">
-                    <span>{{ $t('Doorgaan') }}</span>
+                    <span>{{ $t('%16p') }}</span>
                     <span class="icon arrow-right" />
                 </button>
             </template>
@@ -107,7 +107,7 @@ const navigate = useNavigationActions();
 const platform = usePlatform();
 const consent = ref(false);
 
-const reviewer = computed(() => STAMHOOFD.userMode === 'organization' ? $t('de organisatie') : $t('de koepel'));
+const reviewer = computed(() => STAMHOOFD.userMode === 'organization' ? $t('%aCq') : $t('%aB5'));
 
 /**
  * The document is shared with whoever reviews it, so link their privacy policy: the platform's in
@@ -118,7 +118,7 @@ const privacy = computed(() => {
     if (platformPolicy?.url) {
         return {
             url: platformPolicy.url,
-            name: platformPolicy.name || $t('Privacyverklaring'),
+            name: platformPolicy.name || $t('%aCd'),
         };
     }
 
@@ -126,13 +126,13 @@ const privacy = computed(() => {
         if (organization.meta.privacyPolicyUrl) {
             return {
                 url: organization.meta.privacyPolicyUrl,
-                name: $t('Privacyverklaring'),
+                name: $t('%aCd'),
             };
         }
         if (organization.meta.privacyPolicyFile) {
             return {
                 url: organization.meta.privacyPolicyFile.getPublicPath(),
-                name: $t('Privacyverklaring'),
+                name: $t('%aCd'),
             };
         }
     }
@@ -146,8 +146,8 @@ const privacy = computed(() => {
  */
 const consentText = computed(() => {
     const sentence = props.onBehalfOfMember
-        ? $t('{member} gaf toestemming om het uittreksel uit het strafregister te delen met {reviewer} voor deze controle.', { member: props.member.patchedMember.firstName, reviewer: reviewer.value })
-        : $t('Ik geef toestemming om mijn uittreksel uit het strafregister te delen met {reviewer} voor deze controle.', { reviewer: reviewer.value });
+        ? $t('%aBV', { member: props.member.patchedMember.firstName, reviewer: reviewer.value })
+        : $t('%aCy', { reviewer: reviewer.value });
 
     if (!privacy.value) {
         return sentence;

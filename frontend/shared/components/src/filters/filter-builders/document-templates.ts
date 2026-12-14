@@ -80,7 +80,7 @@ export function useDocumentTemplateUIFilterBuilders(): UIFilterBuilder<UIFilter>
             },
         }),
         simpleBooleanFilterFactory({
-            name: $t('Verwijderd'),
+            name: $t('%1FX'),
             optionNames: {
                 true: $t('%wo'),
                 false: $t('%18s'),

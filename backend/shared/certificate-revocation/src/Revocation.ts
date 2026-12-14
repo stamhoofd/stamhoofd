@@ -67,7 +67,7 @@ export async function assertLinksNotRevoked(chain: CertificateAndIssuer[], optio
             throw new SimpleError({
                 code: 'certificate_revoked',
                 message: `The certificate of ${name} was revoked.`,
-                human: $t('De digitale ondertekening van dit bestand werd ingetrokken. Vraag een nieuw document aan bij de uitgever en laad dat op.'),
+                human: $t('%aCg'),
                 statusCode: 400,
             });
         }
@@ -81,7 +81,7 @@ export async function assertLinksNotRevoked(chain: CertificateAndIssuer[], optio
         throw new SimpleError({
             code: 'revocation_unavailable',
             message: `Whether the certificate of ${unknown} is still valid could not be established.`,
-            human: $t('We konden de digitale ondertekening van dit bestand niet volledig controleren. Probeer het later opnieuw.'),
+            human: $t('%aDX'),
             // Nothing is wrong with what was uploaded: an authority did not answer us.
             statusCode: 500,
         });

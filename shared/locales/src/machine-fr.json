@@ -13395,14 +13395,6 @@
     "original": "Maak alle documenten toegankelijk voor alle leden.",
     "translation": "Rendez tous les documents accessibles à tous les membres."
   },
-  "%Kg": {
-    "original": "Terug naar klad",
-    "translation": "Retour à l'ébauche"
-  },
-  "%Kh": {
-    "original": "Maak dit document terug onzichtbaar voor alle leden.",
-    "translation": "Rendre ce document à nouveau invisible pour tous les membres."
-  },
   "%Ki": {
     "original": "Document verwijderen",
     "translation": "Supprimer le document"
@@ -22675,10 +22667,6 @@
     "original": "noodcontactpersoon",
     "translation": "personne à contacter en cas d'urgence"
   },
-  "%a3F": {
-    "original": "Je kan de documenten hierna niet meer bewerken, en ze zijn zichtbaar voor alle leden.",
-    "translation": "Vous ne pourrez plus modifier les documents après cela, et ils seront visibles pour tous les membres."
-  },
   "%a3G": {
     "original": "aansluitingen en verzekeringen",
     "translation": "affiliations et assurances"
@@ -22978,10 +22966,6 @@
   "%a4m": {
     "original": "Je hebt al een Stripe account gekoppeld",
     "translation": "Vous avez déjà lié un compte Stripe"
-  },
-  "%a4n": {
-    "original": "Leden zullen de documenten opeens niet meer kunnen bekijken.",
-    "translation": "Les membres ne pourront soudainement plus consulter les documents."
   },
   "%a4o": {
     "original": "De key of secret voor Buckaroo is niet geldig. Kijk eens na of je wel de juiste key hebt ingevuld.",
@@ -23731,10 +23715,6 @@
     "original": "Oeps! Dit ticket werd geannuleerd of verwijderd en is dus niet geldig.",
     "translation": "Oups ! Ce ticket a été annulé ou supprimé, il n'est donc plus valide."
   },
-  "%a8a": {
-    "original": "Ben je zeker dat je alle documenten weer wilt verbergen?",
-    "translation": "Êtes-vous certain de vouloir à nouveau masquer tous les documents ?"
-  },
   "%a8b": {
     "original": "Nieuwe verenigingen",
     "translation": "Nouvelles associations"
@@ -24139,21 +24119,1021 @@
     "original": "Het account is verwijderd",
     "translation": "Le compte a été supprimé"
   },
+  "%aAO": {
+    "original": "Dit bestand is te groot om te controleren. Laad het originele pdf-bestand op.",
+    "translation": "Ce fichier est trop volumineux pour être vérifié. Téléverse le fichier PDF original."
+  },
+  "%aAP": {
+    "original": "Verplicht voor jouw functie",
+    "translation": "Obligatoire pour ta fonction"
+  },
+  "%aAQ": {
+    "original": "Uittreksel van {member}",
+    "translation": "Extrait de {member}"
+  },
+  "%aAR": {
+    "original": "De automatische verwijderingen zijn nog niet ingeschakeld: tot dan wordt dit enkel gelogd.",
+    "translation": "Les suppressions automatiques ne sont pas encore activées : en attendant, elles sont uniquement consignées dans le journal."
+  },
+  "%aAS": {
+    "original": "Verwijderd. Leden zien deze documenten niet meer en ze worden niet meer automatisch gewijzigd.",
+    "translation": "Supprimés. Ces documents ne sont plus visibles par les membres et ne sont plus modifiés automatiquement."
+  },
+  "%aAT": {
+    "original": "Geüpload op",
+    "translation": "Téléversé le"
+  },
+  "%aAU": {
+    "original": "Leden met deze functie die {age} of ouder zijn, moeten om de 3 jaar een uittreksel uit het strafregister (model 596.2) laten controleren",
+    "translation": "Les membres qui exercent cette fonction et qui ont {age} ans ou plus doivent faire vérifier un extrait de leur casier judiciaire (modèle 596.2) tous les 3 ans"
+  },
+  "%aAV": {
+    "original": "Dit document bevat geen tekst. Een scan of een foto kunnen we niet lezen: laad het originele pdf-bestand op.",
+    "translation": "Ce document ne contient pas de texte. Nous ne pouvons pas lire les scans ni les photos : téléverse le fichier PDF original."
+  },
+  "%aAW": {
+    "original": "Enkel functies van de koepel kunnen een uittreksel uit het strafregister vereisen.",
+    "translation": "Seules les fonctions de la fédération peuvent nécessiter un extrait de casier judiciaire."
+  },
+  "%aAX": {
+    "original": "Uittreksels uit het strafregister kunnen nog niet bezorgd worden.",
+    "translation": "Il n’est pas encore possible de transmettre des extraits de casier judiciaire."
+  },
+  "%aAY": {
+    "original": "Andere camera",
+    "translation": "Autre caméra"
+  },
+  "%aAZ": {
+    "original": "Dit document is verwijderd. Zet het eerst terug om het te wijzigen.",
+    "translation": "Ce document a été supprimé. Restaure-le avant de le modifier."
+  },
+  "%aAa": {
+    "original": "Een gepubliceerd document kan niet meer terug naar klad worden gezet.",
+    "translation": "Un document publié ne peut plus être remis à l’état de brouillon."
+  },
+  "%aAc": {
+    "original": "Opnieuw verplicht omdat de naam of geboortedatum van {name} gewijzigd is sinds het vorige uittreksel.",
+    "translation": "À nouveau obligatoire, car le nom ou la date de naissance de {name} a changé depuis le précédent extrait."
+  },
+  "%aAd": {
+    "original": "Uittreksels strafregister",
+    "translation": "Extraits de casier judiciaire"
+  },
+  "%aAe": {
+    "original": "Leden met deze functie die <age>20</age> of ouder zijn, moeten om de 3 jaar een uittreksel (model 596.2) laten controleren",
+    "translation": "Les membres qui exercent cette fonction et qui ont <age>20</age> ans ou plus doivent faire vérifier un extrait (modèle 596.2) tous les 3 ans"
+  },
+  "%aAf": {
+    "original": "Enkel om na te gaan of je mag werken met minderjarigen.",
+    "translation": "Uniquement pour vérifier si tu as le droit de travailler avec des mineurs."
+  },
+  "%aAg": {
+    "original": "Dit is geen pdf. Kies de pdf die {member} digitaal ontvangen heeft of scan de QR-code op het uittreksel.",
+    "translation": "Ce fichier n’est pas un PDF. Sélectionne le PDF que {member} a reçu par voie électronique ou scanne le code QR figurant sur l’extrait."
+  },
+  "%aAh": {
+    "original": "Ander document kiezen",
+    "translation": "Choisir un autre document"
+  },
+  "%aAi": {
+    "original": "Verzenden…",
+    "translation": "Envoi…"
+  },
+  "%aAj": {
+    "original": "Beoordeeld door",
+    "translation": "Évalué par"
+  },
+  "%aAk": {
+    "original": "Bekijk en verifieer geüploade uittreksels",
+    "translation": "Consulter et vérifier les extraits téléversés"
+  },
+  "%aAl": {
+    "original": "Uittreksel model {model}, het soort dat nodig is voor activiteiten met minderjarigen.",
+    "translation": "Extrait modèle {model}, le modèle requis pour les activités avec des mineurs."
+  },
+  "%aAm": {
+    "original": "Schrijf op waarom dit uittreksel niet in orde is, en wat dit lid moet aanleveren.",
+    "translation": "Indique pourquoi cet extrait n’est pas conforme et ce que ce membre doit fournir."
+  },
+  "%aAo": {
+    "original": "De vermelding dat dit uittreksel blanco is, staat niet waar {signerName} ze op een uittreksel afdrukt. Laad het originele pdf-bestand op dat je van {signerName} kreeg, of scan de QR-code erop.",
+    "translation": "La mention indiquant que cet extrait est vierge ne figure pas à l’endroit où {signerName} l’imprime habituellement sur les extraits. Téléverse le fichier PDF original que tu as reçu de {signerName} ou scanne le code QR qui y figure."
+  },
+  "%aAp": {
+    "original": "Beoordeling van het uittreksel uit het strafregister bekijken",
+    "translation": "Consulter l’évaluation de l’extrait de casier judiciaire"
+  },
+  "%aAq": {
+    "original": "Dit uittreksel werd opgemaakt op {date} en is intussen ouder dan {days} dagen.",
+    "translation": "Cet extrait a été établi le {date} et date désormais de plus de {days} jours."
+  },
+  "%aAr": {
+    "original": "Kies een beoordeling.",
+    "translation": "Choisis une évaluation."
+  },
+  "%aAs": {
+    "original": "Dit bestand werd door meer dan één partij ondertekend. Laad het originele pdf-bestand op.",
+    "translation": "Ce fichier a été signé par plusieurs parties. Téléverse le fichier PDF original."
+  },
+  "%aAt": {
+    "original": "De digitale ondertekening van dit bestand heeft een vorm die we niet kunnen controleren. Laad het originele pdf-bestand op.",
+    "translation": "Le format de la signature numérique de ce fichier ne nous permet pas de la vérifier. Téléverse le fichier PDF original."
+  },
+  "%aAu": {
+    "original": "Enkel een platform hoofdbeheerder kan de anonimisatie van een vereniging plannen",
+    "translation": "Seul un administrateur principal de la plateforme peut planifier l’anonymisation d’une association"
+  },
+  "%aAv": {
+    "original": "Je hebt te veel uittreksels opgeladen. Probeer het later opnieuw.",
+    "translation": "Tu as téléversé trop d’extraits. Réessaie plus tard."
+  },
+  "%aAw": {
+    "original": "Je kan de documenten hierna niet meer bewerken of terug naar klad zetten, en ze zijn zichtbaar voor alle leden.",
+    "translation": "Tu ne pourras ensuite plus modifier les documents ni les remettre à l’état de brouillon, et ils seront visibles par tous les membres."
+  },
+  "%aAx": {
+    "original": "We konden niet controleren van wie dit bestand komt.",
+    "translation": "Nous n’avons pas pu vérifier la provenance de ce fichier."
+  },
+  "%aAy": {
+    "original": "Wie kan het bekijken?",
+    "translation": "Qui peut le consulter ?"
+  },
+  "%aAz": {
+    "original": "Afgekeurd op {date}. {name} moet een nieuw uittreksel uploaden.",
+    "translation": "Refusé le {date}. {name} doit téléverser un nouvel extrait."
+  },
   "%aB": {
     "original": "Horizontale lijn",
     "translation": "Ligne horizontale"
+  },
+  "%aB0": {
+    "original": "Ben je zeker dat je de gegevens van {name} wilt laten verwijderen?",
+    "translation": "Es-tu sûr de vouloir faire supprimer les données de {name} ?"
+  },
+  "%aB1": {
+    "original": "We halen het uittreksel op bij FOD Justitie...",
+    "translation": "Nous récupérons l’extrait auprès du SPF Justice..."
+  },
+  "%aB2": {
+    "original": "Uittreksel uit het strafregister ontbreekt",
+    "translation": "Extrait de casier judiciaire manquant"
+  },
+  "%aB3": {
+    "original": "Enkel de aangeduide controleurs van {reviewer}, beheerders zien enkel de status (bv. ‘Gecontroleerd’).",
+    "translation": "Seuls les contrôleurs désignés par {reviewer} peuvent le consulter. Les administrateurs ne voient que le statut (p. ex. « Vérifié »)."
+  },
+  "%aB4": {
+    "original": "Zaklamp",
+    "translation": "Lampe de poche"
+  },
+  "%aB5": {
+    "original": "de koepel",
+    "translation": "la fédération"
+  },
+  "%aB6": {
+    "original": "We kunnen je camera niet gebruiken. Geef toegang tot je camera, of upload de pdf van het uittreksel.",
+    "translation": "Nous ne pouvons pas utiliser ta caméra. Autorise l’accès à ta caméra ou téléverse le PDF de l’extrait."
+  },
+  "%aB7": {
+    "original": "Volgende pagina",
+    "translation": "Page suivante"
+  },
+  "%aB8": {
+    "original": "Opgemaakt voor {name}, met dezelfde geboortedatum.",
+    "translation": "Établi pour {name}, avec la même date de naissance."
+  },
+  "%aB9": {
+    "original": "Het document wordt verwijderd zodra je een beslissing neemt. Enkel je beslissing en je opmerking blijven bewaard.",
+    "translation": "Le document sera supprimé dès que tu auras pris une décision. Seuls ta décision et ton commentaire seront conservés."
+  },
+  "%aBA": {
+    "original": "Beoordelen",
+    "translation": "Évaluer"
+  },
+  "%aBB": {
+    "original": "Een vereniging van een platform kan niet geanonimiseerd worden.",
+    "translation": "Une association rattachée à une plateforme ne peut pas être anonymisée."
+  },
+  "%aBC": {
+    "original": "Dit bestand is geen leesbare pdf. Laad het originele pdf-bestand op.",
+    "translation": "Ce fichier n’est pas un PDF lisible. Téléverse le fichier PDF original."
+  },
+  "%aBD": {
+    "original": "Dit document kan niet teruggezet worden omdat er voor deze inschrijving intussen al een nieuw document werd aangemaakt.",
+    "translation": "Ce document ne peut pas être restauré, car un nouveau document a entre-temps été créé pour cette inscription."
+  },
+  "%aBE": {
+    "original": "Verwijdert de persoonsgegevens van deze vereniging definitief vanaf een datum die je kiest.",
+    "translation": "Supprime définitivement les données personnelles de cette association à partir d’une date de ton choix."
+  },
+  "%aBF": {
+    "original": "Gegevens anonimiseren",
+    "translation": "Anonymiser les données"
+  },
+  "%aBG": {
+    "original": "Controleren…",
+    "translation": "Vérification…"
+  },
+  "%aBH": {
+    "original": "Deze pdf kon niet worden geopend.",
+    "translation": "Impossible d’ouvrir ce PDF."
+  },
+  "%aBI": {
+    "original": "Het document is niet meer beschikbaar, dus er is niets meer om te bekijken. Vraag het lid om een nieuw uittreksel aan te leveren.",
+    "translation": "Le document n’est plus disponible et ne peut donc plus être consulté. Demandez au membre de fournir un nouvel extrait."
+  },
+  "%aBJ": {
+    "original": "Dit uittreksel werd opgemaakt op {date} en mag niet ouder zijn dan {days} dagen.",
+    "translation": "Cet extrait a été établi le {date} et ne peut pas dater de plus de {days} jours."
+  },
+  "%aBK": {
+    "original": "Door {name}",
+    "translation": "Par {name}"
+  },
+  "%aBL": {
+    "original": "Ontving je het document digitaal? Upload het hieronder.",
+    "translation": "Vous avez reçu le document au format numérique ? Importez-le ci-dessous."
+  },
+  "%aBM": {
+    "original": "Dit bestand is te groot. Laad het originele pdf-bestand op dat je van FOD Justitie kreeg.",
+    "translation": "Ce fichier est trop volumineux. Importez le fichier PDF original que vous avez reçu du SPF Justice."
+  },
+  "%aBN": {
+    "original": "Door de organisatie",
+    "translation": "Par l’organisation"
+  },
+  "%aBO": {
+    "original": "Permanent afgekeurd",
+    "translation": "Définitivement refusé"
+  },
+  "%aBP": {
+    "original": "Deze pagina kon niet worden weergegeven.",
+    "translation": "Cette page n’a pas pu être affichée."
+  },
+  "%aBQ": {
+    "original": "Stoppen",
+    "translation": "Arrêter"
+  },
+  "%aBR": {
+    "original": "Er bestaat al een vereniging met deze naam. Probeer de naam wat te wijzigen (mogelijks bestaan er meerdere verenigingen met dezelfde naam) of kijk na of jouw vereniging niet al is geregistreerd.",
+    "translation": "Une association porte déjà ce nom. Essayez de modifier légèrement le nom (plusieurs associations peuvent porter le même nom) ou vérifiez si votre association n’est pas déjà enregistrée."
+  },
+  "%aBS": {
+    "original": "Dit bestand is niet digitaal ondertekend. Een afdruk, een scan of een foto kan niet gecontroleerd worden. Laad het originele pdf-bestand op.",
+    "translation": "Ce fichier ne comporte pas de signature numérique. Il est impossible de vérifier une copie imprimée, un scan ou une photo. Importez le fichier PDF original."
+  },
+  "%aBT": {
+    "original": "Leden zien de documenten niet meer. Je kan het document later terugzetten.",
+    "translation": "Les membres ne voient plus les documents. Vous pourrez restaurer le document ultérieurement."
+  },
+  "%aBU": {
+    "original": "Dit bestand werd gewijzigd. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.",
+    "translation": "Ce fichier a été modifié. Importez le fichier PDF original sans le réenregistrer ni le modifier."
+  },
+  "%aBV": {
+    "original": "{member} gaf toestemming om het uittreksel uit het strafregister te delen met {reviewer} voor deze controle.",
+    "translation": "{member} a donné son accord pour que l’extrait de son casier judiciaire soit communiqué à {reviewer} dans le cadre de cette vérification."
+  },
+  "%aBX": {
+    "original": "We vonden geen naam en geboortedatum op dit document terug.",
+    "translation": "Nous n’avons trouvé ni nom ni date de naissance sur ce document."
+  },
+  "%aBY": {
+    "original": "Vanaf {date} worden alle persoonsgegevens van deze vereniging definitief verwijderd: leden, bestellingen, betalingen, e-mails, logboeken, beheerders en accounts. Dit kan niet ongedaan gemaakt worden. Enkel de boekhoudkundige gegevens blijven bewaard.",
+    "translation": "À partir du {date}, toutes les données à caractère personnel de cette association seront définitivement supprimées : membres, commandes, paiements, e-mails, journaux d’activité, administrateurs et comptes. Cette action est irréversible. Seules les données comptables seront conservées."
+  },
+  "%aBZ": {
+    "original": "Automatisch beoordeeld op {date}.",
+    "translation": "Évalué automatiquement le {date}."
+  },
+  "%aBa": {
+    "original": "Beoordeeld op {date} door {name}.",
+    "translation": "Évalué le {date} par {name}."
+  },
+  "%aBc": {
+    "original": "Het originele document",
+    "translation": "Le document original"
+  },
+  "%aBd": {
+    "original": "Dit is geen blanco uittreksel uit het strafregister.",
+    "translation": "Cet extrait de casier judiciaire n’est pas vierge."
+  },
+  "%aBe": {
+    "original": "Vanaf {date} worden alle persoonsgegevens van deze vereniging definitief verwijderd. Dit kan niet ongedaan gemaakt worden.",
+    "translation": "À partir du {date}, toutes les données à caractère personnel de cette association seront définitivement supprimées. Cette action est irréversible."
+  },
+  "%aBf": {
+    "original": "Dit uittreksel is niet meer beschikbaar, dus er kan niet meer over beslist worden. Het lid moet een nieuw uittreksel aanleveren.",
+    "translation": "Cet extrait n’est plus disponible. Il n’est donc plus possible de statuer sur celui-ci. Le membre doit fournir un nouvel extrait."
+  },
+  "%aBg": {
+    "original": "Opnieuw verplicht omdat het uittreksel dat op {date} geüpload werd, verwijderd is voordat het beoordeeld werd.",
+    "translation": "À nouveau obligatoire, car l’extrait importé le {date} a été supprimé avant d’avoir pu être évalué."
+  },
+  "%aBh": {
+    "original": "Partner",
+    "translation": "Partenaire"
+  },
+  "%aBi": {
+    "original": "We konden dit bestand niet lezen. Kies het opnieuw, of scan de QR-code op het uittreksel.",
+    "translation": "Nous n’avons pas pu lire ce fichier. Sélectionnez-le à nouveau ou scannez le code QR figurant sur l’extrait."
+  },
+  "%aBj": {
+    "original": "De uittreksels uit het strafregister beoordelen die niet blanco zijn of waarbij de automatische controle mislukt.",
+    "translation": "Évaluer les extraits de casier judiciaire qui ne sont pas vierges ou pour lesquels la vérification automatique échoue."
+  },
+  "%aBl": {
+    "original": "Scan de QR-code op het uittreksel",
+    "translation": "Scannez le code QR figurant sur l’extrait"
+  },
+  "%aBm": {
+    "original": "Openen bij FOD Justitie",
+    "translation": "Ouvrir sur le site du SPF Justice"
+  },
+  "%aBn": {
+    "original": "De geboortedatum ({date}) komt niet overeen met de geboortedatum van {name} ({otherDate}).",
+    "translation": "La date de naissance ({date}) ne correspond pas à celle de {name} ({otherDate})."
+  },
+  "%aBo": {
+    "original": "Dit lid mag werken met minderjarigen.",
+    "translation": "Ce membre est autorisé à travailler avec des mineurs."
+  },
+  "%aBp": {
+    "original": "Je kan een actieve vereniging niet laten anonimiseren. Zet de vereniging eerst op inactief.",
+    "translation": "Vous ne pouvez pas demander l’anonymisation d’une association active. Passez d’abord l’association au statut inactif."
+  },
+  "%aBq": {
+    "original": "We konden dit document niet weergeven. Download het om het te bekijken.",
+    "translation": "Nous n’avons pas pu afficher ce document. Téléchargez-le pour le consulter."
+  },
+  "%aBr": {
+    "original": "Dit uittreksel werd opgemaakt op {date} en was ouder dan {days} dagen toen het op {deliveredAt} geüpload werd.",
+    "translation": "Cet extrait a été établi le {date} et datait de plus de {days} jours lors de son importation le {deliveredAt}."
+  },
+  "%aBs": {
+    "original": "We konden dit uittreksel niet openen.",
+    "translation": "Nous n’avons pas pu ouvrir cet extrait."
+  },
+  "%aBt": {
+    "original": "Openen in nieuw tabblad",
+    "translation": "Ouvrir dans un nouvel onglet"
+  },
+  "%aBu": {
+    "original": "Wordt beoordeeld",
+    "translation": "En cours d’évaluation"
+  },
+  "%aBv": {
+    "original": "Door de koepel",
+    "translation": "Par la fédération"
+  },
+  "%aBw": {
+    "original": "Authentiek, onvervalst attest",
+    "translation": "Attestation authentique et non falsifiée"
+  },
+  "%aBy": {
+    "original": "Hoe vraag ik een uittreksel aan?",
+    "translation": "Comment demander un extrait ?"
+  },
+  "%aBz": {
+    "original": "Naam en geboortedatum",
+    "translation": "Nom et date de naissance"
   },
   "%aC": {
     "original": "Link toevoegen",
     "translation": "Ajouter un lien"
   },
+  "%aC0": {
+    "original": "Opmerking: {comment}",
+    "translation": "Remarque : {comment}"
+  },
+  "%aC1": {
+    "original": "Verplicht vanaf {date}, {name}'s {ordinal} verjaardag.",
+    "translation": "Obligatoire à partir du {date}, date du {ordinal} anniversaire de {name}."
+  },
+  "%aC3": {
+    "original": "Deze vereniging kan niet geanonimiseerd worden omdat ze aanrekent aan andere verenigingen.",
+    "translation": "Cette association ne peut pas être anonymisée, car elle facture des prestations à d’autres associations."
+  },
+  "%aC4": {
+    "original": "Kies het pdf-bestand van je uittreksel.",
+    "translation": "Sélectionnez le fichier PDF de votre extrait."
+  },
+  "%aC5": {
+    "original": "Stopzetting van een inactieve vereniging",
+    "translation": "Cessation d’activité d’une association inactive"
+  },
+  "%aC6": {
+    "original": "Blanco uittreksel uit het strafregister op {date}.",
+    "translation": "Extrait de casier judiciaire vierge au {date}."
+  },
+  "%aC7": {
+    "original": "Dit uittreksel is niet meer beschikbaar.",
+    "translation": "Cet extrait n’est plus disponible."
+  },
+  "%aC8": {
+    "original": "De naam van jouw vereniging is te lang. Probeer de naam wat te verkorten en probeer opnieuw.",
+    "translation": "Le nom de votre association est trop long. Raccourcissez-le légèrement et réessayez."
+  },
+  "%aC9": {
+    "original": "De datum op dit document ({printed}) is niet de dag waarop het digitaal ondertekend werd ({signed}).",
+    "translation": "La date figurant sur ce document ({printed}) ne correspond pas à la date de sa signature numérique ({signed})."
+  },
+  "%aCA": {
+    "original": "Het uittreksel voor activiteiten met minderjarigen (artikel 596, tweede lid). Een gewoon uittreksel (596.1) is niet geldig.",
+    "translation": "L’extrait destiné aux activités impliquant des mineurs (article 596, alinéa 2). Un extrait ordinaire (596.1) n’est pas valable."
+  },
+  "%aCB": {
+    "original": "We konden het uittreksel van {member} niet automatisch goedkeuren.",
+    "translation": "Nous n’avons pas pu approuver automatiquement l’extrait de {member}."
+  },
+  "%aCC": {
+    "original": "Automatische controle",
+    "translation": "Vérification automatique"
+  },
+  "%aCD": {
+    "original": "Blanco strafregister",
+    "translation": "Casier judiciaire vierge"
+  },
+  "%aCF": {
+    "original": "Hoe lang?",
+    "translation": "Combien de temps ?"
+  },
+  "%aCG": {
+    "original": "De gegevens van deze vereniging blijven bewaard. Stel een anonimisatiedatum in om een anonimisatie in te plannen.",
+    "translation": "Les données de cette association sont conservées. Définissez une date d’anonymisation pour planifier leur anonymisation."
+  },
+  "%aCH": {
+    "original": "Het document wordt meteen verwijderd.",
+    "translation": "Le document sera immédiatement supprimé."
+  },
+  "%aCI": {
+    "original": "Datum van stopzetting",
+    "translation": "Date de cessation d’activité"
+  },
+  "%aCJ": {
+    "original": "Tot het gecontroleerd is, maximaal 3 maanden. Daarna wordt het document verwijderd.",
+    "translation": "Jusqu’à sa vérification, pendant 3 mois maximum. Le document sera ensuite supprimé."
+  },
+  "%aCK": {
+    "original": "Je kan dit document niet terugzetten omdat er al een ander fiscaal attest voor {year} is. Verwijder dat eerst.",
+    "translation": "Vous ne pouvez pas restaurer ce document, car il existe déjà une autre attestation fiscale pour {year}. Supprimez-la d’abord."
+  },
+  "%aCL": {
+    "original": "Opgemaakt op {date}: niet ouder dan {days} dagen bij het uploaden, en vandaag niet ouder dan {reviewDays} dagen.",
+    "translation": "Établi le {date} : il ne doit pas dater de plus de {days} jours au moment du téléversement, ni de plus de {reviewDays} jours aujourd’hui."
+  },
+  "%aCM": {
+    "original": "Je opmerking is te lang.",
+    "translation": "Votre commentaire est trop long."
+  },
+  "%aCO": {
+    "original": "Het uittreksel van {member} is nog niet ingezonden. Wil je toch stoppen?",
+    "translation": "L’extrait de {member} n’a pas encore été envoyé. Voulez-vous quand même arrêter ?"
+  },
+  "%aCP": {
+    "original": "Verplicht sinds {date}, toen {name} deze functie kreeg.",
+    "translation": "Obligatoire depuis le {date}, date à laquelle {name} a pris cette fonction."
+  },
+  "%aCQ": {
+    "original": "Vul de naam van jouw vereniging in",
+    "translation": "Saisissez le nom de votre association"
+  },
+  "%aCR": {
+    "original": "Vanaf leeftijd",
+    "translation": "Âge minimum"
+  },
+  "%aCS": {
+    "original": "We controleren je uittreksel...",
+    "translation": "Nous vérifions votre extrait..."
+  },
+  "%aCT": {
+    "original": "Via Mijn Burgerprofiel, de website of het loket van de gemeente van {member}. Zonder eID of vaste woonplaats via de Dienst Centraal Strafregister.",
+    "translation": "Via Mijn Burgerprofiel, sur le site web ou au guichet de la commune de {member}. En l’absence d’eID ou de domicile fixe, auprès du service du Casier judiciaire central."
+  },
+  "%aCU": {
+    "original": "Dit bestand is te groot (maximaal {size}), dit is wellicht niet het juiste bestand.",
+    "translation": "Ce fichier est trop volumineux (maximum {size}), ce n’est probablement pas le bon fichier."
+  },
+  "%aCV": {
+    "original": "Dit is niet de QR-code van een uittreksel uit het strafregister. Scan de code op het uittreksel.",
+    "translation": "Ce code QR ne correspond pas à un extrait de casier judiciaire. Scannez le code figurant sur l’extrait."
+  },
+  "%aCW": {
+    "original": "Hoe vraagt een lid een uittreksel aan?",
+    "translation": "Comment un membre peut-il demander un extrait ?"
+  },
+  "%aCX": {
+    "original": "Goedgekeurd",
+    "translation": "Approuvé"
+  },
+  "%aCY": {
+    "original": "Het uittreksel van {member} is nagekeken en goedgekeurd",
+    "translation": "L’extrait de {member} a été vérifié et approuvé"
+  },
+  "%aCZ": {
+    "original": "Er kan nu geen nieuw uittreksel uit het strafregister geüpload worden voor {name} ({status}). {reason}",
+    "translation": "Il est actuellement impossible de téléverser un nouvel extrait de casier judiciaire pour {name} ({status}). {reason}"
+  },
+  "%aCa": {
+    "original": "Tijdelijk afgekeurd",
+    "translation": "Refusé temporairement"
+  },
+  "%aCb": {
+    "original": "Er is geen uittreksel om te beoordelen.",
+    "translation": "Aucun extrait à évaluer."
+  },
+  "%aCc": {
+    "original": "Wie met minderjarigen werkt, moet om de 3 jaar een uittreksel (model 596.2) laten controleren",
+    "translation": "Toute personne travaillant avec des mineurs doit faire vérifier un extrait de casier judiciaire (modèle 596.2) tous les 3 ans"
+  },
+  "%aCd": {
+    "original": "Privacyverklaring",
+    "translation": "Déclaration de confidentialité"
+  },
+  "%aCf": {
+    "original": "De gegevens van deze vereniging zijn geanonimiseerd op {date}.",
+    "translation": "Les données de cette association ont été anonymisées le {date}."
+  },
+  "%aCg": {
+    "original": "De digitale ondertekening van dit bestand werd ingetrokken. Vraag een nieuw document aan bij de uitgever en laad dat op.",
+    "translation": "La signature numérique de ce fichier a été révoquée. Demandez un nouveau document à l’organisme émetteur et téléversez-le."
+  },
+  "%aCh": {
+    "original": "We konden dit document niet lezen. Probeer het later opnieuw.",
+    "translation": "Nous n’avons pas pu lire ce document. Réessayez plus tard."
+  },
+  "%aCi": {
+    "original": "We konden dit document niet controleren. Probeer een ander document, of scan de QR-code op het uittreksel.",
+    "translation": "Nous n’avons pas pu vérifier ce document. Essayez avec un autre document ou scannez le code QR figurant sur l’extrait."
+  },
+  "%aCj": {
+    "original": "Leden hun uittreksels uit het strafregister beoordelen.",
+    "translation": "Évaluer les extraits de casier judiciaire des membres."
+  },
+  "%aCk": {
+    "original": "Beoordeling strafregister bekijken",
+    "translation": "Consulter l’évaluation de l’extrait de casier judiciaire"
+  },
+  "%aCl": {
+    "original": "Gecontroleerd",
+    "translation": "Vérifié"
+  },
+  "%aCm": {
+    "original": "We konden je uittreksel niet automatisch goedkeuren.",
+    "translation": "Nous n’avons pas pu approuver automatiquement votre extrait."
+  },
+  "%aCn": {
+    "original": "Dit uittreksel is blanco sinds {since}, niet sinds de dag waarop het werd opgemaakt ({document}).",
+    "translation": "Cet extrait est vierge depuis le {since}, et non depuis sa date d’établissement ({document})."
+  },
+  "%aCo": {
+    "original": "Is er een papieren versie? Gebruik onze scanner om de QR-code te scannen op het uittreksel.",
+    "translation": "Vous disposez d’une version papier ? Utilisez notre scanner pour lire le code QR figurant sur l’extrait."
+  },
+  "%aCp": {
+    "original": "Waarvoor?",
+    "translation": "Dans quel but ?"
+  },
+  "%aCq": {
+    "original": "de organisatie",
+    "translation": "l’organisation"
+  },
+  "%aCr": {
+    "original": "We vonden niet terug waarvoor dit uittreksel werd opgemaakt.",
+    "translation": "Nous n’avons pas pu déterminer dans quel but cet extrait a été établi."
+  },
+  "%aCs": {
+    "original": "Een uittreksel model {model} is één pagina, dit document bevat meer. Laad het originele pdf-bestand op dat je van {signerName} kreeg.",
+    "translation": "Un extrait modèle {model} ne comporte qu’une seule page, mais ce document en contient plusieurs. Téléversez le fichier PDF original que vous avez reçu de {signerName}."
+  },
+  "%aCt": {
+    "original": "Dit bestand is te groot. Laad het originele document op, van maximaal {megabytes} MB.",
+    "translation": "Ce fichier est trop volumineux. Téléversez le document original, d’une taille maximale de {megabytes} Mo."
+  },
+  "%aCu": {
+    "original": "We konden dit bestand niet lezen. Kies het opnieuw, of scan de QR-code op je uittreksel.",
+    "translation": "Nous n’avons pas pu lire ce fichier. Sélectionnez-le à nouveau ou scannez le code QR figurant sur votre extrait."
+  },
+  "%aCv": {
+    "original": "De gebruikte doorverwijzingslink is niet meer geldig. Je kan verder met registereren, maar je ontvangt geen tegoed.",
+    "translation": "Le lien de parrainage utilisé n’est plus valide. Vous pouvez poursuivre votre inscription, mais vous ne recevrez pas de crédit."
+  },
+  "%aCw": {
+    "original": "Je hebt geen toegang tot de status van het uittreksel uit het strafregister, dus je kan er niet op filteren.",
+    "translation": "Vous n’avez pas accès au statut de l’extrait de casier judiciaire, vous ne pouvez donc pas l’utiliser comme filtre."
+  },
+  "%aCx": {
+    "original": "We konden de automatische controle niet uitvoeren. Beoordeel het document zelf.",
+    "translation": "Nous n’avons pas pu effectuer la vérification automatique. Évaluez vous-même le document."
+  },
+  "%aCy": {
+    "original": "Ik geef toestemming om mijn uittreksel uit het strafregister te delen met {reviewer} voor deze controle.",
+    "translation": "J’autorise le partage de mon extrait de casier judiciaire avec {reviewer} aux fins de cette vérification."
+  },
+  "%aCz": {
+    "original": "Opnieuw verplicht sinds {date}, toen de vorige beoordeling verliep.",
+    "translation": "À nouveau obligatoire depuis le {date}, date à laquelle l’évaluation précédente a expiré."
+  },
   "%aD": {
     "original": "Afbeelding toevoegen",
     "translation": "Ajouter une image"
   },
+  "%aD0": {
+    "original": "Niet alle verplichte vragen voor {group} zijn ingevuld",
+    "translation": "Certaines questions obligatoires pour {group} sont restées sans réponse"
+  },
+  "%aD1": {
+    "original": "De beoordeling van uittreksel uit het strafregister opvolgen. Je kan uploaden voor het lid of leden contacteren die niet in orde zijn.",
+    "translation": "Assurer le suivi de l’évaluation des extraits de casier judiciaire. Vous pouvez téléverser un extrait pour le compte d’un membre ou contacter les membres qui ne sont pas en règle."
+  },
+  "%aD2": {
+    "original": "Dit document werd niet opgemaakt voor {name}, maar voor {otherName}.",
+    "translation": "Ce document n’a pas été établi pour {name}, mais pour {otherName}."
+  },
+  "%aD3": {
+    "original": "Sleep het bestand hierheen",
+    "translation": "Glissez le fichier ici"
+  },
+  "%aD4": {
+    "original": "Anonimiseren vanaf",
+    "translation": "Anonymiser à partir du"
+  },
+  "%aD5": {
+    "original": "Via Mijn Burgerprofiel, de website of het loket van je gemeente. Zonder eID of vaste woonplaats via de Dienst Centraal Strafregister.",
+    "translation": "Via Mijn Burgerprofiel, sur le site web ou au guichet de votre commune. En l’absence d’eID ou de domicile fixe, auprès du service du Casier judiciaire central."
+  },
+  "%aD7": {
+    "original": "QR-code scannen",
+    "translation": "Scanner le code QR"
+  },
+  "%aD8": {
+    "original": "Strafregister beoordelen",
+    "translation": "Évaluer l’extrait de casier judiciaire"
+  },
+  "%aD9": {
+    "original": "Dit document bevat te veel pagina's. Laad een document van maximaal {pages} pagina's op.",
+    "translation": "Ce document contient trop de pages. Téléversez un document de {pages} pages maximum."
+  },
+  "%aDA": {
+    "original": "Dit bestand is leeg. Laad het document opnieuw op.",
+    "translation": "Ce fichier est vide. Téléverse à nouveau le document."
+  },
+  "%aDB": {
+    "original": "Er zijn geen uittreksels gevonden.",
+    "translation": "Aucun extrait n’a été trouvé."
+  },
+  "%aDC": {
+    "original": "Je uittreksel is nog niet ingezonden. Wil je toch stoppen?",
+    "translation": "Tu n’as pas encore envoyé ton extrait. Veux-tu quand même quitter ?"
+  },
+  "%aDD": {
+    "original": "Uittreksel strafregister",
+    "translation": "Extrait de casier judiciaire"
+  },
+  "%aDE": {
+    "original": "Dit lid mag niet werken met minderjarigen.",
+    "translation": "Ce membre n’est pas autorisé à travailler avec des mineurs."
+  },
+  "%aDG": {
+    "original": "Dit is geen pdf. Kies de pdf die je digitaal ontvangen hebt of scan de QR-code op je uittreksel.",
+    "translation": "Ce n’est pas un fichier PDF. Sélectionne le PDF que tu as reçu par voie électronique ou scanne le code QR figurant sur ton extrait."
+  },
+  "%aDH": {
+    "original": "De gegevens van deze vereniging zijn al geanonimiseerd.",
+    "translation": "Les données de cette association ont déjà été anonymisées."
+  },
+  "%aDI": {
+    "original": "Niet vereist",
+    "translation": "Non requis"
+  },
+  "%aDJ": {
+    "original": "Opgemaakt op {date}, niet ouder dan {days} dagen.",
+    "translation": "Établi le {date}, datant de {days} jours maximum."
+  },
+  "%aDK": {
+    "original": "Het uittreksel mag maximaal 1 maand oud zijn op het moment dat je het instuurt.",
+    "translation": "L’extrait doit dater d’un mois maximum au moment de l’envoi."
+  },
+  "%aDL": {
+    "original": "Vorige pagina",
+    "translation": "Page précédente"
+  },
+  "%aDM": {
+    "original": "Uittreksel uit het strafregister tijdelijk afgekeurd",
+    "translation": "Extrait de casier judiciaire temporairement refusé"
+  },
+  "%aDN": {
+    "original": "We lazen dit document niet: eerst moet vaststaan dat het van {signerName} komt.",
+    "translation": "Nous n’avons pas lu ce document : nous devons d’abord nous assurer qu’il provient bien de {signerName}."
+  },
+  "%aDO": {
+    "original": "De digitale ondertekening van dit bestand klopt niet. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.",
+    "translation": "La signature numérique de ce fichier n’est pas valide. Téléverse le fichier PDF original sans le réenregistrer ni le modifier."
+  },
+  "%aDP": {
+    "original": "Verwittiging aan de hoofdbeheerders, één maand voor een vereniging wordt stopgezet omdat ze twee jaar inactief is",
+    "translation": "Avertissement aux administrateurs principaux un mois avant la désactivation d’une association pour cause d’inactivité depuis deux ans"
+  },
+  "%aDQ": {
+    "original": "Laad enkel het pdf-bestand van je uittreksel op.",
+    "translation": "Téléverse uniquement le fichier PDF de ton extrait."
+  },
+  "%aDR": {
+    "original": "We vonden de datum van dit document niet terug.",
+    "translation": "Nous n’avons pas trouvé la date de ce document."
+  },
+  "%aDS": {
+    "original": "De opmaak van dit document is niet die van een uittreksel van {signerName}. Laad het originele pdf-bestand op dat je van {signerName} kreeg, of scan de QR-code erop.",
+    "translation": "La mise en page de ce document ne correspond pas à celle d’un extrait délivré par {signerName}. Téléverse le fichier PDF original que tu as reçu de {signerName} ou scanne le code QR qui y figure."
+  },
+  "%aDT": {
+    "original": "Het uittreksel van {member} is opgeslagen en wordt beoordeeld",
+    "translation": "L’extrait de {member} a été enregistré et est en cours d’examen"
+  },
+  "%aDU": {
+    "original": "Er is iets misgegaan.",
+    "translation": "Une erreur s’est produite."
+  },
+  "%aDV": {
+    "original": "Het document wordt opnieuw gepubliceerd en leden kunnen de documenten weer bekijken. Ze worden ook weer automatisch bijgewerkt, tenzij de periode daarvoor al voorbij is.",
+    "translation": "Le document sera republié et les membres pourront à nouveau consulter les documents. Ceux-ci seront également mis à jour automatiquement, sauf si la période de mise à jour est déjà terminée."
+  },
+  "%aDW": {
+    "original": "We konden dit document niet controleren. Laad het originele pdf-bestand op dat je van {signerName} kreeg.",
+    "translation": "Nous n’avons pas pu vérifier ce document. Téléverse le fichier PDF original que tu as reçu de {signerName}."
+  },
+  "%aDX": {
+    "original": "We konden de digitale ondertekening van dit bestand niet volledig controleren. Probeer het later opnieuw.",
+    "translation": "Nous n’avons pas pu vérifier entièrement la signature numérique de ce fichier. Réessaie plus tard."
+  },
+  "%aDY": {
+    "original": "Ja, anonimiseren",
+    "translation": "Oui, anonymiser"
+  },
+  "%aDZ": {
+    "original": "Dit bestand bevat meer dan één digitale ondertekening. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.",
+    "translation": "Ce fichier contient plusieurs signatures numériques. Téléverse le fichier PDF original sans le réenregistrer ni le modifier."
+  },
+  "%aDa": {
+    "original": "Dit bestand is geen pdf. Laad het originele pdf-bestand op.",
+    "translation": "Ce fichier n’est pas un PDF. Téléverse le fichier PDF original."
+  },
+  "%aDb": {
+    "original": "Grootmoeder",
+    "translation": "Grand-mère"
+  },
+  "%aDd": {
+    "original": "Het uittreksel van {member} is nog niet ingezonden.",
+    "translation": "L’extrait de {member} n’a pas encore été envoyé."
+  },
+  "%aDe": {
+    "original": "Over dit uittreksel werd al beslist. Herlaad de pagina om de beoordeling te zien.",
+    "translation": "Une décision a déjà été prise concernant cet extrait. Actualise la page pour consulter le résultat de l’examen."
+  },
+  "%aDf": {
+    "original": "Verplicht sinds {date}, {name}'s {ordinal} verjaardag.",
+    "translation": "Obligatoire depuis le {date}, date du {ordinal} anniversaire de {name}."
+  },
+  "%aDg": {
+    "original": "Uittreksel van {member} {outcome}?",
+    "translation": "{outcome} l’extrait de {member} ?"
+  },
+  "%aDh": {
+    "original": "Gratis aan te vragen",
+    "translation": "Demande gratuite"
+  },
+  "%aDi": {
+    "original": "Om je uittreksel uit het strafregister te laten controleren, moet je het delen met {reviewer}. Lees hieronder wat er met je document gebeurt.",
+    "translation": "Pour faire vérifier ton extrait de casier judiciaire, tu dois le partager avec {reviewer}. Découvre ci-dessous ce qu’il adviendra de ton document."
+  },
+  "%aDj": {
+    "original": "Ontving {member} het document digitaal? Upload het hieronder.",
+    "translation": "{member} a-t-il reçu le document par voie électronique ? Téléverse-le ci-dessous."
+  },
+  "%aDk": {
+    "original": "Model 596.2",
+    "translation": "Modèle 596.2"
+  },
+  "%aDl": {
+    "original": "De gegevens van deze vereniging worden definitief verwijderd vanaf {date}.",
+    "translation": "Les données de cette association seront définitivement supprimées à partir du {date}."
+  },
+  "%aDm": {
+    "original": "Heb je een papieren versie? Gebruik onze scanner om de QR-code te scannen op het uittreksel.",
+    "translation": "Tu as une version papier ? Utilise notre scanner pour scanner le code QR figurant sur l’extrait."
+  },
+  "%aDn": {
+    "original": "We halen het originele document op bij FOD Justitie.",
+    "translation": "Nous récupérons le document original auprès du SPF Justice."
+  },
+  "%aDo": {
+    "original": "Er werden te veel uittreksels opgehaald. Probeer het later opnieuw.",
+    "translation": "Trop d’extraits ont été récupérés. Réessaie plus tard."
+  },
+  "%aDp": {
+    "original": "Gecontroleerd op {date}, geldig tot {expiryDate}.",
+    "translation": "Vérifié le {date}, valable jusqu’au {expiryDate}."
+  },
+  "%aDq": {
+    "original": "De digitale ondertekening van dit bestand gebruikt een beveiliging die we niet aanvaarden. Laad het originele pdf-bestand op.",
+    "translation": "La signature numérique de ce fichier utilise un mécanisme de sécurité que nous n’acceptons pas. Téléverse le fichier PDF original."
+  },
+  "%aDr": {
+    "original": "Deze QR-code komt niet van FOD Justitie. Scan de QR-code op het uittreksel dat je van FOD Justitie kreeg.",
+    "translation": "Ce code QR ne provient pas du SPF Justice. Scanne le code QR figurant sur l’extrait que tu as reçu du SPF Justice."
+  },
+  "%aDs": {
+    "original": "Automatische verwijderingen uitvoeren (zonder dit worden ze enkel gelogd)",
+    "translation": "Exécuter les suppressions automatiques (sinon, elles seront uniquement consignées dans le journal)"
+  },
+  "%aDt": {
+    "original": "De naam van jouw vereniging is te kort",
+    "translation": "Le nom de ton association est trop court"
+  },
+  "%aDv": {
+    "original": "We konden het uittreksel niet ophalen bij FOD Justitie. Probeer het opnieuw.",
+    "translation": "Nous n’avons pas pu récupérer l’extrait auprès du SPF Justice. Réessaie."
+  },
+  "%aDw": {
+    "original": "Geüpload op {date}.",
+    "translation": "Téléversé le {date}."
+  },
+  "%aDx": {
+    "original": "Dit uittreksel werd opgemaakt op {date}, een datum in de toekomst.",
+    "translation": "Cet extrait porte la date du {date}, qui est une date future."
+  },
+  "%aDz": {
+    "original": "Het lid moet een nieuw attest uploaden.",
+    "translation": "Le membre doit téléverser une nouvelle attestation."
+  },
   "%aE": {
     "original": "Slimme tekstvervanging",
     "translation": "Remplacement de texte intelligent"
+  },
+  "%aE0": {
+    "original": "Dit document terugzetten?",
+    "translation": "Restaurer ce document ?"
+  },
+  "%aE1": {
+    "original": "Afgekeurd op {date}. Deze beslissing geldt tot {expiryDate}.",
+    "translation": "Refusé le {date}. Cette décision reste valable jusqu’au {expiryDate}."
+  },
+  "%aE2": {
+    "original": "Waarom dit uittreksel niet in orde is, en wat dit lid moet aanleveren",
+    "translation": "Pourquoi cet extrait n’est pas conforme et ce que ce membre doit fournir"
+  },
+  "%aE3": {
+    "original": "We konden de tekst van dit bestand niet lezen. Laad het originele pdf-bestand op.",
+    "translation": "Nous n’avons pas pu lire le texte de ce fichier. Téléverse le fichier PDF original."
+  },
+  "%aE4": {
+    "original": "Digitaal ondertekend door {signerName} op {date}.",
+    "translation": "Signé numériquement par {signerName} le {date}."
+  },
+  "%aE5": {
+    "original": "Upload het uittreksel uit het strafregister van {member}",
+    "translation": "Téléverse l’extrait de casier judiciaire de {member}"
+  },
+  "%aE6": {
+    "original": "Dit is geen uittreksel model {model}, het soort dat nodig is voor activiteiten met minderjarigen.",
+    "translation": "Cet extrait ne correspond pas au modèle {model}, requis pour les activités avec des mineurs."
+  },
+  "%aE7": {
+    "original": "Dit bestand werd niet ondertekend door de organisatie die we verwachten. Kijk na of je het juiste bestand koos.",
+    "translation": "Ce fichier n’a pas été signé par l’organisme attendu. Vérifiez que vous avez sélectionné le bon fichier."
+  },
+  "%aE8": {
+    "original": "Laat je uittreksel uit het strafregister hieronder controleren, het moet voldoen aan deze voorwaarden:",
+    "translation": "Faites vérifier votre extrait de casier judiciaire ci-dessous. Il doit remplir les conditions suivantes :"
+  },
+  "%aE9": {
+    "original": "Controle",
+    "translation": "Vérification"
+  },
+  "%aEA": {
+    "original": "Beoordeeld op",
+    "translation": "Examiné le"
+  },
+  "%aEB": {
+    "original": "{name} heeft geen functies.",
+    "translation": "{name} n’exerce aucune fonction."
+  },
+  "%aEC": {
+    "original": "Je uittreksel is nog niet ingezonden.",
+    "translation": "Votre extrait n’a pas encore été envoyé."
+  },
+  "%aED": {
+    "original": "Leden zien de documenten niet meer en ze worden niet meer automatisch gewijzigd. Je kan het document later terugzetten.",
+    "translation": "Les membres ne voient plus les documents et ceux-ci ne sont plus mis à jour automatiquement. Vous pouvez restaurer le document ultérieurement."
+  },
+  "%aEE": {
+    "original": "Maximaal 1 maand oud",
+    "translation": "Datant d’un mois maximum"
+  },
+  "%aEF": {
+    "original": "Jouw uittreksel is opgeslagen en wordt beoordeeld",
+    "translation": "Votre extrait a été enregistré et est en cours d’examen"
+  },
+  "%aEG": {
+    "original": "Uittreksel uit het strafregister",
+    "translation": "Extrait de casier judiciaire"
+  },
+  "%aEH": {
+    "original": "Er is geen uittreksel uit het strafregister nodig voor {name}. {reason}",
+    "translation": "Aucun extrait de casier judiciaire n’est requis pour {name}. {reason}"
+  },
+  "%aEI": {
+    "original": "Uittreksels nakijken",
+    "translation": "Vérifier les extraits"
+  },
+  "%aEJ": {
+    "original": "We herkennen dit document niet als een uittreksel uit het strafregister. We lezen enkel Nederlandstalige en Franstalige uittreksels: laad het originele pdf-bestand op dat je van {signerName} kreeg.",
+    "translation": "Nous ne reconnaissons pas ce document comme un extrait de casier judiciaire. Nous ne pouvons lire que les extraits en néerlandais et en français : importez le fichier PDF original que vous avez reçu de {signerName}."
+  },
+  "%aEK": {
+    "original": "Nog niet",
+    "translation": "Pas encore"
+  },
+  "%aEL": {
+    "original": "Schrijf op wat er mis is. {member} en de beheerders die de status mogen zien, krijgen deze opmerking te zien.",
+    "translation": "Décrivez le problème. Cette remarque sera visible par {member} et par les administrateurs autorisés à consulter le statut."
+  },
+  "%aEM": {
+    "original": "Origineel bij FOD Justitie bekijken",
+    "translation": "Consulter l’original auprès du SPF Justice"
+  },
+  "%aEN": {
+    "original": "De digitale ondertekening van dit bestand is onleesbaar. Laad het originele pdf-bestand op, zonder het opnieuw op te slaan of te bewerken.",
+    "translation": "La signature numérique de ce fichier est illisible. Importez le fichier PDF original, sans le réenregistrer ni le modifier."
+  },
+  "%aEO": {
+    "original": "Laat het uittreksel uit het strafregister van {member} hieronder controleren, het moet voldoen aan deze voorwaarden:",
+    "translation": "Faites vérifier l’extrait de casier judiciaire de {member} ci-dessous. Il doit remplir les conditions suivantes :"
+  },
+  "%aEQ": {
+    "original": "Toch inzenden",
+    "translation": "Envoyer quand même"
+  },
+  "%aER": {
+    "original": "Om het uittreksel uit het strafregister van {member} te laten controleren, moet het gedeeld worden met {reviewer}. Lees hieronder wat er met het document gebeurt.",
+    "translation": "Pour faire vérifier l’extrait de casier judiciaire de {member}, il faut le partager avec {reviewer}. Découvrez ci-dessous ce qu’il advient du document."
+  },
+  "%aES": {
+    "original": "Uittreksels uit het strafregister beoordelen",
+    "translation": "Examiner les extraits de casier judiciaire"
+  },
+  "%aET": {
+    "original": "Geen enkele functie van {name} vraagt een uittreksel uit het strafregister.",
+    "translation": "Aucune des fonctions de {name} ne nécessite d’extrait de casier judiciaire."
+  },
+  "%aEU": {
+    "original": "We konden je uittreksel niet ophalen bij FOD Justitie. Probeer het over 20 minuten nog eens of upload het originele document.",
+    "translation": "Nous n’avons pas pu récupérer votre extrait auprès du SPF Justice. Réessayez dans 20 minutes ou importez le document original."
+  },
+  "%aEV": {
+    "original": "Volgens de digitale ondertekening werd dit bestand in de toekomst ondertekend. Laad het originele pdf-bestand op.",
+    "translation": "La signature numérique indique que ce fichier a été signé à une date ultérieure à celle d’aujourd’hui. Importez le fichier PDF original."
+  },
+  "%aEW": {
+    "original": "Aangeleverd op {date}.",
+    "translation": "Fourni le {date}."
+  },
+  "%aEX": {
+    "original": "Uittreksel",
+    "translation": "Extrait"
+  },
+  "%aEY": {
+    "original": "Jouw uittreksel is nagekeken en goedgekeurd",
+    "translation": "Votre extrait a été vérifié et approuvé"
+  },
+  "%aEZ": {
+    "original": "Leden die een uittreksel moeten uploaden",
+    "translation": "Membres qui doivent importer un extrait"
+  },
+  "%aEa": {
+    "original": "Ontbrekende leden",
+    "translation": "Membres manquants"
+  },
+  "%aEb": {
+    "original": "Enkel om na te gaan of {member} mag werken met minderjarigen.",
+    "translation": "Uniquement pour vérifier si {member} est autorisé à travailler avec des mineurs."
+  },
+  "%aEc": {
+    "original": "We konden dit document niet controleren. Probeer een ander document, of scan de QR-code op je uittreksel.",
+    "translation": "Nous n’avons pas pu vérifier ce document. Essayez avec un autre document ou scannez le code QR figurant sur votre extrait."
+  },
+  "%aEd": {
+    "original": "De status van het uittreksel uit het strafregister van leden bekijken.",
+    "translation": "Consulter le statut de l’extrait de casier judiciaire des membres."
+  },
+  "%aEf": {
+    "original": "Uittreksel uit het strafregister permanent afgekeurd",
+    "translation": "Extrait de casier judiciaire définitivement refusé"
+  },
+  "%aEg": {
+    "original": "De gegevens van deze vereniging zijn verwijderd. Ze kan niet opnieuw geactiveerd worden.",
+    "translation": "Les données de cette association ont été supprimées. Elle ne peut pas être réactivée."
   },
   "%aF": {
     "original": "Beperk het gebruik van afbeeldingen in e-mails. Afbeeldingen worden bestraft door spamfilters, en e-mails komen daardoor vaker bij spam terecht.",

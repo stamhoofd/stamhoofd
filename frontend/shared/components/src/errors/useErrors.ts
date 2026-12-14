@@ -32,7 +32,7 @@ const forms = new WeakMap<ComponentInternalInstance, FormErrors>();
 
 export function formDisplayError(error: unknown): SimpleError | SimpleErrors {
     if (isSimpleError(error) || isSimpleErrors(error)) return error;
-    return new SimpleError({ code: 'unknown_error', message: 'Unexpected form error', human: $t('Er is iets misgegaan.') });
+    return new SimpleError({ code: 'unknown_error', message: 'Unexpected form error', human: $t('%aDU') });
 }
 
 export function findFormErrors(instance: ComponentInternalInstance | null): FormErrors | undefined {

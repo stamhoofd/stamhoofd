@@ -5,11 +5,11 @@ export function useJudicialRecordCheckTranslations(): {
     getIcon: (check: JudicialRecordCheck) => string;
 } {
     const titles: Record<JudicialRecordCheck, string> = {
-        [JudicialRecordCheck.Authentic]: $t('Authentiek, onvervalst attest'),
-        [JudicialRecordCheck.Model]: $t('Model 596.2'),
-        [JudicialRecordCheck.Identity]: $t('Naam en geboortedatum'),
-        [JudicialRecordCheck.Age]: $t('Maximaal 1 maand oud'),
-        [JudicialRecordCheck.EmptyRecord]: $t('Blanco strafregister'),
+        [JudicialRecordCheck.Authentic]: $t('%aBw'),
+        [JudicialRecordCheck.Model]: $t('%aDk'),
+        [JudicialRecordCheck.Identity]: $t('%aBz'),
+        [JudicialRecordCheck.Age]: $t('%aEE'),
+        [JudicialRecordCheck.EmptyRecord]: $t('%aCD'),
     };
 
     const icons: Record<JudicialRecordCheck, string> = {

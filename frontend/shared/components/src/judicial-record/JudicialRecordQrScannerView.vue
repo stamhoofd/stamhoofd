@@ -1,6 +1,6 @@
 <template>
     <div ref="rootElement" class="st-view full-width judicial-record-qr-scanner-view">
-        <STNavigationBar :show-title="false" :title="$t('QR-code scannen')" />
+        <STNavigationBar :show-title="false" :title="$t('%aD7')" />
 
         <div class="video-container" :class="{ native: nativeCamera }">
             <template v-if="!nativeCamera && !cameraFailed">
@@ -17,27 +17,27 @@
 
             <div class="video-footer">
                 <div class="button-bar">
-                    <button v-if="hasFlash" class="round-button" :class="{ selected: isFlashOn }" type="button" :aria-label="$t('Zaklamp')" @click="toggleFlash">
+                    <button v-if="hasFlash" class="round-button" :class="{ selected: isFlashOn }" type="button" :aria-label="$t('%aB4')" @click="toggleFlash">
                         <span class="icon flashlight" />
                     </button>
-                    <button v-if="cameras.length > 1" class="round-button" type="button" :aria-label="$t('Andere camera')" @click="switchCamera">
+                    <button v-if="cameras.length > 1" class="round-button" type="button" :aria-label="$t('%aAY')" @click="switchCamera">
                         <span class="icon reverse" />
                     </button>
                 </div>
 
                 <div class="status-bar" data-testid="judicial-record-qr-status">
                     <p v-if="fetching">
-                        {{ $t('We halen het uittreksel op bij FOD Justitie...') }}
+                        {{ $t('%aB1') }}
                     </p>
                     <p v-else-if="cameraFailed" data-testid="judicial-record-qr-camera-error">
-                        {{ $t('We kunnen je camera niet gebruiken. Geef toegang tot je camera, of upload de pdf van het uittreksel.') }}
+                        {{ $t('%aB6') }}
                     </p>
                     <p v-else-if="errorMessage" class="error" data-testid="judicial-record-qr-error">
                         {{ errorMessage }}
                     </p>
                     <p v-else>
-                        {{ $t('Scan de QR-code op het uittreksel') }}<br>
-                        <span class="style-description-small">{{ $t('We halen het originele document op bij FOD Justitie.') }}</span>
+                        {{ $t('%aBl') }}<br>
+                        <span class="style-description-small">{{ $t('%aDn') }}</span>
                     </p>
                 </div>
             </div>
@@ -115,7 +115,7 @@ async function readCode(value: string) {
             lastRefusedCode = value;
             AppManager.shared.hapticError();
         }
-        errorMessage.value = $t('Dit is niet de QR-code van een uittreksel uit het strafregister. Scan de code op het uittreksel.');
+        errorMessage.value = $t('%aCV');
         return;
     }
 
@@ -149,7 +149,7 @@ async function deliver(url: string) {
         } else if (isSimpleError(error) || isSimpleErrors(error)) {
             errorMessage.value = error.getHuman();
         } else {
-            errorMessage.value = $t('We konden het uittreksel niet ophalen bij FOD Justitie. Probeer het opnieuw.');
+            errorMessage.value = $t('%aDv');
         }
         failedUrl = url;
         fetching.value = false;

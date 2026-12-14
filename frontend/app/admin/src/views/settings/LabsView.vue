@@ -132,11 +132,11 @@
         </Checkbox>
 
         <Checkbox :model-value="getFeatureFlag(judicialRecordFeatureFlag)" @update:model-value="setFeatureFlag(judicialRecordFeatureFlag, !!$event)">
-            {{ $t('Uittreksel uit het strafregister') }}
+            {{ $t('%aEG') }}
         </Checkbox>
 
         <Checkbox :model-value="getFeatureFlag('automatic-deletions')" @update:model-value="setFeatureFlag('automatic-deletions', !!$event)">
-            {{ $t('Automatische verwijderingen uitvoeren (zonder dit worden ze enkel gelogd)') }}
+            {{ $t('%aDs') }}
         </Checkbox>
 
         <Checkbox v-model="onlyAdminCanChangeOrganizationName">

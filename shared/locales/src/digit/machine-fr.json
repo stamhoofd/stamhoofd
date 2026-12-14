@@ -1767,6 +1767,78 @@
     "original": "Rechten bij een groep",
     "translation": "Droits au sein d'un groupe"
   },
+  "%aAu": {
+    "original": "Enkel een platform hoofdbeheerder kan de anonimisatie van een groep plannen",
+    "translation": "Seul un administrateur principal de la plateforme peut planifier l’anonymisation d’un groupe"
+  },
+  "%aBB": {
+    "original": "Een groep van een platform kan niet geanonimiseerd worden.",
+    "translation": "Un groupe rattaché à une plateforme ne peut pas être anonymisé."
+  },
+  "%aBE": {
+    "original": "Verwijdert de persoonsgegevens van deze groep definitief vanaf een datum die je kiest.",
+    "translation": "Supprime définitivement les données personnelles de ce groupe à partir de la date de ton choix."
+  },
+  "%aBR": {
+    "original": "Er bestaat al een groep met deze naam. Probeer de naam wat te wijzigen (mogelijks bestaan er meerdere groepen met dezelfde naam) of kijk na of jouw groep niet al is geregistreerd.",
+    "translation": "Un groupe portant ce nom existe déjà. Essaie de modifier légèrement le nom (plusieurs groupes portent peut-être le même nom) ou vérifie si ton groupe n’est pas déjà enregistré."
+  },
+  "%aBY": {
+    "original": "Vanaf {date} worden alle persoonsgegevens van deze groep definitief verwijderd: leden, bestellingen, betalingen, e-mails, logboeken, beheerders en accounts. Dit kan niet ongedaan gemaakt worden. Enkel de boekhoudkundige gegevens blijven bewaard.",
+    "translation": "À partir du {date}, toutes les données personnelles de ce groupe seront définitivement supprimées : membres, commandes, paiements, e-mails, journaux d’activité, administrateurs et comptes. Cette action est irréversible. Seules les données comptables seront conservées."
+  },
+  "%aBe": {
+    "original": "Vanaf {date} worden alle persoonsgegevens van deze groep definitief verwijderd. Dit kan niet ongedaan gemaakt worden.",
+    "translation": "À partir du {date}, toutes les données personnelles de ce groupe seront définitivement supprimées. Cette action est irréversible."
+  },
+  "%aBp": {
+    "original": "Je kan een actieve groep niet laten anonimiseren. Zet de groep eerst op inactief.",
+    "translation": "Tu ne peux pas faire anonymiser un groupe actif. Passe d’abord le groupe au statut inactif."
+  },
+  "%aC3": {
+    "original": "Deze groep kan niet geanonimiseerd worden omdat ze aanrekent aan andere groepen.",
+    "translation": "Ce groupe ne peut pas être anonymisé, car il facture des frais à d’autres groupes."
+  },
+  "%aC5": {
+    "original": "Stopzetting van een inactieve groep",
+    "translation": "Fermeture d’un groupe inactif"
+  },
+  "%aC8": {
+    "original": "De naam van jouw groep is te lang. Probeer de naam wat te verkorten en probeer opnieuw.",
+    "translation": "Le nom de ton groupe est trop long. Essaie de le raccourcir un peu, puis réessaie."
+  },
+  "%aCG": {
+    "original": "De gegevens van deze groep blijven bewaard. Stel een anonimisatiedatum in om een anonimisatie in te plannen.",
+    "translation": "Les données de ce groupe seront conservées. Définis une date d’anonymisation pour planifier leur anonymisation."
+  },
+  "%aCQ": {
+    "original": "Vul de naam van jouw groep in",
+    "translation": "Saisis le nom de ton groupe"
+  },
+  "%aCf": {
+    "original": "De gegevens van deze groep zijn geanonimiseerd op {date}.",
+    "translation": "Les données de ce groupe ont été anonymisées le {date}."
+  },
+  "%aDH": {
+    "original": "De gegevens van deze groep zijn al geanonimiseerd.",
+    "translation": "Les données de ce groupe ont déjà été anonymisées."
+  },
+  "%aDP": {
+    "original": "Verwittiging aan de hoofdbeheerders, één maand voor een groep wordt stopgezet omdat ze twee jaar inactief is",
+    "translation": "Notification envoyée aux administrateurs principaux un mois avant la fermeture d’un groupe pour cause d’inactivité depuis deux ans"
+  },
+  "%aDl": {
+    "original": "De gegevens van deze groep worden definitief verwijderd vanaf {date}.",
+    "translation": "Les données de ce groupe seront définitivement supprimées à partir du {date}."
+  },
+  "%aDt": {
+    "original": "De naam van jouw groep is te kort",
+    "translation": "Le nom de ton groupe est trop court"
+  },
+  "%aEg": {
+    "original": "De gegevens van deze groep zijn verwijderd. Ze kan niet opnieuw geactiveerd worden.",
+    "translation": "Les données de ce groupe ont été supprimées. Le groupe ne peut plus être réactivé."
+  },
   "%ad": {
     "original": "Een hoofdbeheerder van jouw groep moet eerst een afzender toevoegen die je kan gebruiken voor je een bericht kan versturen.",
     "translation": "Un administrateur principal de votre groupe doit d'abord ajouter un expéditeur que vous pouvez utiliser avant d'envoyer un message."

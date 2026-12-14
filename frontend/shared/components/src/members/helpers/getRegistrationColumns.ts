@@ -160,7 +160,7 @@ export function getRegistrationColumns({ platform, organization, dateRange, grou
             ? new Column<ObjectType, JudicialRecordStatus>({
                     id: 'member.judicialRecordStatus',
                     allowSorting: false,
-                    name: $t('Uittreksel uit het strafregister'),
+                    name: $t('%aEG'),
                     enabled: false,
                     getValue: registration => registration.member.judicialRecord.status,
                     format: status => JudicialRecordHelper.getStatusName(status),

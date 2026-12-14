@@ -665,7 +665,7 @@ export class RegisterItem implements ObjectWithRecords {
                         new SimpleError({
                             code: 'missing_record_answers',
                             message: 'Missing record answers: ' + e.message,
-                            human: $t('Niet alle verplichte vragen voor {group} zijn ingevuld', {
+                            human: $t('%aD0', {
                                 group: this.group.settings.name,
                             }),
                             meta: { recoverable: true },

@@ -12,7 +12,7 @@
             </p>
 
             <button class="button primary full judicial-record-success-close" type="button" data-testid="judicial-record-close" @click="close">
-                <span>{{ $t('Sluiten') }}</span>
+                <span>{{ $t('%9b') }}</span>
                 <span class="icon arrow-right" />
             </button>
         </main>
@@ -34,13 +34,13 @@ const memberName = props.member.patchedMember.firstName;
 const title = computed(() => {
     if (props.status === JudicialRecordStatus.Ok) {
         return props.onBehalfOfMember
-            ? $t('Het uittreksel van {member} is nagekeken en goedgekeurd', { member: memberName })
-            : $t('Jouw uittreksel is nagekeken en goedgekeurd');
+            ? $t('%aCY', { member: memberName })
+            : $t('%aEY');
     }
 
     return props.onBehalfOfMember
-        ? $t('Het uittreksel van {member} is opgeslagen en wordt beoordeeld', { member: memberName })
-        : $t('Jouw uittreksel is opgeslagen en wordt beoordeeld');
+        ? $t('%aDT', { member: memberName })
+        : $t('%aEF');
 });
 
 /** Only when the member already carries the status the backend answered with: otherwise it describes another one. */

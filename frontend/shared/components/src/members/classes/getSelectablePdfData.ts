@@ -135,7 +135,7 @@ export function getSelectablePdfData({ platform, organization, auth, groupColumn
             ? [returnNullIfNoAccessRight(new SelectablePdfData<PlatformMember>({
                     id: 'judicialRecordStatus',
                     enabled: false,
-                    name: $t('Uittreksel uit het strafregister'),
+                    name: $t('%aEG'),
                     getValue: (member: PlatformMember) => JudicialRecordHelper.getStatusName(member.judicialRecord.status),
                 }), [AccessRight.MemberViewJudicialRecord])]
             : []),

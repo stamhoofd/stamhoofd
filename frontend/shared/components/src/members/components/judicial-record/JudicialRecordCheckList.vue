@@ -11,7 +11,7 @@
 
         <p v-if="report === null" class="loading-box">
             <Spinner />
-            {{ $t('We controleren je uittreksel...') }}
+            {{ $t('%aCS') }}
         </p>
     </div>
 </template>

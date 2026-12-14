@@ -47,7 +47,7 @@
                             {{ $t('%1JJ') }} {{ Formatter.date(template.createdAt) }}
                         </p>
                         <template #right>
-                            <span v-if="template.deletedAt" class="style-tag error">{{ $t('Verwijderd') }}</span>
+                            <span v-if="template.deletedAt" class="style-tag error">{{ $t('%1FX') }}</span>
                             <span v-else-if="template.status === 'Draft'" class="style-tag">{{ $t('%Kn') }}</span>
                             <span class="icon arrow-right-small gray" />
                         </template>

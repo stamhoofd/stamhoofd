@@ -59,7 +59,7 @@ export class GetMemberJudicialRecordDocumentEndpoint extends Endpoint<
             throw new SimpleError({
                 code: 'judicial_record_document_removed',
                 message: 'The document of this judicial record is no longer stored',
-                human: $t('Dit uittreksel is niet meer beschikbaar.'),
+                human: $t('%aC7'),
                 statusCode: 404,
             });
         }

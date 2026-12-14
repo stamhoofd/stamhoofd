@@ -158,7 +158,7 @@ export function getSelectableWorkbook(platform: Platform, organization: Organiza
         ...(JudicialRecordHelper.asksForExtract({ platform, organization })
             ? [returnNullIfNoAccessRight(new SelectableColumn({
                     id: 'member.judicialRecordStatus',
-                    name: $t('Uittreksel uit het strafregister'),
+                    name: $t('%aEG'),
                     enabled: false,
                 }), [AccessRight.MemberViewJudicialRecord])]
             : []),

@@ -156,7 +156,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
             ? [new Column<ObjectType, JudicialRecordStatus>({
                     id: 'judicialRecordStatus',
                     allowSorting: false,
-                    name: $t('Uittreksel uit het strafregister'),
+                    name: $t('%aEG'),
                     enabled: false,
                     getValue: member => member.judicialRecord.status,
                     format: status => JudicialRecordHelper.getStatusName(status),

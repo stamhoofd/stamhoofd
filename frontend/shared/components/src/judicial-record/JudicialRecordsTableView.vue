@@ -2,7 +2,7 @@
     <ModernTableView
         :table-object-fetcher="tableObjectFetcher"
         :filter-builders="filterBuilders"
-        :title="$t('Uittreksels nakijken')"
+        :title="$t('%aEI')"
         column-configuration-id="judicial-records"
         :default-filter="defaultFilter"
         :default-sort-column="allColumns[2]"
@@ -12,7 +12,7 @@
         :route
     >
         <template #empty>
-            {{ $t('Er zijn geen uittreksels gevonden.') }}
+            {{ $t('%aDB') }}
         </template>
     </ModernTableView>
 </template>
@@ -42,7 +42,7 @@ const defaultFilter: StamhoofdFilter = {
 const filterBuilders = ((): UIFilterBuilders => {
     const all: UIFilterBuilders = [
         new MultipleChoiceFilterBuilder({
-            name: $t('Status'),
+            name: $t('%1JM'),
             options: Object.values(JudicialRecordReviewDecision).map((decision) => {
                 return new MultipleChoiceUIFilterOption(JudicialRecordHelper.getReviewDecisionName(decision), decision);
             }),
@@ -53,11 +53,11 @@ const filterBuilders = ((): UIFilterBuilders => {
             },
         }),
         new DateFilterBuilder({
-            name: $t('Geüpload op'),
+            name: $t('%aAT'),
             key: 'createdAt',
         }),
         new DateFilterBuilder({
-            name: $t('Beoordeeld op'),
+            name: $t('%aEA'),
             key: 'reviewedAt',
         }),
     ];
@@ -100,7 +100,7 @@ function getReviewer(member: ObjectType): string {
 const allColumns: Column<ObjectType, any>[] = [
     new Column<ObjectType, string>({
         id: 'name',
-        name: $t('Naam'),
+        name: $t('%1Os'),
         getValue: member => member.patchedMember.details.name,
         minimumWidth: 100,
         recommendedWidth: 200,
@@ -108,7 +108,7 @@ const allColumns: Column<ObjectType, any>[] = [
     }),
     new Column<ObjectType, JudicialRecordReviewDecision | null>({
         id: 'reviewDecision',
-        name: $t('Status'),
+        name: $t('%1JM'),
         getValue: member => member.patchedMember.judicialRecord?.reviewDecision ?? null,
         format: decision => decision === null ? '' : JudicialRecordHelper.getReviewDecisionName(decision),
         getStyle: getDecisionStyle,
@@ -117,7 +117,7 @@ const allColumns: Column<ObjectType, any>[] = [
     }),
     new Column<ObjectType, Date | null>({
         id: 'createdAt',
-        name: $t('Geüpload op'),
+        name: $t('%aAT'),
         getValue: member => member.patchedMember.judicialRecord?.deliveredAt ?? null,
         format: date => date ? Formatter.date(date, true) : '',
         minimumWidth: 80,
@@ -125,16 +125,16 @@ const allColumns: Column<ObjectType, any>[] = [
     }),
     new Column<ObjectType, Date | null>({
         id: 'reviewedAt',
-        name: $t('Beoordeeld op'),
+        name: $t('%aEA'),
         getValue: member => member.patchedMember.judicialRecord?.reviewedAt ?? null,
-        format: date => date ? Formatter.date(date, true) : $t('Nog niet'),
+        format: date => date ? Formatter.date(date, true) : $t('%aEK'),
         getStyle: date => date ? '' : 'gray',
         minimumWidth: 80,
         recommendedWidth: 160,
     }),
     new Column<ObjectType, string>({
         id: 'reviewedBy',
-        name: $t('Beoordeeld door'),
+        name: $t('%aAj'),
         allowSorting: false,
         getValue: getReviewer,
         minimumWidth: 100,

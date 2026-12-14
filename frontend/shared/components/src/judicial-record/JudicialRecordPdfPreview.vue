@@ -3,11 +3,11 @@
         <div class="judicial-record-pdf-preview-box">
             <!-- Most extracts are one page, and then there is nothing to page through -->
             <div v-if="pageCount > 1" class="judicial-record-pdf-preview-pages" :style="{ '--digits': pageCount.toString().length }">
-                <button v-tooltip="$t('Vorige pagina')" class="button icon arrow-left" type="button" :disabled="pageNumber <= 1" :aria-label="$t('Vorige pagina')" @click="goToPage(pageNumber - 1)" />
+                <button v-tooltip="$t('%aDL')" class="button icon arrow-left" type="button" :disabled="pageNumber <= 1" :aria-label="$t('%aDL')" @click="goToPage(pageNumber - 1)" />
                 <span class="current">{{ pageNumber }}</span>
                 <span>/</span>
                 <span>{{ pageCount }}</span>
-                <button v-tooltip="$t('Volgende pagina')" class="button icon arrow-right" type="button" :disabled="pageNumber >= pageCount" :aria-label="$t('Volgende pagina')" @click="goToPage(pageNumber + 1)" />
+                <button v-tooltip="$t('%aB7')" class="button icon arrow-right" type="button" :disabled="pageNumber >= pageCount" :aria-label="$t('%aB7')" @click="goToPage(pageNumber + 1)" />
             </div>
 
             <PdfViewer ref="viewer" :data="data" horizontal :fixed-height="inColumn" @loaded="pageCount = $event.pageCount" @page="pageNumber = $event" @error="emit('error', $event)" @contextmenu="showMenu" />

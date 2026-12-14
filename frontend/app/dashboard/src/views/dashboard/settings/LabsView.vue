@@ -352,7 +352,7 @@
                         <Checkbox :model-value="getFeatureFlag(judicialRecordFeatureFlag)" @update:model-value="setFeatureFlag(judicialRecordFeatureFlag, !!$event)" />
                     </template>
                     <h3 class="style-title-list">
-                        {{ $t('Uittreksel uit het strafregister') }}
+                        {{ $t('%aEG') }}
                     </h3>
                 </STListItem>
             </STList>

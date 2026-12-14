@@ -197,7 +197,7 @@ export const getBaseMemberColumns = (
         ? [
               {
                   id: 'judicialRecordStatus',
-                  name: $t(`Uittreksel uit het strafregister`),
+                  name: $t(`%aEG`),
                   width: 30,
                   getValue: (member: PlatformMember) => ({
                       value: JudicialRecordHelper.getStatusName(member.judicialRecord.status),

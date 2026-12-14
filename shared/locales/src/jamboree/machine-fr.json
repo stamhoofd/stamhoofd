@@ -1979,6 +1979,78 @@
     "original": "Rechten bij een eenheid",
     "translation": "Droits au sein d'une unité"
   },
+  "%aAu": {
+    "original": "Enkel een platform hoofdbeheerder kan de anonimisatie van een eenheid plannen",
+    "translation": "Seul un administrateur principal de la plateforme peut planifier l’anonymisation d’une unité"
+  },
+  "%aBB": {
+    "original": "Een eenheid van een platform kan niet geanonimiseerd worden.",
+    "translation": "Une unité rattachée à une plateforme ne peut pas être anonymisée."
+  },
+  "%aBE": {
+    "original": "Verwijdert de persoonsgegevens van deze eenheid definitief vanaf een datum die je kiest.",
+    "translation": "Supprime définitivement les données personnelles de cette unité à partir d’une date de ton choix."
+  },
+  "%aBR": {
+    "original": "Er bestaat al een eenheid met deze naam. Probeer de naam wat te wijzigen (mogelijks bestaan er meerdere eenheden met dezelfde naam) of kijk na of jouw eenheid niet al is geregistreerd.",
+    "translation": "Une unité porte déjà ce nom. Essayez de modifier légèrement le nom (plusieurs unités peuvent porter le même nom) ou vérifiez si votre unité n’est pas déjà enregistrée."
+  },
+  "%aBY": {
+    "original": "Vanaf {date} worden alle persoonsgegevens van deze eenheid definitief verwijderd: leden, bestellingen, betalingen, e-mails, logboeken, beheerders en accounts. Dit kan niet ongedaan gemaakt worden. Enkel de boekhoudkundige gegevens blijven bewaard.",
+    "translation": "À partir du {date}, toutes les données à caractère personnel de cette unité seront définitivement supprimées : membres, commandes, paiements, e-mails, journaux d’activité, administrateurs et comptes. Cette action est irréversible. Seules les données comptables seront conservées."
+  },
+  "%aBe": {
+    "original": "Vanaf {date} worden alle persoonsgegevens van deze eenheid definitief verwijderd. Dit kan niet ongedaan gemaakt worden.",
+    "translation": "À partir du {date}, toutes les données à caractère personnel de cette unité seront définitivement supprimées. Cette action est irréversible."
+  },
+  "%aBp": {
+    "original": "Je kan een actieve eenheid niet laten anonimiseren. Zet de eenheid eerst op inactief.",
+    "translation": "Vous ne pouvez pas demander l’anonymisation d’une unité active. Passez d’abord l’unité au statut inactif."
+  },
+  "%aC3": {
+    "original": "Deze eenheid kan niet geanonimiseerd worden omdat ze aanrekent aan andere eenheden.",
+    "translation": "Cette unité ne peut pas être anonymisée, car elle facture des prestations à d’autres unités."
+  },
+  "%aC5": {
+    "original": "Stopzetting van een inactieve eenheid",
+    "translation": "Cessation d’activité d’une unité inactive"
+  },
+  "%aC8": {
+    "original": "De naam van jouw eenheid is te lang. Probeer de naam wat te verkorten en probeer opnieuw.",
+    "translation": "Le nom de votre unité est trop long. Raccourcissez-le légèrement et réessayez."
+  },
+  "%aCG": {
+    "original": "De gegevens van deze eenheid blijven bewaard. Stel een anonimisatiedatum in om een anonimisatie in te plannen.",
+    "translation": "Les données de cette unité sont conservées. Définissez une date d’anonymisation pour planifier leur anonymisation."
+  },
+  "%aCQ": {
+    "original": "Vul de naam van jouw eenheid in",
+    "translation": "Saisissez le nom de votre unité"
+  },
+  "%aCf": {
+    "original": "De gegevens van deze eenheid zijn geanonimiseerd op {date}.",
+    "translation": "Les données de cette unité ont été anonymisées le {date}."
+  },
+  "%aDH": {
+    "original": "De gegevens van deze eenheid zijn al geanonimiseerd.",
+    "translation": "Les données de cette unité ont déjà été anonymisées."
+  },
+  "%aDP": {
+    "original": "Verwittiging aan de hoofdbeheerders, één maand voor een eenheid wordt stopgezet omdat ze twee jaar inactief is",
+    "translation": "Avertissement aux administrateurs principaux un mois avant la désactivation d’une unité pour cause d’inactivité depuis deux ans"
+  },
+  "%aDl": {
+    "original": "De gegevens van deze eenheid worden definitief verwijderd vanaf {date}.",
+    "translation": "Les données de cette unité seront définitivement supprimées à partir du {date}."
+  },
+  "%aDt": {
+    "original": "De naam van jouw eenheid is te kort",
+    "translation": "Le nom de ton unité est trop court"
+  },
+  "%aEg": {
+    "original": "De gegevens van deze eenheid zijn verwijderd. Ze kan niet opnieuw geactiveerd worden.",
+    "translation": "Les données de cette unité ont été supprimées. Elle ne peut pas être réactivée."
+  },
   "%ad": {
     "original": "Een hoofdbeheerder van jouw eenheid moet eerst een afzender toevoegen die je kan gebruiken voor je een bericht kan versturen.",
     "translation": "Un administrateur principal de votre unité doit d'abord ajouter un expéditeur que vous pourrez utiliser pour envoyer un message."

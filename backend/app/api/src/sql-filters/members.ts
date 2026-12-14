@@ -958,7 +958,7 @@ async function throwIfNoJudicialRecordStatusAccess() {
             code: 'permission_denied',
             message: 'No permissions to filter on the judicial record status.',
             human: $t(
-                'Je hebt geen toegang tot de status van het uittreksel uit het strafregister, dus je kan er niet op filteren.',
+                '%aCw',
             ),
             statusCode: 400,
         });

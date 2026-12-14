@@ -115,7 +115,7 @@ export class DeliverMemberJudicialRecordEndpoint extends Endpoint<
             throw new SimpleError({
                 code: 'too_many_requests',
                 message: 'Too many judicial record deliveries',
-                human: $t('Je hebt te veel uittreksels opgeladen. Probeer het later opnieuw.'),
+                human: $t('%aAv'),
                 statusCode: 429,
             });
         }
@@ -167,7 +167,7 @@ export class DeliverMemberJudicialRecordEndpoint extends Endpoint<
         return new SimpleError({
             code: 'missing_field',
             message: 'Missing file',
-            human: $t('Kies het pdf-bestand van je uittreksel.'),
+            human: $t('%aC4'),
             field: 'file',
             statusCode: 400,
         });
@@ -186,7 +186,7 @@ export class DeliverMemberJudicialRecordEndpoint extends Endpoint<
                 code: 'file_too_large',
                 message: 'The uploaded file is too large',
                 human: $t(
-                    'Dit bestand is te groot. Laad het originele pdf-bestand op dat je van FOD Justitie kreeg.',
+                    '%aBM',
                 ),
                 field: 'file',
                 statusCode: 400,
@@ -201,7 +201,7 @@ export class DeliverMemberJudicialRecordEndpoint extends Endpoint<
             return new SimpleError({
                 code: 'invalid_field',
                 message: 'The request holds more than the one document that was asked for',
-                human: $t('Laad enkel het pdf-bestand van je uittreksel op.'),
+                human: $t('%aDQ'),
                 field: 'file',
                 statusCode: 400,
             });

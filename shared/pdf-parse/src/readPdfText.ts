@@ -141,7 +141,7 @@ export function readDatedLabelledValue(lines: string[], labels: readonly string[
             throw new SimpleError({
                 code: 'invalid_label_template',
                 message: `Label template "${label}" has to carry exactly one ${DATE_PLACEHOLDER}.`,
-                human: $t('We konden dit document niet lezen. Probeer het later opnieuw.'),
+                human: $t('%aCh'),
                 // Nothing is wrong with what was uploaded: the template we read it with is.
                 statusCode: 500,
             });

@@ -14,7 +14,7 @@ export function createJudicialRecordsTab(): TabBarItem {
     return new TabBarItem({
         id: 'judicial-records',
         icon: 'privacy',
-        name: $t('Uittreksels strafregister'),
+        name: $t('%aAd'),
         url: buildTranslatedUrl({ nl: 'uittreksels-strafregister', fr: 'extraits-casier-judiciaire', en: 'judicial-records' }),
         component: new ComponentWithProperties(NavigationController, {
             root: AsyncComponent(() => import('./JudicialRecordsView.vue'), {}),
