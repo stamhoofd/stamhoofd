@@ -2,10 +2,13 @@ import { isSimpleError } from '@stamhoofd/common-errors';
 import type { SimpleError } from '@stamhoofd/common-errors';
 import { beforeAll, describe, expect, test } from 'vitest';
 
+import * as pkijs from 'pkijs';
+
+import { toArrayBuffer } from '../src/Bytes.js';
 import { getSpkiHash } from '../src/Certificates.js';
 import { verifyPdfSignature } from '../src/verifyPdfSignature.js';
-import type { TestChain } from '../src/testing/SignedPdfBuilder.js';
-import { TEST_SIGNER_COMMON_NAME, TEST_SIGNER_ORGANIZATION, TEST_SIGNER_ORGANIZATION_IDENTIFIER, createSignedPdf, createTestChain, issueCertificate, toPem } from '../src/testing/SignedPdfBuilder.js';
+import type { TestChain } from './helpers/SignedPdfBuilder.js';
+import { TEST_SIGNER_COMMON_NAME, TEST_SIGNER_ORGANIZATION, TEST_SIGNER_ORGANIZATION_IDENTIFIER, createSignedPdf, createTestChain, issueCertificate, toPem } from './helpers/SignedPdfBuilder.js';
 
 const SIGNED_AT = new Date('2026-11-02T17:02:46Z');
 
@@ -47,7 +50,7 @@ describe('verifyPdfSignature', () => {
         // What a caller that looks certificates up afterwards has to run over, so it is part of the
         // contract rather than a detail: the signer, then its issuer, up to the pinned anchor. By key
         // rather than by instance, since the anchor is the one parsed out of the policy.
-        expect(await Promise.all(certificatePath.map(certificate => getSpkiHash(certificate)))).toEqual([
+        expect(await Promise.all(certificatePath.map(der => getSpkiHash(pkijs.Certificate.fromBER(toArrayBuffer(der)))))).toEqual([
             await getSpkiHash(chain.signer.certificate),
             await getSpkiHash(chain.intermediate.certificate),
             await getSpkiHash(chain.anchor.certificate),
@@ -384,7 +387,7 @@ describe('verifyPdfSignature', () => {
         async function expectGenuinePath(bytes: Uint8Array) {
             const { certificatePath } = await verifyPdfSignature(bytes, chain.policy);
 
-            expect(await Promise.all(certificatePath.map(certificate => getSpkiHash(certificate)))).toEqual([
+            expect(await Promise.all(certificatePath.map(der => getSpkiHash(pkijs.Certificate.fromBER(toArrayBuffer(der)))))).toEqual([
                 await getSpkiHash(chain.signer.certificate),
                 await getSpkiHash(chain.intermediate.certificate),
                 await getSpkiHash(chain.anchor.certificate),

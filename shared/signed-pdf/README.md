@@ -4,23 +4,16 @@ Verifies that a PDF was digitally signed by a pinned signer and has not been mod
 WebCrypto only, so the same code can run in the browser and the backend.
 
 ```ts
-import {
-    verifyPdfFromFodJustitie,
-    verifyPdfSignature,
-    FOD_JUSTITIE_SIGNATURE_POLICY,
-} from '@stamhoofd/signed-pdf';
+import { verifyPdfSignature, FOD_JUSTITIE_SIGNATURE_POLICY } from '@stamhoofd/signed-pdf';
 
 // Resolves when the signature is valid, throws a SimpleError otherwise.
-const { signedAt, certificatePath } = await verifyPdfFromFodJustitie(bytes);
-
-// The same thing, for a signer this package does not pin a shorthand for.
-const verified = await verifyPdfSignature(bytes, FOD_JUSTITIE_SIGNATURE_POLICY);
+const { signedAt, certificatePath } = await verifyPdfSignature(bytes, FOD_JUSTITIE_SIGNATURE_POLICY);
 ```
 
 - `bytes`: the PDF as a `Uint8Array`.
 - `policy`: the signer to accept, its pinned trust anchor and intermediates, and a file size cap. See
   `PdfSignaturePolicy`. `FOD_JUSTITIE_SIGNATURE_POLICY` (Belgian _uittreksel uit het strafregister_)
-  is the only one so far, and `verifyPdfFromFodJustitie` is the shorthand that pins it.
+  is the only one so far.
   It answers with `signedAt`, the signing time the signature itself carries — signed along with the
   document, so it is not a date read off the pdf — and `certificatePath`, the chain that validated,
   from the signer up to the pinned anchor.
@@ -45,5 +38,4 @@ again as well!)
 ## Tests
 
 `stam test signed-pdf`. The suite generates its own certificates and signed PDFs, through
-`src/testing/SignedPdfBuilder.ts` — in `src` rather than beside the tests because the package that
-wraps this one builds the same pdfs to test the revocation lookup it adds.
+`tests/helpers/SignedPdfBuilder.ts`.

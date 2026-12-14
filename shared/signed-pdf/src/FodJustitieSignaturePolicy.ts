@@ -42,7 +42,7 @@ export const GLOBALSIGN_DOCUMENT_SIGNING_ROOT_R45_PEM
 
 /**
  * Accepts what FOD Justitie signs: a Belgian *uittreksel uit het strafregister*. Pass it to
- * `verifyPdfSignature`, or call `verifyPdfFromFodJustitie`, which does that.
+ * `verifyPdfSignature`.
  *
  * FOD Justitie renewing its certificate does not change this. Its certificate moving to another
  * intermediate or root does, and then every extract is rejected until the hashes are updated.

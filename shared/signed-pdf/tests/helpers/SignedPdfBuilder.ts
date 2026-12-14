@@ -1,17 +1,14 @@
 import * as asn1js from 'asn1js';
 import * as pkijs from 'pkijs';
 
-import { toArrayBuffer } from '../Bytes.js';
-import { encodeBase64, getSpkiHash } from '../Certificates.js';
-import type { PdfSignaturePolicy } from '../PdfSignaturePolicy.js';
+import { toArrayBuffer } from '../../src/Bytes.js';
+import { encodeBase64, getSpkiHash } from '../../src/Certificates.js';
+import type { PdfSignaturePolicy } from '../../src/PdfSignaturePolicy.js';
 
 /**
  * Builds certificates and correctly signed PDFs at test time. A real extract holds someone's name,
  * birth date and address, so one is never committed here; a synthetic chain under a synthetic anchor
  * exercises every path instead, the happy one included.
- *
- * This lives in `src` rather than beside the tests because the package that wraps this one needs the
- * same signed pdfs to test the revocation lookup it adds.
  */
 
 const KEY_ALGORITHM = {

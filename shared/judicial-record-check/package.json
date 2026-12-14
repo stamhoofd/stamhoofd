@@ -39,8 +39,7 @@
         "@stamhoofd/pdf-parse": "workspace:*",
         "@stamhoofd/signed-pdf": "workspace:*",
         "@stamhoofd/structures": "workspace:*",
-        "@stamhoofd/utility": "workspace:*",
-        "pkijs": "4.0.1"
+        "@stamhoofd/utility": "workspace:*"
     },
     "devDependencies": {
         "@stamhoofd/test-utils": "workspace:*",

@@ -3515,9 +3515,6 @@ importers:
       '@stamhoofd/utility':
         specifier: workspace:*
         version: link:../utility
-      pkijs:
-        specifier: 4.0.1
-        version: 4.0.1(asn1js@4.1.0)
     devDependencies:
       '@stamhoofd/test-utils':
         specifier: workspace:*

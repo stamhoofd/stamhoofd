@@ -99,12 +99,13 @@ export interface VerifiedPdfSignature {
     signedAt: Date;
 
     /**
-     * The path that validated, from the signer up to the pinned trust anchor. A caller that looks
-     * certificates up afterwards has to run over these: the certificate set of the container is not
-     * covered by the signature, so picking the chain back out of it by name would not be reading the
-     * chain this validated.
+     * The path that validated, from the signer up to the pinned trust anchor. Each entry is one
+     * X.509 certificate in DER encoding, so no type of a certificate library is part of this API.
+     * A caller that looks certificates up afterwards has to run over these: the certificate set of
+     * the container is not covered by the signature, so picking the chain back out of it by name
+     * would not be reading the chain this validated.
      */
-    certificatePath: pkijs.Certificate[];
+    certificatePath: Uint8Array[];
 }
 
 /**
@@ -409,5 +410,5 @@ export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignature
         });
     }
 
-    return { signedAt, certificatePath: path };
+    return { signedAt, certificatePath: path.map(certificate => new Uint8Array(certificate.toSchema().toBER(false))) };
 }
