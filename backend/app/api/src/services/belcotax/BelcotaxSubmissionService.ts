@@ -114,7 +114,7 @@ export class BelcotaxSubmissionService {
     static async submit(
         connection: BelcotaxConnection,
         organizationId: string | null,
-        options: { documentIds?: string[]; userId?: string | null } = {},
+        options: { documentIds?: string[]; userId?: string | null; followUp?: boolean } = {},
     ): Promise<BelcotaxSubmission | null> {
         // Also when nothing is pending, so a bulk that stopped before it was sent does not stay in progress
         await this.closeAbandoned(connection);
@@ -159,7 +159,11 @@ export class BelcotaxSubmissionService {
             { userId: options.userId ?? null },
         );
 
-        if (submission?.status === BelcotaxSubmissionStatus.InProgress && submission.bulkId) {
+        if (
+            options.followUp !== false &&
+            submission?.status === BelcotaxSubmissionStatus.InProgress &&
+            submission.bulkId
+        ) {
             this.followUp(submission.id);
         }
         return submission;
