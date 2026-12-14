@@ -1,7 +1,16 @@
+/**
+ * Defines which signer, trust path and input size the caller can choose.
+ * Signature formats and cryptographic algorithms remain fixed by the verifier.
+ *
+ * @module
+ */
+
+/** Trusted inputs supplied independently of the PDF. Keep them stable until verification settles. */
 export interface PdfSignaturePolicy {
     /** Exact value required in the signer certificate's organizationIdentifier (OID 2.5.4.97). */
     signerOrganizationIdentifier: string;
 
+    /** Single PEM-encoded root certificate whose public key must match `trustAnchorSpkiHash`. */
     trustAnchorPem: string;
 
     /** Base64 SHA-256 over the SubjectPublicKeyInfo of the trust anchor. */
@@ -14,6 +23,6 @@ export interface PdfSignaturePolicy {
      */
     intermediateSpkiHashes: readonly string[];
 
-    /** Hard limit on the input, checked before anything is parsed. */
+    /** Inclusive size limit in bytes, checked before parsing the in-memory input. */
     maximumFileSize: number;
 }

@@ -1,49 +1,68 @@
 # PDF signatures
 
-Verifies that a PDF was digitally signed by a pinned signer and has not been modified since. Uses
-WebCrypto only, so the same code can run in the browser and the backend.
+Use `@stamhoofd/signed-pdf` to check that one detached signature covers the PDF and
+belongs to an organization you trust. You get the signer’s stated signing time and
+the validated certificate path, ordered from signer to trust anchor. The verifier
+doesn’t read the document’s contents, decide how old it may be or check revocation.
+Repeat verification on the server and use the returned path for revocation checks.
+
+## Verify a PDF
+
+The browser and backend both need WebCrypto and Stamhoofd’s `$t` for error messages.
+This example uses a [synthetic chain and PDF](src/testing/SignedPdfBuilder.ts) so
+you can try verification without a real person’s judicial record.
 
 ```ts
+import { verifyPdfSignature } from '@stamhoofd/signed-pdf';
 import {
-    verifyPdfFromFodJustitie,
-    verifyPdfSignature,
-    FOD_JUSTITIE_SIGNATURE_POLICY,
-} from '@stamhoofd/signed-pdf';
+    createSignedPdf,
+    createTestChain,
+} from '@stamhoofd/signed-pdf/testing/SignedPdfBuilder.js';
 
-// Resolves when the signature is valid, throws a SimpleError otherwise.
-const { signedAt, certificatePath } = await verifyPdfFromFodJustitie(bytes);
+const chain = await createTestChain();
+const bytes = await createSignedPdf({ chain, signedAt: new Date('2026-11-02T17:02:46Z') });
+const { signedAt, certificatePath } = await verifyPdfSignature(bytes, chain.policy);
 
-// The same thing, for a signer this package does not pin a shorthand for.
-const verified = await verifyPdfSignature(bytes, FOD_JUSTITIE_SIGNATURE_POLICY);
+console.log(signedAt.toISOString()); // 2026-11-02T17:02:46.000Z
+console.log(certificatePath.length); // 3: signer, intermediate, root
 ```
 
-- `bytes`: the PDF as a `Uint8Array`.
-- `policy`: the signer to accept, its pinned trust anchor and intermediates, and a file size cap. See
-  `PdfSignaturePolicy`. `FOD_JUSTITIE_SIGNATURE_POLICY` (Belgian _uittreksel uit het strafregister_)
-  is the only one so far, and `verifyPdfFromFodJustitie` is the shorthand that pins it.
-  It answers with `signedAt`, the signing time the signature itself carries — signed along with the
-  document, so it is not a date read off the pdf — and `certificatePath`, the chain that validated,
-  from the signer up to the pinned anchor.
+The [first two verification tests](tests/verifyPdfSignature.test.ts) check the time
+and the public keys in that order. For real uploads, supply the original `Uint8Array`
+and a [policy](src/PdfSignaturePolicy.ts) from trusted configuration, independent of
+the upload. For Belgian _uittreksels uit het strafregister_, use
+`await verifyPdfFromFodJustitie(bytes)` from the package root. It selects
+[`FOD_JUSTITIE_SIGNATURE_POLICY`](src/FodJustitieSignaturePolicy.ts), including a
+1 MiB limit. Enforce upload limits before buffering: verification starts in memory.
 
-**How old a document may be is not checked here.** That limit differs per caller — a delivery and a
-later review do not want the same number — so this package hands back `signedAt` and the caller
-weighs it. A signature dated in the future is still refused: that is the signature failing to be
-coherent rather than a limit being exceeded.
+## Handling failures
 
-Every rejection is a `SimpleError` whose `human` message names no signer: this package is never told
-who the signer is, only which certificate to demand. A caller that wants to name one says so itself.
+An edited PDF can still have the right byte ranges. If a signed byte changed,
+verification rejects with a `SimpleError` whose code is `invalid_signature`.
+Show its `human` message and ask for the original file. An appended update can
+instead fail earlier with `incomplete_coverage`. Neither failure returns a path.
+Treat unexpected errors such as a malformed trust anchor as configuration or
+runtime problems. Signing times up to five minutes ahead are allowed for clock drift.
 
-## Limitations
+## How it works
 
-No revocation check (OCSP/CRL) and no reading of the document's content. Revocation is a network
-lookup, so it never lands here: this package runs in the browser. Do it server side in the package
-that wraps this one, over the `certificatePath` this answers with (the backend should run this step
-again as well!)
+1. [`verifyPdfSignature`](src/verifyPdfSignature.ts) checks the size, then
+   [`locatePdfSignature`](src/PdfSignatureLocator.ts) scans the raw bytes. Decoding
+   the PDF as text could shift offsets. The two ranges must cover the file except
+   for the `/Contents` hex string. The [locator tests](tests/PdfSignatureLocator.test.ts)
+   cover gaps and appended bytes.
+2. The verifier requires one signer and **detached** CMS data. Otherwise PKI.js
+   could verify embedded content instead of the ranges just collected. It checks
+   the RSA/SHA-256 signature over those ranges and the signed attributes.
+   [`checkSigningCertificateAttribute`](src/EssSigningCertificate.ts) checks the
+   signer certificate hash when present. Only after verification can the caller
+   rely on the time extracted by `readSigningTime`.
+3. The verifier validates the chain at that time, then compares the root and exact
+   intermediate key pins using [`getSpkiHash`](src/Certificates.ts). The signer
+   must be an end entity with one matching organization identifier. The result
+   contains the validated path, not the PDF’s untrusted list of certificates.
 
-`maximumFileSize` is verified when the bytes are already in memory, so protect uploads before calling `verifyPdfSignature`.
-
-## Tests
-
-`stam test signed-pdf`. The suite generates its own certificates and signed PDFs, through
-`src/testing/SignedPdfBuilder.ts` — in `src` rather than beside the tests because the package that
-wraps this one builds the same pdfs to test the revocation lookup it adds.
+For a change to which bytes can be verified, start with the attached-content check
+in `verifyPdfSignature` and the test `rejects a signature container that carries
+attached content` in [the verification suite](tests/verifyPdfSignature.test.ts).
+Run `stam test signed-pdf` from the repository root.

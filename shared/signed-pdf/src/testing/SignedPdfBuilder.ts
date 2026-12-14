@@ -1,18 +1,16 @@
+/**
+ * Generates synthetic certificates and signed PDFs for verification and revocation tests.
+ * Shared fixtures let both suites exercise real signatures without storing personal records.
+ *
+ * @module
+ */
+
 import * as asn1js from 'asn1js';
 import * as pkijs from 'pkijs';
 
 import { toArrayBuffer } from '../Bytes.js';
 import { encodeBase64, getSpkiHash } from '../Certificates.js';
 import type { PdfSignaturePolicy } from '../PdfSignaturePolicy.js';
-
-/**
- * Builds certificates and correctly signed PDFs at test time. A real extract holds someone's name,
- * birth date and address, so one is never committed here; a synthetic chain under a synthetic anchor
- * exercises every path instead, the happy one included.
- *
- * This lives in `src` rather than beside the tests because the package that wraps this one needs the
- * same signed pdfs to test the revocation lookup it adds.
- */
 
 const KEY_ALGORITHM = {
     name: 'RSASSA-PKCS1-v1_5',
@@ -31,9 +29,13 @@ const URI_GENERAL_NAME = 6;
 const DATA_OID = '1.2.840.113549.1.7.1';
 const SIGNED_DATA_OID = '1.2.840.113549.1.7.2';
 
+/** Synthetic X.509 identity with both keys available for fixture construction. */
 export interface TestCertificate {
+    /** Signed certificate to embed in the PDF or use as an issuer. */
     certificate: pkijs.Certificate;
+    /** Signs test documents or subordinate certificates. */
     privateKey: CryptoKey;
+    /** Corresponds to the SubjectPublicKeyInfo embedded in the certificate. */
     publicKey: CryptoKey;
 }
 
@@ -47,13 +49,23 @@ function distinguishedName(entries: [string, string][]): pkijs.RelativeDistingui
     return name;
 }
 
+/** Distinguishes certificates from the same issuer, even across fixtures sharing keys in this module. */
 let nextSerialNumber = 1;
 
+/**
+ * Issues a test certificate with a fresh RSA key pair unless keys are supplied.
+ * Rejects if key generation, certificate encoding or signing fails.
+ */
 export async function issueCertificate(options: {
+    /** Ordered subject attributes as `[OID, UTF-8 value]` pairs. Repeated OIDs are preserved. */
     subject: [string, string][];
+    /** Signs with this identity, or self-signs when omitted. */
     issuer?: TestCertificate;
+    /** Validity starts at midnight UTC on 1 January 2020 by default. */
     notBefore?: Date;
+    /** Validity ends at midnight UTC on 1 January 2040 by default. */
     notAfter?: Date;
+    /** Sets the Basic Constraints CA flag; defaults to false. */
     isCertificateAuthority?: boolean;
     /** Issue this certificate on an existing key pair, so two certificates share one public key. */
     reuseKeysOf?: TestCertificate;
@@ -104,6 +116,7 @@ export async function issueCertificate(options: {
     return { certificate, privateKey: keys.privateKey, publicKey: keys.publicKey };
 }
 
+/** Encodes a certificate for a test policy with PEM boundaries and a trailing newline. */
 export function toPem(certificate: pkijs.Certificate): string {
     const base64 = encodeBase64(new Uint8Array(certificate.toSchema(true).toBER(false)));
     const lines = base64.match(/.{1,64}/g) ?? [];
@@ -113,21 +126,35 @@ export function toPem(certificate: pkijs.Certificate): string {
 
 /** The chain a test uses: an anchor, one intermediate, and a signer the policy accepts. */
 export interface TestChain {
+    /** Self-signed root trusted by this fixture alone. */
     anchor: TestCertificate;
+    /** CA issued by the root and pinned by the policy. */
     intermediate: TestCertificate;
+    /** End entity issued by the intermediate, used by default by `createSignedPdf`. */
     signer: TestCertificate;
+    /** Pins this chain's keys and signer organization, with a 10 MiB input limit. */
     policy: PdfSignaturePolicy;
 }
 
+/** Organization name on the synthetic signer; verification uses the identifier instead. */
 export const TEST_SIGNER_ORGANIZATION = 'Signing Authority nv';
+/** Synthetic subject identifier matched by the test policy. */
 export const TEST_SIGNER_ORGANIZATION_IDENTIFIER = 'VATBE-0123456789';
+/** Common name on the fixture's end entity certificate. */
 export const TEST_SIGNER_COMMON_NAME = 'Signing Authority - Document Service';
 
+/**
+ * Generates a new three-certificate chain and matching policy for each call.
+ * Rejects if issuance or pin calculation fails.
+ */
 export async function createTestChain(options: {
+    /** Overrides the signer's validity start only (default 2020-01-01 UTC). */
     signerNotBefore?: Date;
+    /** Overrides the signer's validity end only (default 2040-01-01 UTC). */
     signerNotAfter?: Date;
-    /** Per certificate, since a responder answers about one of them at a time. */
+    /** Optional OCSP responder advertised by the signer. No request is made. */
     signerOcspUrl?: string;
+    /** Optional OCSP responder advertised by the intermediate. No request is made. */
     intermediateOcspUrl?: string;
 } = {}): Promise<TestChain> {
     const anchor = await issueCertificate({
@@ -174,6 +201,7 @@ function padOffset(value: number): string {
     return String(value).padStart(10, '0');
 }
 
+/** Keep the template ASCII so the opening `<` character index is also its byte offset. */
 function assemble(options: { byteRange: number[]; contentsHex: string }): {
     text: string;
     contentsStart: number;
@@ -195,12 +223,15 @@ function assemble(options: { byteRange: number[]; contentsHex: string }): {
     };
 }
 
+/** Fixture overrides for testing verification failures independently of a real document. */
 export interface SignedPdfOptions {
+    /** Supplies the default signer and embedded CA certificates. */
     chain: TestChain;
+    /** Signed UTC time to the second; defaults to 2026-11-02T17:02:46Z. */
     signedAt?: Date;
     /** Leave out the signing time attribute. */
     withoutSigningTime?: boolean;
-    /** Sign with a key whose certificate is not in `chain`, so the chain does not validate. */
+    /** Replaces the signer and its default embedded certificate, keeping the original CAs. */
     signWith?: TestCertificate;
     /** Certificates to embed instead of the real chain. */
     embedCertificates?: pkijs.Certificate[];
@@ -248,7 +279,8 @@ async function signingCertificateV2Attribute(certificate: pkijs.Certificate): Pr
 /**
  * Builds a one page PDF with a single detached CAdES signature over the whole file. The byte range
  * and the `/Contents` placeholder have a fixed width, so filling in the real values cannot shift any
- * offset — the same two pass trick a signing library uses.
+ * offset — the same two pass trick a signing library uses. Rejects if encoding or signing fails,
+ * the offsets shift or the CMS container exceeds the 8,000-byte placeholder.
  */
 export async function createSignedPdf(options: SignedPdfOptions): Promise<Uint8Array> {
     const crypto = pkijs.getCrypto(true);
