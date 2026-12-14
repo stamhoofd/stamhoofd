@@ -85,8 +85,13 @@ rather than two.
 It is deliberately **exact**, and that has a cost: if FOD Justitie changes the template, every
 delivery fails this and goes to manual review until the measurements here are updated. That is the
 safe direction - no approval rests on a layout we have not seen - but it is a template change away,
-not a theoretical risk. The same holds for the French and German extracts: appending their wordings
-to `JUDICIAL_RECORD_LABELS` is no longer enough on its own, since their geometry is unknown here.
+not a theoretical risk.
+
+There is a template per language FOD Justitie issues extracts in, and a document is held to the one
+of the language it was read in. Dutch and French are measured; the French one is the Dutch template
+with other words, except for the centred marker, which starts further left. Another language needs
+both: its wording in `JUDICIAL_RECORD_WORDINGS` does not compile without a template measured off an
+issued extract.
 
 Positions and sizes are in pdf units, held to a tolerance of 2 (the template sets its field lines 14
 apart) and 0.5 respectively.
@@ -129,10 +134,20 @@ that already has the bytes. It is not something to answer over http.
 the model we accept. How a line has to be taken apart to find a value is `@stamhoofd/pdf-parse`'s; the
 signature goes through `@stamhoofd/signed-pdf`. Neither package knows what a judicial record is.
 
-Every field takes a list of accepted spellings, so another wording — a second Dutch variant, or the
-French and German equivalents — can be appended without touching the checks. There is no language
-detection: a field either resolves or it is null, and the check that needs it then fails with its
-own reason.
+The wording is per language: the heading, the labels the fields are printed behind and the empty
+record marker. The heading a document prints on a line of its own decides its language, once, and
+the fields and the layout are then read with that language's wording only. A document printing no
+heading we know, or the headings of two languages, is not read at all: mixing the labels of two
+languages is not something an extract does, and reading it anyway would mean guessing which line a
+value came from. Checks 2 to 5 then fail with one reason saying the document was not recognised,
+rather than each with a value it did not find.
+
+Lines are read with the straight apostrophe, whichever one the pdf carries in its text, so a wording
+is spelled once.
+
+Within a language, every field takes a list of accepted spellings, so another variant can be
+appended without touching the checks. A field that does not resolve is null, and the check that
+needs it then fails with its own reason.
 
 ## Tests
 

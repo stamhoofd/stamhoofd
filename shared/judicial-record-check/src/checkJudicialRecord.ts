@@ -101,7 +101,7 @@ export async function checkJudicialRecord(request: JudicialRecordCheckRequest): 
     const extract = readJudicialRecordExtract(text.lines.map(line => line.text));
 
     return {
-        report: report([authentic, ...checkJudicialRecordContent(extract, request, signedAt, new Date(), readJudicialRecordLayout(text))]),
+        report: report([authentic, ...checkJudicialRecordContent(extract, request, signedAt, new Date(), readJudicialRecordLayout(text, extract.language))]),
         certificatePath,
         extract,
     };
@@ -138,6 +138,12 @@ async function checkSignature(data: Uint8Array): Promise<{ authentic: JudicialRe
 
 /** The checks on the text of a document whose signature already held, and on where it prints it. */
 export function checkJudicialRecordContent(extract: JudicialRecordExtract, request: Omit<JudicialRecordCheckRequest, 'data'>, signedAt: Date, atDate: Date, layout: JudicialRecordLayout): JudicialRecordCheckResult[] {
+    if (extract.language === null) {
+        // Nothing was read off this document, so every check failing on a value it did not find
+        // would hide the one thing there is to say about it
+        return failed(CONTENT_CHECKS, $t('We herkennen dit document niet als een uittreksel uit het strafregister. We lezen enkel Nederlandstalige en Franstalige uittreksels: laad het originele pdf-bestand op dat je van {signerName} kreeg.', { signerName: SIGNER_NAME }));
+    }
+
     return [
         checkModel(extract, layout),
         checkIdentity(extract, request),
@@ -271,6 +277,10 @@ function report(checks: JudicialRecordCheckResult[]): JudicialRecordCheckReport 
 
 function result(check: JudicialRecordCheck, status: JudicialRecordCheckStatus, reason: string): JudicialRecordCheckResult {
     return JudicialRecordCheckResult.create({ check, status, reason });
+}
+
+function failed(checks: JudicialRecordCheck[], reason: string): JudicialRecordCheckResult[] {
+    return checks.map(check => result(check, JudicialRecordCheckStatus.Failed, reason));
 }
 
 function pending(checks: JudicialRecordCheck[], reason: string): JudicialRecordCheckResult[] {

@@ -1,4 +1,5 @@
 import type { PdfText, PdfTextLine } from '@stamhoofd/pdf-parse';
+import { readJudicialRecordLanguage } from '../src/JudicialRecordExtract.js';
 import { readJudicialRecordLayout } from '../src/JudicialRecordLayout.js';
 
 /**
@@ -21,13 +22,34 @@ const EXTRACT_LINES: PdfTextLine[] = [
 
 const MARKER = 'BLANCO STRAFREGISTER (02/11/2026)';
 
+/**
+ * The French extract, measured off an issued one: the same template, with only the centred marker
+ * starting elsewhere because its words are longer.
+ */
+const FRENCH_EXTRACT_LINES: PdfTextLine[] = [
+    { text: 'Réf. doc : 20261105-0006 - Date : 05/11/2026 Concerne : DUPONT JEAN - 05/04/2006 1 / 1', page: 1, x: 38, y: 796, fontSize: 8 },
+    { text: 'Casier judiciaire central', page: 1, x: 37, y: 725, fontSize: 10 },
+    { text: 'Extrait du Casier Judiciaire Central', page: 1, x: 36, y: 603.72, fontSize: 16 },
+    { text: 'Nom : DUPONT', page: 1, x: 36, y: 573.68, fontSize: 10 },
+    { text: 'Prénom(s) : JEAN PIERRE', page: 1, x: 36, y: 559, fontSize: 10 },
+    { text: 'Date de naissance : 05/04/2006', page: 1, x: 36, y: 545, fontSize: 10 },
+    { text: 'Finalité de l\'extrait :', page: 1, x: 36, y: 473, fontSize: 10 },
+    { text: '596.2 - modèle destiné aux contacts avec mineurs', page: 1, x: 36, y: 460, fontSize: 9 },
+    { text: 'CASIER JUDICIAIRE NÉANT (05/11/2026)', page: 1, x: 120.6, y: 352.42, fontSize: 20 },
+    { text: 'L\'authenticité de cet extrait peut être contrôlée jusqu\'au 04/02/2027 via :', page: 1, x: 34, y: 157, fontSize: 8 },
+    { text: 'https://just-crimeviewer-ctz.just.fgov.be/record/2331f637-9f30-46bd-9a3f-be62ff76d7dc-CJCS', page: 1, x: 34, y: 149, fontSize: 8 },
+];
+
+const FRENCH_MARKER = 'CASIER JUDICIAIRE NÉANT (05/11/2026)';
+
 function layoutOf(lines: PdfTextLine[], pageCount = 1) {
-    return readJudicialRecordLayout({ pageCount, lines } satisfies PdfText);
+    // The language as the extract is read in, so a case below changes it the way a document would
+    return readJudicialRecordLayout({ pageCount, lines } satisfies PdfText, readJudicialRecordLanguage(lines.map(line => line.text)));
 }
 
 /** The same document with one line moved, resized, removed or repeated. */
-function withLine(text: string, changes: Partial<PdfTextLine> | null, extra?: PdfTextLine): PdfTextLine[] {
-    const lines = EXTRACT_LINES.flatMap((line) => {
+function withLine(text: string, changes: Partial<PdfTextLine> | null, extra?: PdfTextLine, of = EXTRACT_LINES): PdfTextLine[] {
+    const lines = of.flatMap((line) => {
         if (line.text !== text) {
             return [line];
         }
@@ -110,6 +132,49 @@ describe('readJudicialRecordLayout', () => {
 
         test('accepts text it has no expectation about, wherever the document prints it', () => {
             expect(layoutOf(withLine('Centraal strafregister', { x: 300, y: 700, fontSize: 13 })).hasUnexpectedPositions).toBe(false);
+        });
+    });
+
+    describe('a French extract', () => {
+        test('accepts it as FOD Justitie prints it', () => {
+            expect(layoutOf(FRENCH_EXTRACT_LINES)).toEqual({
+                hasUnexpectedPageCount: false,
+                hasUnexpectedPositions: false,
+                hasUnexpectedMarker: false,
+            });
+        });
+
+        test('accepts it whatever apostrophe it is printed with', () => {
+            const lines = FRENCH_EXTRACT_LINES.map(line => ({ ...line, text: line.text.replaceAll('\'', '’') }));
+
+            expect(layoutOf(lines).hasUnexpectedPositions).toBe(false);
+        });
+
+        test('refuses its marker printed where the Dutch marker is', () => {
+            expect(layoutOf(withLine(FRENCH_MARKER, { x: 125 }, undefined, FRENCH_EXTRACT_LINES)).hasUnexpectedMarker).toBe(true);
+        });
+
+        test('refuses a name printed somewhere else', () => {
+            expect(layoutOf(withLine('Nom : DUPONT', { y: 400 }, undefined, FRENCH_EXTRACT_LINES)).hasUnexpectedPositions).toBe(true);
+        });
+
+        test('refuses a French heading over the fields of a Dutch extract', () => {
+            const lines = withLine('Uittreksel uit het strafregister', { text: 'Extrait du Casier Judiciaire Central' });
+
+            expect(layoutOf(lines).hasUnexpectedPositions).toBe(true);
+        });
+
+        test('refuses a document whose language could not be decided', () => {
+            const layout = readJudicialRecordLayout({ pageCount: 1, lines: FRENCH_EXTRACT_LINES }, null);
+
+            expect(layout.hasUnexpectedPositions).toBe(true);
+            expect(layout.hasUnexpectedMarker).toBe(true);
+        });
+
+        test('refuses the Dutch marker on a French extract', () => {
+            const lines = withLine(FRENCH_MARKER, { text: MARKER, x: 125.03 }, undefined, FRENCH_EXTRACT_LINES);
+
+            expect(layoutOf(lines).hasUnexpectedMarker).toBe(true);
         });
     });
 });
