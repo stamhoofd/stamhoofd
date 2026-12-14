@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { Formatter } from '@stamhoofd/utility';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { MemberResponsibility } from '../MemberResponsibility.js';
@@ -16,10 +17,26 @@ import {
 } from './JudicialRecordHelper.js';
 import { judicialRecordFeatureFlag } from './judicialRecordFeature.js';
 
+const dutchMessages = JSON.parse(
+    readFileSync(new URL('../../../locales/src/nl.json', import.meta.url), 'utf8'),
+) as Record<string, string>;
+
+function getDutchMessage(key: string): string {
+    return dutchMessages[key] ?? key;
+}
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
+
 describe('JudicialRecordHelper.getForMember', () => {
     const atDate = new Date(2026, 5, 15);
     const birthDay = new Date(2000, 2, 10); // turns 20 on 2020-03-10, 30 on 2030-03-10
     const firstName = 'Nora';
+
+    beforeEach(() => {
+        vi.stubGlobal('$t', getDutchMessage);
+    });
 
     function createResponsibility(
         options: Partial<JudicialRecordResponsibility> = {},
@@ -327,7 +344,7 @@ describe('JudicialRecordHelper.getForMember', () => {
 });
 
 /**
- * The descriptions above are compared as untranslated templates, which cannot tell one date from another. These
+ * The descriptions above are compared as Dutch templates, which cannot tell one date from another. These
  * fill the placeholders in, so they check which date each status names.
  */
 describe('JudicialRecordHelper.getForMember names the date that fits the status', () => {
@@ -342,12 +359,11 @@ describe('JudicialRecordHelper.getForMember names the date that fits the status'
 
     beforeEach(() => {
         vi.stubGlobal('$t', (key: string, replace?: Record<string, string>) =>
-            key.replace(/\{(\w+)\}/g, (match, name: string) => replace?.[name] ?? match),
+            getDutchMessage(key).replace(
+                /\{(\w+)\}/g,
+                (match, name: string) => replace?.[name] ?? match,
+            ),
         );
-    });
-
-    afterEach(() => {
-        vi.unstubAllGlobals();
     });
 
     test('the start of the responsibility, for a member who was old enough when they got it', () => {

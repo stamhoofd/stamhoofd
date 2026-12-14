@@ -1,13 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { TestUtils } from '@stamhoofd/test-utils';
 
-// TestUtils installs a $t that returns the key and ignores its replacements. Every reason this
-// package produces names a date, a name or a limit through those, so define a $t that substitutes
-// them first: TestUtils leaves an existing one alone, and the tests can then assert that what a
-// member reads actually mentions the right one.
+// Resolve generated keys before substituting the dates, names and limits the tests check.
+const nl = JSON.parse(readFileSync(new URL('../../locales/src/nl.json', import.meta.url), 'utf8')) as Record<string, string>;
 const globalObject = globalThis as unknown as { $t?: unknown };
 
 globalObject.$t = (key: string, replace?: Record<string, string | { toString(): string }>) => {
-    let text = key;
+    let text = nl[key] ?? key;
 
     for (const name in replace) {
         text = text.replaceAll(`{${name}}`, replace[name].toString());
