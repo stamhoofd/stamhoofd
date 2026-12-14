@@ -85,6 +85,7 @@ function run(entry: string, enabled: boolean, release: string = 'a'.repeat(40)):
 describe('exception HTTP transport', () => {
     it('reports an import failure before the application name is available', () => {
         const [event] = run(path.resolve(import.meta.dirname, 'canary-missing-module.mjs'), true);
+        expect(event.contexts).toBeUndefined();
         expect(event.tags).toMatchObject({
             service: 'backend-runner',
             boundary: 'backend.startup',
@@ -245,6 +246,10 @@ describe('exception HTTP transport', () => {
         for (const event of events.slice(0, 8)) {
             expect(event.exception?.values?.[0]?.stacktrace?.frames).toHaveLength(1);
             const frame = event.exception?.values?.[0]?.stacktrace?.frames?.[0];
+            const id = String(frame?.lineno);
+            expect(event.contexts).toEqual({
+                trace: { trace_id: id.repeat(32), span_id: id.repeat(16) },
+            });
             expect(event.debug_meta?.images).toEqual([
                 {
                     type: 'sourcemap',

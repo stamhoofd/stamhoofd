@@ -102,10 +102,17 @@ setting names to stderr and continues startup without exception delivery.
 
 Use the same release identifier in `STAM_ERRORS_RELEASE` and OTLP
 `service.version`, and match `STAM_ERRORS_ENVIRONMENT` to OTLP
-`deployment.environment.name`. Correlate exception reports, logs and supervisor
-events by deployment, service and time. Exception fingerprints include the release,
+`deployment.environment.name`. When an OpenTelemetry span is active, the exception
+includes its trace and span IDs in `contexts.trace`. Use the trace ID to find related
+logs and sampled spans. Otherwise correlate by deployment, service and time.
+Exception fingerprints include the release,
 so the same defect can open separate groups after a deploy. To compare them, filter
 by service, boundary and error type across both releases, then compare the original
 source locations resolved with each build's private maps.
+
+For links from stack frames to GitHub, [connect the repository in Better Stack](https://betterstack.com/docs/errors/integrations/github/)
+and select `stamhoofd/stamhoofd` under **Errors → Applications → Configure → Connect repository**.
+The private maps use repository-relative paths. To inspect the exact deployed revision,
+open `https://github.com/stamhoofd/stamhoofd/blob/<release>/<path>#L<line>`.
 
 See [Verify application telemetry delivery on staging](https://github.com/stamhoofd/devops/blob/main/verify-application-telemetry.md).

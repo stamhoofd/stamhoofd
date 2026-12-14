@@ -1,3 +1,4 @@
+import { isSpanContextValid, trace } from '@opentelemetry/api';
 import { ExceptionDelivery, setExceptionReporter } from '@stamhoofd/common-errors';
 import { NodeClient, Scope, defaultStackParser, makeNodeTransport } from '@sentry/node';
 
@@ -39,11 +40,13 @@ export function configureBackendExceptions(service: string): ((name: string) => 
             const boundary: unknown = hint.data?.boundary;
             if (typeof boundary !== 'string' || !(hint.originalException instanceof Error))
                 return null;
+            const span = trace.getActiveSpan()?.spanContext();
             return delivery.prepareExceptionEvent({
                 event,
                 error: hint.originalException,
                 boundary,
                 deployment,
+                spanContext: span && isSpanContextValid(span) ? span : undefined,
                 lookup: (file) => {
                     const sourceMapEntry = event.debug_meta?.images?.find(
                         (image) => image.type === 'sourcemap' && image.code_file === file,

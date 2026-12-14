@@ -65,12 +65,14 @@ export class ExceptionDelivery {
         error,
         boundary,
         deployment,
+        spanContext,
         lookup,
     }: {
         event: ErrorEvent;
         error: Error;
         boundary: string;
         deployment: ExceptionDeployment;
+        spanContext?: { traceId: string; spanId: string };
         lookup: ExceptionArtifacts;
     }): ErrorEvent | null {
         if (this.reported.has(error)) return null;
@@ -102,6 +104,9 @@ export class ExceptionDelivery {
             release,
             environment,
             tags: { boundary, brand, service },
+            contexts: spanContext
+                ? { trace: { trace_id: spanContext.traceId, span_id: spanContext.spanId } }
+                : undefined,
             fingerprint: [
                 environment,
                 brand,

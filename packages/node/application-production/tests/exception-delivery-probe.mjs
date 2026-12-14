@@ -1,4 +1,5 @@
 import { reportException, SimpleError } from '@stamhoofd/common-errors';
+import { context, ROOT_CONTEXT, trace, TraceFlags } from '@opentelemetry/api';
 
 import { getIsolationScope } from '@sentry/node';
 import { configureBackendExceptions } from '../dist/exception-delivery.js';
@@ -43,7 +44,12 @@ export default {
                 const defect = new TypeError('canary-member', { cause: new Error('canary-key') });
                 defect.stack = `TypeError: canary-member\n at defect (${owned}:${n}:7)\n at other (https://example.invalid/?health=canary:1:1)`;
                 Object.freeze(defect);
-                await reportException('backend.request', defect);
+                const request = trace.setSpanContext(ROOT_CONTEXT, {
+                    traceId: String(n).repeat(32),
+                    spanId: String(n).repeat(16),
+                    traceFlags: TraceFlags.SAMPLED,
+                });
+                await context.with(request, () => reportException('backend.request', defect));
                 await reportException('backend.request', defect); // framework rethrow
             }
             await reportException(

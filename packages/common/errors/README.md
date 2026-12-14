@@ -32,7 +32,8 @@ flush; ordinary request handlers do not flush the client.
 (falling back to `Error`), fixed message `Unexpected exception`, and up to 20
 matching application frames. Use stable error names: names are sent and used for
 grouping, so keep instance-specific details out of them. Frames contain only debug
-IDs and generated coordinates. Window errors need an owned frame. The transport
+IDs and generated coordinates. The Node reporter also supplies the active trace
+and span IDs for correlation. Window errors need an owned frame. The transport
 sends only the selected event, excluding attachments and SDK-internal failures.
 
 Run `stam test vite-config exceptionOrigin exceptionArtifacts` for browser transport
