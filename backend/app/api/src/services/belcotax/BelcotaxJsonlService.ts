@@ -129,20 +129,15 @@ export class BelcotaxJsonlService {
         template: BelcotaxTemplateInput,
         documents: BelcotaxDocumentInput[],
     ): BelcotaxBuild {
-        const version = FICHE_86_VERSIONS.get(template.year);
-        if (version === undefined) {
-            throw new Error(`Belcotax is not supported for income year ${template.year}`);
-        }
-        const { contact, organiser, certification, resources, issues } =
-            this.buildResources(template);
+        const context = this.buildContext(template);
+        const { resources, issues } = context;
 
         const fiches: BelcotaxFiche[] = [];
         for (const document of documents) {
-            const key = BelcotaxDocument.ficheKey(template.year, document.id);
-            const built = BelcotaxDocument.build(key, document.fieldAnswers);
+            const fiche = this.buildFiche(template, context, document);
 
-            if (built.issues.length > 0) {
-                for (const issue of built.issues) {
+            if (fiche.issues.length > 0) {
+                for (const issue of fiche.issues) {
                     issues.push({
                         documentId: document.id,
                         field: issue.field,
@@ -152,22 +147,11 @@ export class BelcotaxJsonlService {
                 continue;
             }
 
-            const fiche: BelcotaxJsonLine = {
-                $s: `urn:f:d:${template.year}:86:${version}:nl`,
-                k: key,
-                d: organiser['k'],
-                b: built.debtor['k'],
-                childRef: built.child['k'],
-                c: contact['k'],
-                4101: built.period ? [built.period] : [],
-                ...(certification.code !== null ? { 2031: certification.code } : {}),
-                ...(certification.line ? { certRef: certification.line['k'] } : {}),
-            };
-
+            const [debtor, child, ficheLine] = fiche.lines;
             if (
-                !BelcotaxSchemas.isValid('fiche86', fiche) ||
-                !BelcotaxSchemas.isValid('person', built.debtor) ||
-                !BelcotaxSchemas.isValid('person', built.child)
+                !BelcotaxSchemas.isValid('fiche86', ficheLine) ||
+                !BelcotaxSchemas.isValid('person', debtor) ||
+                !BelcotaxSchemas.isValid('person', child)
             ) {
                 issues.push({
                     documentId: document.id,
@@ -180,16 +164,27 @@ export class BelcotaxJsonlService {
                 continue;
             }
 
-            const lines = [built.debtor, built.child, fiche];
             fiches.push({
                 documentId: document.id,
-                key,
-                lines,
-                hash: this.hash([...resources, ...lines]),
+                key: fiche.key,
+                lines: fiche.lines,
+                hash: fiche.hash,
             });
         }
 
         return { resources, fiches, issues };
+    }
+
+    /**
+     * Hashes the fiche of a document of this template, also of a document with issues: its hash usually differs from
+     * the one of every fiche Belcotax could have accepted. An issue that leaves the lines unchanged (an invalid national
+     * register number of a person identified by name and address) keeps it up to date, which is right because
+     * Belcotax has those lines. Equal to the hash in `build`. What every fiche of the template shares is built once,
+     * not for every document.
+     */
+    static hasher(template: BelcotaxTemplateInput): (document: BelcotaxDocumentInput) => string {
+        const context = this.buildContext(template);
+        return (document) => this.buildFiche(template, context, document).hash;
     }
 
     /**
@@ -213,6 +208,38 @@ export class BelcotaxJsonlService {
     ): string {
         const lines = [...resources, ...fiches.flatMap((fiche) => fiche.lines), ...cancellations];
         return lines.map((line) => JSON.stringify(line)).join('\n') + '\n';
+    }
+
+    private static buildContext(template: BelcotaxTemplateInput) {
+        const version = FICHE_86_VERSIONS.get(template.year);
+        if (version === undefined) {
+            throw new Error(`Belcotax is not supported for income year ${template.year}`);
+        }
+        return { version, ...this.buildResources(template) };
+    }
+
+    private static buildFiche(
+        template: BelcotaxTemplateInput,
+        context: ReturnType<typeof BelcotaxJsonlService.buildContext>,
+        document: BelcotaxDocumentInput,
+    ) {
+        const { version, organiser, contact, certification, resources } = context;
+        const key = BelcotaxDocument.ficheKey(template.year, document.id);
+        const built = BelcotaxDocument.build(key, document.fieldAnswers);
+
+        const fiche: BelcotaxJsonLine = {
+            $s: `urn:f:d:${template.year}:86:${version}:nl`,
+            k: key,
+            d: organiser['k'],
+            b: built.debtor['k'],
+            childRef: built.child['k'],
+            c: contact['k'],
+            4101: built.period ? [built.period] : [],
+            ...(certification.code !== null ? { 2031: certification.code } : {}),
+            ...(certification.line ? { certRef: certification.line['k'] } : {}),
+        };
+        const lines = [built.debtor, built.child, fiche];
+        return { key, lines, issues: built.issues, hash: this.hash([...resources, ...lines]) };
     }
 
     /**

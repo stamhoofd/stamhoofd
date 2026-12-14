@@ -59,6 +59,12 @@ export class Document extends QueryableModel {
     @column({ type: 'json', decoder: DocumentData })
     data = DocumentData.create({});
 
+    /**
+     * Hash of the fiche Belcotax accepted for this document, null when Belcotax has none (never sent, or cancelled)
+     */
+    @column({ type: 'string', nullable: true })
+    belcotaxHash: string | null = null;
+
     @column({ type: 'datetime' })
     createdAt: Date = new Date();
 

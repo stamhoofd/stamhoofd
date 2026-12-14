@@ -12,6 +12,7 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { DocumentStatus, Document as DocumentStruct } from '@stamhoofd/structures';
 import { DocumentService } from '../../../../services/DocumentService.js';
 
+import { AuthenticatedStructures } from '../../../../helpers/AuthenticatedStructures.js';
 import { Context } from '../../../../helpers/Context.js';
 
 type Params = Record<string, never>;
@@ -47,7 +48,7 @@ export class PatchDocumentEndpoint extends Endpoint<Params, Query, Body, Respons
             throw Context.auth.error();
         }
 
-        const updatedDocuments: DocumentStruct[] = [];
+        const updatedDocuments: Document[] = [];
 
         for (const patch of request.body.getPatches()) {
             const document = await Document.getByID(patch.id);
@@ -74,7 +75,7 @@ export class PatchDocumentEndpoint extends Endpoint<Params, Query, Body, Respons
                 const template = await this.getTemplate(document);
                 await template.deleteDocument(document);
                 if (document.existsInDatabase) {
-                    updatedDocuments.push(document.getStructure());
+                    updatedDocuments.push(document);
                 }
                 continue;
             }
@@ -99,7 +100,7 @@ export class PatchDocumentEndpoint extends Endpoint<Params, Query, Body, Respons
             await document.save();
 
             // Return in response
-            updatedDocuments.push(document.getStructure());
+            updatedDocuments.push(document);
         }
 
         for (const { put } of request.body.getPuts()) {
@@ -159,10 +160,10 @@ export class PatchDocumentEndpoint extends Endpoint<Params, Query, Body, Respons
             await document.save();
 
             // Return in response
-            updatedDocuments.push(document.getStructure());
+            updatedDocuments.push(document);
         }
 
-        return new Response(updatedDocuments);
+        return new Response(await AuthenticatedStructures.documents(updatedDocuments));
     }
 
     /**
