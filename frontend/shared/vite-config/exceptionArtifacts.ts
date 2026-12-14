@@ -4,6 +4,14 @@ import { lstatSync, mkdtempSync, realpathSync, statSync, writeFileSync, readdirS
 import path from 'node:path';
 import type { Plugin } from 'vite';
 
+const repositoryRoot = path.resolve(import.meta.dirname, '../../..');
+
+function repositorySource(source: string, mapPath: string) {
+    const relative = path.relative(repositoryRoot, path.resolve(path.dirname(mapPath), source));
+    if (relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return source;
+    return relative.split(path.sep).join('/');
+}
+
 /** Resolve existing symlinks even when Vite has not created the output directory yet. */
 function resolveOutputPath(directory: string): string {
     const parent = path.dirname(directory);
@@ -24,13 +32,18 @@ export function exceptionArtifacts(options: { privateRoot: string; release: stri
         name: 'stam-private-exception-artifacts',
         apply: 'build',
         enforce: 'post',
-        config: () => ({ build: { sourcemap: 'hidden', rolldownOptions: { output: { sourcemapDebugIds: true } } } }),
+        config: () => ({
+            build: {
+                sourcemap: 'hidden',
+                rolldownOptions: { output: { sourcemapDebugIds: true, sourcemapPathTransform: repositorySource } },
+            },
+        }),
         configResolved(config) {
             if (!path.isAbsolute(options.privateRoot)) throw new Error('Invalid exception artifact configuration');
             const root = realpathSync(options.privateRoot);
             publicDir = resolveOutputPath(path.resolve(config.root, config.build.outDir));
             // Require an existing private root outside the repository and every published directory.
-            for (const forbidden of [path.resolve(import.meta.dirname, '../../..'), realpathSync(config.root), publicDir]) {
+            for (const forbidden of [repositoryRoot, realpathSync(config.root), publicDir]) {
                 if (root === forbidden || root.startsWith(path.join(forbidden, path.sep))) throw new Error('Exception artifacts require a private directory outside the build tree');
             }
             if ((statSync(root).mode & 0o077) !== 0) throw new Error('Exception artifact directory must be owner-only');

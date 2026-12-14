@@ -56,12 +56,9 @@ it('requires a UUID before using a chunk debug ID as an archive filename', async
 });
 
 it('keeps maps outside distributable assets and resolves real generated coordinates using the private map', async () => {
-    const tmp = mkdtempSync(path.join(os.tmpdir(), 'errors-build-'));
+    const root = mkdtempSync(path.join(import.meta.dirname, 'errors-build-'));
+    const privateRoot = mkdtempSync(path.join(os.tmpdir(), 'errors-maps-'));
     try {
-        const root = path.join(tmp, 'app');
-        const privateRoot = path.join(tmp, 'maps');
-        mkdirSync(root);
-        mkdirSync(privateRoot, { mode: 0o700 });
         writeFileSync(path.join(root, 'entry.js'), [
             'export function one() { throw new TypeError("canary-one"); }',
             'export function two() { throw new TypeError("canary-two"); }',
@@ -101,6 +98,8 @@ it('keeps maps outside distributable assets and resolves real generated coordina
         expect(readFileSync(path.join(archive, `${artifact}.js`), 'utf8')).toContain(code);
         const map: SourceMapPayload & { debug_id: string } = JSON.parse(readFileSync(path.join(archive, `${artifact}.js.map`), 'utf8'));
         expect(map.debug_id).toBe(artifact);
+        expect(map.sources).toEqual([`frontend/shared/vite-config/${path.basename(root)}/entry.js`]);
+        expect(map.sourcesContent).toEqual([readFileSync(path.join(root, 'entry.js'), 'utf8')]);
         const decoder = new SourceMap(map);
         expect(envelopes).toHaveLength(3);
         const groups: string[][] = [];
@@ -121,6 +120,7 @@ it('keeps maps outside distributable assets and resolves real generated coordina
         expect(groups[0]).toEqual(groups[2]);
         expect(groups[0]).not.toEqual(groups[1]);
     } finally {
-        rmSync(tmp, { recursive: true, force: true });
+        rmSync(root, { recursive: true, force: true });
+        rmSync(privateRoot, { recursive: true, force: true });
     }
 });
