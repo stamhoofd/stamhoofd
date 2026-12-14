@@ -1,7 +1,10 @@
 import {
     BelcotaxApiLog,
     BelcotaxApiLogAction,
+    BelcotaxConnection,
     BelcotaxOidcLogin,
+    BelcotaxSubmission,
+    OrganizationFactory,
     UserFactory,
 } from '@stamhoofd/models';
 import { deleteOldBelcotaxApiLogs } from './delete-old-belcotax-api-logs.js';
@@ -59,5 +62,32 @@ describe('Cron.deleteOldBelcotaxApiLogs', () => {
 
         expect(await BelcotaxOidcLogin.getByID(expired.id)).toBeUndefined();
         expect(await BelcotaxOidcLogin.getByID(pending.id)).toBeDefined();
+    });
+
+    test('keeps submissions for 12 months', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const connection = new BelcotaxConnection();
+        connection.organizationId = organization.id;
+        connection.companyNumber = '0662348959';
+        connection.validUntil = new Date(2027, 2, 20);
+        await connection.save();
+
+        async function createSubmission(createdAt: Date) {
+            const submission = new BelcotaxSubmission();
+            submission.connectionId = connection.id;
+            submission.organizationId = organization.id;
+            submission.createdAt = createdAt;
+            await submission.save();
+            return submission;
+        }
+        const old = await createSubmission(new Date(2026, 2, 11));
+        const recent = await createSubmission(new Date(2026, 2, 13));
+
+        // Another day than the other tests: the cron runs once a day
+        vi.useFakeTimers({ now: new Date(2027, 2, 12, 4, 30), toFake: ['Date'] });
+        await deleteOldBelcotaxApiLogs();
+
+        expect(await BelcotaxSubmission.getByID(old.id)).toBeUndefined();
+        expect(await BelcotaxSubmission.getByID(recent.id)).toBeDefined();
     });
 });

@@ -1,0 +1,21 @@
+CREATE TABLE `belcotax_submissions` (
+  `id` varchar(36) NOT NULL,
+  `connectionId` varchar(36) NOT NULL,
+  `organizationId` varchar(36) DEFAULT NULL,
+  `userId` varchar(36) DEFAULT NULL,
+  `status` varchar(36) NOT NULL,
+  `bulkId` varchar(255) DEFAULT NULL,
+  `documents` json NOT NULL,
+  `errorMessage` text,
+  `lastPolledAt` datetime DEFAULT NULL,
+  `finishedAt` datetime DEFAULT NULL,
+  `createdAt` datetime NOT NULL,
+  `updatedAt` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `connectionId_status` (`connectionId`,`status`),
+  KEY `status` (`status`),
+  KEY `createdAt` (`createdAt`),
+  CONSTRAINT `belcotax_submissions_ibfk_1` FOREIGN KEY (`connectionId`) REFERENCES `belcotax_connections` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `belcotax_submissions_ibfk_2` FOREIGN KEY (`organizationId`) REFERENCES `organizations` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `belcotax_submissions_ibfk_3` FOREIGN KEY (`userId`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
