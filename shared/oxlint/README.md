@@ -35,8 +35,8 @@ is renamed; retain the justification.
 
 The renderer remains entirely on ESLint because the pinned type-aware backend
 reports an async `Promise.finally` callback differently from typescript-eslint.
-`shared/object-differ` also retains ESLint: tsgolint rejects its test setup files
-outside `rootDir`. Neither check is disabled or bypassed to force migration.
+`shared/object-differ` also retains ESLint. Its test setup files were previously
+outside `rootDir`; recheck them with tsgolint before migrating.
 
 ## Migrating another package
 

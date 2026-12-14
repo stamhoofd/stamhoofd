@@ -1,8 +1,35 @@
+/**
+ * Checks the audit entries callers receive through the public API, including
+ * how nested edits retain their field paths and enum values retain their types.
+ *
+ * @module
+ */
+
 import { ArrayDecoder, EnumDecoder } from '@stamhoofd/common-encoding';
 import { AuditLogPatchItem, AuditLogPatchItemType, AuditLogReplacement, AuditLogReplacementType, BaseOrganization, EventNotification, EventNotificationStatus, MemberDetails, Parent } from '@stamhoofd/structures';
-import { ObjectDiffer } from './ObjectDiffer.js';
+import { ObjectDiffer, transformValueForDiff } from './index.js';
 
 describe('ObjectDiffer', () => {
+    test('Only explicit removals are reported for plain object fields', () => {
+        const original = { firstName: 'Simon', lastName: 'Tester' };
+
+        expect(ObjectDiffer.diff(original, {})).toEqual([]);
+        expect(ObjectDiffer.diff(original, { lastName: null })).toEqual([
+            AuditLogPatchItem.create({
+                type: AuditLogPatchItemType.Removed,
+                key: AuditLogReplacement.key('lastName'),
+                oldValue: AuditLogReplacement.string('Tester'),
+            }),
+        ]);
+    });
+
+    test('Custom projections determine whether a change is visible', () => {
+        const original = { transformForDiff: () => 'Simon' };
+
+        expect(transformValueForDiff(original)).toBe('Simon');
+        expect(ObjectDiffer.diff(original, 'Simon')).toEqual([]);
+    });
+
     test('Changing a string field', () => {
         const a = MemberDetails.create({
             firstName: 'Simon',
