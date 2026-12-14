@@ -48,6 +48,9 @@
                                 <h3 class="style-title-list">
                                     {{ getRowName(row) }}
                                 </h3>
+                                <p v-if="row.action === DataRetentionAction.DeleteUnregistered" class="style-description-small">
+                                    {{ $t('Leden die nooit ingeschreven waren, bijvoorbeeld door een onvoltooide inschrijving. Ze staan daarom niet in je ledenlijst.') }}
+                                </p>
                                 <template #right>
                                     <span class="style-description-small">{{ Formatter.integer(row.count) }}</span>
                                     <span class="icon arrow-right-small gray" />
@@ -105,7 +108,7 @@
 <script lang="ts" setup>
 import { ComponentWithProperties, useShow } from '@stamhoofd/browser-navigation';
 import type { DataRetentionPlanCancelledCount, DataRetentionPlanCount, DataRetentionPlanHeldCount, DataRetentionPlanSummary, StamhoofdFilter } from '@stamhoofd/structures';
-import { DataRetentionObjectType, getDataRetentionCancelReasonName, getDataRetentionHoldReasonName, getDataRetentionPlanCountName, parseDataRetentionAuditLogTypeKey } from '@stamhoofd/structures';
+import { DataRetentionAction, DataRetentionObjectType, getDataRetentionCancelReasonName, getDataRetentionHoldReasonName, getDataRetentionPlanCountName, parseDataRetentionAuditLogTypeKey } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, onMounted, ref } from 'vue';
 

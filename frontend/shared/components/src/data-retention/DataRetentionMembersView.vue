@@ -20,6 +20,9 @@
                 {{ $t('Nooit. Inschrijvingen, aansluitingen en documenten blijven bij het geanonimiseerde lid.') }}
             </p>
             <STErrorsInput v-if="deleteMonths === null" :error-fields="getDataRetentionErrorField(DataRetentionKey.MemberDeletion)" :error-box="errors.errorBox" />
+            <p class="style-description-small">
+                {{ $t('Leden die nooit ingeschreven waren, bijvoorbeeld door een onvoltooide inschrijving, worden altijd verwijderd {term} nadat ze aangemaakt zijn. Ze staan niet in je ledenlijst.', { term: formatDataRetentionMonths(DATA_RETENTION_UNREGISTERED_MEMBER_MONTHS) }) }}
+            </p>
 
             <hr>
             <h2>{{ $t('Sneller wissen') }}</h2>
@@ -72,6 +75,7 @@ import { usePop } from '@stamhoofd/browser-navigation';
 import type { DataRetentionSettings } from '@stamhoofd/structures';
 import {
     canSetDataRetentionTerm,
+    DATA_RETENTION_UNREGISTERED_MEMBER_MONTHS,
     DataRetentionKey,
     DataRetentionMemberField,
     formatDataRetentionMonths,
