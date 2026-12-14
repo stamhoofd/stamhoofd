@@ -1,4 +1,9 @@
-import { BelcotaxConnection, Document, DocumentTemplate } from '@stamhoofd/models';
+import {
+    BelcotaxConnection,
+    BelcotaxSubmission,
+    Document,
+    DocumentTemplate,
+} from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
 import { DocumentStatus } from '@stamhoofd/structures';
 import { BelcotaxTemplateStatus } from '@stamhoofd/structures/belcotax/BelcotaxTemplateStatus.js';
@@ -145,11 +150,23 @@ export class BelcotaxDocumentStateService {
             ).length;
         }
 
+        const templateIssues = this.isExpectedInBelcotax(template)
+            ? BelcotaxJsonlService.getTemplateIssues({
+                  id: template.id,
+                  year: template.year,
+                  fieldAnswers: template.settings.fieldAnswers,
+              })
+            : [];
+
         const connection = await BelcotaxConnection.getForTemplate(template);
         return BelcotaxTemplateStatus.create({
             pendingCount,
             problemCount,
+            templateIssues: templateIssues.map((issue) => issue.message),
             connectionProblem: !connection || connection.hasAuthProblem,
+            submissionInProgress: connection
+                ? !!(await BelcotaxSubmission.getInProgress(connection.id))
+                : false,
         });
     }
 }

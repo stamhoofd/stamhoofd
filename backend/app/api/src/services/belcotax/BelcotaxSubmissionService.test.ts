@@ -504,6 +504,9 @@ describe('BelcotaxSubmissionService', () => {
         await makeOlder(unfinished, 2 * hour);
 
         expect(await BelcotaxSubmission.getInProgress(connection.id)).toBeNull();
+        expect(await BelcotaxDocumentStateService.getTemplateStatus(template)).toMatchObject({
+            submissionInProgress: false,
+        });
 
         const submission = await submitAndAccept();
         await unfinished.refresh();

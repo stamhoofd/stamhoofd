@@ -40,30 +40,37 @@ export class GetDocumentTemplateBelcotaxEndpoint extends Endpoint<
     }
 
     async handle(request: DecodedRequest<Params, Query, Body>) {
-        const organization = await Context.setOrganizationScope();
-        await Context.authenticate();
-
-        if (!(await Context.auth.canManageDocuments(organization.id))) {
-            throw Context.auth.error();
-        }
-
-        const template = await DocumentTemplate.getByID(request.params.id);
-        if (!template || !(await Context.auth.canAccessDocumentTemplate(template))) {
-            throw Context.auth.notFoundOrNoAccess($t('%EK'));
-        }
-
-        if (
-            !(await Context.checkFeatureFlag(BelcotaxFeatureFlag)) ||
-            !BelcotaxDocumentStateService.isSentToBelcotax(template)
-        ) {
-            throw new SimpleError({
-                code: 'not_available',
-                message: 'This template is not sent to the Belcotax API',
-                human: $t('Deze attesten worden niet via Stamhoofd naar Belcotax verstuurd.'),
-                statusCode: 400,
-            });
-        }
-
+        const template = await getBelcotaxTemplate(request.params.id);
         return new Response(await BelcotaxDocumentStateService.getTemplateStatus(template));
     }
+}
+
+/**
+ * A fiscal template this administrator can access, whose documents are sent to the Belcotax API
+ */
+export async function getBelcotaxTemplate(id: string) {
+    const organization = await Context.setOrganizationScope();
+    await Context.authenticate();
+
+    if (!(await Context.auth.canManageDocuments(organization.id))) {
+        throw Context.auth.error();
+    }
+
+    const template = await DocumentTemplate.getByID(id);
+    if (!template || !(await Context.auth.canAccessDocumentTemplate(template))) {
+        throw Context.auth.notFoundOrNoAccess($t('%EK'));
+    }
+
+    if (
+        !(await Context.checkFeatureFlag(BelcotaxFeatureFlag)) ||
+        !BelcotaxDocumentStateService.isSentToBelcotax(template)
+    ) {
+        throw new SimpleError({
+            code: 'not_available',
+            message: 'This template is not sent to the Belcotax API',
+            human: $t('Deze attesten worden niet via Stamhoofd naar Belcotax verstuurd.'),
+            statusCode: 400,
+        });
+    }
+    return template;
 }
