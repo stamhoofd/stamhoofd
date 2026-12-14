@@ -7,7 +7,7 @@ description: Publish released security fixes from the `private` branch of the pr
 
 Security fixes are merged into the `private` branch of the private repository
 `stamhoofd/stamhoofd-private` (git remote `private`; see the `security-fix-commit` skill). The
-user rebases that branch onto `main` and runs `pnpm run ship:private` on it to make a private
+user rebases that branch onto `main` and runs `stam release --private` on it to make a private
 release: version commit and tag go to the private repository only, without npm or a GitHub release.
 This skill publishes the released fixes on `origin/main`, then completes those releases on npm and
 GitHub.
@@ -133,7 +133,7 @@ remove `$WT` if it exists and redo step 4 (it then takes the cherry-pick path). 
 
 ## 6. Publish the releases to npm and GitHub
 
-This is what `pnpm run ship:private` skipped. Handle each private-only release tag, oldest first, so
+This is what `stam release --private` skipped. Handle each private-only release tag, oldest first, so
 the newest one ends up as npm `latest` and as the latest GitHub release. Run from the repository
 root (`stam` needs the built CLI; run `pnpm run build:shared` first if it fails).
 
@@ -147,29 +147,27 @@ for T in $(awk '$1 ~ /^private\//{sub("^private/", "", $1); print $1}' "$OUT/tag
   git push origin "refs/tags/$T" || break
   git cat-file -e "$T:.github/workflows/release.yml" \
     || { echo "$T predates the Release workflow: publish it by hand (see below)"; break; }
-  pnpm run stam release npm --tag "$T" || break
-  pnpm run stam release publish --tag "$T" || break
+  stam release --tag "$T" --yes || break
 done
 ```
 
 - The `merge-tree` check must pass: pushing a tag makes all of its code public, so everything in it
   must already be on `origin/main`. If it fails, stop and ask; don't push that tag.
 - Pushing the tag to `origin` starts the Release workflow (`.github/workflows/release.yml`), which
-  publishes the tag to npm with trusted publishing, without a one-time password. `stam release npm`
+  publishes the tag to npm with trusted publishing, without a one-time password. `stam release --tag "$T"`
   waits for that run, so the next tag is only pushed afterwards: npm `latest` follows the publish
   order, and GitHub skips a queued run when a newer one is waiting.
 - A tag made before the Release workflow existed (lerna) has no `release.yml`, so pushing it starts
-  nothing and `stam release npm` cannot run it. Publish such a tag by hand, once: check it out in a
+  nothing and `stam release --only npm` cannot run it. Publish such a tag by hand, once: check it out in a
   worktree, `pnpm install --frozen-lockfile && pnpm run build:shared && pnpm run build:backend:apps`,
   then `npm login` and `pnpm -r publish --access public --no-git-checks`. Ask the user to do this,
-  because it needs their npm 2FA. Then run `pnpm run stam release publish --tag <tag>` for it: a rerun
+  because it needs their npm 2FA. Then run `stam release --tag <tag> --only github,slack` for it: a rerun
   of the loop skips the tag, because it is already on `origin`.
-- `stam release publish` creates the GitHub release on `origin` (it reads the `origin` URL) and
-  announces it in Slack, like `pnpm run ship` does for public releases.
+- `stam release --tag <tag>` creates the GitHub release on `origin` (it reads the `origin` URL) and
+  announces it in Slack, like `stam release` does for public releases.
 - On any failure: stop, report which tags were done, and leave the rest. Rerunning this step skips
   tags that are already on `origin`. For a tag pushed but not yet on npm or GitHub, run
-  `pnpm run stam release npm --rerun --tag <tag>` (reruns the Release workflow) and
-  `pnpm run stam release publish --tag <tag>` by hand.
+  `stam release --tag <tag>` and review the remaining steps.
 
 ## 7. Clean up
 

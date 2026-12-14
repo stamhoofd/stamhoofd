@@ -1,24 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { run } from '../../runtime/command-runner.js';
-import { execResult } from '../../runtime/process.js';
-import { listReleasePackages } from '../../runtime/release-version.js';
-import ReleaseTrust from './trust.js';
+import { run } from './command-runner.js';
+import { execResult } from './process.js';
+import { listReleasePackages } from './release-version.js';
+import { configureTrust } from './release-trust.js';
 
-vi.mock('../../runtime/command-runner.js', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('../../runtime/command-runner.js')>()),
+vi.mock('./command-runner.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('./command-runner.js')>()),
     run: vi.fn(),
 }));
-vi.mock('../../runtime/process.js', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('../../runtime/process.js')>()),
+vi.mock('./process.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('./process.js')>()),
     execResult: vi.fn(),
 }));
-vi.mock('../../runtime/release-version.js', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('../../runtime/release-version.js')>()),
+vi.mock('./release-version.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('./release-version.js')>()),
     listReleasePackages: vi.fn(),
 }));
 vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn() }));
 
-describe('ReleaseTrust command', () => {
+describe('configureTrust', () => {
     const published = new Set(['@stamhoofd/structures', '@stamhoofd/utility']);
 
     beforeEach(() => {
@@ -44,22 +44,12 @@ describe('ReleaseTrust command', () => {
     });
     afterEach(() => vi.unstubAllGlobals());
 
-    function command(packages: string[], dryRun = false) {
-        const instance = Object.create(ReleaseTrust.prototype) as ReleaseTrust;
-        (instance as any).parseWithContext = vi.fn().mockResolvedValue({
-            argv: packages,
-            flags: { 'dry-run': dryRun },
-            context: { rootDir: '/repo' },
-        });
-        return instance;
-    }
-
     function trustCalls() {
         return vi.mocked(execResult).mock.calls.map(([, args]) => args[2]);
     }
 
     it('configures every public package that exists on npm', async () => {
-        await command([]).run();
+        await configureTrust('/repo', [], false);
 
         expect(trustCalls()).toEqual(['@stamhoofd/structures', '@stamhoofd/utility']);
         expect(vi.mocked(execResult).mock.calls[0][1]).toEqual([
@@ -78,20 +68,20 @@ describe('ReleaseTrust command', () => {
     });
 
     it('only configures the named packages', async () => {
-        await command(['@stamhoofd/utility']).run();
+        await configureTrust('/repo', ['@stamhoofd/utility'], false);
 
         expect(trustCalls()).toEqual(['@stamhoofd/utility']);
     });
 
     it('rejects a package that is not a public workspace package', async () => {
-        await expect(command(['@stamhoofd/web-app']).run()).rejects.toThrow(
+        await expect(configureTrust('/repo', ['@stamhoofd/web-app'], false)).rejects.toThrow(
             'Not a public workspace package',
         );
         expect(trustCalls()).toEqual([]);
     });
 
     it('does not call npm in a dry run', async () => {
-        await command([], true).run();
+        await configureTrust('/repo', [], true);
 
         expect(run).not.toHaveBeenCalled();
         expect(execResult).not.toHaveBeenCalled();
@@ -100,7 +90,7 @@ describe('ReleaseTrust command', () => {
     it('requires npm 11.15 or later', async () => {
         vi.mocked(run).mockResolvedValue({ stdout: '10.9.9\n', stderr: '', status: 0 } as any);
 
-        await expect(command([]).run()).rejects.toThrow('npm 11.15.0 or later');
+        await expect(configureTrust('/repo', [], false)).rejects.toThrow('npm 11.15.0 or later');
         expect(trustCalls()).toEqual([]);
     });
 
@@ -111,7 +101,7 @@ describe('ReleaseTrust command', () => {
             stderr: '',
         })) as typeof execResult);
 
-        await expect(command([]).run()).rejects.toThrow('@stamhoofd/structures');
+        await expect(configureTrust('/repo', [], false)).rejects.toThrow('@stamhoofd/structures');
 
         expect(trustCalls()).toEqual(['@stamhoofd/structures', '@stamhoofd/utility']);
     });

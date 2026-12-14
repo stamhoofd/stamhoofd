@@ -9,7 +9,7 @@ Security fixes are collected on the `private` branch of the private repository
 `stamhoofd/stamhoofd-private` (git remote `private`), released from there, and published on the
 public `origin` remote (`stamhoofd/stamhoofd`, branch `main`) later. Every fix arrives as a pull
 request on the private repository, so one release can contain several fixes. The user releases by
-rebasing `private` onto `main` and running `pnpm run ship:private` on it: version commit and tag go
+rebasing `private` onto `main` and running `stam release --private` on it: version commit and tag go
 to the private repository only, without npm or a GitHub release. Nothing about an unpublished
 vulnerability may reach a public place.
 

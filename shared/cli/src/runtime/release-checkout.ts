@@ -178,7 +178,7 @@ export async function assertReleaseVersionAvailable(
     }
 }
 
-const higherVersionHint = 'pass a higher version (stam release version <major.minor.patch>)';
+const higherVersionHint = 'pass a higher version (stam release <major.minor.patch>)';
 
 function existingTagHint(remote: string, target: string, branch: string | undefined): string {
     if (remote === 'origin' && target === 'private') {

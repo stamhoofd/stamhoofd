@@ -409,10 +409,7 @@ The CLI uses an always-on local sampler; remote export remains opt-in.
 | Checks       | `pnpm stam check lint`                 | Run each package's owning linter across the monorepo.                          |
 | Checks       | `pnpm stam check typecheck`            | Run TypeScript checks across the monorepo.                                     |
 | Checks       | `pnpm stam check all`                  | Run formatting, lint, and TypeScript checks.                                   |
-| Release      | `pnpm stam release bump-structures`    | Replace `...NextVersion` by the next structures version and bump `Version.ts`. |
-| Release      | `pnpm stam release version`            | Give every public package the next version, then commit, tag and push it.      |
-| Release      | `pnpm stam release npm`                | Follow (or start) the Release workflow run that publishes a tag to npm.        |
-| Release      | `pnpm stam release trust`              | Configure npm trusted publishing for the public packages.                      |
+| Release      | `stam release`                         | Select release steps, publish a new version or resume a release.               |
 | Translations | `pnpm stam translate`                  | Show translation help; never modify files without a subcommand.                |
 | Translations | `pnpm stam translate auto`             | Replace keys, clean up translations, and machine-translate.                    |
 | Translations | `pnpm stam translate manual keys`      | Replace translation keys.                                                      |
@@ -431,38 +428,46 @@ The CLI uses an always-on local sampler; remote export remains opt-in.
 The `setup privileged-ports` and `setup caddy` actions accept `--dry-run` to preview
 commands and `--yes` to skip confirmation, matching the interactive setup repairs.
 
-Structures releases require a clean Git/JJ checkout on `main`, synchronized with
-`origin/main` after fetching. In JJ, use an empty working commit directly above
-`main`. The shared `inspectCheckout` and `assertReleaseTag` exports also support
+The shared `inspectCheckout` and `assertReleaseTag` exports also support
 DevOps release-tag validation; tag validation does not require a particular branch.
 
 ### Releases
 
-`pnpm ship` releases a new version:
+Run `stam release` from a clean Git or colocated JJ checkout of `main`. In JJ, use an empty working commit directly above the bookmark. Local commits ahead of `origin/main` are included; a checkout behind or diverged from the remote is rejected.
 
-1. `stam release bump-structures` replaces `...NextVersion` and commits the structures version.
-2. `stam release version` asks for patch, minor or major, writes that version to the root `package.json` and to every public workspace package, commits it as `v<version>`, tags it and pushes the branch and the tag atomically. It needs a clean Git or colocated JJ checkout of the release branch (`main` for `origin`, `private` for `private`) that is not behind the remote, and a version that neither remote has tagged yet.
-3. `stam release npm` follows the Release workflow that the tag started, and fails when it fails.
-4. `stam release publish` creates the GitHub release and announces it in Slack.
+```sh
+stam release                                 # choose steps and version, then confirm
+stam release minor --dry-run                 # inspect without preparing or publishing
+stam release patch --skip translations,slack
+stam release 2.164.0 --yes                   # no prompts, including for paid translation
+stam release --only translations,structures  # prepare local commits without pushing
+stam release --resume                        # review unfinished steps
+stam release --only npm                      # publish a deferred version
+stam release --tag v2.164.0                  # finish a specific public tag
+stam release --notes --no-translate          # preview pending notes without AI
+stam release --private                       # only structures and version, on private/private
+```
 
-In JJ, start with an empty working commit directly above the release bookmark. The structures bump advances the bookmark locally. If the version push fails, retry `pnpm stam release version` from there, followed by `pnpm stam release npm` and `pnpm stam release publish` for a public release.
+Use space to toggle steps. `--skip` and `--only` take a comma-separated list of `translations`, `structures`, `version`, `npm`, `github`, `slack`. Skipping `version` stops a new release after preparation. Skipping `github` also skips Slack unless the release already exists. The wizard asks you to review generated translations before committing, replaces pending `...NextVersion` fields in a separate commit, then versions the root and every public package. It pushes all commits and the annotated tag atomically. Neither configured release remote may already have that version. Private releases do not run translation or publishing steps.
 
-The Release workflow (`.github/workflows/release.yml`) builds the packages and runs `pnpm -r publish` with npm trusted publishing, so nobody needs an npm token or one-time password, and npm adds provenance. Only the public repository publishes, and only from the `npm` GitHub environment. The tag is public before the workflow builds it; when the build fails, fix it and release a patch version. `pnpm ship:fix` starts the workflow again for the current version (versions already on npm are skipped) and publishes the release notes again. `pnpm ship:private` versions and tags on the `private` remote; that tag is published once it reaches `origin`.
+Run `stam release` again after an interruption. Before the tag is pushed, local preparation commits are retained; review any uncommitted changes first. A local Git config entry records the last translated tree so an unchanged checkout can skip translation. Use `--resume` to finish the existing tag for the root `package.json` version, even after more commits. The wizard checks the Release workflow, GitHub release and Slack announcement receipt. It follows running workflows and can retry failed ones without bumping again. If Slack delivery is unverified on an existing release, explicitly select Slack to send it. GitHub notes require a public tag; Slack requires published notes.
 
-All public packages share the root version; private packages keep their own. A test checks that every public package has the root version and a `repository` field. To add a public package, give it a `repository` field, publish it once by hand (npm only accepts a trusted publisher for a package that exists), then run `pnpm stam release trust <name>`.
+The Release workflow (`.github/workflows/release.yml`) builds the packages and runs `pnpm -r publish` with npm trusted publishing and provenance. Only the public repository publishes, from the `npm` GitHub environment. Deselecting npm records `Stamhoofd-Skip-Npm: true` on the version commit so the tag push defers publishing. A later manual workflow dispatch publishes that tag. If the build needs a code change, fix it and release a patch instead.
+
+All public packages share the root version; private packages keep their own. A test checks that every public package has the root version and a `repository` field. To add a public package, give it a `repository` field, publish it once by hand (npm only accepts a trusted publisher for a package that exists), then run `stam release --trust --package <name>`.
 
 Setting up publishing once:
 
 1. In the GitHub repository settings, create the `npm` environment and limit its deployment branches and tags to `v*` tags. Optionally require a reviewer, or limit who can create `v*` tags with a tag ruleset: anyone who can push such a tag can publish.
-2. Publish the packages that are not on npm yet once by hand, after `npm login`. `pnpm stam release trust --dry-run` lists them with the command to run.
-3. Run `pnpm stam release trust` (npm 11.15 or later, logged in with 2FA) to let the Release workflow publish every package.
+2. Publish the packages that are not on npm yet once by hand, after `npm login`. `stam release --trust --dry-run` lists them with the command to run.
+3. Run `stam release --trust` (npm 11.15 or later, logged in with 2FA) to let the Release workflow publish every package.
 4. Optionally set every package to "Require two-factor authentication and disallow tokens" on npmjs.com; trusted publishing keeps working.
 
 ### Translations
 
-During development, write Dutch `$t('Opslaan')` strings and commit them unchanged. Do not manually edit `shared/locales/src/nl.json`. Before releasing, a maintainer runs `pnpm stam translate auto`, reviews the generated changes, and commits them separately.
+During development, write Dutch `$t('Opslaan')` strings and commit them unchanged. Do not manually edit `shared/locales/src/nl.json`. The release wizard prepares translations. To do this separately, run `pnpm stam translate auto`, review and commit the generated changes, then release with `--skip translations`.
 
-The automatic flow runs keys → cleanup → machine. Use `--locale fr --locale en` to select languages, `--provider openai` to choose a provider, or `--no-machine` to prepare keys without AI requests. Each stage is also available under `translate manual`.
+The automatic flow runs keys → cleanup → format rewritten source files → machine. The release wizard and translation commands use the same formatters as `stam check format --fix`, scoped to files rewritten by translation. Use `--locale fr --locale en` to select languages, `--provider openai` to choose a provider, or `--no-machine` to prepare keys without AI requests. Each stage is also available under `translate manual`.
 
 The CLI shows spinners for key registration, locale builds, duplicate merging, unused-key removal, and machine translation. Long scans report file/key counts; machine translation reports the namespace, locale, and completed batches. Unused-key cleanup scans sources once for all languages, then cleans translation files; its overall percentage counts completed source and translation files across both phases. Completed steps show concise summaries, and noninteractive terminals receive plain step output. Manual key registration prints the next cleanup command; `auto` and `manual cleanup` already remove unused keys and do not ask you to run cleanup again. AI response bodies stay out of terminal output; prompt/result logs remain under `.development/i18n-uuid`.
 
@@ -478,7 +483,7 @@ Source migration and review are optional, not part of `auto`:
 
 ```bash
 pnpm stam translate manual source --changes --dry-run
-pnpm stam translate manual source --changes --prompt --fix
+pnpm stam translate manual source --changes --prompt
 pnpm stam translate manual review --dry-run
 pnpm stam translate manual review
 ```

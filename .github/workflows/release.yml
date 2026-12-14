@@ -1,6 +1,6 @@
-# Publishes every public workspace package to npm when `stam release version` pushes a version tag.
+# Publishes every public workspace package to npm when `stam release` pushes a version tag.
 # Authenticates with npm trusted publishing (OIDC), so no npm token is stored, and attaches provenance.
-# `stam release npm` follows (or starts) its run for a tag, and `--rerun` starts it again; versions already on npm are skipped.
+# `stam release --only npm` follows or retries the workflow; versions already on npm are skipped.
 
 name: Release
 
@@ -24,7 +24,7 @@ jobs:
         if: github.repository == 'stamhoofd/stamhoofd' && startsWith(github.ref, 'refs/tags/v')
         runs-on: ubuntu-latest
         timeout-minutes: 30
-        # npm only accepts this workflow in this environment (stam release trust); restrict it to v* tags in GitHub.
+        # npm only accepts this workflow in this environment (stam release --trust); restrict it to v* tags in GitHub.
         environment: npm
         permissions:
             contents: read
@@ -33,11 +33,31 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
+            - name: Check whether the release deferred npm publishing
+              id: plan
+              env:
+                  TAG: ${{ github.ref_name }}
+              run: |
+                  trailers=$(git log -1 --format='%(trailers:key=Stamhoofd-Skip-Npm,valueonly)')
+                  if [[ "$trailers" != "true" ]]; then exit 0; fi
+                  if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+                      echo 'deferred=true' >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+                  # Publishing an older deferred tag would move npm's latest backwards.
+                  latest=$(git ls-remote --tags --refs "https://github.com/$GITHUB_REPOSITORY.git" 'v*' |
+                      awk -F/ '$NF ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ {print $NF}' | sort -V | tail -1)
+                  if [[ "$TAG" != "$latest" ]]; then
+                      echo "::error::Cannot publish deferred $TAG: the newest release tag is $latest."
+                      exit 1
+                  fi
             # Without the shared store cache, which other workflows write: this job holds the npm publish token.
             - uses: ./.github/actions/setup
+              if: steps.plan.outputs.deferred != 'true'
               with:
                   cache: 'false'
             - name: Check that the tag matches the release version
+              if: steps.plan.outputs.deferred != 'true'
               env:
                   TAG: ${{ github.ref_name }}
               run: |
@@ -47,8 +67,10 @@ jobs:
                     exit 1
                   fi
             - name: Build
+              if: steps.plan.outputs.deferred != 'true'
               run: |
                   pnpm run build:shared --output-logs=errors-only
                   pnpm run build:backend:apps --output-logs=errors-only
             - name: Publish
+              if: steps.plan.outputs.deferred != 'true'
               run: pnpm --recursive publish --access public --no-git-checks

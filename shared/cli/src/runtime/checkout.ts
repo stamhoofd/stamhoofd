@@ -126,7 +126,7 @@ export async function assertReleaseTag(cwd: string, tag: string): Promise<void> 
             : await run('git', ['tag', '--points-at', checkout.revision], options);
     if (!stdout.trim().split('\n').includes(tag)) {
         throw new Error(
-            `Checkout does not match release tag ${tag}. Release a new version using \`pnpm --dir .. run ship\` before deploying.`,
+            `Checkout does not match release tag ${tag}. Release a new version using \`stam release\` before deploying.`,
         );
     }
 }

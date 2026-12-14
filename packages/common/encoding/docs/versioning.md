@@ -199,7 +199,7 @@ The version is only increased during a Stamhoofd release, to avoid conflicts whe
 
 `Version.ts` exports two numbers:
 
-- `ReleasedVersion`: the version of the latest release. Only the release command (`stam release bump-structures`) changes it.
+- `ReleasedVersion`: the version of the latest release. Only the structures step of `stam release` changes it.
 - `Version`: the version the code runs at. In `development` and `test` (`STAMHOOFD.environment`) this is `ReleasedVersion + 1`, so `...NextVersion` fields are active and their hooks run. In `production` and `staging` it equals `ReleasedVersion`, where those fields are still omitted on encode and ignored on decode. That is only until the release: once `ReleasedVersion` is bumped, production and staging include the fields too, at the bumped version.
 
 ```typescript
@@ -223,7 +223,7 @@ export class User extends AutoEncoder {
 
 The last two properties are type changes: see [Changing the type of a field](#changing-the-type-of-a-field).
 
-On release, `stam release bump-structures` replaces every `...NextVersion` inside a `@field(...)` decorator by `version: ReleasedVersion + 1` and bumps `ReleasedVersion`. Spreading `...NextVersion` into the options object of a helper call (such as `TranslatedString.field({ ...NextVersion })`) is supported; `...NextVersion` is only recognised inside a `@field(` decorator (comments and string literals are ignored), and test files (`*.test.ts`, `*.spec.ts`) are skipped so they keep testing the unreleased version. Run `pnpm stam release bump-structures --dry-run` to see which files would change.
+On release, `stam release` replaces every `...NextVersion` inside a `@field(...)` decorator by `version: ReleasedVersion + 1` and bumps `ReleasedVersion`. Spreading `...NextVersion` into the options object of a helper call (such as `TranslatedString.field({ ...NextVersion })`) is supported; `...NextVersion` is only recognised inside a `@field(` decorator (comments and string literals are ignored), and test files (`*.test.ts`, `*.spec.ts`) are skipped so they keep testing the unreleased version. Run `stam release --only structures --dry-run` to preview the version bump.
 
 After release, the example above looks like this:
 

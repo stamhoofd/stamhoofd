@@ -2,7 +2,7 @@
 //
 // WARNING: DO NOT EDIT THIS MANUALLY.
 // Use @field({ decoder: any, ...NextVersion }) in your code.
-// Only the release command (stam release bump-structures) changes ReleasedVersion.
+// Only the structures step of stam release changes ReleasedVersion.
 //
 // -------------------------------------------------------------
 
@@ -15,7 +15,7 @@ export const ReleasedVersion = 429;
  * Development and test run one version ahead of the latest release, so fields that are added or changed
  * with `...NextVersion` are already active there (including their `upgrade` and `downgrade` hooks).
  * Production and staging run at `ReleasedVersion`, where those fields are still omitted on encode and
- * ignored on decode. That lasts until the release: `stam release bump-structures` turns every
+ * ignored on decode. That lasts until the release: `stam release` turns every
  * `...NextVersion` into an explicit `version: ReleasedVersion + 1` and bumps `ReleasedVersion`, after
  * which production and staging include the fields too.
  *
