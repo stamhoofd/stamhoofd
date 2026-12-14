@@ -9,9 +9,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 const exec = promisify(execFile);
 const runner = fileURLToPath(new URL('../bin/format.mjs', import.meta.url));
 
-async function run(cwd, fix = false) {
+async function run(cwd, fix = false, files = []) {
     try {
-        return { ...await exec(process.execPath, [runner, ...(fix ? ['--fix'] : [])], { cwd }), code: 0 };
+        const args = [runner, ...(fix ? ['--fix'] : []), ...(files.length ? ['--', ...files] : [])];
+        return { ...await exec(process.execPath, args, { cwd }), code: 0 };
     } catch (error) {
         if (typeof error.code !== 'number') throw error;
         return error;
@@ -66,6 +67,22 @@ describe('formatting without semantic linting', { timeout: 15_000 }, () => {
         expect(result.code).toBe(1);
         expect(result.stdout).toContain('@stylistic/quotes');
         expect(await readFile(file, 'utf8')).toBe('const name = "Ada"\n');
+    });
+
+    it('formats only the specified source paths and ignores other tool formats', async () => {
+        const source = 'const name = "Ada"\n';
+        const target = 'View [a].ts';
+        const unrelated = 'View a.ts';
+        const html = 'invoice.hbs.html';
+        await writeFile(path.join(cwd, target), source);
+        await writeFile(path.join(cwd, unrelated), source);
+        await writeFile(path.join(cwd, html), '<p>{{ $t "Invoice" }}</p>');
+
+        const result = await run(cwd, true, [`./${target}`, `./${html}`]);
+
+        expect(result.code, result.stdout + result.stderr).toBe(0);
+        expect(await readFile(path.join(cwd, target), 'utf8')).toBe("const name = 'Ada';\n");
+        expect(await readFile(path.join(cwd, unrelated), 'utf8')).toBe(source);
     });
 
     it('still reports syntax errors', async () => {

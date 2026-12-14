@@ -212,16 +212,37 @@ export async function buildAll(context: CliContext): Promise<void> {
     );
 }
 
-export async function format(context: CliContext, fix: boolean, verbosity = RunVerbosity.Output) {
+export async function format(
+    context: Pick<CliContext, 'rootDir'>,
+    fix: boolean,
+    verbosity = RunVerbosity.Output,
+    files?: readonly string[],
+) {
+    if (files?.length === 0) return;
+    // Prefix paths so positional file names cannot be confused with options or exclude patterns.
+    const paths = files?.map((file) => `./${path.relative(context.rootDir, file)}`);
     const options: RunOptions = {
         cwd: context.rootDir,
         verbosity,
         output: verbosity === RunVerbosity.Output ? 'always' : 'on-failure',
     };
-    await run('pnpm', ['exec', 'oxfmt', fix ? '--write' : '--check'], options);
+    await run(
+        'pnpm',
+        [
+            'exec',
+            'oxfmt',
+            fix ? '--write' : '--check',
+            ...(paths ? ['--no-error-on-unmatched-pattern', '--', ...paths] : []),
+        ],
+        options,
+    );
     await run(
         'node',
-        [path.join(context.rootDir, 'shared/eslint/bin/format.mjs'), ...(fix ? ['--fix'] : [])],
+        [
+            path.join(context.rootDir, 'shared/eslint/bin/format.mjs'),
+            ...(fix ? ['--fix'] : []),
+            ...(paths ? ['--', ...paths] : []),
+        ],
         options,
     );
 }

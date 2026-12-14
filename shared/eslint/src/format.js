@@ -25,12 +25,14 @@ for (const file of readdirSync(sourceDir, { recursive: true }).filter(file => fi
 const version = hash.digest('hex');
 
 /** Retain each file's formatting configuration without running semantic rules or loading TS projects. */
-export function createFormattingESLint({ cwd, fix = false }) {
+export function createFormattingESLint({ cwd, fix = false, scoped = false }) {
     return new ESLint({
         cwd,
         concurrency: 'off',
         fix,
         fixTypes: ['layout'],
+        globInputPaths: !scoped,
+        warnIgnored: !scoped,
         cache: true,
         cacheLocation: path.join(cwd, '.cache/eslint-format'),
         cacheStrategy: 'content',

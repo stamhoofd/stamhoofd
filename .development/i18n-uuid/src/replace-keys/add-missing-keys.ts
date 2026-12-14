@@ -30,7 +30,7 @@ import type { ProgressCallback } from '../shared/progress.js';
  *
  * @returns the number of keys added to the default translation file
  */
-export async function addMissingKeys(onProgress?: ProgressCallback): Promise<number> {
+export async function addMissingKeys(onProgress?: ProgressCallback, onSourceWrite?: (file: string) => void): Promise<number> {
     const { filePath, translations } = getDefaultTranslations();
     const { missingKeys, filesWithMissingKeys } = await getMissingKeys(translations, onProgress);
 
@@ -74,7 +74,7 @@ export async function addMissingKeys(onProgress?: ProgressCallback): Promise<num
         writeTranslation(filePath, translations);
 
         // Replace the translations with the generated keys. Run multiple times because this sometimes fails
-        await replaceOccurrences(replacedKeys, Array.from(filesWithMissingKeys), onProgress);
+        await replaceOccurrences(replacedKeys, Array.from(filesWithMissingKeys), onProgress, onSourceWrite);
     }
     return missingKeys.size;
 }

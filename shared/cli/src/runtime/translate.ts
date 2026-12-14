@@ -9,24 +9,33 @@ import { globals } from 'i18n-uuid/globals';
 import { TranslationManager } from 'i18n-uuid/translation-manager';
 import { resolveTranslationApiKey } from './translation-credentials.js';
 import { translationStep } from './translation-progress.js';
+import { withTranslationSourceFormatting } from './translation-format.js';
 import { step } from './ux.js';
 
 export async function translateKeys(): Promise<void> {
+    await withTranslationSourceFormatting(registerTranslationKeys);
+}
+
+async function registerTranslationKeys(onSourceWrite: (file: string) => void): Promise<void> {
     await translationStep(
         'Register translation keys',
         async (onProgress) => {
-            const added = await replaceKeys(onProgress);
-            return added + (await replaceKeys(onProgress));
+            const added = await replaceKeys(onProgress, onSourceWrite);
+            return added + (await replaceKeys(onProgress, onSourceWrite));
         },
         (added) => `Registered ${added} new translation keys`,
     );
 }
 
 export async function translateCompress(): Promise<void> {
+    await withTranslationSourceFormatting(cleanupTranslationKeys);
+}
+
+async function cleanupTranslationKeys(onSourceWrite: (file: string) => void): Promise<void> {
     await buildTranslationLocales();
     await translationStep(
         'Merge duplicate translations',
-        mergeDuplicates,
+        (onProgress) => mergeDuplicates(onProgress, onSourceWrite),
         (count) => `Merged ${count} duplicate keys`,
     );
     await translationStep(
@@ -100,15 +109,22 @@ export async function translate(
         machine?: Parameters<typeof autoTranslate>[0];
         skipMachine?: boolean;
         onStage?: (stage: TranslationStage) => void;
+        onSourceWrite?: (file: string) => void;
     } = {},
 ): Promise<void> {
     if (!options.skipMachine) {
         await validateMachineTranslation(options.machine);
     }
-    options.onStage?.('keys');
-    await translateKeys();
-    options.onStage?.('cleanup');
-    await translateCompress();
+    await withTranslationSourceFormatting(async (formatFile) => {
+        const onSourceWrite = (file: string) => {
+            formatFile(file);
+            options.onSourceWrite?.(file);
+        };
+        options.onStage?.('keys');
+        await registerTranslationKeys(onSourceWrite);
+        options.onStage?.('cleanup');
+        await cleanupTranslationKeys(onSourceWrite);
+    });
     if (!options.skipMachine) {
         options.onStage?.('machine');
         await translateMachine(options.machine);

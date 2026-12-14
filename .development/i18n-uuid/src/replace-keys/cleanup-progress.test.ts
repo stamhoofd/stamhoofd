@@ -97,6 +97,18 @@ it('replaces adjacent, nested, and Handlebars duplicate usages in one source pas
     expect(fs.readFileSync).toHaveBeenCalledTimes(1);
 });
 
+it('reports only source files actually rewritten by duplicate cleanup', async () => {
+    vi.mocked(fs.readFileSync).mockReturnValueOnce("$t('%2')").mockReturnValue("$t('%1')");
+    const onSourceWrite = vi.fn();
+
+    expect(await mergeDuplicates(undefined, onSourceWrite)).toBe(1);
+    expect(onSourceWrite).toHaveBeenCalledExactlyOnceWith('source.ts');
+
+    onSourceWrite.mockClear();
+    expect(await mergeDuplicates(undefined, onSourceWrite)).toBe(1);
+    expect(onSourceWrite).not.toHaveBeenCalled();
+});
+
 it('reports unused-key scan progress, yields to the CLI, and returns a removal summary', async () => {
     let yielded = false;
     const scheduled = new Promise<void>(resolve => setImmediate(() => {

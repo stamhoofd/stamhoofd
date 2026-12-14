@@ -4,7 +4,7 @@ import { translateVueFiles } from './translate-vue-files.js';
 export interface ReplaceTextOptions {
     replaceChangesOnly?: boolean;
     doPrompt?: boolean;
-    doFix?: boolean;
+    onSourceWrite?: (file: string) => void;
     dryRun?: boolean;
     commitsToCompare?: [string, string];
     attributeWhiteList?: Set<string>;
@@ -16,7 +16,7 @@ export interface ReplaceTextArgs {
     attributes?: string[];
     dryRun?: boolean;
     prompt?: boolean;
-    fix?: boolean;
+    onSourceWrite?: (file: string) => void;
 }
 
 export class ReplaceText {
@@ -26,7 +26,7 @@ export class ReplaceText {
         this.options = {
             replaceChangesOnly: args.changes ?? false,
             doPrompt: args.prompt ?? false,
-            doFix: args.fix ?? false,
+            onSourceWrite: args.onSourceWrite,
             dryRun: args.dryRun ?? false,
             attributeWhiteList: args.attributes ? new Set(args.attributes) : undefined,
             commitsToCompare: this.getCommitsToCompare(args.commits),

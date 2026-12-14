@@ -1,7 +1,6 @@
 import chalk from 'chalk';
 import fs from 'fs';
 import { getFilesToSearch } from '../shared/get-files-to-search.js';
-import { eslintFormatter } from './eslint-formatter.js';
 import { fileCache } from './FileCache.js';
 import { getChangedFiles } from './git-helper.js';
 import type { TranslateVueFileOptions } from './translate-vue-template.js';
@@ -12,7 +11,7 @@ import { getTotalMatchCount, translateTypescript } from './typescript-translator
 interface TranslateVueFilesOptions {
     replaceChangesOnly?: boolean;
     doPrompt?: boolean;
-    doFix?: boolean;
+    onSourceWrite?: (file: string) => void;
     dryRun?: boolean;
 
     commitsToCompare?: [string, string];
@@ -69,7 +68,7 @@ export async function translateVueFiles(options: TranslateVueFilesOptions = {}) 
     }
 }
 
-type TranslateVueFileHelperOptions = Omit<TranslateVueFileOptions, 'replaceChangesOnly'> & { dryRun?: boolean; replaceChangesOnly?: boolean; doFix?: boolean };
+type TranslateVueFileHelperOptions = Omit<TranslateVueFileOptions, 'replaceChangesOnly'> & { dryRun?: boolean; replaceChangesOnly?: boolean; onSourceWrite?: (file: string) => void };
 
 export async function translateVueFileHelper(filePath: string, options: TranslateVueFileHelperOptions, fileProgress?: {
     current: number;
@@ -129,10 +128,7 @@ ${infoText}: `) + chalk.gray(filePath) + `
 
         if (!options.dryRun) {
             fs.writeFileSync(filePath, newFileContent);
-
-            if (options.doFix) {
-                await eslintFormatter.tryFixFile(filePath);
-            }
+            options.onSourceWrite?.(filePath);
         }
     }
 }

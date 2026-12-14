@@ -114,8 +114,60 @@ describe('translate pipeline', () => {
     it('skips machine translation when preparing translations offline', async () => {
         await translate({ skipMachine: true });
         expect(calls).toEqual(['keys', 'keys', 'build', 'merge', 'unused']);
+        expect(run).toHaveBeenCalledTimes(1);
         expect(autoTranslate).not.toHaveBeenCalled();
         expect(resolveTranslationApiKey).not.toHaveBeenCalled();
+    });
+
+    it('formats written source from all automatic stages once before machine translation', async () => {
+        const typescript = '/repo/shared/structures/src/a.ts';
+        const vue = '/repo/frontend/View with spaces.vue';
+        const registerKey: typeof replaceKeys = async (_progress, onSourceWrite) => {
+            onSourceWrite?.(typescript);
+            return 1;
+        };
+        vi.mocked(replaceKeys)
+            .mockImplementationOnce(registerKey)
+            .mockImplementationOnce(registerKey);
+        vi.mocked(mergeDuplicates).mockImplementationOnce(async (_progress, onSourceWrite) => {
+            onSourceWrite?.(typescript);
+            onSourceWrite?.(vue);
+            return 1;
+        });
+
+        await translate({ machine: { fake: true } });
+
+        const paths = ['./shared/structures/src/a.ts', './frontend/View with spaces.vue'];
+        expect(vi.mocked(run).mock.calls.map(([command, args]) => [command, args])).toEqual([
+            ['pnpm', ['--dir', 'shared/locales', 'run', 'build']],
+            [
+                'pnpm',
+                ['exec', 'oxfmt', '--write', '--no-error-on-unmatched-pattern', '--', ...paths],
+            ],
+            ['node', ['/repo/shared/eslint/bin/format.mjs', '--fix', '--', ...paths]],
+            ['pnpm', ['--dir', 'shared/locales', 'run', 'build']],
+        ]);
+        expect(vi.mocked(run).mock.invocationCallOrder[2]).toBeLessThan(
+            vi.mocked(autoTranslate).mock.invocationCallOrder[0],
+        );
+    });
+
+    it.each([
+        [translateKeys, replaceKeys],
+        [translateCompress, mergeDuplicates],
+    ] as const)('formats changed source when running %s on its own', async (stage, rewrite) => {
+        vi.mocked(rewrite).mockImplementationOnce(async (_progress, onSourceWrite) => {
+            onSourceWrite?.('/repo/changed.vue');
+            return 1;
+        });
+
+        await stage();
+
+        expect(run).toHaveBeenLastCalledWith(
+            'node',
+            ['/repo/shared/eslint/bin/format.mjs', '--fix', '--', './changed.vue'],
+            expect.anything(),
+        );
     });
 
     it('stops the remaining pipeline stages when a required build fails', async () => {

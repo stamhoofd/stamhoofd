@@ -11,7 +11,7 @@ export { decodeBase62, encodeBase62, isBase62 } from './base62.js';
 /**
  * Find translations that have the same translation for every language (machine translations are ignored because those are automatically generated and should resolve to the same value), and merge them.
  */
-export async function compressUuids(onProgress?: ProgressCallback) {
+export async function compressUuids(onProgress?: ProgressCallback, onSourceWrite?: (file: string) => void) {
     const translationsWithPath = getTranslationsWithPath();
 
     const usedKeys = new Set<string>();
@@ -70,7 +70,7 @@ export async function compressUuids(onProgress?: ProgressCallback) {
 
     // Also replace in all translation files
     // Run multiple times to avoid regex errors
-    await replaceOccurrences(merge, undefined, onProgress);
+    await replaceOccurrences(merge, undefined, onProgress, onSourceWrite);
 
     // Replace machine translations
     const manager = new TranslationManager();

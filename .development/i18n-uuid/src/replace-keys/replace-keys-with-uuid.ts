@@ -34,14 +34,15 @@ import type { ProgressCallback } from '../shared/progress.js';
  * - `$t('namespace.not a uuid')` → `$t('uuid2')`
  *
  */
-export async function replaceKeysWithUuid(onProgress?: ProgressCallback) {
+export async function replaceKeysWithUuid(onProgress?: ProgressCallback, onSourceWrite?: (file: string) => void) {
     const translationsWithPath = getTranslationsWithPath();
-    await replaceKeysWithUuidInTranslations(translationsWithPath, onProgress);
+    await replaceKeysWithUuidInTranslations(translationsWithPath, onProgress, onSourceWrite);
 }
 
 async function replaceKeysWithUuidInTranslations(
     translationsWithPath: Map<string, Map<string, unknown>>,
     onProgress?: ProgressCallback,
+    onSourceWrite?: (file: string) => void,
 ) {
     const keysToSkip = ['replacements', 'extends', 'consistent-words'];
     // oldKey, newKey
@@ -95,7 +96,7 @@ async function replaceKeysWithUuidInTranslations(
         }
     }
 
-    await replaceOccurrences(replacedKeys, undefined, onProgress);
+    await replaceOccurrences(replacedKeys, undefined, onProgress, onSourceWrite);
 }
 
 function isUuid(key: string) {
@@ -159,7 +160,12 @@ export function replaceOccurrencesInContent(content: string, replacedKeys: Map<s
     return newContent;
 }
 
-export async function replaceOccurrences(replacedKeys: Map<string, string>, files: string[] = getFilesToSearch(translatableFileTypes), onProgress?: ProgressCallback) {
+export async function replaceOccurrences(
+    replacedKeys: Map<string, string>,
+    files: string[] = getFilesToSearch(translatableFileTypes),
+    onProgress?: ProgressCallback,
+    onSourceWrite?: (file: string) => void,
+) {
     let completed = 0;
     await reportProgress(onProgress, { phase: 'replace', completed, total: files.length });
     if (replacedKeys.size === 0) return;
@@ -169,6 +175,7 @@ export async function replaceOccurrences(replacedKeys: Map<string, string>, file
 
         if (fileContent !== newContent) {
             fs.writeFileSync(file, newContent);
+            onSourceWrite?.(file);
         }
         await reportProgress(onProgress, { phase: 'replace', completed: ++completed, total: files.length });
     }

@@ -1,14 +1,15 @@
 import { Flags } from '@oclif/core';
 import { BaseCommand } from '../../../base-command.js';
 import { replaceText } from 'i18n-uuid/replace-text';
+import { withTranslationSourceFormatting } from '../../../runtime/translation-format.js';
 
 export default class TranslateSource extends BaseCommand {
     static summary = 'Wrap untranslated source text in $t(...)';
     static description =
-        'Optional source migration, not a stage of auto. This rewrites Vue and TypeScript text as translation calls without generating keys or making AI requests. Review and commit the Dutch strings with your source changes.';
+        'Optional source migration, not a stage of auto. This rewrites Vue and TypeScript text as translation calls and formats the rewritten files without generating keys or making AI requests. Review and commit the Dutch strings with your source changes.';
     static examples = [
         'stam translate manual source --changes --dry-run',
-        'stam translate manual source --changes --prompt --fix',
+        'stam translate manual source --changes --prompt',
     ];
     static flags = {
         changes: Flags.boolean({ char: 'c', description: 'Only process changed files and lines' }),
@@ -29,7 +30,8 @@ export default class TranslateSource extends BaseCommand {
         }),
         fix: Flags.boolean({
             char: 'f',
-            description: 'Run ESLint on changed files after applying replacements',
+            hidden: true,
+            description: 'Retained for compatibility; rewritten source files are always formatted',
         }),
     };
 
@@ -43,13 +45,15 @@ export default class TranslateSource extends BaseCommand {
                 '--prompt requires an interactive terminal. Use --dry-run to preview without prompts.',
             );
         }
-        await replaceText({
-            changes: flags.changes || Boolean(flags.commits),
-            commits: flags.commits,
-            attributes: flags['attribute-white-list'],
-            dryRun: flags['dry-run'],
-            prompt: flags.prompt && !flags['dry-run'],
-            fix: flags.fix,
-        });
+        await withTranslationSourceFormatting((onSourceWrite) =>
+            replaceText({
+                changes: flags.changes || Boolean(flags.commits),
+                commits: flags.commits,
+                attributes: flags['attribute-white-list'],
+                dryRun: flags['dry-run'],
+                prompt: flags.prompt && !flags['dry-run'],
+                onSourceWrite,
+            }),
+        );
     }
 }

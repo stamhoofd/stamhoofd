@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { globals } from './globals.js';
 
-export type FileTypeToSearch = 'vue' | 'typescript' | 'handlebars' | 'eslint';
+export type FileTypeToSearch = 'vue' | 'typescript' | 'handlebars';
 
 /**
  * File types that can contain `$t(...)` or `{{$t "..."}}` usages.
@@ -24,10 +24,6 @@ export function getFilesToSearch(types: FileTypeToSearch[]): string[] {
 
     if (types.includes('handlebars')) {
         includes.push(/\.hbs(\.html)?$/);
-    }
-
-    if (types.includes('eslint')) {
-        includes.push(/eslint\.config\.mjs$/);
     }
 
     const excludeDirectories = globals.I18NUUID_EXCLUDE_DIRS_ARRAY;

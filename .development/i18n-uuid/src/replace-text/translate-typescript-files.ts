@@ -3,7 +3,6 @@ import fs from 'fs';
 import path from 'node:path';
 import { getFilesToSearch } from '../shared/get-files-to-search.js';
 import { globals } from '../shared/globals.js';
-import { eslintFormatter } from './eslint-formatter.js';
 import { fileCache } from './FileCache.js';
 import { getChangedFiles } from './git-helper.js';
 import type { TypescriptTranslatorOptions } from './typescript-translator.js';
@@ -12,7 +11,7 @@ import { getTotalMatchCount, translateTypescript } from './typescript-translator
 interface TranslateTypescriptFilesOptions {
     replaceChangesOnly?: boolean;
     doPrompt?: boolean;
-    doFix?: boolean;
+    onSourceWrite?: (file: string) => void;
     dryRun?: boolean;
 
     commitsToCompare?: [string, string];
@@ -81,7 +80,7 @@ export interface TranslateTypescriptFileOptions {
     };
 }
 
-type TranslateTypescriptFileHelperOptions = Omit<TranslateTypescriptFileOptions, 'replaceChangesOnly'> & { dryRun?: boolean; replaceChangesOnly?: boolean; doFix?: boolean };
+type TranslateTypescriptFileHelperOptions = Omit<TranslateTypescriptFileOptions, 'replaceChangesOnly'> & { dryRun?: boolean; replaceChangesOnly?: boolean; onSourceWrite?: (file: string) => void };
 
 export async function translateTypescriptFileHelper(filePath: string, options: TranslateTypescriptFileHelperOptions, fileProgress?: {
     current: number;
@@ -124,10 +123,7 @@ ${infoText}: `) + chalk.gray(filePath) + `
 
         if (!options.dryRun) {
             fs.writeFileSync(filePath, translation);
-
-            if (options.doFix) {
-                await eslintFormatter.tryFixFile(filePath);
-            }
+            options.onSourceWrite?.(filePath);
         }
     }
 }

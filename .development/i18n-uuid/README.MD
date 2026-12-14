@@ -12,13 +12,13 @@ Before releasing, run from the repository root:
 pnpm stam translate auto
 ```
 
-This runs key registration → duplicate/unused-key cleanup → machine translation. Review and commit generated changes separately. Bare `translate` only shows help. Use `--locale fr`, `--provider openai`, `--no-machine`, or `--yes` as needed.
+This runs key registration → duplicate/unused-key cleanup → machine translation. The CLI formats source files rewritten by key registration and cleanup once, using the same formatter configuration as `stam check format`. The standalone rewriting commands format their source changes too. Locale dictionaries keep their generated format, and files not rewritten by translation are left alone. Review and commit generated changes separately. Bare `translate` only shows help. Use `--locale fr`, `--provider openai`, `--no-machine`, or `--yes` as needed.
 
 Individual stages are `translate manual keys`, `manual cleanup`, and `manual machine`. Optional source migration and unchanged-translation review are separate:
 
 ```bash
 pnpm stam translate manual source --changes --dry-run
-pnpm stam translate manual source --changes --prompt --fix
+pnpm stam translate manual source --changes --prompt
 pnpm stam translate manual review --dry-run
 pnpm stam translate manual review
 ```

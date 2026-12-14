@@ -30,6 +30,6 @@ it('forwards source options and makes previews noninteractive', async () => {
         attributes: ['title'],
         dryRun: true,
         prompt: false,
-        fix: true,
+        onSourceWrite: expect.any(Function),
     });
 });

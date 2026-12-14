@@ -1,5 +1,6 @@
 import { BaseCommand } from '../../../base-command.js';
 import { compressUuids } from 'i18n-uuid/compress-uuids';
+import { withTranslationSourceFormatting } from '../../../runtime/translation-format.js';
 import { translationStep } from '../../../runtime/translation-progress.js';
 
 export default class TranslateCompressUuids extends BaseCommand {
@@ -9,10 +10,12 @@ export default class TranslateCompressUuids extends BaseCommand {
 
     async run(): Promise<void> {
         await this.parse(TranslateCompressUuids);
-        await translationStep(
-            'Compress translation keys',
-            compressUuids,
-            (count) => `Compressed ${count} translation keys`,
-        );
+        await withTranslationSourceFormatting(async (onSourceWrite) => {
+            await translationStep(
+                'Compress translation keys',
+                (onProgress) => compressUuids(onProgress, onSourceWrite),
+                (count) => `Compressed ${count} translation keys`,
+            );
+        });
     }
 }
