@@ -16,6 +16,8 @@ Two things keep it that way:
 - Is it a new library? Then it switches the `library` preset on. ([B0](#b0-does-a-new-library-use-the-library-preset))
 - Did an entry point or the `exports` in `package.json` change? Then the public API changed: is
   every new name used by a caller? ([B1](#b1-is-each-public-name-needed))
+- Does each new comment tell you something you could not read from the signature?
+  ([B2](#b2-does-the-tsdoc-say-something-the-signature-does-not))
 - Was a rule of the preset disabled on a line? Then ask why.
 
 ## B0. Does a new library use the `library` preset?
@@ -40,3 +42,14 @@ switches it on when its code follows the rules.
 - **A second entry point needs a reason.** It is allowed when it is listed by name in `exports` and
   holds code that should not load for every caller: another runtime, a heavy dependency, or code
   only tests use. Otherwise the name belongs in the main entry point.
+
+## B2. Does the TSDoc say something the signature does not?
+
+- **First sentence: what the caller gets.**
+- **Then what the types cannot say:** what it throws and when, units (bytes, milliseconds),
+  defaults, whether it does network requests, what it deliberately does not do.
+- **`@param` and `@throws` only when they add something.** "`bytes` - the bytes" adds nothing.
+- **Do not repeat the name or the type.** A comment that could be generated from the signature
+  should not exist.
+
+Internal code: comment a decision someone would otherwise undo, nothing else.
