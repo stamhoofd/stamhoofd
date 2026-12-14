@@ -29,6 +29,9 @@
                             {{ $t('Laatst herberekend op {date}.', { date: Formatter.dateTime(plan.recalculatedAt) }) }}
                         </p>
                     </template>
+                    <p v-else-if="plan.planning" class="info-box icon clock">
+                        {{ $t('Het plan wordt opgesteld. Daarna zie je hier wat gewist wordt vanaf {date}.', { date: executeAt }) }}
+                    </p>
                     <p v-else class="info-box">
                         {{ $t('Er staat niets in het plan. Het volgende plan wordt vastgelegd op {date}, minstens een maand voor er iets gewist wordt.', { date: executeAt }) }}
                     </p>

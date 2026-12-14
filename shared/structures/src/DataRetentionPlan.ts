@@ -258,6 +258,12 @@ export class DataRetentionPlanSummary extends AutoEncoder {
     @field({ decoder: BooleanDecoder })
     recalculating = false;
 
+    /**
+     * Without a plan: the plan of this period is still being made, so it is not known yet what is planned.
+     */
+    @field({ decoder: BooleanDecoder })
+    planning = false;
+
     @field({ decoder: new ArrayDecoder(DataRetentionPlanCount) })
     planned: DataRetentionPlanCount[] = [];
 

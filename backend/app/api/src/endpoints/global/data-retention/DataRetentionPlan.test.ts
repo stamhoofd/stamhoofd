@@ -5,6 +5,8 @@ import {
     BalanceItemFactory,
     DataRetentionPlan,
     DataRetentionPlannedItem,
+    DataRetentionRun,
+    DataRetentionRunPhase,
     MemberFactory,
     OrganizationFactory,
     Payment,
@@ -107,6 +109,7 @@ describe('Endpoint.DataRetentionPlan', () => {
     beforeEach(async () => {
         TestUtils.setEnvironment('userMode', 'platform');
         await DataRetentionPlan.delete();
+        await DataRetentionRun.delete();
     });
 
     test('Without a plan, returns when the next plan runs', async () => {
@@ -115,6 +118,30 @@ describe('Endpoint.DataRetentionPlan', () => {
         expect(summary.id).toBeNull();
         expect(summary.executeAt).toEqual(getDataRetentionPeriod(new Date()).end);
         expect(summary.planned).toEqual([]);
+        expect(summary.planning).toBe(false);
+    });
+
+    test('Without a recorded plan, says the plan is being made while a run is in progress', async () => {
+        const token = await initPlatformAdmin();
+        const run = await DataRetentionRun.getOrCreate(TenantContext.currentOrRoot.tenantId);
+        run.phase = DataRetentionRunPhase.Plan;
+        await run.save();
+
+        const summary = await call(getEndpoint, 'GET', '/data-retention/plan', token);
+        expect(summary.id).toBeNull();
+        expect(summary.planning).toBe(true);
+    });
+
+    test('A recorded plan is shown while the next run is in progress', async () => {
+        const token = await initPlatformAdmin();
+        const plan = await createPlan();
+        const run = await DataRetentionRun.getOrCreate(TenantContext.currentOrRoot.tenantId);
+        run.phase = DataRetentionRunPhase.Execute;
+        await run.save();
+
+        const summary = await call(getEndpoint, 'GET', '/data-retention/plan', token);
+        expect(summary.id).toBe(plan.id);
+        expect(summary.planning).toBe(false);
     });
 
     test('Returns counts per row, reason to cancel and reason to keep', async () => {

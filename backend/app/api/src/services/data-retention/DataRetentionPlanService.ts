@@ -1,6 +1,6 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
-import { DataRetentionPlan, DataRetentionPlannedItem } from '@stamhoofd/models';
+import { DataRetentionPlan, DataRetentionPlannedItem, DataRetentionRun } from '@stamhoofd/models';
 import { SQL, SQLAlias, SQLSelectAs, SQLSum, SQLWhereSign } from '@stamhoofd/node-sql';
 import { QueueHandler } from '@stamhoofd/queues';
 import type { DataRetentionAction } from '@stamhoofd/structures';
@@ -74,8 +74,12 @@ export class DataRetentionPlanService {
     ): Promise<DataRetentionPlanSummary> {
         const plan = await this.getCurrentPlan(organizationId);
         if (!plan) {
+            const run = await DataRetentionRun.select()
+                .where('tenantId', TenantContext.currentOrRoot.tenantId)
+                .first(false);
             return DataRetentionPlanSummary.create({
                 executeAt: getDataRetentionPeriod(now).end,
+                planning: !!run?.phase,
             });
         }
 

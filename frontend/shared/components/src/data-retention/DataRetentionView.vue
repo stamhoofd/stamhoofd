@@ -198,6 +198,9 @@ const planSummary = computed(() => {
     if (!plan.value) {
         return '';
     }
+    if (plan.value.planning) {
+        return $t('Het plan wordt opgesteld');
+    }
     const count = plan.value.plannedCount;
     if (!plan.value.recordedAt || count === 0) {
         return $t('Er wordt niets gewist');
