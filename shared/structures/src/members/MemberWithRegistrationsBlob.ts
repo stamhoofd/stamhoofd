@@ -37,7 +37,7 @@ export class MemberWithRegistrationsBlob extends Member implements Filterable {
      * Needed because the status stopped being derivable from the responsibilities alone the moment an outcome
      * became storable: a client cannot work out `Ok` or `Rejected` without being told.
      */
-    @field({ decoder: MemberJudicialRecord, nullable: true, ...NextVersion })
+    @field({ decoder: MemberJudicialRecord, nullable: true, version: 429 })
     judicialRecord: MemberJudicialRecord | null = null;
 
     @field({ decoder: new ArrayDecoder(GenericBalance), version: 375 })
