@@ -1,6 +1,10 @@
 import { observeHttpServer } from '@stamhoofd/node-application/http-metrics';
 import { Column, Database, Migration } from '@stamhoofd/node-database';
-import { ApplicationLifecycle, exceptionRequest } from '@stamhoofd/node-application';
+import {
+    ApplicationLifecycle,
+    exceptionRequest,
+    traceMigrationRun,
+} from '@stamhoofd/node-application';
 import {
     CORSPreflightEndpoint,
     matchedEndpointName,
@@ -70,7 +74,13 @@ if (new Date().getTimezoneOffset() !== 0) {
  */
 const MAXIMUM_SHUTDOWN_WAIT = 29 * 1000;
 
-const seeds = async (options: { shutdown: () => Promise<void> }) => {
+/**
+ * Run pending seeds without audit entries. Read-only replicas skip the work.
+ * Only a successful run unlocks scheduled jobs that depend on seeded data.
+ *
+ * @throws The original failure for the API's `backend.seed` exception report.
+ */
+const seeds = async () => {
     if (await checkReadOnly()) {
         logger.emit({
             body: 'Skipped seeds while database is read-only',
@@ -80,43 +90,34 @@ const seeds = async (options: { shutdown: () => Promise<void> }) => {
         return;
     }
 
-    try {
-        // Internal
-        await AuditLogService.disable(async () => {
-            if (
-                !(await Migration.runAll(import.meta.dirname + '/seeds', {
-                    output: {
-                        log() {},
-                        error(_message, cause) {
-                            logger.emit({
-                                body: 'Seed migration failed',
-                                severityNumber: SeverityNumber.ERROR,
-                                attributes:
-                                    cause === undefined
-                                        ? undefined
-                                        : { errorType: errorDiagnostics(cause).errorType },
-                            });
-                        },
-                    },
-                }))
-            ) {
-                if (STAMHOOFD.environment === 'test' || STAMHOOFD.environment === 'development') {
-                    await options.shutdown();
-                }
-            } else {
-                markAllSeedsFinished();
-            }
-        });
-    } catch (e) {
-        logger.emit({
-            body: 'Failed to run seeds',
-            severityNumber: SeverityNumber.ERROR,
-            attributes: { errorType: errorDiagnostics(e).errorType },
-        });
-    }
+    await AuditLogService.disable(() =>
+        Migration.runAll(import.meta.dirname + '/seeds', {
+            kind: 'seed',
+            throwOnError: true,
+            output: {
+                log() {},
+                error(_message, cause) {
+                    logger.emit({
+                        body: 'Seed migration failed',
+                        severityNumber: SeverityNumber.ERROR,
+                        attributes:
+                            cause === undefined
+                                ? undefined
+                                : { errorType: errorDiagnostics(cause).errorType },
+                    });
+                },
+            },
+        }),
+    );
+    markAllSeedsFinished();
 };
 const bootTime = process.hrtime();
 
+/**
+ * Start the API without blocking readiness on seeds. Graceful shutdown waits for
+ * the seed run and its exception delivery within the shared shutdown deadline
+ * before closing the database and telemetry providers.
+ */
 export const boot = async (options: { killProcess: boolean; lifecycle?: ApplicationLifecycle }) => {
     const lifecycle = options.lifecycle ?? new ApplicationLifecycle('api');
     // Make sure we use the current environment for connecting to the database
@@ -265,6 +266,8 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     }
 
     let shuttingDown = false;
+    // Signal handlers are active before the seed run starts.
+    let seedRun = Promise.resolve();
     const shutdown = async () => {
         if (shuttingDown) {
             return;
@@ -317,6 +320,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
             BalanceItemService.flushAll(),
             WebshopCrowdfundingService.flush(),
             waitUntilDeadline(waitForCrons(), { deadline, description: 'crons' }),
+            waitUntilDeadline(seedRun, { deadline, description: 'seeds' }),
             waitUntilDeadline(QueueHandler.awaitAll(), { deadline, description: 'queues' }),
         ]);
 
@@ -394,13 +398,13 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     UitpasService.listen();
 
     startCrons();
-    seeds({ shutdown }).catch((error) => {
-        logger.emit({
-            body: 'Failed to run seeds',
-            severityNumber: SeverityNumber.ERROR,
-            attributes: { errorType: errorDiagnostics(error).errorType },
+    if (!shuttingDown) {
+        seedRun = traceMigrationRun('seed', seeds).catch(() => {
+            if (STAMHOOFD.environment === 'test' || STAMHOOFD.environment === 'development') {
+                void shutdown();
+            }
         });
-    });
+    }
 
     await lifecycle.ready(routerServer.server);
     return { shutdown };
