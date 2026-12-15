@@ -19,7 +19,7 @@ import {
     BalanceItemWithPayments,
     Permissions,
 } from '@stamhoofd/structures';
-import { TestUtils } from '@stamhoofd/test-utils';
+import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { sleep } from '@stamhoofd/utility';
 import { testServer } from '../../../../../tests/helpers/TestServer.js';
 import '../../../../audit-logs/init.js';
@@ -236,6 +236,71 @@ describe('Endpoint.PatchBalanceItemsEndpoint', () => {
 
             expect(patched.name).toBe('Weekendgeld');
             expect(patched.description).toBe('Weekend aan zee');
+        });
+    });
+
+    describe('Anonymized members', () => {
+        const anonymizedMember = async (organization: Organization) => {
+            const member = await new MemberFactory({ organization }).create();
+            member.anonymizedAt = new Date();
+            await member.save();
+            return member;
+        };
+
+        test('a new balance item cannot be charged to an anonymized member', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const admin = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const member = await anonymizedMember(organization);
+
+            const body = new PatchableArray<
+                string,
+                BalanceItemWithPayments,
+                AutoEncoderPatchType<BalanceItemWithPayments>
+            >();
+            body.addPut(
+                BalanceItemWithPayments.create({
+                    name: 'Kampgeld',
+                    unitPrice: 25_00,
+                    amount: 1,
+                    memberId: member.id,
+                }),
+            );
+
+            await expect(patchBalanceItems({ body, organization, user: admin })).rejects.toThrow(
+                STExpect.simpleError({ code: 'member_anonymized' }),
+            );
+            expect(await BalanceItem.select().where('memberId', member.id).count()).toBe(0);
+        });
+
+        test('an existing balance item of an anonymized member can still be canceled', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const admin = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const member = await anonymizedMember(organization);
+            const balanceItem = await new BalanceItemFactory({
+                organizationId: organization.id,
+                memberId: member.id,
+                name: 'Kampgeld',
+                amount: 1,
+                unitPrice: 25_00,
+            }).create();
+
+            const body = new PatchableArray<
+                string,
+                BalanceItemWithPayments,
+                AutoEncoderPatchType<BalanceItemWithPayments>
+            >();
+            body.addPatch(
+                BalanceItemWithPayments.patch({ id: balanceItem.id, status: BalanceItemStatus.Canceled }),
+            );
+            await patchBalanceItems({ body, organization, user: admin });
+
+            expect((await BalanceItem.getByID(balanceItem.id))?.status).toBe(BalanceItemStatus.Canceled);
         });
     });
 

@@ -116,6 +116,32 @@ describe('Endpoint.PatchRegistrationInvitationsEndpoint', () => {
             expect(response.body[0].member.lastName).toBe(member.lastName);
         });
 
+        test('An anonymized member cannot be invited', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const group = await new GroupFactory({ organization }).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const member = await new MemberFactory({ organization }).create();
+            member.anonymizedAt = new Date();
+            await member.save();
+
+            const patch: PatchableArrayAutoEncoder<RegistrationInvitationRequest> =
+                new PatchableArray();
+            patch.addPut(
+                RegistrationInvitationRequest.create({
+                    groupId: group.id,
+                    memberId: member.id,
+                }),
+            );
+
+            await expect(patchInvitations({ patch, organization, user })).rejects.toThrow(
+                STExpect.simpleError({ code: 'member_anonymized' }),
+            );
+            expect(await RegistrationInvitation.select().where('memberId', member.id).count()).toBe(0);
+        });
+
         test('Should fail if no write access to group', async () => {
             const organization = await new OrganizationFactory({}).create();
             const groupName = 'test groep';

@@ -59,6 +59,13 @@ export class Member extends AutoEncoder {
     @field({ decoder: DateDecoder, version: 405, nullable: true })
     lastRegisteredAt: Date | null = null;
 
+    /**
+     * Set when the data retention terms anonymized the member: its data was erased and can no longer be changed.
+     * Only set by the server, never by a patch.
+     */
+    @field({ decoder: DateDecoder, nullable: true, ...NextVersion })
+    anonymizedAt: Date | null = null;
+
     get tiny() {
         return TinyMember.create({
             id: this.id,

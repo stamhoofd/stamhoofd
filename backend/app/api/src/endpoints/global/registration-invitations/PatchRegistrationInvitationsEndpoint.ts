@@ -12,6 +12,7 @@ import { GroupType, RegistrationInvitationRequest } from '@stamhoofd/structures'
 
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Group, Member, RegistrationInvitation } from '@stamhoofd/models';
+import { AnonymizedGuard } from '../../../helpers/AnonymizedGuard.js';
 import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructures.js';
 import { Context } from '../../../helpers/Context.js';
 
@@ -182,6 +183,8 @@ export class PatchRegistrationInvitationsEndpoint extends Endpoint<
         ) {
             throw Context.auth.error($t('%1Qv'));
         }
+
+        AnonymizedGuard.throwIfMemberAnonymized(member);
 
         // cannot invite if already registered
         if (

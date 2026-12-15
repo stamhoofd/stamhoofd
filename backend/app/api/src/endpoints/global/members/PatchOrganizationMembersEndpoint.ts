@@ -54,6 +54,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { Email } from '@stamhoofd/email';
 import { QueueHandler } from '@stamhoofd/queues';
 import { SQL, SQLWhereSign } from '@stamhoofd/node-sql';
+import { AnonymizedGuard } from '../../../helpers/AnonymizedGuard.js';
 import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructures.js';
 import { Context } from '../../../helpers/Context.js';
 import { MembershipCharger } from '../../../helpers/MembershipCharger.js';
@@ -321,6 +322,7 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
             );
 
             patch = await Context.auth.filterMemberPatch(member, patch);
+            AnonymizedGuard.throwIfAnonymizedMemberPatch(member, patch);
             const originalDetails = member.details.clone();
 
             let shouldCheckDuplicate = false;

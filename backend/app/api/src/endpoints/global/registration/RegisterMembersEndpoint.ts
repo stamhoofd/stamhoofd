@@ -47,6 +47,7 @@ import {
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
+import { AnonymizedGuard } from '../../../helpers/AnonymizedGuard.js';
 import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructures.js';
 import { recordRegistrationCheckout } from '../../../helpers/CheckoutMetrics.js';
 import { Context } from '../../../helpers/Context.js';
@@ -697,6 +698,7 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
                     message: $t('%vm'),
                 });
             }
+            AnonymizedGuard.throwIfMemberAnonymized(member);
 
             const group = groups.find((g) => g.id == item.groupId);
             if (!group) {

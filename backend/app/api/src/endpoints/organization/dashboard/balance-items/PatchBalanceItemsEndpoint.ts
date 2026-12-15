@@ -11,6 +11,7 @@ import { BalanceItem, Member, Order, User } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { BalanceItemStatus, BalanceItemType, BalanceItemWithPayments } from '@stamhoofd/structures';
 
+import { AnonymizedGuard } from '../../../../helpers/AnonymizedGuard.js';
 import { Context } from '../../../../helpers/Context.js';
 import { BalanceItemService } from '../../../../services/BalanceItemService.js';
 
@@ -307,6 +308,9 @@ export class PatchBalanceItemsEndpoint extends Endpoint<Params, Query, Body, Res
                 field: 'memberId',
             });
         }
+
+        // Existing items of an anonymized member can still be settled, but no new ones can be linked to it
+        AnonymizedGuard.throwIfMemberAnonymized(member);
 
         return member;
     }

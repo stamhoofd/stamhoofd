@@ -71,6 +71,17 @@ export function useMemberActions() {
     };
 }
 
+/**
+ * Anonymized members cannot get data or registrations again. The server refuses it too.
+ */
+function showErrorIfAnonymized(members: PlatformMember[]): boolean {
+    if (members.some(m => m.member.anonymizedAt !== null)) {
+        Toast.error($t('Een geanonimiseerd lid kan je niet meer wijzigen, inschrijven of uitnodigen.')).show();
+        return true;
+    }
+    return false;
+}
+
 export class MemberActionBuilder {
     /**
      * Determines which registrations will get moved or removed
@@ -540,6 +551,9 @@ export class MemberActionBuilder {
     }
 
     editMember(member: PlatformMember) {
+        if (showErrorIfAnonymized([member])) {
+            return;
+        }
         presentEditMember({ member, present: this.present, context: this.context }).catch(reportCaughtException('browser.components.member_action_builder'));
     }
 
@@ -1132,6 +1146,9 @@ export class MemberActionBuilder {
     }
 
     async register(members: PlatformMember[], group: Group) {
+        if (showErrorIfAnonymized(members)) {
+            return;
+        }
         if (members.length === 1) {
             return await checkoutDefaultItem({
                 member: members[0],
@@ -1342,6 +1359,9 @@ export function isMemberRegistered(member: PlatformMember, group: Group) {
 
 export async function inviteMembersForGroup({ members, group, context, owner, wereItemsFetched }: { members: PlatformMember[]; group: Group; context: SessionContext; owner: any; wereItemsFetched: boolean }) {
     if (members.length === 0) {
+        return;
+    }
+    if (showErrorIfAnonymized(members)) {
         return;
     }
 

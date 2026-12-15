@@ -15,6 +15,7 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { BooleanStatus, MemberWithRegistrationsBlob } from '@stamhoofd/structures';
 
 import type { OneToManyRelation } from '@stamhoofd/node-database';
+import { AnonymizedGuard } from '../../../helpers/AnonymizedGuard.js';
 import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructures.js';
 import { Context } from '../../../helpers/Context.js';
 import { MemberUserSyncer } from '../../../helpers/MemberUserSyncer.js';
@@ -125,6 +126,7 @@ export class PatchUserMembersEndpoint extends Endpoint<Params, Query, Body, Resp
 
             const securityCode = struct.details?.securityCode; // will get cleared after the filter
             struct = await Context.auth.filterMemberPatch(member, struct);
+            AnonymizedGuard.throwIfAnonymizedMemberPatch(member, struct);
 
             let shouldCheckDuplicate = false;
 

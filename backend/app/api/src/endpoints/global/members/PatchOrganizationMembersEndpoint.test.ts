@@ -7089,4 +7089,61 @@ describe('Endpoint.PatchOrganizationMembersEndpoint', () => {
             expect(groupAfter?.stockReservations).toHaveLength(1);
         });
     });
+
+    describe('Anonymized members', () => {
+        async function init() {
+            TestUtils.setEnvironment('userMode', 'organization');
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+                organization,
+            }).create();
+            const token = await SessionService.createSession(user);
+            const group = await new GroupFactory({ organization }).create();
+            const member = await new MemberFactory({ organization }).create();
+            await new RegistrationFactory({ member, group }).create();
+            member.anonymizedAt = new Date();
+            await member.save();
+            return { organization, token, member };
+        }
+
+        async function send(arr: Body, organization: Organization, token: Token) {
+            const request = Request.buildJson('PATCH', baseUrl, organization.getApiHost(), arr);
+            request.headers.authorization = 'Bearer ' + token.accessToken;
+            return await testServer.test(endpoint, request);
+        }
+
+        test('Their data cannot be filled in again', async () => {
+            const { organization, token, member } = await init();
+
+            const arr: Body = new PatchableArray();
+            arr.addPatch(MemberWithRegistrationsBlob.patch({
+                id: member.id,
+                details: MemberDetails.patch({ firstName: 'John' }),
+            }));
+            await expect(send(arr, organization, token)).rejects.toThrow(
+                STExpect.simpleError({ code: 'member_anonymized' }),
+            );
+            expect((await Member.getByID(member.id))!.details.firstName).toBe(member.details.firstName);
+        });
+
+        test('They can still be deleted', async () => {
+            const { organization, token, member } = await init();
+
+            const arr: Body = new PatchableArray();
+            arr.addDelete(member.id);
+            await send(arr, organization, token);
+            expect(await Member.getByID(member.id)).toBeUndefined();
+        });
+
+        test('The structure tells that the member was anonymized', async () => {
+            const { organization, token, member } = await init();
+
+            const arr: Body = new PatchableArray();
+            arr.addPatch(MemberWithRegistrationsBlob.patch({ id: member.id }));
+            const response = await send(arr, organization, token);
+            expect(response.body.members[0].anonymizedAt).toEqual(member.anonymizedAt);
+        });
+    });
 });
+

@@ -33,10 +33,13 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
             allowSorting: true,
             enabled: false,
         }),
-        new Column<ObjectType, string>({
+        new Column<ObjectType, string | null>({
             id: 'name',
             name: $t('%1Os'),
-            getValue: member => member.member.name,
+            // Null for an anonymized member, which has no name anymore
+            getValue: member => member.member.anonymizedAt ? null : member.member.name,
+            format: name => name ?? $t('Geanonimiseerd lid'),
+            getStyle: name => name === null ? 'gray' : '',
             minimumWidth: 100,
             recommendedWidth: 200,
             grow: true,

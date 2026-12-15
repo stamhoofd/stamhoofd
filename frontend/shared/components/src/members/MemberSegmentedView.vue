@@ -1,8 +1,8 @@
 <template>
     <div class="st-view member-segmented-view">
-        <STNavigationBar :title="member.member.details.name">
+        <STNavigationBar :title="isAnonymized ? $t('Geanonimiseerd lid') : member.member.details.name">
             <template #right>
-                <button v-if="hasWrite" v-tooltip="$t('%XO')" class="button icon edit" type="button" data-testid="edit-member-button" @click="editThisMember" />
+                <button v-if="hasWrite && !isAnonymized" v-tooltip="$t('%XO')" class="button icon edit" type="button" data-testid="edit-member-button" @click="editThisMember" />
                 <button v-if="hasPrevious || hasNext" type="button" class="button icon arrow-up" :disabled="!hasPrevious" v-tooltip="$t('%dv')" @click="goBack" />
                 <button v-if="hasNext || hasPrevious" type="button" class="button icon arrow-down" :disabled="!hasNext" v-tooltip="$t('%dw')" @click="goForward" />
                 <button v-long-press="(e: any) => showContextMenu(e)" class="button icon more" type="button" @click.prevent="showContextMenu" @contextmenu.prevent="showContextMenu" />
@@ -10,7 +10,7 @@
         </STNavigationBar>
 
         <main>
-            <h1 class="style-navigation-title with-icons">
+            <h1 v-if="!isAnonymized" class="style-navigation-title with-icons">
                 <span class="icon-spacer">{{ member.member.details.firstName }}</span>
                 <span v-if="member.member.details.gender === Gender.Male" v-tooltip="member.member.details.defaultAge >= 18 ? $t('%XK') : $t('%XL')" class="icon male blue icon-spacer" />
                 <span v-if="member.member.details.gender === Gender.Female" v-tooltip="member.member.details.defaultAge >= 18 ? $t('%XM') : $t('%XN')" class="icon female pink icon-spacer" />
@@ -106,6 +106,8 @@ const currentItem = tabs.value[0];
 const tabIndex = computed(() => {
     return Math.max(0, tabs.value.findIndex(t => t.name === currentItem.name));
 });
+
+const isAnonymized = computed(() => member.value.member.anonymizedAt !== null);
 
 const hasWrite = computed(() => {
     return auth.canAccessPlatformMember(member.value, PermissionLevel.Write);

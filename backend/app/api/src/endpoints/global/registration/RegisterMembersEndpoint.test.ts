@@ -316,7 +316,40 @@ describe('Endpoint.RegisterMembers', () => {
             defaultLinkMembersToUser = true;
         });
 
-        test('Should fail if demo limit reached', async () => {
+        test('An anonymized member cannot be registered again', async () => {
+            const { member, group, groupPrice, organization, token } = await initData();
+            member.anonymizedAt = new Date();
+            await member.save();
+
+            const body = IDRegisterCheckout.create({
+                cart: IDRegisterCart.create({
+                    items: [
+                        IDRegisterItem.create({
+                            id: uuidv4(),
+                            replaceRegistrationIds: [],
+                            options: [],
+                            groupPrice,
+                            organizationId: organization.id,
+                            groupId: group.id,
+                            memberId: member.id,
+                        }),
+                    ],
+                    balanceItems: [],
+                    deleteRegistrations: [],
+                }),
+                administrationFee: 0,
+                freeContribution: 0,
+                paymentMethod: PaymentMethod.PointOfSale,
+                totalPrice: 25_0000,
+                customer: null,
+            });
+            await expect(post(body, organization, token)).rejects.toThrow(
+                STExpect.simpleError({ code: 'member_anonymized' }),
+            );
+            expect(await Registration.select().where('memberId', member.id).count()).toBe(0);
+        });
+
+                test('Should fail if demo limit reached', async () => {
             TestUtils.setEnvironment('userMode', 'organization');
 
             const { member, group, groupPrice, organization, token, otherMembers } = await initData(

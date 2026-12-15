@@ -104,6 +104,16 @@ type MemberWarning = RecordWarning & {
 const warnings = computed(() => {
     const warnings: MemberWarning[] = [];
 
+    // The other warnings ask to change or complete the member, which is no longer possible
+    const anonymizedAt = props.member.member.anonymizedAt;
+    if (anonymizedAt) {
+        warnings.push(RecordWarning.create({
+            text: TranslatedString.create($t('De gegevens van dit lid werden gewist op {date} volgens de bewaartermijnen. Je kan het lid niet meer wijzigen of inschrijven.', { date: Formatter.date(anonymizedAt, true) })),
+            type: RecordWarningType.Warning,
+        }));
+        return warnings;
+    }
+
     for (const answer of autoCompletedAnswers.value.values()) {
         warnings.push(...answer.getWarnings());
     }

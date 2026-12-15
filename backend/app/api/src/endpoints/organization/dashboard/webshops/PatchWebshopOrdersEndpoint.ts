@@ -38,6 +38,7 @@ import {
     WebshopTicketType,
 } from '@stamhoofd/structures';
 
+import { AnonymizedGuard } from '../../../../helpers/AnonymizedGuard.js';
 import { Context } from '../../../../helpers/Context.js';
 import { clearOrderReservations } from '../../../../helpers/clearOrderReservations.js';
 import { ServiceFeeHelper } from '../../../../helpers/ServiceFeeHelper.js';
@@ -327,6 +328,7 @@ export class PatchWebshopOrdersEndpoint extends Endpoint<Params, Query, Body, Re
                             message: 'Order with id ' + patch.id + ' does not exist',
                         });
                     }
+                    AnonymizedGuard.throwIfAnonymizedOrderPatch(model, patch);
                     const previousToPay = model.totalToPay;
                     const previousStatus = model.status;
 

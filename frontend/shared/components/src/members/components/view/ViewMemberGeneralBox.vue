@@ -2,7 +2,13 @@
     <div class="hover-box container">
         <hr>
         <dl class="details-grid">
-            <template v-if="member.patchedMember.details.name">
+            <template v-if="member.member.anonymizedAt">
+                <dt>{{ $t('%1Os') }}</dt>
+                <dd class="style-description" data-testid="member-anonymized">
+                    {{ $t('Geanonimiseerd lid') }}
+                </dd>
+            </template>
+            <template v-else-if="member.patchedMember.details.name">
                 <dt>{{ $t('%1Os') }}</dt>
                 <dd>
                     <span v-copyable class="style-copyable">{{ member.patchedMember.details.name }}</span>
@@ -25,7 +31,12 @@
                 </dd>
             </template>
 
-            <template v-if="member.patchedMember.details.birthDay">
+            <template v-if="member.member.anonymizedAt && member.patchedMember.details.birthDay">
+                <!-- Only the year was kept: the day and month are 1 January -->
+                <dt>{{ $t('Geboortejaar') }}</dt>
+                <dd>{{ Formatter.luxon(member.patchedMember.details.birthDay).year }}</dd>
+            </template>
+            <template v-else-if="member.patchedMember.details.birthDay">
                 <dt>{{ $t('%fn') }}</dt>
                 <dd>
                     <span v-copyable class="style-copyable">{{ member.patchedMember.details.birthDayFormatted }}</span> {{ $t('%fo', {age: member.patchedMember.details.age === null ? '' : member.patchedMember.details.age.toString()}) }}
