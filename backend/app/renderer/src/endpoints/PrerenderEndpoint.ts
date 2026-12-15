@@ -60,8 +60,13 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
         try {
             data = await PrerenderEndpoint.getUrlHtml(url, { retryCount: 2, startDate: new Date() });
         } catch (error) {
-            void reportException('backend.renderer.prerender', error);
-            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Prerender failed', attributes: { errorType: errorDiagnostics(error).errorType } });
+            void reportException({
+                error,
+                boundary: 'backend.renderer.prerender',
+                logger,
+                body: 'Prerender failed',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
         }
         if (!data) {
             throw new SimpleError({
@@ -268,8 +273,12 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                     if (dmetaLocation) {
                         metaLocation = dmetaLocation;
                     } else {
-                        void reportException('backend.renderer.prerender_redirect', new Error('Prerender redirect is missing a Location header'));
-                        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Missing Location header' });
+                        void reportException({
+                            error: new Error('Prerender redirect is missing a Location header'),
+                            boundary: 'backend.renderer.prerender_redirect',
+                            logger,
+                            body: 'Missing Location header',
+                        });
                         effectiveStatus = 500;
                     }
                 }
@@ -323,13 +332,19 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
         if (response === null) {
             const retry = options.retryCount > 0 && Date.now() - options.startDate.getTime() < 15000;
             if (renderError !== undefined) {
-                logger.emit({
-                    severityNumber: retry ? SeverityNumber.WARN : SeverityNumber.ERROR,
+                const failure = {
                     body: 'Failed to render URL',
                     attributes: { errorType: errorDiagnostics(renderError).errorType },
-                });
-                if (!retry) {
-                    void reportException('backend.renderer.prerender', renderError);
+                };
+                if (retry) {
+                    logger.emit({ ...failure, severityNumber: SeverityNumber.WARN });
+                } else {
+                    void reportException({
+                        error: renderError,
+                        boundary: 'backend.renderer.prerender',
+                        logger,
+                        ...failure,
+                    });
                 }
             }
             if (retry) {

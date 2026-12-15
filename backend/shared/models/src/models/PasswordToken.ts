@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import type { ManyToOneRelation } from '@stamhoofd/node-database';
 import { column, Database } from '@stamhoofd/node-database';
 import { QueryableModel } from '@stamhoofd/node-sql';
@@ -92,12 +92,10 @@ export class PasswordToken extends QueryableModel {
         const user = User.fromRow(rows[0]['user']) || null;
 
         if (!user) {
-            void reportException(
-                'backend.password_token.load',
-                new Error('Password token without a valid user'),
-            );
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: new Error('Password token without a valid user'),
+                boundary: 'backend.password_token.load',
+                logger,
                 body: 'Password token without a valid user',
             });
             return undefined;

@@ -114,10 +114,11 @@ class StaticCpuService {
             try {
                 listener(five);
             } catch (e) {
-                void reportException('backend.cpu.sample_listener', e);
-                logger.emit({
+                void reportException({
+                    error: e,
+                    boundary: 'backend.cpu.sample_listener',
+                    logger,
                     body: 'CPU sample listener failed',
-                    severityNumber: SeverityNumber.ERROR,
                     attributes: { errorType: errorDiagnostics(e).errorType },
                 });
             }
@@ -130,10 +131,11 @@ class StaticCpuService {
         }
         this.interval = setInterval(() => {
             this.saveSample().catch((error) => {
-                void reportException('backend.cpu.sample', error);
-                logger.emit({
+                void reportException({
+                    error,
+                    boundary: 'backend.cpu.sample',
+                    logger,
                     body: 'Failed to sample CPU usage',
-                    severityNumber: SeverityNumber.ERROR,
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
             });

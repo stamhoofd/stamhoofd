@@ -305,12 +305,10 @@ export class Platform extends QueryableModel {
 
         const parent = await this.getByID(model.parentTenantId);
         if (!parent) {
-            void reportException(
-                'backend.platform.parent_tenant',
-                new Error('Tenant parent is missing'),
-            );
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: new Error('Tenant parent is missing'),
+                boundary: 'backend.platform.parent_tenant',
+                logger,
                 body: 'Tenant has an unknown parentTenantId',
             });
             return null;

@@ -311,9 +311,10 @@ export class User extends QueryableModel {
             }
         } catch (error) {
             // internal failure
-            void reportException('backend.user.verify_password', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error,
+                boundary: 'backend.user.verify_password',
+                logger,
                 body: 'Failed to check login password',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });

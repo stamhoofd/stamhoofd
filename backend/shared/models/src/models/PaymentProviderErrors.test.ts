@@ -38,7 +38,7 @@ test.each([
         token.refreshToken = 'test-refresh-token';
         const remove = vi.spyOn(token, 'delete').mockResolvedValue();
 
-        await expect(token.refresh()).rejects.toThrow(new Error(message));
+        await expect(token.refresh()).rejects.toMatchObject({ message, statusCode: status });
         expect(remove).not.toHaveBeenCalled();
     },
 );

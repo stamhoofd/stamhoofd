@@ -53,8 +53,12 @@ export class PeppolDirectoryServiceStatic {
             data = response.data;
         } catch (e) {
             // The directory is unavailable: we can't validate the id right now.
-            void reportException('backend.peppol.directory', e);
-            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'PEPPOL directory error' });
+            void reportException({
+                error: e,
+                boundary: 'backend.peppol.directory',
+                logger,
+                body: 'PEPPOL directory error',
+            });
             throw new SimpleError({
                 code: 'service_unavailable',
                 message: 'PEPPOL directory unavailable',
@@ -64,10 +68,11 @@ export class PeppolDirectoryServiceStatic {
         }
 
         if (typeof data !== 'object' || data === null || !Array.isArray(data.matches)) {
-            void reportException(
-                'backend.peppol.directory',
-                new Error('Invalid response from PEPPOL directory'),
-            );
+            void reportException({
+                error: new Error('Invalid response from PEPPOL directory'),
+                boundary: 'backend.peppol.directory',
+                logger,
+            });
             throw new SimpleError({
                 code: 'service_unavailable',
                 message: 'Invalid response from PEPPOL directory',

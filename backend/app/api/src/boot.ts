@@ -218,10 +218,11 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     });
 
     resumeEmails().catch((error) => {
-        void reportException('backend.email.load_pending', error);
-        logger.emit({
+        void reportException({
+            error,
+            boundary: 'backend.email.load_pending',
+            logger,
             body: 'Failed to resume pending emails',
-            severityNumber: SeverityNumber.ERROR,
             attributes: { errorType: errorDiagnostics(error).errorType },
         });
     });
@@ -278,11 +279,10 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
 
         if (STAMHOOFD.environment === 'development') {
             setTimeout(() => {
-                void reportException(
-                    'backend.shutdown.forced',
-                    new Error('API shutdown exceeded its deadline'),
-                );
-                logger.emit({
+                void reportException({
+                    error: new Error('API shutdown exceeded its deadline'),
+                    boundary: 'backend.shutdown.forced',
+                    logger,
                     eventName: 'application.shutdown.forced',
                     severityNumber: SeverityNumber.FATAL,
                     attributes: { timeoutMs: 5000 },
@@ -295,10 +295,11 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
             await routerServer.close();
             logger.emit({ body: 'HTTP server stopped', severityNumber: SeverityNumber.INFO });
         } catch (err) {
-            await reportException('backend.shutdown', err);
-            logger.emit({
+            await reportException({
+                error: err,
+                boundary: 'backend.shutdown',
+                logger,
                 body: 'Failed to stop HTTP server',
-                severityNumber: SeverityNumber.ERROR,
                 attributes: { errorType: errorDiagnostics(err).errorType },
             });
         }
@@ -343,10 +344,11 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
                 severityNumber: SeverityNumber.INFO,
             });
         } catch (err) {
-            await reportException('backend.shutdown', err);
-            logger.emit({
+            await reportException({
+                error: err,
+                boundary: 'backend.shutdown',
+                logger,
                 body: 'Failed to close database connections',
-                severityNumber: SeverityNumber.ERROR,
                 attributes: { errorType: errorDiagnostics(err).errorType },
             });
         }
@@ -366,8 +368,10 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
                 attributes: { signal },
             });
             void shutdown().catch(async (error) => {
-                await reportException('backend.shutdown', error);
-                logger.emit({
+                await reportException({
+                    error,
+                    boundary: 'backend.shutdown',
+                    logger,
                     eventName: 'application.shutdown.failed',
                     severityNumber: SeverityNumber.FATAL,
                     attributes: { signal, errorType: errorDiagnostics(error).errorType },

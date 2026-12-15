@@ -72,12 +72,13 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
             await routerServer.close();
             logger.emit({ severityNumber: SeverityNumber.INFO, body: 'HTTP server stopped' });
         } catch (error) {
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            await reportException({
+                error,
+                boundary: 'backend.shutdown',
+                logger,
                 body: 'Failed to stop HTTP server',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });
-            await reportException('backend.shutdown', error);
         }
 
         await waitForCrons();
@@ -94,13 +95,15 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
             attributes: { signal },
         });
         void shutdown().catch(async (error) => {
-            logger.emit({
+            await reportException({
+                error,
+                boundary: 'backend.shutdown',
+                logger,
                 eventName: 'application.shutdown.failed',
                 severityNumber: SeverityNumber.FATAL,
                 body: 'Shutdown failed',
                 attributes: { signal, errorType: errorDiagnostics(error).errorType },
             });
-            await reportException('backend.shutdown', error);
             await lifecycle.close().finally(() => process.exit(1));
         });
     };

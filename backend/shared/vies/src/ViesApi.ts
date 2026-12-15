@@ -43,7 +43,12 @@ export class ViesApiStatic {
         this.maxDurationMs = maxDurationMs;
     }
 
-    private async request(method: 'POST', url: string, content: unknown, timeoutMs: number) {
+    private async request(
+        method: 'POST',
+        url: string,
+        content: unknown,
+        timeoutMs: number,
+    ): Promise<unknown> {
         const json = JSON.stringify(content);
 
         logger.emit({ body: 'Sending VIES request', severityNumber: SeverityNumber.DEBUG });
@@ -77,10 +82,7 @@ export class ViesApiStatic {
             severityNumber: SeverityNumber.DEBUG,
             attributes: { statusCode: response.status },
         });
-        return {
-            data,
-            response,
-        };
+        return data;
     }
 
     async checkVATNumber(country: Country, vatNumber: string): Promise<boolean> {
@@ -93,7 +95,7 @@ export class ViesApiStatic {
                 throw new Error('VIES check exceeded its maximum duration');
             }
 
-            const { data, response } = await this.request(
+            const data = await this.request(
                 'POST',
                 'https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number',
                 {
@@ -130,11 +132,6 @@ export class ViesApiStatic {
                 continue;
             }
 
-            logger.emit({
-                body: 'Invalid VIES response',
-                severityNumber: SeverityNumber.ERROR,
-                attributes: { statusCode: response.status, errorCodes: errorCodes.join(', ') },
-            });
             throw new Error(
                 errorCodes.length > 0
                     ? `VIES error: ${errorCodes.join(', ')}`

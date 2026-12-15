@@ -119,8 +119,13 @@ export class TrustedIPWhitelist {
             await fs.mkdir(STAMHOOFD.CACHE_PATH, { recursive: true });
             await fs.writeFile(this.cacheFilePath, text, 'utf-8');
         } catch (error) {
-            void reportException('backend.renderer.whitelist_cache_write', error);
-            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to persist whitelist cache', attributes: { errorType: errorDiagnostics(error).errorType } });
+            void reportException({
+                error,
+                boundary: 'backend.renderer.whitelist_cache_write',
+                logger,
+                body: 'Failed to persist whitelist cache',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
         }
     }
 
@@ -168,8 +173,12 @@ export class TrustedIPWhitelist {
 
         // No usable list at all: block every request (fail-closed). Monitoring should alert on this.
         this.set = new IPRangeSet();
-        void reportException('backend.renderer.whitelist_load', remoteFailure ? remoteFailure.error : new Error('No usable trusted IP whitelist'));
-        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'No trusted IP whitelist available (remote and cache both failed). Prerender requests will be blocked' });
+        void reportException({
+            error: remoteFailure ? remoteFailure.error : new Error('No usable trusted IP whitelist'),
+            boundary: 'backend.renderer.whitelist_load',
+            logger,
+            body: 'No trusted IP whitelist available (remote and cache both failed). Prerender requests will be blocked',
+        });
     }
 
     /**

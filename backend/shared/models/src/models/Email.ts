@@ -662,9 +662,10 @@ export class Email extends QueryableModel {
                     object.timer = null;
                     this.checkNeedsNotificationCountUpdate(emailId).catch((error) => {
                         if (isCanceledError(error) || isAbortedError(error)) return;
-                        void reportException('backend.email.notification_counts', error);
-                        logger.emit({
-                            severityNumber: SeverityNumber.ERROR,
+                        void reportException({
+                            error,
+                            boundary: 'backend.email.notification_counts',
+                            logger,
                             body: 'Failed to update email notification counts',
                             attributes: { errorType: errorDiagnostics(error).errorType },
                         });
@@ -702,12 +703,10 @@ export class Email extends QueryableModel {
 
                 const result = await query.fetch();
                 if (result.length !== 1) {
-                    void reportException(
-                        'backend.email.notification_counts',
-                        new Error('Unexpected number of rows for email notification counts'),
-                    );
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: new Error('Unexpected number of rows for email notification counts'),
+                        boundary: 'backend.email.notification_counts',
+                        logger,
                         body: 'Unexpected number of rows for email notification counts',
                         attributes: { resultCount: result.length },
                     });
@@ -715,12 +714,10 @@ export class Email extends QueryableModel {
                 }
                 const row = result[0]['data'];
                 if (!row) {
-                    void reportException(
-                        'backend.email.notification_counts',
-                        new Error('Missing counts for email notifications'),
-                    );
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: new Error('Missing counts for email notifications'),
+                        boundary: 'backend.email.notification_counts',
+                        logger,
                         body: 'Missing counts for email notifications',
                     });
                     return;
@@ -735,12 +732,10 @@ export class Email extends QueryableModel {
                     typeof softBounces !== 'number' ||
                     typeof complaints !== 'number'
                 ) {
-                    void reportException(
-                        'backend.email.notification_counts',
-                        new Error('Non-numeric email notification counts'),
-                    );
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: new Error('Non-numeric email notification counts'),
+                        boundary: 'backend.email.notification_counts',
+                        logger,
                         body: 'Non-numeric email notification counts',
                     });
                     return;
@@ -873,9 +868,10 @@ export class Email extends QueryableModel {
                         return;
                     }
                     if (!abort.wasAbortedWith(e) && !isCanceledError(e)) {
-                        void reportException('backend.email.recipient_count', e);
-                        logger.emit({
-                            severityNumber: SeverityNumber.ERROR,
+                        void reportException({
+                            error: e,
+                            boundary: 'backend.email.recipient_count',
+                            logger,
                             body: 'Failed to update count for email',
                             attributes: { errorType: errorDiagnostics(e).errorType },
                         });
@@ -897,9 +893,10 @@ export class Email extends QueryableModel {
             },
         }).catch((error) => {
             if (isCanceledError(error) || isAbortedError(error)) return;
-            void reportException('backend.email.recipient_count', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error,
+                boundary: 'backend.email.recipient_count',
+                logger,
                 body: 'Failed to process recipient count update',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });

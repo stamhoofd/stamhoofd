@@ -52,12 +52,13 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
             await endStatisticsConnection();
             await Database.end();
         } catch (error) {
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            await reportException({
+                error,
+                boundary: 'backend.shutdown',
+                logger,
                 body: 'Failed to close the database connections',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });
-            await reportException('backend.shutdown', error);
         }
 
         // Should not be needed, but added for security as sometimes a promise hangs somewhere
@@ -74,13 +75,15 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
             attributes: { signal },
         });
         void shutdown().catch(async (error) => {
-            logger.emit({
+            await reportException({
+                error,
+                boundary: 'backend.shutdown',
+                logger,
                 eventName: 'application.shutdown.failed',
                 severityNumber: SeverityNumber.FATAL,
                 body: 'Shutdown failed',
                 attributes: { signal, errorType: errorDiagnostics(error).errorType },
             });
-            await reportException('backend.shutdown', error);
             await lifecycle.close().finally(() => process.exit(1));
         });
     };

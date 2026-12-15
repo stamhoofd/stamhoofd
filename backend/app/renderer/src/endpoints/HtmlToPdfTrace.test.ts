@@ -1,4 +1,5 @@
-import { context, propagation, SpanStatusCode, trace } from '@opentelemetry/api';
+import { context, logs, propagation, SeverityNumber, SpanStatusCode, trace } from '@opentelemetry/api';
+import type { LogRecord } from '@opentelemetry/api';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
 import { signInternal } from '@stamhoofd/backend-env';
 import { setExceptionReporter } from '@stamhoofd/common-errors';
@@ -206,9 +207,17 @@ describe('render request trace parentage', () => {
         ]);
     });
 
-    test('reports the original final PDF error after exhausting retries', async () => {
+    test('warns during PDF retries and reports the final error once', async ({ onTestFinished }) => {
         const report = vi.fn();
         setExceptionReporter(report);
+        const emit = vi.fn<(record: LogRecord) => void>();
+        logs.setGlobalLoggerProvider({
+            getLogger: name => ({
+                emit: name === '@stamhoofd/backend-renderer' ? emit : () => {},
+                enabled: () => true,
+            }),
+        });
+        onTestFinished(() => logs.disable());
         const finalError = new Error('Final browser error');
         const pdf = vi.fn<Page['pdf']>()
             .mockRejectedValueOnce(new Error('First browser error'))
@@ -241,6 +250,22 @@ describe('render request trace parentage', () => {
         expect(close).toHaveBeenCalledTimes(3);
         expect(report).toHaveBeenCalledExactlyOnceWith('backend.renderer.pdf', finalError);
         expect(report.mock.calls[0][1]).toBe(finalError);
+
+        const renderFailures = emit.mock.calls
+            .map(([record]) => record)
+            .filter(record => record.body === 'Failed to render document pdf');
+        expect(renderFailures.map(record => record.severityNumber)).toEqual([
+            SeverityNumber.WARN,
+            SeverityNumber.WARN,
+            SeverityNumber.ERROR,
+        ]);
+        expect(renderFailures[2]).toMatchObject({
+            eventName: 'exception.reported',
+            attributes: {
+                'exception.boundary': 'backend.renderer.pdf',
+                'exception.type': 'Error',
+            },
+        });
     });
 
     test('renders a signed synthetic document in Chromium over HTTP and caches the PDF', async () => {

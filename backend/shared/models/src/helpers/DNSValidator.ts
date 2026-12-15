@@ -165,12 +165,18 @@ export async function validateDNSRecords(dnsRecords: DNSRecord[], didRetry = fal
             } else {
                 const exhausted = !record.optional && didRetry;
                 if (exhausted) {
-                    void reportException('backend.dns.validate_records', e);
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.dns.validate_records',
+                        logger,
+                        body: 'Failed to resolve DNS records',
+                    });
+                } else {
+                    logger.emit({
+                        body: 'Failed to resolve DNS records',
+                        severityNumber: SeverityNumber.WARN,
+                    });
                 }
-                logger.emit({
-                    body: 'Failed to resolve DNS records',
-                    severityNumber: exhausted ? SeverityNumber.ERROR : SeverityNumber.WARN,
-                });
                 if (!record.optional) {
                     record.errors = new SimpleErrors(
                         new SimpleError({

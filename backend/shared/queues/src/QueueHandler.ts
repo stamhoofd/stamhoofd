@@ -174,9 +174,10 @@ export class AbortSignal {
                     ) {
                         return;
                     }
-                    void reportException('backend.queue.abort_listener', error);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error,
+                        boundary: 'backend.queue.abort_listener',
+                        logger,
                         body: 'Error in abort listener',
                     });
                 });
@@ -396,11 +397,12 @@ export class QueueHandler {
 
             // Run the next item if not already running
             this.runNext(serializedKey).catch((error: unknown) => {
-                void reportException('backend.queue.dispatch', error);
-                logger.emit({
+                void reportException({
+                    error,
+                    boundary: 'backend.queue.dispatch',
+                    logger,
                     eventName: 'queue.dispatch.failed',
                     attributes: { queue: item.name },
-                    severityNumber: SeverityNumber.ERROR,
                 });
             });
         });
@@ -487,6 +489,7 @@ export class QueueHandler {
                 context: next.failureContext,
                 eventName,
                 severityNumber:
+                    // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Keep queue timing context and counts for every failed job; its rejection is handled by the caller.
                     eventName === 'queue.work.failed' ? SeverityNumber.ERROR : SeverityNumber.INFO,
                 attributes: {
                     queue: next.name,

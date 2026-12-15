@@ -25,7 +25,10 @@ function sleep(ms: number) {
 type TokenResponse = { access_token?: string; refresh_token?: string; scope?: unknown };
 
 export class MollieError extends Error {
-    constructor(readonly invalidGrant: boolean) {
+    constructor(
+        readonly invalidGrant: boolean,
+        readonly statusCode?: number,
+    ) {
         super('Mollie request failed');
     }
 }
@@ -222,40 +225,33 @@ export class MollieToken extends QueryableModel {
                             let json: unknown;
                             try {
                                 json = JSON.parse(body);
-                            } catch (error) {
-                                // oxlint-disable-next-line stamhoofd/report-logged-exception -- Reject with a safe error instead of sending the response body.
-                                logger.emit({
-                                    severityNumber: SeverityNumber.ERROR,
-                                    body: 'Invalid JSON from Mollie',
-                                    attributes: {
-                                        errorType: errorDiagnostics(error).errorType,
-                                        statusCode: response.statusCode,
-                                    },
-                                });
-
+                            } catch {
                                 // Parser errors can include the response body.
                                 const message = failed
                                     ? 'Mollie request failed'
                                     : 'Invalid JSON from Mollie';
-                                reject(new Error(message));
+                                reject(
+                                    Object.assign(new Error(message), {
+                                        statusCode: response.statusCode,
+                                    }),
+                                );
                                 return;
                             }
 
                             if (failed) {
-                                logger.emit({
-                                    severityNumber:
-                                        response.statusCode >= 400 && response.statusCode < 500
-                                            ? SeverityNumber.WARN
-                                            : SeverityNumber.ERROR,
-                                    body: 'Mollie request failed',
-                                    attributes: { statusCode: response.statusCode },
-                                });
+                                if (response.statusCode >= 400 && response.statusCode < 500) {
+                                    logger.emit({
+                                        severityNumber: SeverityNumber.WARN,
+                                        body: 'Mollie request failed',
+                                        attributes: { statusCode: response.statusCode },
+                                    });
+                                }
                                 const invalidGrant =
                                     typeof json === 'object' &&
                                     json !== null &&
                                     'error' in json &&
                                     json.error === 'invalid_grant';
-                                reject(new MollieError(invalidGrant));
+                                reject(new MollieError(invalidGrant, response.statusCode));
                                 return;
                             }
 
@@ -275,11 +271,6 @@ export class MollieToken extends QueryableModel {
 
             req.on('error', (error) => {
                 finish?.(paymentProviderTransportOutcome(error));
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Mollie connection failed',
-                    attributes: { errorType: errorDiagnostics(error).errorType },
-                });
                 reject(error);
             });
 
@@ -345,11 +336,13 @@ export class MollieToken extends QueryableModel {
                 'urlencoded',
             );
         } catch (error) {
-            void reportException('backend.mollie.revoke_token', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            const { errorType, status: statusCode } = errorDiagnostics(error);
+            void reportException({
+                error,
+                boundary: 'backend.mollie.revoke_token',
+                logger,
                 body: 'Failed to revoke Mollie token',
-                attributes: { errorType: errorDiagnostics(error).errorType },
+                attributes: { errorType, statusCode },
             });
         }
         await this.delete();

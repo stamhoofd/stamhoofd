@@ -58,7 +58,8 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
                     eventName: 'http.response',
                     severityNumber:
                         status !== undefined && status >= 500
-                            ? SeverityNumber.ERROR
+                            ? // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Access logs record all 5xx responses, including those without an exception.
+                              SeverityNumber.ERROR
                             : SeverityNumber.INFO,
                     attributes: {
                         ...fields,

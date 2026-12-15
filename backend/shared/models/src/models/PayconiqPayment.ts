@@ -135,9 +135,10 @@ export class PayconiqPayment extends QueryableModel {
                 }
                 await payment.save();
             } catch (error) {
-                void reportException('backend.payconiq.save_iban', error);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error,
+                    boundary: 'backend.payconiq.save_iban',
+                    logger,
                     body: 'Failed to save IBAN for Payconiq payment',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
@@ -180,9 +181,10 @@ export class PayconiqPayment extends QueryableModel {
             );
             return true;
         } catch (error) {
-            void reportException('backend.payconiq.cancel', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error,
+                boundary: 'backend.payconiq.cancel',
+                logger,
                 body: 'Failed to cancel Payconiq payment',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });
@@ -267,12 +269,10 @@ export class PayconiqPayment extends QueryableModel {
         let paymentQRCode = response._links.qrcode.href;
 
         if (typeof paymentUrl !== 'string' || typeof paymentQRCode !== 'string') {
-            void reportException(
-                'backend.payconiq.checkout',
-                new Error('Unsupported Payconiq checkout response'),
-            );
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: new Error('Unsupported Payconiq checkout response'),
+                boundary: 'backend.payconiq.checkout',
+                logger,
                 body: 'Unsupported Payconiq response',
             });
             throw new SimpleError({
@@ -287,9 +287,10 @@ export class PayconiqPayment extends QueryableModel {
             u.searchParams.set('s', 'L');
             paymentQRCode = u.toString();
         } catch (error) {
-            void reportException('backend.payconiq.checkout', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error,
+                boundary: 'backend.payconiq.checkout',
+                logger,
                 body: 'Found unreadable payment QR Code',
             });
         }

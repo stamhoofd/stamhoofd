@@ -243,7 +243,13 @@ export class ViesServiceStatic {
                 throw e;
             }
             // Unavailable: ignore for now
-            void reportException('backend.vies.validate_vat', e);
+            void reportException({
+                error: e,
+                boundary: 'backend.vies.validate_vat',
+                logger,
+                body: 'VIES error',
+                attributes: { errorType: errorDiagnostics(e).errorType },
+            });
             throw new SimpleError({
                 code: 'service_unavailable',
                 message: $t('%1Sf'),
@@ -266,12 +272,12 @@ export class ViesServiceStatic {
             result = await ViesApi.checkVATNumber(country, VATNumber);
         } catch (error) {
             const useCachedResult = cached && cached.checkedAt >= monthsAgo(ExpireAfterMonths);
-            logger.emit({
-                severityNumber: useCachedResult ? SeverityNumber.WARN : SeverityNumber.ERROR,
-                body: 'VIES error',
-                attributes: { errorType: errorDiagnostics(error).errorType },
-            });
             if (useCachedResult) {
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'VIES error',
+                    attributes: { errorType: errorDiagnostics(error).errorType },
+                });
                 return cached.result;
             }
             throw error;

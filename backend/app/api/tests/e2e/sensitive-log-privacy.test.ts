@@ -47,7 +47,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-it('rotates Mollie credentials and preserves provider errors without logging either', async () => {
+it('rotates Mollie credentials and preserves HTTP status without exposing provider responses', async () => {
     const organization = await new OrganizationFactory({}).create();
     const token = new MollieToken();
     token.organizationId = organization.id;
@@ -76,12 +76,12 @@ it('rotates Mollie credentials and preserves provider errors without logging eit
     const [stored] = await MollieToken.where({ organizationId: organization.id });
     expect(stored.accessToken).toBe('canary-new-access');
     expect(stored.refreshToken).toBe('canary-new-refresh');
-    await expect(stored.authRequest('GET', '/v2/canary-resource')).rejects.toMatchObject({
-        body: { detail: 'canary-provider-body' },
-    });
-    await expect(stored.authRequest('GET', '/v2/canary-resource')).rejects.toThrow(
-        'canary-provider-text',
-    );
+    for (const statusCode of [400, 503]) {
+        await expect(stored.authRequest('GET', '/v2/canary-resource')).rejects.toMatchObject({
+            message: 'Mollie request failed',
+            statusCode,
+        });
+    }
     provider.done();
     expect(records).toContainEqual(
         expect.objectContaining({ body: 'Mollie request failed', attributes: { statusCode: 400 } }),
@@ -137,7 +137,7 @@ it('still sends Buckaroo payment fields without logging the payload or upstream 
     expect(output()).not.toMatch(/canary-|192\.0\.2\.77|7345\.67/);
 });
 
-it('delivers the original SMTP error to the callback and emits only the mail type', async () => {
+it('delivers the original SMTP error to the callback and logs only safe delivery fields', async () => {
     TestUtils.setEnvironment('WHITELISTED_EMAIL_DESTINATIONS', ['*']);
     TestUtils.setEnvironment('environment', 'development');
     const failure = new Error('canary-smtp-error');
@@ -177,7 +177,11 @@ it('delivers the original SMTP error to the callback and emits only the mail typ
         {
             eventName: 'email.delivery.failed',
             severityNumber: SeverityNumber.ERROR,
-            attributes: { type: 'broadcast' },
+            attributes: {
+                type: 'broadcast',
+                'exception.boundary': 'backend.email.delivery',
+                'exception.type': 'Error',
+            },
         },
     ]);
 });

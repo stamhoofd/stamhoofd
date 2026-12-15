@@ -206,9 +206,10 @@ class EmailStatic {
             this.sending = true;
             this.doSend(next)
                 .catch((e: unknown) => {
-                    void reportException('backend.email.process_queue', e);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.email.process_queue',
+                        logger,
                         body: 'Failed to process queued email',
                         attributes: { errorType: errorDiagnostics(e).errorType },
                     });
@@ -375,9 +376,10 @@ class EmailStatic {
                     }),
                 );
             } catch (error) {
-                void reportException('backend.email.callback', error);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error,
+                    boundary: 'backend.email.callback',
+                    logger,
                     body: 'Error in email callback',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
@@ -404,9 +406,10 @@ class EmailStatic {
                     }),
                 );
             } catch (error) {
-                void reportException('backend.email.callback', error);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error,
+                    boundary: 'backend.email.callback',
+                    logger,
                     body: 'Error in email callback',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
@@ -437,9 +440,10 @@ class EmailStatic {
                     }),
                 );
             } catch (error) {
-                void reportException('backend.email.callback', error);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error,
+                    boundary: 'backend.email.callback',
+                    logger,
                     body: 'Error in email callback',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
@@ -545,10 +549,11 @@ class EmailStatic {
                 this.send(data);
             } else {
                 smtpRetriesExhausted?.add(1, { transport });
-                void reportException('backend.email.delivery', e);
-                logger.emit({
+                void reportException({
+                    error: e,
+                    boundary: 'backend.email.delivery',
+                    logger,
                     eventName: 'email.delivery.failed',
-                    severityNumber: SeverityNumber.ERROR,
                     attributes: { type: transport },
                 });
                 try {
@@ -556,9 +561,10 @@ class EmailStatic {
                         data.callback(e);
                     }
                 } catch (error) {
-                    void reportException('backend.email.callback', error);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error,
+                        boundary: 'backend.email.callback',
+                        logger,
                         body: 'Error in email failure callback',
                         attributes: { errorType: errorDiagnostics(error).errorType },
                     });
@@ -598,9 +604,10 @@ class EmailStatic {
         try {
             data.callback?.(null);
         } catch (error) {
-            void reportException('backend.email.callback', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error,
+                boundary: 'backend.email.callback',
+                logger,
                 body: 'Error in email callback',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });

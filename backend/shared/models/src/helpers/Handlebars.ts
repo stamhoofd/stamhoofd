@@ -221,9 +221,10 @@ AsyncResolver.registerAsyncHelper(Handlebars, 'src', async (a, options) => {
             const fileWithSignedUrl = await resolution.file.withSignedUrl();
             return (fileWithSignedUrl ?? resolution.file).getPublicPath();
         } catch (error) {
-            void reportException('backend.template.image_source', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error,
+                boundary: 'backend.template.image_source',
+                logger,
                 body: 'Failed to resolve template image source',
             });
             return '';
@@ -332,13 +333,19 @@ export async function render(htmlTemplate: string, context: any): Promise<string
         const invalidTemplate =
             error instanceof Handlebars.Exception ||
             (error instanceof Error && /^(?:Parse|Lexical) error on line /.test(error.message));
-        if (!invalidTemplate) {
-            void reportException('backend.template.render', error);
+        if (invalidTemplate) {
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'Failed to render document html',
+            });
+        } else {
+            void reportException({
+                error,
+                boundary: 'backend.template.render',
+                logger,
+                body: 'Failed to render document html',
+            });
         }
-        logger.emit({
-            severityNumber: invalidTemplate ? SeverityNumber.WARN : SeverityNumber.ERROR,
-            body: 'Failed to render document html',
-        });
         return null;
     }
 }

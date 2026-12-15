@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import { AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
@@ -52,10 +52,11 @@ export class BackupEndpoint extends Endpoint<Params, Query, Body, ResponseBody> 
         }
 
         void backup().catch((error: unknown) => {
-            void reportException('backend.backup.manual', error);
-            logger.emit({
+            void reportException({
+                error,
+                boundary: 'backend.backup.manual',
+                logger,
                 eventName: 'worker.failed',
-                severityNumber: SeverityNumber.ERROR,
                 body: 'Backup failed',
                 attributes: { worker: 'backup', errorType: errorDiagnostics(error).errorType },
             });

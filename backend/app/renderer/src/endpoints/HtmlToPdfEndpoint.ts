@@ -176,8 +176,13 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
         try {
             pdf = await this.htmlToPdf(html, { retryCount: 2, startDate: new Date() });
         } catch (error) {
-            void reportException('backend.renderer.pdf', error);
-            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'PDF rendering failed', attributes: { errorType: errorDiagnostics(error).errorType } });
+            void reportException({
+                error,
+                boundary: 'backend.renderer.pdf',
+                logger,
+                body: 'PDF rendering failed',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
         }
         if (!pdf) {
             throw new SimpleError({
@@ -232,16 +237,21 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
             }), 'pdf');
         if (response === null) {
             const retry = options.retryCount > 0 && new Date().getTime() - options.startDate.getTime() < 15000;
-            logger.emit({
-                severityNumber: retry ? SeverityNumber.WARN : SeverityNumber.ERROR,
+            const failure = {
                 body: 'Failed to render document pdf',
                 attributes: { errorType: errorDiagnostics(renderError).errorType },
-            });
+            };
             if (retry) {
+                logger.emit({ ...failure, severityNumber: SeverityNumber.WARN });
                 rendererMetrics.recordRetry('pdf');
                 return await this.htmlToPdf(html, { ...options, retryCount: options.retryCount - 1 });
             }
-            void reportException('backend.renderer.pdf', renderError);
+            void reportException({
+                error: renderError,
+                boundary: 'backend.renderer.pdf',
+                logger,
+                ...failure,
+            });
         }
         return response;
     }

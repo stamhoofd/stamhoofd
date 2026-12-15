@@ -77,8 +77,13 @@ export class BrowserPool {
             await browser.close();
         } catch (error) {
             rendererMetrics.recordLifecycleFailure('browser_close');
-            void reportException('backend.renderer.browser_close', error);
-            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Renderer browser close failed', attributes: { errorType: errorDiagnostics(error).errorType } });
+            void reportException({
+                error,
+                boundary: 'backend.renderer.browser_close',
+                logger,
+                body: 'Renderer browser close failed',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
         } finally {
             this.closingBrowsers.delete(browser);
         }
