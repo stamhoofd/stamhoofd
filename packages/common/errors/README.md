@@ -30,7 +30,9 @@ flush; ordinary request handlers do not flush the client.
 
 `ExceptionDelivery.prepareExceptionEvent` selects the deployment tags, `error.name`
 (falling back to `Error`), `error.message` and up to 20 matching application frames.
-Messages are sent as written, so keep credentials and secrets out of them.
+MySQL errors carry only an allowlisted code or a generic database failure message.
+SMTP delivery, prerender and PDF rendering use fixed messages to omit addresses and URLs.
+Other messages are sent as written, so keep credentials and secrets out of them.
 Use stable error names: names are sent and used for
 grouping, so keep instance-specific details out of them. Frames contain only debug
 IDs and generated coordinates. The Node reporter also supplies the active trace

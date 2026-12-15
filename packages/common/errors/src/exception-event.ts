@@ -1,6 +1,14 @@
 import type { ErrorEvent, StackFrame, Transport } from '@sentry/core';
+import { errorDiagnostics } from './errorDiagnostics.js';
 
 const MAX_EXCEPTION_FRAMES = 20;
+
+// SMTP and browser diagnostics can contain recipient addresses and complete URLs.
+const safeMessages = new Map([
+    ['backend.email.delivery', 'SMTP delivery failed'],
+    ['backend.renderer.prerender', 'Prerender failed'],
+    ['backend.renderer.pdf', 'PDF rendering failed'],
+]);
 
 /** Build or runtime configuration supplied by the deployment, never by the request or tenant. */
 export type ExceptionDeployment = {
@@ -99,6 +107,11 @@ export class ExceptionDelivery {
         // Window handlers also catch third-party errors, so require a frame from our build.
         if (!site && boundary === 'browser.global') return null;
         const { brand, environment, release, service } = deployment;
+        // MySQL includes SQL fragments and conflicting values in the exception message.
+        const message =
+            'sqlMessage' in error || 'sql' in error || 'sqlState' in error
+                ? (errorDiagnostics(error).code ?? 'Database operation failed')
+                : (safeMessages.get(boundary) ?? error.message);
         const safe: ErrorEvent = {
             type: undefined,
             event_id: event.event_id,
@@ -129,7 +142,7 @@ export class ExceptionDelivery {
                 values: [
                     {
                         type,
-                        value: error.message,
+                        value: message,
                         stacktrace: site ? { frames } : undefined,
                     },
                 ],
