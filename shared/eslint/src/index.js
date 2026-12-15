@@ -19,6 +19,7 @@ import typescript from './configs/typescript.js';
 import asyncComponentWithProperties from './rules/async-component-with-properties.js';
 import asyncRouteComponents from './rules/async-route-components.js';
 import hrOnOwnLine from './rules/hr-on-own-line.js';
+import noDirectErrorSeverity from './rules/no-direct-error-severity.js';
 import noMultilineT from './rules/no-multiline-t.js';
 import noPackageSelfImport from './rules/no-package-self-import.js';
 import noTRouteUrl from './rules/no-t-route-url.js';
@@ -30,6 +31,7 @@ const rules = {
     'async-component-with-properties': asyncComponentWithProperties,
     'async-route-components': asyncRouteComponents,
     'hr-on-own-line': hrOnOwnLine,
+    'no-direct-error-severity': noDirectErrorSeverity,
     'no-multiline-t': noMultilineT,
     'no-package-self-import': noPackageSelfImport,
     'no-t-route-url': noTRouteUrl,
@@ -39,6 +41,8 @@ const rules = {
 const stamhoofdPlugin = {
     rules,
 };
+
+const testFiles = ['**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}', '**/{tests,__tests__,fixtures,__fixtures__}/**'];
 
 const baseRules = [
     eslintOwnership,
@@ -112,6 +116,13 @@ const baseRules = [
             'stamhoofd/no-package-self-import': 'error',
             // Libraries in /packages are standalone and published, so they can only depend on each other.
             'stamhoofd/standalone-package-imports': 'error',
+            'stamhoofd/no-direct-error-severity': 'error',
+        },
+    },
+    {
+        files: testFiles,
+        rules: {
+            'stamhoofd/no-direct-error-severity': 'off',
         },
     },
 
@@ -275,8 +286,10 @@ export default {
                 },
             },
             {
-                files: ['**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts}', '**/{tests,__tests__,fixtures,__fixtures__}/**'],
-                rules: { 'no-restricted-globals': 'off' },
+                files: testFiles,
+                rules: {
+                    'no-restricted-globals': 'off',
+                },
             },
         ],
         shared: [

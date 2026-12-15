@@ -4,6 +4,20 @@
 
 For backend logging guidance, see [Observability in Stamhoofd](../../contributing/observability.md).
 
+`stamhoofd/no-direct-error-severity` restricts `SeverityNumber.ERROR` and
+`SeverityNumber.FATAL` across all presets, except in tests and fixtures.
+Let unexpected errors propagate or use `reportException()` where recovery happens.
+Its `severityNumber` option accepts ERROR (the default) and FATAL.
+Use WARN or lower for expected events. For infrastructure
+that needs to inspect a severity, explain the exception on the affected line:
+
+```js
+// eslint-disable-next-line stamhoofd/no-direct-error-severity -- Replay buffered logs when processing an error record.
+if (severity >= SeverityNumber.ERROR) replay();
+```
+
+In an Oxlint-owned package, use `oxlint-disable-next-line` with the same rule name.
+
 The presets exclude whole Oxc-owned packages through `src/ownership.js`, including
 when invoked from nested package directories. See the
 [shared Oxlint guide](../oxlint/README.md) for policy reuse and package migration.
