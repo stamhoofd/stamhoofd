@@ -1,15 +1,37 @@
+import { exceptionRequest } from '@stamhoofd/node-application';
 import { Request } from '@stamhoofd/node-endpoints';
 import { OrganizationFactory, UserFactory } from '@stamhoofd/models';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
 import { Language } from '@stamhoofd/types/Language';
 import { Context, ContextInstance } from './Context.js';
+import { ContextMiddleware } from '../middleware/ContextMiddleware.js';
 
 describe('Context', () => {
     beforeEach(() => {
         TestUtils.setEnvironment('locales', {
             [Country.Belgium]: [Language.Dutch, Language.French, Language.English],
         });
+    });
+
+    test('request errors retain the acting user and organization after middleware unwinds', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const user = await new UserFactory({ organization }).create();
+        const request = Request.get({ path: '/', host: organization.getApiHost() });
+        await exceptionRequest.run({}, async () => {
+            await expect(
+                ContextMiddleware.wrapRun!(async () => {
+                    await Context.setManualOrganizationScope(organization);
+                    await Context.insecurelyAuthenticateAs(user);
+                    throw new Error('request failed');
+                }, request),
+            ).rejects.toThrow('request failed');
+            expect(exceptionRequest.getStore()?.getIdentity?.()).toMatchObject({
+                userId: user.id,
+                organizationId: organization.id,
+            });
+        });
+        expect(exceptionRequest.getStore()).toBeUndefined();
     });
 
     test('i18n uses the user language when the organization scope is set before the user', async () => {

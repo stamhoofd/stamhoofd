@@ -66,6 +66,7 @@ export class ExceptionDelivery {
         boundary,
         deployment,
         spanContext,
+        identity,
         lookup,
     }: {
         event: ErrorEvent;
@@ -73,6 +74,8 @@ export class ExceptionDelivery {
         boundary: string;
         deployment: ExceptionDeployment;
         spanContext?: { traceId: string; spanId: string };
+        /** Backend-generated pseudonyms only, never raw request or SDK user data. */
+        identity?: { userId?: string; organizationId?: string };
         lookup: ExceptionArtifacts;
     }): ErrorEvent | null {
         if (this.reported.has(error)) return null;
@@ -103,7 +106,13 @@ export class ExceptionDelivery {
             level: 'error',
             release,
             environment,
-            tags: { boundary, brand, service },
+            user: identity?.userId ? { id: identity.userId } : undefined,
+            tags: {
+                boundary,
+                brand,
+                service,
+                ...(identity?.organizationId && { organization: identity.organizationId }),
+            },
             contexts: spanContext
                 ? { trace: { trace_id: spanContext.traceId, span_id: spanContext.spanId } }
                 : undefined,

@@ -1,6 +1,31 @@
 import { isSpanContextValid, trace } from '@opentelemetry/api';
 import { ExceptionDelivery, setExceptionReporter } from '@stamhoofd/common-errors';
+import { exceptionRequest } from '@stamhoofd/node-application';
 import { NodeClient, Scope, defaultStackParser, makeNodeTransport } from '@sentry/node';
+import { createHmac } from 'node:crypto';
+import { isIP } from 'node:net';
+
+function requestIdentity(key: string | undefined, brand: string, environment: string) {
+    if (!key) return;
+    const identity = exceptionRequest.getStore()?.getIdentity?.();
+    if (!identity) return;
+    const hash = (...parts: string[]) =>
+        createHmac('sha256', key)
+            .update(JSON.stringify([brand, environment, ...parts]))
+            .digest('hex');
+    const { userId, organizationId, ip, userAgent } = identity;
+    let visitor: string | undefined;
+    if (userId) {
+        visitor = 'user:' + hash('user', userId);
+    } else if (ip && isIP(ip) && userAgent) {
+        const day = new Date().toISOString().slice(0, 10);
+        visitor = 'anonymous:' + hash('anonymous', day, ip, userAgent);
+    }
+    return {
+        userId: visitor,
+        organizationId: organizationId && hash('organization', organizationId),
+    };
+}
 
 /**
  * Install a standalone SDK client without taking over process handlers or tracing.
@@ -9,6 +34,7 @@ import { NodeClient, Scope, defaultStackParser, makeNodeTransport } from '@sentr
  */
 export function configureBackendExceptions(service: string): ((name: string) => void) | undefined {
     const dsn = process.env.STAM_ERRORS_DSN?.trim();
+    const key = process.env.STAM_ERRORS_HMAC_KEY?.trim();
     const deployment = {
         service,
         brand: process.env.STAM_ERRORS_BRAND?.trim(),
@@ -27,6 +53,7 @@ export function configureBackendExceptions(service: string): ((name: string) => 
         );
         return;
     }
+    const { brand, environment } = deployment;
     // A standalone client leaves our OpenTelemetry provider and process handlers untouched.
     const delivery = new ExceptionDelivery();
     const client = new NodeClient({
@@ -46,6 +73,7 @@ export function configureBackendExceptions(service: string): ((name: string) => 
                 error: hint.originalException,
                 boundary,
                 deployment,
+                identity: requestIdentity(key, brand, environment),
                 spanContext: span && isSpanContextValid(span) ? span : undefined,
                 lookup: (file) => {
                     const sourceMapEntry = event.debug_meta?.images?.find(

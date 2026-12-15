@@ -100,6 +100,15 @@ match the build whose private source maps were uploaded. If reporting is enabled
 and a required setting is missing or blank, the runner prints the missing
 setting names to stderr and continues startup without exception delivery.
 
+To count affected users, set `STAM_ERRORS_HMAC_KEY` to a dedicated random secret
+(at least 32 random bytes, encoded as hex) shared across API replicas. Without it
+the API omits identity fields. Changing the key resets counts across releases.
+The API uses HMAC-SHA256 scoped by brand and environment for `user.id` and the
+`organization` tag. `user:` IDs identify the acting account. Without an account,
+`anonymous:` IDs use the client IP and User-Agent and rotate at UTC midnight.
+They estimate visitors, not people; missing IP or User-Agent means no anonymous ID.
+Neither identifier contributes to error grouping.
+
 Use the same release identifier in `STAM_ERRORS_RELEASE` and OTLP
 `service.version`, and match `STAM_ERRORS_ENVIRONMENT` to OTLP
 `deployment.environment.name`. When an OpenTelemetry span is active, the exception

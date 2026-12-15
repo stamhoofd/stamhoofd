@@ -34,7 +34,8 @@ Messages are sent as written, so keep credentials and secrets out of them.
 Use stable error names: names are sent and used for
 grouping, so keep instance-specific details out of them. Frames contain only debug
 IDs and generated coordinates. The Node reporter also supplies the active trace
-and span IDs for correlation. Window errors need an owned frame. The transport
+and span IDs for correlation and [optional API pseudonyms](../../node/application/README.md#backend-exception-reporting).
+Window errors need an owned frame. The transport
 sends only the selected event, excluding attachments and SDK-internal failures.
 
 Run `stam test vite-config exceptionOrigin exceptionArtifacts` for browser transport

@@ -1,6 +1,6 @@
 import { observeHttpServer } from '@stamhoofd/node-application/http-metrics';
 import { Column, Database, Migration } from '@stamhoofd/node-database';
-import { ApplicationLifecycle } from '@stamhoofd/node-application';
+import { ApplicationLifecycle, exceptionRequest } from '@stamhoofd/node-application';
 import {
     CORSPreflightEndpoint,
     matchedEndpointName,
@@ -168,7 +168,9 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     const routerServer = new RouterServer(router);
     routerServer.verbose = false;
 
-    registerHttpRequestLogs(routerServer, traceHttpRequest);
+    registerHttpRequestLogs(routerServer, (req, res, handle) =>
+        exceptionRequest.run({}, () => traceHttpRequest(req, res, handle)),
+    );
 
     routerServer.addResponseMiddleware(FileSignService);
     routerServer.addRequestMiddleware(FileSignService);

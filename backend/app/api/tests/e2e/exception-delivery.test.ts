@@ -10,7 +10,12 @@ import path from 'node:path';
  * outgoing envelopes on file descriptor 3 after a delay, so exiting before
  * delivery finishes loses the event just as it would with a remote receiver.
  */
-function run(entry: string, enabled: boolean, release: string = 'a'.repeat(40)): ErrorEvent[] {
+function run(
+    entry: string,
+    enabled: boolean,
+    release: string = 'a'.repeat(40),
+    key?: string,
+): ErrorEvent[] {
     const dir = mkdtempSync(path.join(tmpdir(), 'errors-shipping-'));
     try {
         writeFileSync(path.join(dir, '.env.json'), '{"canary-member":canary-key}');
@@ -39,6 +44,7 @@ function run(entry: string, enabled: boolean, release: string = 'a'.repeat(40)):
                     NODE_ENV: 'production',
                     PATH: process.env.PATH,
                     STAM_ERRORS_ENABLED: enabled ? '1' : '',
+                    STAM_ERRORS_HMAC_KEY: key,
                     STAM_ERRORS_DSN: 'https://fixture@fixture.eu-test.betterstackdata.com/123',
                     STAM_ERRORS_BRAND: 'fixture',
                     STAM_ERRORS_RELEASE: release,
@@ -92,6 +98,34 @@ function run(entry: string, enabled: boolean, release: string = 'a'.repeat(40)):
 }
 
 describe('exception HTTP transport', () => {
+    it('isolates concurrent requests and rotates only anonymous IDs at UTC midnight', () => {
+        const entry = path.resolve(import.meta.dirname, '../fixtures/exception-identities.mjs');
+        const events = run(entry, true, undefined, 'canary-secret');
+        expect(events).toHaveLength(8);
+        expect(JSON.stringify(events)).not.toContain('203.0.113.7');
+        const byLabel = new Map(events.map((e) => [e.exception?.values?.[0]?.value, e]));
+        const id = (label: string) => byLabel.get(label)?.user?.id;
+        expect(id('signed in')).toMatch(/^user:[a-f0-9]{64}$/);
+        expect(id('same account')).toBe(id('signed in'));
+        expect(byLabel.get('signed in')?.tags?.organization).toMatch(/^[a-f0-9]{64}$/);
+        expect(byLabel.get('visitor')?.tags?.organization).toBeUndefined();
+        expect(id('visitor')).toMatch(/^anonymous:[a-f0-9]{64}$/);
+        expect(id('same visitor')).toBe(id('visitor'));
+        for (const label of ['other browser', 'tomorrow']) {
+            expect(id(label)).toMatch(/^anonymous:[a-f0-9]{64}$/);
+            expect(id(label)).not.toBe(id('visitor'));
+        }
+        expect(id('unknown')).toBeUndefined();
+        expect(id('shutdown')).toBeUndefined();
+        expect(byLabel.get('visitor')?.fingerprint).toEqual(byLabel.get('signed in')?.fingerprint);
+
+        const disabled = run(entry, true);
+        expect(disabled).toHaveLength(8);
+        for (const event of disabled) {
+            expect(event.user).toBeUndefined();
+            expect(event.tags?.organization).toBeUndefined();
+        }
+    });
     it('reports an import failure before the application name is available', () => {
         const [event] = run(path.resolve(import.meta.dirname, 'canary-missing-module.mjs'), true);
         expect(event.contexts).toBeUndefined();
