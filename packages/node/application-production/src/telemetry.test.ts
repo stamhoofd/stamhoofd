@@ -236,6 +236,35 @@ function exceptionEnvironment(endpoint: string) {
     };
 }
 
+it('delivers an awaited shutdown failure before the application exits', async () => {
+    const requests = await captureTelemetry(async (endpoint) => {
+        const child = spawn(
+            process.execPath,
+            [
+                '--input-type=module',
+                '-e',
+                `
+                import { runProduction } from '${entry}';
+                import { reportException } from '@stamhoofd/common-errors';
+                await runProduction({
+                    name: 'shutdown-test',
+                    async start() {
+                        await reportException('backend.shutdown', new Error('shutdown failed'));
+                        process.exit(1);
+                    },
+                });
+                `,
+            ],
+            { env: exceptionEnvironment(endpoint), signal: AbortSignal.timeout(8000) },
+        );
+        expect((await once(child, 'close'))[0]).toBe(1);
+    });
+    expect(requests).toHaveLength(1);
+    expect(JSON.parse(requests[0].body.split('\n')[2])).toMatchObject({
+        tags: { boundary: 'backend.shutdown' },
+    });
+});
+
 it.each([0, 1])('flushes migration telemetry before exiting with %i', async (exitCode) => {
     const requests = await captureTelemetry(async (endpoint) => {
         const child = spawn(
