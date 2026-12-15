@@ -60,8 +60,20 @@ export class UrlHelper {
     }
 
     setDomain(domain: string, protocol = 'https') {
+        const targetProtocol = protocol.replace(/:?$/, ':').toLowerCase();
         this.url.host = domain;
-        this.url.protocol = protocol;
+        this.url.protocol = targetProtocol;
+
+        // URL.protocol may reject switching from a custom scheme such as capacitor: to HTTPS.
+        if (this.url.protocol === targetProtocol) {
+            return;
+        }
+
+        const url = new URL(`${targetProtocol}//${domain}`);
+        url.pathname = this.url.pathname;
+        url.search = this.url.search;
+        url.hash = this.url.hash;
+        this.url.href = url.href;
     }
 
     /**
