@@ -110,7 +110,7 @@ describe('members.identityHash', () => {
 });
 
 describe('backfilling members.identityHash', () => {
-    test('fills the hash of a member that predates the column, and leaves the rest alone', async () => {
+    test('fills distinct hashes in one batch and leaves existing hashes alone', async () => {
         const organization = await new OrganizationFactory({}).create();
         const member = await new MemberFactory({
             organization,
@@ -118,25 +118,30 @@ describe('backfilling members.identityHash', () => {
             lastName: 'Peeters',
             birthDay: { year: 1990, month: 3, day: 10 },
         }).create();
-        const untouched = await new MemberFactory({
+        const second = await new MemberFactory({
             organization,
             firstName: 'Jan',
             lastName: 'Janssens',
             birthDay: { year: 1991, month: 4, day: 11 },
         }).create();
 
+        const untouched = await new MemberFactory({ organization }).create();
         const expected = await selectHash(member.id);
+        const secondExpected = await selectHash(second.id);
         const untouchedBefore = await selectHash(untouched.id);
 
-        // What a row that existed before this column did looks like
-        await SQL.update(Member.table).set('identityHash', null).where('id', member.id).update();
-        expect(await selectHash(member.id)).toBeNull();
+        await SQL.update(Member.table)
+            .set('identityHash', null)
+            .where('id', [member.id, second.id])
+            .update();
 
         const updated = await backfillIdentityHashes();
 
-        expect(updated).toBeGreaterThanOrEqual(1);
+        expect(updated).toBeGreaterThanOrEqual(2);
         expect(await selectHash(member.id)).toBe(expected);
+        expect(await selectHash(second.id)).toBe(secondExpected);
         expect(await selectHash(untouched.id)).toBe(untouchedBefore);
+        expect(await backfillIdentityHashes()).toBe(0);
     });
 });
 

@@ -1,4 +1,4 @@
-import { Migration } from '@stamhoofd/node-database';
+import { Database, Migration } from '@stamhoofd/node-database';
 import { SQL } from '@stamhoofd/node-sql';
 
 import { getIdentityHash } from '../helpers/identityHash.js';
@@ -34,7 +34,7 @@ export async function backfillIdentityHashes(): Promise<number> {
             return updated;
         }
 
-        for (const row of rows) {
+        const hashes = rows.map((row) => {
             const member = row['members'] as {
                 id: string;
                 firstName: string | null;
@@ -42,14 +42,22 @@ export async function backfillIdentityHashes(): Promise<number> {
                 birthDay: string | null;
             };
 
-            await SQL.update(Member.table)
-                .set('identityHash', getIdentityHash(member))
-                .where('id', member.id)
-                .update();
+            return { id: member.id, identityHash: getIdentityHash(member) };
+        });
 
-            lastId = member.id;
-            updated++;
-        }
+        const [result] = await Database.instance.update(
+            `UPDATE members
+             JOIN JSON_TABLE(?, '$[*]' COLUMNS (
+                 id VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci PATH '$.id',
+                 identityHash CHAR(64) CHARACTER SET ascii PATH '$.identityHash'
+             )) AS hashes ON hashes.id = members.id
+             SET members.identityHash = hashes.identityHash
+             WHERE members.identityHash IS NULL`,
+            [JSON.stringify(hashes)],
+        );
+
+        updated += result.affectedRows;
+        lastId = hashes[hashes.length - 1].id;
     }
 }
 
