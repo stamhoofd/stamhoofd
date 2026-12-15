@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportException } from '@stamhoofd/common-errors';
 import { Database } from '@stamhoofd/node-database';
 
 const logger = logs.getLogger('@stamhoofd/node-sql');
@@ -14,9 +15,12 @@ class StaticSQLLogger {
             const [explainRows] = await Database.select(explainQuery, params, { nestTables: true });
             return explainRows[0]?.['']?.type === 'ALL';
         } catch {
+            const message = 'Error running EXPLAIN on slow query';
+            // Driver errors can include SQL and binding values in their messages.
+            void reportException('backend.database.explain', new Error(message));
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
-                body: 'Error running EXPLAIN on slow query',
+                body: message,
             });
         }
         return false;

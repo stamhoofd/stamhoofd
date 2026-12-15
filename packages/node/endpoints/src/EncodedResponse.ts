@@ -1,5 +1,6 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { EncodeMedium } from '@stamhoofd/common-encoding';
+import { reportException } from '@stamhoofd/common-errors';
 import type http from 'http';
 
 import { isReadableStream } from './isReadableStream.js';
@@ -87,10 +88,9 @@ export class EncodedResponse {
                 ) {
                     encoded.body = response.body;
                 } else {
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
-                        body: 'Unexpected non-string value as body',
-                    });
+                    const error = new Error('Unexpected non-string value as body');
+                    void reportException('backend.response.encode', error);
+                    logger.emit({ severityNumber: SeverityNumber.ERROR, body: error.message });
                     encoded.body = '';
                 }
             }

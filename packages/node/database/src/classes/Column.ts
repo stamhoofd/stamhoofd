@@ -1,6 +1,7 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder, EncodableObject } from '@stamhoofd/common-encoding';
 import { EncodeMedium, encodeObject, ObjectData } from '@stamhoofd/common-encoding';
+import { reportException } from '@stamhoofd/common-errors';
 
 import type { ColumnType } from './ColumnType.js';
 import type { DatabaseStoredValue } from './DatabaseStoredValue.js';
@@ -112,7 +113,11 @@ export class Column {
                 try {
                     parsed = JSON.parse(data);
                 } catch {
-                    // Syntax error. Mark this in the future.
+                    // JSON parser messages can quote stored values.
+                    void reportException(
+                        'backend.database.json',
+                        new Error('Unreadable JSON column'),
+                    );
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Unreadable JSON column',

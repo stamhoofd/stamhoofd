@@ -1,5 +1,6 @@
 import { logs } from '@opentelemetry/api';
 import type { LogRecord } from '@opentelemetry/api';
+import { setExceptionReporter, SimpleError } from '@stamhoofd/common-errors';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { Database } from './Database.js';
@@ -12,6 +13,10 @@ beforeAll(() => {
 
 beforeEach(() => {
     emit.mockClear();
+});
+
+afterEach(() => {
+    setExceptionReporter(undefined);
 });
 
 afterAll(() => {
@@ -681,18 +686,20 @@ describe('Database.beginTransaction', () => {
             expect(await countModels(name)).toEqual(0);
         });
 
-        test('When the rollback fails, the connection is not given back to the pool', async () => {
+        test('Reports a failed rollback, preserves the original rejection and destroys the connection', async () => {
             // The transaction may still be open on it
             let destroyed = false;
             let released = false;
+            const transactionError = new Error('Roll back the transaction');
+            const rollbackError = new Error('Rollback failed');
+            const report = vi.fn();
+            setExceptionReporter(report);
 
             await expect(
                 Database.beginTransaction(async () => {
                     const connection = Database.getTransactionConnection()!;
                     const destroy = connection.destroy.bind(connection);
-                    vi.spyOn(connection, 'rollback').mockRejectedValue(
-                        new Error('Rollback failed'),
-                    );
+                    vi.spyOn(connection, 'rollback').mockRejectedValue(rollbackError);
                     vi.spyOn(connection, 'destroy').mockImplementation(() => {
                         destroyed = true;
                         destroy();
@@ -700,12 +707,17 @@ describe('Database.beginTransaction', () => {
                     vi.spyOn(connection, 'release').mockImplementation(() => {
                         released = true;
                     });
-                    throw new Error('Roll back the transaction');
+                    throw transactionError;
                 }),
-            ).rejects.toThrow('Roll back the transaction');
+            ).rejects.toBe(transactionError);
 
             expect(destroyed).toBe(true);
             expect(released).toBe(false);
+            expect(report).toHaveBeenCalledExactlyOnceWith(
+                'backend.database.rollback',
+                rollbackError,
+            );
+            expect(report.mock.calls[0][1]).toBe(rollbackError);
         });
 
         test('afterCommit runs right away outside a transaction', async () => {
@@ -716,21 +728,37 @@ describe('Database.beginTransaction', () => {
             expect(ran).toBe(true);
         });
 
-        test('An error after the commit is logged, not thrown: the transaction did commit', async () => {
+        test('Reports unexpected afterCommit failures and still runs the remaining handlers', async () => {
             const name = uniqueName();
+            const failure = new Error('Failed');
+            const report = vi.fn();
+            const later = vi.fn();
+            setExceptionReporter(report);
 
             await Database.beginTransaction(async () => {
                 await insertModel(name);
-                await Database.afterCommit(() => Promise.reject(new Error('Failed')));
+                await Database.afterCommit(() => Promise.reject(failure));
+                await Database.afterCommit(() =>
+                    Promise.reject(
+                        new SimpleError({ code: 'expected', message: 'Expected failure' }),
+                    ),
+                );
+                await Database.afterCommit(later);
             });
 
             expect(await countModels(name)).toEqual(1);
+            await Database.delete('DELETE FROM testModels where name = ?', [name]);
             expect(emit).toHaveBeenCalledWith(
                 expect.objectContaining({
                     body: 'Failed to run a handler after committing a transaction',
                 }),
             );
-            await Database.delete('DELETE FROM testModels where name = ?', [name]);
+            expect(later).toHaveBeenCalledOnce();
+            expect(report).toHaveBeenCalledExactlyOnceWith(
+                'backend.database.after_commit',
+                failure,
+            );
+            expect(report.mock.calls[0][1]).toBe(failure);
         });
     });
 });

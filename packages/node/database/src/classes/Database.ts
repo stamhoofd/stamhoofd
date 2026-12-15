@@ -1,5 +1,5 @@
 import { logs, SeverityNumber, SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { durationOptions, onApplicationMeter } from '@stamhoofd/node-application/metrics';
 import type { Histogram } from '@opentelemetry/api';
 import fs from 'fs';
@@ -313,7 +313,7 @@ export class DatabaseInstance {
     /// The transaction is committed when the method returns, or rolled back when it throws.
     ///
     /// The afterCommit handlers run after the commit, before this returns. Their errors are logged,
-    /// not thrown: the transaction did commit, so the caller should not handle it as failed.
+    /// and unexpected ones are reported. The caller still receives the committed result.
     ///
     /// A transaction inside another one is independent: it has its own connection and commits on
     /// its own, while the outer one is still open.
@@ -341,6 +341,7 @@ export class DatabaseInstance {
                     await this.traceOperation('rollback', () => connection.rollback());
                 } catch (e) {
                     broken = true;
+                    void reportException('backend.database.rollback', e);
                     const { errorType, code } = errorDiagnostics(e);
                     logger.emit({
                         body: 'Failed to roll back transaction',
@@ -389,6 +390,7 @@ export class DatabaseInstance {
             try {
                 await handler();
             } catch (e) {
+                void reportException('backend.database.after_commit', e);
                 const { errorType, code } = errorDiagnostics(e);
                 logger.emit({
                     body: 'Failed to run a handler after committing a transaction',

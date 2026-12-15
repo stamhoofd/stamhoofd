@@ -1,7 +1,7 @@
 import { logs, SeverityNumber, SpanStatusCode, trace } from '@opentelemetry/api';
 import type { Attributes } from '@opentelemetry/api';
 import { promises as fs } from 'fs';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 
 import { Migration as MigrationModel } from '../models/Migration.js';
 import { Database, DatabaseInstance } from './Database.js';
@@ -141,6 +141,7 @@ export class Migration {
      * @param folder - Directory to scan. A `*` path segment selects all child directories.
      * @param options - Override the current database, telemetry kind or failure behavior.
      * @returns `true` when up to date; `false` for an empty scan or failed execution unless `throwOnError` is set.
+     * Unexpected execution failures that return `false` are reported here.
      * @throws Setup, discovery and loading errors always propagate. With `throwOnError`,
      * an empty scan also throws and execution failures retain their original stack.
      */
@@ -256,6 +257,7 @@ export class Migration {
                 });
             } catch (e) {
                 if (throwOnError) throw e;
+                void reportException(kind === 'seed' ? 'backend.seed' : 'backend.migration', e);
                 return false;
             }
         }

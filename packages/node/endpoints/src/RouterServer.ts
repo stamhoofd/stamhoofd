@@ -30,6 +30,25 @@ type HttpsOptions = {
 type HandleHttpRequest = (onRouteMatch?: OnRouteMatch) => Promise<void>;
 const matchedEndpoints = new WeakMap<http.ServerResponse, string>();
 
+function reportResponseFailure(boundary: string, error: unknown) {
+    try {
+        if (error instanceof Error && 'code' in error) {
+            const code = error.code;
+            if (
+                code === 'EPIPE' ||
+                code === 'ECONNRESET' ||
+                code === 'ERR_STREAM_DESTROYED' ||
+                code === 'ERR_STREAM_PREMATURE_CLOSE'
+            ) {
+                return;
+            }
+        }
+    } catch {
+        // A throwing code accessor cannot prevent response cleanup.
+    }
+    void reportException(boundary, error);
+}
+
 /**
  * Returns the endpoint class name captured on the Node response before decoding.
  * Available after route selection even if decoding fails or no request wrapper is installed.
@@ -102,6 +121,7 @@ export class RouterServer {
             try {
                 await middleware.handleResponse(request, response, e);
             } catch (error) {
+                void reportException('backend.request.error_response_middleware', error);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Error in response middleware',
@@ -137,6 +157,7 @@ export class RouterServer {
                 }
             }
         } catch (error) {
+            reportResponseFailure('backend.request.error_response_write', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to end error response',
@@ -146,6 +167,7 @@ export class RouterServer {
                 res.statusCode = 500;
                 res.end('Internal server error');
             } catch (error) {
+                reportResponseFailure('backend.request.error_response_fallback', error);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to end error response with body',
@@ -156,6 +178,7 @@ export class RouterServer {
                 try {
                     res.socket?.end();
                 } catch (error) {
+                    reportResponseFailure('backend.request.error_response_close', error);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Failed to hangup connection',
@@ -202,14 +225,21 @@ export class RouterServer {
     ) {
         try {
             let request: Request;
+            let parsingIncomingRequest = false;
             try {
                 for (const middleware of this.requestMiddlewares) {
                     middleware.onHttpRequestStart?.(req, res);
                 }
+                parsingIncomingRequest = true;
                 request = Request.fromHttp(req);
             } catch (error) {
+                if (!parsingIncomingRequest) {
+                    void reportException('backend.request.start_middleware', error);
+                }
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: parsingIncomingRequest
+                        ? SeverityNumber.WARN
+                        : SeverityNumber.ERROR,
                     body: 'Invalid incoming HTTP request',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
@@ -325,6 +355,7 @@ export class RouterServer {
             }
         } catch (error) {
             // Catch errors in error logic
+            reportResponseFailure('backend.request.error_handler', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to handle HTTP request',

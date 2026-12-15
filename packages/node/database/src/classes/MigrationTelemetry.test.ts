@@ -6,6 +6,7 @@ import {
     SimpleSpanProcessor,
     TracerProvider,
 } from '@opentelemetry/sdk-trace';
+import { setExceptionReporter } from '@stamhoofd/common-errors';
 import path from 'path';
 import { Migration as MigrationModel } from '../models/Migration.js';
 import { Database, DatabaseInstance } from './Database.js';
@@ -40,6 +41,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    setExceptionReporter(undefined);
     vi.useRealTimers();
     vi.restoreAllMocks();
     exporter.reset();
@@ -117,6 +119,8 @@ test('Keeps migration progress and MySQL spans under the execution span through 
 
 test('Records safe diagnostics and clears progress when marking a migration fails', async () => {
     const failure = Object.assign(new Error('private SQL and bindings'), { code: 'ER_DUP_ENTRY' });
+    const report = vi.fn();
+    setExceptionReporter(report);
     vi.mocked(MigrationModel.markAsExecuted).mockResolvedValueOnce(undefined);
     vi.mocked(MigrationModel.markAsExecuted).mockImplementationOnce(async () => {
         await vi.advanceTimersByTimeAsync(30_000);
@@ -146,10 +150,14 @@ test('Records safe diagnostics and clears progress when marking a migration fail
         },
     });
     expect(JSON.stringify(records)).not.toContain('private SQL and bindings');
+    expect(report).toHaveBeenCalledExactlyOnceWith('backend.migration', failure);
+    expect(report.mock.calls[0][1]).toBe(failure);
 });
 
 test('Propagates the original migration error for command-level reporting', async () => {
     const failure = new TypeError('migration failure');
+    const report = vi.fn();
+    setExceptionReporter(report);
     vi.mocked(Migration.getMigration)
         .mockResolvedValueOnce(new Migration(async () => {}))
         .mockResolvedValueOnce(
@@ -163,6 +171,7 @@ test('Propagates the original migration error for command-level reporting', asyn
             throwOnError: true,
         }),
     ).rejects.toBe(failure);
+    expect(report).not.toHaveBeenCalled();
     expect(records.at(-1)?.record.eventName).toBe('migration.failed');
 });
 

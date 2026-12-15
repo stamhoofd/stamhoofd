@@ -2,10 +2,16 @@ import { SeverityNumber } from '@opentelemetry/api';
 import type { LogRecord } from '@opentelemetry/api';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { SimpleError, subscribeToExceptions } from '@stamhoofd/common-errors';
 import { expect, it, vi } from 'vitest';
-import { Endpoint, Router, RouterServer, Response } from '@stamhoofd/node-endpoints';
-import type { Request } from '@stamhoofd/node-endpoints';
+import {
+    EncodedResponse,
+    Endpoint,
+    Request,
+    Router,
+    RouterServer,
+    Response,
+} from '@stamhoofd/node-endpoints';
 import { registerHttpRequestLogs } from './LogMiddleware.js';
 import { traceHttpRequest } from './traceHttpRequest.js';
 
@@ -15,6 +21,17 @@ vi.mock('@opentelemetry/api', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@opentelemetry/api')>()),
     logs: { getLogger: () => ({ emit }) },
 }));
+
+it('reports an incompatible body without serializing it into a text response', ({
+    onTestFinished,
+}) => {
+    const report = vi.fn();
+    onTestFinished(subscribeToExceptions(report));
+    const response = new Response([], 200, { 'content-type': 'text/plain' });
+    const request = new Request({ method: 'GET', url: '/', host: 'example.com' });
+    expect(EncodedResponse.encode(response, request).body).toBe('');
+    expect(report).toHaveBeenCalledExactlyOnceWith('backend.response.encode', expect.any(Error));
+});
 
 it('records the final wire status once without request or error details', async () => {
     emit.mockClear();
