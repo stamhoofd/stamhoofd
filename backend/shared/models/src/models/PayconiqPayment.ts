@@ -33,6 +33,15 @@ type PayconiqCheckout = {
     _links: { checkout: { href: string }; qrcode: { href: string } };
 };
 
+class PayconiqResponseError extends Error {
+    constructor(
+        message: string,
+        readonly statusCode: number,
+    ) {
+        super(message);
+    }
+}
+
 export class PayconiqPayment extends QueryableModel {
     static table = 'payconiq_payments';
 
@@ -181,12 +190,13 @@ export class PayconiqPayment extends QueryableModel {
             );
             return true;
         } catch (error) {
+            const { errorType, status: statusCode } = errorDiagnostics(error);
             void reportException({
                 error,
                 boundary: 'backend.payconiq.cancel',
                 logger,
                 body: 'Failed to cancel Payconiq payment',
-                attributes: { errorType: errorDiagnostics(error).errorType },
+                attributes: { errorType, statusCode },
             });
             return false;
         }
@@ -216,7 +226,27 @@ export class PayconiqPayment extends QueryableModel {
                 organization.privateMeta.useTestPayments ?? STAMHOOFD.environment !== 'production',
             );
             return response;
-        } catch (e) {
+        } catch (error) {
+            const { errorType, status: statusCode } = errorDiagnostics(error);
+            const body = 'Payconiq test payment failed';
+            const attributes = { errorType, statusCode };
+            const invalidKey =
+                error instanceof TypeError && 'code' in error && error.code === 'ERR_INVALID_CHAR';
+            if (invalidKey || statusCode === 401 || statusCode === 403) {
+                logger.emit({ severityNumber: SeverityNumber.WARN, body, attributes });
+            } else {
+                void reportException({
+                    // Report only messages we control; other errors can include request details.
+                    error:
+                        error instanceof PayconiqResponseError
+                            ? error
+                            : new Error('Payconiq test payment request failed'),
+                    boundary: 'backend.payconiq.test_payment',
+                    logger,
+                    body,
+                    attributes,
+                });
+            }
             return;
         }
     }
@@ -369,32 +399,22 @@ export class PayconiqPayment extends QueryableModel {
                             let json: T;
                             try {
                                 json = JSON.parse(body);
-                            } catch (error) {
-                                // oxlint-disable-next-line stamhoofd/report-logged-exception -- Reject with a safe error instead of sending the response body.
-                                logger.emit({
-                                    severityNumber: SeverityNumber.ERROR,
-                                    body: 'Invalid JSON from Payconiq',
-                                    attributes: {
-                                        errorType: errorDiagnostics(error).errorType,
-                                        statusCode: response.statusCode,
-                                    },
-                                });
-
+                            } catch {
                                 // Parser errors can include the response body.
                                 const message = failed
                                     ? 'Payconiq request failed'
                                     : 'Invalid JSON from Payconiq';
-                                reject(new Error(message));
+                                reject(new PayconiqResponseError(message, response.statusCode));
                                 return;
                             }
 
                             if (failed) {
-                                logger.emit({
-                                    severityNumber: SeverityNumber.ERROR,
-                                    body: 'Payconiq request failed',
-                                    attributes: { statusCode: response.statusCode },
-                                });
-                                reject(new Error('Payconiq request failed'));
+                                reject(
+                                    new PayconiqResponseError(
+                                        'Payconiq request failed',
+                                        response.statusCode,
+                                    ),
+                                );
                                 return;
                             }
 
@@ -414,11 +434,6 @@ export class PayconiqPayment extends QueryableModel {
 
             req.on('error', (error) => {
                 finish?.(paymentProviderTransportOutcome(error));
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Payconiq connection failed',
-                    attributes: { errorType: errorDiagnostics(error).errorType },
-                });
                 reject(error);
             });
 

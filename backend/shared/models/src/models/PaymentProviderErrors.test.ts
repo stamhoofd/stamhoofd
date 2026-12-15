@@ -81,3 +81,53 @@ test.each([
         );
     },
 );
+
+test.each([401, 403, 502])(
+    'reports unexpected Payconiq test payment failures without the provider response (HTTP %s)',
+    async (status) => {
+        reply(status, privateText);
+        const report = vi.fn<(boundary: string, error: Error) => void>();
+        setExceptionReporter(report);
+        const organization = new Organization();
+        vi.spyOn(organization, 'getApiHost').mockReturnValue('example.invalid');
+        const account = PayconiqAccount.create({ apiKey: 'test-api-key' });
+
+        await expect(PayconiqPayment.createTest(organization, account)).resolves.toBeUndefined();
+        if (status === 502) {
+            expect(report).toHaveBeenCalledExactlyOnceWith(
+                'backend.payconiq.test_payment',
+                expect.objectContaining({ message: 'Payconiq request failed', statusCode: 502 }),
+            );
+        } else {
+            expect(report).not.toHaveBeenCalled();
+        }
+    },
+);
+
+test('treats a malformed Payconiq key as a validation failure', async () => {
+    const report = vi.fn();
+    setExceptionReporter(report);
+    const organization = new Organization();
+    vi.spyOn(organization, 'getApiHost').mockReturnValue('example.invalid');
+    const account = PayconiqAccount.create({ apiKey: 'invalid\nkey' });
+
+    await expect(PayconiqPayment.createTest(organization, account)).resolves.toBeUndefined();
+    expect(report).not.toHaveBeenCalled();
+});
+
+test('reports Payconiq test request errors without private request details', async () => {
+    vi.spyOn(https, 'request').mockImplementation(() => {
+        throw new Error(privateText);
+    });
+    const report = vi.fn<(boundary: string, error: Error) => void>();
+    setExceptionReporter(report);
+    const organization = new Organization();
+    vi.spyOn(organization, 'getApiHost').mockReturnValue('example.invalid');
+    const account = PayconiqAccount.create({ apiKey: 'test-api-key' });
+
+    await expect(PayconiqPayment.createTest(organization, account)).resolves.toBeUndefined();
+    expect(report).toHaveBeenCalledExactlyOnceWith(
+        'backend.payconiq.test_payment',
+        expect.objectContaining({ message: 'Payconiq test payment request failed' }),
+    );
+});
