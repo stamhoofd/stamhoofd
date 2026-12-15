@@ -1,13 +1,16 @@
+/**
+ * Uses hand-built PDFs to isolate byte coverage and signature format checks from
+ * cryptographic verification. Explicit offsets make gaps and appended bytes visible.
+ *
+ * @module
+ */
+
 import { isSimpleError } from '@stamhoofd/common-errors';
 import type { SimpleError } from '@stamhoofd/common-errors';
 import { describe, expect, test } from 'vitest';
 
 import { locatePdfSignature } from '../src/PdfSignatureLocator.js';
 
-/**
- * These cases need no cryptography: they are about what the signature claims to cover. Building the
- * documents by hand keeps the offsets visible, which is the whole point of the checks.
- */
 function document(options: { byteRange?: string; contents?: string; subFilter?: string; trailer?: string; header?: string } = {}): Uint8Array {
     const header = options.header ?? '%PDF-1.7\n';
     const subFilter = options.subFilter ?? '/SubFilter /ETSI.CAdES.detached ';

@@ -1,3 +1,10 @@
+/**
+ * Checks the optional CAdES certificate hash after signature verification.
+ * A matching public key alone cannot distinguish certificates issued for the same key.
+ *
+ * @module
+ */
+
 import * as asn1js from 'asn1js';
 import * as pkijs from 'pkijs';
 
@@ -21,6 +28,7 @@ const DIGEST_NAMES = new Map([
     [SHA512_OID, 'SHA-512'],
 ]);
 
+/** Distinguishes a missing optional binding from a present but invalid certificate hash. */
 export type SigningCertificateBinding = 'absent' | 'matches' | 'does_not_match';
 
 function readObjectIdentifier(value: unknown): string | null {
@@ -76,8 +84,8 @@ function readFirstCertificateHash(attributeValue: unknown, isVersion2: boolean):
  * cannot be dropped from a signature that carried one without breaking that signature — which makes
  * refusing a signature that never had one a compatibility risk with no security to show for it.
  *
- * Anything unreadable reads as `does_not_match`: an attribute that is there and cannot be checked is
- * not an attribute that passed.
+ * Checks only the first matching attribute. An unreadable hash or unsupported algorithm returns
+ * `does_not_match`. Certificate encoding or WebCrypto failures reject the promise.
  */
 export async function checkSigningCertificateAttribute(signerInfo: pkijs.SignerInfo, signerCertificate: pkijs.Certificate): Promise<SigningCertificateBinding> {
     for (const attribute of signerInfo.signedAttrs?.attributes ?? []) {

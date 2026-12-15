@@ -1,3 +1,10 @@
+/**
+ * Verifies the detached signature over the PDF byte ranges before using its signing time
+ * to validate the certificate path against the caller’s pins.
+ *
+ * @module
+ */
+
 import { SimpleError } from '@stamhoofd/common-errors';
 import * as asn1js from 'asn1js';
 import * as pkijs from 'pkijs';
@@ -66,6 +73,7 @@ function readSignedContentType(signerInfo: pkijs.SignerInfo): string | null {
     return null;
 }
 
+/** Matches the embedded signer by issuer and serial number. Other identifier forms return null. */
 function findSignerCertificate(signedData: pkijs.SignedData, signerInfo: pkijs.SignerInfo): pkijs.Certificate | null {
     const sid: unknown = signerInfo.sid;
 
@@ -88,6 +96,7 @@ function findSignerCertificate(signedData: pkijs.SignedData, signerInfo: pkijs.S
     return null;
 }
 
+/** Authenticated signature metadata for the caller's age and revocation checks. */
 export interface VerifiedPdfSignature {
     /**
      * The moment the signature itself says it was made, which is the only date here that is covered
@@ -114,10 +123,10 @@ export interface VerifiedPdfSignature {
  *
  * Answers with the signing time the signature carries and the path it validated. How old a document
  * may be is not judged here: the signing time is handed back so the caller can weigh it against its
- * own limit, which differs per caller. A signature dated in the future is still refused, since that
- * is the signature failing to be coherent rather than a limit being exceeded.
+ * own limit. Signing times more than five minutes ahead of the local clock are refused.
  *
- * Throws a `SimpleError` on every rejection.
+ * Rejects verification failures with a `SimpleError`. An invalid policy PEM or unavailable
+ * WebCrypto can instead surface a decoding or cryptographic error. Neither input is modified.
  */
 export async function verifyPdfSignature(bytes: Uint8Array, policy: PdfSignaturePolicy): Promise<VerifiedPdfSignature> {
     if (bytes.length > policy.maximumFileSize) {

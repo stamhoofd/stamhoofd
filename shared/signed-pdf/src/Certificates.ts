@@ -1,10 +1,20 @@
+/**
+ * Reads X.509 identities, CA flags and public key pins for the verifier.
+ * The backend reuses the same subject and CA checks during revocation lookup.
+ *
+ * @module
+ */
+
 import * as pkijs from 'pkijs';
 
 import { toArrayBuffer } from './Bytes.js';
 
+/** Subject attribute used to identify the signing organization independently of its display name. */
 export const ORGANIZATION_IDENTIFIER_OID = '2.5.4.97';
+/** X.509 extension declaring whether the subject can issue certificates. */
 export const BASIC_CONSTRAINTS_OID = '2.5.29.19';
 
+/** Decodes standard Base64 into fresh bytes. Throws if `atob` rejects the input. */
 export function decodeBase64(base64: string): Uint8Array {
     const binary = atob(base64);
     const bytes = new Uint8Array(binary.length);
@@ -16,6 +26,7 @@ export function decodeBase64(base64: string): Uint8Array {
     return bytes;
 }
 
+/** Encodes just the supplied view as standard padded Base64 without line breaks. */
 export function encodeBase64(bytes: Uint8Array): string {
     let binary = '';
 
@@ -26,12 +37,20 @@ export function encodeBase64(bytes: Uint8Array): string {
     return btoa(binary);
 }
 
+/**
+ * Parses one PEM certificate without establishing trust.
+ * @throws If the Base64 or certificate cannot be decoded.
+ */
 export function parsePemCertificate(pem: string): pkijs.Certificate {
     const base64 = pem.replace(/-----[^-]*-----/g, '').replace(/\s+/g, '');
 
     return pkijs.Certificate.fromBER(toArrayBuffer(decodeBase64(base64)));
 }
 
+/**
+ * Returns the Base64 SHA-256 pin of the encoded SubjectPublicKeyInfo, not the entire certificate.
+ * Rejects if encoding or hashing fails.
+ */
 export async function getSpkiHash(certificate: pkijs.Certificate): Promise<string> {
     const spki = new Uint8Array(certificate.subjectPublicKeyInfo.toSchema().toBER(false));
     const digest = await pkijs.getCrypto(true).digest('SHA-256', toArrayBuffer(spki));
@@ -39,7 +58,10 @@ export async function getSpkiHash(certificate: pkijs.Certificate): Promise<strin
     return encodeBase64(new Uint8Array(digest));
 }
 
-/** Whether the certificate says it is a certificate authority. */
+/**
+ * Treats an unreadable Basic Constraints extension like a CA flag so an ambiguous signer
+ * cannot pass as an end entity. A missing extension returns false.
+ */
 export function isCertificateAuthority(certificate: pkijs.Certificate): boolean {
     for (const extension of certificate.extensions ?? []) {
         if (extension.extnID !== BASIC_CONSTRAINTS_OID) {

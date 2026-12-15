@@ -1,5 +1,6 @@
 {
     "extends": "../../tsconfig.test.json",
+    "compilerOptions": { "strict": true },
     "references": [{ "path": "./tsconfig.types.json" }],
     "include": [
         "../stamhoofd.d.ts",
