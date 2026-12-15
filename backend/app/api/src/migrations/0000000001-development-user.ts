@@ -1,18 +1,21 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
 import { User } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { NewUser, Permissions, UserPermissions } from '@stamhoofd/structures';
 
+const logger = logs.getLogger('@stamhoofd/backend');
+
 export default new Migration(async () => {
     if (STAMHOOFD.environment !== 'development') {
-        Migration.output.log('Skipped');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Skipped' });
         return;
     }
 
     // Check if total users is 0
     const hasUser = await User.select().where('id', '!=', '1').first(false);
     if (hasUser) {
-        Migration.output.log('Skipped, users already exist');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Skipped, users already exist' });
         return;
     }
 
@@ -41,7 +44,7 @@ export default new Migration(async () => {
     });
     await user.save();
 
-    Migration.output.log('Created a new development user');
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Created a new development user' });
 
     // Do something here
     return Promise.resolve();

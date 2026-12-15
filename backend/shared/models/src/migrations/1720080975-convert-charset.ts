@@ -1,14 +1,18 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Database, Migration } from '@stamhoofd/node-database';
 import { LoggingTools } from '@stamhoofd/utility';
 
-export default new Migration(async () => {
-    Migration.output.log('');
+const logger = logs.getLogger('@stamhoofd/models');
 
+export default new Migration(async () => {
     if (
         STAMHOOFD.userMode === 'platform' &&
         (STAMHOOFD.environment === 'production' || STAMHOOFD.environment === 'staging')
     ) {
-        Migration.output.log('Skipped convert charset for userMode platform in production.');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Skipped convert charset for userMode platform in production.',
+        });
         return;
     }
 
@@ -65,7 +69,7 @@ export default new Migration(async () => {
         progressLogger.update();
     }
 
-    Migration.output.log('Start set database charset.');
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Start set database charset.' });
     await Database.statement('ALTER DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;');
 });
 
@@ -73,7 +77,10 @@ async function convertTable(name: string): Promise<void> {
     await Database.beginTransaction(async () => {
         await Database.statement('set foreign_key_checks=0;');
 
-        Migration.output.log('Start converting charset of table: ' + name);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Start converting table charset',
+        });
         await Database.statement(
             'ALTER TABLE `' +
                 name +

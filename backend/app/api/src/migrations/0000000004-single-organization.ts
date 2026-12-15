@@ -1,8 +1,11 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
 import { Organization, Platform, RegistrationPeriod } from '@stamhoofd/models';
 import { Address } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export default new Migration(async () => {
     if (!STAMHOOFD.singleOrganization) {
@@ -15,7 +18,10 @@ export default new Migration(async () => {
 
     let organization = await Organization.getByID(STAMHOOFD.singleOrganization);
     if (organization) {
-        Migration.output.log('Single organization already created.');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Single organization already created.',
+        });
         return;
     }
 
@@ -45,7 +51,7 @@ export default new Migration(async () => {
     }
     await registrationPeriod.save();
 
-    Migration.output.log('Creating single organization...');
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Creating single organization...' });
     organization = new Organization();
     organization.id = STAMHOOFD.singleOrganization;
     organization.name = STAMHOOFD.platformName;

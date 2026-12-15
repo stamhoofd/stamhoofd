@@ -1,7 +1,10 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
 import { AuditLog } from '@stamhoofd/models';
 import type { AuditLogReplacement } from '@stamhoofd/structures';
 import { AuditLogReplacementType, getLegacyAuditLogEnumReplacement } from '@stamhoofd/structures';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export function migrateAuditLogReplacementLegacyEnums(
     replacement: AuditLogReplacement | undefined,
@@ -70,7 +73,10 @@ export function migrateAuditLogLegacyEnums(log: AuditLog): boolean {
 }
 
 export default new Migration(async () => {
-    Migration.output.log('Start migrating legacy audit log enum replacements');
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: 'Start migrating legacy audit log enum replacements',
+    });
 
     const batchSize = 100;
     let count = 0;
@@ -84,5 +90,8 @@ export default new Migration(async () => {
         count += 1;
     }
 
-    Migration.output.log(`Migrated legacy enum replacements in ${count} audit logs`);
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: `Migrated legacy enum replacements in ${count} audit logs`,
+    });
 });

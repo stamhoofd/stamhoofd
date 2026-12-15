@@ -1,7 +1,10 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
 import { Member } from '@stamhoofd/models';
 import { NationalRegisterNumberOptOut } from '@stamhoofd/structures';
 import { SeedTools } from '../helpers/SeedTools.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Parents were asked for a national register number before it became tied to tax dependency.
@@ -30,7 +33,7 @@ export function markSingleTaxDependentParent(member: Member): boolean {
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
 
@@ -52,7 +55,8 @@ export default new Migration(async () => {
         },
     });
 
-    Migration.output.log(
-        'Marked a tax dependent parent for ' + updated + ' of ' + result.total + ' members',
-    );
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: 'Marked a tax dependent parent for ' + updated + ' of ' + result.total + ' members',
+    });
 });

@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
 import { Organization, Platform, RegistrationPeriod } from '@stamhoofd/models';
 import { Address, Company, File, Image, PaymentMethod, Resolution } from '@stamhoofd/structures';
@@ -5,10 +6,15 @@ import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
 import { STPackageService } from '../services/STPackageService.js';
 
+const logger = logs.getLogger('@stamhoofd/backend');
+
 export default new Migration(async () => {
     const platform = await Platform.getForEditing();
     if (platform.membershipOrganizationId) {
-        Migration.output.log('Membership organization already created.');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Membership organization already created.',
+        });
         return;
     }
 
@@ -40,7 +46,10 @@ export default new Migration(async () => {
     }
     await registrationPeriod.save();
 
-    Migration.output.log('Creating membership organization...');
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: 'Creating membership organization...',
+    });
     const organization = new Organization();
     organization.name = STAMHOOFD.platformName;
     organization.uri = Formatter.slug(STAMHOOFD.platformName);

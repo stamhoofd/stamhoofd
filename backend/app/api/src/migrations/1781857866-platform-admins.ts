@@ -1,8 +1,11 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { column, Migration } from '@stamhoofd/node-database';
 import { User } from '@stamhoofd/models';
 import { QueryableModel } from '@stamhoofd/node-sql';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Permissions, UserPermissions } from '@stamhoofd/structures';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export class Admin extends QueryableModel {
     static table = 'admins';
@@ -47,7 +50,7 @@ export class Admin extends QueryableModel {
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
 
@@ -63,7 +66,10 @@ export default new Migration(async () => {
         await Admin.select().first(false);
     } catch (e) {
         if (e.code === 'ER_NO_SUCH_TABLE') {
-            Migration.output.error('Migration skipped: admins table does not exist');
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Migration skipped: admins table does not exist',
+            });
             return;
         }
         throw e;
@@ -79,13 +85,17 @@ export default new Migration(async () => {
             continue;
         }
 
-        Migration.output.log('Converting platform administrator');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Converting platform administrator',
+        });
 
         // Delete all existing users with this email address
         const deleted = await User.delete().where('email', email);
-        Migration.output.log(
-            'Deleted ' + deleted.affectedRows + ' users to migrate to new platform user',
-        );
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Deleted ' + deleted.affectedRows + ' users to migrate to new platform user',
+        });
 
         const user = new User();
         user.email = email;
@@ -104,6 +114,9 @@ export default new Migration(async () => {
 
         await user.save();
 
-        Migration.output.log('Created platform administrator');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Created platform administrator',
+        });
     }
 });

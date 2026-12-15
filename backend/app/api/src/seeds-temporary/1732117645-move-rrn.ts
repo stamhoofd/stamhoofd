@@ -1,18 +1,24 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
 import { Member } from '@stamhoofd/models';
 
+const logger = logs.getLogger('@stamhoofd/backend');
+
 export default new Migration(async () => {
     if (STAMHOOFD.environment == 'test') {
-        Migration.output.log('Skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Skipped in tests' });
         return;
     }
 
     if (STAMHOOFD.userMode !== 'platform') {
-        Migration.output.log('Skipped national number migration for non-platform user mode');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Skipped national number migration for non-platform user mode',
+        });
         return;
     }
 
-    Migration.output.log('Moving member national numbers');
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Moving member national numbers' });
     let c = 0;
     let id: string = '';
 
@@ -64,7 +70,10 @@ export default new Migration(async () => {
                     c++;
 
                     if (c % 1000 === 0) {
-                        Migration.output.log(`Processed ${c} members`);
+                        logger.emit({
+                            severityNumber: SeverityNumber.INFO,
+                            body: `Processed ${c} members`,
+                        });
                     }
                 })(),
             );

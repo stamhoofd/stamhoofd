@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { column, Migration } from '@stamhoofd/node-database';
 import { AutoEncoder, field } from '@stamhoofd/common-encoding';
 import { Organization } from '@stamhoofd/models';
@@ -5,6 +6,8 @@ import { QueryableModel, SQL } from '@stamhoofd/node-sql';
 import { DataPermissionsSettings, FinancialSupportSettings, Version } from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';
 import { SeedTools } from '../helpers/SeedTools.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 class OldOrganizationRecordsConfiguration extends AutoEncoder {
     /**
@@ -81,23 +84,23 @@ export async function startRecordsConfigurationMigration() {
         },
     });
 
-    Migration.output.log(
-        'Succesfully migrated financialSupport and dataPermissions for ' +
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body:
+            'Successfully migrated financialSupport and dataPermissions for ' +
             result.total +
             ' organizations',
-    );
+    });
 }
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
 
     if (STAMHOOFD.platformName.toLowerCase() !== 'stamhoofd') {
-        Migration.output.log(
-            'skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName,
-        );
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Skipped for this deployment' });
         return;
     }
 

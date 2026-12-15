@@ -1,10 +1,13 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
 import { Group, Organization, Platform } from '@stamhoofd/models';
 import { SeedTools } from '../helpers/SeedTools.js';
 
+const logger = logs.getLogger('@stamhoofd/backend');
+
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
 
@@ -15,17 +18,18 @@ export default new Migration(async () => {
         await platform.save();
         await Platform.clearCache();
 
-        Migration.output.log(
-            'Enabled tax certificate data on the platform: ' + STAMHOOFD.platformName,
-        );
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Enabled tax certificate data on the platform',
+        });
         return;
     }
 
     if (STAMHOOFD.userMode === 'platform') {
-        Migration.output.log(
-            'Skipped seed organization-records-add-tax-dependent for platform: ' +
-                STAMHOOFD.platformName,
-        );
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Skipped enabling tax certificate data for this deployment',
+        });
         return;
     }
 

@@ -1,7 +1,10 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
 import { Webshop } from '@stamhoofd/models';
 import { Webshop as WebshopStruct, WebshopOrderMode } from '@stamhoofd/structures';
 import { SeedTools } from '../helpers/SeedTools.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * A webshop with a cart and a single unique product used to skip the cart automatically: it now orders one at a time
@@ -53,18 +56,20 @@ export async function upgradeWebshopOrderModes() {
             changed += 1;
         },
     });
-    Migration.output.log(
-        'Upgraded the order mode of ' +
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body:
+            'Upgraded the order mode of ' +
             changed +
             ' webshops of ' +
             result.total +
             ' looped webshops',
-    );
+    });
 }
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
 

@@ -1,8 +1,11 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { SQLResultNamespacedRow } from '@stamhoofd/node-database';
 import { Migration } from '@stamhoofd/node-database';
 import { Member } from '@stamhoofd/models';
 import { SQL, SQLSelect } from '@stamhoofd/node-sql';
 import { mergeTwoMembers } from '../helpers/MemberMerger.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type MergeType = {
     a: {
@@ -19,12 +22,15 @@ type MergeType = {
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
 
     if (STAMHOOFD.platformName.toLowerCase() !== 'stamhoofd') {
-        Migration.output.log('skipped for platform (already ran): ' + STAMHOOFD.platformName);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Skipped: duplicate member migration already ran',
+        });
         return;
     }
 
@@ -76,9 +82,10 @@ export default new Migration(async () => {
 
     for (const duplicate of duplicates) {
         if (mergedIntoSet.has(duplicate.b.id)) {
-            Migration.output.log(
-                `Found chained duplicate in wrong order ${duplicate.a.id} and ${duplicate.b.id}`,
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Found a chained duplicate member in the wrong order',
+            });
             continue; // Already merged this one
         }
 
@@ -87,13 +94,17 @@ export default new Migration(async () => {
         }
 
         if (deletedSet.has(duplicate.a.id)) {
-            Migration.output.log(
-                `Skipping duplicate ${duplicate.a.id} because it was already deleted`,
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Skipped a duplicate member that was already deleted',
+            });
             continue; // Already deleted this one
         }
 
-        Migration.output.log(`Found duplicate member ${duplicate.a.id} and ${duplicate.b.id}`);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Found a pair of duplicate members',
+        });
         deletedSet.add(duplicate.b.id);
         mergedIntoSet.add(duplicate.a.id);
 
@@ -102,7 +113,10 @@ export default new Migration(async () => {
         const [memberB] = await Member.getBlobByIds(duplicate.b.id);
 
         if (memberA.details.name !== memberB.details.name) {
-            Migration.output.error('Member names do not match');
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Member names do not match',
+            });
             continue; // Names do not match, cannot merge
         }
 
@@ -110,12 +124,18 @@ export default new Migration(async () => {
             memberA.details.birthDayFormatted === null ||
             memberA.details.birthDayFormatted !== memberB.details.birthDayFormatted
         ) {
-            Migration.output.error('Member birthday do not match');
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Member birthday do not match',
+            });
             continue; // Names do not match, cannot merge
         }
 
         if (!shouldCheckIfMemberIsDuplicate(memberA)) {
-            Migration.output.log('Skipping merge because not eligible for duplicate check');
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Skipping merge because not eligible for duplicate check',
+            });
             continue;
         }
 

@@ -1,6 +1,9 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
 import { Group, RegistrationPeriod } from '@stamhoofd/models';
 import { SeedTools } from '../helpers/SeedTools.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Fills the cached period of groups that don't have one yet. The original migration (1752848565) only ran for the Stamhoofd platform.
@@ -24,9 +27,10 @@ export async function fillGroupCachedPeriods() {
             }
             const period = periods.get(group.periodId);
             if (!period) {
-                Migration.output.error(
-                    `No period found for group ${group.id} (periodId: ${group.periodId})`,
-                );
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'No registration period found for group',
+                });
                 return;
             }
 
@@ -38,7 +42,7 @@ export async function fillGroupCachedPeriods() {
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
 

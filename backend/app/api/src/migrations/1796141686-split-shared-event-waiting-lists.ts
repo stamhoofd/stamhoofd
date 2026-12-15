@@ -1,8 +1,11 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Event, Group, Registration } from '@stamhoofd/models';
 import { Migration } from '@stamhoofd/node-database';
 import { SQL, SQLCount, SQLScalar } from '@stamhoofd/node-sql';
 import { AuditLogSource, GroupType, TranslatedString } from '@stamhoofd/structures';
 import { AuditLogService } from '../services/AuditLogService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Duplicated events used to share the waiting list of the original event. Every time an event is saved,
@@ -25,7 +28,10 @@ export async function splitSharedEventWaitingLists() {
 
     const sharedWaitingListIds = rows.map((row) => row[Group.table]['waitingListId'] as string);
     if (sharedWaitingListIds.length === 0) {
-        Migration.output.log('No shared event waiting lists found');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'No shared event waiting lists found',
+        });
         return;
     }
 
@@ -56,9 +62,10 @@ export async function splitSharedEventWaitingLists() {
             .count();
 
         if (registrationCount > 0) {
-            Migration.output.log(
-                `Skipped waiting list ${waitingList.id}: ${registrationCount} registrations, used by ${groups.length} events`,
-            );
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: `Skipped waiting list with ${registrationCount} registrations and ${groups.length} events`,
+            });
             continue;
         }
 
@@ -69,9 +76,10 @@ export async function splitSharedEventWaitingLists() {
             for (const group of groups) {
                 const event = await Event.getByID(group.eventId!);
                 if (!event) {
-                    Migration.output.log(
-                        `Skipped group ${group.id} of waiting list ${waitingList.id}: event ${group.eventId} not found`,
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'Skipped waiting list group: event not found',
+                    });
                     continue;
                 }
 
@@ -87,9 +95,10 @@ export async function splitSharedEventWaitingLists() {
             }
         });
 
-        Migration.output.log(
-            `Split waiting list ${waitingList.id} (organization ${waitingList.organizationId}): created ${copies} copies for ${groups.length} events`,
-        );
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: `Split waiting list: created ${copies} copies for ${groups.length} events`,
+        });
     }
 }
 
@@ -116,7 +125,9 @@ async function copyWaitingList(waitingList: Group, group: Group, event: Event) {
 }
 
 export default new Migration(async () => {
-    Migration.output.log('');
-    Migration.output.log('Start splitting shared event waiting lists.');
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: 'Start splitting shared event waiting lists.',
+    });
     await splitSharedEventWaitingLists();
 });

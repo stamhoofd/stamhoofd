@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
 import {
     Group,
@@ -24,16 +25,16 @@ import { LoggingTools } from '@stamhoofd/utility';
 import { SeedTools } from '../helpers/SeedTools.js';
 import { GroupService } from '../services/GroupService.js';
 
+const logger = logs.getLogger('@stamhoofd/backend');
+
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
 
     if (STAMHOOFD.platformName.toLowerCase() !== 'stamhoofd') {
-        Migration.output.log(
-            'skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName,
-        );
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Skipped for this deployment' });
         return;
     }
 
@@ -64,7 +65,10 @@ async function start(dryRun: boolean) {
                 return;
             }
 
-            Migration.output.log('Migrating organization registration periods');
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Migrating organization registration periods',
+            });
 
             // sort groups by start date
             groups.sort((a, b) => a.settings.startDate.getTime() - b.settings.startDate.getTime());

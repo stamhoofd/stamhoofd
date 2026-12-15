@@ -1,10 +1,13 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
-import { isSimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, isSimpleError } from '@stamhoofd/common-errors';
 import { Member } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
 import { UitpasSocialTariff, UitpasSocialTariffStatus } from '@stamhoofd/structures';
 import { sleep } from '@stamhoofd/utility';
 import { updateMemberDetailsUitpasNumber } from '../helpers/updateMemberDetailsUitpasNumber.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Seed to update the social tariff of all uitpas numbers.
@@ -13,12 +16,12 @@ import { updateMemberDetailsUitpasNumber } from '../helpers/updateMemberDetailsU
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        Migration.output.log('Skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Skipped in tests' });
         return;
     }
 
     if (STAMHOOFD.environment === 'development') {
-        Migration.output.log('Skipped in development');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Skipped in development' });
         return;
     }
 
@@ -34,10 +37,13 @@ export async function migrateUitpasStatusOfAllMembers() {
         .orWhere(SQL.jsonValue(SQL.column('details'), '$.value.uitpasNumberDetails'), '!=', null);
 
     if (idOfLastUpdatedMember !== null) {
-        Migration.output.log('Resuming UiTPAS migration from the last processed member');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Resuming UiTPAS migration from the last processed member',
+        });
         query = query.where('id', '>', idOfLastUpdatedMember);
     }
-    Migration.output.log('Updating member UiTPAS status');
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Updating member UiTPAS status' });
 
     let c = 0;
 
@@ -46,7 +52,7 @@ export async function migrateUitpasStatusOfAllMembers() {
         c++;
 
         if (c % 1000 === 0) {
-            Migration.output.log(`Updated ${c} members`);
+            logger.emit({ severityNumber: SeverityNumber.INFO, body: `Updated ${c} members` });
         }
 
         // prevent rate limits
@@ -56,7 +62,10 @@ export async function migrateUitpasStatusOfAllMembers() {
 
 async function migrateMember(member: Member) {
     if (member.details.uitpasNumberDetails?.uitpasNumber === undefined) {
-        Migration.output.error('Missing UiTPAS number during migration');
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Missing UiTPAS number during migration',
+        });
         return;
     }
 
@@ -78,7 +87,10 @@ async function migrateMember(member: Member) {
         if (isSimpleError(error)) {
             // if rate limited
             if (error.statusCode === 429) {
-                Migration.output.log('Rate limited, retrying in one minute');
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Rate limited, retrying in one minute',
+                });
                 // wait 1 minute and try again
                 await sleep(60 * 1000);
                 return await migrateMember(member);
@@ -89,7 +101,10 @@ async function migrateMember(member: Member) {
                 error.hasCode('https://api.publiq.be/probs/uitpas/pass-not-found') ||
                 error.hasCode('https://api.publiq.be/probs/uitpas/invalid-uitpas-number')
             ) {
-                Migration.output.log('UiTPAS number was not recognized by the provider');
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'UiTPAS number was not recognized by the provider',
+                });
 
                 // remove the uitpas number
                 member.details.uitpasNumberDetails = null;
@@ -103,7 +118,10 @@ async function migrateMember(member: Member) {
 
             if (error.code === 'invalid_uitpas_number') {
                 // Invalid syntax
-                Migration.output.log('Removing malformed UiTPAS number');
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Removing malformed UiTPAS number',
+                });
 
                 // remove the uitpas number
                 member.details.uitpasNumberDetails = null;
@@ -118,7 +136,11 @@ async function migrateMember(member: Member) {
             }
         }
 
-        Migration.output.error('Failed to migrate member UiTPAS status', error);
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Failed to migrate member UiTPAS status',
+            attributes: { errorType: errorDiagnostics(error).errorType },
+        });
 
         throw error;
     }

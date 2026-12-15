@@ -1,16 +1,22 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
 import { Platform } from '@stamhoofd/models';
 
+const logger = logs.getLogger('@stamhoofd/backend');
+
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
 
     const platform = await Platform.getForEditing();
 
     if (!platform.config.featureFlags.includes('uitpas')) {
-        Migration.output.log('Platform does not have the uitpas feature flag, nothing to migrate');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Platform does not have the uitpas feature flag, nothing to migrate',
+        });
         return;
     }
 
@@ -21,5 +27,8 @@ export default new Migration(async () => {
     await platform.save();
     await Platform.clearCache();
 
-    Migration.output.log('Removed the uitpas feature flag from the platform config');
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: 'Removed the uitpas feature flag from the platform config',
+    });
 });

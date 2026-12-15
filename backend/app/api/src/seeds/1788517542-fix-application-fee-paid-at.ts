@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
 import { Payment } from '@stamhoofd/models';
 import { QueryableModel, scalarToSQLExpression, SQL, SQLWhereLike } from '@stamhoofd/node-sql';
@@ -7,17 +8,22 @@ import { ApplicationFeeInvoicer } from '../helpers/ApplicationFeeInvoicer.js';
 import { SeedTools } from '../helpers/SeedTools.js';
 import { FEE_PAYMENT_REFERENCE_PREFIX } from '../services/ApplicationFeeService.js';
 
+const logger = logs.getLogger('@stamhoofd/backend');
+
 /**
  * Fee payments and their balance items were marked paid at the time the invoicer ran instead of at
  * local midnight of the billed day.
  */
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
 
-    Migration.output.log('Start fixing paidAt of application fee payments.');
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: 'Start fixing paidAt of application fee payments.',
+    });
 
     let fixed = 0;
     let skipped = 0;
@@ -39,7 +45,10 @@ export default new Migration(async () => {
             for (const payment of payments) {
                 const day = parseDay(payment.reference);
                 if (!day) {
-                    Migration.output.error(`Unparsable reference, skipping ${payment.id}`);
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Skipped application fee payment: could not parse reference',
+                    });
                     skipped++;
                     continue;
                 }
@@ -48,9 +57,10 @@ export default new Migration(async () => {
                     .filter((b) => b.paymentId === payment.id)
                     .map((b) => b.balanceItemId);
                 if (itemIds.length < 1 || itemIds.length > 2) {
-                    Migration.output.error(
-                        `Unexpected number of balance items, skipping ${payment.id} ${itemIds.length}`,
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: `Skipped application fee payment: unexpected balance item count (${itemIds.length})`,
+                    });
                     skipped++;
                     continue;
                 }
@@ -84,9 +94,10 @@ export default new Migration(async () => {
         },
     });
 
-    Migration.output.log(
-        `Finished fixing paidAt of application fee payments: ${fixed} fixed, ${skipped} skipped of ${result.total} payments.`,
-    );
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: `Finished fixing paidAt of application fee payments: ${fixed} fixed, ${skipped} skipped of ${result.total} payments.`,
+    });
 });
 
 function parseDay(reference: string | null): Date | null {

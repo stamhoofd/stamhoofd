@@ -1,6 +1,9 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Database, Migration } from '@stamhoofd/node-database';
 import { EmailTemplate } from '@stamhoofd/models';
 import { promises as fs } from 'fs';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export default new Migration(async () => {
     // Check if total email templates is 0
@@ -8,12 +11,15 @@ export default new Migration(async () => {
         .where('organizationId', null)
         .first(false);
     if (firstEmailTemplate) {
-        Migration.output.log('Skipped, email templates already exist');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Skipped, email templates already exist',
+        });
         return;
     }
 
     // Insert defaults
-    Migration.output.log('Inserting default email templates');
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Inserting default email templates' });
     const sqlStatement = await fs.readFile(
         import.meta.dirname + '/data/default-email-templates.sql',
         { encoding: 'utf-8' },

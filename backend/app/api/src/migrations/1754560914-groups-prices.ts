@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
 import { Group, OrganizationRegistrationPeriod } from '@stamhoofd/models';
 import type { GroupCategory } from '@stamhoofd/structures';
@@ -16,18 +17,18 @@ import {
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
+const logger = logs.getLogger('@stamhoofd/backend');
+
 const UNNASSIGNED_KEY = 'unassigned';
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
 
     if (STAMHOOFD.platformName.toLowerCase() !== 'stamhoofd') {
-        Migration.output.log(
-            'skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName,
-        );
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Skipped for this deployment' });
         return;
     }
 
@@ -44,7 +45,10 @@ export async function migratePrices() {
 
         if (allGroups.every((g) => g.settings.prices.length > 0)) {
             // already migrated
-            Migration.output.log('Skipping period (already migrated): ' + period.id);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Skipped registration period: already migrated',
+            });
             continue;
         }
 

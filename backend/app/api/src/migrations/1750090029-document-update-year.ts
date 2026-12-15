@@ -1,19 +1,22 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
 import { DocumentTemplate, Group } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
 import { Formatter } from '@stamhoofd/utility';
 import { SeedTools } from '../helpers/SeedTools.js';
 
+const logger = logs.getLogger('@stamhoofd/backend');
+
 export default new Migration(async () => {
     if (STAMHOOFD.platformName.toLowerCase() !== 'stamhoofd') {
-        Migration.output.log(
-            'skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName,
-        );
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Skipped for this deployment' });
         return;
     }
 
-    Migration.output.log('');
-    Migration.output.log('Start updating year of document templates.');
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: 'Start updating year of document templates.',
+    });
     await migrateDocumentYears();
 
     return Promise.resolve();
@@ -85,14 +88,10 @@ export async function migrateDocumentYears() {
                 const creationYear = Formatter.luxon(document.createdAt).year;
                 if (creationYear < year) {
                     // This should never log: if this logs we should fix the migration
-                    Migration.output.error(
-                        'FIXME: Unexpected document year ' +
-                            year +
-                            ' which is larger than creation year ' +
-                            creationYear +
-                            ' for ' +
-                            document.id,
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Document year is later than its creation year',
+                    });
                     year = creationYear;
                 }
 
@@ -110,11 +109,13 @@ export async function migrateDocumentYears() {
         },
     });
 
-    Migration.output.log(
-        'Migrated ' +
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body:
+            'Migrated ' +
             realUpdate +
             ' document templates of ' +
             result.total +
             ' looped document templates',
-    );
+    });
 }

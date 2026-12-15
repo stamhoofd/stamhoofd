@@ -1,7 +1,10 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
 import { BalanceItem, InvoicedBalanceItem } from '@stamhoofd/models';
 import { Formatter } from '@stamhoofd/utility';
 import { SeedTools } from '../helpers/SeedTools.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Copies type, relations, startDate and endDate from the balance item to the invoiced balance items that were
@@ -58,12 +61,13 @@ export async function backfillInvoicedBalanceItemDetails(): Promise<{
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
         // Covered by 1788509900-fill-invoiced-balance-item-details.test.ts
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
 
     const result = await backfillInvoicedBalanceItemDetails();
-    Migration.output.log(
-        `Filled in details of ${result.updated} of ${result.total} invoiced balance items.`,
-    );
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: `Filled in details of ${result.updated} of ${result.total} invoiced balance items.`,
+    });
 });

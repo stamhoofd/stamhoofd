@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
 import { Member, Organization } from '@stamhoofd/models';
 import type { Address, RecordAnswer, RecordCategory, RecordSettings } from '@stamhoofd/structures';
@@ -9,6 +10,8 @@ import {
     RecordTextAnswer,
 } from '@stamhoofd/structures';
 import { DataValidator, Formatter } from '@stamhoofd/utility';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 // 1779105619-national-numbers
 // 0000000005-national-numbers.ts
@@ -27,14 +30,12 @@ enum RrnTypes {
 // IMPORTANT: should be executed before the records-configuration-group-filter migration
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
 
     if (STAMHOOFD.platformName.toLowerCase() !== 'stamhoofd') {
-        Migration.output.log(
-            'skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName,
-        );
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Skipped for this deployment' });
         return;
     }
 
@@ -57,12 +58,10 @@ async function migrateNationalNumbers(dryRun = false, doLog = false) {
     }
 
     if (doLog) {
-        Migration.output.log(
-            'Migrated national numbers for organizations with id: ' +
-                Array.from(organizationsWithNumbers)
-                    .map((x) => `"${x}"`)
-                    .join(', '),
-        );
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: `Migrated national numbers for ${organizationsWithNumbers.size} organizations`,
+        });
     }
 
     if (dryRun) {
@@ -227,7 +226,10 @@ function getType(record: RecordSettings, doLog: boolean): RrnTypes {
     }
 
     if (doLog) {
-        Migration.output.log('Unrecognized national number record type');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Unrecognized national number record type',
+        });
     }
 
     return RrnTypes.Unknown;
@@ -291,15 +293,17 @@ function setRemainingNumbers(
                 if (existing) {
                     if (existing.nationalRegisterNumber !== null) {
                         if (doLog) {
-                            Migration.output.log(
-                                `Debtor is existing parent, but parent already has rrn (memberId: ${member.id})`,
-                            );
+                            logger.emit({
+                                severityNumber: SeverityNumber.INFO,
+                                body: 'Existing parent already has a national register number',
+                            });
                         }
                     } else {
                         if (doLog) {
-                            Migration.output.log(
-                                `Debtor is existing parent, but parent does not have rrn -> set (memberId: ${member.id})`,
-                            );
+                            logger.emit({
+                                severityNumber: SeverityNumber.INFO,
+                                body: 'Set the national register number on an existing parent',
+                            });
                         }
                         existing.nationalRegisterNumber = nr;
                         numbersThatCouldNotBeSet.delete(nr);
@@ -307,16 +311,20 @@ function setRemainingNumbers(
 
                     if (existing.address === null && debtor.address !== null) {
                         if (doLog) {
-                            Migration.output.log(
-                                `Debtor has address, but parent does not -> set address (memberId: ${member.id})`,
-                            );
+                            logger.emit({
+                                severityNumber: SeverityNumber.INFO,
+                                body: 'Set a missing parent address',
+                            });
                         }
 
                         existing.address = debtor.address;
                     }
                 } else {
                     if (doLog) {
-                        Migration.output.log(`Added debtor as parent (member ID: ${member.id})`);
+                        logger.emit({
+                            severityNumber: SeverityNumber.INFO,
+                            body: 'Added debtor as a parent',
+                        });
                     }
                     member.details.parents.push(debtor);
                     numbersThatCouldNotBeSet.delete(nr);
@@ -324,7 +332,10 @@ function setRemainingNumbers(
             }
         } else {
             if (doLog) {
-                Migration.output.log(`Multiple debtors found for member with id: ${member.id}`);
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Found multiple debtors for one member',
+                });
             }
         }
     }
@@ -408,14 +419,17 @@ function setRemainingNumbers(
         }
 
         if (doLog) {
-            Migration.output.log(`Added parents (member ID: ${member.id})`);
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: `Added ${newParents.length} parents`,
+            });
         }
     }
 }
 
 function rrnTypeToParentType(type: RrnTypes): ParentType | null {
     if (type === RrnTypes.Member) {
-        Migration.output.error('rrn type is member');
+        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'rrn type is member' });
         return null;
     }
 

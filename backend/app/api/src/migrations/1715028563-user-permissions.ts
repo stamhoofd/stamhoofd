@@ -1,15 +1,16 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
 import { User } from '@stamhoofd/models';
 import { UserPermissions } from '@stamhoofd/structures';
 import { SeedTools } from '../helpers/SeedTools.js';
 
+const logger = logs.getLogger('@stamhoofd/backend');
+
 export default new Migration(async () => {
     if (STAMHOOFD.environment == 'test') {
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
-    Migration.output.log('');
-
     let realUpdate = 0;
 
     const result = await SeedTools.loop({
@@ -41,9 +42,10 @@ export default new Migration(async () => {
         },
     });
 
-    Migration.output.log(
-        'Updated permissions of ' + realUpdate + ' users, looped ' + result.total + ' users',
-    );
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: 'Updated permissions of ' + realUpdate + ' users, looped ' + result.total + ' users',
+    });
 
     // Do something here
     return Promise.resolve();

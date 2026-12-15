@@ -1,8 +1,11 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
 import { EmailRecipient } from '@stamhoofd/models';
 import { QueryableModel, scalarToSQLExpression, SQL, SQLWhereLike } from '@stamhoofd/node-sql';
 
 import { SeedTools } from '../helpers/SeedTools.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Removes the security codes that were stored in the loginDetails replacement of sent email recipients.
@@ -37,11 +40,17 @@ export async function removeStoredLoginDetails() {
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
 
-    Migration.output.log('Start removing stored loginDetails from email recipients.');
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: 'Start removing stored loginDetails from email recipients.',
+    });
     const count = await removeStoredLoginDetails();
-    Migration.output.log(`Finished removing stored loginDetails from ${count} email recipients.`);
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: `Finished removing stored loginDetails from ${count} email recipients.`,
+    });
 });

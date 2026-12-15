@@ -1,4 +1,7 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Database, Migration } from '@stamhoofd/node-database';
+
+const logger = logs.getLogger('@stamhoofd/models');
 
 /**
  * If the charset of the leads table is not converted this results
@@ -7,18 +10,19 @@ import { Database, Migration } from '@stamhoofd/node-database';
  * todo: will we keep the leads table after the migration?
  */
 export default new Migration(async () => {
-    Migration.output.log('');
-
     if (
         STAMHOOFD.userMode === 'platform' &&
         (STAMHOOFD.environment === 'production' || STAMHOOFD.environment === 'staging')
     ) {
-        Migration.output.log('Skipped update leads charset for userMode platform in production.');
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Skipped update leads charset for userMode platform in production.',
+        });
         return Promise.resolve();
     }
 
     const hasTable = await tableExists('leads');
-    Migration.output.log('Has leads table: ' + hasTable);
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Has leads table: ' + hasTable });
 
     if (hasTable) {
         await convertTable('leads');
@@ -51,7 +55,10 @@ async function convertTable(name: string): Promise<void> {
     await Database.beginTransaction(async () => {
         await Database.statement('set foreign_key_checks=0;');
 
-        Migration.output.log('Start converting charset of table: ' + name);
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Start converting table charset',
+        });
         await Database.statement(
             'ALTER TABLE `' +
                 name +

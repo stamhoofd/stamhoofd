@@ -1,6 +1,9 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
 import { DocumentTemplate } from '@stamhoofd/models';
 import { SeedTools } from '../helpers/SeedTools.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Fiscal certificates with a severe disability only cover the days before the 21st birthday,
@@ -21,7 +24,7 @@ export function correctSevereDisabilityMaxAge(template: DocumentTemplate): boole
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
 
@@ -44,11 +47,13 @@ export default new Migration(async () => {
         },
     });
 
-    Migration.output.log(
-        'Corrected the severe disability age limit of ' +
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body:
+            'Corrected the severe disability age limit of ' +
             updated +
             ' of ' +
             result.total +
             ' document templates',
-    );
+    });
 });

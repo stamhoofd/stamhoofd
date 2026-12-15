@@ -1,3 +1,5 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { Migration } from '@stamhoofd/node-database';
 import {
     DocumentTemplate,
@@ -9,16 +11,16 @@ import { GroupType, NamedObject } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { SeedTools } from '../helpers/SeedTools.js';
 
+const logger = logs.getLogger('@stamhoofd/backend');
+
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
 
     if (STAMHOOFD.platformName.toLowerCase() !== 'stamhoofd') {
-        Migration.output.log(
-            'skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName,
-        );
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Skipped for this deployment' });
         return;
     }
 
@@ -34,7 +36,7 @@ export default new Migration(async () => {
 
             for (const group of groups) {
                 totalGroups += 1;
-                const newGroup = await getNewGroup(group.group.id, group.cycle, template.id);
+                const newGroup = await getNewGroup(group.group.id, group.cycle);
 
                 // it is possible that the group was deleted
                 if (newGroup) {
@@ -55,19 +57,24 @@ export default new Migration(async () => {
                     await template.save({ forceSave: true });
                 } else {
                     totalNotFound += 1;
-                    Migration.output.log(
-                        `Group not found, id: ${group.group.id}, cycle: ${group.cycle}`,
-                    );
+                    logger.emit({
+                        severityNumber: SeverityNumber.INFO,
+                        body: 'Group not found for document template',
+                    });
                 }
             }
         },
     });
 
-    Migration.output.log('Finished updating groups on document templates:');
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: 'Finished updating groups on document templates:',
+    });
     // check if reasonable amount of groups had been found
-    Migration.output.log(
-        `totalGroups: ${totalGroups}, totalNotFound: ${totalNotFound} (${(totalNotFound / totalGroups) * 100}%)`,
-    );
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: `totalGroups: ${totalGroups}, totalNotFound: ${totalNotFound} (${(totalNotFound / totalGroups) * 100}%)`,
+    });
 });
 
 // see get name on period structure (same logic)
@@ -85,7 +92,7 @@ function getPeriodName(period: RegistrationPeriod) {
     );
 }
 
-async function getNewGroup(oldGroupId: string, cycle: number, templateId: string) {
+async function getNewGroup(oldGroupId: string, cycle: number) {
     try {
         const migrationData = await V1GroupMigrationData.select()
             .where('oldGroupId', oldGroupId)
@@ -101,9 +108,11 @@ async function getNewGroup(oldGroupId: string, cycle: number, templateId: string
 
         return await Group.getByID(newGroupId);
     } catch (e) {
-        Migration.output.error(
-            `oldGroupId: ${oldGroupId}, cycle: ${cycle}, templateId: ${templateId}`,
-        );
+        logger.emit({
+            severityNumber: SeverityNumber.ERROR,
+            body: 'Failed to find the migrated group for a document template',
+            attributes: { errorType: errorDiagnostics(e).errorType },
+        });
         throw e;
     }
 }

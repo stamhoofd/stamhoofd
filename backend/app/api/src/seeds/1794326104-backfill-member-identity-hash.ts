@@ -1,6 +1,9 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Member, getIdentityHash } from '@stamhoofd/models';
 import { Migration } from '@stamhoofd/node-database';
 import { SQL } from '@stamhoofd/node-sql';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Fills the hash for members that already existed.
@@ -52,7 +55,9 @@ export async function backfillIdentityHashes(): Promise<number> {
 }
 
 export default new Migration(async () => {
-    Migration.output.log('');
     const updated = await backfillIdentityHashes();
-    Migration.output.log(`Backfilled the judicial identity hash of ${updated} members.`);
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body: `Backfilled the judicial identity hash of ${updated} members.`,
+    });
 });

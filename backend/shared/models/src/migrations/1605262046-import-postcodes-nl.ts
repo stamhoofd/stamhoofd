@@ -1,3 +1,4 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Database, Migration } from '@stamhoofd/node-database';
 import { Country } from '@stamhoofd/types/Country';
 import { StringCompare } from '@stamhoofd/utility';
@@ -8,6 +9,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { City } from '../models/addresses/City.js';
 import { PostalCode } from '../models/addresses/PostalCode.js';
 import { Province } from '../models/addresses/Province.js';
+
+const logger = logs.getLogger('@stamhoofd/models');
 
 function getProvince(name: string, provinces: Province[], provinceRows: string[][]): Province {
     const p = provinces.find(
@@ -49,7 +52,7 @@ function getCity(
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment == 'test') {
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
 
@@ -83,7 +86,10 @@ export default new Migration(async () => {
         for await (const line of lineReader) {
             const splitted = line.split('\t');
             if (splitted.length !== 3) {
-                Migration.output.error('Failed to parse postcode row');
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Failed to parse postcode row',
+                });
                 continue;
             }
             const postcode = splitted[0].trim();

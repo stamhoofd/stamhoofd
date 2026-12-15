@@ -1,6 +1,9 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
 import { Webshop } from '@stamhoofd/models';
 import { SeedTools } from '../helpers/SeedTools.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 export async function startWebshopRecordsConfigurationMigration() {
     let realSave = 0;
@@ -20,25 +23,25 @@ export async function startWebshopRecordsConfigurationMigration() {
             }
         },
     });
-    Migration.output.log(
-        'Succesfully fetched and saved ' +
+    logger.emit({
+        severityNumber: SeverityNumber.INFO,
+        body:
+            'Successfully fetched and saved ' +
             realSave +
             ' webshops of ' +
             result.total +
             ' looped webshops',
-    );
+    });
 }
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
 
     if (STAMHOOFD.platformName.toLowerCase() !== 'stamhoofd') {
-        Migration.output.log(
-            'skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName,
-        );
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Skipped for this deployment' });
         return;
     }
 

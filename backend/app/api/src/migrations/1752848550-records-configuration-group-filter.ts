@@ -1,3 +1,5 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { Migration } from '@stamhoofd/node-database';
 import { cloneObject } from '@stamhoofd/common-encoding';
 import { Group, Organization } from '@stamhoofd/models';
@@ -10,6 +12,8 @@ import type {
 import { mergeFilters, PropertyFilter } from '@stamhoofd/structures';
 // import fs from 'fs';
 import { SeedTools } from '../helpers/SeedTools.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * IMPORTANT!
@@ -33,14 +37,12 @@ export async function startMigration(dryRun = false) {
 
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
 
     if (STAMHOOFD.platformName.toLowerCase() !== 'stamhoofd') {
-        Migration.output.log(
-            'skipped for platform (only runs for Stamhoofd): ' + STAMHOOFD.platformName,
-        );
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Skipped for this deployment' });
         return;
     }
 
@@ -634,8 +636,11 @@ class GroupsPropertyFiltersTracker {
             try {
                 StamhoofdFilterHelper.throwIfHasOrFilter(filter, ['registrations']);
             } catch (e) {
-                Migration.output.error('Error:', e);
-                Migration.output.error('Unsupported configuration filter');
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Unsupported configuration filter',
+                    attributes: { errorType: errorDiagnostics(e).errorType },
+                });
                 throw e;
             }
         });
@@ -1019,7 +1024,11 @@ class PropertyChangesLoggerHelper {
             // fs.appendFileSync(PropertyChangesLoggerHelper.FILE_PATH, text);
             throw new Error('not implemented');
         } catch (err) {
-            Migration.output.error('Error writing file:', err);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to write migration diagnostics',
+                attributes: { errorType: errorDiagnostics(err).errorType },
+            });
         }
     }
 
@@ -1174,12 +1183,19 @@ class OrganizationHandler {
                 messagesToSkip.some((m) => e?.message?.includes?.(m)) ||
                 testSkip.has(organization.id + name)
             ) {
-                Migration.output.error('ignored error:');
-                Migration.output.error('Migration step failed', e);
+                logger.emit({
+                    severityNumber: SeverityNumber.ERROR,
+                    body: 'Ignored a records configuration migration failure',
+                    attributes: { errorType: errorDiagnostics(e).errorType },
+                });
                 return;
             }
 
-            Migration.output.error(`organization: ${organization.id}`);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to migrate organization records configuration',
+                attributes: { errorType: errorDiagnostics(e).errorType },
+            });
 
             throw e;
         }
@@ -1193,7 +1209,11 @@ class OrganizationHandler {
                         continue;
                     }
                 } catch (e) {
-                    Migration.output.error('Error:', e);
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to check whether a configuration filter can be migrated',
+                        attributes: { errorType: errorDiagnostics(e).errorType },
+                    });
 
                     throw e;
                 }

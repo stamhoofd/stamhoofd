@@ -1,9 +1,12 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Database, Migration } from '@stamhoofd/node-database';
 import { BalanceItemStatus } from '@stamhoofd/structures';
 
+const logger = logs.getLogger('@stamhoofd/models');
+
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
-        Migration.output.log('skipped in tests');
+        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'skipped in tests' });
         return;
     }
 
