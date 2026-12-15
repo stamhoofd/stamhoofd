@@ -305,10 +305,11 @@ export class InvoicePdfService {
             if (err instanceof DOMException && err.name === 'AbortError') {
                 throw new Error('Request timed out after 10s', { cause: err });
             }
-            void reportException('backend.invoice.download_pdf', err);
-            logger.emit({
+            void reportException({
+                error: err,
+                boundary: 'backend.invoice.download_pdf',
+                logger,
                 body: 'Failed to download invoice PDF',
-                severityNumber: SeverityNumber.ERROR,
             });
         } finally {
             clearTimeout(timeout);
@@ -372,13 +373,19 @@ export class InvoicePdfService {
         } catch (err) {
             const aborted = err instanceof DOMException && err.name === 'AbortError';
             const unexpected = !aborted && shouldReportError(err);
-            if (unexpected) {
-                void reportException('backend.invoice.generate_pdf', err);
+            if (!unexpected) {
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Failed to generate invoice PDF',
+                });
+            } else {
+                void reportException({
+                    error: err,
+                    boundary: 'backend.invoice.generate_pdf',
+                    logger,
+                    body: 'Failed to generate invoice PDF',
+                });
             }
-            logger.emit({
-                severityNumber: unexpected ? SeverityNumber.ERROR : SeverityNumber.WARN,
-                body: 'Failed to generate invoice PDF',
-            });
 
             if (aborted) {
                 throw new SimpleError({

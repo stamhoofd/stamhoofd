@@ -104,10 +104,11 @@ export class DocumentService {
                 }
             }
         } catch (e) {
-            void reportException('backend.document.update_member', e);
-            logger.emit({
+            void reportException({
+                error: e,
+                boundary: 'backend.document.update_member',
+                logger,
                 body: 'Failed to update documents for member',
-                severityNumber: SeverityNumber.ERROR,
             });
         }
     }
@@ -129,10 +130,11 @@ export class DocumentService {
                 await template.updateForRegistration(registration);
             }
         } catch (e) {
-            void reportException('backend.document.update_registration', e);
-            logger.emit({
+            void reportException({
+                error: e,
+                boundary: 'backend.document.update_registration',
+                logger,
                 body: 'Failed to update documents for registration',
-                severityNumber: SeverityNumber.ERROR,
             });
         }
     }
@@ -168,10 +170,11 @@ export class DocumentService {
                 }
             }
         } catch (e) {
-            void reportException('backend.document.update_registrations', e);
-            logger.emit({
+            void reportException({
+                error: e,
+                boundary: 'backend.document.update_registrations',
+                logger,
                 body: 'Failed to update documents for registrations',
-                severityNumber: SeverityNumber.ERROR,
             });
         }
     }
@@ -197,10 +200,11 @@ export class DocumentService {
                 }
             }
         } catch (e) {
-            void reportException('backend.document.update_group', e);
-            logger.emit({
+            void reportException({
+                error: e,
+                boundary: 'backend.document.update_group',
+                logger,
                 body: 'Failed to update documents for group',
-                severityNumber: SeverityNumber.ERROR,
             });
         }
     }
@@ -235,9 +239,10 @@ export class DocumentService {
                     );
                 }
             } catch (e) {
-                void reportException('backend.document.handle_group_change', e);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: e,
+                    boundary: 'backend.document.handle_group_change',
+                    logger,
                     body: 'Failed to update documents after group change',
                 });
             }

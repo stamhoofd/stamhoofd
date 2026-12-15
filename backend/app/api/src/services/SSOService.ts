@@ -586,14 +586,21 @@ export class SSOService {
         } catch (e) {
             const message = isSimpleError(e) || isSimpleErrors(e) ? e.getHuman() : $t('%G0');
             const unexpected = shouldReportError(e);
-            if (unexpected) {
-                void reportException('backend.sso.openid_callback', e);
+            if (!unexpected) {
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Error in openID callback',
+                    attributes: { errorType: errorDiagnostics(e).errorType },
+                });
+            } else {
+                void reportException({
+                    error: e,
+                    boundary: 'backend.sso.openid_callback',
+                    logger,
+                    body: 'Error in openID callback',
+                    attributes: { errorType: errorDiagnostics(e).errorType },
+                });
             }
-            logger.emit({
-                severityNumber: unexpected ? SeverityNumber.ERROR : SeverityNumber.WARN,
-                body: 'Error in openID callback',
-                attributes: { errorType: errorDiagnostics(e).errorType },
-            });
             return SSOServiceWithSession.getErrorRedirectResponse(session, message);
         }
     }
@@ -915,14 +922,21 @@ export class SSOServiceWithSession {
         } catch (e) {
             const message = isSimpleError(e) || isSimpleErrors(e) ? e.getHuman() : $t('%G0');
             const unexpected = shouldReportError(e);
-            if (unexpected) {
-                void reportException('backend.sso.openid_session_callback', e);
+            if (!unexpected) {
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Error in openID callback',
+                    attributes: { errorType: errorDiagnostics(e).errorType },
+                });
+            } else {
+                void reportException({
+                    error: e,
+                    boundary: 'backend.sso.openid_session_callback',
+                    logger,
+                    body: 'Error in openID callback',
+                    attributes: { errorType: errorDiagnostics(e).errorType },
+                });
             }
-            logger.emit({
-                severityNumber: unexpected ? SeverityNumber.ERROR : SeverityNumber.WARN,
-                body: 'Error in openID callback',
-                attributes: { errorType: errorDiagnostics(e).errorType },
-            });
             return SSOServiceWithSession.getErrorRedirectResponse(session, message);
         }
     }

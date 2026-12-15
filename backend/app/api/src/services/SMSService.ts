@@ -96,15 +96,18 @@ export class SMSService {
         if (!response.ok) {
             const body = await response.text();
             if (response.status >= 500) {
-                void reportException(
-                    'backend.sms.send',
-                    new Error('SMS provider returned a server error'),
-                );
+                void reportException({
+                    error: new Error('SMS provider returned a server error'),
+                    boundary: 'backend.sms.send',
+                    logger,
+                    body: 'Failed to send SMS via GatewayAPI',
+                });
+            } else {
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Failed to send SMS via GatewayAPI',
+                });
             }
-            logger.emit({
-                severityNumber: response.status >= 500 ? SeverityNumber.ERROR : SeverityNumber.WARN,
-                body: 'Failed to send SMS via GatewayAPI',
-            });
             throw new SimpleError({
                 code: 'sms_failed',
                 message: 'Failed to send SMS via GatewayAPI: ' + response.status + ' ' + body,

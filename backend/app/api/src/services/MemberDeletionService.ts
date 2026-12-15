@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import type { MemberWithUsersAndRegistrations } from '@stamhoofd/models';
 import { BalanceItem, Organization, Registration, User } from '@stamhoofd/models';
@@ -54,9 +54,10 @@ export class MemberDeletionService {
 
             for (const organization of organizations) {
                 SetupStepUpdater.updateForOrganization(organization).catch((e) => {
-                    void reportException('backend.setup_step.update_after_member_deletion', e);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.setup_step.update_after_member_deletion',
+                        logger,
                         body: 'Failed to update organization setup after member deletion',
                         attributes: { errorType: errorDiagnostics(e).errorType },
                     });

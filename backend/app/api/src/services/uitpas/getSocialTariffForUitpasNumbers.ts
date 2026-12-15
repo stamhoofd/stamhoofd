@@ -47,12 +47,10 @@ function assertsIsSocialTariffResponse(json: unknown): asserts json is SocialTar
                 typeof item.remaining === 'number',
         )
     ) {
-        void reportException(
-            'backend.uitpas.invalid_pass_tariff',
-            new Error('UiTPAS returned an invalid passholder social tariff'),
-        );
-        logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+        void reportException({
+            error: new Error('UiTPAS returned an invalid passholder social tariff'),
+            boundary: 'backend.uitpas.invalid_pass_tariff',
+            logger,
             body: 'Invalid response when getting UiTPAS social tariff',
         });
         throw new SimpleError({

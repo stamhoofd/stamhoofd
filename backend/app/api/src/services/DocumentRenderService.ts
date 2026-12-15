@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import {
     errorDiagnostics,
     isSimpleError,
@@ -170,9 +170,10 @@ export class DocumentRenderService {
             const renderedHtml = await render(htmlTemplate, context);
             return renderedHtml;
         } catch (e) {
-            void reportException('backend.document.render_html', e);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: e,
+                boundary: 'backend.document.render_html',
+                logger,
                 body: 'Failed to render document HTML',
                 attributes: { errorType: errorDiagnostics(e).errorType },
             });
@@ -206,9 +207,10 @@ export class DocumentRenderService {
             if (isSimpleError(e) || isSimpleErrors(e)) {
                 throw e;
             }
-            void reportException('backend.document.render_xml', e);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: e,
+                boundary: 'backend.document.render_xml',
+                logger,
                 body: 'Failed to render document XML',
                 attributes: { errorType: errorDiagnostics(e).errorType },
             });

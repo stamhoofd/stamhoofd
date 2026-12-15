@@ -462,8 +462,12 @@ export class InvoiceXMlService {
 
             await invoice.save();
         } catch (e) {
-            void reportException('backend.invoice.generate_xml', e);
-            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to generate XML' });
+            void reportException({
+                error: e,
+                boundary: 'backend.invoice.generate_xml',
+                logger,
+                body: 'Failed to generate XML',
+            });
             return;
         }
     }

@@ -26,12 +26,10 @@ function assertsIsStaticSocialTariffResponse(
                 typeof item.price === 'number',
         )
     ) {
-        void reportException(
-            'backend.uitpas.invalid_event_tariff',
-            new Error('UiTPAS returned an invalid event social tariff'),
-        );
-        logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+        void reportException({
+            error: new Error('UiTPAS returned an invalid event social tariff'),
+            boundary: 'backend.uitpas.invalid_event_tariff',
+            logger,
             body: 'Invalid response when getting static UiTPAS social tariff',
         });
         throw new SimpleError({

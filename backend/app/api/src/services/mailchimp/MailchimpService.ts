@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { patchObject } from '@stamhoofd/common-encoding';
 import {
@@ -591,10 +591,11 @@ export class MailchimpService {
             },
         })
             .catch((error) => {
-                void reportException('backend.mailchimp.run_sync', error);
-                logger.emit({
+                void reportException({
+                    error,
+                    boundary: 'backend.mailchimp.run_sync',
+                    logger,
                     body: 'Failed to sync Mailchimp data',
-                    severityNumber: SeverityNumber.ERROR,
                 });
             })
             .finally(() => {
@@ -835,8 +836,12 @@ export class MailchimpService {
 
             sync.status = MailchimpSyncStatus.Done;
         } catch (e) {
-            void reportException('backend.mailchimp.sync', e);
-            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Sync failed' });
+            void reportException({
+                error: e,
+                boundary: 'backend.mailchimp.sync',
+                logger,
+                body: 'Sync failed',
+            });
             sync.status = MailchimpSyncStatus.Failed;
             sync.errorMessage = isSimpleError(e) || isSimpleErrors(e) ? e.getHuman() : $t('%ZuZ');
         }

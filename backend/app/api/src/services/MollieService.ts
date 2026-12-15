@@ -134,9 +134,10 @@ export class MollieService {
                     },
                 });
             } catch (error) {
-                void reportException('backend.mollie.submit_onboarding', error);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error,
+                    boundary: 'backend.mollie.submit_onboarding',
+                    logger,
                     body: 'Failed to submit Mollie onboarding data',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
@@ -189,14 +190,21 @@ export class MollieService {
                 }
             } catch (error) {
                 const missingCustomer = error instanceof ClientError && error.statusCode === 404;
-                if (!missingCustomer) {
-                    void reportException('backend.mollie.get_customer', error);
+                if (missingCustomer) {
+                    logger.emit({
+                        severityNumber: SeverityNumber.WARN,
+                        body: 'Failed to get Mollie customer',
+                        attributes: { errorType: errorDiagnostics(error).errorType },
+                    });
+                } else {
+                    void reportException({
+                        error,
+                        boundary: 'backend.mollie.get_customer',
+                        logger,
+                        body: 'Failed to get Mollie customer',
+                        attributes: { errorType: errorDiagnostics(error).errorType },
+                    });
                 }
-                logger.emit({
-                    severityNumber: missingCustomer ? SeverityNumber.WARN : SeverityNumber.ERROR,
-                    body: 'Failed to get Mollie customer',
-                    attributes: { errorType: errorDiagnostics(error).errorType },
-                });
                 // Customer is not valid anymore, we need to create a new one
             }
         }
@@ -269,9 +277,10 @@ export class MollieService {
                 }
             }
         } catch (error) {
-            void reportException('backend.mollie.load_mandates', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error,
+                boundary: 'backend.mollie.load_mandates',
+                logger,
                 body: 'Failed to load Mollie mandates',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });
@@ -427,9 +436,10 @@ export class MollieService {
             }
             return profiles;
         } catch (error) {
-            void reportException('backend.mollie.parse_profiles', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error,
+                boundary: 'backend.mollie.parse_profiles',
+                logger,
                 body: 'Failed to parse Mollie profiles',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });
@@ -452,9 +462,10 @@ export class MollieService {
                 missingScopes: this.missingScopes,
             });
         } catch (error) {
-            void reportException('backend.mollie.get_onboarding_status', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error,
+                boundary: 'backend.mollie.get_onboarding_status',
+                logger,
                 body: 'Failed to request Mollie onboarding status',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });
@@ -487,9 +498,10 @@ export class MollieService {
 
             return stamhoofdProfileId ?? firstProfileId;
         } catch (error) {
-            void reportException('backend.mollie.get_profile_id', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error,
+                boundary: 'backend.mollie.get_profile_id',
+                logger,
                 body: 'Failed to request Mollie profile ID',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });
@@ -642,9 +654,10 @@ export class MollieService {
                 await payment.save();
             }
         } catch (error) {
-            void reportException('backend.payment.process_mollie_charge', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error,
+                boundary: 'backend.payment.process_mollie_charge',
+                logger,
                 body: 'Failed processing Mollie charge',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });
@@ -686,14 +699,21 @@ export class MollieService {
                 return await this.getStatusFor(newData, payment, false);
             } catch (error) {
                 const rejected = MollieService.getApiErrorDetail(error) !== null;
-                if (!rejected) {
-                    void reportException('backend.payment.cancel_mollie', error);
+                if (rejected) {
+                    logger.emit({
+                        severityNumber: SeverityNumber.WARN,
+                        body: 'Failed to cancel Mollie payment',
+                        attributes: { errorType: errorDiagnostics(error).errorType },
+                    });
+                } else {
+                    void reportException({
+                        error,
+                        boundary: 'backend.payment.cancel_mollie',
+                        logger,
+                        body: 'Failed to cancel Mollie payment',
+                        attributes: { errorType: errorDiagnostics(error).errorType },
+                    });
                 }
-                logger.emit({
-                    severityNumber: rejected ? SeverityNumber.WARN : SeverityNumber.ERROR,
-                    body: 'Failed to cancel Mollie payment',
-                    attributes: { errorType: errorDiagnostics(error).errorType },
-                });
             }
         } else if (cancel) {
             logger.emit({
@@ -773,23 +793,19 @@ export class MollieService {
             },
         };
 
+        let refund: Awaited<ReturnType<typeof this.client.refunds.create>>;
         try {
-            const refund = await this.client.refunds.create(data);
-
-            return {
-                mollieRefundId: refund.id,
-                createdAt: new Date(refund.createdAt),
-                status: MollieService.refundStatusToPaymentStatus(refund.status),
-            };
+            refund = await this.client.refunds.create(data);
         } catch (e) {
             const detail = MollieService.getApiErrorDetail(e);
-            logger.emit({
-                severityNumber: detail !== null ? SeverityNumber.WARN : SeverityNumber.ERROR,
-                body: 'Failed to create Mollie refund',
-                attributes: { errorType: errorDiagnostics(e).errorType },
-            });
 
             if (detail !== null) {
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Mollie refused to create the refund',
+                    attributes: { errorType: errorDiagnostics(e).errorType },
+                });
+
                 // E.g. the amount is higher than the remaining refundable amount, the payment
                 // was already (fully) refunded, or there is not enough balance available
                 throw new SimpleError({
@@ -799,8 +815,21 @@ export class MollieService {
                     statusCode: 400,
                 });
             }
-            throw e;
+            // The SDK exception can contain provider response data.
+            const { status } = errorDiagnostics(e);
+            throw new Error(
+                status === undefined
+                    ? 'Failed to create Mollie refund'
+                    : `Failed to create Mollie refund (HTTP ${status})`,
+                { cause: e },
+            );
         }
+
+        return {
+            mollieRefundId: refund.id,
+            createdAt: new Date(refund.createdAt),
+            status: MollieService.refundStatusToPaymentStatus(refund.status),
+        };
     }
 
     /**

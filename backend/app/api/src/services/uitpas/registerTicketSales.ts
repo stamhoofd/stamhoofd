@@ -45,12 +45,10 @@ function assertisSuccessResponse(json: unknown): asserts json is SuccessResponse
         !('eventId' in json) ||
         typeof json.eventId !== 'string'
     ) {
-        void reportException(
-            'backend.uitpas.invalid_ticket_sale',
-            new Error('UiTPAS returned an invalid ticket sale'),
-        );
-        logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+        void reportException({
+            error: new Error('UiTPAS returned an invalid ticket sale'),
+            boundary: 'backend.uitpas.invalid_ticket_sale',
+            logger,
             body: 'Invalid register ticket sale response',
         });
         throw new SimpleError({
@@ -116,16 +114,20 @@ export async function registerTicketSales(
     if (!response.ok) {
         await response.body?.cancel().catch(() => undefined);
         if (response.status >= 500) {
-            void reportException(
-                'backend.uitpas.register_ticket_sales',
-                new Error('UiTPAS ticket sales request returned a server error'),
-            );
+            void reportException({
+                error: new Error('UiTPAS ticket sales request returned a server error'),
+                boundary: 'backend.uitpas.register_ticket_sales',
+                logger,
+                body: 'UiTPAS ticket sales request failed',
+                attributes: { statusCode: response.status },
+            });
+        } else {
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'UiTPAS ticket sales request failed',
+                attributes: { statusCode: response.status },
+            });
         }
-        logger.emit({
-            severityNumber: response.status >= 500 ? SeverityNumber.ERROR : SeverityNumber.WARN,
-            body: 'UiTPAS ticket sales request failed',
-            attributes: { statusCode: response.status },
-        });
         throw new SimpleError({
             code: 'unsuccessful_response_registering_ticket_sales',
             message: 'Unsuccessful response when registering UiTPAS ticket sales',
@@ -134,12 +136,10 @@ export async function registerTicketSales(
     }
     const json = await response.json().catch(() => {});
     if (!json || !Array.isArray(json)) {
-        void reportException(
-            'backend.uitpas.invalid_ticket_sales',
-            new Error('UiTPAS returned an invalid ticket sales response'),
-        );
-        logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+        void reportException({
+            error: new Error('UiTPAS returned an invalid ticket sales response'),
+            boundary: 'backend.uitpas.invalid_ticket_sales',
+            logger,
             body: 'Invalid response when registering ticket sales',
         });
         throw new SimpleError({
@@ -159,12 +159,10 @@ export async function registerTicketSales(
                 r.uitpasTariffId === ticketSale.tariff.id,
         );
         if (!request) {
-            void reportException(
-                'backend.uitpas.unmatched_ticket_sale',
-                new Error('UiTPAS ticket sale did not match a request'),
-            );
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: new Error('UiTPAS ticket sale did not match a request'),
+                boundary: 'backend.uitpas.unmatched_ticket_sale',
+                logger,
                 body: 'Could not find request for ticket sale',
             });
             continue;

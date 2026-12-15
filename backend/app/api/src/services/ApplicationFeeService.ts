@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import { reportException } from '@stamhoofd/common-errors';
 import { BalanceItem, BalanceItemPayment, Invoice, Payment } from '@stamhoofd/models';
 import { ApplicationFee } from '@stamhoofd/models/models/ApplicationFee.js';
@@ -242,12 +242,10 @@ export class ApplicationFeeService {
                 return;
             }
             this.reportedLegacyProblems.add(key);
-            void reportException(
-                'backend.application_fee.link_legacy_payment',
-                new Error('Legacy application fee payment could not be linked'),
-            );
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: new Error('Legacy application fee payment could not be linked'),
+                boundary: 'backend.application_fee.link_legacy_payment',
+                logger,
                 body: 'Failed to link legacy fee',
             });
             WebmasterReport.report(

@@ -65,12 +65,10 @@ export class STPackageService {
     static async markValid(packageId: string) {
         const pack = await STPackage.getByID(packageId);
         if (!pack) {
-            void reportException(
-                'backend.package.missing_on_activation',
-                new Error('Package missing while activating it'),
-            );
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: new Error('Package missing while activating it'),
+                boundary: 'backend.package.missing_on_activation',
+                logger,
                 body: 'Missing STPackage when marking STPackage as valid',
             });
             return;
@@ -307,12 +305,10 @@ export class STPackageService {
             organization.meta.packages.packages = map;
             await organization.save();
         } else {
-            void reportException(
-                'backend.package.missing_organization',
-                new Error('Organization missing while updating packages'),
-            );
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: new Error('Organization missing while updating packages'),
+                boundary: 'backend.package.missing_organization',
+                logger,
                 body: "Couldn't find organization when updating packages",
             });
         }
@@ -422,12 +418,10 @@ export class STPackageService {
         const organization = await Organization.getByID(pack.organizationId);
 
         if (!organization) {
-            void reportException(
-                'backend.package.missing_organization',
-                new Error('Organization missing while updating packages'),
-            );
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: new Error('Organization missing while updating packages'),
+                boundary: 'backend.package.missing_organization',
+                logger,
                 body: 'Could not find package organization',
             });
             return;

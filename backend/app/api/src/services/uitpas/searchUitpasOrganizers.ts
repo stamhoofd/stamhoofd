@@ -30,12 +30,10 @@ function assertIsOrganizersResponse(json: unknown): asserts json is OrganizersRe
                 typeof member.name === 'string',
         )
     ) {
-        void reportException(
-            'backend.uitpas.invalid_organizers',
-            new Error('UiTPAS returned invalid organizers'),
-        );
-        logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+        void reportException({
+            error: new Error('UiTPAS returned invalid organizers'),
+            boundary: 'backend.uitpas.invalid_organizers',
+            logger,
             body: 'Invalid response when searching for UiTPAS organizers',
         });
         throw new SimpleError({

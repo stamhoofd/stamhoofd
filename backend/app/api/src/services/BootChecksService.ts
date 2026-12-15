@@ -14,13 +14,11 @@ export class BootChecksService {
         }
 
         if (STAMHOOFD.environment === 'production') {
-            void reportException(
-                'backend.startup.database_collation',
-                new Error('MySQL collation does not match API requirements'),
-            );
-            logger.emit({
+            void reportException({
+                error: new Error('MySQL collation does not match API requirements'),
+                boundary: 'backend.startup.database_collation',
+                logger,
                 body: 'MySQL collation does not match API requirements',
-                severityNumber: SeverityNumber.ERROR,
             });
             logger.emit({
                 severityNumber: SeverityNumber.WARN,

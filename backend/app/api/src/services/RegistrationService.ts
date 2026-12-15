@@ -107,10 +107,11 @@ export const RegistrationService = {
                 .tryUpdateLastRegisteredAt(registration)
                 // errors should never stop other logic, lastRegisteredAt is only used for sorting
                 .catch((error) => {
-                    void reportException('backend.registration.update_last_registered_at', error);
-                    logger.emit({
+                    void reportException({
+                        error,
+                        boundary: 'backend.registration.update_last_registered_at',
+                        logger,
                         body: 'Failed to update registration dependencies after validation',
-                        severityNumber: SeverityNumber.ERROR,
                     });
                 });
         }
@@ -120,9 +121,10 @@ export const RegistrationService = {
         try {
             await GroupService.updateOccupancy(registration.groupId);
         } catch (e) {
-            void reportException('backend.registration.update_occupancy', e);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: e,
+                boundary: 'backend.registration.update_occupancy',
+                logger,
                 body: 'Failed to update the occupancy after activating a registration',
             });
         }
@@ -136,9 +138,10 @@ export const RegistrationService = {
                 );
             }
         } catch (e) {
-            void reportException('backend.registration.send_notification', e);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: e,
+                boundary: 'backend.registration.send_notification',
+                logger,
                 body: 'Failed to send registration notification',
             });
         }
@@ -178,10 +181,11 @@ export const RegistrationService = {
                 await invitation.delete();
             } catch (e) {
                 // an error should not stop other logic (impact of an error is low)
-                void reportException('backend.registration.delete_used_invitation', e);
-                logger.emit({
+                void reportException({
+                    error: e,
+                    boundary: 'backend.registration.delete_used_invitation',
+                    logger,
                     body: 'Failed to delete used registration invitation',
-                    severityNumber: SeverityNumber.ERROR,
                 });
             }
         }
@@ -204,10 +208,11 @@ export const RegistrationService = {
                 }
             } catch (e) {
                 // an error should not stop other logic (impact of an error is low)
-                void reportException('backend.registration.remove_from_waiting_list', e);
-                logger.emit({
+                void reportException({
+                    error: e,
+                    boundary: 'backend.registration.remove_from_waiting_list',
+                    logger,
                     body: 'Failed to remove registration from waiting list',
-                    severityNumber: SeverityNumber.ERROR,
                 });
             }
         }
@@ -527,9 +532,10 @@ export const RegistrationService = {
                             );
                         } catch (e) {
                             // The registration is gone, so this should not block deleting the member
-                            void reportException('backend.registration.free_deleted_stock', e);
-                            logger.emit({
-                                severityNumber: SeverityNumber.ERROR,
+                            void reportException({
+                                error: e,
+                                boundary: 'backend.registration.free_deleted_stock',
+                                logger,
                                 body: 'Failed to free the stock of deleted registration',
                             });
                         }
@@ -606,9 +612,10 @@ export const RegistrationService = {
                 await RegistrationService.freeReservation(registration.id, { expiredBefore: now });
                 groupIds.add(registration.groupId);
             } catch (e) {
-                void reportException('backend.registration.free_expired_reservation', e);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: e,
+                    boundary: 'backend.registration.free_expired_reservation',
+                    logger,
                     body: 'Failed to free an expired reservation',
                 });
             }
@@ -619,9 +626,10 @@ export const RegistrationService = {
                 await GroupService.updateOccupancy(groupId);
             } catch (e) {
                 // The reservations are freed already: keep updating the other groups
-                void reportException('backend.registration.update_occupancy', e);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: e,
+                    boundary: 'backend.registration.update_occupancy',
+                    logger,
                     body: 'Failed to update the occupancy after freeing reservations',
                 });
             }
@@ -634,10 +642,11 @@ export const RegistrationService = {
         await RegistrationService.scheduleStockUpdateJob(id).catch((e) => {
             // A newer update for the same registration replaced this one
             if (!isCanceledError(e)) {
-                void reportException('backend.registration.update_stock', e);
-                logger.emit({
+                void reportException({
+                    error: e,
+                    boundary: 'backend.registration.update_stock',
+                    logger,
                     body: 'Failed to update registration stock',
-                    severityNumber: SeverityNumber.ERROR,
                 });
             }
         });

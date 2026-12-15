@@ -210,13 +210,19 @@ export class OrganizationDNSService {
             logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Deleted AWS mail identity' });
         } catch (e) {
             const missingIdentity = e instanceof NotFoundException;
-            if (!missingIdentity) {
-                void reportException('backend.dns.delete_mail_identity', e);
+            if (missingIdentity) {
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Failed to delete AWS mail identity',
+                });
+            } else {
+                void reportException({
+                    error: e,
+                    boundary: 'backend.dns.delete_mail_identity',
+                    logger,
+                    body: 'Failed to delete AWS mail identity',
+                });
             }
-            logger.emit({
-                body: 'Failed to delete AWS mail identity',
-                severityNumber: missingIdentity ? SeverityNumber.INFO : SeverityNumber.ERROR,
-            });
         }
     }
 
@@ -306,13 +312,19 @@ export class OrganizationDNSService {
             }
         } catch (e) {
             const missingIdentity = e instanceof NotFoundException;
-            if (!missingIdentity) {
-                void reportException('backend.dns.verify_mail_identity', e);
+            if (missingIdentity) {
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Failed to verify AWS mail identity',
+                });
+            } else {
+                void reportException({
+                    error: e,
+                    boundary: 'backend.dns.verify_mail_identity',
+                    logger,
+                    body: 'Failed to verify AWS mail identity',
+                });
             }
-            logger.emit({
-                body: 'Failed to verify AWS mail identity',
-                severityNumber: missingIdentity ? SeverityNumber.INFO : SeverityNumber.ERROR,
-            });
         }
 
         if (!exists) {

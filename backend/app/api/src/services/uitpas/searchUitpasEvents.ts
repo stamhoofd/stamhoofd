@@ -59,11 +59,12 @@ function assertIsEventsResponse(json: unknown): asserts json is EventsResponse {
                 member.location.name === null,
         )
     ) {
-        void reportException(
-            'backend.uitpas.invalid_events',
-            new Error('UiTPAS returned invalid events'),
-        );
-        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Invalid events response' });
+        void reportException({
+            error: new Error('UiTPAS returned invalid events'),
+            boundary: 'backend.uitpas.invalid_events',
+            logger,
+            body: 'Invalid events response',
+        });
         throw new SimpleError({
             code: 'invalid_events_response',
             message: 'Invalid events response',
@@ -118,15 +119,18 @@ export async function searchUitpasEvents(
     });
     if (!response.ok) {
         if (response.status >= 500) {
-            void reportException(
-                'backend.uitpas.search_events',
-                new Error('UiTPAS event search returned a server error'),
-            );
+            void reportException({
+                error: new Error('UiTPAS event search returned a server error'),
+                boundary: 'backend.uitpas.search_events',
+                logger,
+                body: 'Unsuccessful response when searching for UiTPAS events',
+            });
+        } else {
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'Unsuccessful response when searching for UiTPAS events',
+            });
         }
-        logger.emit({
-            severityNumber: response.status >= 500 ? SeverityNumber.ERROR : SeverityNumber.WARN,
-            body: 'Unsuccessful response when searching for UiTPAS events',
-        });
         throw new SimpleError({
             code: 'unsuccessful_response_searching_uitpas_events',
             message: 'Unsuccessful response when searching for UiTPAS events',

@@ -388,9 +388,10 @@ export class PaymentService {
                     date: payment.paidAt ?? new Date(),
                 });
             } catch (error) {
-                void reportException('backend.payment.register_mandate_chargeback', error);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error,
+                    boundary: 'backend.payment.register_mandate_chargeback',
+                    logger,
                     body: 'Failed to register mandate chargeback count',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
@@ -405,9 +406,10 @@ export class PaymentService {
                     paymentId: payment.id,
                 });
             } catch (error) {
-                void reportException('backend.payment.block_mandate_after_chargeback', error);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error,
+                    boundary: 'backend.payment.block_mandate_after_chargeback',
+                    logger,
                     body: 'Failed to block mandate after chargeback',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
@@ -526,9 +528,10 @@ export class PaymentService {
                 payingOrganizationId: payment.payingOrganizationId,
             });
         } catch (error) {
-            void reportException('backend.payment.unblock_mandate', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error,
+                boundary: 'backend.payment.unblock_mandate',
+                logger,
                 body: 'Failed to unblock mandate after payment',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });
@@ -553,9 +556,10 @@ export class PaymentService {
                         payingUserId: payment.payingUserId,
                     });
                 } catch (error) {
-                    void reportException('backend.payment.set_default_mandate', error);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error,
+                        boundary: 'backend.payment.set_default_mandate',
+                        logger,
                         body: 'Failed to set default mandate',
                         attributes: { errorType: errorDiagnostics(error).errorType },
                     });
@@ -613,12 +617,10 @@ export class PaymentService {
                             ? org
                             : await Organization.getByID(payment.organizationId);
                     if (!organization) {
-                        void reportException(
-                            'backend.payment.missing_organization',
-                            new Error('Organization missing while updating payment status'),
-                        );
-                        logger.emit({
-                            severityNumber: SeverityNumber.ERROR,
+                        void reportException({
+                            error: new Error('Organization missing while updating payment status'),
+                            boundary: 'backend.payment.missing_organization',
+                            logger,
                             body: 'Organization not found for payment',
                         });
                         return;
@@ -671,9 +673,10 @@ export class PaymentService {
                                     });
                                 }
                             } catch (error) {
-                                void reportException('backend.payment.poll_mollie_refund', error);
-                                logger.emit({
-                                    severityNumber: SeverityNumber.ERROR,
+                                void reportException({
+                                    error,
+                                    boundary: 'backend.payment.poll_mollie_refund',
+                                    logger,
                                     body: 'Refund check failed Mollie',
                                     attributes: { errorType: errorDiagnostics(error).errorType },
                                 });
@@ -714,9 +717,10 @@ export class PaymentService {
                                 });
                             } catch (error) {
                                 options?.onStripeError?.();
-                                void reportException('backend.payment.poll_stripe', error);
-                                logger.emit({
-                                    severityNumber: SeverityNumber.ERROR,
+                                void reportException({
+                                    error,
+                                    boundary: 'backend.payment.poll_stripe',
+                                    logger,
                                     body: 'Payment check failed Stripe',
                                     attributes: { errorType: errorDiagnostics(error).errorType },
                                 });
@@ -780,9 +784,10 @@ export class PaymentService {
                                     }
                                 }
                             } catch (error) {
-                                void reportException('backend.payment.poll_mollie', error);
-                                logger.emit({
-                                    severityNumber: SeverityNumber.ERROR,
+                                void reportException({
+                                    error,
+                                    boundary: 'backend.payment.poll_mollie',
+                                    logger,
                                     body: 'Payment check failed Mollie',
                                     attributes: { errorType: errorDiagnostics(error).errorType },
                                 });
@@ -827,9 +832,10 @@ export class PaymentService {
                                     source: 'provider_poll',
                                 });
                             } catch (error) {
-                                void reportException('backend.payment.poll_buckaroo', error);
-                                logger.emit({
-                                    severityNumber: SeverityNumber.ERROR,
+                                void reportException({
+                                    error,
+                                    boundary: 'backend.payment.poll_buckaroo',
+                                    logger,
                                     body: 'Payment check failed Buckaroo',
                                     attributes: { errorType: errorDiagnostics(error).errorType },
                                 });
@@ -1350,11 +1356,6 @@ export class PaymentService {
                 paidAt: date,
             });
         } catch (e) {
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
-                body: 'Failed to mark chargeback as succeeded',
-                attributes: { errorType: errorDiagnostics(e).errorType },
-            });
             await this.deleteReversalPayment(chargeback);
             throw e;
         }
@@ -1390,11 +1391,6 @@ export class PaymentService {
                 paidAt: date,
             });
         } catch (e) {
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
-                body: 'Failed to register refund',
-                attributes: { errorType: errorDiagnostics(e).errorType },
-            });
             // Nothing is linked to the provider yet: safe to delete, the cron will retry later
             await this.deleteReversalPayment(refund);
             throw e;
@@ -1439,9 +1435,10 @@ export class PaymentService {
                 const { status } = await mollieService.getRefundStatus(refund);
                 await this.handlePaymentStatusUpdate({ payment: refund, organization, status });
             } catch (error) {
-                void reportException('backend.payment.check_pending_refund', error);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error,
+                    boundary: 'backend.payment.check_pending_refund',
+                    logger,
                     body: 'Failed to check pending refund',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
@@ -1813,9 +1810,10 @@ export class PaymentService {
             // Update the (pending) refund amount of the reversed payment
             await this.updateReversedPaymentsFor(reversal);
         } catch (error) {
-            void reportException('backend.payment.clean_up_reversal', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error,
+                boundary: 'backend.payment.clean_up_reversal',
+                logger,
                 body: 'Failed to clean up reversal payment',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });
@@ -2041,9 +2039,10 @@ export class PaymentService {
                 try {
                     await this.sendTransferEmail(customer, user?.id ?? null, organization, payment);
                 } catch (error) {
-                    void reportException('backend.payment.send_transfer_email', error);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error,
+                        boundary: 'backend.payment.send_transfer_email',
+                        logger,
                         body: 'Failed to send transfer email',
                         attributes: { errorType: errorDiagnostics(error).errorType },
                     });

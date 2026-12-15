@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import {
     isSimpleError,
     isSimpleErrors,
@@ -171,9 +171,10 @@ function assertValidGetPassResponse(json: unknown): asserts json is GetPassRespo
             });
         }
     } catch (error) {
-        void reportException('backend.uitpas.validate_pass_response', error);
-        logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+        void reportException({
+            error,
+            boundary: 'backend.uitpas.validate_pass_response',
+            logger,
             body: 'Invalid response when retrieving pass by UiTPAS number',
         });
         throw new SimpleError({

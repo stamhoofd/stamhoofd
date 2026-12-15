@@ -97,9 +97,10 @@ export class OrganizationTerminationService {
             try {
                 await step();
             } catch (e) {
-                void reportException('backend.organization.sweep_terminations', e);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: e,
+                    boundary: 'backend.organization.sweep_terminations',
+                    logger,
                     body: 'Failed to handle inactive or terminated organizations',
                     attributes: { errorType: errorDiagnostics(e).errorType },
                 });
@@ -149,9 +150,10 @@ export class OrganizationTerminationService {
                 await this.sendInactivityNotice(organization, now);
                 sent++;
             } catch (e) {
-                void reportException('backend.organization.send_inactivity_notice', e);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: e,
+                    boundary: 'backend.organization.send_inactivity_notice',
+                    logger,
                     body: 'Failed to send inactivity notice',
                     attributes: { errorType: errorDiagnostics(e).errorType },
                 });
@@ -239,9 +241,10 @@ export class OrganizationTerminationService {
                     await this.terminate(organization, now);
                 }
             } catch (e) {
-                void reportException('backend.organization.terminate', e);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: e,
+                    boundary: 'backend.organization.terminate',
+                    logger,
                     body: 'Failed to terminate organization',
                     attributes: { errorType: errorDiagnostics(e).errorType },
                 });
@@ -293,9 +296,10 @@ export class OrganizationTerminationService {
 
                 await OrganizationAnonymizationService.anonymize(current);
             } catch (e) {
-                void reportException('backend.organization.anonymize', e);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: e,
+                    boundary: 'backend.organization.anonymize',
+                    logger,
                     body: 'Failed to anonymize organization',
                     attributes: { errorType: errorDiagnostics(e).errorType },
                 });

@@ -217,9 +217,10 @@ export class UploadedFileService {
                 }
             }
         } catch (e) {
-            void reportException('backend.uploaded_file.read_previous', e);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: e,
+                boundary: 'backend.uploaded_file.read_previous',
+                logger,
                 body: 'Failed to read previous uploaded files',
                 attributes: { errorType: errorDiagnostics(e).errorType },
             });
@@ -286,9 +287,10 @@ export class UploadedFileService {
                     await this.checkReferencesOf(check);
                 } catch (e) {
                     // Tried again the next run
-                    void reportException('backend.uploaded_file.check_references', e);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.uploaded_file.check_references',
+                        logger,
                         body: 'Failed to check uploaded files',
                         attributes: { errorType: errorDiagnostics(e).errorType },
                     });
@@ -396,12 +398,10 @@ export class UploadedFileService {
         for (const row of rows) {
             const table: unknown = Object.values(row)[0]?.['resourceType'];
             if (typeof table !== 'string' || !/^\w+$/.test(table)) {
-                void reportException(
-                    'backend.uploaded_file.invalid_reference_type',
-                    new Error('Invalid resource type in uploaded file references'),
-                );
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: new Error('Invalid resource type in uploaded file references'),
+                    boundary: 'backend.uploaded_file.invalid_reference_type',
+                    logger,
                     body: 'Invalid resource type in uploaded file references',
                 });
                 continue;
@@ -410,9 +410,10 @@ export class UploadedFileService {
             try {
                 await this.deleteReferencesOfDeletedRows(table);
             } catch (e) {
-                void reportException('backend.uploaded_file.clean_up_references', e);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: e,
+                    boundary: 'backend.uploaded_file.clean_up_references',
+                    logger,
                     body: 'Failed to clean up uploaded file references',
                     attributes: { errorType: errorDiagnostics(e).errorType },
                 });
@@ -506,9 +507,10 @@ export class UploadedFileService {
                     }
                 } catch (e) {
                     // Tried again the next run
-                    void reportException('backend.uploaded_file.delete', e);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.uploaded_file.delete',
+                        logger,
                         body: 'Failed to delete uploaded file',
                         attributes: { errorType: errorDiagnostics(e).errorType },
                     });

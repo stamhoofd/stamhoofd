@@ -2,7 +2,6 @@ import type { Span } from '@opentelemetry/api';
 import {
     isSpanContextValid,
     logs,
-    SeverityNumber,
     SpanKind,
     SpanStatusCode,
     TraceFlags,
@@ -75,12 +74,10 @@ export async function requestRenderedPdf(
 
             failure = 'http_status';
             await response.body?.cancel().catch(() => {});
-            void reportException(
-                'backend.renderer.pdf_http_failure',
-                new Error('PDF renderer returned an unsuccessful status'),
-            );
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: new Error('PDF renderer returned an unsuccessful status'),
+                boundary: 'backend.renderer.pdf_http_failure',
+                logger,
                 body: 'Failed to generate invoice PDF. Non 200 statuscode',
                 attributes: { 'http.response.status_code': response.status },
             });

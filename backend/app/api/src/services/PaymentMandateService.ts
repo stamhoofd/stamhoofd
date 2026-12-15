@@ -324,9 +324,10 @@ export class PaymentMandateService {
                             user,
                         });
                     } catch (error) {
-                        void reportException('backend.payment.delete_mollie_mandate', error);
-                        logger.emit({
-                            severityNumber: SeverityNumber.ERROR,
+                        void reportException({
+                            error,
+                            boundary: 'backend.payment.delete_mollie_mandate',
+                            logger,
                             body: 'Failed to delete Mollie mandate',
                             attributes: { errorType: errorDiagnostics(error).errorType },
                         });
@@ -384,9 +385,10 @@ export class PaymentMandateService {
                 }
             }
         } catch (error) {
-            void reportException('backend.payment.save_default_mandate', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error,
+                boundary: 'backend.payment.save_default_mandate',
+                logger,
                 body: 'Failed to save default payment mandate',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });

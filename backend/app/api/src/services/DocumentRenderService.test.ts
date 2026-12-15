@@ -386,8 +386,12 @@ describe('DocumentRenderService', () => {
             ).resolves.toBeNull();
             expect(emit).toHaveBeenCalledWith(
                 expect.objectContaining({
+                    eventName: 'exception.reported',
                     body: 'Failed to render document HTML',
-                    attributes: { errorType: expect.any(String) },
+                    attributes: expect.objectContaining({
+                        'exception.boundary': 'backend.document.render_html',
+                        errorType: expect.any(String),
+                    }),
                 }),
             );
         });
@@ -446,8 +450,12 @@ describe('DocumentRenderService', () => {
             ).resolves.toBeNull();
             expect(emit).toHaveBeenCalledWith(
                 expect.objectContaining({
+                    eventName: 'exception.reported',
                     body: 'Failed to render document XML',
-                    attributes: { errorType: expect.any(String) },
+                    attributes: expect.objectContaining({
+                        'exception.boundary': 'backend.document.render_xml',
+                        errorType: expect.any(String),
+                    }),
                 }),
             );
         });

@@ -356,9 +356,10 @@ export class InvoiceService {
             try {
                 await model.delete();
             } catch (ee) {
-                void reportException('backend.invoice.cleanup', ee);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: ee,
+                    boundary: 'backend.invoice.cleanup',
+                    logger,
                     body: 'Error while trying to delete invoice because of fail save',
                 });
             }
@@ -371,9 +372,10 @@ export class InvoiceService {
             // invoice that was already sent
             await ApplicationFeeService.setProviderInvoiceIdsForSettlementCharges(payments, model);
         } catch (e) {
-            void reportException('backend.invoice.stamp_charges', e);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: e,
+                boundary: 'backend.invoice.stamp_charges',
+                logger,
                 body: 'Failed to stamp application fee charges for invoice',
             });
             WebmasterReport.report(
@@ -434,12 +436,10 @@ export class InvoiceService {
 
         const organization = await Organization.getByID(model.organizationId);
         if (!organization) {
-            void reportException(
-                'backend.invoice.missing_organization',
-                new Error('Organization missing for invoice'),
-            );
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: new Error('Organization missing for invoice'),
+                boundary: 'backend.invoice.missing_organization',
+                logger,
                 body: 'Missing organization for invoice',
             });
             return;

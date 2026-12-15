@@ -46,12 +46,10 @@ export class OrderService {
             organization,
         );
         if (!webshop) {
-            void reportException(
-                'backend.order.missing_webshop',
-                new Error('Webshop missing for order'),
-            );
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: new Error('Webshop missing for order'),
+                boundary: 'backend.order.missing_webshop',
+                logger,
                 body: 'Missing webshop for order',
             });
             return;
@@ -167,12 +165,10 @@ export class OrderService {
                             type: EmailTemplateType.TicketsConfirmationTransfer,
                         });
                     } else {
-                        void reportException(
-                            'backend.order.missing_tickets',
-                            new Error('Tickets missing for order that requires them'),
-                        );
-                        logger.emit({
-                            severityNumber: SeverityNumber.ERROR,
+                        void reportException({
+                            error: new Error('Tickets missing for order that requires them'),
+                            boundary: 'backend.order.missing_tickets',
+                            logger,
                             body: 'Unexpected missing tickets for order where tickets are expected',
                         });
                     }

@@ -15,11 +15,12 @@ type PermissionsResponse = Array<{
 
 function assertIsPermissionsResponse(json: unknown): asserts json is PermissionsResponse {
     if (!Array.isArray(json)) {
-        void reportException(
-            'backend.uitpas.invalid_permissions',
-            new Error('UiTPAS returned invalid permissions'),
-        );
-        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Invalid PermissionsResponse' });
+        void reportException({
+            error: new Error('UiTPAS returned invalid permissions'),
+            boundary: 'backend.uitpas.invalid_permissions',
+            logger,
+            body: 'Invalid PermissionsResponse',
+        });
         throw new SimpleError({
             code: 'invalid_permissions_response',
             message: 'Invalid response format for permissions',
@@ -40,12 +41,10 @@ function assertIsPermissionsResponse(json: unknown): asserts json is Permissions
             !Array.isArray((item as any).permissions) ||
             !(item as any).permissions.every((perm: unknown) => typeof perm === 'string')
         ) {
-            void reportException(
-                'backend.uitpas.invalid_permissions',
-                new Error('UiTPAS returned invalid permissions'),
-            );
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: new Error('UiTPAS returned invalid permissions'),
+                boundary: 'backend.uitpas.invalid_permissions',
+                logger,
                 body: 'Invalid PermissionsResponse',
             });
             throw new SimpleError({
@@ -79,15 +78,18 @@ export async function checkPermissionsFor(
     });
     if (!response.ok) {
         if (response.status >= 500) {
-            void reportException(
-                'backend.uitpas.check_permissions',
-                new Error('UiTPAS permission check returned a server error'),
-            );
+            void reportException({
+                error: new Error('UiTPAS permission check returned a server error'),
+                boundary: 'backend.uitpas.check_permissions',
+                logger,
+                body: 'UiTPAS permission check failed',
+            });
+        } else {
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'UiTPAS permission check failed',
+            });
         }
-        logger.emit({
-            severityNumber: response.status >= 500 ? SeverityNumber.ERROR : SeverityNumber.WARN,
-            body: 'UiTPAS permission check failed',
-        });
         throw new SimpleError({
             code: 'unsuccessful_response_checking_permissions',
             message: 'Unsuccesful response when checking UiTPAS permissions',

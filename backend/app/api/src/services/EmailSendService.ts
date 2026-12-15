@@ -62,9 +62,10 @@ export class EmailSendService {
             return await this.resumeSending(email);
         } else {
             this.resumeSending(email).catch((error) => {
-                void reportException('backend.email.resume_delivery', error);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error,
+                    boundary: 'backend.email.resume_delivery',
+                    logger,
                     body: 'Failed to resume email delivery',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
@@ -199,9 +200,10 @@ export class EmailSendService {
                     await recipient.save();
                 }
             } catch (error) {
-                void reportException('backend.email.save_delivery_result', error);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error,
+                    boundary: 'backend.email.save_delivery_result',
+                    logger,
                     body: 'Failed to save email delivery result',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
@@ -222,9 +224,10 @@ export class EmailSendService {
             attachments: data.attachments,
             callback(error: Error | null) {
                 callback(error).catch((error) => {
-                    void reportException('backend.email.delivery_callback', error);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error,
+                        boundary: 'backend.email.delivery_callback',
+                        logger,
                         body: 'Email delivery callback failed',
                         attributes: { errorType: errorDiagnostics(error).errorType },
                     });
@@ -281,12 +284,10 @@ export class EmailSendService {
                                 new Date(new Date().getTime() - 1000 * 60 * 60 * 24 * 2)
                             ) {
                                 // Too long
-                                void reportException(
-                                    'backend.email.delivery_stalled',
-                                    new Error('Email delivery did not finish in time'),
-                                );
-                                logger.emit({
-                                    severityNumber: SeverityNumber.ERROR,
+                                void reportException({
+                                    error: new Error('Email delivery did not finish in time'),
+                                    boundary: 'backend.email.delivery_stalled',
+                                    logger,
                                     body: 'Email has been sending for too long. Marking as failed',
                                 });
                                 upToDate.status = EmailStatus.Failed;
@@ -764,9 +765,10 @@ export class EmailSendService {
                     upToDate.membersCount = membersSet.size;
                     await upToDate.save();
                 } catch (e: unknown) {
-                    void reportException('backend.email.build_recipients', e);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.email.build_recipients',
+                        logger,
                         body: 'Failed to build email recipients',
                         attributes: { errorType: errorDiagnostics(e).errorType },
                     });
@@ -865,9 +867,10 @@ export class EmailSendService {
                         body: 'No example recipient found for email',
                     });
                 } catch (error) {
-                    void reportException('backend.email.build_example_recipient', error);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error,
+                        boundary: 'backend.email.build_example_recipient',
+                        logger,
                         body: 'Failed to build example email recipient',
                         attributes: { errorType: errorDiagnostics(error).errorType },
                     });

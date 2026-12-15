@@ -250,9 +250,10 @@ export class UitpasService {
                         toBeRegisteredUitpasRequests,
                     );
                 } catch (e) {
-                    void reportException('backend.uitpas.register_ticket_sales', e);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.uitpas.register_ticket_sales',
+                        logger,
                         body: 'Failed to register UiTPAS ticket sales',
                     });
                 }
@@ -336,9 +337,10 @@ export class UitpasService {
                     }
                 }
             } catch (e) {
-                void reportException('backend.uitpas.update_order_numbers', e);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: e,
+                    boundary: 'backend.uitpas.update_order_numbers',
+                    logger,
                     body: 'Failed to update UiTPAS-numbers after order update',
                 });
             }

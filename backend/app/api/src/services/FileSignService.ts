@@ -101,13 +101,16 @@ export class FileSignService {
                     e instanceof jose.errors.JOSEAlgNotAllowed ||
                     e instanceof jose.errors.JOSENotSupported;
                 if (!invalidSignature) {
-                    void reportException('backend.file.verify_signature', e);
-                }
-                if (STAMHOOFD.environment !== 'test') {
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.file.verify_signature',
+                        logger,
+                        body: 'Failed to verify file signature',
+                        attributes: { errorType: errorDiagnostics(e).errorType },
+                    });
+                } else if (STAMHOOFD.environment !== 'test') {
                     logger.emit({
-                        severityNumber: invalidSignature
-                            ? SeverityNumber.WARN
-                            : SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.WARN,
                         body: 'Failed to verify file signature',
                         attributes: { errorType: errorDiagnostics(e).errorType },
                     });
@@ -177,9 +180,10 @@ export class FileSignService {
                 signedUrl: url,
             });
         } catch (error) {
-            void reportException('backend.file.generate_signed_url', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error,
+                boundary: 'backend.file.generate_signed_url',
+                logger,
                 body: 'Failed to generate signed URL for file',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });
