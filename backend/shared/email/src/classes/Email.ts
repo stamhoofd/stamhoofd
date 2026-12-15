@@ -1,6 +1,6 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Counter } from '@opentelemetry/api';
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { I18n } from '@stamhoofd/backend-i18n/I18n';
 import { onApplicationMeter } from '@stamhoofd/node-application/metrics';
 import { Country } from '@stamhoofd/types/Country';
@@ -154,7 +154,7 @@ class EmailStatic {
         this.transporter.verify((error) => {
             if (error) {
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: SeverityNumber.WARN,
                     body: 'SMTP server not working',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
@@ -170,7 +170,7 @@ class EmailStatic {
         this.transactionalTransporter.verify((error) => {
             if (error) {
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: SeverityNumber.WARN,
                     body: 'Transactional SMTP server not working',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
@@ -206,6 +206,7 @@ class EmailStatic {
             this.sending = true;
             this.doSend(next)
                 .catch((e: unknown) => {
+                    void reportException('backend.email.process_queue', e);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Failed to process queued email',
@@ -374,6 +375,7 @@ class EmailStatic {
                     }),
                 );
             } catch (error) {
+                void reportException('backend.email.callback', error);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Error in email callback',
@@ -402,6 +404,7 @@ class EmailStatic {
                     }),
                 );
             } catch (error) {
+                void reportException('backend.email.callback', error);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Error in email callback',
@@ -434,6 +437,7 @@ class EmailStatic {
                     }),
                 );
             } catch (error) {
+                void reportException('backend.email.callback', error);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Error in email callback',
@@ -495,7 +499,7 @@ class EmailStatic {
         }
 
         if (!DataValidator.isEmailValid(data.from.email)) {
-            throw new Error('Invalid from email ' + data.from.email);
+            throw new Error('Invalid sender email address');
         }
 
         // Can we send from the transactional email server?
@@ -522,7 +526,7 @@ class EmailStatic {
             smtpAttempts?.add(1, { transport, outcome: 'failed' });
             if (STAMHOOFD.environment !== 'test') {
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: SeverityNumber.WARN,
                     body: 'Failed to send email',
                     attributes: { type: transport, errorType: errorDiagnostics(e).errorType },
                 });
@@ -541,6 +545,7 @@ class EmailStatic {
                 this.send(data);
             } else {
                 smtpRetriesExhausted?.add(1, { transport });
+                void reportException('backend.email.delivery', e);
                 logger.emit({
                     eventName: 'email.delivery.failed',
                     severityNumber: SeverityNumber.ERROR,
@@ -551,6 +556,7 @@ class EmailStatic {
                         data.callback(e);
                     }
                 } catch (error) {
+                    void reportException('backend.email.callback', error);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Error in email failure callback',
@@ -592,6 +598,7 @@ class EmailStatic {
         try {
             data.callback?.(null);
         } catch (error) {
+            void reportException('backend.email.callback', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Error in email callback',

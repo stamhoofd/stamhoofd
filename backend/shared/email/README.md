@@ -31,3 +31,7 @@ count final results once per message, labeled by the last transport used.
 For example, two failed transactional attempts followed by a successful
 broadcast attempt add three attempts and one broadcast acceptance. Acceptance
 means the SMTP server accepted the message, not that it reached the inbox.
+
+Exception reporting receives the final SMTP error when retries and fallback are
+exhausted. Earlier failures still count as attempts, and callbacks receive the
+same final result.
