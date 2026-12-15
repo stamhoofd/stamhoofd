@@ -9,7 +9,6 @@ describe('Migration.runAll', () => {
     const migrationFile = '1773930130-scoped-test-table.sql';
     let other: DatabaseInstance;
     let ranSuccessfully: boolean;
-    const output: string[] = [];
 
     async function withoutSelectedDatabase(
         handler: (instance: DatabaseInstance) => Promise<void>,
@@ -40,30 +39,7 @@ describe('Migration.runAll', () => {
         });
         other = new DatabaseInstance({ database: databaseName });
 
-        const getMigration = Migration.getMigration.bind(Migration);
-        const migrationLoader = vi
-            .spyOn(Migration, 'getMigration')
-            .mockImplementation(async (file) => {
-                const migration = await getMigration(file);
-                if (file.endsWith(migrationFile) && migration) {
-                    return new Migration(async () => {
-                        await migration.up();
-                        Migration.output.log('Created scoped test table');
-                    });
-                }
-                return migration;
-            });
-        try {
-            ranSuccessfully = await Migration.runAll(folder, {
-                database: other,
-                output: {
-                    log: (message) => output.push(message),
-                    error: (message) => output.push(message),
-                },
-            });
-        } finally {
-            migrationLoader.mockRestore();
-        }
+        ranSuccessfully = await Migration.runAll(folder, { database: other });
     });
 
     afterAll(async () => {
@@ -91,10 +67,6 @@ describe('Migration.runAll', () => {
             { nestTables: false },
         );
         expect(defaultRows).toHaveLength(0);
-    });
-
-    test('Routes only migration body messages to the supplied output', () => {
-        expect(output).toEqual(['Created scoped test table']);
     });
 
     test('Runs nothing a second time, so it can run against a database that is up to date', async () => {

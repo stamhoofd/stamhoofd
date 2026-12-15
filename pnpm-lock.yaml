@@ -3794,9 +3794,15 @@ importers:
       '@stamhoofd/models':
         specifier: workspace:*
         version: link:../../backend/shared/models
+      '@stamhoofd/node-application':
+        specifier: workspace:*
+        version: link:../../packages/node/application
       '@stamhoofd/node-database':
         specifier: workspace:*
         version: link:../../packages/node/database
+      '@stamhoofd/node-opentelemetry-terminal':
+        specifier: workspace:*
+        version: link:../../packages/node/opentelemetry-terminal
       '@stamhoofd/structures':
         specifier: workspace:*
         version: link:../../shared/structures

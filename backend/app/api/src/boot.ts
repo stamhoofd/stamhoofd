@@ -94,19 +94,6 @@ const seeds = async () => {
         Migration.runAll(import.meta.dirname + '/seeds', {
             kind: 'seed',
             throwOnError: true,
-            output: {
-                log() {},
-                error(_message, cause) {
-                    logger.emit({
-                        body: 'Seed migration failed',
-                        severityNumber: SeverityNumber.ERROR,
-                        attributes:
-                            cause === undefined
-                                ? undefined
-                                : { errorType: errorDiagnostics(cause).errorType },
-                    });
-                },
-            },
         }),
     );
     markAllSeedsFinished();

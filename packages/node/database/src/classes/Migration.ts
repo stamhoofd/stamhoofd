@@ -1,7 +1,6 @@
 import { logs, SeverityNumber, SpanStatusCode, trace } from '@opentelemetry/api';
 import type { Attributes } from '@opentelemetry/api';
 import { promises as fs } from 'fs';
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { errorDiagnostics } from '@stamhoofd/common-errors';
 
 import { Migration as MigrationModel } from '../models/Migration.js';
@@ -115,37 +114,6 @@ async function getProjectRoot() {
 
 type MigrationFunction = () => Promise<void>;
 
-/** Free-form messages from migration bodies. The runner emits lifecycle events separately. */
-export type MigrationOutput = {
-    log(message: string): void;
-    error(message: string, cause?: unknown): void;
-};
-
-/**
- * Route migration scripts through the application logger. The production exporter
- * excludes `migration.output` because older scripts include identifiers in messages.
- */
-export const terminalMigrationOutput: MigrationOutput = {
-    log(message) {
-        logger.emit({
-            eventName: 'migration.output',
-            severityNumber: SeverityNumber.INFO,
-            body: message,
-        });
-    },
-    error(message, cause) {
-        logger.emit({
-            eventName: 'migration.output',
-            severityNumber: SeverityNumber.ERROR,
-            body: message,
-            attributes:
-                cause === undefined ? undefined : { errorType: errorDiagnostics(cause).errorType },
-        });
-    },
-};
-
-const migrationOutput = new AsyncLocalStorage<MigrationOutput>();
-
 async function directoryExists(filePath: string): Promise<boolean> {
     try {
         return (await fs.stat(filePath)).isDirectory();
@@ -163,17 +131,15 @@ export class Migration {
         this.down = down;
     }
 
-    /** The current runner's operator output, including for helpers called by migration bodies. */
-    static get output(): MigrationOutput {
-        return migrationOutput.getStore() ?? terminalMigrationOutput;
-    }
-
     /**
      * Prepare migration history, discover pending files and execute them in filename order.
      * Each phase and executed file has its own span under the caller's active trace.
      *
+     * Migration bodies use their package's OpenTelemetry logger within the active file span.
+     * The caller's log processors control verbosity and delivery.
+     *
      * @param folder - Directory to scan. A `*` path segment selects all child directories.
-     * @param options - Override the current database, operator output, telemetry kind or failure behavior.
+     * @param options - Override the current database, telemetry kind or failure behavior.
      * @returns `true` when up to date; `false` for an empty scan or failed execution unless `throwOnError` is set.
      * @throws Setup, discovery and loading errors always propagate. With `throwOnError`,
      * an empty scan also throws and execution failures retain their original stack.
@@ -182,14 +148,11 @@ export class Migration {
         folder: string,
         {
             database,
-            output = terminalMigrationOutput,
             kind = 'migration',
             throwOnError = false,
         }: {
             /** Owns both the migration changes and the `migrations` history table. */
             database?: DatabaseInstance;
-            /** Local progress sink exposed to migration bodies through {@link Migration.output}. */
-            output?: MigrationOutput;
             /** Defaults to `migration`. API startup passes `seed` for trace retention. */
             kind?: MigrationKind;
             /** Propagate failures to the caller's exception reporter instead of returning `false`. */
@@ -198,7 +161,7 @@ export class Migration {
     ): Promise<boolean> {
         if (database) {
             return await DatabaseInstance.use(database, () =>
-                this.runAll(folder, { output, kind, throwOnError }),
+                this.runAll(folder, { kind, throwOnError }),
             );
         }
 
@@ -288,7 +251,7 @@ export class Migration {
 
             try {
                 await executeMigration(name, kind, async () => {
-                    await migrationOutput.run(output, () => migration.up());
+                    await migration.up();
                     await MigrationModel.markAsExecuted(name);
                 });
             } catch (e) {

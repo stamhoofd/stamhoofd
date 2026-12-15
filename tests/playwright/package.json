@@ -12,6 +12,8 @@
         "merge-reports": "playwright merge-reports --config merge.config.ts blob-report"
     },
     "dependencies": {
+        "@stamhoofd/node-application": "workspace:*",
+        "@stamhoofd/node-opentelemetry-terminal": "workspace:*",
         "@stamhoofd/node-database": "workspace:*",
         "@stamhoofd/backend": "workspace:*",
         "@stamhoofd/backend-i18n": "workspace:*",

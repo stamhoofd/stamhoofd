@@ -84,7 +84,6 @@ The standalone API and statistics migration commands use `runMigrationCommand` t
 trace the entire run, including environment loading, and flush before exiting.
 The terminal and Better Stack consume the same lifecycle events. The production exporter
 accepts migration lifecycle events from INFO upwards and other logs at WARN and above.
-Free-form `migration.output` records stay local at every severity.
 The commands use `api-migrations` and `statistics-syncer-migrations`.
 Startup seeds use the API's SDK with `migration.kind=seed`.
 With backend exception reporting enabled, unexpected failures reach Better Stack

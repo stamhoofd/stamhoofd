@@ -15,7 +15,6 @@ import type { LogRecordProcessor } from '@opentelemetry/sdk-logs';
 
 /**
  * Export migration lifecycle events at INFO and other records at WARN or higher.
- * Free-form `migration.output` can contain application data and stays local at every severity.
  * Better Stack indexes the event name as `event.name` and uses severity text for the level.
  */
 function collectorLogs(): LogRecordProcessor | undefined {
@@ -25,7 +24,6 @@ function collectorLogs(): LogRecordProcessor | undefined {
     });
     return {
         onEmit(record) {
-            if (record.eventName === 'migration.output') return;
             const severity = record.severityNumber;
             const migrationEvent = record.eventName?.startsWith('migration.');
             if (

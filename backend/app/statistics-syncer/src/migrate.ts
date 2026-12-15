@@ -1,7 +1,10 @@
-import { Column, terminalMigrationOutput } from '@stamhoofd/node-database';
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import { Column } from '@stamhoofd/node-database';
 import { Version } from '@stamhoofd/structures';
 import { endStatisticsConnection } from './database.js';
 import { runStatisticsMigrations } from './schema.js';
+
+const logger = logs.getLogger('@stamhoofd/backend-statistics-syncer');
 
 Column.setJSONVersion(Version);
 process.env.TZ = 'UTC';
@@ -19,7 +22,10 @@ if (new Date().getTimezoneOffset() !== 0) {
 export async function run() {
     let killSignalReceived = false;
     const handler = () => {
-        terminalMigrationOutput.error('Ignoring kill signal during migration');
+        logger.emit({
+            severityNumber: SeverityNumber.WARN,
+            body: 'Ignoring shutdown signal during migration',
+        });
         killSignalReceived = true;
     };
 
@@ -30,9 +36,6 @@ export async function run() {
         await runStatisticsMigrations();
 
         if (killSignalReceived) {
-            terminalMigrationOutput.error(
-                'Killing process due to received signal during migration',
-            );
             throw new Error('Migration interrupted by shutdown signal');
         }
     } finally {

@@ -105,9 +105,10 @@ table:
 await Migration.runAll(__dirname + '/migrations', { database: statistics });
 ```
 
-Use `Migration.output.log(message)` and `Migration.output.error(message, cause)`
-for operator messages inside migration bodies. They use the runner's `output`
-option, so callers can stream progress, buffer it, or keep it quiet.
+Use the package's OpenTelemetry logger inside migrations and seeds, for example
+`logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Updating members' })`.
+The caller's log processors control verbosity. See [observability](../../../contributing/observability.md)
+for the lifecycle events and privacy rules.
 
 ## Tracing
 

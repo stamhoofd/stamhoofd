@@ -16,7 +16,6 @@ const provider = new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({
 const folder = path.join(import.meta.dirname, '../../tests/scoped-migrations');
 const migrationName = '1773930130-scoped-test-table.sql';
 const records: { record: LogRecord; spanId: string | undefined }[] = [];
-const output = { log: vi.fn(), error: vi.fn() };
 
 beforeAll(() => {
     context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
@@ -43,8 +42,6 @@ beforeEach(() => {
 afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
-    output.log.mockClear();
-    output.error.mockClear();
     exporter.reset();
     records.length = 0;
 });
@@ -65,7 +62,6 @@ test('Keeps migration progress and MySQL spans under the execution span through 
     vi.mocked(Migration.getMigration).mockResolvedValueOnce(
         new Migration(async () => {
             await Database.statement('SELECT 2');
-            Migration.output.log('private operator output');
             await vi.advanceTimersByTimeAsync(30_000);
         }),
     );
@@ -80,9 +76,9 @@ test('Keeps migration progress and MySQL spans under the execution span through 
         await vi.advanceTimersByTimeAsync(30_000);
     });
 
-    await expect(
-        Migration.runAll(folder, { database: DatabaseInstance.default, output }),
-    ).resolves.toBe(true);
+    await expect(Migration.runAll(folder, { database: DatabaseInstance.default })).resolves.toBe(
+        true,
+    );
     await vi.advanceTimersByTimeAsync(30_000);
 
     const spans = exporter.getFinishedSpans();
@@ -117,8 +113,6 @@ test('Keeps migration progress and MySQL spans under the execution span through 
         expect(record.attributes?.['migration.kind']).toBe('migration');
         expect(spanId).toBe(execute.spanContext().spanId);
     }
-    expect(output.log).toHaveBeenCalledExactlyOnceWith('private operator output');
-    expect(JSON.stringify(records)).not.toContain('private operator output');
 });
 
 test('Records safe diagnostics and clears progress when marking a migration fails', async () => {
@@ -129,10 +123,9 @@ test('Records safe diagnostics and clears progress when marking a migration fail
         throw failure;
     });
 
-    await expect(Migration.runAll(folder, { output })).resolves.toBe(false);
+    await expect(Migration.runAll(folder)).resolves.toBe(false);
     await vi.advanceTimersByTimeAsync(30_000);
 
-    expect(output.error).not.toHaveBeenCalled();
     const execution = exporter.getFinishedSpans().find((span) => span.name === 'migration.execute');
     expect(execution).toMatchObject({ status: { code: SpanStatusCode.ERROR }, events: [] });
     expect(records.map(({ record }) => record.eventName)).toEqual([
@@ -167,7 +160,6 @@ test('Propagates the original migration error for command-level reporting', asyn
     await expect(
         Migration.runAll(folder, {
             database: DatabaseInstance.default,
-            output,
             throwOnError: true,
         }),
     ).rejects.toBe(failure);
@@ -178,7 +170,7 @@ test('Preserves a discovery rejection and closes the phase span', async () => {
     const failure = new Error('private discovery details');
     vi.mocked(MigrationModel.isExecuted).mockRejectedValueOnce(failure);
 
-    await expect(Migration.runAll(folder, { output })).rejects.toBe(failure);
+    await expect(Migration.runAll(folder)).rejects.toBe(failure);
 
     expect(exporter.getFinishedSpans()).toMatchObject([
         { name: 'migration.prepare' },
@@ -189,7 +181,7 @@ test('Preserves a discovery rejection and closes the phase span', async () => {
 
 test('Labels seed spans and events when the caller uses a scoped database', async () => {
     await expect(
-        Migration.runAll(folder, { database: DatabaseInstance.default, output, kind: 'seed' }),
+        Migration.runAll(folder, { database: DatabaseInstance.default, kind: 'seed' }),
     ).resolves.toBe(true);
 
     expect(exporter.getFinishedSpans().map((span) => span.attributes['migration.kind'])).toEqual([

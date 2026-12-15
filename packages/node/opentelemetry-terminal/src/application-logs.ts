@@ -31,3 +31,26 @@ export const terminalLogs: LogRecordProcessor = {
     async forceFlush() {},
     async shutdown() {},
 };
+
+/**
+ * Keep diagnostics for one quiet operation at a time. Errors reveal pending lines
+ * immediately. Call `replay` on rejection without an error record, or `clear` on success.
+ */
+export function bufferedTerminalLogs(): LogRecordProcessor & { replay(): void; clear(): void } {
+    const pending: string[] = [];
+    function replay() {
+        if (pending.length) process.stdout.write(pending.join(''));
+        pending.length = 0;
+    }
+    return {
+        ...terminalLogs,
+        onEmit(record) {
+            pending.push(formatApplicationLog(record));
+            if ((record.severityNumber ?? SeverityNumber.INFO) >= SeverityNumber.ERROR) replay();
+        },
+        replay,
+        clear() {
+            pending.length = 0;
+        },
+    };
+}

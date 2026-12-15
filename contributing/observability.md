@@ -31,15 +31,15 @@ query, such as filtering slow database queries. For routine progress and
 diagnostics, emit a readable `body` with severity and any safe, bounded attributes.
 
 Migration commands use the application logger for both the terminal and Better Stack.
-`Migration.output` routes free-form script messages to the local `migration.output`
-event. Quiet runs buffer these messages until failure. Startup seeds suppress free-form
-progress and emit the same structured lifecycle events as migrations.
+Scripts and startup seeds use `logger.emit` with a readable `body` and safe attributes.
+Script diagnostics follow the usual WARN export threshold. Playwright buffers logs
+per worker database until failure unless verbose mode is enabled.
 
 Each file that runs through `Migration.runAll` emits `migration.started` and then
 `migration.completed` or `migration.failed`, with `migration.progress` every 30 seconds while it is still
 running. These events carry the migration filename (`migration.name`) and
 `elapsedMs`. Failures include allowlisted diagnostic fields such as the error
-type and code. Exported logs and spans exclude `MigrationOutput` text, SQL,
+type and code. Keep personal data and identifiers out of messages. Logs and spans exclude SQL,
 bindings and raw exceptions. Commands and startup seeds use `throwOnError: true`
 so [backend exception reporting](../packages/node/application/README.md#backend-exception-reporting)
 receives the original error rather than a generic failure. Startup seeds pass `kind: 'seed'` to

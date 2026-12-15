@@ -37,14 +37,10 @@ export class I18n {
         return this.overrideStorage.run(i18n, handler);
     }
 
-    static async load(debugOutput?: (message: string) => void) {
+    static async load() {
         const debug = !process.env.STAM_DEV_SESSION || process.env.STAM_DEV_VERBOSE === '1';
         if (debug) {
-            if (debugOutput) {
-                debugOutput('[I18n] Loading locales...');
-            } else {
-                logger.emit({ body: 'Loading locales', severityNumber: SeverityNumber.DEBUG });
-            }
+            logger.emit({ body: 'Loading locales', severityNumber: SeverityNumber.DEBUG });
         }
 
         if (!STAMHOOFD.translationNamespace) {
@@ -71,15 +67,11 @@ export class I18n {
         }
 
         if (debug) {
-            if (debugOutput) {
-                debugOutput('[I18n] Loaded all locales');
-            } else {
-                logger.emit({
-                    body: 'Loaded locales',
-                    severityNumber: SeverityNumber.DEBUG,
-                    attributes: { localeCount: files.length },
-                });
-            }
+            logger.emit({
+                body: 'Loaded locales',
+                severityNumber: SeverityNumber.DEBUG,
+                attributes: { localeCount: files.length },
+            });
         }
     }
 

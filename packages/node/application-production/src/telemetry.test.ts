@@ -249,7 +249,7 @@ it.each([0, 1])('flushes migration telemetry before exiting with %i', async (exi
             await runMigrationCommand('api-migrations', async () => {
                 const logger = logs.getLogger('test');
                 logger.emit({ severityNumber: SeverityNumber.INFO, body: 'private output' });
-                logger.emit({ eventName: 'migration.output', severityNumber: SeverityNumber.ERROR, body: 'private diagnostic' });
+                logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Migration diagnostic' });
                 logger.emit({ eventName: 'migration.progress', severityNumber: SeverityNumber.INFO, attributes: { elapsedMs: 30000 } });
                 trace.getTracer('test').startSpan('mysql.execute').end();
                 if (${exitCode}) throw new TypeError('private failure');
@@ -276,7 +276,8 @@ it.each([0, 1])('flushes migration telemetry before exiting with %i', async (exi
         expect((await once(child, 'close'))[0], stderr).toBe(exitCode);
         expect(stderr).not.toContain('private failure');
         expect(stdout).not.toContain('private failure');
-        expect(stdout).toContain('private diagnostic');
+        expect(stdout).toContain('Migration diagnostic');
+        expect(stdout).toContain('private output');
         expect(stdout.match(/migration\.run\.started/g)).toHaveLength(1);
         expect(stdout.match(/migration\.progress/g)).toHaveLength(1);
         expect(stdout).toContain('elapsedMs=30000');
@@ -287,6 +288,7 @@ it.each([0, 1])('flushes migration telemetry before exiting with %i', async (exi
     expect(logs).toMatch(/INFO.*migration\.run\.started/s);
     expect(logs).toContain(exitCode ? 'migration.run.failed' : 'migration.run.completed');
     expect(logs?.match(/migration\.progress/g)).toHaveLength(1);
+    expect(logs).toContain('Migration diagnostic');
     expect(logs).toContain('elapsedMs');
     expect(logs).not.toContain('private');
     expect(traces).toContain('api-migrations');

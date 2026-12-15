@@ -14,7 +14,6 @@ const lightweightTests = [
     'src/helpers/RecordAnswerHelper.test.ts',
     'src/helpers/TagHelper.test.ts',
     'src/helpers/XlsxTransformerColumnHelper.test.ts',
-    'src/helpers/migrationOutput.test.ts',
     'src/helpers/streamForBreakdown.test.ts',
     'src/helpers/waitUntilDeadline.test.ts',
     'src/services/AuditLogService.test.ts',

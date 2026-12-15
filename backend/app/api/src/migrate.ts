@@ -1,6 +1,4 @@
-import chalk from 'chalk';
-
-import type { MigrationOutput } from '@stamhoofd/node-database';
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Column, Database, DatabaseInstance, Migration } from '@stamhoofd/node-database';
 import { Version } from '@stamhoofd/structures';
 import path from 'path';
@@ -13,7 +11,7 @@ import { I18n } from '@stamhoofd/backend-i18n/I18n';
 import { QueryableModel } from '@stamhoofd/node-sql';
 import { createRequire } from 'node:module';
 import { GlobalHelper } from './helpers/GlobalHelper.js';
-import { withMigrationOutput } from './helpers/migrationOutput.js';
+const logger = logs.getLogger('@stamhoofd/backend');
 const require = createRequire(import.meta.url);
 
 const emailPath = require.resolve('@stamhoofd/email');
@@ -24,7 +22,13 @@ if (new Date().getTimezoneOffset() !== 0) {
     throw new Error('Process should always run in UTC timezone');
 }
 
-const start = async (output: MigrationOutput) => {
+/**
+ * Apply model, email and API migrations in order under the caller's telemetry context.
+ * The executable owns logging, exception delivery and process exit.
+ *
+ * @throws The original migration failure, or an interruption after a shutdown signal.
+ */
+export async function run() {
     if (!STAMHOOFD.DB_DATABASE) {
         throw new Error('STAMHOOFD.DB_DATABASE is not set');
     }
@@ -35,8 +39,10 @@ const start = async (output: MigrationOutput) => {
 
     let killSignalReceived = false;
     const handler = () => {
-        // Ignore
-        output.error('Ignoring shutdown signal during migration');
+        logger.emit({
+            severityNumber: SeverityNumber.WARN,
+            body: 'Ignoring shutdown signal during migration',
+        });
         killSignalReceived = true;
         QueryableModel.shutdownMigrations = true;
     };
@@ -60,18 +66,17 @@ const start = async (output: MigrationOutput) => {
         await globalDatabase.statement(query);
 
         // External migrations
-        const options = { output, throwOnError: true };
+        const options = { throwOnError: true };
         await Migration.runAll(path.dirname(modelsPath) + '/migrations', options);
         await Migration.runAll(path.dirname(emailPath) + '/../migrations', options);
 
         // Internal
-        await I18n.load((message) => output.log(message));
+        await I18n.load();
         GlobalHelper.loadGlobalTranslateFunction();
 
         await Migration.runAll(import.meta.dirname + '/migrations', options);
 
         if (killSignalReceived) {
-            output.error(chalk.red('Killing process due to received signal during migration'));
             throw new Error('Migration interrupted by shutdown signal');
         }
 
@@ -82,15 +87,4 @@ const start = async (output: MigrationOutput) => {
         process.off('SIGTERM', handler);
         process.off('SIGINT', handler);
     }
-};
-
-/**
- * Apply model, email and API migrations in order under the caller's telemetry context.
- *
- * @param options - Set `verbose` to `false` to replay operator output only on failure.
- * @throws The original migration failure, or an interruption after a shutdown signal.
- * The executable owns exception delivery and process exit.
- */
-export async function run({ verbose = true }: { verbose?: boolean } = {}) {
-    await withMigrationOutput(start, verbose);
 }

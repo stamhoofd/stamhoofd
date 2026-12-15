@@ -2,6 +2,8 @@
 import '@stamhoofd/test-utils/environment';
 
 import { shouldClearPlaywrightDatabases } from '@stamhoofd/cli';
+import { initializeTelemetry } from '@stamhoofd/node-application';
+import { bufferedTerminalLogs, terminalLogs } from '@stamhoofd/node-opentelemetry-terminal/application-logs';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { CaddyHelper } from './helpers/CaddyHelper.js';
 import { DatabaseHelper } from './helpers/DatabaseHelper.js';
@@ -53,24 +55,37 @@ export default async function globalSetup() {
         await frontendBuilder.build();
     };
 
+    /** Keep quiet diagnostics scoped to the failing worker's database. */
     const migrateDatabases = async () => {
         const { run: runMigrations } = await import('@stamhoofd/backend/migrate');
         const clear = shouldClearPlaywrightDatabases();
         const verbose = process.env.PLAYWRIGHT_VERBOSE === '1';
+        const buffer = bufferedTerminalLogs();
+        const telemetry = initializeTelemetry('playwright-setup', {
+            logs: [() => verbose ? terminalLogs : buffer],
+        });
 
-        for (let workerId = 0; workerId < workerCount; workerId += 1) {
-            const database = DatabaseHelper.getDatabaseName(workerId.toString());
-            if (clear) {
-                if (verbose) {
-                    console.log(`Dropping ${database}...`);
+        try {
+            for (let workerId = 0; workerId < workerCount; workerId += 1) {
+                const database = DatabaseHelper.getDatabaseName(workerId.toString());
+                if (clear) {
+                    if (verbose) {
+                        console.log(`Dropping ${database}...`);
+                    }
+                    await DatabaseHelper.dropDatabase(database);
                 }
-                await DatabaseHelper.dropDatabase(database);
+                if (verbose) {
+                    console.log(`Migrating ${database}...`);
+                }
+                TestUtils.setEnvironment('DB_DATABASE', database);
+                await runMigrations();
+                buffer.clear();
             }
-            if (verbose) {
-                console.log(`Migrating ${database}...`);
-            }
-            TestUtils.setEnvironment('DB_DATABASE', database);
-            await runMigrations({ verbose });
+        } catch (error) {
+            buffer.replay();
+            throw error;
+        } finally {
+            await telemetry.shutdown();
         }
     };
 
