@@ -140,7 +140,7 @@ describe('isPaymentGroupPartDue', () => {
 
 describe('recheckPlannedItem for payment groups', () => {
     const planned = planPaymentGroup(facts(), levels())!;
-    const item = { termMonths: planned.termMonths, startAt: planned.startAt, fields: planned.fields };
+    const item = { termMonths: planned.termMonths, startAt: planned.startAt, fields: planned.fields, termStart: null };
 
     test('Parts that are gone are left out', () => {
         const current = planPaymentGroup(facts({ payments: [] }), levels())!;

@@ -74,7 +74,8 @@ async function openMembers(page: Page, organization: Organization) {
 async function eraseNationalRegisterNumberAfter(page: Page, years: string) {
     const row = page.getByTestId('data-retention-row-' + nationalRegisterNumberKey);
     await row.click();
-    const input = row.getByRole('textbox');
+    // A checked row shows the term after the last registration first, then the term after last checked
+    const input = row.getByRole('textbox').first();
     await input.fill(years);
     await input.blur();
 }
@@ -109,6 +110,24 @@ test.describe('Data retention of members @data-retention', () => {
         expect((await getStored(organization, nationalRegisterNumberKey))?.months).toBe(24);
         // Unchanged terms are not stored, so they keep following the default
         expect(await getStored(organization, DataRetentionKey.Members)).toBeNull();
+    });
+
+    test('a field can also be erased after it was last checked', async ({ page }) => {
+        const { organization, admin } = await createOrganizationWithAdmin();
+        await loginAs({ page, user: admin, fresh: true });
+        await openMembers(page, organization);
+
+        await eraseNationalRegisterNumberAfter(page, '2');
+        const reviewed = page.getByTestId('data-retention-reviewed-' + nationalRegisterNumberKey).getByRole('textbox');
+        await expect(reviewed).toHaveValue('');
+        await reviewed.fill('1');
+        await reviewed.blur();
+        await page.getByTestId('data-retention-members-view').getByRole('button', { name: 'Opslaan' }).click();
+        await expect(page.getByTestId('data-retention-members-view')).toBeHidden();
+
+        const stored = await getStored(organization, nationalRegisterNumberKey);
+        expect(stored?.months).toBe(24);
+        expect(stored?.reviewedMonths).toBe(12);
     });
 
     test('the plan opens in its own popup, like the terms', async ({ page }) => {
@@ -179,11 +198,14 @@ test.describe('Data retention of members @data-retention', () => {
 
         await page.getByText('Kampvragen').click();
         const section = page.getByTestId('record-category-retention');
-        await expect(section).toContainText('Sneller wissen dan de termijn van leden (5 jaar)');
+        await expect(section).toContainText('gegevens van het lid, na 5 jaar');
         await section.getByTestId('record-category-retention-enabled').click();
-        const input = section.getByRole('textbox');
+        const input = section.getByTestId('record-category-retention-months').getByRole('textbox');
         await input.fill('1');
         await input.blur();
+        const reviewed = section.getByTestId('record-category-retention-reviewed-months').getByRole('textbox');
+        await reviewed.fill('1');
+        await reviewed.blur();
         await page.getByTestId('save-view').last().getByTestId('save-button').click();
         await expect(section).toBeHidden();
 
@@ -193,6 +215,8 @@ test.describe('Data retention of members @data-retention', () => {
 
         await page.locator('.group-edit-view').getByRole('button', { name: 'Opslaan' }).click();
         await expect(page.locator('.group-edit-view')).toBeHidden();
-        expect((await getStored(organization, key))?.months).toBe(12);
+        const stored = await getStored(organization, key);
+        expect(stored?.months).toBe(12);
+        expect(stored?.reviewedMonths).toBe(12);
     });
 });

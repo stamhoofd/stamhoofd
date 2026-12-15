@@ -1,5 +1,5 @@
 import type { DataRetentionContext, DataRetentionSettings } from '@stamhoofd/structures';
-import { DataRetentionKey, DataRetentionTerm, getDataRetentionTerm, getOwnDataRetentionTerm, validateDataRetentionTerms } from '@stamhoofd/structures';
+import { DataRetentionKey, DataRetentionTerm, getDataRetentionReviewedLookupKey, getDataRetentionTerm, getOwnDataRetentionTerm, getReviewedDataRetentionTerm, validateDataRetentionTerms } from '@stamhoofd/structures';
 import { shallowReactive } from 'vue';
 
 /**
@@ -38,11 +38,31 @@ export class DataRetentionTermsEditor {
         this.changes.set(key, months);
     }
 
+    /**
+     * The term after last checked of the key. Null when there is none.
+     */
+    getReviewedTerm(key: string): number | null {
+        return getReviewedDataRetentionTerm(key, this.lookup);
+    }
+
+    setReviewedTerm(key: string, months: number | null) {
+        this.changes.set(getDataRetentionReviewedLookupKey(key), months);
+    }
+
+    /**
+     * Both terms of a key are saved together, so a change of one also sends the other.
+     */
     getChanges(): DataRetentionTerm[] {
         const stored = this.settings.getLookup();
-        return [...this.changes]
-            .filter(([key, months]) => getOwnDataRetentionTerm(key, stored) !== months)
-            .map(([key, months]) => DataRetentionTerm.create({ key, months }));
+        const keys = new Set([...this.changes.keys()].map(key => this.getBaseKey(key)));
+        return [...keys]
+            .map(key => DataRetentionTerm.create({ key, months: this.getOwnTerm(key), reviewedMonths: this.getReviewedTerm(key) }))
+            .filter(term => getOwnDataRetentionTerm(term.key, stored) !== term.months || getReviewedDataRetentionTerm(term.key, stored) !== term.reviewedMonths);
+    }
+
+    private getBaseKey(key: string): string {
+        const suffix = getDataRetentionReviewedLookupKey('');
+        return key.endsWith(suffix) ? key.slice(0, -suffix.length) : key;
     }
 
     /**
@@ -50,10 +70,12 @@ export class DataRetentionTermsEditor {
      */
     hasShorterTerms(context: DataRetentionContext): boolean {
         const stored = this.settings.getLookup();
-        return this.getChanges().some(({ key }) => {
+        return this.getChanges().some(({ key, reviewedMonths }) => {
             const before = getDataRetentionTerm(key, stored, context);
             const after = getDataRetentionTerm(key, this.lookup, context);
-            return after !== null && (before === null || after < before);
+            const reviewedBefore = getReviewedDataRetentionTerm(key, stored);
+            return (after !== null && (before === null || after < before))
+                || (reviewedMonths !== null && (reviewedBefore === null || reviewedMonths < reviewedBefore));
         });
     }
 

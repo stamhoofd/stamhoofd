@@ -47,6 +47,18 @@ describe('getDataRetentionPlanWarnings', () => {
         ]);
     });
 
+    test('Warns about a new or shorter term after last checked', () => {
+        const counts = [row(DataRetentionAction.EraseData, nationalRegisterNumberKey, 3)];
+        const previous = { counts, terms: [DataRetentionTerm.create({ key: nationalRegisterNumberKey, months: 24, reviewedMonths: 12 })] };
+        const plan = (reviewedMonths: number | null) => getDataRetentionPlanWarnings(
+            { counts, terms: [DataRetentionTerm.create({ key: nationalRegisterNumberKey, months: 24, reviewedMonths })], termNames },
+            previous,
+        );
+        expect(plan(6)).toEqual(['De termijn na laatst nagekeken voor Rijksregisternummer werd verkort naar 6 maanden.']);
+        expect(plan(12)).toEqual([]);
+        expect(plan(null)).toEqual([]);
+    });
+
     test('Warns about a shorter term that a key inherits from its parent', () => {
         const events = DataRetentionPlanCount.create({
             objectType: DataRetentionObjectType.Registration,

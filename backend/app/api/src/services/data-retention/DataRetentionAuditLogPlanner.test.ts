@@ -63,7 +63,7 @@ describe('planAuditLogType', () => {
             lookup(),
             executeAt,
         );
-        const item = { termMonths: planned.termMonths, startAt: planned.startAt, fields: planned.fields };
+        const item = { termMonths: planned.termMonths, startAt: planned.startAt, fields: planned.fields, termStart: null };
 
         const extended = planAuditLogType(
             { organizationId: 'organization', type: AuditLogType.MemberEdited, count: 0, oldest: null },

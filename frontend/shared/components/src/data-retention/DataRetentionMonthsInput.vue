@@ -1,5 +1,5 @@
 <template>
-    <FloatInput v-model="amount" :min="1" :disabled="disabled" :suffix="suffix" :fraction-digits="0" :round-fraction-digits="0">
+    <FloatInput v-model="amount" :min="1" :disabled="disabled" :suffix="suffix" :fraction-digits="0" :round-fraction-digits="0" :required="required" :placeholder="placeholder">
         <template #right>
             <button class="button icon arrow-down-small" type="button" :disabled="disabled" :aria-label="$t('Kies de eenheid')" @click="chooseUnit" />
         </template>
@@ -11,21 +11,37 @@ import FloatInput from '#inputs/FloatInput.vue';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
 import { computed, ref } from 'vue';
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
     disabled?: boolean;
+    /**
+     * Without required, the input can be empty (null), e.g. for an optional second term.
+     */
+    required?: boolean;
+    placeholder?: string;
 }>(), {
     disabled: false,
+    required: true,
+    placeholder: '',
 });
 
 /**
  * A term is always stored in months. Whole years are shown in years.
  */
-const months = defineModel<number>({ required: true });
-const unit = ref<'months' | 'years'>(months.value % 12 === 0 ? 'years' : 'months');
+const months = defineModel<number | null>({ required: true });
+const unit = ref<'months' | 'years'>((months.value ?? 12) % 12 === 0 ? 'years' : 'months');
 
 const amount = computed({
-    get: () => unit.value === 'years' ? months.value / 12 : months.value,
+    get: () => {
+        if (months.value === null) {
+            return null;
+        }
+        return unit.value === 'years' ? months.value / 12 : months.value;
+    },
     set: (value: number | null) => {
+        if (value === null && !props.required) {
+            months.value = null;
+            return;
+        }
         months.value = (value ?? 1) * (unit.value === 'years' ? 12 : 1);
     },
 });

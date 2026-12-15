@@ -52,6 +52,12 @@ export class DataRetentionPolicy extends QueryableModel {
     @column({ type: 'integer', nullable: true })
     months: number | null = null;
 
+    /**
+     * A second term that starts when the data was last checked. Null when there is none.
+     */
+    @column({ type: 'integer', nullable: true })
+    reviewedMonths: number | null = null;
+
     @column({
         type: 'datetime',
         beforeSave(old?: any) {

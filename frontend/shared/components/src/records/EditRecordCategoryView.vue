@@ -50,13 +50,22 @@
         <div v-if="retentionEditor && isRootCategory" class="container" data-testid="record-category-retention">
             <hr>
             <h2>{{ $t('Bewaartermijn') }}</h2>
-            <p>{{ $t('Standaard worden de antwoorden gewist met de rest van de gegevens van het lid. Een kortere termijn start vanaf het einde van de inschrijving.') }}</p>
+            <p>
+                {{ $t('Standaard worden de antwoorden gewist met de rest van de gegevens van het lid, na {term}. Een kortere termijn start vanaf het einde van de inschrijving.', { term: formatDataRetentionMonths(retentionEditor.membersTerm) }) }}
+                {{ $t('Je kan de antwoorden ook wissen na een termijn vanaf de laatste keer dat ze nagekeken werden. Gebruik dit enkel in uitzonderlijke gevallen, als je de antwoorden niet nodig hebt zolang de inschrijving loopt: leden kijken ze pas opnieuw na als ze inschrijven en het langer dan 3 maanden geleden is.') }}
+            </p>
             <Checkbox v-model="retentionEnabled" data-testid="record-category-retention-enabled">
-                {{ $t('Sneller wissen dan de termijn van leden ({term})', { term: formatDataRetentionMonths(retentionEditor.membersTerm) }) }}
+                {{ $t('Sneller wissen na het einde van de inschrijving') }}
             </Checkbox>
-            <STInputBox v-if="retentionMonths !== null" :title="$t('Wissen na')" :error-fields="retentionKey" :error-box="errors.errorBox">
-                <DataRetentionMonthsInput v-model="retentionMonths" />
-            </STInputBox>
+            <div v-if="retentionMonths !== null" class="split-inputs">
+                <STInputBox :title="$t('Wissen na')">
+                    <DataRetentionMonthsInput v-model="retentionMonths" data-testid="record-category-retention-months" />
+                </STInputBox>
+                <STInputBox :title="$t('Ook wissen na laatst nagekeken')">
+                    <DataRetentionMonthsInput v-model="reviewedRetentionMonths" :required="false" :placeholder="$t('Optioneel')" data-testid="record-category-retention-reviewed-months" />
+                </STInputBox>
+            </div>
+            <STErrorsInput :error-fields="retentionKey" :error-box="errors.errorBox" />
         </div>
 
         <div v-if="defaultEnabled && (hasFilters || (allowChildCategories && patchedCategory.getAllRecords().length > 1))" class="container">
@@ -92,7 +101,7 @@ import { SimpleError } from '@stamhoofd/common-errors';
 import { usePop, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { ObjectWithRecords, PatchAnswers } from '@stamhoofd/structures';
-import { buildDataRetentionContext, formatDataRetentionMonths, getDataRetentionRecordCategoryKey, PropertyFilter, RecordCategory, TranslatedString, validateDataRetentionTerms } from '@stamhoofd/structures';
+import { buildDataRetentionContext, formatDataRetentionMonths, getDataRetentionRecordCategoryKey, getDataRetentionReviewedLookupKey, PropertyFilter, RecordCategory, TranslatedString, validateDataRetentionTerms } from '@stamhoofd/structures';
 import { computed, reactive, ref, useTemplateRef } from 'vue';
 import { useAppContext } from '../context/appContext';
 import { ErrorBox } from '../errors/ErrorBox';
@@ -108,6 +117,7 @@ import type { NavigationActions } from '../types/NavigationActions';
 import type { RecordEditorSettings } from './RecordEditorSettings';
 import { RecordEditorType } from './RecordEditorSettings';
 import EditRecordCategoryRecordsBox from './components/EditRecordCategoryRecordsBox.vue';
+import STErrorsInput from '#errors/STErrorsInput.vue';
 import STInputBox from '#inputs/STInputBox.vue';
 import STCard from '#layout/STCard.vue';
 import DataRetentionMonthsInput from '#data-retention/DataRetentionMonthsInput.vue';
@@ -155,11 +165,21 @@ const retentionMonths = ref<number | null>(
         ? retentionEditor?.getOwnTerm(getDataRetentionRecordCategoryKey(props.duplicatedFromId)) ?? null
         : initialRetentionMonths,
 );
-const hasRetentionChanges = computed(() => retentionMonths.value !== initialRetentionMonths);
+const initialReviewedRetentionMonths = retentionEditor?.getReviewedTerm(retentionKey) ?? null;
+const reviewedRetentionMonths = ref<number | null>(
+    props.duplicatedFromId
+        ? retentionEditor?.getReviewedTerm(getDataRetentionRecordCategoryKey(props.duplicatedFromId)) ?? null
+        : initialReviewedRetentionMonths,
+);
+const hasRetentionChanges = computed(() => retentionMonths.value !== initialRetentionMonths || reviewedRetentionMonths.value !== initialReviewedRetentionMonths);
 const retentionEnabled = computed({
     get: () => retentionMonths.value !== null,
     set: (enabled: boolean) => {
         retentionMonths.value = enabled ? Math.min(24, retentionEditor?.membersTerm ?? 24) : null;
+        if (!enabled) {
+            // The term after last checked only exists next to an own term
+            reviewedRetentionMonths.value = null;
+        }
     },
 });
 
@@ -173,7 +193,8 @@ useValidation(errors.validator, () => {
         groups: [{ recordCategories: [patchedCategory.value], isPlatformEvent: false }],
     });
     const lookup = retentionEditor.lookup;
-    validateDataRetentionTerms([retentionKey], key => (key === retentionKey ? retentionMonths.value : lookup(key)), context).throwIfNotEmpty();
+    const reviewedKey = getDataRetentionReviewedLookupKey(retentionKey);
+    validateDataRetentionTerms([retentionKey], key => (key === retentionKey ? retentionMonths.value : key === reviewedKey ? reviewedRetentionMonths.value : lookup(key)), context).throwIfNotEmpty();
 });
 
 // Computed
@@ -320,6 +341,7 @@ async function save() {
         }
         if (retentionEditor && isRootCategory.value && hasRetentionChanges.value) {
             retentionEditor.setOwnTerm(retentionKey, retentionMonths.value);
+            retentionEditor.setReviewedTerm(retentionKey, reviewedRetentionMonths.value);
         }
         props.saveHandler(patch.value);
         await pop({ force: true });

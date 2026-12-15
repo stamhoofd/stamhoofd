@@ -8,6 +8,7 @@ import {
     RegistrationPeriod,
     User,
 } from '@stamhoofd/models';
+import { Database } from '@stamhoofd/node-database';
 import {
     SQL,
     SQLAlias,
@@ -17,6 +18,7 @@ import {
     SQLSelectAs,
     SQLWhereSign,
 } from '@stamhoofd/node-sql';
+import type { ReviewTimeType } from '@stamhoofd/structures';
 import { BalanceItemStatus } from '@stamhoofd/structures';
 
 import { getOrderAnswerIds } from './DataRetentionOrderAnonymizer.js';
@@ -35,6 +37,15 @@ export type MemberRetentionFacts = {
      */
     answerIds: string[];
     /**
+     * When the member or a parent last checked each step in the member portal (MemberDetails.reviewTimes).
+     * Only loaded when a term after last checked exists (DataRetentionFactsLoader.create).
+     */
+    reviewTimes: Map<ReviewTimeType, Date>;
+    /**
+     * Per question: when the answer was last checked, or else last changed. Only loaded like reviewTimes.
+     */
+    answerReviewDates: Map<string, Date>;
+    /**
      * Only registrations that were registered. The end date is the deactivation date when that is earlier,
      * and falls back to the end of the group or the period.
      */
@@ -43,8 +54,13 @@ export type MemberRetentionFacts = {
         groupId: string;
         organizationId: string;
         periodId: string;
+        registeredAt: Date;
         endDate: Date;
         answerIds: string[];
+        /**
+         * Like answerReviewDates of the member, for the answers on the registration.
+         */
+        answerReviewDates: Map<string, Date>;
     }[];
     /**
      * Registrations that were never registered (e.g. an abandoned checkout). They do not count as a registration of the member.
@@ -128,14 +144,21 @@ const ACCOUNT_COLUMNS = [
 export class DataRetentionFactsLoader {
     private readonly groupEndDates = new Map<string, Date | null>();
 
-    private constructor(private readonly periods: Map<string, { startDate: Date; endDate: Date }>) {}
+    private constructor(
+        private readonly periods: Map<string, { startDate: Date; endDate: Date }>,
+        private readonly reviewDates: boolean,
+    ) {}
 
-    static async create(): Promise<DataRetentionFactsLoader> {
+    /**
+     * reviewDates: also load when members checked their data, for terms after last checked. Reads the answers of every
+     * member, so only when such a term exists.
+     */
+    static async create({ reviewDates = false }: { reviewDates?: boolean } = {}): Promise<DataRetentionFactsLoader> {
         const periods = new Map<string, { startDate: Date; endDate: Date }>();
         for (const period of await RegistrationPeriod.select('id', 'startDate', 'endDate').fetch()) {
             periods.set(period.id, { startDate: period.startDate, endDate: period.endDate });
         }
-        return new DataRetentionFactsLoader(periods);
+        return new DataRetentionFactsLoader(periods, reviewDates);
     }
 
     /**
@@ -191,6 +214,8 @@ export class DataRetentionFactsLoader {
                     anonymizedAt: member.anonymizedAt,
                     lastDeletedRegistrationEndAt: member.lastDeletedRegistrationEndAt,
                     answerIds: [],
+                    reviewTimes: new Map(),
+                    answerReviewDates: new Map(),
                     registrations: [],
                     incompleteRegistrations: [],
                     memberships: [],
@@ -227,6 +252,22 @@ export class DataRetentionFactsLoader {
             registrations.map((r) => r.id),
         );
 
+        let registrationReviewDates = new Map<string, Map<string, Date>>();
+        if (this.reviewDates) {
+            for (const [memberId, reviewTimes] of await loadReviewTimes(memberIds)) {
+                facts.get(memberId)!.reviewTimes = reviewTimes;
+            }
+            for (const [memberId, dates] of await loadAnswerReviewDates('members', 'details', '$.value.recordAnswers', memberIds)) {
+                facts.get(memberId)!.answerReviewDates = dates;
+            }
+            registrationReviewDates = await loadAnswerReviewDates(
+                'registrations',
+                'recordAnswers',
+                '$.value',
+                registrations.map((r) => r.id),
+            );
+        }
+
         for (const registration of registrations) {
             const answerIds = registrationAnswerIds.get(registration.id) ?? [];
             if (registration.registeredAt === null) {
@@ -248,8 +289,10 @@ export class DataRetentionFactsLoader {
                 groupId: registration.groupId,
                 organizationId: registration.organizationId,
                 periodId: registration.periodId,
+                registeredAt: registration.registeredAt,
                 endDate,
                 answerIds,
+                answerReviewDates: registrationReviewDates.get(registration.id) ?? new Map(),
             });
         }
 
@@ -545,6 +588,86 @@ async function loadAnswerIds(
         }
     }
     return result;
+}
+
+/**
+ * MemberDetails.reviewTimes per member, without decoding the details.
+ */
+async function loadReviewTimes(memberIds: string[]): Promise<Map<string, Map<ReviewTimeType, Date>>> {
+    const result = new Map<string, Map<ReviewTimeType, Date>>();
+    if (memberIds.length === 0) {
+        return result;
+    }
+    const [rows] = await Database.select(
+        "SELECT `id`, JSON_EXTRACT(`details`, '$.value.reviewTimes.times') AS `times` FROM `members` WHERE `id` IN (?)",
+        [memberIds],
+    );
+    for (const row of rows) {
+        const value = parseJsonValue(row[''].times);
+        if (!Array.isArray(value)) {
+            continue;
+        }
+        const times = new Map<ReviewTimeType, Date>();
+        for (const time of value as unknown[]) {
+            if (time && typeof time === 'object' && 'name' in time && 'reviewedAt' in time && typeof time.name === 'string') {
+                const date = toDate(time.reviewedAt);
+                if (date) {
+                    times.set(time.name as ReviewTimeType, date);
+                }
+            }
+        }
+        result.set(row.members.id as string, times);
+    }
+    return result;
+}
+
+/**
+ * Per row and per question: reviewedAt of the answer, or else its date (the last change). Answers stored before they had
+ * a date, or before answers were a map, have none.
+ */
+async function loadAnswerReviewDates(
+    table: 'members' | 'registrations',
+    column: string,
+    path: string,
+    ids: string[],
+): Promise<Map<string, Map<string, Date>>> {
+    const result = new Map<string, Map<string, Date>>();
+    if (ids.length === 0) {
+        return result;
+    }
+    // Paths and the column name are constants of this file, the ids are parameters
+    const answerPath = "CONCAT(?, JSON_QUOTE(`answers`.`recordId`), ?)";
+    const [rows] = await Database.select(
+        `SELECT \`t\`.\`id\`, \`answers\`.\`recordId\`, ` +
+            `JSON_EXTRACT(\`t\`.\`${column}\`, ${answerPath}) AS \`reviewedAt\`, ` +
+            `JSON_EXTRACT(\`t\`.\`${column}\`, ${answerPath}) AS \`date\` ` +
+            `FROM \`${table}\` AS \`t\`, ` +
+            `JSON_TABLE(JSON_KEYS(\`t\`.\`${column}\`, ?), '$[*]' COLUMNS (\`recordId\` varchar(255) PATH '$')) AS \`answers\` ` +
+            `WHERE \`t\`.\`id\` IN (?)`,
+        [path + '.', '.reviewedAt', path + '.', '.date', path, ids],
+    );
+    for (const row of rows) {
+        const date = toDate(parseJsonValue(row[''].reviewedAt)) ?? toDate(parseJsonValue(row[''].date));
+        if (!date) {
+            continue;
+        }
+        const id = row.t.id as string;
+        const dates = result.get(id) ?? new Map<string, Date>();
+        dates.set(row.answers.recordId as string, date);
+        result.set(id, dates);
+    }
+    return result;
+}
+
+function parseJsonValue(value: unknown): unknown {
+    return typeof value === 'string' ? (JSON.parse(value) as unknown) : value;
+}
+
+/**
+ * Dates in encoded structures are milliseconds.
+ */
+function toDate(value: unknown): Date | null {
+    return typeof value === 'number' && Number.isFinite(value) ? new Date(value) : null;
 }
 
 /**

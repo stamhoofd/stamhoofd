@@ -6,8 +6,10 @@ import {
     DataRetentionKey,
     DataRetentionMemberField,
     DataRetentionObjectType,
+    DataRetentionTermStart,
     getDataRetentionMemberFieldKey,
     getDataRetentionRecordCategoryKey,
+    getDataRetentionReviewedLookupKey,
     OrganizationRecordsConfiguration,
     PropertyFilter,
     RecordCategory,
@@ -35,6 +37,8 @@ function facts(overrides: Partial<MemberRetentionFacts> = {}): MemberRetentionFa
         anonymizedAt: null,
         lastDeletedRegistrationEndAt: null,
         answerIds: [],
+        reviewTimes: new Map(),
+        answerReviewDates: new Map(),
         incompleteRegistrations: [],
         registrations: [
             {
@@ -42,8 +46,10 @@ function facts(overrides: Partial<MemberRetentionFacts> = {}): MemberRetentionFa
                 groupId: 'group',
                 organizationId: 'organization',
                 periodId: 'period',
+                registeredAt: new Date('2021-09-01T00:00:00.000Z'),
                 endDate: new Date('2021-12-31T23:00:00.000Z'),
                 answerIds: [],
+                answerReviewDates: new Map(),
             },
         ],
         memberships: [],
@@ -154,16 +160,20 @@ describe('planMember', () => {
                         groupId: 'asks',
                         organizationId: 'organization',
                         periodId: 'period',
+                        registeredAt: new Date('2024-09-01T00:00:00.000Z'),
                         endDate: new Date('2024-12-31T23:00:00.000Z'),
                         answerIds: [],
+                        answerReviewDates: new Map(),
                     },
                     {
                         id: 'recent',
                         groupId: 'other',
                         organizationId: 'organization',
                         periodId: 'period',
+                        registeredAt: new Date('2025-09-01T00:00:00.000Z'),
                         endDate: new Date('2026-08-31T22:00:00.000Z'),
                         answerIds: [],
+                        answerReviewDates: new Map(),
                     },
                 ],
             }),
@@ -209,6 +219,126 @@ describe('planMember', () => {
         expect(erase.objectId).toBe('registration');
         expect(erase.fields?.recordIds).toEqual(['record']);
         expect(erase.keyName).toBe('Kamp');
+    });
+});
+
+describe('Term after last checked', () => {
+    const phoneKey = getDataRetentionMemberFieldKey(DataRetentionMemberField.Phone);
+    const phoneTerms = {
+        [DataRetentionKey.Members]: 120,
+        [phoneKey]: 120,
+        [getDataRetentionReviewedLookupKey(phoneKey)]: 24,
+    };
+    const phoneDecision = (decisions: ReturnType<typeof planMember>) => decisions.find((d) => d.key === phoneKey)!;
+
+    test('A field is erased when its step was not checked within the term', () => {
+        const checkedAt = new Date('2024-06-01T00:00:00.000Z');
+        const decision = phoneDecision(
+            planMember(facts({ reviewTimes: new Map([['details', checkedAt]]) }), input(phoneTerms)),
+        );
+        expect(isDecisionDue(decision, executeAt)).toBe(true);
+        expect(decision.termStart).toBe(DataRetentionTermStart.Reviewed);
+        expect(decision.termMonths).toBe(24);
+        expect(decision.startAt).toEqual(checkedAt);
+    });
+
+    test('A recent check postpones erasing', () => {
+        const checkedAt = new Date('2026-06-01T00:00:00.000Z');
+        const decision = phoneDecision(
+            planMember(facts({ reviewTimes: new Map([['details', checkedAt]]) }), input(phoneTerms)),
+        );
+        expect(isDecisionDue(decision, executeAt)).toBe(false);
+        expect(decision.termStart).toBe(DataRetentionTermStart.Reviewed);
+        expect(decision.startAt).toEqual(checkedAt);
+    });
+
+    test('Only the steps that show the field count', () => {
+        const decision = phoneDecision(
+            planMember(
+                facts({ reviewTimes: new Map([['parents', new Date('2026-06-01T00:00:00.000Z')]]) }),
+                input(phoneTerms),
+            ),
+        );
+        // Never checked: the term starts when the member was created
+        expect(isDecisionDue(decision, executeAt)).toBe(true);
+        expect(decision.startAt).toEqual(new Date('2015-01-01T00:00:00.000Z'));
+    });
+
+    test('The national register number counts the latest of the details and the tax certificates', () => {
+        const decision = planMember(
+            facts({
+                reviewTimes: new Map([
+                    ['details', new Date('2020-01-01T00:00:00.000Z')],
+                    ['taxCertificates', new Date('2026-06-01T00:00:00.000Z')],
+                ]),
+            }),
+            input({
+                [DataRetentionKey.Members]: 120,
+                [nationalRegisterNumberKey]: 120,
+                [getDataRetentionReviewedLookupKey(nationalRegisterNumberKey)]: 24,
+            }),
+        ).find((d) => d.key === nationalRegisterNumberKey)!;
+        expect(isDecisionDue(decision, executeAt)).toBe(false);
+    });
+
+    test('The usual term applies when it passes first', () => {
+        const decision = phoneDecision(
+            planMember(
+                facts({ reviewTimes: new Map([['details', new Date('2026-06-01T00:00:00.000Z')]]) }),
+                input({ ...phoneTerms, [phoneKey]: 60 }),
+            ),
+        );
+        expect(isDecisionDue(decision, executeAt)).toBe(true);
+        expect(decision.termStart).toBeUndefined();
+        expect(decision.startAt).toEqual(new Date('2021-12-31T23:00:00.000Z'));
+    });
+
+    test('Answers of a registration start at their own check, or when registering', () => {
+        const category = RecordCategory.create({
+            id: 'camp',
+            records: [RecordSettings.create({ id: 'record' })],
+        });
+        const key = getDataRetentionRecordCategoryKey('camp');
+        const plan = (answerReviewDates: Map<string, Date>, endDate = new Date('2026-08-31T22:00:00.000Z')) => planMember(
+            facts({
+                registrations: [{
+                    id: 'registration',
+                    groupId: 'group',
+                    organizationId: 'organization',
+                    periodId: 'period',
+                    registeredAt: new Date('2026-03-01T00:00:00.000Z'),
+                    endDate,
+                    answerIds: ['record'],
+                    answerReviewDates,
+                }],
+            }),
+            input(
+                { [DataRetentionKey.Members]: 120, [key]: 120, [getDataRetentionReviewedLookupKey(key)]: 12 },
+                {
+                    context: buildDataRetentionContext({
+                        platformCategories: [],
+                        organizationCategories: [],
+                        groups: [{ recordCategories: [category], isPlatformEvent: false }],
+                    }),
+                    registrationRecordCategories: [category],
+                },
+            ),
+        ).find((d) => d.objectType === DataRetentionObjectType.Registration && d.key === key)!;
+
+        const old = plan(new Map([['record', new Date('2025-06-01T00:00:00.000Z')]]));
+        expect(isDecisionDue(old, executeAt)).toBe(true);
+        expect(old.termStart).toBe(DataRetentionTermStart.Reviewed);
+
+        expect(isDecisionDue(plan(new Map([['record', new Date('2026-06-01T00:00:00.000Z')]])), executeAt)).toBe(false);
+        // Without a date the answers were given when registering
+        const withoutDate = plan(new Map());
+        expect(withoutDate.startAt).toEqual(new Date('2026-03-01T00:00:00.000Z'));
+        expect(isDecisionDue(withoutDate, executeAt)).toBe(false);
+
+        // A group that ends far in the future does not postpone the term after last checked
+        const farFuture = plan(new Map([['record', new Date('2025-06-01T00:00:00.000Z')]]), new Date('2035-08-31T22:00:00.000Z'));
+        expect(isDecisionDue(farFuture, executeAt)).toBe(true);
+        expect(farFuture.termStart).toBe(DataRetentionTermStart.Reviewed);
     });
 });
 

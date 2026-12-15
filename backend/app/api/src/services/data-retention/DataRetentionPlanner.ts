@@ -6,7 +6,7 @@ import type {
     DataRetentionPlannedFields,
     DataRetentionPlanStatisticMetric,
 } from '@stamhoofd/structures';
-import { DataRetentionCancelReason } from '@stamhoofd/structures';
+import { DataRetentionCancelReason, DataRetentionTermStart } from '@stamhoofd/structures';
 
 /**
  * What the current terms and data say about one action on one object, for one key.
@@ -30,6 +30,14 @@ export type DataRetentionDecision = {
      */
     termMonths: number | null;
     startAt: Date;
+    /**
+     * Set when termMonths and startAt are the term after last checked, because that one passes first.
+     */
+    termStart?: DataRetentionTermStart | null;
+    /**
+     * When the data was last checked, when the key has a term after last checked. Tells whether data was checked again.
+     */
+    reviewedStartAt?: Date | null;
     /**
      * Null when the term is never.
      */
@@ -108,7 +116,7 @@ export type DataRetentionRecheckResult =
  * Only what is in both is executed: never more than what was planned.
  */
 export function recheckPlannedItem(
-    item: Pick<DataRetentionPlannedItem, 'termMonths' | 'startAt' | 'fields'>,
+    item: Pick<DataRetentionPlannedItem, 'termMonths' | 'startAt' | 'fields' | 'termStart'>,
     current: DataRetentionDecision | undefined,
     executeAt: Date,
 ): DataRetentionRecheckResult {
@@ -117,6 +125,13 @@ export function recheckPlannedItem(
     }
 
     if (!isDecisionDue(current, executeAt)) {
+        if (item.termStart === DataRetentionTermStart.Reviewed) {
+            // The start of the planned term is the same as before, so the term after last checked is longer or gone
+            if (current.reviewedStartAt && item.startAt && current.reviewedStartAt > item.startAt) {
+                return { cancelReason: DataRetentionCancelReason.Reviewed };
+            }
+            return { cancelReason: DataRetentionCancelReason.TermExtended };
+        }
         if (
             current.termMonths === null ||
             (item.termMonths !== null && current.termMonths > item.termMonths)

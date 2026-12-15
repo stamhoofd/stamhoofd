@@ -26,7 +26,10 @@
 
             <hr>
             <h2>{{ $t('Sneller wissen') }}</h2>
-            <p>{{ $t('Vink aan wat sneller gewist moet worden dan de termijn van anonimiseren. Die termijn start vanaf het einde van de laatste inschrijving waarvoor het gegeven gevraagd werd.') }}</p>
+            <p>
+                {{ $t('Vink aan wat sneller gewist moet worden dan de termijn van anonimiseren. Die termijn start vanaf het einde van de laatste inschrijving waarvoor het gegeven gevraagd werd.') }}
+                {{ $t('Je kan het gegeven ook wissen na een termijn vanaf de laatste keer dat het nagekeken werd. Gebruik dit enkel in uitzonderlijke gevallen, als je het gegeven niet nodig hebt zolang de inschrijving loopt: leden kijken hun gegevens pas opnieuw na als ze inschrijven en het langer dan 3 maanden geleden is.') }}
+            </p>
 
             <STList>
                 <DataRetentionOverrideRow
@@ -38,7 +41,10 @@
                     :keeps="field.keeps"
                     :parent-term="anonymizeTerm"
                     :error-box="errors.errorBox"
+                    :allows-reviewed="canHaveReviewedDataRetentionTerm(field.key)"
+                    :reviewed-months="editor.getReviewedTerm(field.key)"
                     @update:model-value="editor.setOwnTerm(field.key, $event)"
+                    @update:reviewed-months="editor.setReviewedTerm(field.key, $event)"
                 />
             </STList>
         </template>
@@ -57,7 +63,10 @@
                 :name="category.name"
                 :parent-term="anonymizeTerm"
                 :error-box="errors.errorBox"
+                :allows-reviewed="true"
+                :reviewed-months="editor.getReviewedTerm(category.key)"
                 @update:model-value="editor.setOwnTerm(category.key, $event)"
+                @update:reviewed-months="editor.setReviewedTerm(category.key, $event)"
             />
         </STList>
         <p v-else class="info-box">
@@ -74,6 +83,7 @@
 import { usePop } from '@stamhoofd/browser-navigation';
 import type { DataRetentionSettings } from '@stamhoofd/structures';
 import {
+    canHaveReviewedDataRetentionTerm,
     canSetDataRetentionTerm,
     DATA_RETENTION_UNREGISTERED_MEMBER_MONTHS,
     DataRetentionKey,

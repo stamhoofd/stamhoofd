@@ -319,6 +319,7 @@ export class DataRetentionPlanRunner {
             item.objectCount = decision.objectCount ?? 1;
             item.termMonths = decision.termMonths;
             item.startAt = decision.startAt;
+            item.termStart = decision.termStart ?? null;
             item.heldBy = decision.heldBy.length > 0 ? decision.heldBy : null;
             await item.save();
         }

@@ -90,6 +90,20 @@ export enum DataRetentionCancelReason {
      * The object or the data is gone, e.g. deleted by an administrator.
      */
     Deleted = 'Deleted',
+    /**
+     * The term started when the data was last checked, and the data was checked again since.
+     */
+    Reviewed = 'Reviewed',
+}
+
+/**
+ * Which date a planned term started from, when it is not the usual start (e.g. the end of the last registration).
+ */
+export enum DataRetentionTermStart {
+    /**
+     * When the data was last checked, for a term after last checked (DataRetentionTerm.reviewedMonths).
+     */
+    Reviewed = 'Reviewed',
 }
 
 /**
@@ -394,6 +408,8 @@ export function getDataRetentionCancelReasonName(
             return $t('Intussen een reden om te bewaren');
         case DataRetentionCancelReason.Deleted:
             return $t('Intussen manueel verwijderd');
+        case DataRetentionCancelReason.Reviewed:
+            return $t('Opnieuw nagekeken');
     }
 }
 

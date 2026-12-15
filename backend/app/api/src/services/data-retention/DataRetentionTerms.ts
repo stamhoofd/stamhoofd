@@ -2,6 +2,7 @@ import { DataRetentionPolicy } from '@stamhoofd/models';
 import type { DataRetentionTermLookup } from '@stamhoofd/structures';
 import {
     DataRetentionTerm,
+    getDataRetentionReviewedLookupKey,
     getDataRetentionRecordCategoryKey,
     getDataRetentionRecordKey,
 } from '@stamhoofd/structures';
@@ -17,6 +18,15 @@ export class DataRetentionTerms {
     private readonly recordLookups = new Map<string, DataRetentionTermLookup>();
     private platformLookup: DataRetentionTermLookup | null = null;
 
+    /**
+     * Whether any level set a term after last checked. Without one, the planner does not need to load when data was checked.
+     */
+    get hasReviewedTerms(): boolean {
+        return [this.platformTerms, ...this.organizationTerms.values()].some((terms) =>
+            terms.some((term) => term.reviewedMonths !== null),
+        );
+    }
+
     private constructor(
         private readonly platformTerms: DataRetentionTerm[],
         private readonly organizationTerms: Map<string, DataRetentionTerm[]>,
@@ -30,7 +40,11 @@ export class DataRetentionTerms {
         const platformTerms: DataRetentionTerm[] = [];
         const organizationTerms = new Map<string, DataRetentionTerm[]>();
         for (const row of rows) {
-            const term = DataRetentionTerm.create({ key: row.key, months: row.months });
+            const term = DataRetentionTerm.create({
+                key: row.key,
+                months: row.months,
+                reviewedMonths: row.reviewedMonths,
+            });
             if (row.organizationId === null) {
                 platformTerms.push(term);
                 continue;
@@ -123,6 +137,10 @@ export class DataRetentionTerms {
 }
 
 export function toLookup(terms: DataRetentionTerm[]): DataRetentionTermLookup {
-    const map = new Map<string, number | null>(terms.map((term) => [term.key, term.months]));
+    const map = new Map<string, number | null>();
+    for (const term of terms) {
+        map.set(term.key, term.months);
+        map.set(getDataRetentionReviewedLookupKey(term.key), term.reviewedMonths);
+    }
     return (key) => map.get(key);
 }

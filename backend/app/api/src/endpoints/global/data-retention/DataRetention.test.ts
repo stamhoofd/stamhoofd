@@ -39,7 +39,7 @@ import { PatchDataRetentionEndpoint } from './PatchDataRetentionEndpoint.js';
 const getEndpoint = new GetDataRetentionEndpoint();
 const patchEndpoint = new PatchDataRetentionEndpoint();
 
-type Term = { key: string; months: number | null };
+type Term = { key: string; months: number | null; reviewedMonths?: number | null };
 
 async function get(host: string, token: Token) {
     const request = Request.buildJson('GET', `/v${Version}/data-retention`, host);
@@ -426,6 +426,32 @@ describe('Endpoint.DataRetention', () => {
                 );
             }
             expect(await DataRetentionPolicy.select().count()).toBe(0);
+        });
+
+        test('A term after last checked is saved with its own term, and cannot be longer', async () => {
+            const { token, host, organization } = await initOrganization();
+            const group = await new GroupFactory({ organization }).create();
+            await addRecordCategory(group, 'checked-category');
+            const key = getDataRetentionRecordCategoryKey('checked-category');
+
+            for (const term of [
+                { key, months: 12, reviewedMonths: 24 },
+                { key, months: null, reviewedMonths: 12 },
+            ]) {
+                await expect(patch(host, token, [term])).rejects.toThrow(
+                    STExpect.simpleError({ code: 'invalid_field', field: key }),
+                );
+            }
+
+            const settings = await patch(host, token, [{ key, months: 24, reviewedMonths: 12 }]);
+            expect((await getStored(organization.id, key))?.reviewedMonths).toBe(12);
+            expect(settings.organizationTerms.find(t => t.key === key)?.reviewedMonths).toBe(12);
+
+            // A change of only the term after last checked is saved and logged
+            await patch(host, token, [{ key, months: 24, reviewedMonths: null }]);
+            expect((await getStored(organization.id, key))?.reviewedMonths).toBeNull();
+            const reviewedLogs = (await getLogs(organization.id)).filter(log => log.replacements.get('term')?.value === 'checked-category (na laatst nagekeken)');
+            expect(reviewedLogs).toHaveLength(2);
         });
 
         test('Unknown keys are refused', async () => {

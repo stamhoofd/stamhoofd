@@ -4,6 +4,7 @@ import {
     DataRetentionHoldReason,
     DataRetentionObjectType,
     DataRetentionPlannedFields,
+    DataRetentionTermStart,
 } from '@stamhoofd/structures';
 
 import type { DataRetentionDecision } from './DataRetentionPlanner.js';
@@ -12,7 +13,7 @@ import { recheckPlannedItem } from './DataRetentionPlanner.js';
 const executeAt = new Date('2027-02-01T00:00:00.000Z');
 const startAt = new Date('2022-01-01T00:00:00.000Z');
 
-const item = { termMonths: 60, startAt, fields: null };
+const item = { termMonths: 60, startAt, fields: null, termStart: null };
 
 function decision(overrides: Partial<DataRetentionDecision> = {}): DataRetentionDecision {
     return {
@@ -61,6 +62,26 @@ describe('recheckPlannedItem', () => {
         ).toEqual({ cancelReason: DataRetentionCancelReason.LaterStart });
     });
 
+    test('A term after last checked that is no longer due was checked again', () => {
+        const reviewedItem = { ...item, termMonths: 24, startAt: new Date('2025-01-01T00:00:00.000Z'), termStart: DataRetentionTermStart.Reviewed };
+        expect(
+            recheckPlannedItem(
+                reviewedItem,
+                decision({ reviewedStartAt: new Date('2026-06-01T00:00:00.000Z'), dueAt: new Date('2028-06-01') }),
+                executeAt,
+            ),
+        ).toEqual({ cancelReason: DataRetentionCancelReason.Reviewed });
+
+        // Same check date, but the term itself became longer
+        expect(
+            recheckPlannedItem(
+                reviewedItem,
+                decision({ reviewedStartAt: reviewedItem.startAt, termMonths: 72, dueAt: new Date('2028-01-01') }),
+                executeAt,
+            ),
+        ).toEqual({ cancelReason: DataRetentionCancelReason.TermExtended });
+    });
+
     test('A reason to keep the object cancels the item', () => {
         expect(
             recheckPlannedItem(
@@ -100,7 +121,7 @@ describe('recheckPlannedItem', () => {
 
     test('Audit logs: only the lines that are due in both plans are deleted', () => {
         const planned = DataRetentionPlannedFields.create({ before: new Date('2025-02-01T00:00:00.000Z') });
-        const auditLogItem = { termMonths: 24, startAt, fields: planned };
+        const auditLogItem = { termMonths: 24, startAt, fields: planned, termStart: null };
         const earlier = new Date('2024-02-01T00:00:00.000Z');
 
         const longer = recheckPlannedItem(

@@ -12,6 +12,7 @@ import {
     getDataRetentionTermName,
     getDataRetentionWebshopEntry,
     getOwnDataRetentionTerm,
+    getReviewedDataRetentionTerm,
     isDataRetentionEnabled,
     validateDataRetentionTerms,
 } from '@stamhoofd/structures';
@@ -162,7 +163,10 @@ export class DataRetentionPolicyService {
                     human: $t('Deze termijn kan je hier niet instellen.'),
                 });
             }
-            if (getOwnDataRetentionTerm(change.key, before) !== change.months) {
+            if (
+                getOwnDataRetentionTerm(change.key, before) !== change.months ||
+                getReviewedDataRetentionTerm(change.key, before) !== change.reviewedMonths
+            ) {
                 changed.set(change.key, change);
             }
         }
@@ -193,15 +197,24 @@ export class DataRetentionPolicyService {
             model.organizationId = organizationId;
             model.key = change.key;
             model.months = change.months;
+            model.reviewedMonths = change.reviewedMonths;
             await model.save();
 
-            await DataRetentionAuditLogService.logPolicyChanged(
-                user,
-                model,
-                getDataRetentionTermName(change.key, context),
-                getOwnDataRetentionTerm(change.key, before),
-                change.months,
-            );
+            const name = getDataRetentionTermName(change.key, context);
+            const monthsBefore = getOwnDataRetentionTerm(change.key, before);
+            if (monthsBefore !== change.months) {
+                await DataRetentionAuditLogService.logPolicyChanged(user, model, name, monthsBefore, change.months);
+            }
+            const reviewedBefore = getReviewedDataRetentionTerm(change.key, before);
+            if (reviewedBefore !== change.reviewedMonths) {
+                await DataRetentionAuditLogService.logPolicyChanged(
+                    user,
+                    model,
+                    $t('{name} (na laatst nagekeken)', { name }),
+                    reviewedBefore,
+                    change.reviewedMonths,
+                );
+            }
         }
     }
 
@@ -212,6 +225,8 @@ export class DataRetentionPolicyService {
             .where('tenantId', TenantContext.currentOrRoot.tenantId)
             .where('organizationId', organizationId)
             .fetch();
-        return rows.map((row) => DataRetentionTerm.create({ key: row.key, months: row.months }));
+        return rows.map((row) =>
+            DataRetentionTerm.create({ key: row.key, months: row.months, reviewedMonths: row.reviewedMonths }),
+        );
     }
 }

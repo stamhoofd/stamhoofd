@@ -5,6 +5,7 @@ import type {
     DataRetentionAction,
     DataRetentionCancelReason,
     DataRetentionObjectType,
+    DataRetentionTermStart,
 } from '@stamhoofd/structures';
 import { DataRetentionHoldReason, DataRetentionPlannedFields } from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';
@@ -69,6 +70,12 @@ export class DataRetentionPlannedItem extends QueryableModel {
 
     @column({ type: 'datetime', nullable: true })
     startAt: Date | null = null;
+
+    /**
+     * Null for the usual start of the key, e.g. the end of the last registration.
+     */
+    @column({ type: 'string', nullable: true })
+    termStart: DataRetentionTermStart | null = null;
 
     /**
      * Not null when the term passes before the plan runs, but something keeps the object. These items are never executed.

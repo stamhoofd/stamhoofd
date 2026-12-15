@@ -1,4 +1,4 @@
-import type { OrganizationRecordsConfiguration, RecordCategory } from '@stamhoofd/structures';
+import type { OrganizationRecordsConfiguration, RecordCategory, ReviewTimeType } from '@stamhoofd/structures';
 import {
     DATA_RETENTION_UNREGISTERED_MEMBER_MONTHS,
     DataRetentionMemberField,
@@ -70,6 +70,44 @@ export function getMemberDataTermStart({
         return createdAt;
     }
     return new Date(Math.max(...relevant.map((registration) => registration.endDate.getTime())));
+}
+
+/**
+ * The steps of the member portal in which a built-in field is checked (MemberDetails.reviewTimes). The national register
+ * number is asked in the general step, or in the step of tax certificates when that one is enabled.
+ * Financial support is never marked as checked, so it cannot have a term after last checked.
+ */
+export function getMemberFieldReviewTimeTypes(field: DataRetentionMemberField): ReviewTimeType[] {
+    switch (field) {
+        case DataRetentionMemberField.Gender:
+        case DataRetentionMemberField.BirthDay:
+        case DataRetentionMemberField.Phone:
+        case DataRetentionMemberField.EmailAddress:
+        case DataRetentionMemberField.Address:
+            return ['details'];
+        case DataRetentionMemberField.NationalRegisterNumber:
+            return ['details', 'taxCertificates'];
+        case DataRetentionMemberField.Parents:
+            return ['parents'];
+        case DataRetentionMemberField.EmergencyContacts:
+            return ['emergencyContacts'];
+        case DataRetentionMemberField.UitpasNumber:
+            return ['uitpasNumber'];
+        case DataRetentionMemberField.FinancialSupport:
+            return [];
+    }
+}
+
+/**
+ * When the data was last checked: the latest of the given dates. Data that was never checked counts from the fallback,
+ * e.g. when the member was created.
+ */
+export function getReviewedTermStart(dates: (Date | undefined)[], fallback: Date): Date {
+    const known = dates.filter((date): date is Date => !!date);
+    if (!known.length) {
+        return fallback;
+    }
+    return new Date(Math.max(...known.map((date) => date.getTime())));
 }
 
 /**

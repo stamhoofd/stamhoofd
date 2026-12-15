@@ -18,6 +18,8 @@ import {
     Permissions,
     Product,
     ProductDateRange,
+    RecordSettings,
+    RecordTextAnswer,
     WebshopTimeSlot,
 } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
@@ -58,6 +60,36 @@ async function createMembership(
 
 describe('DataRetentionFactsLoader', () => {
     describe('Members', () => {
+        test('Loads when steps and answers were last checked, only when asked', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const member = await new MemberFactory({ organization }).create();
+            const checkedAt = new Date('2025-03-01T10:00:00.000Z');
+            const changedAt = new Date('2025-04-01T10:00:00.000Z');
+
+            member.details.reviewTimes.markReviewed('details', checkedAt);
+            const checked = RecordTextAnswer.create({ settings: RecordSettings.create({ id: 'checked' }), value: 'a', reviewedAt: checkedAt });
+            const changed = RecordTextAnswer.create({ settings: RecordSettings.create({ id: 'changed' }), value: 'b', reviewedAt: null });
+            changed.date = changedAt;
+            member.details.recordAnswers.set('checked', checked);
+            member.details.recordAnswers.set('changed', changed);
+            await member.save();
+
+            const registration = await new RegistrationFactory({ member, organization }).create();
+            registration.registeredAt = checkedAt;
+            registration.recordAnswers.set('checked', checked);
+            await registration.save();
+
+            const loader = await DataRetentionFactsLoader.create({ reviewDates: true });
+            const [facts] = await loader.loadMembersByIds([member.id], new Date());
+            expect(facts.reviewTimes).toEqual(new Map([['details', checkedAt]]));
+            expect(facts.answerReviewDates).toEqual(new Map([['checked', checkedAt], ['changed', changedAt]]));
+            expect(facts.registrations.map(r => r.answerReviewDates)).toEqual([new Map([['checked', checkedAt]])]);
+
+            const withoutDates = await loadMember(member);
+            expect(withoutDates.reviewTimes).toEqual(new Map());
+            expect(withoutDates.answerReviewDates).toEqual(new Map());
+        });
+
         test('A registration ends at its own end date, or else at the end of its group', async () => {
             const organization = await new OrganizationFactory({}).create();
             const period = (await RegistrationPeriod.getByID(organization.periodId))!;

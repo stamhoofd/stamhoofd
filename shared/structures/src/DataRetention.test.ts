@@ -22,6 +22,7 @@ import {
     getDataRetentionParentKey,
     getDataRetentionRecordCategoryKey,
     getDataRetentionRecordKey,
+    getDataRetentionReviewedLookupKey,
     getDataRetentionTerm,
     getDataRetentionTermName,
     RecordCategory,
@@ -302,6 +303,29 @@ describe('DataRetention', () => {
             }
         });
 
+        test('A term after last checked needs an own term that is at least as long', () => {
+            const key = getDataRetentionMemberFieldKey(DataRetentionMemberField.Phone);
+            const reviewed = getDataRetentionReviewedLookupKey(key);
+            const fields = (terms: Record<string, number | null>) => validate([key], terms).map(e => e.field);
+
+            expect(fields({ [key]: 24, [reviewed]: 12 })).toEqual([]);
+            expect(fields({ [key]: 24, [reviewed]: 24 })).toEqual([]);
+            expect(fields({ [key]: 24, [reviewed]: 25 })).toEqual([key]);
+            expect(fields({ [key]: null, [reviewed]: 12 })).toEqual([key]);
+            expect(fields({ [key]: 24, [reviewed]: 0 })).toEqual([key]);
+            expect(fields({ [key]: 24, [reviewed]: 1.5 })).toEqual([key]);
+        });
+
+        test('Only data that can be checked has a term after last checked', () => {
+            const category = getDataRetentionRecordCategoryKey('group-category');
+            expect(validate([category], { [category]: 24, [getDataRetentionReviewedLookupKey(category)]: 12 })).toEqual([]);
+
+            const financialSupport = getDataRetentionMemberFieldKey(DataRetentionMemberField.FinancialSupport);
+            expect(validate([financialSupport], { [financialSupport]: 24, [getDataRetentionReviewedLookupKey(financialSupport)]: 12 }).map(e => e.field)).toEqual([financialSupport]);
+
+            expect(validate([DataRetentionKey.Members], { [DataRetentionKey.Members]: 60, [getDataRetentionReviewedLookupKey(DataRetentionKey.Members)]: 12 }).map(e => e.field)).toEqual([DataRetentionKey.Members]);
+        });
+
         test('Payments and fiscal documents have a minimum', () => {
             expect(
                 validate([DataRetentionKey.Payments], { [DataRetentionKey.Payments]: 11 }),
@@ -467,5 +491,13 @@ describe('DataRetention', () => {
         expect(lookup(DataRetentionKey.Members)).toBe(36);
         expect(lookup(getDataRetentionRecordCategoryKey('group-category'))).toBeNull();
         expect(lookup(DataRetentionKey.Emails)).toBeUndefined();
+    });
+
+    test('DataRetentionSettings.getLookup includes the term after last checked', () => {
+        const key = getDataRetentionRecordCategoryKey('group-category');
+        const settings = DataRetentionSettings.create({
+            organizationTerms: [DataRetentionTerm.create({ key, months: 24, reviewedMonths: 12 })],
+        });
+        expect(settings.getLookup()(getDataRetentionReviewedLookupKey(key))).toBe(12);
     });
 });

@@ -13,6 +13,7 @@ import {
     getDataRetentionPlanCountName,
     getDataRetentionTerm,
     getDataRetentionTermName,
+    getReviewedDataRetentionTerm,
     parseDataRetentionAuditLogTypeKey,
     Replacement,
 } from '@stamhoofd/structures';
@@ -144,11 +145,22 @@ export function getDataRetentionPlanWarnings(
         for (const key of keys) {
             const oldTerm = getAppliedTerm(key, before);
             const newTerm = getAppliedTerm(key, after);
+            const name = plan.termNames.get(key) ?? getDataRetentionTermName(key, emptyContext);
             if (newTerm !== null && (oldTerm === null || newTerm < oldTerm)) {
                 warnings.push(
                     $t('De termijn voor {name} werd verkort naar {term}.', {
-                        name: plan.termNames.get(key) ?? getDataRetentionTermName(key, emptyContext),
+                        name,
                         term: formatDataRetentionMonths(newTerm),
+                    }),
+                );
+            }
+            const oldReviewed = getReviewedDataRetentionTerm(key, before);
+            const newReviewed = getReviewedDataRetentionTerm(key, after);
+            if (newReviewed !== null && (oldReviewed === null || newReviewed < oldReviewed)) {
+                warnings.push(
+                    $t('De termijn na laatst nagekeken voor {name} werd verkort naar {term}.', {
+                        name,
+                        term: formatDataRetentionMonths(newReviewed),
                     }),
                 );
             }

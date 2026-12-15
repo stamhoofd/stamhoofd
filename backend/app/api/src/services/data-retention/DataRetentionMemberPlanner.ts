@@ -17,6 +17,7 @@ import {
     DataRetentionMemberField,
     DataRetentionObjectType,
     DataRetentionPlannedFields,
+    DataRetentionTermStart,
     getDataRetentionEventTypeKey,
     getDataRetentionMemberFieldKey,
     getDataRetentionRecordCategoryKey,
@@ -24,6 +25,7 @@ import {
     getDataRetentionTerm,
     getDataRetentionTermName,
     getOwnDataRetentionTerm,
+    getReviewedDataRetentionTerm,
     GroupType,
     isKnownDataRetentionKey,
     OrganizationRecordsConfiguration,
@@ -37,7 +39,12 @@ import { DataRetentionMemberDeleter } from './DataRetentionMemberDeleter.js';
 import { DataRetentionMemberFieldEraser } from './DataRetentionMemberFieldEraser.js';
 import { hasMemberFieldData } from './DataRetentionMemberFields.js';
 import type { DataRetentionMemberData } from './DataRetentionMemberTermStart.js';
-import { doesRecordsConfigurationAsk, getMemberDataTermStart } from './DataRetentionMemberTermStart.js';
+import {
+    doesRecordsConfigurationAsk,
+    getMemberDataTermStart,
+    getMemberFieldReviewTimeTypes,
+    getReviewedTermStart,
+} from './DataRetentionMemberTermStart.js';
 import type { DataRetentionDecision, DataRetentionObjectPlanner } from './DataRetentionPlanner.js';
 import { DataRetentionRegistrationDeleter } from './DataRetentionRegistrationDeleter.js';
 import { isDecisionDue } from './DataRetentionPlanner.js';
@@ -123,6 +130,32 @@ export function planMember(
                 : addDataRetentionMonths(decision.startAt, decision.termMonths);
         const due = dueAt !== null && dueAt <= input.executeAt;
         decisions.push({ ...decision, dueAt, heldBy: due ? getHolds() : [] });
+    };
+
+    /**
+     * With a term after last checked, the term that passes first applies. getReviewedStart is only called when there is one.
+     */
+    const withReviewedTerm = (
+        decision: Omit<DataRetentionDecision, 'dueAt' | 'heldBy'>,
+        reviewedMonths: number | null,
+        getReviewedStart: () => Date,
+    ): Omit<DataRetentionDecision, 'dueAt' | 'heldBy'> => {
+        if (reviewedMonths === null) {
+            return decision;
+        }
+        const reviewedStartAt = getReviewedStart();
+        const usualDueAt =
+            decision.termMonths === null ? null : addDataRetentionMonths(decision.startAt, decision.termMonths);
+        if (usualDueAt !== null && usualDueAt <= addDataRetentionMonths(reviewedStartAt, reviewedMonths)) {
+            return { ...decision, reviewedStartAt };
+        }
+        return {
+            ...decision,
+            termMonths: reviewedMonths,
+            startAt: reviewedStartAt,
+            termStart: DataRetentionTermStart.Reviewed,
+            reviewedStartAt,
+        };
     };
 
     const unregistered = {
@@ -212,8 +245,18 @@ export function planMember(
         recordIds: string[],
         lookup: DataRetentionTermLookup,
     ) => {
+        const getReviewedStart = () =>
+            'field' in data
+                ? getReviewedTermStart(
+                      getMemberFieldReviewTimeTypes(data.field).map((type) => facts.reviewTimes.get(type)),
+                      facts.createdAt,
+                  )
+                : getReviewedTermStart(
+                      recordIds.map((id) => facts.answerReviewDates.get(id)),
+                      facts.createdAt,
+                  );
         decide(
-            {
+            withReviewedTerm({
                 ...base,
                 action: DataRetentionAction.EraseData,
                 key,
@@ -231,7 +274,7 @@ export function planMember(
                         return !!config && doesRecordsConfigurationAsk(config, data);
                     },
                 }),
-            },
+            }, getReviewedDataRetentionTerm(key, lookup), getReviewedStart),
             () => [],
         );
     };
@@ -281,7 +324,7 @@ export function planMember(
             [input.getRegistrationRecordCategories(registration.groupId)],
             (key, _, recordIds, lookup) => {
                 decide(
-                    {
+                    withReviewedTerm({
                         objectType: DataRetentionObjectType.Registration,
                         objectId: registration.id,
                         organizationId: input.planOrganizationId,
@@ -292,7 +335,13 @@ export function planMember(
                         termMonths: getDataRetentionTerm(key, lookup, input.context),
                         // The answers belong to this registration only
                         startAt: registration.endDate,
-                    },
+                    }, getReviewedDataRetentionTerm(key, lookup), () =>
+                        getReviewedTermStart(
+                            recordIds.map((id) => registration.answerReviewDates.get(id)),
+                            // Answers without a date were given when registering
+                            registration.registeredAt,
+                        ),
+                    ),
                     () => [],
                 );
             },
@@ -458,9 +507,10 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
     ) {}
 
     static async create(): Promise<DataRetentionMemberPlanner> {
+        const terms = await DataRetentionTerms.load();
         return new DataRetentionMemberPlanner(
-            await DataRetentionFactsLoader.create(),
-            await DataRetentionTerms.load(),
+            await DataRetentionFactsLoader.create({ reviewDates: terms.hasReviewedTerms }),
+            terms,
             await Platform.getSharedStruct(),
             STAMHOOFD.userMode === 'organization' ? await loadEnabledOrganizationIds() : undefined,
         );

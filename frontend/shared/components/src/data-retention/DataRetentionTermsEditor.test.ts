@@ -50,3 +50,29 @@ describe('DataRetentionTermsEditor.hasShorterTerms', () => {
         expect(editor.hasShorterTerms(context)).toBe(true);
     });
 });
+
+describe('DataRetentionTermsEditor term after last checked', () => {
+    test('a change of only the term after last checked sends both terms', () => {
+        const editor = createEditor({ [DataRetentionKey.Members]: 60, [nationalRegisterNumber]: 24 });
+        editor.setReviewedTerm(nationalRegisterNumber, 12);
+        expect(editor.getReviewedTerm(nationalRegisterNumber)).toBe(12);
+        expect(editor.getChanges().map(t => [t.key, t.months, t.reviewedMonths])).toEqual([[nationalRegisterNumber, 24, 12]]);
+
+        editor.setReviewedTerm(nationalRegisterNumber, null);
+        expect(editor.hasChanges).toBe(false);
+    });
+
+    test('a new or shorter term after last checked is shorter', () => {
+        const editor = new DataRetentionTermsEditor(DataRetentionSettings.create({
+            organizationTerms: [
+                DataRetentionTerm.create({ key: DataRetentionKey.Members, months: 60 }),
+                DataRetentionTerm.create({ key: nationalRegisterNumber, months: 24, reviewedMonths: 12 }),
+            ],
+        }));
+        editor.setReviewedTerm(nationalRegisterNumber, 18);
+        expect(editor.hasShorterTerms(context)).toBe(false);
+
+        editor.setReviewedTerm(nationalRegisterNumber, 6);
+        expect(editor.hasShorterTerms(context)).toBe(true);
+    });
+});

@@ -595,8 +595,39 @@ export function canSetDataRetentionTerm(
 
 /**
  * The stored term of a key, or undefined without a row.
+ * The term after last checked of a key is returned for getDataRetentionReviewedLookupKey(key).
  */
 export type DataRetentionTermLookup = (key: string) => number | null | undefined;
+
+/**
+ * The key under which a lookup returns the term after last checked (reviewedMonths) of a key. Never stored as a key:
+ * it only lets one lookup carry both terms of a row.
+ */
+export function getDataRetentionReviewedLookupKey(key: string): string {
+    return key + '@reviewed';
+}
+
+/**
+ * The term that starts when the data was last checked (reviewedAt), set on the key itself. It is not inherited by children.
+ * Null when there is none.
+ */
+export function getReviewedDataRetentionTerm(key: string, lookup: DataRetentionTermLookup): number | null {
+    return lookup(getDataRetentionReviewedLookupKey(key)) ?? null;
+}
+
+/**
+ * Whether the data of this key has a date when it was last checked: built-in data of members that is checked in a step of
+ * the member portal, and answers to questions. Financial support is never marked as checked.
+ */
+export function canHaveReviewedDataRetentionTerm(key: string): boolean {
+    if (key.startsWith(RECORD_CATEGORY_PREFIX) || key.startsWith(RECORD_PREFIX)) {
+        return true;
+    }
+    return (
+        key.startsWith(MEMBER_FIELD_PREFIX) &&
+        key !== getDataRetentionMemberFieldKey(DataRetentionMemberField.FinancialSupport)
+    );
+}
 
 /**
  * The term set on the key itself: the stored row, or else the default. Null means never, or for a child: no own term.
@@ -679,7 +710,7 @@ export function validateDataRetentionTerms(
     }
 
     for (const key of checked) {
-        const error = validateDataRetentionTerm(key, lookup, context);
+        const error = validateDataRetentionTerm(key, lookup, context) ?? validateReviewedDataRetentionTerm(key, lookup);
         if (error) {
             errors.addError(error);
         }
@@ -760,6 +791,50 @@ function validateDataRetentionTerm(
                 ),
             });
         }
+    }
+    return null;
+}
+
+/**
+ * The term after last checked is only an extra limit on the own term of the key: never longer, and not without it.
+ */
+function validateReviewedDataRetentionTerm(key: string, lookup: DataRetentionTermLookup): SimpleError | null {
+    const reviewed = getReviewedDataRetentionTerm(key, lookup);
+    if (reviewed === null) {
+        return null;
+    }
+    if (!canHaveReviewedDataRetentionTerm(key)) {
+        return new SimpleError({
+            code: 'invalid_field',
+            field: key,
+            message: 'This data has no date when it was last checked',
+            human: $t('Voor deze gegevens kan je geen termijn na laatst nagekeken instellen.'),
+        });
+    }
+    const months = getOwnDataRetentionTerm(key, lookup);
+    if (months === null) {
+        return new SimpleError({
+            code: 'invalid_field',
+            field: key,
+            message: 'A term after last checked needs a term after the last registration',
+            human: $t('Een termijn na laatst nagekeken kan enkel samen met een termijn na de laatste inschrijving.'),
+        });
+    }
+    if (!Number.isInteger(reviewed) || reviewed < 1 || reviewed > DATA_RETENTION_MAXIMUM_MONTHS) {
+        return new SimpleError({
+            code: 'invalid_field',
+            field: key,
+            message: 'Invalid term',
+            human: $t('Kies een termijn tussen 1 maand en 100 jaar.'),
+        });
+    }
+    if (reviewed > months) {
+        return new SimpleError({
+            code: 'invalid_field',
+            field: key,
+            message: 'The term after last checked is longer than the term after the last registration',
+            human: $t('De termijn na laatst nagekeken mag niet langer zijn dan de termijn na de laatste inschrijving.'),
+        });
     }
     return null;
 }
@@ -903,6 +978,13 @@ export class DataRetentionTerm extends AutoEncoder {
 
     @field({ decoder: NumberDecoder, nullable: true })
     months: number | null = null;
+
+    /**
+     * A second term that starts when the data was last checked, e.g. by a member in the member portal. Whichever passes
+     * first applies. Null when there is none.
+     */
+    @field({ decoder: NumberDecoder, nullable: true })
+    reviewedMonths: number | null = null;
 }
 
 /**
@@ -924,6 +1006,7 @@ export class DataRetentionSettings extends AutoEncoder {
         const map = new Map<string, number | null>();
         for (const term of [...this.platformTerms, ...this.organizationTerms, ...changes]) {
             map.set(term.key, term.months);
+            map.set(getDataRetentionReviewedLookupKey(term.key), term.reviewedMonths);
         }
         return (key) => map.get(key);
     }
