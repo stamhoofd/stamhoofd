@@ -92,6 +92,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { useAppContext } from '#context/appContext.ts';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import { useErrors } from '#errors/useErrors.ts';
@@ -155,7 +156,7 @@ const pop = usePop();
 const saving = ref(false);
 const platform = usePlatform();
 
-loadTemplates().catch(console.error);
+loadTemplates().catch(reportCaughtException('browser.components.edit_email_templates_view'));
 
 const tabItems = props.onSelect
     ? [

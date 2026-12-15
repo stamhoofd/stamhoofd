@@ -42,6 +42,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportBrowserException } from '#errors/reportCaughtException';
 import { useShow } from '@stamhoofd/browser-navigation';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { CountFilteredRequest, JudicialRecordReviewDecision, JudicialRecordStatus } from '@stamhoofd/structures';
@@ -64,6 +65,7 @@ async function loadWaitingCount() {
             filter: { reviewDecision: JudicialRecordReviewDecision.UnderReview },
         }));
     } catch (error) {
+        reportBrowserException('browser.components.judicial_records_view', error);
         console.error(error);
     }
 }

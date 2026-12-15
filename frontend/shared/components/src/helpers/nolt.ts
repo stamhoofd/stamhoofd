@@ -1,3 +1,4 @@
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import { UrlHelper } from '@stamhoofd/browser-navigation';
@@ -51,6 +52,7 @@ export async function openNolt($context: SessionContext, check = false) {
         });
         window.location.href = 'https://' + STAMHOOFD.NOLT_URL + '/sso/' + encodeURIComponent(response.data.jwt);
     } catch (e) {
+        reportBrowserException('browser.components.nolt', e);
         console.error(e);
         Toast.fromError(e).show();
     }
@@ -73,6 +75,7 @@ export function rememberPendingNoltLogin(): boolean {
     try {
         sessionStorage.setItem(storageKey, Date.now().toString());
     } catch (e) {
+        reportBrowserException('browser.components.nolt', e);
         console.error(e);
     }
     return true;
@@ -92,6 +95,7 @@ export function consumePendingNoltLogin(): boolean {
         const timestamp = parseInt(value);
         return !isNaN(timestamp) && Date.now() - timestamp < maxAge;
     } catch (e) {
+        reportBrowserException('browser.components.nolt', e);
         console.error(e);
         return false;
     }
@@ -120,7 +124,7 @@ export function useOpenPendingNoltLogin() {
             return;
         }
 
-        openNolt(context, true).catch(console.error);
+        openNolt(context, true).catch(reportCaughtException('browser.components.nolt'));
     }
 
     onMounted(() => {

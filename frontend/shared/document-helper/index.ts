@@ -1,4 +1,4 @@
-import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
+import { isSimpleError, isSimpleErrors, reportException } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
@@ -58,6 +58,7 @@ export async function getDocumentPdfBlob($context: SessionContext, document: Doc
             }
         }
         if (!ignore) {
+            void reportException('browser.document.cache_read', e);
             console.error(e);
         }
     }

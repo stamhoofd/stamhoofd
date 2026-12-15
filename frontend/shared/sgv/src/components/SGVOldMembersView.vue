@@ -55,6 +55,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import {
     useCanDismiss,
     useCanPop,
@@ -85,7 +86,7 @@ function setActionWrapper(action: SGVOldMemberAction) {
     didSetAction.value = true;
     dismiss({ force: true })
         .then(() => props.setAction(action))
-        .catch(console.error);
+        .catch(reportCaughtException('browser.navigation.dismiss'));
 }
 
 function doDelete() {

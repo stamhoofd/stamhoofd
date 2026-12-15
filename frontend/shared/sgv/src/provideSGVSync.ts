@@ -1,3 +1,4 @@
+import { reportException } from '@stamhoofd/common-errors';
 import { useAuth } from '@stamhoofd/components/hooks/useAuth';
 import { useOrganization } from '@stamhoofd/components/hooks/useOrganization';
 import { SGVSyncStatus, useProvideSGVSyncFactory } from '@stamhoofd/components/members/sgvSync';
@@ -48,7 +49,10 @@ export function useProvideSGVSync() {
             if (!auth.hasFullAccess() || !sgvSyncMemberWarnings.value.includes(warning)) {
                 return;
             }
-            sync.sgvSyncOpen().catch(console.error);
+            sync.sgvSyncOpen().catch((e) => {
+                void reportException('browser.sgv.open_sync', e);
+                console.error(e);
+            });
         }
 
         return {

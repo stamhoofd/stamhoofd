@@ -129,6 +129,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import GroupAvatar from '#GroupAvatar.vue';
 import LoadingBoxTransition from '#containers/LoadingBoxTransition.vue';
 import { ErrorBox } from '#errors/ErrorBox.ts';
@@ -173,7 +174,7 @@ const owner = useRequestOwner();
 const present = usePresent();
 const groupViewLoaders = useGroupViewLoaders();
 
-loadGroups().catch(console.error);
+loadGroups().catch(reportCaughtException('browser.components.edit_bundle_discount_view'));
 
 const { patched: patchedPeriod, hasChanges, addPatch: addPeriodPatch, patch } = usePatch(props.period);
 const bundleDiscount = computed(() => patchedPeriod.value.settings.bundleDiscounts.find(b => b.id === props.id)!);

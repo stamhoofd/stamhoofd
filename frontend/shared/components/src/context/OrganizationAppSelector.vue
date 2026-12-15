@@ -71,6 +71,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportBrowserException } from '#errors/reportCaughtException';
 import { usePopup } from '@stamhoofd/browser-navigation';
 import type { Ref } from 'vue';
 import { computed, onMounted, shallowRef } from 'vue';
@@ -99,6 +100,7 @@ onMounted(async () => {
     try {
         options.value = await getAllOptions();
     } catch (e) {
+        reportBrowserException('browser.components.organization_app_selector', e);
         console.error('Failed to load organization options:', e);
     }
 });

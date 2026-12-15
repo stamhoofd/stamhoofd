@@ -1,3 +1,4 @@
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { ErrorBox } from '#errors/ErrorBox';
 import { useContext } from '#hooks/useContext.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -28,11 +29,11 @@ export function useOrganizationPaymentMandates({
 
     // Reload after payment succeeded (mandates might have changed)
     useGlobalEventListener('payment-succeeded', async () => {
-        load().catch(console.error);
+        load().catch(reportCaughtException('browser.components.use_organization_payment_mandates'));
     });
 
     // Load on create
-    load().catch(console.error);
+    load().catch(reportCaughtException('browser.components.use_organization_payment_mandates'));
 
     async function load() {
         try {

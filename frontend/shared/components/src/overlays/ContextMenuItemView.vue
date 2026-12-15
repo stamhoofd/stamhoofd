@@ -28,6 +28,7 @@ export interface ContextMenuItemApi {
 </script>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { usePresent } from '@stamhoofd/browser-navigation';
 import { computed, ref, useTemplateRef } from 'vue';
@@ -90,7 +91,7 @@ const itemApi: ContextMenuItemApi = {
             components: [component],
             modalDisplayStyle: 'overlay',
             adjustHistory: false,
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.navigation.present'));
     },
     emitClick: (event: Event) => {
         emit('click', event);

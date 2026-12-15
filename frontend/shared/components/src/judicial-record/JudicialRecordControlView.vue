@@ -59,6 +59,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
@@ -167,7 +168,7 @@ function onViewerError(error: Error) {
 }
 
 onMounted(() => {
-    readFile().catch(console.error);
+    readFile().catch(reportCaughtException('browser.components.judicial_record_control_view'));
 });
 
 function failBasic(message: string) {
@@ -431,7 +432,7 @@ const fileMenuItems = computed(() => {
 });
 
 function showFileMenu(event: MouseEvent) {
-    new ContextMenu([fileMenuItems.value]).show({ clickEvent: event }).catch(console.error);
+    new ContextMenu([fileMenuItems.value]).show({ clickEvent: event }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 
 type Action = { key: string; label: string; icon?: string; isPreferred: boolean; disabled: boolean; loading: boolean; testId: string; handler: () => void };
@@ -445,7 +446,7 @@ function sendAction(label: string, isPreferred: boolean): Action {
         loading: sendingOnRequest.value,
         testId: 'judicial-record-send-anyway',
         handler: () => {
-            deliver({ onRequest: true }).catch(console.error);
+            deliver({ onRequest: true }).catch(reportCaughtException('browser.components.judicial_record_control_view'));
         },
     };
 }
@@ -460,7 +461,7 @@ function otherDocumentAction(isPreferred: boolean): Action {
         loading: false,
         testId: 'judicial-record-retry-upload',
         handler: () => {
-            deliverAgain().catch(console.error);
+            deliverAgain().catch(reportCaughtException('browser.components.judicial_record_control_view'));
         },
     };
 }
@@ -474,7 +475,7 @@ function closeAction(): Action {
         loading: false,
         testId: 'judicial-record-close',
         handler: () => {
-            close().catch(console.error);
+            close().catch(reportCaughtException('browser.components.judicial_record_control_view'));
         },
     };
 }

@@ -1,4 +1,4 @@
-import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
+import { setExceptionReporter, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { Version } from '@stamhoofd/structures';
@@ -19,6 +19,7 @@ describe('transport callbacks', () => {
 
     afterEach(() => {
         configureNetworking(restore);
+        setExceptionReporter(undefined);
         vi.restoreAllMocks();
         vi.clearAllMocks();
         vi.useRealTimers();
@@ -65,12 +66,46 @@ describe('transport callbacks', () => {
     });
 
     test('reports update-required errors without retrying', async () => {
+        const sink = vi.fn();
+        setExceptionReporter(sink);
         vi.spyOn(console, 'error').mockImplementation(() => {});
         const manager = new NetworkManagerStatic();
         const request = new Request(manager.server, { method: 'GET', path: '/platform' });
         const error = new SimpleErrors(new SimpleError({ code: 'client_update_required', message: 'Update required' }));
         expect(await manager.shouldRetryError(request, new XMLHttpRequest(), error)).toBe(false);
         expect(onClientUpdateRequired).toHaveBeenCalledExactlyOnceWith(error);
+        expect(sink).not.toHaveBeenCalled();
+    });
+
+    test('captures an unexpected update-handler failure without retrying the request', async () => {
+        const sink = vi.fn();
+        setExceptionReporter(sink);
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const manager = new NetworkManagerStatic();
+        const request = new Request(manager.server, { method: 'GET', path: '/platform' });
+        const error = new SimpleErrors(new SimpleError({ code: 'client_update_required', message: 'Update required' }));
+        const defect = new Error('Cannot show the update notice');
+        onClientUpdateRequired.mockImplementationOnce(() => {
+            throw defect;
+        });
+
+        expect(await manager.shouldRetryError(request, new XMLHttpRequest(), error)).toBe(false);
+        expect(sink).toHaveBeenCalledExactlyOnceWith('browser.network.client_update_required', defect);
+    });
+
+    test('keeps an expected update-handler failure local', async () => {
+        const sink = vi.fn();
+        setExceptionReporter(sink);
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const manager = new NetworkManagerStatic();
+        const request = new Request(manager.server, { method: 'GET', path: '/platform' });
+        const error = new SimpleErrors(new SimpleError({ code: 'client_update_required', message: 'Update required' }));
+        onClientUpdateRequired.mockImplementationOnce(() => {
+            throw new SimpleError({ code: 'network_abort', message: 'Cancelled' });
+        });
+
+        expect(await manager.shouldRetryError(request, new XMLHttpRequest(), error)).toBe(false);
+        expect(sink).not.toHaveBeenCalled();
     });
 
     test('reports each newer server version once', () => {

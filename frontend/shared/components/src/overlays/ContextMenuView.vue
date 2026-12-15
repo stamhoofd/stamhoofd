@@ -16,6 +16,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { ComponentWithProperties, HistoryManager, useCurrentComponent, useFocused, usePop, useUrl } from '@stamhoofd/browser-navigation';
 import { inject, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, useTemplateRef } from 'vue';
 import type { Ref } from 'vue';
@@ -234,12 +235,12 @@ onMounted(() => {
     if (isPopped.value || props.parentMenu?.isPopped || (props.parentMenu && (!props.parentMenu.el || !props.parentMenu.el.isConnected))) {
         // Pop was dismissed before we could mount this context menu
         console.error('Context menu lost its parent menu during mounting');
-        pop(false).catch(console.error);
+        pop(false).catch(reportCaughtException('browser.navigation.pop'));
     }
 });
 
 onBeforeUnmount(() => {
-    popChildMenu().catch(console.error);
+    popChildMenu().catch(reportCaughtException('browser.components.context_menu_view'));
     window.removeEventListener('touchstart', onTouchStart);
     window.removeEventListener('touchmove', onTouchMove);
     window.removeEventListener('touchend', onTouchUp);
@@ -326,7 +327,7 @@ function onHoverItem(item: ContextMenuItemApi) {
 
     if (item.childContextMenu) {
         if (!wasHovered) {
-            setChildMenu(null).catch(console.error);
+            setChildMenu(null).catch(reportCaughtException('browser.components.context_menu_view'));
             hoverTimeout = setTimeout(() => {
                 if (item.isHovered && currentlyHoveredItem === item && !shouldIgnoreHover() && item.childContextMenu && !item.childContextMenu.componentInstance()) {
                     // TODO: Wait x ms hover delay, and check is the cursor is still hovered
@@ -349,13 +350,13 @@ function onHoverItem(item: ContextMenuItemApi) {
                     item.childContextMenu.properties.parentMenu = selfApi;
                     item.childContextMenu.properties.wrapWidth = el.clientWidth;
 
-                    setChildMenu(item.childContextMenu as ComponentWithProperties).catch(console.error);
+                    setChildMenu(item.childContextMenu as ComponentWithProperties).catch(reportCaughtException('browser.components.context_menu_view'));
                     item.present(item.childContextMenu.setDisplayStyle('overlay'));
                 }
             }, 150);
         }
     } else {
-        setChildMenu(null).catch(console.error);
+        setChildMenu(null).catch(reportCaughtException('browser.components.context_menu_view'));
     }
 }
 
@@ -384,7 +385,7 @@ function onClickItem(item: ContextMenuItemApi, event: Event) {
             // Show child menu and replace self
 
             if (!item.childContextMenu.componentInstance() && !shouldIgnoreHover()) {
-                pop(true).catch(console.error);
+                pop(true).catch(reportCaughtException('browser.navigation.pop'));
 
                 // Present child context menu + send close event to parent
                 const el = item.el as HTMLElement;
@@ -627,7 +628,7 @@ function delayPop(popParents = false) {
     setTimeout(() => {
         // set isPopped to false again, to force pop
         isPopped.value = false;
-        pop(popParents).catch(console.error);
+        pop(popParents).catch(reportCaughtException('browser.navigation.pop'));
     }, 80);
 }
 
@@ -661,7 +662,7 @@ function onKey(event: KeyboardEvent) {
 
     if (key === 'Escape' || key === 'Esc' || key === 27) {
         console.log('Pop with ESC');
-        pop(true).catch(console.error);
+        pop(true).catch(reportCaughtException('browser.navigation.pop'));
         event.preventDefault();
     }
 }

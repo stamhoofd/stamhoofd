@@ -1,3 +1,4 @@
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { ViewStepsManager } from '#steps/ViewStepsManager.ts';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
@@ -103,16 +104,16 @@ async function silentRegister({ checkout, context, admin, members }: { checkout:
 
     const clearAndEmit = () => {
         if (checkout.cart.items.length > 0) {
-            GlobalEventBus.sendEvent('members-added', []).catch(console.error);
+            GlobalEventBus.sendEvent('members-added', []).catch(reportCaughtException('browser.application.event_listener'));
         } else if (checkout.cart.deleteRegistrations.length > 0) {
-            GlobalEventBus.sendEvent('members-deleted', []).catch(console.error);
+            GlobalEventBus.sendEvent('members-deleted', []).catch(reportCaughtException('browser.application.event_listener'));
         }
 
         checkout.clear();
     };
 
     if (payment) {
-        GlobalEventBus.sendEvent('paymentPatch', payment).catch(console.error);
+        GlobalEventBus.sendEvent('paymentPatch', payment).catch(reportCaughtException('browser.application.event_listener'));
     }
 
     clearAndEmit();
@@ -141,9 +142,9 @@ async function register({ checkout, context, admin, members }: { checkout: Regis
 
     const clearAndEmit = () => {
         if (checkout.cart.items.length > 0) {
-            GlobalEventBus.sendEvent('members-added', []).catch(console.error);
+            GlobalEventBus.sendEvent('members-added', []).catch(reportCaughtException('browser.application.event_listener'));
         } else if (checkout.cart.deleteRegistrations.length > 0) {
-            GlobalEventBus.sendEvent('members-deleted', []).catch(console.error);
+            GlobalEventBus.sendEvent('members-deleted', []).catch(reportCaughtException('browser.application.event_listener'));
         }
 
         checkout.clear();
@@ -183,7 +184,7 @@ async function register({ checkout, context, admin, members }: { checkout: Regis
         });
         return;
     }
-    GlobalEventBus.sendEvent('paymentPatch', payment).catch(console.error);
+    GlobalEventBus.sendEvent('paymentPatch', payment).catch(reportCaughtException('browser.application.event_listener'));
     clearAndEmit();
 
     if (!payment) {

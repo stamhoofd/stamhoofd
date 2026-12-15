@@ -14,6 +14,7 @@
 <script lang="ts" setup>
 import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { ComponentWithPropertiesInstance } from '@stamhoofd/browser-navigation';
+import { reportException } from '@stamhoofd/common-errors';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { onBeforeUnmount, ref } from 'vue';
 
@@ -71,7 +72,10 @@ function onVisibilityChange() {
     if (STAMHOOFD.environment === 'development' || lastOrganizationFetch.value.getTime() + 1000 * 60 * 5 < Date.now()) {
         console.info('Updating organization');
         lastOrganizationFetch.value = new Date();
-        context.value.updateData(true, false, false).catch(console.error);
+        context.value.updateData(true, false, false).catch((e) => {
+            void reportException('browser.session.background_update', e);
+            console.error(e);
+        });
     }
 }
 

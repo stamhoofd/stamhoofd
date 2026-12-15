@@ -9,6 +9,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useContext } from '#hooks/useContext.ts';
 import { ArrayDecoder } from '@stamhoofd/common-encoding';
@@ -29,7 +30,7 @@ const stripeWarnings = computed(() => {
     return stripeAccounts.value.flatMap(a => a.warning ? [a.warning] : []);
 });
 
-loadStripeAccounts(null).catch(console.error);
+loadStripeAccounts(null).catch(reportCaughtException('browser.components.stripe_warning_box'));
 
 async function loadStripeAccounts(recheckStripeAccount: string | null) {
     if (!auth.hasFullAccess()) return;
@@ -45,6 +46,7 @@ async function loadStripeAccounts(recheckStripeAccount: string | null) {
                     owner,
                 });
             } catch (e) {
+                reportBrowserException('browser.components.stripe_warning_box', e);
                 console.error(e);
             }
         }
@@ -67,11 +69,13 @@ async function loadStripeAccounts(recheckStripeAccount: string | null) {
                     });
                     account.deepSet(response.data);
                 } catch (e) {
+                    reportBrowserException('browser.components.stripe_warning_box', e);
                     console.error(e);
                 }
             }
         }
     } catch (e) {
+        reportBrowserException('browser.components.stripe_warning_box', e);
         console.error(e);
     }
     loadingStripeAccounts.value = false;

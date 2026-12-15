@@ -1,3 +1,4 @@
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { useContext } from '#hooks/useContext.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -72,7 +73,7 @@ export function useLoadAdmins() {
     function setReloadPromise(p: Promise<unknown>) {
         const id = organization.value?.id ?? null;
         reloadPromises.set(id, p);
-        p.catch(console.error).finally(() => {
+        p.catch(reportCaughtException('browser.components.use_load_admins')).finally(() => {
             console.log('Finished loading admins, removing reload promise', reloadPromises);
             reloadPromises.delete(id);
         });
@@ -89,14 +90,14 @@ export function useLoadAdmins() {
             return setReloadPromise(
                 loadAdmins(shouldRetry).catch((e) => {
                     Toast.fromError(e).show();
-                    pop({ force: true })?.catch(console.error);
+                    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
                 }),
             );
         } else {
             return setReloadPromise(
                 loadPlatformAdmins(shouldRetry).catch((e) => {
                     Toast.fromError(e).show();
-                    pop({ force: true })?.catch(console.error);
+                    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
                 }),
             );
         }

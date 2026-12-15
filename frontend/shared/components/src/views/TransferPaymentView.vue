@@ -200,6 +200,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import type { NavigationActions } from '#types/NavigationActions.ts';
 import { useCanDismiss, useDismiss, usePop } from '@stamhoofd/browser-navigation';
 import type { BaseOrganization, Organization, Payment, TransferSettings } from '@stamhoofd/structures';
@@ -243,7 +244,7 @@ const pop = usePop();
 const navigate = useNavigationActions();
 
 onMounted(() => {
-    generateQRCode().catch(e => console.error(e));
+    generateQRCode().catch(reportCaughtException('browser.components.transfer_payment_view'));
 });
 
 function getOS(): string {
@@ -338,6 +339,7 @@ async function generateQRCode() {
         const QRCode = (await import(/* webpackChunkName: "QRCode" */ 'qrcode')).default;
         QRCodeUrl.value = await QRCode.toDataURL(qrMessage.value);
     } catch (e) {
+        reportBrowserException('browser.components.transfer_payment_view', e);
         console.error(e);
         return;
     }
@@ -360,10 +362,10 @@ function goNext() {
     }
 
     if (canDismiss.value) {
-        dismiss({ force: true })?.catch(console.error);
+        dismiss({ force: true })?.catch(reportCaughtException('browser.navigation.dismiss'));
         return;
     }
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 defineExpose({

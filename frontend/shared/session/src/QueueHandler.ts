@@ -1,4 +1,4 @@
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 
 /**
  * This is almost identical than the backend QueueHandler, except that it does not automatically detect
@@ -67,6 +67,7 @@ export class QueueHandler {
 
             // Run the next item if not already running
             this.runNext(queue).catch((e) => {
+                void reportException('browser.session.queue', e);
                 console.error('[QUEUE] Fatal error in queue logic', e);
             });
         });

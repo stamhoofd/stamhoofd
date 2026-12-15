@@ -145,6 +145,7 @@
 </template>
 
 <script lang="ts" setup generic="Value extends TableListable">
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import type { UIFilter, UIFilterBuilders } from '#filters/UIFilter.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
 import { useIsIOS } from '#hooks/useIsIOS.ts';
@@ -1131,7 +1132,7 @@ function mouseUp() {
 }
 
 onMounted(() => {
-    loadColumnConfiguration().catch(console.error);
+    loadColumnConfiguration().catch(reportCaughtException('browser.components.modern_table_view'));
 
     if (tableElement.value) {
         getScrollElement(tableElement.value).addEventListener('scroll', onScroll, { passive: true });
@@ -1314,7 +1315,7 @@ function saveColumnConfiguration() {
 
     const versionBox = new VersionBox(configuration);
     const json = JSON.stringify(versionBox.encode({ version: Version }));
-    Storage.keyValue.setItem('column-configuration-' + props.columnConfigurationId, json).catch(console.error);
+    Storage.keyValue.setItem('column-configuration-' + props.columnConfigurationId, json).catch(reportCaughtException('browser.components.modern_table_view'));
 }
 
 /**
@@ -1797,6 +1798,7 @@ async function handleAction(action: TableAction<Value>, event: MouseEvent) {
     }
 
     action.handle(selection)?.catch((e) => {
+        reportBrowserException('browser.components.modern_table_view', e);
         console.error(e);
         Toast.fromError(e).show();
     });

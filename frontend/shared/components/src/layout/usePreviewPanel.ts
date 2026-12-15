@@ -1,3 +1,4 @@
+import { reportCaughtException } from '#errors/reportCaughtException';
 import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { useCurrentComponent } from '@stamhoofd/browser-navigation';
 import type { InjectionKey, Ref, ShallowRef } from 'vue';
@@ -77,7 +78,7 @@ export function usePreviewOutlet(element: Readonly<Ref<HTMLElement | null>>): bo
             if (!outletActive && active.value) {
                 unregister();
             }
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.components.use_preview_panel'));
     });
     onBeforeUnmount(unregister);
 

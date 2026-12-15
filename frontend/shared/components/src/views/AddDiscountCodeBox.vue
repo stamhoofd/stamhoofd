@@ -27,6 +27,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException } from '#errors/reportCaughtException';
 import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import STInputBox from '#inputs/STInputBox.vue';
@@ -69,6 +70,7 @@ async function addEnteredCode() {
             }));
         }
     } catch (e) {
+        reportBrowserException('browser.components.add_discount_code_box', e);
         console.error(e);
         if (isSimpleError(e) || isSimpleErrors(e)) {
             e.addNamespace('code');

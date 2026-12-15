@@ -12,6 +12,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -111,7 +112,7 @@ async function patchGroup(patch: AutoEncoderPatchType<Group>) {
 
 onMounted(() => {
     if (props.group && props.checkout.isAdminFromSameOrganization) {
-        loadTemplates().catch(console.error);
+        loadTemplates().catch(reportCaughtException('browser.components.send_confirmation_email_box'));
     }
 });
 
@@ -137,6 +138,7 @@ async function loadTemplates() {
         templates.value = response.data;
     } catch (e) {
         // ignore for now
+        reportBrowserException('browser.components.send_confirmation_email_box', e);
         console.error(e);
     }
 }

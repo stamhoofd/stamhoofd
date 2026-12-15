@@ -32,6 +32,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { useDismiss } from '@stamhoofd/browser-navigation';
 import Radio from '#inputs/Radio.vue';
 import SaveView from '#navigation/SaveView.vue';
@@ -63,7 +64,7 @@ onMounted(() => {
         if (!availableChannels.value.find(c => c.url === value)) {
             releaseChannel.value = 'custom';
         }
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.components.dev_panel_view'));
 });
 
 async function saveChannel() {

@@ -19,6 +19,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { useContext } from '#hooks/useContext.ts';
 import STToolbar from '#navigation/STToolbar.vue';
 import { useDismiss } from '@stamhoofd/browser-navigation';
@@ -51,10 +52,10 @@ onMounted(() => {
     memberManager.family.checkout.clear();
 
     // Force reload organization
-    context.value.updateData(true, false, false).catch(console.error);
+    context.value.updateData(true, false, false).catch(reportCaughtException('browser.components.payment_success_view'));
 
     if (props.payment) {
-        GlobalEventBus.sendEvent('payment-succeeded', props.payment).catch(console.error);
+        GlobalEventBus.sendEvent('payment-succeeded', props.payment).catch(reportCaughtException('browser.application.event_listener'));
     }
 });
 

@@ -1,4 +1,5 @@
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
+import { reportException } from '@stamhoofd/common-errors';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import { savePlatformToStorage } from '@stamhoofd/frontend-session/loadPlatform';
 import { Platform } from '@stamhoofd/structures';
@@ -25,6 +26,9 @@ export function usePatchPlatform() {
         context.value.updatePlatform(response.data);
 
         // Save platform in localstorage
-        savePlatformToStorage(context.value.platform).catch(console.error);
+        savePlatformToStorage(context.value.platform).catch((e) => {
+            void reportException('browser.platform.save_cache', e);
+            console.error(e);
+        });
     };
 }

@@ -10,6 +10,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { EmailInformation } from '@stamhoofd/structures';
@@ -35,7 +36,7 @@ const emailWarningMessage = useEmailWarning(emailInformation);
 
 function onClickEmail() {
     if (canManageEmailAddress.value && emailInformation.value) {
-        presentEmailInformation(emailInformation.value).catch(console.error);
+        presentEmailInformation(emailInformation.value).catch(reportCaughtException('browser.components.email_address'));
     }
 }
 

@@ -91,6 +91,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import EventRow from '#events/components/EventRow.vue';
@@ -183,7 +184,7 @@ const { period, switchPeriod: switchPeriodHelper } = useSwitchableOrganizationPe
 
 function switchPeriod(event: MouseEvent) {
     // disable periods outside of the selected year
-    switchPeriodHelper(event).catch(console.error);
+    switchPeriodHelper(event).catch(reportCaughtException('browser.components.choose_groups_view'));
 }
 
 async function selectGroup(group: Group) {
@@ -195,7 +196,7 @@ async function selectGroup(group: Group) {
 }
 
 onMounted(() => {
-    load().catch(console.error);
+    load().catch(reportCaughtException('browser.components.choose_groups_view'));
 });
 
 async function load() {

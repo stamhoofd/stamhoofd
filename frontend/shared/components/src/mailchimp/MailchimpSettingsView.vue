@@ -144,6 +144,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
@@ -242,6 +243,7 @@ async function loadSyncs() {
         syncs.value = response.data;
     } catch (e) {
         if (!Request.isAbortError(e)) {
+            reportBrowserException('browser.components.mailchimp_settings_view', e);
             console.error(e);
         }
     }
@@ -251,7 +253,7 @@ function startPolling() {
     stopPolling();
     interval = setInterval(() => {
         if (syncs.value.some(s => s.isRunning)) {
-            loadSyncs().catch(console.error);
+            loadSyncs().catch(reportCaughtException('browser.components.mailchimp_settings_view'));
         }
     }, 2000);
 }
@@ -264,12 +266,12 @@ function stopPolling() {
 }
 
 onMounted(() => {
-    loadSyncs().catch(console.error);
+    loadSyncs().catch(reportCaughtException('browser.components.mailchimp_settings_view'));
     startPolling();
 });
 
 watch(() => settings.value?.audienceId, () => {
-    loadSyncs().catch(console.error);
+    loadSyncs().catch(reportCaughtException('browser.components.mailchimp_settings_view'));
 });
 
 onBeforeUnmount(() => {

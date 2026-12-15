@@ -96,6 +96,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { ComponentWithProperties, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import ImageComponent from '#views/ImageComponent.vue';
@@ -155,7 +156,7 @@ function showSeats() {
                 allowDismiss: props.allowDismiss,
             }),
         ],
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.show'));
 }
 
 function formatPrice(price: number) {
@@ -171,7 +172,7 @@ const qrMessage = computed(() => 'https://' + props.webshop.getUrl(props.organiz
 let timer: ReturnType<typeof setTimeout>;
 
 onMounted(() => {
-    generateQRCode().catch(console.error);
+    generateQRCode().catch(reportCaughtException('browser.components.detailed_ticket_view'));
     visibleSponsor.value = Math.floor(Math.random() * Math.max(0, sponsors.value.length - 1));
 
     timer = setInterval(() => {

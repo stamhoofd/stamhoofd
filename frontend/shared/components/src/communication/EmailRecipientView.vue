@@ -204,6 +204,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
@@ -297,7 +298,7 @@ async function retrySending() {
 const members = computed(() => {
     return [props.recipient, ...deduplicatedOf.value].map(r => r.member).filter(m => !!m);
 });
-loadDuplicates().catch(console.error);
+loadDuplicates().catch(reportCaughtException('browser.components.email_recipient_view'));
 
 async function loadDuplicates() {
     if (loadingDuplicates.value) {
@@ -316,6 +317,7 @@ async function loadDuplicates() {
         );
         deduplicatedOf.value = result.results;
     } catch (e) {
+        reportBrowserException('browser.components.email_recipient_view', e);
         console.error('Failed to load duplicates', e);
         deduplicatedOf.value = [];
     } finally {
@@ -325,7 +327,7 @@ async function loadDuplicates() {
 
 onMounted(() => {
     if (auth.hasPlatformFullAccess()) {
-        loadEmailAddresSettings().catch(console.error);
+        loadEmailAddresSettings().catch(reportCaughtException('browser.components.email_recipient_view'));
     }
 });
 
@@ -347,6 +349,7 @@ async function loadEmailAddresSettings() {
         });
         emailAddresSettings.value = response.data;
     } catch (e) {
+        reportBrowserException('browser.components.email_recipient_view', e);
         console.error('Failed to load email address settings', e);
         emailAddresSettings.value = null;
     } finally {
@@ -390,6 +393,7 @@ async function unblockEmailAddress() {
             $t('%1Gu', { email: props.recipient.email || '' }),
         ).setIcon('unlock green').show();
     } catch (e) {
+        reportBrowserException('browser.components.email_recipient_view', e);
         console.error('Failed to unblock email address', e);
         Toast.fromError(e).show();
     } finally {

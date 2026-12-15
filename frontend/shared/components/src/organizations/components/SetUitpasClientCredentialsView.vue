@@ -20,6 +20,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
@@ -166,6 +167,7 @@ async function save() {
             isSaveLoading.value = false;
         }
     } catch (e) {
+        reportBrowserException('browser.components.set_uitpas_client_credentials_view', e);
         console.error(e);
         isSaveLoading.value = false;
         if (!Request.isAbortError(e)) {

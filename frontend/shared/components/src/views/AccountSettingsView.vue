@@ -221,6 +221,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import { useErrors } from '#errors/useErrors.ts';
@@ -301,7 +302,7 @@ const saving = ref(false);
 const policies = computed(() => $platform.value.config.privacy.policies);
 
 onMounted(() => {
-    $context.value.fetchUser(false).catch(console.error);
+    $context.value.fetchUser(false).catch(reportCaughtException('browser.components.account_settings_view'));
 });
 
 const firstName = computed({
@@ -498,6 +499,7 @@ async function logout() {
             sessionStorage.setItem('triedLogin', 'true');
         } catch (e) {
             // Ignore error
+            reportBrowserException('browser.components.account_settings_view', e);
             console.error(e);
         }
         await $context.value.logout();
@@ -511,7 +513,7 @@ async function switchAccount() {
     $context.value.startSSO({
         prompt: 'select_account',
         providerType: LoginProviderType.SSO,
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.components.account_settings_view'));
 }
 
 const shouldNavigateAway = async () => {

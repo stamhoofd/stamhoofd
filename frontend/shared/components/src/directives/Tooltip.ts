@@ -1,3 +1,4 @@
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { ModalStackEventBus } from '#overlays/ModalStackEventBus.ts';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import type { ObjectDirective, Ref } from 'vue';
@@ -54,7 +55,7 @@ const TooltipDirective: ObjectDirective<HTMLElement & { $tooltipDisplayedCompone
                                     el.$tooltipDisplayedComponent,
                                 ],
                                 modalDisplayStyle: 'overlay',
-                            }).catch(console.error);
+                            }).catch(reportCaughtException('browser.application.event_listener'));
                         }
                     }, 200);
                 }

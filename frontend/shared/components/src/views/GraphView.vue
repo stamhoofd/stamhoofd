@@ -26,6 +26,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
 import Spinner from '#Spinner.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -109,7 +110,7 @@ function chooseConfiguration(event: MouseEvent) {
             });
         }),
     );
-    contextMenu.show({ button: event.currentTarget as HTMLElement, xPlacement: 'right' }).catch(console.error);
+    contextMenu.show({ button: event.currentTarget as HTMLElement, xPlacement: 'right' }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 
 async function loadData() {
@@ -125,6 +126,7 @@ async function loadData() {
         graphData.value = newGraphData;
         loadGraph(newGraphData);
     } catch (e) {
+        reportBrowserException('browser.components.graph_view', e);
         console.error(e);
         Toast.fromError(e).show();
     }

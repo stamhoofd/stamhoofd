@@ -1,3 +1,4 @@
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { useContext } from '#hooks/useContext.ts';
 import type { TableAction } from '#tables/classes/TableAction.ts';
 import { InMemoryTableAction } from '#tables/classes/TableAction.ts';
@@ -104,7 +105,7 @@ export function getDeleteInvitationAction({ organizationId, context, owner, even
                     eventOrigin,
                     afterDelete,
                 })
-                    .catch(console.error);
+                    .catch(reportCaughtException('browser.components.registration_invitation_action_builder'));
             }
         },
     });
@@ -122,12 +123,13 @@ async function deleteInvitations({ invitations, organizationId, context, owner, 
             owner,
         });
 
-        RegistrationInvitationEventBus.sendEvent('updated', { groupIds: new Set(invitations.map(i => i.group.id)), origin: eventOrigin }).catch(console.error);
+        RegistrationInvitationEventBus.sendEvent('updated', { groupIds: new Set(invitations.map(i => i.group.id)), origin: eventOrigin }).catch(reportCaughtException('browser.application.event_listener'));
 
         if (afterDelete) {
             afterDelete();
         }
     } catch (e) {
+        reportBrowserException('browser.components.registration_invitation_action_builder', e);
         console.error(e);
         Toast.fromError(e).show();
         return;

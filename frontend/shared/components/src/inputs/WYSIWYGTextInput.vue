@@ -36,6 +36,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { RichText } from '@stamhoofd/structures';
 import { DataValidator } from '@stamhoofd/utility';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -165,7 +166,7 @@ function openLinkEditor() {
         editor.value!.chain().focus().run();
         nextTick(() => {
             showLinkEditor.value = false;
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.components.wysiwygtext_input'));
         return;
     }
     if (!editor.value!.isActive('link') && editor.value!.state.selection.empty) {
@@ -176,7 +177,7 @@ function openLinkEditor() {
     showLinkEditor.value = true;
     nextTick(() => {
         linkInput.value?.focus();
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.components.wysiwygtext_input'));
 }
 
 function openTextStyles(event: Event) {
@@ -245,7 +246,7 @@ function openTextStyles(event: Event) {
             }),
         ],
     ]);
-    menu.show({ button: event.currentTarget, yPlacement: 'top' }).catch(console.error);
+    menu.show({ button: event.currentTarget, yPlacement: 'top' }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 
 function isValidHttpUrl(string: string) {
@@ -293,14 +294,14 @@ function saveLink() {
     editor.value.chain().focus().extendMarkRange('link').setLink({ href: cleanedUrl }).focus().run();
     nextTick(() => {
         showLinkEditor.value = false;
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.components.wysiwygtext_input'));
 }
 
 function clearLink() {
     editor.value.chain().focus().unsetLink().focus().run();
     nextTick(() => {
         showLinkEditor.value = false;
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.components.wysiwygtext_input'));
 }
 </script>
 

@@ -23,6 +23,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException } from '#errors/reportCaughtException';
 import ContextMenuItemView from '#overlays/ContextMenuItemView.vue';
 import ContextMenuLine from '#overlays/ContextMenuLine.vue';
 import ContextMenuView from '#overlays/ContextMenuView.vue';
@@ -68,6 +69,7 @@ function handleAction(action: TableAction<any>) {
         return;
     }
     action.handle(props.selection)?.catch((e) => {
+        reportBrowserException('browser.components.table_actions_context_menu', e);
         console.error(e);
         Toast.fromError(e).show();
     });

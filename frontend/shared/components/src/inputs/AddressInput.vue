@@ -29,6 +29,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import type { Server } from '@stamhoofd/common-networking';
@@ -256,7 +257,7 @@ async function isValid(isFinal: boolean, silent = false): Promise<boolean> {
 
 function updateAddress() {
     if (country.value && props.linkCountryToLocale && I18nController.shared && I18nController.isValidCountry(country.value)) {
-        I18nController.shared.switchToLocale({ country: country.value }).catch(console.error);
+        I18nController.shared.switchToLocale({ country: country.value }).catch(reportCaughtException('browser.components.address_input'));
     }
     isValid(false).catch(console.error);
 }
@@ -266,7 +267,7 @@ function updateAddress() {
  */
 function updateAddressRealTime() {
     if (country.value && props.linkCountryToLocale && I18nController.shared && I18nController.isValidCountry(country.value)) {
-        I18nController.shared.switchToLocale({ country: country.value }).catch(console.error);
+        I18nController.shared.switchToLocale({ country: country.value }).catch(reportCaughtException('browser.components.address_input'));
     }
     isValid(false, true).catch(console.error);
 }

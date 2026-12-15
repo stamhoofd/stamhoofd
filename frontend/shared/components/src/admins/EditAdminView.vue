@@ -77,6 +77,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportBrowserException } from '#errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { usePop } from '@stamhoofd/browser-navigation';
@@ -248,6 +249,7 @@ const save = async () => {
         await GlobalEventBus.sendEvent('user-updated', props.user);
         await pop({ force: true });
     } catch (e) {
+        reportBrowserException('browser.components.edit_admin_view', e);
         console.error(e);
         $errors.errorBox = new ErrorBox(e);
         saving.value = false;
@@ -300,6 +302,7 @@ const doDelete = async () => {
             'success',
         ).setHide(2000).show();
     } catch (e) {
+        reportBrowserException('browser.components.edit_admin_view', e);
         console.error(e);
         $errors.errorBox = new ErrorBox(e);
         deleting.value = false;
@@ -332,6 +335,7 @@ const resendInvite = async () => {
 
         new Toast($t('%uL') + ' ' + props.user.email, 'success').setHide(2000).show();
     } catch (e) {
+        reportBrowserException('browser.components.edit_admin_view', e);
         console.error(e);
         $errors.errorBox = new ErrorBox(e);
     }

@@ -49,6 +49,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import { useErrors } from '#errors/useErrors.ts';
 import { useContext } from '#hooks/useContext.ts';
@@ -91,7 +92,7 @@ const loading = ref(true);
 const owner = useRequestOwner();
 const loadPeriods = useFetchRegistrationPeriods();
 
-loadData().catch(console.error);
+loadData().catch(reportCaughtException('browser.components.edit_registration_periods_view'));
 
 const { patched, patch, addArrayPatch, hasChanges: hasChangesPeriods } = usePatchArray(originalPeriods);
 const { patched: patchedPlatform, patch: platformPatch, addPatch: addPlatformPatch, hasChanges: hasChangesPlatform } = usePatch(platform);
@@ -171,7 +172,7 @@ async function showContextMenu(event: MouseEvent, period: RegistrationPeriod) {
             }),
         ],
     ]);
-    menu.show({ clickEvent: event }).catch(console.error);
+    menu.show({ clickEvent: event }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 
 async function save() {

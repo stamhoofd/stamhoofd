@@ -53,6 +53,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportBrowserException } from '#errors/reportCaughtException';
 import { useDismiss } from '@stamhoofd/browser-navigation';
 import { EmailPreview, EmailStatus } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
@@ -154,6 +155,7 @@ async function save() {
         }
         await dismiss({ force: true });
     } catch (e) {
+        reportBrowserException('browser.components.email_send_settings_view', e);
         console.error(e);
         errors.errorBox = new ErrorBox(e);
     } finally {

@@ -20,6 +20,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
@@ -44,7 +45,7 @@ const owner = useRequestOwner();
 const errors = useErrors();
 
 onMounted(() => {
-    loadInvoices().catch(console.error);
+    loadInvoices().catch(reportCaughtException('browser.components.payable_invoices_view'));
 });
 
 // Fetch balance

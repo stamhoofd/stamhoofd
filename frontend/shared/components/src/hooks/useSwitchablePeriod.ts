@@ -1,3 +1,4 @@
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
 
@@ -66,7 +67,7 @@ export function useSwitchablePeriod(options?: Options) {
                 });
             }),
         ]);
-        menu.show({ button, yOffset: -10 }).catch(console.error);
+        menu.show({ button, yOffset: -10 }).catch(reportCaughtException('browser.navigation.context_menu'));
     }
 
     return {

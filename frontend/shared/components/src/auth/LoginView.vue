@@ -72,6 +72,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { defineRoute, onCheckRoutes, UrlHelper, useNavigate } from '@stamhoofd/browser-navigation';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
@@ -145,7 +146,7 @@ onCheckRoutes(() => {
     // An SSO login that still needs a second factor comes back here without a session:
     // continue where the redirect left off instead of asking to sign in again.
     if (hasPendingSSOTwoFactor()) {
-        continueSSOTwoFactor().catch(console.error);
+        continueSSOTwoFactor().catch(reportCaughtException('browser.components.login_view'));
         return;
     }
 
@@ -160,9 +161,10 @@ onCheckRoutes(() => {
         const search = UrlHelper.initial.getSearchParams();
         if (!sessionStorage.getItem('triedLogin') && !search.get('error') && !search.get('oid_rt')) {
             sessionStorage.setItem('triedLogin', 'true');
-            startSSO(LoginProviderType.SSO, true).catch(console.error);
+            startSSO(LoginProviderType.SSO, true).catch(reportCaughtException('browser.components.login_view'));
         }
     } catch (e) {
+        reportBrowserException('browser.components.login_view', e);
         console.error(e);
     }
 });
@@ -197,7 +199,7 @@ async function startSSO(provider: LoginProviderType, automatic = false) {
     sleep(5000).then(() => {
         // In case the redirect failed for some reason
         loading.value = false;
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.components.login_view'));
 }
 
 async function submit() {

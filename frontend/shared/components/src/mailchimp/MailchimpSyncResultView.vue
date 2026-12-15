@@ -58,6 +58,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
@@ -123,6 +124,7 @@ async function reload() {
         sync.value = response.data;
     } catch (e) {
         if (!Request.isAbortError(e)) {
+            reportBrowserException('browser.components.mailchimp_sync_result_view', e);
             console.error(e);
         }
     }
@@ -135,7 +137,7 @@ async function reload() {
 onMounted(() => {
     if (sync.value.isRunning) {
         interval = setInterval(() => {
-            reload().catch(console.error);
+            reload().catch(reportCaughtException('browser.components.mailchimp_sync_result_view'));
         }, 1500);
     }
 });

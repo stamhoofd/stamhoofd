@@ -48,6 +48,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { useContext } from '#hooks/useContext.ts';
 import STGridItem from '#layout/STGridItem.vue';
 
@@ -119,7 +120,7 @@ function showContextMenu(event: MouseEvent) {
             icon: 'trash',
             destructive: true,
             action: () => {
-                deleteBalanceItem(item).catch(console.error);
+                deleteBalanceItem(item).catch(reportCaughtException('browser.components.balance_item_row'));
                 return true;
             },
         }));
@@ -129,7 +130,7 @@ function showContextMenu(event: MouseEvent) {
             icon: 'canceled',
             destructive: true,
             action: () => {
-                cancelBalanceItem(item).catch(console.error);
+                cancelBalanceItem(item).catch(reportCaughtException('browser.components.balance_item_row'));
                 return true;
             },
         }));
@@ -141,7 +142,7 @@ function showContextMenu(event: MouseEvent) {
                 name: $t('%f9'),
                 icon: 'edit',
                 action: () => {
-                    editBalanceItem(item).catch(console.error);
+                    editBalanceItem(item).catch(reportCaughtException('browser.components.balance_item_row'));
                     return true;
                 },
             }),
@@ -149,14 +150,14 @@ function showContextMenu(event: MouseEvent) {
                 name: $t('%KK'),
                 icon: 'copy',
                 action: () => {
-                    duplicateBalanceItem(item).catch(console.error);
+                    duplicateBalanceItem(item).catch(reportCaughtException('browser.components.balance_item_row'));
                     return true;
                 },
             }),
         ],
         destructiveItems,
     ]);
-    menu.show({ clickEvent: event }).catch(console.error);
+    menu.show({ clickEvent: event }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 
 async function editBalanceItem(balanceItem: BalanceItem) {

@@ -116,6 +116,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportBrowserException } from '#errors/reportCaughtException';
 import I18nComponent from '@stamhoofd/frontend-i18n/I18nComponent';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
@@ -180,6 +181,7 @@ async function unblockEmailAddress() {
             $t('%1Gu', { email: props.emailInformation.email || '' }),
         ).setIcon('unlock green').show();
     } catch (e) {
+        reportBrowserException('browser.components.email_address_information_view', e);
         console.error('Failed to unblock email address', e);
         Toast.fromError(e).show();
     } finally {

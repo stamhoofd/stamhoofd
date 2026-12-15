@@ -1,3 +1,4 @@
+import { reportException } from '@stamhoofd/common-errors';
 import { getApplicationPresentation } from './ApplicationPresentation';
 import { GlobalEventBus } from './EventBus';
 import type { AppType, Platform } from '@stamhoofd/structures';
@@ -34,7 +35,10 @@ export class ThemeManager {
                 return;
             }
             this.updateStyles();
-            GlobalEventBus.sendEvent('platform-updated', this.$platform).catch(console.error);
+            GlobalEventBus.sendEvent('platform-updated', this.$platform).catch((e) => {
+                void reportException('browser.theme.platform_updated_event', e);
+                console.error(e);
+            });
         });
 
         this.updateStyles();

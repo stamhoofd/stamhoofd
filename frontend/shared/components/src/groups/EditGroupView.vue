@@ -756,6 +756,7 @@
 
 <script setup lang="ts">
 
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useGroupViewLoaders } from './groupViewLoaders';
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
@@ -877,7 +878,7 @@ async function loadWaitingLists() {
 }
 
 onMounted(() => {
-    loadWaitingLists().catch(console.error);
+    loadWaitingLists().catch(reportCaughtException('browser.components.edit_group_view'));
 });
 
 const forceShowRequireGroupIds = ref(false);

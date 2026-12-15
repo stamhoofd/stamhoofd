@@ -1,6 +1,6 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, AutoEncoder, field, ObjectData, StringDecoder, VersionBox, VersionBoxDecoder } from '@stamhoofd/common-encoding';
-import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
+import { isSimpleError, isSimpleErrors, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import type { Platform } from '@stamhoofd/structures';
 import { Organization, User, Version } from '@stamhoofd/structures';
@@ -25,6 +25,11 @@ class SessionStorage extends AutoEncoder {
 const MAX_ORGANIZATIONS_STORED = 10;
 
 type AuthenticationStateListener = (changed: 'preventComplete' | 'user' | 'organization' | 'token' | 'session') => void;
+
+function reportOrganizationStorageFailure(error: unknown) {
+    void reportException('browser.session.organization_storage', error);
+    console.error(error);
+}
 
 /**
  * The SessionManager manages the storage of Sessions for different organizations. You can request the session for a given organization.
@@ -171,6 +176,7 @@ export class SessionManagerStatic {
             // = we don't need to block the UI for this ;)
             session.updateData(true, false, false, true).catch(async (e) => {
                 // Ignore network errors
+                void reportException('browser.session.background_update', e);
                 console.error('Background fetch session error', e, session);
 
                 if (isSimpleErrors(e) || isSimpleError(e)) {
@@ -178,7 +184,7 @@ export class SessionManagerStatic {
                         // Clear from session storage
                         if (session.organization) {
                             session.organization.active = false;
-                            await this.removeOrganizationFromStorage(session.organization.id).catch(console.error);
+                            await this.removeOrganizationFromStorage(session.organization.id).catch(reportOrganizationStorageFailure);
                         }
                         const error = new SimpleError({
                             code: 'invalid_organization',
@@ -209,6 +215,7 @@ export class SessionManagerStatic {
             try {
                 await session.fetchPlatform();
             } catch (e) {
+                void reportException('browser.session.private_platform_config', e);
                 console.error('Failed to load the private platform config', e);
             }
         }
@@ -218,7 +225,7 @@ export class SessionManagerStatic {
         this.saveSessionStorage(storage);
 
         if (session.organization) {
-            this.addOrganizationToStorage(session.organization).catch(console.error);
+            this.addOrganizationToStorage(session.organization).catch(reportOrganizationStorageFailure);
         }
 
         this.callListeners('session');
@@ -232,9 +239,9 @@ export class SessionManagerStatic {
 
             if (session.organization) {
                 if (session.loadingError && (isSimpleErrors(session.loadingError) || isSimpleError(session.loadingError)) && (session.loadingError.hasCode('invalid_organization') || session.loadingError.hasCode('archived'))) {
-                    this.removeOrganizationFromStorage(session.organization.id).catch(console.error);
+                    this.removeOrganizationFromStorage(session.organization.id).catch(reportOrganizationStorageFailure);
                 } else {
-                    this.addOrganizationToStorage(session.organization).catch(console.error);
+                    this.addOrganizationToStorage(session.organization).catch(reportOrganizationStorageFailure);
                 }
             }
             this.callListeners(changed);
@@ -246,7 +253,10 @@ export class SessionManagerStatic {
             defaultLanguage: Language.Dutch,
             country: session?.organization?.address?.country,
         });
-        this.saveMissingUserLanguage(session).catch(console.error);
+        this.saveMissingUserLanguage(session).catch((e) => {
+            void reportException('browser.session.save_user_language', e);
+            console.error(e);
+        });
         return session;
     }
 
@@ -296,7 +306,7 @@ export class SessionManagerStatic {
             this.cachedStorage = storage;
 
             // keep this method fast, we don't need to wait because we use cached storage
-            Storage.keyValue.setItem('organizations', JSON.stringify(new VersionBox(storage).encode({ version: Version }))).catch(console.error);
+            Storage.keyValue.setItem('organizations', JSON.stringify(new VersionBox(storage).encode({ version: Version }))).catch(reportOrganizationStorageFailure);
         } catch (e) {
             console.error(e);
 
@@ -304,6 +314,8 @@ export class SessionManagerStatic {
             if (retryWithLess && storage.organizations.length > 1) {
                 storage.organizations.pop();
                 this.saveSessionStorage(storage, false);
+            } else {
+                void reportException('browser.session.organization_storage', e);
             }
         }
     }
@@ -326,6 +338,7 @@ export class SessionManagerStatic {
                 }
             }
         } catch (e) {
+            void reportException('browser.session.organization_storage', e);
             console.error(e);
         }
         const cache = SessionStorage.create({});

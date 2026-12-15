@@ -36,6 +36,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException } from '#errors/reportCaughtException';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
@@ -107,6 +108,7 @@ function validate() {
             validateSeats: true,
         });
     } catch (e) {
+        reportBrowserException('browser.components.choose_seats_view', e);
         console.error(e);
         errorBox.value = new ErrorBox(e);
         return false;
@@ -139,6 +141,7 @@ function save() {
             canDismiss: canDismiss.value,
         });
     } catch (e) {
+        reportBrowserException('browser.components.choose_seats_view', e);
         console.error(e);
         errorBox.value = new ErrorBox(e);
         return;

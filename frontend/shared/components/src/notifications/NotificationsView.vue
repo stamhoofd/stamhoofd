@@ -27,6 +27,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { useShow } from '@stamhoofd/browser-navigation';
 import { computed } from 'vue';
 import { NotificationTypeHelper } from '@stamhoofd/structures/notifications/NotificationType.js';
@@ -103,7 +104,7 @@ async function showMoreMenu(event: MouseEvent) {
                 name: $t('%ZtH'),
                 icon: 'success',
                 action: () => {
-                    readAll().catch(console.error);
+                    readAll().catch(reportCaughtException('browser.components.notifications_view'));
                     return true;
                 },
             }),
@@ -111,7 +112,7 @@ async function showMoreMenu(event: MouseEvent) {
                 name: $t('%ZtV'),
                 icon: 'settings',
                 action: () => {
-                    show(AsyncComponent(() => import('./NotificationSettingsView.vue'), {})).catch(console.error);
+                    show(AsyncComponent(() => import('./NotificationSettingsView.vue'), {})).catch(reportCaughtException('browser.navigation.show'));
                     return true;
                 },
             }),
@@ -130,7 +131,7 @@ async function showContextMenu(event: MouseEvent, notification: UserNotification
                 icon: 'success',
                 disabled: !!notification.readAt,
                 action: () => {
-                    run(() => read(notification)).catch(console.error);
+                    run(() => read(notification)).catch(reportCaughtException('browser.components.notifications_view'));
                     return true;
                 },
             }),
@@ -139,7 +140,7 @@ async function showContextMenu(event: MouseEvent, notification: UserNotification
                         name: action.name,
                         icon: 'arrow-right',
                         action: () => {
-                            open(notification).catch(console.error);
+                            open(notification).catch(reportCaughtException('browser.components.notifications_view'));
                             return true;
                         },
                     })]
@@ -154,7 +155,7 @@ async function showContextMenu(event: MouseEvent, notification: UserNotification
                         await unsubscribe(notification.type);
                         const name = NotificationTypeHelper.isKnown(notification.type) ? NotificationTypeHelper.getName(notification.type) : notification.type;
                         Toast.success($t('%ZtK', { type: name })).show();
-                    }).catch(console.error);
+                    }).catch(reportCaughtException('browser.components.notifications_view'));
                     return true;
                 },
             }),

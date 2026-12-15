@@ -46,6 +46,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import { useDismiss } from '@stamhoofd/browser-navigation';
@@ -87,12 +88,12 @@ const { cameras, hasFlash, isFlashOn, nativeCamera, cameraFailed, start, pause, 
     video: videoElement,
     root: rootElement,
     onCode: (value) => {
-        readCode(value).catch(console.error);
+        readCode(value).catch(reportCaughtException('browser.components.judicial_record_qr_scanner_view'));
     },
 });
 
 onMounted(() => {
-    start().catch(console.error);
+    start().catch(reportCaughtException('browser.components.judicial_record_qr_scanner_view'));
 });
 
 onBeforeUnmount(() => {

@@ -35,6 +35,7 @@
 </template>
 
 <script lang="ts" setup generic="T extends string | number | Date | null | boolean, ObjectType extends { id: string }">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import LoadingBoxTransition from '#containers/LoadingBoxTransition.vue';
 import type { InfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import { useInfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
@@ -114,7 +115,7 @@ watch(_displayOptions, (ne, old) => {
     }
     animateHeightChange(() => {
         animatedDisplayOptions.value = ne;
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.components.relation_uifilter_view'));
 });
 
 const firstOptions = computed(() => animatedDisplayOptions.value.pinnedOptions);
@@ -129,7 +130,7 @@ if (props.filter.relationFetcher.subFilter && props.filter.relationFetcher.subFi
     props.filter.relationFetcher.subFilter.loadOptions().then((options) => {
         // will also init the infinite object fetcher
         setSubFilterOptions(options);
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.components.relation_uifilter_view'));
 } else {
     // else we can just init the infinite object fetcher
     initInfiniteObjectFetcher();
@@ -176,7 +177,7 @@ async function showSubFilters(event: MouseEvent) {
         }),
     ]);
 
-    menu.show({ button, xPlacement: 'left' }).catch(console.error);
+    menu.show({ button, xPlacement: 'left' }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 
 function blurFocus() {

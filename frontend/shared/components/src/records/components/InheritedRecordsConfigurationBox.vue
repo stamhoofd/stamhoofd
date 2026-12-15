@@ -74,6 +74,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { NavigationActions } from '#types/NavigationActions.ts';
 import { PatchMap } from '@stamhoofd/common-encoding';
@@ -232,7 +233,7 @@ function buildPropertyRefs(property: MemberPropertyWithFilter, title: string, op
         set: (value: boolean) => {
             if (value) {
                 // Show dialog
-                editPropertyFilterConfiguration(property, title, options).catch(console.error);
+                editPropertyFilterConfiguration(property, title, options).catch(reportCaughtException('browser.components.inherited_records_configuration_box'));
             } else {
                 setEnableProperty(property, value);
             }

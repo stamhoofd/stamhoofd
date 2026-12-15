@@ -5,6 +5,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import type { Payment } from '@stamhoofd/structures';
@@ -25,7 +26,7 @@ const context = useContext();
 const errors = useErrors();
 const owner = useRequestOwner();
 const loadedPayment = ref(null) as Ref<PaymentGeneral | null>;
-load().catch(console.error);
+load().catch(reportCaughtException('browser.components.async_payment_view'));
 
 async function load() {
     try {

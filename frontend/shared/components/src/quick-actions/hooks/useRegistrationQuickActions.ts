@@ -1,3 +1,4 @@
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
@@ -147,16 +148,16 @@ export function useRegistrationQuickActions(): QuickActions {
     }
 
     onMounted(() => {
-        updateBalance().catch(console.error);
-        fetchFeaturedEvents().catch(console.error);
+        updateBalance().catch(reportCaughtException('browser.components.use_registration_quick_actions'));
+        fetchFeaturedEvents().catch(reportCaughtException('browser.components.use_registration_quick_actions'));
     });
 
     onActivated(() => {
-        updateBalance().catch(console.error);
+        updateBalance().catch(reportCaughtException('browser.components.use_registration_quick_actions'));
     });
 
     useVisibilityChange(() => {
-        updateBalance().catch(console.error);
+        updateBalance().catch(reportCaughtException('browser.components.use_registration_quick_actions'));
     });
 
     return {
@@ -279,7 +280,7 @@ export function useRegistrationQuickActions(): QuickActions {
                     title: $t('%1UP', { firstName: member.member.firstName, groups: groupsText }),
                     description: $t('%1T4', { firstName: member.member.firstName, groups: groupsText }),
                     action: () => {
-                        chooseGroupForMember({ member, defaultOrganization: invitationDataForIcon.organization, displayOptions: { action: 'present', modalDisplayStyle: 'popup' } }).catch(console.error);
+                        chooseGroupForMember({ member, defaultOrganization: invitationDataForIcon.organization, displayOptions: { action: 'present', modalDisplayStyle: 'popup' } }).catch(reportCaughtException('browser.components.use_registration_quick_actions'));
                     },
                 });
             }
@@ -376,7 +377,7 @@ function openEvent({ event, show }: { event: Event; show: ReturnType<typeof useS
 
     show({
         components: [component],
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.show'));
 }
 
 function canRegisterForEvent({ event, memberManager }: { event: Event; memberManager: MemberManager }): boolean {
@@ -670,6 +671,7 @@ export async function getFeaturedEventsForFamily({ context, family, owner }: { c
         return response.data.results;
     } catch (e) {
         console.error('Failed to fetch suggested activities, filter: ', JSON.stringify(filter));
+        reportBrowserException('browser.components.use_registration_quick_actions', e);
         console.error(e);
     }
 

@@ -1,3 +1,4 @@
+import { reportCaughtException } from '#errors/reportCaughtException';
 import type { Server } from '@stamhoofd/common-networking';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
@@ -72,13 +73,13 @@ export class PaymentHandler {
         transferHandler?: (payment: Payment | null) => void | Promise<void>,
     ) {
         const { payment, organization, server, navigate, paymentUrl, paymentQRCode, transferSettings } = settings;
-        GlobalEventBus.sendEvent('paymentPatch', payment).catch(console.error);
+        GlobalEventBus.sendEvent('paymentPatch', payment).catch(reportCaughtException('browser.application.event_listener'));
 
         if (payment.method === PaymentMethod.PointOfSale) {
-            successHandler(payment, navigate)?.catch(console.error);
+            successHandler(payment, navigate)?.catch(reportCaughtException('browser.components.payment_handler'));
         } else if (payment.method === PaymentMethod.Transfer) {
             if (transferHandler) {
-                transferHandler(payment)?.catch(console.error);
+                transferHandler(payment)?.catch(reportCaughtException('browser.components.payment_handler'));
             }
 
             await navigate.show(AsyncComponent(() => import('./TransferPaymentView.vue'), {
@@ -89,7 +90,7 @@ export class PaymentHandler {
                 settings: transferSettings,
                 finishedHandler: (payment: Payment, navigate: NavigationActions) => {
                     // Always go to success
-                    successHandler(payment, navigate)?.catch(console.error);
+                    successHandler(payment, navigate)?.catch(reportCaughtException('browser.components.payment_handler'));
                 },
             }));
         } else if (payment.provider === PaymentProvider.Payconiq && paymentUrl) {
@@ -100,11 +101,11 @@ export class PaymentHandler {
                     server,
                     initialPayment: payment,
                     finishedHandler: (payment: Payment | null) => {
-                        GlobalEventBus.sendEvent('paymentPatch', payment).catch(console.error);
+                        GlobalEventBus.sendEvent('paymentPatch', payment).catch(reportCaughtException('browser.application.event_listener'));
                         if (payment && payment.status == PaymentStatus.Succeeded) {
-                            successHandler(payment, navigate)?.catch(console.error); // use component because payconiq closed itself + was a sheet
+                            successHandler(payment, navigate)?.catch(reportCaughtException('browser.components.payment_handler')); // use component because payconiq closed itself + was a sheet
                         } else {
-                            failedHandler(payment)?.catch(console.error);
+                            failedHandler(payment)?.catch(reportCaughtException('browser.components.payment_handler'));
                         }
                     },
                 }).setDisplayStyle('sheet');
@@ -117,11 +118,11 @@ export class PaymentHandler {
                     server,
                     initialPayment: payment,
                     finishedHandler: (payment: Payment | null) => {
-                        GlobalEventBus.sendEvent('paymentPatch', payment).catch(console.error);
+                        GlobalEventBus.sendEvent('paymentPatch', payment).catch(reportCaughtException('browser.application.event_listener'));
                         if (payment && payment.status == PaymentStatus.Succeeded) {
-                            successHandler(payment, navigate)?.catch(console.error); // use component because payconiq closed itself + was a sheet
+                            successHandler(payment, navigate)?.catch(reportCaughtException('browser.components.payment_handler')); // use component because payconiq closed itself + was a sheet
                         } else {
-                            failedHandler(payment)?.catch(console.error);
+                            failedHandler(payment)?.catch(reportCaughtException('browser.components.payment_handler'));
                         }
                     },
                 }).setDisplayStyle('sheet');
@@ -132,13 +133,13 @@ export class PaymentHandler {
             window.location.href = paymentUrl;
         } else if (payment.method === PaymentMethod.DirectDebit) {
             // For now we go to DirectDebit
-            successHandler(payment, navigate)?.catch(console.error);
+            successHandler(payment, navigate)?.catch(reportCaughtException('browser.components.payment_handler'));
         } else if (payment.method === PaymentMethod.Unknown) {
             // For now we go to DirectDebit
-            successHandler(payment, navigate)?.catch(console.error);
+            successHandler(payment, navigate)?.catch(reportCaughtException('browser.components.payment_handler'));
         } else {
             if (payment.status === PaymentStatus.Succeeded) {
-                successHandler(payment, navigate)?.catch(console.error);
+                successHandler(payment, navigate)?.catch(reportCaughtException('browser.components.payment_handler'));
             } else {
                 Toast.fromError($t('%1WW')).show();
             }

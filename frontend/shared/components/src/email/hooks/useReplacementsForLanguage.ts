@@ -1,3 +1,5 @@
+import { reportException } from '@stamhoofd/common-errors';
+import { isModuleImportError } from '@stamhoofd/frontend-notifications/isModuleImportError';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import type { Replacement } from '@stamhoofd/structures';
 import type { Language } from '@stamhoofd/types/Language';
@@ -46,6 +48,7 @@ async function buildForLanguage(language: Language | null, build: () => Replacem
         return I18nController.getI18n().runWithLocale(locale, build);
     } catch (e) {
         // A language without messages: keep the values in the interface language
+        if (e instanceof Error && !isModuleImportError(e)) void reportException('browser.email.load_replacement_locale', e);
         console.error('Failed to load locale for language', language, e);
         return base;
     }

@@ -61,6 +61,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import LoadingBoxTransition from '#containers/LoadingBoxTransition.vue';
 import { useAppContext } from '#context/appContext.ts';
@@ -197,7 +198,7 @@ function selectDefaultTab() {
     isEventsTab.value = false;
     isCheckingEvents.value = !!selectedOrganization.value && eventsEnabled.value && tree.value.categories.length === 0;
     if (isCheckingEvents.value) {
-        checkForEvents().catch(console.error);
+        checkForEvents().catch(reportCaughtException('browser.components.choose_group_for_member_view'));
     }
 }
 
@@ -214,6 +215,7 @@ async function checkForEvents() {
         hasEvents = results.length > 0;
     } catch (e) {
         // Fall back to the groups tab
+        reportBrowserException('browser.components.choose_group_for_member_view', e);
         console.error(e);
     }
 

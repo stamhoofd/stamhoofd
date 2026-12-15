@@ -1,3 +1,4 @@
+import { reportBrowserException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { PartialWithoutMethods } from '@stamhoofd/common-encoding';
 import type {
     SGVAdres,
@@ -140,6 +141,7 @@ export class SGVSyncReport {
                 }
             } catch (e) {
                 console.error('Report failed for item', item);
+                reportBrowserException('browser.sgv.sgv_sync_report', e);
                 console.error(e);
             }
         }

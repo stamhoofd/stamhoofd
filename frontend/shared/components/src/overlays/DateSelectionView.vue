@@ -52,6 +52,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { useDismiss, usePop } from '@stamhoofd/browser-navigation';
 import { Formatter } from '@stamhoofd/utility';
 import { DateTime } from 'luxon';
@@ -210,7 +211,7 @@ function generateDays(dateTime: DateTime) {
 
 function clear() {
     props.setDate(null);
-    pop()?.catch(console.error);
+    pop()?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 function setDateValue(dateTime: DateTime) {
@@ -219,7 +220,7 @@ function setDateValue(dateTime: DateTime) {
 
 function setToday() {
     setDateValue(DateTime.now());
-    pop()?.catch(console.error);
+    pop()?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 function nextMonth() {
@@ -233,7 +234,7 @@ function previousMonth() {
 function onSelect(day: { value: DateTime; selected: boolean }) {
     day.selected = true;
     setDateValue(day.value);
-    pop()?.catch(console.error);
+    pop()?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 const nowYear = computed(() => {

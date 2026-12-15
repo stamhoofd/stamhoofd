@@ -111,6 +111,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
@@ -252,7 +253,7 @@ function download(file: File) {
 }
 
 onMounted(() => {
-    load().catch(console.error);
+    load().catch(reportCaughtException('browser.components.judicial_record_review_view'));
 });
 
 /**

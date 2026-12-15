@@ -1,3 +1,4 @@
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { LoadComponent } from '#containers/AsyncComponent';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { RecipientChooseOneOption } from '#email/EmailView.vue';
@@ -149,6 +150,7 @@ export class RegistrationActionBuilder {
             const periods = list.organizationPeriods.filter(p => !p.period.locked);
             this.resolvedPeriods = periods.length > 0 ? periods : fallback;
         } catch (e) {
+            reportBrowserException('browser.components.registration_action_builder', e);
             console.error('Failed to load organization registration periods', e);
             this.resolvedPeriods = fallback;
         }
@@ -213,7 +215,7 @@ export class RegistrationActionBuilder {
                 enabled: () => this.hasWrite,
                 handler: (registrations: PlatformRegistration[]) => {
                     if (registrations.length) {
-                        presentEditMember({ member: registrations[0].member, present: this.present, context: this.context }).catch(console.error);
+                        presentEditMember({ member: registrations[0].member, present: this.present, context: this.context }).catch(reportCaughtException('browser.components.registration_action_builder'));
                     }
                 },
             }),
@@ -227,7 +229,7 @@ export class RegistrationActionBuilder {
                 enabled: () => this.context.auth.hasFullAccess(),
                 handler: (registrations: PlatformRegistration[]) => {
                     if (registrations.length) {
-                        presentEditResponsibilities({ member: registrations[0].member, present: this.present }).catch(console.error);
+                        presentEditResponsibilities({ member: registrations[0].member, present: this.present }).catch(reportCaughtException('browser.components.registration_action_builder'));
                     }
                 },
             }),
@@ -660,7 +662,7 @@ export class RegistrationActionBuilder {
         const displayedComponent = await LoadComponent(() => import(/* webpackChunkName: "SMSView" */ '#views/SMSView.vue'), {
             members: getUniqueMembersFromRegistrations(registrations).map(pm => pm.member),
         });
-        this.present(displayedComponent.setDisplayStyle('popup')).catch(console.error);
+        this.present(displayedComponent.setDisplayStyle('popup')).catch(reportCaughtException('browser.navigation.present'));
     }
 
     async openMail(selection: TableActionSelection<PlatformRegistration>) {

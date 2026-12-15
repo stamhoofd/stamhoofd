@@ -72,6 +72,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import ExternalOrganizationContainer from '#containers/ExternalOrganizationContainer.vue';
 import EventInfoTable from '#events/components/EventInfoTable.vue';
 import { useExternalOrganization } from '#groups/hooks/useExternalOrganization.ts';
@@ -176,13 +177,13 @@ function setOrganization(o: Organization) {
     groupOrganization.value = o as any;
 
     // Delay loading webshop, because we can often find the webshop inside the organization
-    loadWebshop().catch(console.error);
+    loadWebshop().catch(reportCaughtException('browser.components.event_view'));
 }
 
 onMounted(() => {
     if (!props.event.organizationId) {
         // Load webshop, as we won't loado the group organization
-        loadWebshop().catch(console.error);
+        loadWebshop().catch(reportCaughtException('browser.components.event_view'));
     }
 });
 
@@ -220,6 +221,7 @@ async function loadWebshop() {
         });
         loadedWebshop.value = response.data;
     } catch (e) {
+        reportBrowserException('browser.components.event_view', e);
         console.error('Failed to load webshop', e);
     }
     loadingWebshop.value = false;

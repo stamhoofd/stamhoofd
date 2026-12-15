@@ -1,3 +1,4 @@
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue';
 
 export function useInterval(method: (data: { stop: () => void }) => unknown, ms: number) {
@@ -16,6 +17,7 @@ export function useInterval(method: (data: { stop: () => void }) => unknown, ms:
         try {
             await method(data);
         } catch (e) {
+            reportBrowserException('browser.interval.callback', e);
             console.error('Error in useInterval', e);
         }
         running.value = false;
@@ -27,7 +29,7 @@ export function useInterval(method: (data: { stop: () => void }) => unknown, ms:
         }
         console.log('Starting interval', ms);
         interval = setInterval(() => {
-            handler().catch(console.error);
+            handler().catch(reportCaughtException('browser.interval.handler'));
         }, ms);
     }
 

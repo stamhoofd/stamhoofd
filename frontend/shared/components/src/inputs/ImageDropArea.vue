@@ -46,6 +46,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportBrowserException } from '#errors/reportCaughtException';
 import type { Image, ResolutionRequest } from '@stamhoofd/structures';
 import { ref } from 'vue';
 
@@ -92,6 +93,7 @@ async function uploadFile(file: File) {
     try {
         modelValue.value = await upload(file);
     } catch (e) {
+        reportBrowserException('browser.components.image_drop_area', e);
         console.error(e);
         errorBox.value = new ErrorBox(e);
     }

@@ -242,6 +242,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { ErrorBox } from '#errors/ErrorBox';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import { useErrors } from '#errors/useErrors';
@@ -674,7 +675,7 @@ async function save() {
             props.payment.deepSet(savedPayment);
         }
 
-        GlobalEventBus.sendEvent('paymentPatch', props.payment).catch(console.error);
+        GlobalEventBus.sendEvent('paymentPatch', props.payment).catch(reportCaughtException('browser.application.event_listener'));
 
         if (isOnlineRefund.value) {
             if (props.payment.isPending) {

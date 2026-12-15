@@ -31,6 +31,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { useIsMobile } from '#hooks/useIsMobile.ts';
 import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
 import { Formatter } from '@stamhoofd/utility';
@@ -569,7 +570,7 @@ function openContextMenu(autoDismiss = true) {
             displayedComponent = null;
         },
     });
-    present(newDisplayedComponent.setDisplayStyle('overlay')).catch(console.error);
+    present(newDisplayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
     displayedComponent = newDisplayedComponent;
 }
 

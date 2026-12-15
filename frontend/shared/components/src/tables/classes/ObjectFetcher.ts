@@ -1,6 +1,13 @@
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { LimitedFilteredRequest, SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import { CountFilteredRequest } from '@stamhoofd/structures';
+
+/**
+ * Handle a detached page fetch. The fetcher has already applied its error state
+ * or retry policy; ordinary request failures remain local.
+ */
+export const reportPageFetchFailure = reportCaughtException('browser.table.page_fetch');
 
 export interface ObjectFetcher<O> {
     extendSort?(list: SortList): SortList;
@@ -102,6 +109,7 @@ export async function fetchAll<T>(initialRequest: LimitedFilteredRequest, object
                 }
             }).catch((e: unknown) => {
                 // Progress is optional, so a failing count should not stop fetching
+                reportBrowserException('browser.table.count_progress', e);
                 console.error(e);
             });
         }

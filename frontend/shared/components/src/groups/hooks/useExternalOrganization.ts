@@ -1,3 +1,4 @@
+import { reportCaughtException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
@@ -62,7 +63,7 @@ export function useExternalOrganization(organizationId: Ref<string | null>, orga
     function check() {
         if (organizationId.value && (!externalOrganization.value || externalOrganization.value.id !== organizationId.value)) {
             // Start loading
-            loadOrganization().catch(console.error);
+            loadOrganization().catch(reportCaughtException('browser.components.use_external_organization'));
         }
     }
 

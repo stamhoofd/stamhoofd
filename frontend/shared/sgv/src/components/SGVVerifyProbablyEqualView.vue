@@ -69,6 +69,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import {
     useCanDismiss,
     useCanPop,
@@ -95,7 +96,7 @@ const canDismiss = useCanDismiss();
 const canPop = useCanPop();
 
 function cancel() {
-    dismiss({ force: true }).catch(console.error);
+    dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));
 }
 
 function goNext() {
@@ -103,7 +104,7 @@ function goNext() {
     didVerify.value = true;
     dismiss({ force: true })
         .then(() => props.onVerified(props.matches))
-        .catch(console.error);
+        .catch(reportCaughtException('browser.navigation.dismiss'));
 }
 
 onBeforeUnmount(() => {

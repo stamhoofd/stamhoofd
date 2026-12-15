@@ -28,6 +28,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import LoadingBoxTransition from '#containers/LoadingBoxTransition.vue';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
@@ -132,7 +133,7 @@ watch(enabledOptions, (options) => {
 organizationManager.value.loadPeriods(false, true, owner).then((p) => {
     periods.value = p;
     loading.value = false;
-}).catch(console.error);
+}).catch(reportCaughtException('browser.components.groups_input'));
 
 watchEffect(() => {
     if (model.value !== null) {

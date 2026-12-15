@@ -1,3 +1,4 @@
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { LoadComponent } from '#containers/AsyncComponent';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useContext } from '#hooks/useContext.ts';
@@ -535,11 +536,11 @@ export class MemberActionBuilder {
     }
 
     editResponsibilities(member: PlatformMember) {
-        presentEditResponsibilities({ member, present: this.present }).catch(console.error);
+        presentEditResponsibilities({ member, present: this.present }).catch(reportCaughtException('browser.components.member_action_builder'));
     }
 
     editMember(member: PlatformMember) {
-        presentEditMember({ member, present: this.present, context: this.context }).catch(console.error);
+        presentEditMember({ member, present: this.present, context: this.context }).catch(reportCaughtException('browser.components.member_action_builder'));
     }
 
     /** Resolve (and cache) the organization periods */
@@ -563,6 +564,7 @@ export class MemberActionBuilder {
             const periods = list.organizationPeriods.filter(p => !p.period.locked);
             this.resolvedPeriods = periods.length > 0 ? periods : fallback;
         } catch (e) {
+            reportBrowserException('browser.components.member_action_builder', e);
             console.error('Failed to load organization registration periods', e);
             this.resolvedPeriods = fallback;
         }
@@ -825,7 +827,7 @@ export class MemberActionBuilder {
         const displayedComponent = await LoadComponent(() => import(/* webpackChunkName: "SMSView" */ '#views/SMSView.vue'), {
             members: members.map(pm => pm.member),
         });
-        this.present(displayedComponent.setDisplayStyle('popup')).catch(console.error);
+        this.present(displayedComponent.setDisplayStyle('popup')).catch(reportCaughtException('browser.navigation.present'));
     }
 
     // Action implementations
@@ -1257,7 +1259,7 @@ export async function presentEditResponsibilities({ member, present }: { member:
                 saveHandler: async ({ dismiss }: NavigationActions) => {
                     Toast.success($t('%ZeU', { firstName: member.patchedMember.firstName })).show();
                     await dismiss({ force: true });
-                    GlobalEventBus.sendEvent('members-responsibilities-changed', [member]).catch(console.error);
+                    GlobalEventBus.sendEvent('members-responsibilities-changed', [member]).catch(reportCaughtException('browser.application.event_listener'));
                 },
             }),
         ],
@@ -1300,7 +1302,7 @@ export async function presentDeleteMembers({ members, present, platformFamilyMan
                     }
 
                     await platformFamilyManager.isolatedPatch(members, patch);
-                    GlobalEventBus.sendEvent('members-deleted', members).catch(console.error);
+                    GlobalEventBus.sendEvent('members-deleted', members).catch(reportCaughtException('browser.application.event_listener'));
 
                     Toast.success(
                         members.length === 1 ? $t('%14q') : $t('%14r', { count: members.length }),
@@ -1420,7 +1422,7 @@ export async function inviteMembersForGroup({ members, group, context, owner, we
                 groupIds: new Set([group.id]),
                 // the members table should only be refreshed if the items were fetched from the server because the reference of the items will be different then the objects of the rows, therefore setting the invitations will not update the column with invitations
                 origin: wereItemsFetched ? 'members-table-async' : 'members-table-sync',
-            }).catch(console.error);
+            }).catch(reportCaughtException('browser.application.event_listener'));
         }
 
         const successMessage = responseInvitations.length === 1
@@ -1428,6 +1430,7 @@ export async function inviteMembersForGroup({ members, group, context, owner, we
             : $t('%Zeh', { count: responseInvitations.length });
         new Toast(successMessage, 'success green').show();
     } catch (e) {
+        reportBrowserException('browser.components.member_action_builder', e);
         console.error(e);
         Toast.fromError(e).show();
         return;
@@ -1472,8 +1475,9 @@ export async function deleteInvitationsForMembers({ members, group, context, own
         RegistrationInvitationEventBus.sendEvent('updated', {
             groupIds: new Set([group.id]),
             origin: wereItemsFetched ? 'members-table-async' : 'members-table-sync',
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.application.event_listener'));
     } catch (e) {
+        reportBrowserException('browser.components.member_action_builder', e);
         console.error(e);
         Toast.fromError(e).show();
         return;

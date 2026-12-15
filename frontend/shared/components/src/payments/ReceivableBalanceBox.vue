@@ -158,6 +158,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import LoadingBoxTransition from '#containers/LoadingBoxTransition.vue';
 import { useAppContext } from '#context/appContext.ts';
 import { ErrorBox } from '#errors/ErrorBox.ts';
@@ -293,7 +294,7 @@ async function reload() {
 // Listen for patches in payments
 GlobalEventBus.addListener(owner, 'paymentPatch', async () => {
     // Reload members and family
-    reloadFamily().catch(console.error);
+    reloadFamily().catch(reportCaughtException('browser.components.receivable_balance_box'));
 
     await reload();
 });

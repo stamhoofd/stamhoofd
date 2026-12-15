@@ -57,6 +57,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useAppContext } from '#context/appContext.ts';
 import { useEventsObjectFetcher } from '#fetchers/useEventsObjectFetcher.ts';
@@ -282,7 +283,7 @@ async function addEvent(template?: Event) {
                 isNew: true,
                 callback: () => {
                     fetcher.reset();
-                    onClickEvent(event).catch(console.error);
+                    onClickEvent(event).catch(reportCaughtException('browser.components.manage_events_view'));
                     if (organization.value) {
                         organization.value.hasFutureEvents = true;
                     }

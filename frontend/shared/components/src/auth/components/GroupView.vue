@@ -188,6 +188,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useGroupsObjectFetcher } from '#fetchers/useGroupsObjectsFetcher.ts';
 import { useFinancialSupportSettings } from '#groups/hooks/useFinancialSupportSettings.ts';
@@ -528,7 +529,7 @@ const fetcher = useGroupsObjectFetcher(undefined, {
 });
 
 onMounted(() => {
-    loadGroups().catch(console.error);
+    loadGroups().catch(reportCaughtException('browser.components.group_view'));
 });
 
 async function loadGroups() {

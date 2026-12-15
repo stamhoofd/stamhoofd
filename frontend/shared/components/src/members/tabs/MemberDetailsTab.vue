@@ -25,6 +25,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { useIsMobile } from '#hooks/useIsMobile.ts';
 import { useLoadFamily } from '#members/hooks/useLoadFamily.ts';
 import type { PlatformMember } from '@stamhoofd/structures';
@@ -52,6 +53,6 @@ const props = defineProps<{
 const loadFamily = useLoadFamily();
 
 onMounted(() => {
-    loadFamily(props.member, { shouldRetry: true }).catch(console.error);
+    loadFamily(props.member, { shouldRetry: true }).catch(reportCaughtException('browser.components.member_details_tab'));
 });
 </script>

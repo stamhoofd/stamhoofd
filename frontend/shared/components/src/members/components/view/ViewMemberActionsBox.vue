@@ -40,6 +40,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, useDismiss, usePresent } from '@stamhoofd/browser-navigation';
@@ -89,7 +90,7 @@ async function deleteMember() {
                     patch.addDelete(member.id);
 
                     await platformFamilyManager.isolatedPatch([member], patch);
-                    GlobalEventBus.sendEvent('members-deleted', [member]).catch(console.error);
+                    GlobalEventBus.sendEvent('members-deleted', [member]).catch(reportCaughtException('browser.application.event_listener'));
 
                     Toast.success(
                         $t('%15D', {

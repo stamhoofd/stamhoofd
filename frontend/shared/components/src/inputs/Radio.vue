@@ -11,6 +11,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { computed, nextTick, useSlots, useTemplateRef } from 'vue';
 
 const model = defineModel<any>();
@@ -46,7 +47,7 @@ const radioButtonValue = computed({
                     radio.value.checked = (model.value === props.value);
                 }
             }
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.components.radio'));
     },
 });
 </script>

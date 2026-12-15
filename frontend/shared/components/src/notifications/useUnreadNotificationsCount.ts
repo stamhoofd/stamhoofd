@@ -1,3 +1,4 @@
+import { reportException } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import { computed, reactive } from 'vue';
 import { useUser } from '#hooks/useUser.ts';
@@ -37,6 +38,7 @@ export function useUnreadNotificationsCount() {
                 unreadCounts.set(userId, await fetchUnreadCount());
             } catch (e) {
                 if (!Request.isAbortError(e)) {
+                    void reportException('browser.notifications.unread_count', e);
                     console.error(e);
                 }
             } finally {

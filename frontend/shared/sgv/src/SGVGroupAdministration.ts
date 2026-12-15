@@ -1,4 +1,4 @@
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import type {
     RequestInitializer,
     RequestMiddleware,
@@ -779,6 +779,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
                 body: issue,
             });
         } catch (e) {
+            void reportException('browser.sgv.report_issue', e);
             console.error('Failed to report issue', issue, e);
         }
     }

@@ -61,6 +61,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { useShow } from '@stamhoofd/browser-navigation';
 import { MFAManager } from '@stamhoofd/frontend-application/MFAManager';
 import type { TOTPSetupResponse } from '@stamhoofd/structures';
@@ -110,7 +111,7 @@ onMounted(() => {
     if (!showQRCode) {
         return;
     }
-    generateQRCode().catch(console.error);
+    generateQRCode().catch(reportCaughtException('browser.components.setup_totpview'));
 });
 
 async function generateQRCode() {

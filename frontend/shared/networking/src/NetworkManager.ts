@@ -1,4 +1,5 @@
 import type { SimpleErrors } from '@stamhoofd/common-errors';
+import { reportException } from '@stamhoofd/common-errors';
 import type { Request, RequestMiddleware } from '@stamhoofd/common-networking';
 import { Server } from '@stamhoofd/common-networking';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -96,6 +97,7 @@ export class NetworkManagerStatic implements RequestMiddleware {
                 getNetworkingConfiguration().onClientUpdateRequired(error);
             }
         } catch (e) {
+            void reportException('browser.network.client_update_required', e);
             console.error(e);
         }
 

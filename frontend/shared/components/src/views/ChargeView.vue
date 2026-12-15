@@ -58,6 +58,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { useAppContext } from '#context/appContext.ts';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import { useErrors } from '#errors/useErrors.ts';
@@ -109,7 +110,7 @@ count(props.filter)
             selectionCount.value = result;
         }
     })
-    .catch(console.error);
+    .catch(reportCaughtException('browser.components.charge_view'));
 
 const selectionCount = ref<number | null>(null);
 const organization = useOrganization();

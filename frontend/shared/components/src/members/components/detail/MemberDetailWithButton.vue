@@ -26,6 +26,7 @@
 </template>
 
 <script setup lang="ts" generic="T extends string | string[]">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import Spinner from '#Spinner.vue';
 import { computed, ref } from 'vue';
 const props = defineProps<{ label?: string; value: T; icon: string; color?: string; loading?: boolean; onClick?: () => Promise<void> }>();
@@ -40,7 +41,7 @@ function clickHandler() {
     const onDelete = props.onClick;
     if (onDelete) {
         isLoading.value = true;
-        onDelete().catch(console.error).finally(() => isLoading.value = false);
+        onDelete().catch(reportCaughtException('browser.components.member_detail_with_button')).finally(() => isLoading.value = false);
     }
 }
 </script>

@@ -226,6 +226,7 @@
 </template>
 
 <script lang="ts" setup generic="T extends ObjectWithRecords">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import { useErrors } from '#errors/useErrors.ts';
@@ -622,7 +623,7 @@ function addChoice() {
         saveHandler: (patch: PatchableArrayAutoEncoder<RecordChoice>) => {
             addChoicesPatch(patch);
         },
-    }).setDisplayStyle('popup')).catch(console.error);
+    }).setDisplayStyle('popup')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 async function save() {
@@ -657,7 +658,7 @@ async function save() {
     }
 
     props.saveHandler(arrayPatch);
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 async function deleteMe() {
@@ -672,7 +673,7 @@ async function deleteMe() {
 
     if (props.isNew) {
         // do nothing
-        pop({ force: true })?.catch(console.error);
+        pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
         return;
     }
 
@@ -680,7 +681,7 @@ async function deleteMe() {
     arrayPatch.addDelete(props.record.id);
 
     props.saveHandler(arrayPatch);
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 const shouldNavigateAway = async () => {
@@ -696,7 +697,7 @@ const shouldNavigateAway = async () => {
 function openPreview() {
     present(AsyncComponent(() => import('./components/PreviewRecordView.vue'), {
         record: patchedRecord,
-    }).setDisplayStyle('popup')).catch(console.error);
+    }).setDisplayStyle('popup')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 defineExpose({

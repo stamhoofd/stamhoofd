@@ -1,3 +1,4 @@
+import { reportCaughtException } from '#errors/reportCaughtException';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { MembersBlob, OrganizationRegistrationPeriod } from '@stamhoofd/structures';
 
@@ -26,7 +27,7 @@ export function updateContextFromMembersBlob(context: SessionContext, blob: Memb
             if (userMemberId !== newUserMemberId) {
                 // The user has been associated with a different member, we need to update our session data
                 // permissions might have changed
-                context.updateData(true, false, false).catch(console.error);
+                context.updateData(true, false, false).catch(reportCaughtException('browser.components.update_context_from_members_blob'));
             }
         }
     }

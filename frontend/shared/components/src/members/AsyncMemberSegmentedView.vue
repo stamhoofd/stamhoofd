@@ -5,6 +5,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { useDismiss } from '@stamhoofd/browser-navigation';
 import type { PlatformMember } from '@stamhoofd/structures';
 import { PlatformFamily } from '@stamhoofd/structures';
@@ -39,8 +40,9 @@ async function fetchMember(id: string): Promise<PlatformMember> {
 fetchMember(props.memberId)
     .then(m => member.value = m)
     .catch((error) => {
+        reportBrowserException('browser.components.async_member_segmented_view', error);
         console.error(error);
         Toast.error($t('%1U7')).show();
-        dismiss().catch(console.error);
+        dismiss().catch(reportCaughtException('browser.navigation.dismiss'));
     });
 </script>

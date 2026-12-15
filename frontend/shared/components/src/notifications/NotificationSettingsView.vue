@@ -37,6 +37,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { NotificationChannel, NotificationChannelHelper } from '@stamhoofd/structures/notifications/NotificationChannel.js';
 import { NotificationPreference } from '@stamhoofd/structures/notifications/NotificationPreference.js';
 import type { NotificationType } from '@stamhoofd/structures/notifications/NotificationType.js';
@@ -71,7 +72,7 @@ const types = computed(() => {
 });
 
 onMounted(() => {
-    loadPreferences().catch(console.error);
+    loadPreferences().catch(reportCaughtException('browser.components.notification_settings_view'));
 });
 
 async function loadPreferences() {
@@ -102,7 +103,7 @@ function isEnabled(type: NotificationType, channel: NotificationChannel) {
 
 function setEnabled(type: NotificationType, channel: NotificationChannel, enabled: boolean) {
     pending.value.set(getKey(type, channel), NotificationPreference.create({ type, channel, enabled }));
-    save().catch(console.error);
+    save().catch(reportCaughtException('browser.components.notification_settings_view'));
 }
 
 async function save() {

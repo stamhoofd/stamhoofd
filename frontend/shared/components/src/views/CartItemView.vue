@@ -189,6 +189,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useCanDismiss, useDismiss, usePresent, useShow } from '@stamhoofd/browser-navigation';
 import type { CartItem, Checkout, PatchAnswers, ProductDateRange, Webshop } from '@stamhoofd/structures';
@@ -362,6 +363,7 @@ async function validate() {
             await validateUitpasNumbers(props.cartItem, context.value.optionalAuthenticatedServer, owner);
         }
     } catch (e) {
+        reportBrowserException('browser.components.cart_item_view', e);
         console.error(e);
         errors.errorBox = new ErrorBox(e);
         return false;
@@ -411,6 +413,7 @@ async function addToCart() {
             canDismiss: canDismiss.value,
         });
     } catch (e) {
+        reportBrowserException('browser.components.cart_item_view', e);
         console.error(e);
         errors.errorBox = new ErrorBox(e);
         loading.value = false;
@@ -435,14 +438,14 @@ function chooseSeats() {
                 component,
             ],
             modalDisplayStyle: 'sheet',
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.navigation.present'));
     } else {
         // Sheet
         show({
             components: [
                 component,
             ],
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.navigation.show'));
     }
 }
 

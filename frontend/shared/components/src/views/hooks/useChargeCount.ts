@@ -1,3 +1,4 @@
+import { reportBrowserException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
 import { useContext } from '#hooks/useContext.ts';
@@ -25,6 +26,7 @@ export function useChargeCount(path: string) {
 
             return response.data.count;
         } catch (error) {
+            reportBrowserException('browser.components.use_charge_count', error);
             console.error(error);
         }
 

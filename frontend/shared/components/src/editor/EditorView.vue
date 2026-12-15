@@ -105,6 +105,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import type { Image, Replacement } from '@stamhoofd/structures';
 import { EditorSmartButton, EditorSmartVariable, ResolutionRequest } from '@stamhoofd/structures';
 import type { Content, JSONContent } from '@tiptap/core';
@@ -447,7 +448,7 @@ async function openTextStyles(event: MouseEvent) {
             }),
         ],
     ]);
-    menu.show({ button: event.currentTarget as any, yPlacement: 'top' }).catch(console.error);
+    menu.show({ button: event.currentTarget as any, yPlacement: 'top' }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 
 watch(() => props.replacements, (newReplacements, oldReplacements) => {
@@ -569,7 +570,7 @@ async function showSmartVariableMenu(event: MouseEvent) {
                 ]
             : []),
     ]);
-    menu.show({ button: event.currentTarget as any, yPlacement: 'top' }).catch(console.error);
+    menu.show({ button: event.currentTarget as any, yPlacement: 'top' }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 
 defineExpose({

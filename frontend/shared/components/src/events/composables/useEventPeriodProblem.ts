@@ -1,3 +1,4 @@
+import { reportBrowserException } from '#errors/reportCaughtException';
 import { useFetchOrganizationRegistrationPeriods } from '#hooks/networking/useFetchOrganizationRegistrationPeriods';
 import type { Organization } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
@@ -72,6 +73,7 @@ export function useEventPeriodProblem(organization: Ref<Organization | null>, st
                 problem.value = result;
             }
         } catch (e) {
+            reportBrowserException('browser.components.use_event_period_problem', e);
             console.error(e);
 
             if (count === checkCount) {

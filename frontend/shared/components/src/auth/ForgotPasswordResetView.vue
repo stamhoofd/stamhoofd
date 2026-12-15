@@ -49,6 +49,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { ComponentWithProperties, NavigationController, useDismiss, usePresent, useShow } from '@stamhoofd/browser-navigation';
 import EmailInput from '#inputs/EmailInput.vue';
@@ -126,11 +127,11 @@ const buttonText = computed(() => hasAccount.value ? $t('%uu') : $t('%ur'));
 onMounted(() => {
     if (!props.token) {
         new Toast($t('%EF'), 'error red').show();
-        dismiss({ force: true }).catch(console.error);
+        dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));
         return;
     }
 
-    trade().catch(console.error);
+    trade().catch(reportCaughtException('browser.components.forgot_password_reset_view'));
 });
 
 async function trade() {
@@ -174,7 +175,7 @@ async function trade() {
     } catch (e) {
         errorBox.value = new ErrorBox(e);
         new Toast($t('%uv'), 'error red').show();
-        dismiss({ force: true }).catch(console.error);
+        dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));
     }
 }
 

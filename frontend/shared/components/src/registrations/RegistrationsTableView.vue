@@ -35,6 +35,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import type { ComponentExposed } from '#VueGlobalHelper.ts';
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
 import { useAppContext } from '#context/appContext.ts';
@@ -420,7 +421,7 @@ async function createActions(): Promise<void> {
     actions.value = results;
 }
 
-createActions().catch(console.error);
+createActions().catch(reportCaughtException('browser.components.registrations_table_view'));
 
 if (waitingList.value) {
     useRegistrationInvitationEventListener('updated', async (value) => {

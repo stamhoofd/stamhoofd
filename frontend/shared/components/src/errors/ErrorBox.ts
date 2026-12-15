@@ -1,3 +1,4 @@
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { isSimpleError, isSimpleErrors, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 
 import { ViewportHelper } from '../ViewportHelper';
@@ -109,7 +110,7 @@ export class ErrorBox {
 
         window.setTimeout(() => {
             this._didSignal = false;
-            GlobalEventBus.sendEvent(this.updateEvent, undefined).catch(console.error);
+            GlobalEventBus.sendEvent(this.updateEvent, undefined).catch(reportCaughtException('browser.application.event_listener'));
         }, 150);
     }
 }

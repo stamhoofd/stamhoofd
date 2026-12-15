@@ -1,4 +1,5 @@
 import { useFocused } from '@stamhoofd/browser-navigation';
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, watch } from 'vue';
 
 export function useVisibilityChange(
@@ -48,14 +49,14 @@ export function useVisibilityChange(
             console.log('[useVisibilityChange] visible');
             const result = callback();
             if (result instanceof Promise) {
-                result.catch(console.error);
+                result.catch(reportCaughtException('browser.visibility.show'));
             }
         } else {
             console.log('[useVisibilityChange] hidden');
             if (onHide) {
                 const result = onHide();
                 if (result instanceof Promise) {
-                    result.catch(console.error);
+                    result.catch(reportCaughtException('browser.visibility.hide'));
                 }
             }
         }

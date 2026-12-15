@@ -1,3 +1,4 @@
+import { reportBrowserException } from '#errors/reportCaughtException';
 import { usePresent } from '@stamhoofd/browser-navigation';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { useFetchOrganizationRegistrationPeriods } from '#hooks/networking/useFetchOrganizationRegistrationPeriods';
@@ -92,6 +93,7 @@ export class RegistrationsActionBuilder {
             const periods = list.organizationPeriods.filter(p => !p.period.locked);
             this.resolvedPeriods = periods.length > 0 ? periods : fallback;
         } catch (e) {
+            reportBrowserException('browser.components.registrations_action_builder', e);
             console.error('Failed to load organization registration periods', e);
             this.resolvedPeriods = fallback;
         }

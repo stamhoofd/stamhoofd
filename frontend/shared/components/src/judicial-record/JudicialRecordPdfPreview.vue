@@ -16,6 +16,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import PdfViewer from '@stamhoofd/frontend-pdf-viewer/PdfViewer.vue';
 import { ref, useTemplateRef } from 'vue';
 import { useKeyDown } from '../hooks/useKeyDown';
@@ -66,7 +67,7 @@ function showMenu(event: MouseEvent) {
         return;
     }
     event.preventDefault();
-    new ContextMenu([props.fileMenuItems]).show({ clickEvent: event }).catch(console.error);
+    new ContextMenu([props.fileMenuItems]).show({ clickEvent: event }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 </script>
 

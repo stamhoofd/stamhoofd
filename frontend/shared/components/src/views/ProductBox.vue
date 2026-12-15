@@ -36,6 +36,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { ComponentWithProperties, NavigationController, useCanDismiss, usePresent, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { useDismiss } from '@stamhoofd/browser-navigation';
@@ -101,6 +102,7 @@ function onClicked() {
         try {
             cartItem.refresh(props.webshop);
         } catch (e) {
+            reportBrowserException('browser.components.product_box', e);
             console.error(e);
 
             // Not recoverable
@@ -117,7 +119,7 @@ function onClicked() {
             webshop: props.webshop,
             checkout: props.checkout,
             saveHandler: props.saveHandler,
-        })).catch(console.error);
+        })).catch(reportCaughtException('browser.navigation.show'));
     } else {
         present({
             components: [
@@ -133,7 +135,7 @@ function onClicked() {
                 }),
             ],
             modalDisplayStyle: 'sheet',
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.navigation.present'));
     }
 }
 

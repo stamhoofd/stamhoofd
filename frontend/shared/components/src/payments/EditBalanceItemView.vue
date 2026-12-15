@@ -181,6 +181,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import { useErrors } from '#errors/useErrors.ts';
 import { useContext } from '#hooks/useContext.ts';
@@ -248,9 +249,9 @@ const invoices = ref([]) as Ref<Invoice[]>;
 const invoicesEnabled = computed(() => organization.value?.meta.invoicesEnabled ?? false);
 
 // Load mmeber on load
-loadMember().catch(console.error);
-loadFamilyFromUser().catch(console.error);
-loadInvoices().catch(console.error);
+loadMember().catch(reportCaughtException('browser.components.edit_balance_item_view'));
+loadFamilyFromUser().catch(reportCaughtException('browser.components.edit_balance_item_view'));
+loadInvoices().catch(reportCaughtException('browser.components.edit_balance_item_view'));
 
 const title = computed(() => {
     if (patchedBalanceItem.value.price < 0) {
@@ -386,7 +387,7 @@ async function viewAudit() {
 
 onMounted(() => {
     if (!hasPaymentsRelation(props.balanceItem)) {
-        reload().catch(console.error);
+        reload().catch(reportCaughtException('browser.components.edit_balance_item_view'));
     }
 });
 
@@ -465,7 +466,7 @@ async function doPatch(arr: PatchableArrayAutoEncoder<BalanceItem>) {
                 balanceItemWithPayments.value.deepSet(result.data[0]);
             }
         } else {
-            GlobalEventBus.sendEvent('balanceItemPatch', result.data[0]).catch(console.error);
+            GlobalEventBus.sendEvent('balanceItemPatch', result.data[0]).catch(reportCaughtException('browser.application.event_listener'));
         }
     }
 }
@@ -601,6 +602,7 @@ async function loadMember() {
             platform: platform.value,
         });
     } catch (e) {
+        reportBrowserException('browser.components.edit_balance_item_view', e);
         console.error(e);
         return;
     }
@@ -631,6 +633,7 @@ async function loadFamilyFromUser() {
             platform: platform.value,
         });
     } catch (e) {
+        reportBrowserException('browser.components.edit_balance_item_view', e);
         console.error(e);
         return;
     }

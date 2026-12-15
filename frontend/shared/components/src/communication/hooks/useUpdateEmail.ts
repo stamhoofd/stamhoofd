@@ -1,3 +1,4 @@
+import { reportBrowserException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -34,6 +35,7 @@ export function useUpdateEmail(email: EmailPreview | Ref<EmailPreview>) {
                 email.value = model;
             }
         } catch (e) {
+            reportBrowserException('browser.components.use_update_email', e);
             console.error(e);
             if (!Request.isNetworkError(e)) {
                 Toast.fromError(e).setHide(2000).show();

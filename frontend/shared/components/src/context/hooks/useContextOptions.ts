@@ -1,3 +1,4 @@
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { SessionManager } from '@stamhoofd/frontend-application/SessionManager';
 import type { AppType, Organization, User, UserWithMembers } from '@stamhoofd/structures';
@@ -256,25 +257,25 @@ export function useContextOptions() {
 
         switch (option.app) {
             case 'admin':
-                appNavigate(AppRoute.Admin).catch(console.error);
+                appNavigate(AppRoute.Admin).catch(reportCaughtException('browser.components.use_context_options'));
                 break;
             case 'dashboard':
                 if (org) {
-                    appNavigate(AppRoute.Dashboard, { properties: { organization: org } }).catch(console.error);
+                    appNavigate(AppRoute.Dashboard, { properties: { organization: org } }).catch(reportCaughtException('browser.components.use_context_options'));
                 }
                 break;
             case 'registration':
                 if (org || STAMHOOFD.singleOrganization) {
-                    appNavigate(AppRoute.OrgScopedRegistration, { properties: { organization: org } }).catch(console.error);
+                    appNavigate(AppRoute.OrgScopedRegistration, { properties: { organization: org } }).catch(reportCaughtException('browser.components.use_context_options'));
                 } else {
-                    appNavigate(AppRoute.UnscopedRegistration).catch(console.error);
+                    appNavigate(AppRoute.UnscopedRegistration).catch(reportCaughtException('browser.components.use_context_options'));
                 }
                 break;
             default: // 'auto'
                 if (org) {
-                    appNavigate(AppRoute.OrgScopedAuto, { properties: { organization: org } }).catch(console.error);
+                    appNavigate(AppRoute.OrgScopedAuto, { properties: { organization: org } }).catch(reportCaughtException('browser.components.use_context_options'));
                 } else {
-                    appNavigate(AppRoute.UnscopedAuto).catch(console.error);
+                    appNavigate(AppRoute.UnscopedAuto).catch(reportCaughtException('browser.components.use_context_options'));
                 }
                 break;
         }

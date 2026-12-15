@@ -21,6 +21,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { computed, nextTick, useSlots, useTemplateRef } from 'vue';
 
 const model = defineModel<boolean>({ default: false });
@@ -59,7 +60,7 @@ const checkboxValue = computed({
                     checkbox.value.checked = model.value;
                 }
             }
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.components.checkbox'));
     },
 });
 

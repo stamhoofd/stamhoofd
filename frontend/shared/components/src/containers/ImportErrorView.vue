@@ -21,6 +21,7 @@
 <script setup lang="ts">
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { ComponentWithPropertiesInstance } from '@stamhoofd/browser-navigation';
+import { reportBrowserException } from '#errors/reportCaughtException';
 import { ref, shallowRef } from 'vue';
 
 import LoadingButton from '#navigation/LoadingButton.vue';
@@ -54,6 +55,7 @@ async function retry() {
             throw new Error('Unexpected load type');
         }
     } catch (e) {
+        reportBrowserException('browser.import.retry', e);
         console.error(e);
         new Toast($t('%1YJ'), 'error red').show();
     } finally {

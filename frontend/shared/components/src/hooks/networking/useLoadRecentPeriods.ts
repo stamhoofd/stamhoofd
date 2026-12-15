@@ -1,3 +1,4 @@
+import { reportException } from '@stamhoofd/common-errors';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { Sorter } from '@stamhoofd/utility';
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
@@ -23,6 +24,7 @@ export function useLoadRecentPeriods() {
 
             return periodsCopy;
         } catch (e) {
+            void reportException('browser.organization.load_recent_periods', e);
             console.error(e);
             Toast.fromError(e).show();
             return [];

@@ -18,6 +18,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException } from '#errors/reportCaughtException';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
@@ -131,6 +132,7 @@ function changedFile(event: Event) {
             model.value = response.data;
         })
         .catch((e) => {
+            reportBrowserException('browser.components.file_input', e);
             console.error(e);
             if (Request.isNetworkError(e)) {
                 e = new SimpleError({

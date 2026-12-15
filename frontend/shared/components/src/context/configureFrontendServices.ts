@@ -1,3 +1,4 @@
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { UrlHelper } from '@stamhoofd/browser-navigation';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -39,13 +40,13 @@ export function configureFrontendServices() {
                     visibleCheck: 'text',
                     visibleDownload: true,
                     installAutomatically: true,
-                }).catch(console.error);
+                }).catch(reportCaughtException('browser.components.configure_frontend_services'));
             }
         },
         onNewerVersion(latestVersion) {
             if (AppManager.shared.isNative) {
                 new Toast($t('%kt'), 'yellow download').setHide(null).show();
-                AppManager.shared.checkUpdates({ checkTimeout: 20 * 1000 }).catch(console.error);
+                AppManager.shared.checkUpdates({ checkTimeout: 20 * 1000 }).catch(reportCaughtException('browser.components.configure_frontend_services'));
             } else {
                 console.info('Received latest version: ', latestVersion, 'got', Version);
                 new Toast($t('%ku'), 'yellow download').setHide(null).show();

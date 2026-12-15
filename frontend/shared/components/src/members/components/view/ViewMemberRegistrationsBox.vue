@@ -42,6 +42,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useContext } from '#hooks/useContext.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
@@ -105,7 +106,7 @@ const hasDeleted = computed(() => {
 const dismiss = useDismiss();
 
 const fetchAllPeriods = useFetchAllRegistrationPeriods();
-fetchAllPeriods({ shouldRetry: true }).catch(console.error);
+fetchAllPeriods({ shouldRetry: true }).catch(reportCaughtException('browser.components.view_member_registrations_box'));
 
 const hasWrite = computed(() => {
     return !period.value.locked && auth.canAccessPlatformMember(props.member, PermissionLevel.Write);
@@ -173,7 +174,7 @@ async function editRegistration(registration: Registration, event: MouseEvent) {
     const el = event.currentTarget! as HTMLElement;
     const bounds = el.getBoundingClientRect();
 
-    const periods = await fetchOrganizationPeriods({ shouldRetry: true }).catch(console.error);
+    const periods = await fetchOrganizationPeriods({ shouldRetry: true }).catch(reportCaughtException('browser.components.view_member_registrations_box'));
     const selectedOrganizationRegistrationPeriod = periods ? periods.organizationPeriods.find(p => p.period.id === registration.group.periodId) : undefined;
     const actions = await builder.getActions({ selectedOrganizationRegistrationPeriod });
 

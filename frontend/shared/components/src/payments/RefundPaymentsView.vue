@@ -78,6 +78,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import { isSimpleError, isSimpleErrors, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
@@ -217,7 +218,7 @@ async function refund() {
             refundedIds.value.add(payment.id);
 
             for (const created of response.data) {
-                GlobalEventBus.sendEvent('paymentPatch', created).catch(console.error);
+                GlobalEventBus.sendEvent('paymentPatch', created).catch(reportCaughtException('browser.application.event_listener'));
             }
         } catch (e) {
             const message = isSimpleError(e) || isSimpleErrors(e) ? e.getHuman() : (e as Error).message;

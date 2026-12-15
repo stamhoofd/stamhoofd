@@ -40,6 +40,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { getLastActiveDescription } from '#auth/userActivity.ts';
 import { hasTwoFactor as usersHaveTwoFactor } from '#auth/twoFactor.ts';
 import { useImpersonation } from '#admins/hooks/useImpersonation.ts';
@@ -81,7 +82,7 @@ function showContextMenu(event: MouseEvent) {
             name: $t('%ZnL'),
             icon: 'eye',
             action: () => {
-                impersonate(props.user).catch(console.error);
+                impersonate(props.user).catch(reportCaughtException('browser.components.member_account_box'));
                 return true;
             },
         }));
@@ -104,6 +105,6 @@ function showContextMenu(event: MouseEvent) {
         actions,
         destructiveActions,
     ]);
-    menu.show({ clickEvent: event }).catch(console.error);
+    menu.show({ clickEvent: event }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 </script>

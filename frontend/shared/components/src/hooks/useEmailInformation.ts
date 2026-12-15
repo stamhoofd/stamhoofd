@@ -1,5 +1,6 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder } from '@stamhoofd/common-encoding';
+import { reportException } from '@stamhoofd/common-errors';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { EmailInformation } from '@stamhoofd/structures';
 import { Formatter, throttle } from '@stamhoofd/utility';
@@ -150,6 +151,7 @@ class EmailInformationManager {
             });
             return response.data;
         } catch (e) {
+            void reportException('browser.email.fetch_information', e);
             console.error(e);
         }
 

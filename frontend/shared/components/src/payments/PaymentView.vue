@@ -293,6 +293,7 @@
 
 <script lang="ts" setup>
 
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { useAppContext } from '#context/appContext.ts';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import { useErrors } from '#errors/useErrors.ts';
@@ -532,7 +533,7 @@ async function mark(status: PaymentStatus) {
             shouldRetry: false,
         });
         props.payment.deepSet(response.data[0]);
-        GlobalEventBus.sendEvent('paymentPatch', props.payment).catch(console.error);
+        GlobalEventBus.sendEvent('paymentPatch', props.payment).catch(reportCaughtException('browser.application.event_listener'));
         Toast.success($t('%Mb')).setHide(1000).show();
     } catch (e) {
         Toast.fromError(e).show();

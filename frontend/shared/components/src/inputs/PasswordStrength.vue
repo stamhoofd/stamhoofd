@@ -32,6 +32,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException } from '#errors/reportCaughtException';
 import { computed, ref, watch } from 'vue';
 
 import STInputBox from './STInputBox.vue';
@@ -54,6 +55,7 @@ watch(model, (val) => {
         return;
     }
     calculateStrength(val).catch((e) => {
+        reportBrowserException('browser.components.password_strength', e);
         console.error(e);
     });
 });

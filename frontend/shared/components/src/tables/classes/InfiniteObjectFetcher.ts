@@ -3,6 +3,7 @@ import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import { LimitedFilteredRequest, isEmptyFilter, isEqualFilter, mergeFilters } from '@stamhoofd/structures';
 import { onBeforeUnmount, reactive } from 'vue';
 import type { ObjectFetcher } from './ObjectFetcher';
+import { reportPageFetchFailure } from './ObjectFetcher';
 
 export function useInfiniteObjectFetcher<O extends { id: string }, OF extends ObjectFetcher<O> = ObjectFetcher<O>>(objectFetcher: OF): InfiniteObjectFetcher<O> {
     const fetcher = reactive(new InfiniteObjectFetcher<O>({
@@ -105,7 +106,7 @@ export class InfiniteObjectFetcher<O extends { id: string }> {
 
         this.retryTimer = setTimeout(() => {
             console.info('Retrying fetching after ' + waitTime / 1000 + 's: now');
-            this.fetchIfNeeded().catch(console.error);
+            this.fetchIfNeeded().catch(reportPageFetchFailure);
         }, waitTime);
     }
 
@@ -128,7 +129,7 @@ export class InfiniteObjectFetcher<O extends { id: string }> {
             limit: this.limit,
             search: this.searchQuery,
         });
-        this.fetchIfNeeded().catch(console.error);
+        this.fetchIfNeeded().catch(reportPageFetchFailure);
     }
 
     setSearchQuery(query: string) {
@@ -179,7 +180,7 @@ export class InfiniteObjectFetcher<O extends { id: string }> {
 
         // Load more if needed
         this.hasReachedEnd = hasReachedEnd;
-        this.fetchIfNeeded().catch(console.error);
+        this.fetchIfNeeded().catch(reportPageFetchFailure);
     }
 
     async fetchIfNeeded() {
@@ -209,7 +210,7 @@ export class InfiniteObjectFetcher<O extends { id: string }> {
                 if (!this.retryTimer) {
                     this.retryTimer = setTimeout(() => {
                         console.info('Run delayed fetching');
-                        this.fetchIfNeeded().catch(console.error);
+                        this.fetchIfNeeded().catch(reportPageFetchFailure);
                     }, this.delayFetchUntil.getTime() - Date.now() + 5);
                 }
                 return;
@@ -287,7 +288,7 @@ export class InfiniteObjectFetcher<O extends { id: string }> {
             // But first wait on UI to render the new objects
             // and wait to notifiy the fetcher again
 
-            this.fetchIfNeeded().catch(console.error);
+            this.fetchIfNeeded().catch(reportPageFetchFailure);
 
             const shorterWaitTime = 150;
 
@@ -296,7 +297,7 @@ export class InfiniteObjectFetcher<O extends { id: string }> {
 
             this.retryTimer = setTimeout(() => {
                 console.info('Retrying fetching after ' + shorterWaitTime / 1000 + 's: now');
-                this.fetchIfNeeded().catch(console.error);
+                this.fetchIfNeeded().catch(reportPageFetchFailure);
             }, shorterWaitTime);
         } catch (e) {
             if (currentClearIndex === this._clearIndex) {

@@ -5,6 +5,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import { computed, watch } from 'vue';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
@@ -40,7 +41,7 @@ async function open(event: MouseEvent) {
             new ComponentWithProperties(NavigationController, {
                 root: AsyncComponent(() => import('./NotificationsView.vue'), {
                     onReadChange: () => {
-                        refreshCount().catch(console.error);
+                        refreshCount().catch(reportCaughtException('browser.components.notifications_button'));
                     },
                 }),
             }),

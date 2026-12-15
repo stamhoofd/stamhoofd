@@ -42,6 +42,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ObjectData, VersionBox, VersionBoxDecoder } from '@stamhoofd/common-encoding';
 import { usePop } from '@stamhoofd/browser-navigation';
@@ -119,6 +120,7 @@ async function saveFilter() {
     try {
         await Storage.keyValue.setItem('excel-filter-' + props.configurationId, JSON.stringify(encoded));
     } catch (e) {
+        reportBrowserException('browser.components.excel_export_view', e);
         console.error('Failed to save filter', e);
     }
 }

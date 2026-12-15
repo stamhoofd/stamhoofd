@@ -29,6 +29,7 @@
 </template>
 
 <script lang="ts" setup generic="T">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { Formatter, Sorter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 
@@ -71,7 +72,7 @@ function openContextMenu(event: TouchEvent | MouseEvent, replace?: T) {
     const menu = generateMenu(props.choices, replace);
     menu.show({
         clickEvent: event,
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 
 function addValue(value: T, replace?: T) {

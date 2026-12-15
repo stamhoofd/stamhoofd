@@ -9,6 +9,7 @@
 
 <script setup lang="ts">
 import { ComponentWithProperties, ComponentWithPropertiesInstance, useAnimateHeightChange, useContentState, useCurrentComponent } from '@stamhoofd/browser-navigation';
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { nextTick, onMounted, ref, shallowRef } from 'vue';
 
 import { ErrorBox } from '../errors/ErrorBox';
@@ -48,7 +49,7 @@ const animateHeightChange = useAnimateHeightChange();
  */
 function applyContentChange(change: () => void) {
     if (!props.view) {
-        animateHeightChange(change).catch(console.error);
+        animateHeightChange(change).catch(reportCaughtException('browser.promise_view.content_change'));
         return;
     }
 
@@ -61,7 +62,7 @@ function applyContentChange(change: () => void) {
             console.info('Promise view setting has content', true);
             setHasContent(true);
         });
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.promise_view.content_change'));
 }
 
 function run() {
@@ -89,6 +90,7 @@ function run() {
             root.value = c;
         });
     }).catch((e) => {
+        reportBrowserException('browser.promise_view.load', e);
         console.error(e);
         console.error('Promise error not caught, defaulting to dismiss behaviour in PromiseView');
 

@@ -2,7 +2,7 @@
     <LoadingViewTransition :error-box="errors.errorBox">
         <EditorView v-if="!(creatingEmail || !email || !patchedEmail)" ref="editorView" :email-block="patchedEmail.recipientFilter.canShowInMemberPortal" :save-icon-mobile="hasMoreSettings || !willSend ? undefined : 'send'" :save-icon="hasMoreSettings || !willSend ? undefined : 'send'" class="mail-view" :loading="sending || (!willSend && !!savingPatch)" :save-text="hasMoreSettings ? ($t('%1DC') + '…') : (willSend ? (sendAsEmail ? $t('%1DC') : $t('%1Fe')) : $t('%1Op'))" :replacements="replacements" :title="title" @save="send">
             <template #navigation-buttons>
-                <EmailLanguageButton :model-value="contentLanguage.currentLanguage.value" :languages="contentLanguage.languages.value" :default-language="contentLanguage.defaultLanguage.value" :supports-translations="supportsTranslations" :disabled="contentLanguage.switching.value" @update:model-value="contentLanguage.switchTo($event).catch(console.error)" @add="contentLanguage.addLanguage($event).catch(console.error)" @remove="contentLanguage.removeLanguage($event).catch(console.error)" @set-default="contentLanguage.setDefaultLanguage($event).catch(console.error)" @translate="contentLanguage.translateToOtherLanguages().catch(console.error)" />
+                <EmailLanguageButton :model-value="contentLanguage.currentLanguage.value" :languages="contentLanguage.languages.value" :default-language="contentLanguage.defaultLanguage.value" :supports-translations="supportsTranslations" :disabled="contentLanguage.switching.value" @update:model-value="contentLanguage.switchTo($event).catch(reportCaughtException('browser.components.email_view'))" @add="contentLanguage.addLanguage($event).catch(reportCaughtException('browser.components.email_view'))" @remove="contentLanguage.removeLanguage($event).catch(reportCaughtException('browser.components.email_view'))" @set-default="contentLanguage.setDefaultLanguage($event).catch(reportCaughtException('browser.components.email_view'))" @translate="contentLanguage.translateToOtherLanguages().catch(reportCaughtException('browser.components.email_view'))" />
             </template>
 
             <h1 class="style-navigation-title with-icons">
@@ -117,6 +117,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder, PartialWithoutMethods, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { encodeObject, PatchableArray, PatchMap } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, usePop, usePresent, useShow } from '@stamhoofd/browser-navigation';
@@ -530,6 +531,7 @@ async function patchEmail(async = false) {
             savingPatch.value = _savingPatch;
         }
     } catch (e) {
+        reportBrowserException('browser.components.email_view', e);
         console.error('failed to set text and html', e);
     }
 
@@ -555,7 +557,7 @@ async function patchEmail(async = false) {
 
     // Must run after savingPatch is cleared: the next call claims into savingPatch synchronously
     if (changedMeanwhile) {
-        patchEmail().catch(console.error);
+        patchEmail().catch(reportCaughtException('browser.components.email_view'));
     }
 }
 
@@ -585,6 +587,7 @@ async function updateEmail() {
 
         email.value.deepSet(response.data);
     } catch (e) {
+        reportBrowserException('browser.components.email_view', e);
         console.error(e);
         Toast.fromError(e).setHide(2000).show();
     }
@@ -752,6 +755,7 @@ async function doSend(): Promise<boolean> {
         sending.value = false;
         return true;
     } catch (e) {
+        reportBrowserException('browser.components.email_view', e);
         console.error(e);
         errors.errorBox = new ErrorBox(e);
     }
@@ -817,7 +821,7 @@ async function showToMenu(event: MouseEvent) {
         }),
     ]);
 
-    menu.show({ button: event.currentTarget as HTMLElement }).catch(console.error);
+    menu.show({ button: event.currentTarget as HTMLElement }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 
 function deleteAttachment(attachment: EmailAttachment) {

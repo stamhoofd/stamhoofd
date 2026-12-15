@@ -141,6 +141,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { ComponentWithProperties, NavigationController, usePopup } from '@stamhoofd/browser-navigation';
 import { computed, onActivated, unref } from 'vue';
 import { AsyncComponent } from '../containers/AsyncComponent';
@@ -181,7 +182,7 @@ async function continueWith(file: File, url: string | null = null) {
 }
 
 const { dragging, dropHandlers } = useJudicialRecordPdfSelection((file) => {
-    continueWith(file).catch(console.error);
+    continueWith(file).catch(reportCaughtException('browser.components.judicial_record_delivery_view'));
 });
 
 /**
@@ -202,7 +203,7 @@ function onChangeFile(event: Event) {
     const target = event.target;
     const file = target.files?.[0];
     if (file) {
-        continueWith(file).catch(console.error);
+        continueWith(file).catch(reportCaughtException('browser.components.judicial_record_delivery_view'));
     }
     // Clear the selection, so picking the same file again still fires a change event
     target.value = '';

@@ -26,6 +26,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import LoadingBoxTransition from '#containers/LoadingBoxTransition.vue';
 import { useGroupsObjectFetcher } from '#fetchers/useGroupsObjectsFetcher.ts';
@@ -56,7 +57,7 @@ const fetcher = useGroupsObjectFetcher();
 const groups = ref<null | Group[]>(null) as Ref<null | Group[]>;
 
 onMounted(() => {
-    loadGroups().catch(console.error);
+    loadGroups().catch(reportCaughtException('browser.components.group_ids_input'));
 });
 
 async function loadGroups() {

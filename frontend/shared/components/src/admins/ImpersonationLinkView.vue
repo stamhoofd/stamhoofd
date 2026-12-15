@@ -26,6 +26,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { getAppHost, ImpersonationTicket, StartImpersonationRequest } from '@stamhoofd/structures';
 import type { User } from '@stamhoofd/structures';
@@ -56,7 +57,7 @@ const userName = computed(() => props.user.name || props.user.email);
 const validUntilText = computed(() => validUntil.value ? Formatter.time(validUntil.value) : '');
 
 onMounted(() => {
-    createLink().catch(console.error);
+    createLink().catch(reportCaughtException('browser.components.impersonation_link_view'));
 });
 
 async function createLink() {

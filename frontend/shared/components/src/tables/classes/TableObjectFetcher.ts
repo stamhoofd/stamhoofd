@@ -1,8 +1,10 @@
+import { reportBrowserException } from '#errors/reportCaughtException';
 import { Request } from '@stamhoofd/common-networking';
 import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import { CountFilteredRequest, LimitedFilteredRequest, isEmptyFilter, isEqualFilter, mergeFilters } from '@stamhoofd/structures';
 import { onBeforeUnmount, reactive } from 'vue';
 import type { ObjectFetcher } from './ObjectFetcher';
+import { reportPageFetchFailure } from './ObjectFetcher';
 import { AutoEncoder } from '@stamhoofd/common-encoding';
 import { isUpdatableObject } from '@stamhoofd/structures/UpdatableObject.js';
 
@@ -113,7 +115,7 @@ export class TableObjectFetcher<O extends { id: string }> {
 
         this.retryTimer = setTimeout(() => {
             console.info('Retrying fetching after ' + waitTime / 1000 + 's: now');
-            this.fetchIfNeeded().catch(console.error);
+            this.fetchIfNeeded().catch(reportPageFetchFailure);
         }, waitTime);
     }
 
@@ -170,7 +172,7 @@ export class TableObjectFetcher<O extends { id: string }> {
             limit: this.minimumLimit,
             search: this.searchQuery,
         });
-        this.fetchIfNeeded().catch(console.error);
+        this.fetchIfNeeded().catch(reportPageFetchFailure);
     }
 
     setSearchQuery(query: string) {
@@ -226,7 +228,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         // Load more if needed
         this.currentStartIndex = startIndex;
         this.currentEndIndex = endIndex;
-        this.fetchIfNeeded().catch(console.error);
+        this.fetchIfNeeded().catch(reportPageFetchFailure);
     }
 
     async fetchIfNeeded() {
@@ -251,7 +253,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                 if (!this.retryTimer) {
                     this.retryTimer = setTimeout(() => {
                         console.info('Run delayed fetching');
-                        this.fetchIfNeeded().catch(console.error);
+                        this.fetchIfNeeded().catch(reportPageFetchFailure);
                     }, this.delayFetchUntil.getTime() - Date.now() + 5);
                 }
                 return;
@@ -271,6 +273,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         const signal = this._abortController.signal;
         const logUnlessAborted = (e: unknown) => {
             if (!signal.aborted) {
+                reportBrowserException('browser.table.count', e);
                 console.error(e);
             }
         };
@@ -300,7 +303,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                         this.fetchingFilteredCount = false;
                     }
 
-                    this.fetchIfNeeded().catch(console.error);
+                    this.fetchIfNeeded().catch(reportPageFetchFailure);
                 }).catch(logUnlessAborted);
             }
 
@@ -384,7 +387,7 @@ export class TableObjectFetcher<O extends { id: string }> {
 
                 console.info('Stopped fetching');
                 this.fetchingData = false;
-                this.fetchIfNeeded().catch(console.error);
+                this.fetchIfNeeded().catch(reportPageFetchFailure);
             } else {
                 console.info('Stopped fetching');
                 this.fetchingData = false;

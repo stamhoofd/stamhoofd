@@ -34,6 +34,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { onUnmounted } from 'vue';
 
@@ -84,7 +85,7 @@ onUnmounted(() => {
     }
     didComplete = true;
     if (props.onCompleted) {
-        Promise.resolve(props.onCompleted(navigationActions)).catch(console.error);
+        Promise.resolve(props.onCompleted(navigationActions)).catch(reportCaughtException('browser.components.show_recovery_codes_view'));
     }
 });
 
@@ -104,6 +105,7 @@ function print() {
     try {
         printRecoveryCodes(props.codes);
     } catch (e) {
+        reportBrowserException('browser.components.show_recovery_codes_view', e);
         console.error(e);
         Toast.error($t('%Zi3')).show();
     }

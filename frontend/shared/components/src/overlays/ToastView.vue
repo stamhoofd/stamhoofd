@@ -17,6 +17,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { usePop } from '@stamhoofd/browser-navigation';
 import { computed, onMounted, ref } from 'vue';
 
@@ -42,11 +43,11 @@ const isClosing = ref(false);
 onMounted(() => {
     if (props.toast.autohideAfter) {
         window.setTimeout(() => {
-            close().catch(console.error);
+            close().catch(reportCaughtException('browser.components.toast_view'));
         }, props.toast.autohideAfter);
     }
     props.toast.doHide = () => {
-        close().catch(console.error);
+        close().catch(reportCaughtException('browser.components.toast_view'));
     };
 });
 

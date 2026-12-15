@@ -7,6 +7,7 @@
 
 <script lang="ts" setup>
 
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { ContextMenu, ContextMenuItem } from '../overlays/ContextMenu';
 import type { DateOption } from './DateRange';
 
@@ -35,6 +36,6 @@ function chooseRange(event: MouseEvent) {
             }),
         ],
     ]);
-    contextMenu.show({ button: event.currentTarget as HTMLElement, xPlacement: 'left' }).catch(console.error);
+    contextMenu.show({ button: event.currentTarget as HTMLElement, xPlacement: 'left' }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 </script>

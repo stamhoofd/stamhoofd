@@ -284,6 +284,7 @@
 
 <script setup lang="ts">
 
+import { reportCaughtException } from '#errors/reportCaughtException';
 import OrganizationAvatar from '#context/OrganizationAvatar.vue';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
@@ -585,7 +586,7 @@ const isNationalActivity = computed({
             const organizationId = props.event.organizationId || organization.value?.id;
 
             if (!organizationId) {
-                chooseOrganizer($t('%16W'), canSelectOrganization).catch(console.error);
+                chooseOrganizer($t('%16W'), canSelectOrganization).catch(reportCaughtException('browser.components.edit_event_view'));
                 return;
             }
             addPatch({
@@ -823,7 +824,7 @@ async function deleteMe() {
                             decoder: new ArrayDecoder(Event as Decoder<Event>),
                         });
 
-                        GlobalEventBus.sendEvent('event-deleted', props.event).catch(console.error);
+                        GlobalEventBus.sendEvent('event-deleted', props.event).catch(reportCaughtException('browser.application.event_listener'));
 
                         Toast.success($t('%4G')).show();
                         props.callback?.();

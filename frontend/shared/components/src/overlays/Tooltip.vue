@@ -11,6 +11,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { usePop } from '@stamhoofd/browser-navigation';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import type { Ref } from 'vue';
@@ -51,7 +52,7 @@ const usedPreferredHeight = ref<number | null>(null);
 const usedPreferredWidth = ref<number | null>(null);
 
 function hide() {
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 onMounted(() => {

@@ -35,6 +35,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import type { Group, Organization, PlatformMember, RegisterCheckout } from '@stamhoofd/structures';
 import { GroupType, RegisterItem } from '@stamhoofd/structures';
 import { computed } from 'vue';
@@ -91,7 +92,7 @@ const checked = computed({
         } else {
             const item = registerItem.value;
             if (app === 'registration' || item.validationError) {
-                editRegisterItem().catch(console.error);
+                editRegisterItem().catch(reportCaughtException('browser.components.register_item_checkbox_row'));
                 return;
             }
             props.checkout.add(item);

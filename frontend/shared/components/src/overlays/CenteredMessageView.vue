@@ -41,6 +41,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { usePop } from '@stamhoofd/browser-navigation';
 
 import { ErrorBox } from '../errors/ErrorBox';
@@ -110,7 +111,7 @@ onBeforeUnmount(() => {
 
 onMounted(() => {
     props.centeredMessage.doHide = () => {
-        close().catch(console.error);
+        close().catch(reportCaughtException('browser.components.centered_message_view'));
     };
 
     if (document.activeElement && (document.activeElement as any).blur) {
@@ -160,7 +161,7 @@ function dismiss() {
         return;
     }
 
-    onClickButton(closeButton).catch(console.error);
+    onClickButton(closeButton).catch(reportCaughtException('browser.components.centered_message_view'));
 }
 
 async function close() {
@@ -247,7 +248,7 @@ function onKey(event: KeyboardEvent) {
             return;
         }
 
-        onClickButton(closeButton).catch(console.error);
+        onClickButton(closeButton).catch(reportCaughtException('browser.components.centered_message_view'));
         event.preventDefault();
         return;
     }
@@ -269,7 +270,7 @@ function onKey(event: KeyboardEvent) {
         // Do we have a default action?
         const defaultButton = props.centeredMessage.buttons[0];
         if (defaultButton) {
-            onClickButton(defaultButton).catch(console.error);
+            onClickButton(defaultButton).catch(reportCaughtException('browser.components.centered_message_view'));
             event.preventDefault();
             return;
         }

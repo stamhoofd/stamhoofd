@@ -46,6 +46,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportBrowserException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
 import { ErrorBox } from '#errors/ErrorBox.ts';
@@ -116,6 +117,7 @@ const updateResults = async () => {
             return;
         }
         if (!Request.isAbortError(e)) {
+            reportBrowserException('browser.components.search_uitpas_event_view', e);
             console.error(e);
             Toast.fromError(e).show();
         }

@@ -239,7 +239,7 @@
                                 </template>
                             </STListItem>
 
-                            <STListItem v-if="canWriteEvent && onSaveDuplicate" :selectable="true" class="left-center" @click="duplicateEvent().catch(console.error)">
+                            <STListItem v-if="canWriteEvent && onSaveDuplicate" :selectable="true" class="left-center" @click="duplicateEvent().catch(reportCaughtException('browser.events.duplicate'))">
                                 <template #left>
                                     <IconContainer icon="copy" />
                                 </template>
@@ -280,6 +280,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { AsyncComponent, LoadComponent } from '#containers/AsyncComponent.ts';
 import PromiseView from '#containers/PromiseView.vue';
 import EventNotificationRow from '#event-notifications/components/EventNotificationRow.vue';
@@ -368,7 +369,7 @@ const loadingWebshop = ref(false);
 
 function setOrganization(o: Organization) {
     eventOrganization.value = o;
-    loadWebshop().catch(console.error);
+    loadWebshop().catch(reportCaughtException('browser.components.event_overview'));
 }
 
 const canEditWebshopHere = computed(() => {
@@ -380,13 +381,13 @@ watch(() => props.event.webshopId, () => {
     loadedWebshop.value = null;
     didLoadWebshop = false;
     loadingWebshop.value = false;
-    loadWebshop().catch(console.error);
+    loadWebshop().catch(reportCaughtException('browser.components.event_overview'));
 });
 
 onMounted(() => {
     if (props.event.webshopId && !props.event.organizationId) {
         // Load the webshop of national events
-        loadWebshop().catch(console.error);
+        loadWebshop().catch(reportCaughtException('browser.components.event_overview'));
     }
 });
 
@@ -419,6 +420,7 @@ async function loadWebshop() {
         });
         loadedWebshop.value = response.data;
     } catch (e) {
+        reportBrowserException('browser.components.event_overview', e);
         console.error('Failed to load webshop', e);
     }
     loadingWebshop.value = false;
@@ -854,6 +856,7 @@ async function createGroup() {
         }
     } catch (e) {
         // Best effort: let the backend refuse it instead
+        reportBrowserException('browser.components.event_overview', e);
         console.error(e);
     }
 
@@ -1087,6 +1090,7 @@ async function duplicateEvent() {
 
             await directPatch(patch, event);
         } catch (e) {
+            reportBrowserException('browser.components.event_overview', e);
             console.error(e);
 
             // The backend refuses to create the group when the registration period that
@@ -1122,8 +1126,9 @@ async function duplicateEvent() {
                         shouldRetry: false,
                     });
 
-                    GlobalEventBus.sendEvent('event-deleted', event).catch(console.error);
+                    GlobalEventBus.sendEvent('event-deleted', event).catch(reportCaughtException('browser.application.event_listener'));
                 } catch (deleteError) {
+                    reportBrowserException('browser.components.event_overview', deleteError);
                     console.error(deleteError);
                     Toast.fromError(deleteError).show();
                 }
@@ -1146,6 +1151,7 @@ async function duplicateEvent() {
                 const duplicateWaitingList = await duplicateWaitingListForGroup(event, event.group, groupToDuplicate.waitingList);
                 groupIdMap.set(groupToDuplicate.waitingList.id, duplicateWaitingList.id);
             } catch (e) {
+                reportBrowserException('browser.components.event_overview', e);
                 console.error(e);
                 await resetWaitingListType(event, event.group);
                 new Toast($t('%aAM'), 'warning').show();
@@ -1181,6 +1187,7 @@ async function duplicateEvent() {
                 });
             }
         } catch (e) {
+            reportBrowserException('browser.components.event_overview', e);
             console.error(e);
             new Toast($t('%aAL'), 'warning').show();
         }
@@ -1256,7 +1263,7 @@ async function duplicateEvent() {
         components: [
             displayedComponent,
         ],
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 const invitationsFetcher = useRegistrationInvitationsObjectFetcher(props.event.group
@@ -1275,12 +1282,13 @@ async function fetchInvitationCount() {
     try {
         invitationsCount.value = await countAll(invitationsFetcher);
     } catch (e) {
+        reportBrowserException('browser.components.event_overview', e);
         console.error(e);
         invitationsCount.value = 0;
     }
 }
 
-fetchInvitationCount().catch(console.error);
+fetchInvitationCount().catch(reportCaughtException('browser.components.event_overview'));
 
 useRegistrationInvitationEventListener('updated', async (value) => {
     if (!props.event.group) {
@@ -1290,7 +1298,7 @@ useRegistrationInvitationEventListener('updated', async (value) => {
     // update the invitation count if invitations for this groups changed
     // do not fetch again if the change originated in the invitations table (prevent double fetch)
     if (value.origin !== 'invitations-table' && value.groupIds.has(props.event.group.id)) {
-        fetchInvitationCount().catch(console.error);
+        fetchInvitationCount().catch(reportCaughtException('browser.components.event_overview'));
     }
 });
 

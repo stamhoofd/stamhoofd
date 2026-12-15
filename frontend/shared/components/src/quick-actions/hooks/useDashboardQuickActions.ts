@@ -1,3 +1,4 @@
+import { reportCaughtException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
@@ -69,15 +70,15 @@ export function useDashboardQuickActions(): QuickActions {
     }
 
     onMounted(() => {
-        updateBalance().catch(console.error);
+        updateBalance().catch(reportCaughtException('browser.components.use_dashboard_quick_actions'));
     });
 
     onActivated(() => {
-        updateBalance().catch(console.error);
+        updateBalance().catch(reportCaughtException('browser.components.use_dashboard_quick_actions'));
     });
 
     useVisibilityChange(() => {
-        updateBalance().catch(console.error);
+        updateBalance().catch(reportCaughtException('browser.components.use_dashboard_quick_actions'));
     });
 
     return {

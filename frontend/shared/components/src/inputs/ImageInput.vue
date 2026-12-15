@@ -14,6 +14,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportBrowserException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
@@ -140,6 +141,7 @@ function changedFile(event: Event) {
             modelValue.value = response.data;
         })
         .catch((e) => {
+            reportBrowserException('browser.components.image_input', e);
             console.error(e);
             errorBox.value = new ErrorBox(e);
         })

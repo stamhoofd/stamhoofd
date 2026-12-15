@@ -13,6 +13,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
@@ -94,6 +95,7 @@ function changedFile(event: Event) {
             emit('change', response.data);
         })
         .catch((e) => {
+            reportBrowserException('browser.components.upload_file_button', e);
             console.error(e);
             Toast.fromError(e).setHide(null).show();
         })

@@ -121,6 +121,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException } from '#errors/reportCaughtException';
 import type { AutoEncoderPatchType, PartialWithoutMethods, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-navigation';
@@ -303,6 +304,7 @@ async function deleteMe() {
         await pop({ force: true });
         saving.value = false;
     } catch (e) {
+        reportBrowserException('browser.components.edit_email_view', e);
         console.error(e);
         errors.errorBox = new ErrorBox(e);
         saving.value = false;
@@ -378,6 +380,7 @@ async function save() {
         await pop({ force: true });
         saving.value = false;
     } catch (e) {
+        reportBrowserException('browser.components.edit_email_view', e);
         console.error(e);
         errors.errorBox = new ErrorBox(e);
         saving.value = false;

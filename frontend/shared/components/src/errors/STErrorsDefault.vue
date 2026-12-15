@@ -7,6 +7,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import type { SimpleError } from '@stamhoofd/common-errors';
 import { inject, nextTick, ref, useTemplateRef, watch } from 'vue';
 
@@ -41,6 +42,6 @@ watch(getErrorBox, (val) => {
         if (val !== getErrorBox()) return;
         errors.value = val.remaining.errors;
         ErrorBox.scrollTo(errors.value, el);
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.components.sterrors_default'));
 }, { immediate: true });
 </script>

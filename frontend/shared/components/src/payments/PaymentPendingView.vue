@@ -41,6 +41,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import LoadingButton from '#navigation/LoadingButton.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import STToolbar from '#navigation/STToolbar.vue';
@@ -82,7 +83,7 @@ onMounted(() => {
 function retry() {
     if (confirm($t('%12i'))) {
         if (navigationController.value!.components.length > 1) {
-            navigationActions.pop()?.catch(console.error);
+            navigationActions.pop()?.catch(reportCaughtException('browser.navigation.pop'));
         } else {
             props.finishedHandler({ ...navigationActions, popup }, payment.value);
         }
@@ -125,7 +126,7 @@ function poll() {
             }
             didFinish = true;
             if (props.errorHandler) {
-                props.errorHandler(navigationActions, e)?.catch(console.error);
+                props.errorHandler(navigationActions, e)?.catch(reportCaughtException('browser.components.payment_pending_view'));
             } else {
                 props.finishedHandler({ ...navigationActions, popup }, payment.value);
             }

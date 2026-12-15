@@ -9,6 +9,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { ComponentWithProperties, ReactiveUrl } from '@stamhoofd/browser-navigation';
 import { defineRoutes, FramedComponent, HistoryManager, useCurrentComponent, useUrl } from '@stamhoofd/browser-navigation';
 import { Formatter } from '@stamhoofd/utility';
@@ -55,7 +56,7 @@ const segmentedControlItem = computed({
         if (!item) {
             return;
         }
-        selectItem(item).catch(console.error);
+        selectItem(item).catch(reportCaughtException('browser.components.segmented_view'));
     },
 });
 

@@ -1,3 +1,4 @@
+import { reportCaughtException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { Server } from '@stamhoofd/common-networking';
 import { useDismiss } from '@stamhoofd/browser-navigation';
@@ -40,7 +41,7 @@ export function usePayconiqPayment(props: PayconiqPaymentProps) {
                 cancel: true,
             },
             decoder: Payment as Decoder<Payment>,
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.components.use_payconiq_payment'));
     }
 
     usePreventLeave(() => {
@@ -70,9 +71,9 @@ export function usePayconiqPayment(props: PayconiqPaymentProps) {
 
             if (payment.value.status === PaymentStatus.Succeeded || payment.value.status === PaymentStatus.Failed) {
                 props.finishedHandler(payment.value);
-                dismiss({ force: true }).catch(console.error);
+                dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));
             }
-        }).catch(console.error).finally(() => {
+        }).catch(reportCaughtException('browser.components.use_payconiq_payment')).finally(() => {
             pollCount.value++;
             if (payment.value.status === PaymentStatus.Succeeded || payment.value.status === PaymentStatus.Failed) {
                 return;

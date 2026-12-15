@@ -1,7 +1,7 @@
 <template>
     <EditorView ref="editorView" class="mail-view" :email-block="emailBlock" :save-text="$t('%1Op')" :loading="contentLanguage.switching.value" :replacements="replacements" :title="$t(`%aP`)" @save="save">
         <template #navigation-buttons>
-            <EmailLanguageButton :model-value="contentLanguage.currentLanguage.value" :languages="contentLanguage.languages.value" :default-language="contentLanguage.defaultLanguage.value" :supports-translations="true" :disabled="contentLanguage.switching.value" @update:model-value="contentLanguage.switchTo($event).catch(console.error)" @add="contentLanguage.addLanguage($event).catch(console.error)" @remove="contentLanguage.removeLanguage($event).catch(console.error)" @set-default="contentLanguage.setDefaultLanguage($event).catch(console.error)" @translate="contentLanguage.translateToOtherLanguages().catch(console.error)" />
+            <EmailLanguageButton :model-value="contentLanguage.currentLanguage.value" :languages="contentLanguage.languages.value" :default-language="contentLanguage.defaultLanguage.value" :supports-translations="true" :disabled="contentLanguage.switching.value" @update:model-value="contentLanguage.switchTo($event).catch(reportCaughtException('browser.components.edit_email_template_view'))" @add="contentLanguage.addLanguage($event).catch(reportCaughtException('browser.components.edit_email_template_view'))" @remove="contentLanguage.removeLanguage($event).catch(reportCaughtException('browser.components.edit_email_template_view'))" @set-default="contentLanguage.setDefaultLanguage($event).catch(reportCaughtException('browser.components.edit_email_template_view'))" @translate="contentLanguage.translateToOtherLanguages().catch(reportCaughtException('browser.components.edit_email_template_view'))" />
         </template>
         <p v-if="prefix" class="style-title-prefix" v-text="prefix" />
         <h1 v-if="isNew" class="style-navigation-title">
@@ -31,6 +31,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '#errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { usePop } from '@stamhoofd/browser-navigation';
 import type { Replacement } from '@stamhoofd/structures';

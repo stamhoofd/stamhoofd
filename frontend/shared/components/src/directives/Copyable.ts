@@ -1,3 +1,4 @@
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import type { ObjectDirective } from 'vue';
 import { ModalStackEventBus } from '../overlays/ModalStackEventBus';
@@ -49,7 +50,7 @@ const helper = {
                 displayedComponent,
             ],
             modalDisplayStyle: 'overlay',
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.application.event_listener'));
 
         setTimeout(() => {
             (displayedComponent.componentInstance() as any)?.hide?.();

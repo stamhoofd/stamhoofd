@@ -1,3 +1,4 @@
+import { reportCaughtException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -106,7 +107,7 @@ export function useReview(type: SetupStepType): UseReview {
         $checkboxValue.value = value;
     };
 
-    const forceUpdate = () => organizationManager.value.forceUpdate().catch(console.error);
+    const forceUpdate = () => organizationManager.value.forceUpdate().catch(reportCaughtException('browser.components.use_review'));
 
     const reviewCheckboxData = computed<ReviewCheckboxData>(() => {
         return {

@@ -1,3 +1,5 @@
+import { reportException } from '@stamhoofd/common-errors';
+import { isModuleImportError } from '@stamhoofd/frontend-notifications/isModuleImportError';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 
@@ -19,7 +21,10 @@ export async function loadSessionLocale(session: SessionContext | null, options:
     const controller = I18nController.shared;
     session?.addListener(owner, (changed) => {
         if (changed === 'organization' && session.organization && I18nController.shared === controller) {
-            controller.switchToLocale({ country: session.organization.address.country }).catch(console.error);
+            controller.switchToLocale({ country: session.organization.address.country }).catch((e) => {
+                if (e instanceof Error && !isModuleImportError(e)) void reportException('browser.session.switch_locale', e);
+                console.error(e);
+            });
         }
     });
 }

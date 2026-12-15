@@ -23,6 +23,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ObjectData, VersionBox, VersionBoxDecoder } from '@stamhoofd/common-encoding';
 import { ErrorBox } from '#errors/ErrorBox.ts';
@@ -112,6 +113,7 @@ async function saveFilter() {
     try {
         await Storage.keyValue.setItem(STORAGE_FILTER_KEY, JSON.stringify(encoded));
     } catch (e) {
+        reportBrowserException('browser.components.members_pdf_export_view', e);
         console.error('Failed to save filter', e);
     }
 }
@@ -128,6 +130,7 @@ async function startExport() {
         await doExport();
     } catch (e) {
         errors.errorBox = new ErrorBox(e);
+        reportBrowserException('browser.components.members_pdf_export_view', e);
         console.error(e);
     }
 
@@ -154,6 +157,7 @@ async function doExport() {
         await document.download();
     } catch (e) {
         errors.errorBox = new ErrorBox(e);
+        reportBrowserException('browser.components.members_pdf_export_view', e);
         console.error(e);
     }
 }
