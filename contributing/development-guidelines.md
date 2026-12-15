@@ -1,5 +1,7 @@
 # Development do’s and don’ts
 
+For library READMEs, TSDoc, and contributing guides, see [Writing code documentation](documentation.md).
+
 #### ✅ Ask questions early and often
 
 > External contributors can ask questions in Slack (invitation only) or via email at support@stamhoofd.be
