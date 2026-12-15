@@ -1,7 +1,10 @@
+import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { Formatter } from '@stamhoofd/utility';
 import { mount } from '@vue/test-utils';
-import { userEvent } from 'vitest/browser';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { render } from 'vitest-browser-vue';
+import { page, userEvent } from 'vitest/browser';
+import TestAppWithModalStackComponent from '../../tests/helpers/TestAppWithModalStackComponent.vue';
 import DateSelection from './DateSelection.vue';
 
 describe('DateSelection', async () => {
@@ -106,6 +109,39 @@ describe('DateSelection', async () => {
         const max = new Date(Date.UTC(2024, 7, 5, 14, 0, 0));
         const startTime = { hours: 0, minutes: 0, seconds: 0 };
         const endTime = { hours: 23, minutes: 59, seconds: 59, millisecond: 999 };
+
+        test.each([
+            { day: 1, time: startTime, expected: min },
+            { day: 5, time: endTime, expected: max },
+            { day: 2, time: endTime, expected: new Date(Date.UTC(2024, 7, 2, 23, 59, 59, 999)) },
+            { day: 4, time: null, expected: new Date(Date.UTC(2024, 7, 4, 9, 37)) },
+        ])('clicking August $day in the calendar emits $expected', async ({ day, time, expected }) => {
+            Formatter.timezone = 'UTC';
+            const onUpdate = vi.fn();
+            render(TestAppWithModalStackComponent, {
+                props: {
+                    root: new ComponentWithProperties(DateSelection, {
+                        modelValue: new Date(Date.UTC(2024, 7, 3, 9, 37)),
+                        min,
+                        max,
+                        time,
+                        'onUpdate:modelValue': onUpdate,
+                    }),
+                },
+                global: {
+                    config: {
+                        globalProperties: {
+                            $t: (globalThis as any).$t,
+                        } as any,
+                    },
+                },
+            });
+
+            await page.getByRole('textbox').first().click();
+            await page.getByRole('button', { name: String(day), exact: true }).click();
+
+            expect(onUpdate).toHaveBeenCalledExactlyOnceWith(expected);
+        });
 
         async function typeDate(time: typeof startTime, text: string) {
             const wrapper = await createWrapper({
