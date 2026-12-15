@@ -1,14 +1,16 @@
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { Formatter } from '@stamhoofd/utility';
-import { mount } from '@vue/test-utils';
+import { enableAutoUnmount, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
-import { page, userEvent } from 'vitest/browser';
+import { userEvent } from 'vitest/browser';
+import { ref } from 'vue';
 import TestAppWithModalStackComponent from '../../tests/helpers/TestAppWithModalStackComponent.vue';
 import DateSelection from './DateSelection.vue';
 
 describe('DateSelection', async () => {
     const originalTimezone = Formatter.timezone;
+    enableAutoUnmount(afterEach);
 
     afterEach(() => {
         Formatter.timezone = originalTimezone;
@@ -117,11 +119,14 @@ describe('DateSelection', async () => {
             { day: 4, time: null, expected: new Date(Date.UTC(2024, 7, 4, 9, 37)) },
         ])('clicking August $day in the calendar emits $expected', async ({ day, time, expected }) => {
             Formatter.timezone = 'UTC';
-            const onUpdate = vi.fn();
-            render(TestAppWithModalStackComponent, {
+            const modelValue = ref<Date | null>(new Date(Date.UTC(2024, 7, 3, 9, 37)));
+            const onUpdate = vi.fn((value: Date | null) => {
+                modelValue.value = value;
+            });
+            const { locator } = await render(TestAppWithModalStackComponent, {
                 props: {
                     root: new ComponentWithProperties(DateSelection, {
-                        modelValue: new Date(Date.UTC(2024, 7, 3, 9, 37)),
+                        modelValue,
                         min,
                         max,
                         time,
@@ -131,14 +136,15 @@ describe('DateSelection', async () => {
                 global: {
                     config: {
                         globalProperties: {
-                            $t: (globalThis as any).$t,
+                            $t,
+                            STAMHOOFD,
                         } as any,
                     },
                 },
             });
 
-            await page.getByRole('textbox').first().click();
-            await page.getByRole('button', { name: String(day), exact: true }).click();
+            await locator.getByRole('textbox').first().click();
+            await locator.getByRole('complementary').getByRole('button', { name: String(day), exact: true, disabled: false }).click();
 
             expect(onUpdate).toHaveBeenCalledExactlyOnceWith(expected);
         });
