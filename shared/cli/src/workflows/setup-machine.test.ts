@@ -438,7 +438,14 @@ describe('setup machine workflow', () => {
         ]);
     });
 
-    it('reports ready without prompting when only the optional shortcut is missing', async () => {
+    it('reports the installed Flakiness CLI version without signing in', async () => {
+        setPlatform('linux');
+        mockSetupCommands({ flakinessVersion: '0.345.0' });
+        const report = await checkSetup({ rootDir: '/repo', verbosity: RunVerbosity.Quiet } as any);
+        expect(report.flakiness).toEqual({ ok: true, optional: true, details: '0.345.0' });
+    });
+
+    it('reports ready without prompting when only optional tools are missing', async () => {
         setPlatform('linux');
         vi.spyOn(fs, 'access').mockResolvedValue(undefined);
         mockSetupCommands({ dns: 'Global: 127.0.0.1:1053\n', domains: 'Global: ~stamhoofd\n' });
@@ -502,7 +509,13 @@ describe('setup machine workflow', () => {
                     optional: true,
                     remediation: { instructions: expect.stringContaining('pnpm install') },
                 });
+                expect(report.flakiness).toMatchObject({
+                    ok: false,
+                    optional: true,
+                    remediation: { instructions: expect.stringContaining('docs.flakiness.io') },
+                });
                 const output = log.mock.calls.flat().join('\n');
+                expect(output.indexOf('Flakiness CLI')).toBeGreaterThan(output.indexOf('Optional'));
                 expect(output.indexOf('Optional')).toBeGreaterThan(
                     output.indexOf('Caddy local CA'),
                 );
@@ -954,6 +967,7 @@ function setupReport(overrides: Partial<SetupReport>): SetupReport {
         cert: ok(),
         shell: { ...ok(), optional: true },
         npm: { ...ok(), optional: true },
+        flakiness: { ...ok(), optional: true },
         ...overrides,
     };
 }
@@ -981,6 +995,7 @@ function mockSetupCommands(options: {
     resolver?: string;
     missingRedirects?: boolean;
     caddyMissing?: boolean;
+    flakinessVersion?: string;
     untrustedCert?: boolean;
 }): void {
     vi.spyOn(fs, 'readFile').mockImplementation(async (filePath) => {
@@ -1006,6 +1021,11 @@ function mockSetupCommands(options: {
     vi.spyOn(fs, 'rm').mockResolvedValue(undefined as any);
 
     vi.mocked(run).mockImplementation(async (command, args) => {
+        if (command === 'flakiness' && args[0] === '--version') {
+            return options.flakinessVersion
+                ? { stdout: `${options.flakinessVersion}\n`, stderr: '', status: 0 }
+                : { stdout: '', stderr: 'missing', status: 1 };
+        }
         if (command === '/repo/node_modules/.bin/npm' && args[0] === '--version') {
             return { stdout: '', stderr: 'missing', status: 1 };
         }

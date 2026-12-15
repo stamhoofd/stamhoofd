@@ -74,16 +74,19 @@ it('traces one SDK PUT and writes only bounded metadata under its caller', async
 
 it.each([
     [
+        'HTTP failure after retries',
         Object.assign(new Error('private details'), {
             $metadata: { attempts: 3, httpStatusCode: 503 },
         }),
         { 'error.type': 'http_status', 'http.response.status_code': 503, 'retry.count': 2 },
     ],
     [
+        'timeout',
         Object.assign(new Error('private timeout'), { name: 'TimeoutError' }),
         { 'error.type': 'timeout' },
     ],
     [
+        'unreadable metadata',
         Object.defineProperty(new Error('private details'), '$metadata', {
             /** Simulates SDK metadata that throws when instrumentation inspects it. */
             get() {
@@ -92,7 +95,7 @@ it.each([
         }),
         { 'error.type': 'provider' },
     ],
-])('records a fixed failure outcome and preserves the SDK rejection', async (error, attributes) => {
+])('records the failure and preserves the SDK rejection: %s', async (_, error, attributes) => {
     send.mockRejectedValueOnce(error);
     const parentSpanId = await tracedPut(async () => {
         await expect(putObject(client, command)).rejects.toBe(error);

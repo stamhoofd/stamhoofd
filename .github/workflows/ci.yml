@@ -313,13 +313,15 @@ jobs:
             matrix:
                 shard: [1, 2]
         env:
+            FK_ENV_SUITE: backend-apps
             PUPPETEER_SKIP_DOWNLOAD: ${{ matrix.shard == 1 && 'false' || 'true' }}
             STAMHOOFD_CONTAINER_RUNTIME: docker
             CI_MYSQL_IMAGE: mysql:8.4@sha256:0744ee5ef89ce6ccfa13de3e579fe6b9e27f93dd70da9c06d2c908b1b193fb8d
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: ./.github/actions/setup
-            - uses: flakiness/authenticate-fork-prs@b84c39fb86796b063a9152bdec3020b71c870477 # v1
+            - &authenticate-fork
+              uses: flakiness/authenticate-fork-prs@b84c39fb86796b063a9152bdec3020b71c870477 # v1
               if: github.event.pull_request.head.repo.fork
               continue-on-error: true
             - name: Download shared build output
@@ -346,6 +348,16 @@ jobs:
                       pnpm stam test "$app" --ci --skip-build || result=1
                   done
                   exit "$result"
+            - &vitest-reports
+              name: Preserve Vitest reports for offline inspection
+              if: ${{ !cancelled() }}
+              uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+              with:
+                  name: vitest-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_attempt }}
+                  path: ${{ runner.temp }}/flakiness-vitest
+                  include-hidden-files: true
+                  if-no-files-found: error
+                  retention-days: 1
 
     job_test_backend_apps:
         name: 'Backend App Tests'
@@ -367,6 +379,8 @@ jobs:
 
     job_test_backend_shared:
         name: 'Backend Shared Tests'
+        env:
+            FK_ENV_SUITE: backend-shared
         permissions:
             contents: read
             id-token: write
@@ -389,18 +403,19 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: ./.github/actions/setup
-            - uses: flakiness/authenticate-fork-prs@b84c39fb86796b063a9152bdec3020b71c870477 # v1
-              if: github.event.pull_request.head.repo.fork
-              continue-on-error: true
+            - *authenticate-fork
             - name: Download shared build output
               uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
               with:
                   name: shared-dist
             - name: Run tests
               run: pnpm exec turbo run test --filter='./backend/shared/*' --filter='./packages/node/*' --concurrency=1 --env-mode=loose --continue=always --output-logs=errors-only -- --run --silent=passed-only --reporter=dot --includeTaskLocation --reporter="$GITHUB_WORKSPACE/.github/scripts/flakiness-vitest.mjs"
+            - *vitest-reports
 
     job_test_shared:
         name: 'Shared Package Tests'
+        env:
+            FK_ENV_SUITE: shared
         permissions:
             contents: read
             id-token: write
@@ -410,15 +425,14 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: ./.github/actions/setup
-            - uses: flakiness/authenticate-fork-prs@b84c39fb86796b063a9152bdec3020b71c870477 # v1
-              if: github.event.pull_request.head.repo.fork
-              continue-on-error: true
+            - *authenticate-fork
             - name: Download shared build output
               uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
               with:
                   name: shared-dist
             - name: Run tests
               run: pnpm exec turbo run test --filter='./shared/*' --filter='./packages/common/*' --filter=i18n-uuid --concurrency=2 --env-mode=loose --continue=always --output-logs=errors-only -- --run --silent=passed-only --reporter=dot --includeTaskLocation --reporter="$GITHUB_WORKSPACE/.github/scripts/flakiness-vitest.mjs"
+            - *vitest-reports
 
     job_boot:
         name: 'API boot and shutdown'
@@ -549,6 +563,8 @@ jobs:
 
     job_test_components_vitest:
         name: 'Components Browser Tests'
+        env:
+            FK_ENV_SUITE: frontend
         permissions:
             contents: read
             id-token: write
@@ -558,9 +574,7 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: ./.github/actions/setup
-            - uses: flakiness/authenticate-fork-prs@b84c39fb86796b063a9152bdec3020b71c870477 # v1
-              if: github.event.pull_request.head.repo.fork
-              continue-on-error: true
+            - *authenticate-fork
             - name: Determine Playwright version
               id: playwright-version
               run: |
@@ -579,6 +593,7 @@ jobs:
                   name: shared-dist
             - name: Run frontend shared tests
               run: pnpm exec turbo run test --filter='./frontend/shared/*' --filter='./packages/browser/*' --concurrency=1 --env-mode=loose --continue=always --output-logs=errors-only -- --run --silent=passed-only --reporter=dot --includeTaskLocation --reporter="$GITHUB_WORKSPACE/.github/scripts/flakiness-vitest.mjs"
+            - *vitest-reports
 
     job_test_playwright_shards:
         name: 'Playwright Tests (shard ${{ matrix.shard }}/4)'
@@ -605,9 +620,7 @@ jobs:
               id: mysql
               run: node shared/cli/bin/ci-mysql.mjs start
             - uses: ./.github/actions/setup
-            - uses: flakiness/authenticate-fork-prs@b84c39fb86796b063a9152bdec3020b71c870477 # v1
-              if: github.event.pull_request.head.repo.fork
-              continue-on-error: true
+            - *authenticate-fork
             - name: Restore API Turbo tasks
               id: api-cache
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -747,6 +760,9 @@ jobs:
             - name: Wait for MySQL
               run: node shared/cli/bin/ci-mysql.mjs wait
             - name: Run Playwright tests
+              env:
+                  FK_ENV_SUITE: e2e
+                  FLAKINESS_TITLE: Playwright Chromium shard ${{ matrix.shard }}/4
               run: pnpm --dir tests/playwright run test --shard ${{ matrix.shard }}/4
             - name: Restore runner DNS
               if: always()
@@ -771,12 +787,15 @@ jobs:
                   if-no-files-found: error
                   overwrite: true
                   retention-days: 1
-            - name: Preserve failure attachments if Flakiness.io is unavailable
-              if: failure()
+            - name: Preserve traces and screenshots, including recovered retries
+              if: ${{ !cancelled() }}
               uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
               with:
                   name: playwright-traces-${{ github.run_attempt }}-${{ matrix.shard }}
-                  path: tests/playwright/test-results
+                  path: |
+                      tests/playwright/test-results/**/*.zip
+                      tests/playwright/test-results/**/*.png
+                  if-no-files-found: ignore
                   retention-days: 1
 
     job_test_playwright:
@@ -790,7 +809,9 @@ jobs:
             needs.job_test_playwright_shards.result != 'skipped'
         steps:
             - name: Checkout timing tool dependencies
+              id: timing-checkout
               if: github.ref == 'refs/heads/andreasbackx/flakiness-ci'
+              continue-on-error: true
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - name: Download Playwright results
               uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
@@ -812,15 +833,19 @@ jobs:
                       exit 1
                   fi
             - name: Set up timing tool
+              id: timing-setup
               uses: ./.github/actions/setup
-              if: github.ref == 'refs/heads/andreasbackx/flakiness-ci'
+              if: steps.timing-checkout.outcome == 'success'
+              continue-on-error: true
             - name: Build Playwright duration hints
-              if: github.ref == 'refs/heads/andreasbackx/flakiness-ci'
+              id: timings
+              if: steps.timing-setup.outcome == 'success'
+              continue-on-error: true
               run: pnpm --dir tests/playwright exec flakiness-playwright-timings build "$GITHUB_WORKSPACE"/reports/*/report.json -o flakiness-timings.json
             - name: Save Playwright duration hints
-              if: github.ref == 'refs/heads/andreasbackx/flakiness-ci'
+              if: steps.timings.outcome == 'success'
+              continue-on-error: true
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: tests/playwright/flakiness-timings.json
                   key: playwright-timings-v1-${{ github.run_id }}
-

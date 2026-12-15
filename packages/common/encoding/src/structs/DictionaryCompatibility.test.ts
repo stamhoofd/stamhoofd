@@ -31,7 +31,7 @@ describe('Record to Map compatibility', () => {
         const json = (value: AutoEncoder) => JSON.stringify(value.encode(context));
 
         describe(`${medium} encoding`, () => {
-            test.each([{}, { values: undefined }, { values: {} }, { values: { z: 'last', a: 'first', 42: 'numeric' } }])('preserves historical full-value JSON: %j', (payload) => {
+            test.each([{}, { values: undefined }, { values: {} }, { values: { z: 'last', a: 'first', 42: 'numeric' } }])('preserves historical full-value JSON: %o', (payload) => {
                 const newValue = MapDictionary.decode(new ObjectData(payload, context));
                 expect(newValue.values).toEqual(new Map(Object.entries(payload.values ?? {})));
                 expect(JSON.parse(json(newValue))).toEqual({ values: payload.values ?? {} });
@@ -45,7 +45,7 @@ describe('Record to Map compatibility', () => {
                 expect(JSON.parse(json(first))).toEqual({ values: {} });
             });
 
-            test.each([{}, { values: undefined }, { values: {} }, { values: { a: 'updated' } }, { values: { _isPatch: 'dictionary value' } }, { values: { _isPatch: 'true', changes: 'dictionary value' } }])('preserves historical replacement patches: %j', (payload) => {
+            test.each([{}, { values: undefined }, { values: {} }, { values: { a: 'updated' } }, { values: { _isPatch: 'dictionary value' } }, { values: { _isPatch: 'true', changes: 'dictionary value' } }])('preserves historical replacement patches: %o', (payload) => {
                 const original = { a: 'old', b: 'retained only without replacement' };
                 const newValue = MapDictionary.create({ values: new Map(Object.entries(original)) });
                 const newPatch = MapDictionary.patchType().decode(new ObjectData(payload, context));

@@ -57,11 +57,11 @@ const groupId = 'group-1';
 const shopId = 'shop-1';
 
 test.each([
-    ['groups', PermissionsResourceType.Groups, groupId, PermissionsResourceKey.CurrentPeriod],
-    ['groups', PermissionsResourceType.Groups, groupId, PermissionsResourceKey.All],
-    ['the current period of groups', PermissionsResourceType.Groups, PermissionsResourceKey.CurrentPeriod, PermissionsResourceKey.All],
-    ['webshops', PermissionsResourceType.Webshops, shopId, PermissionsResourceKey.All],
-])('a grant on %s locks the row of a covered resource', (_, type, id, wildcard) => {
+    ['current-period groups', 'a group', PermissionsResourceType.Groups, groupId, PermissionsResourceKey.CurrentPeriod],
+    ['all groups', 'a group', PermissionsResourceType.Groups, groupId, PermissionsResourceKey.All],
+    ['all groups', 'the current period', PermissionsResourceType.Groups, PermissionsResourceKey.CurrentPeriod, PermissionsResourceKey.All],
+    ['all webshops', 'a webshop', PermissionsResourceType.Webshops, shopId, PermissionsResourceKey.All],
+])('a grant on %s locks the row for %s', (_grant, _row, type, id, wildcard) => {
     const role = createRole({ [type]: { [wildcard]: { level: PermissionLevel.Read } } });
     const row = renderRow({ resource: { id, type }, role });
 

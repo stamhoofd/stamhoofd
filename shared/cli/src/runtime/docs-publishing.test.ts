@@ -30,10 +30,13 @@ describe('docs publishing configuration', () => {
     });
 
     it.each([
-        { STAM_DOCS_REGISTRY_USERNAME: 'ci' },
-        { STAM_DOCS_REGISTRY_PASSWORD: 'secret' },
-        { STAM_DOCS_REGISTRY_USERNAME: '', STAM_DOCS_REGISTRY_PASSWORD: 'secret' },
-    ])('rejects incomplete credentials before loading a provider', async (env) => {
+        ['missing password', { STAM_DOCS_REGISTRY_USERNAME: 'ci' }],
+        ['missing username', { STAM_DOCS_REGISTRY_PASSWORD: 'secret' }],
+        [
+            'empty username',
+            { STAM_DOCS_REGISTRY_USERNAME: '', STAM_DOCS_REGISTRY_PASSWORD: 'secret' },
+        ],
+    ])('rejects credentials before loading a provider: %s', async (_, env) => {
         await expect(resolveDocsPublishingConfig('/repo', undefined, env)).rejects.toThrow(
             'Set both',
         );

@@ -99,7 +99,7 @@ case "$mode" in
         label="${2:?job label required}"
         report_link=""
         if [[ "$label" == *" Tests" && -n "${FLAKINESS_PROJECT:-}" ]]; then
-            report_link=" · <https://flakiness.io/${FLAKINESS_PROJECT}|Flakiness.io reports>"
+            report_link=" · <https://flakiness.io/${FLAKINESS_PROJECT}/commit/${HEAD_SHA}|Test report>"
         fi
         state="$(state_read)"
         if state_is_open "$state"; then

@@ -122,7 +122,7 @@ describe('inspectReleaseServices', () => {
             npm: 'done',
         },
     ])(
-        'checks the Publish step of a successful $event: $npm',
+        'reports npm as $npm for a successful $event with job conclusion $jobConclusion',
         async ({ event, jobConclusion, stepConclusion, npm }) => {
             vi.mocked(exec)
                 .mockResolvedValueOnce(

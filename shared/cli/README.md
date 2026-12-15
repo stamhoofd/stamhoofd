@@ -32,6 +32,10 @@ platform completion directories exist before installing files.
 Setup also checks the repository-local npm for trusted publishing under **Optional**.
 Run `pnpm install` at the repository root to install the pinned version.
 
+The optional [Flakiness CLI](https://docs.flakiness.io/cli/overview/) check runs
+`flakiness --version` without signing in. Use `flakiness auth login` for authenticated
+[CI test queries](#tests). Local tests and CI reporters do not require the CLI.
+
 When the private DevOps checkout is present, a **DevOps** section follows Optional.
 It checks OpenTofu, Scaleway CLI, 1Password CLI, TFLint and Sentry CLI. Run `pnpm install`
 at the repository root to install the pinned `sentry-cli` for source-map uploads.
@@ -811,9 +815,9 @@ telemetry, determines success. No tool console output is parsed for progress.
 Noninteractive output shows operation start/completion lines without repeated
 counter updates. CI jobs invoking Turbo directly use its failure-only task output
 and show Turbo's task summary. Vitest suppresses passing-test console logs even
-when a different test fails. Existing JSON timing reports, coverage files and
-Playwright blob reports/traces remain available. Successful coverage console
-tables, like other subprocess output, require `--verbose`.
+when a different test fails. JSON timing reports and coverage files are available
+on request. Successful coverage console tables, like other subprocess output,
+require `--verbose`.
 
 `pnpm stam test errors` and `pnpm stam test encoding` run the common library suites without MySQL.
 Networking uses `pnpm stam test common-networking`; `networking` selects the frontend service.
@@ -854,7 +858,22 @@ Test commands do not run a separate typecheck step. Use `stam check typecheck` t
 
 Unit `--shard <index>/<total>` splits test files while preserving each package's worker limit. Run shards on separate machines or worktrees: shards in the same worktree share the test database. `--json-report <path>` requires a single package and resolves relative paths from that package.
 
-CI runs the API across two machines, uploads these reports for timing comparisons, and runs the other backend apps once. The CLI owns MySQL and uses the workflow's pinned `CI_MYSQL_IMAGE`. The aggregate `Backend App Tests` check fails if either shard fails. The separate Typecheck job checks test types.
+CI runs the API across two machines and runs the other backend apps once. The CLI owns MySQL and uses the workflow's pinned `CI_MYSQL_IMAGE`. The aggregate `Backend App Tests` check fails if either shard fails. The separate Typecheck job checks test types.
+
+CI sends Vitest and [Playwright](../../tests/playwright/README.md#ci-reports) results to [Flakiness.io](https://flakiness.io/stamhoofd/stamhoofd). Use the GitHub check or sticky PR comment to compare failures with the base branch. In the dashboard, open a test to inspect attempts, sources, logs and attachments, or use the waterfall to compare worker activity with CPU and memory usage. GitHub keeps `vitest-*` artifacts for one day as a fallback. After extracting one, run `flakiness show <package-directory>` on the directory containing `report.json`.
+
+```bash
+flakiness list tests -p stamhoofd/stamhoofd --pr 123
+flakiness list tests -p stamhoofd/stamhoofd --env-metadata suite=backend-apps --fql 'f:backend/app/api'
+flakiness list tests -p stamhoofd/stamhoofd --sort flip_rate --history commit
+flakiness list tests -p stamhoofd/stamhoofd --sort duration --env-category playwright
+```
+
+The `suite` filter accepts `backend-apps`, `backend-shared`, `shared`, `frontend` and `e2e`. Keep shard numbers in run titles only: including them in the environment would split test history whenever tests move between shards. Give parameterized tests unique names so Flakiness.io can track each case across commits.
+
+The test jobs authenticate via GitHub OIDC against the linked repository. Fork uploads require **Access → Accept uploads from pull requests from forks** in the Flakiness.io project. GitHub checks and sticky comments are controlled under **GitHub Reporting**. Set attachment retention separately from history under **Usage**. GitHub job results still determine CI success, including when uploads are unavailable.
+
+To inspect a reporter change locally without uploading, run `FLAKINESS_PROJECT=stamhoofd/stamhoofd FLAKINESS_DISABLE_UPLOAD=1 pnpm stam test errors --ci`, then `flakiness show packages/common/errors/flakiness-report`.
 
 Use `STAMHOOFD_TEST_PROFILE=1 pnpm stam test api <filename>` to print the slowest imports. Vitest's `setup` timing measures setup-file imports/evaluation; database cleanup, initialization, and teardown hooks are counted under `tests`. Profiling is opt-in and does not change isolation or database cleanup.
 

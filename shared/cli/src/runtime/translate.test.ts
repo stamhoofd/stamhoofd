@@ -64,11 +64,11 @@ describe('translate pipeline', () => {
     });
 
     it.each([
-        [translateKeys, ['keys', 'keys']],
-        [translateCompress, ['build', 'merge', 'unused']],
-        [translateMachine, ['build', 'machine']],
-        [translate, ['keys', 'keys', 'build', 'merge', 'unused', 'build', 'machine']],
-    ])('runs the expected stages in order', async (command, stages) => {
+        ['key replacement', translateKeys, ['keys', 'keys']],
+        ['cleanup', translateCompress, ['build', 'merge', 'unused']],
+        ['machine translation', translateMachine, ['build', 'machine']],
+        ['auto', translate, ['keys', 'keys', 'build', 'merge', 'unused', 'build', 'machine']],
+    ])('runs the expected stages in order for %s', async (_, command, stages) => {
         await command();
         expect(calls).toEqual(stages);
         expect(process.chdir).not.toHaveBeenCalled();

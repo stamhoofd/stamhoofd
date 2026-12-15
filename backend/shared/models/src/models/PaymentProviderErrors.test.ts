@@ -58,12 +58,12 @@ test('refresh deletes a Mollie token on invalid_grant without exposing the respo
 });
 
 test.each([
-    [502, privateText, 'Payconiq request failed'],
-    [200, privateText, 'Invalid JSON from Payconiq'],
-    [502, JSON.stringify({ detail: privateText }), 'Payconiq request failed'],
+    [502, 'plain text', privateText, 'Payconiq request failed'],
+    [200, 'invalid JSON', privateText, 'Invalid JSON from Payconiq'],
+    [502, 'JSON error details', JSON.stringify({ detail: privateText }), 'Payconiq request failed'],
 ])(
-    'cancel reports a safe message for an unsafe Payconiq response with HTTP %s',
-    async (status, body, message) => {
+    'cancel reports a safe message for a Payconiq response with HTTP %s and %s',
+    async (status, _, body, message) => {
         reply(status, body);
         const report = vi.fn<(boundary: string, error: Error) => void>();
         setExceptionReporter(report);

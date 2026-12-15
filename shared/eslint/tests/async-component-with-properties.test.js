@@ -54,6 +54,7 @@ ruleTester.run('async-component-with-properties', asyncComponentWithProperties, 
     ],
     invalid: [
         {
+            name: 'imports AsyncComponent from the components package outside that package',
             code: `
                 import MyView from './MyView.vue';
                 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
@@ -68,6 +69,7 @@ ${'                '}
             errors: [{ messageId: 'asyncComponent' }],
         },
         {
+            name: 'imports AsyncComponent through the local alias inside the components package',
             filename: '/repo/frontend/shared/components/src/MyFile.ts',
             code: `
                 import MyView from './MyView.vue';

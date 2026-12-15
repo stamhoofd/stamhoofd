@@ -54,6 +54,7 @@ export type SetupReport = {
     node: CheckResult;
     pnpm: CheckResult;
     npm: CheckResult;
+    flakiness: CheckResult;
     vcs: CheckResult;
     docker: CheckResult;
     privilegedPorts: CheckResult;
@@ -178,6 +179,23 @@ function setupCheckDefinitions(context: CliContext): {
             optional: true,
             check: async () => optionalManualCheck(await checkTrustNpm(context.rootDir)),
         },
+        {
+            key: 'flakiness',
+            label: 'Flakiness CLI',
+            optional: true,
+            check: async () => {
+                const { status, stdout } = await run('flakiness', ['--version'], {
+                    capture: true,
+                    allowFailure: true,
+                    verbosity: context.verbosity,
+                });
+                return optionalManualCheck({
+                    ok: status === 0,
+                    details: status === 0 ? stdout.trim() : 'Flakiness CLI unavailable',
+                    manualFix: 'Install flakiness: https://docs.flakiness.io/cli/overview/',
+                });
+            },
+        },
         { key: 'vcs', label: 'Git / JJ', optional: true, check: () => vcsCheck(context) },
         { key: 'docker', label: 'Podman / Docker', check: () => dockerCheck(context.verbosity) },
         {
@@ -285,6 +303,7 @@ export function printSetupReport(report: SetupReport): void {
         ['Node.js', report.node],
         ['pnpm', report.pnpm],
         ['npm (trusted publishing)', report.npm],
+        ['Flakiness CLI', report.flakiness],
         ['Git / JJ', report.vcs],
         ['Podman / Docker', report.docker],
         ['Privileged port redirects', report.privilegedPorts],
@@ -381,6 +400,7 @@ function setupChecks(report: SetupReport): CheckResult[] {
         report.node,
         report.pnpm,
         report.npm,
+        report.flakiness,
         report.vcs,
         report.docker,
         report.privilegedPorts,

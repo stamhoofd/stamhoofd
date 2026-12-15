@@ -45,11 +45,11 @@ it.each([false, true])('excludes locale configuration from source migration (cha
 });
 
 it.each([
-    ['Vue', translateVueFileHelper, false],
-    ['Vue', translateVueFileHelper, true],
-    ['TypeScript', translateTypescriptFileHelper, false],
-    ['TypeScript', translateTypescriptFileHelper, true],
-] as const)('does not write files or cache during %s preview', async (_format, translateFile, doubt) => {
+    ['Vue', false, translateVueFileHelper],
+    ['Vue', true, translateVueFileHelper],
+    ['TypeScript', false, translateTypescriptFileHelper],
+    ['TypeScript', true, translateTypescriptFileHelper],
+] as const)('does not write files or cache during %s preview (deferred: %s)', async (_format, doubt, translateFile) => {
     deferred = doubt;
     vi.mocked(fs.readFileSync).mockReturnValue('<template>Opslaan</template>');
     const onSourceWrite = vi.fn();

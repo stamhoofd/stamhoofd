@@ -18,7 +18,7 @@ Normal runs use the compact dot reporter; verbose runs use the line reporter.
 The additional progress reporter publishes counters through `@stamhoofd/cli/test-events`
 when started by `stam`, without mixing protocol records into console output. Retries
 are counted once and final summaries distinguish flaky tests from failures. Direct
-CI runs retain the console summary and blob reporter without requiring a receiver.
+CI runs retain the console summary without requiring a receiver.
 
 On environment problems such as DNS failures, SSL errors, or blank pages, stop and ask for help rather than provisioning alternative test infrastructure.
 
@@ -28,9 +28,9 @@ In CI, `shared/cli/bin/ci-mysql.mjs` starts pulling and provisioning the pinned 
 
 GitHub Actions runs four shards with two workers per shard. Each runner owns its MySQL, Caddy, DNS, and SSO services. The aggregate `Playwright Tests` check fails if any shard fails or a shard report is missing; other shards continue so their results are still available.
 
-CI produces a mergeable Playwright blob report alongside the console output. Each shard must upload its blob report and failure attachments under unique artifact names. Download the blobs into `tests/playwright/blob-report`, then run `pnpm --dir tests/playwright run merge-reports` to produce a combined HTML report and `playwright-report/results.json`. This command only merges reports; it does not start tests or application services.
+Each shard reports directly to [Flakiness.io](https://flakiness.io/stamhoofd/stamhoofd). Open the failing attempt to inspect the screenshot and trace, including when the retry passed. GitHub also keeps these files in `playwright-traces-<attempt>-<shard>` artifacts for one day. See the [CLI test reference](../../shared/cli/README.md#tests) for authentication and queries.
 
-Keep downloaded failure artifacts in separate subdirectories under `tests/playwright/test-results`. The trace publisher searches recursively, so one aggregation job can publish all trace links and post a single PR comment without shards overwriting each other's output.
+After a successful Playwright matrix on `main`, `flakiness-playwright-timings build` distills all four `report.json` files into a cached `flakiness-timings.json`. The shared build restores it once and distributes the same snapshot to every shard. On a cold cache Playwright uses its native split. To reproduce a balanced shard, copy the snapshot from that run's `shared-dist` artifact into `tests/playwright/` and run `FLAKINESS_PROJECT=stamhoofd/stamhoofd FLAKINESS_DISABLE_UPLOAD=1 pnpm stam test e2e --ci --shard 1/4 --workers 2`.
 
 ## Todo
 

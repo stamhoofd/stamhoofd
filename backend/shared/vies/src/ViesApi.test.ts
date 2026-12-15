@@ -34,16 +34,16 @@ describe('ViesApi', () => {
         await expect(ViesApi.checkVATNumber(Country.Belgium, 'BE0411905847')).resolves.toBe(false);
     });
 
-    test.each([{ somethingElse: true }, '"plain string"'])(
-        'rejects an invalid response body',
-        async (response) => {
-            nock(VIES_HOST).post(VIES_PATH).reply(200, response);
+    test.each([
+        ['an object missing the valid field', { somethingElse: true }],
+        ['a JSON string', '"plain string"'],
+    ])('rejects %s as a response body', async (_, response) => {
+        nock(VIES_HOST).post(VIES_PATH).reply(200, response);
 
-            await expect(ViesApi.checkVATNumber(Country.Belgium, 'BE0411905847')).rejects.toThrow(
-                'Invalid response from VIES',
-            );
-        },
-    );
+        await expect(ViesApi.checkVATNumber(Country.Belgium, 'BE0411905847')).rejects.toThrow(
+            'Invalid response from VIES',
+        );
+    });
 
     test('rejects an unsuccessful response', async () => {
         nock(VIES_HOST).post(VIES_PATH).reply(500, { message: 'Internal Server Error' });
@@ -54,9 +54,9 @@ describe('ViesApi', () => {
     });
 
     test.each([
-        'private-provider-response',
-        { errorWrappers: [{ error: 'private-provider-response' }] },
-    ])('does not expose untrusted response text when VIES rejects a request', async (response) => {
+        ['plain text', 'private-provider-response'],
+        ['an error wrapper', { errorWrappers: [{ error: 'private-provider-response' }] }],
+    ])('does not expose untrusted VIES error text from %s', async (_, response) => {
         nock(VIES_HOST).post(VIES_PATH).reply(200, response);
 
         await expect(ViesApi.checkVATNumber(Country.Belgium, 'BE0411905847')).rejects.toThrow(
