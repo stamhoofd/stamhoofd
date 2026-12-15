@@ -139,6 +139,21 @@ A taken name produces a validation response and no exception report. If the look
 
 Catch errors locally when the code can act on them. For example, if cancellation is harmless, ignore that specific error and rethrow anything else unchanged. If a job must continue after an unexpected failure, report it once where the job decides to continue.
 
+```ts
+catch (error) {
+    abort.throwIfAborted();
+    void reportException('backend.settlement.stripe', error);
+    logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Stripe settlement sync failed' });
+    summary.failed += 1;
+}
+```
+
+Import `reportException` from `@stamhoofd/common-errors`. Use a fixed boundary and
+the original exception, before converting it to feedback. If a required resource
+is missing and nothing threw, create an `Error` with a safe message at the point
+of failure. Error messages are sent as written. Keep expected skips and intermediate
+retry attempts at WARN or below; report the failure when retries are exhausted.
+
 ### Frontend
 
 **Let Vue click and submit handlers propagate failures.** Return or await the work so Vue can handle a rejection. Use `finally` for cleanup, such as resetting a saving flag. See [Form errors](frontend/view-apis.md#form-errors) for wiring feedback to a form and its inputs.
