@@ -160,31 +160,12 @@ function isMonthDisabled(year: number, month: number) {
 }
 
 function isDisabled(day: { value: DateTime }) {
-    if (props.time) {
-        const dateTime = day.value.set({
-            hour: props.time.hours,
-            minute: props.time.minutes,
-            second: props.time.seconds,
-            millisecond: props.time.millisecond ?? 0,
-        });
-
-        if (luxonMin.value && dateTime < luxonMin.value) {
-            return true;
-        }
-        if (luxonMax.value && dateTime > luxonMax.value) {
-            return true;
-        }
-        return false;
+    // A day is only disabled when it lies completely outside min and max: the time is clamped on selection
+    if (luxonMin.value && day.value.endOf('day') < luxonMin.value) {
+        return true;
     }
-
-    const dateTime = day.value;
-
-    // if no specific time set => not disabled if same date
-    if (luxonMin.value && dateTime < luxonMin.value) {
-        return dateTime.day !== luxonMin.value.day || dateTime.month !== luxonMin.value.month || dateTime.year !== luxonMin.value.year;
-    }
-    if (luxonMax.value && dateTime > luxonMax.value) {
-        return dateTime.day !== luxonMax.value.day || dateTime.month !== luxonMax.value.month || dateTime.year !== luxonMax.value.year;
+    if (luxonMax.value && day.value.startOf('day') > luxonMax.value) {
+        return true;
     }
     return false;
 }
