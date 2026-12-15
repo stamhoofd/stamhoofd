@@ -1,20 +1,22 @@
 import nock from 'nock';
 import { resetNock } from './resetNock.js';
 
-export type OpenAIChatRequest = {
+export type OpenAIRequest = {
     model: string;
-    messages: { role: string; content: string }[];
+    instructions: string;
+    input: string;
+    text: { format: { type: string } };
 };
 
-export type OpenAIResponder = (request: OpenAIChatRequest) => unknown;
+export type OpenAIResponder = (request: OpenAIRequest) => unknown;
 
 /**
- * Mocks the OpenAI chat completions endpoint. The default responder mirrors the "inputs" of the
+ * Mocks the OpenAI Responses endpoint. The default responder mirrors the "inputs" of the
  * user message back as translations, prefixed with the target language, so tests can assert the
  * full request/response flow without a real model.
  */
 export class OpenAIMocker {
-    requests: OpenAIChatRequest[] = [];
+    requests: OpenAIRequest[] = [];
 
     #responder: OpenAIResponder | null = null;
     #forceFailure = false;
@@ -36,9 +38,8 @@ export class OpenAIMocker {
         this.#forceFailure = true;
     }
 
-    static defaultResponder(request: OpenAIChatRequest): unknown {
-        const userMessage = request.messages.find((m) => m.role === 'user');
-        const body = JSON.parse(userMessage?.content ?? '{}') as {
+    static defaultResponder(request: OpenAIRequest): unknown {
+        const body = JSON.parse(request.input) as {
             targetLanguage: string;
             inputs: Record<string, unknown>;
         };
@@ -74,7 +75,7 @@ export class OpenAIMocker {
     start() {
         nock('https://api.openai.com')
             .persist()
-            .post('/v1/chat/completions')
+            .post('/v1/responses')
             .reply((uri: string, requestBody: nock.Body) => {
                 if (this.#forceFailure) {
                     return [500, { error: { message: 'Forced failure' } }];
@@ -82,28 +83,31 @@ export class OpenAIMocker {
 
                 const request = (
                     typeof requestBody === 'string' ? JSON.parse(requestBody) : requestBody
-                ) as OpenAIChatRequest;
+                ) as OpenAIRequest;
                 this.requests.push(request);
 
                 const output = (this.#responder ?? OpenAIMocker.defaultResponder)(request);
                 return [
                     200,
                     {
-                        id: 'chatcmpl-test',
-                        object: 'chat.completion',
-                        created: 0,
+                        id: 'resp_test',
+                        object: 'response',
+                        status: 'completed',
+                        created_at: 0,
                         model: request.model,
-                        choices: [
+                        output: [
                             {
-                                index: 0,
-                                message: {
-                                    role: 'assistant',
-                                    content:
-                                        typeof output === 'string'
-                                            ? output
-                                            : JSON.stringify(output),
-                                },
-                                finish_reason: 'stop',
+                                type: 'message',
+                                role: 'assistant',
+                                content: [
+                                    {
+                                        type: 'output_text',
+                                        text:
+                                            typeof output === 'string'
+                                                ? output
+                                                : JSON.stringify(output),
+                                    },
+                                ],
                             },
                         ],
                     },
@@ -116,7 +120,7 @@ export class OpenAIMocker {
         resetNock();
     }
 
-    get lastRequest(): OpenAIChatRequest | undefined {
+    get lastRequest(): OpenAIRequest | undefined {
         return this.requests[this.requests.length - 1];
     }
 }

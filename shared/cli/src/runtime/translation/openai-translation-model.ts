@@ -5,7 +5,7 @@ import type { TranslationModel, TranslationRequest } from './translation-model.j
 export const DEFAULT_OPENAI_MODEL = 'gpt-6.3-astra';
 
 /**
- * OpenAI-backed translation model. Uses chat completions with function calling so the model
+ * OpenAI-backed translation model. Uses Responses with function calling so the model
  * can request a commit diff mid-translation. This is the active backend; swap to Claude by
  * setting RELEASE_NOTES_AI_PROVIDER=claude (see ClaudeTranslationModel).
  */
@@ -21,44 +21,47 @@ export class OpenAITranslationModel implements TranslationModel {
     }
 
     async translate(request: TranslationRequest): Promise<string> {
-        const tools: OpenAI.Chat.Completions.ChatCompletionTool[] = [
-            COMMIT_DIFF_TOOL,
-            GREP_TOOL,
-        ].map((tool) => ({
-            type: 'function',
-            function: {
-                name: tool.name,
-                description: tool.description,
-                parameters: tool.parameters,
-            },
-        }));
+        const tools: OpenAI.Responses.FunctionTool[] = [COMMIT_DIFF_TOOL, GREP_TOOL].map(
+            (tool) => ({
+                ...tool,
+                type: 'function',
+                strict: false,
+            }),
+        );
 
-        const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
-            { role: 'system', content: request.systemPrompt },
+        const input: OpenAI.Responses.ResponseInput = [
             { role: 'user', content: request.userContent },
         ];
 
         for (let iteration = 0; iteration < MAX_TOOL_ITERATIONS; iteration++) {
-            const response = await this.client.chat.completions.create({
+            const response = await this.client.responses.create({
                 model: this.model,
-                messages,
+                store: false,
+                include: ['reasoning.encrypted_content'],
+                instructions: request.systemPrompt,
+                input,
                 tools,
             });
 
-            const message = response.choices[0]?.message;
-            if (!message) {
-                throw new Error('OpenAI returned no message');
+            if (response.status !== 'completed') {
+                throw new Error(`OpenAI translation status: ${response.status}`);
             }
-            messages.push(message);
 
-            const toolCalls = message.tool_calls ?? [];
+            const toolCalls = response.output.filter((item) => item.type === 'function_call');
             if (toolCalls.length === 0) {
-                return message.content ?? '';
+                if (!response.output_text) {
+                    throw new Error('OpenAI returned no message');
+                }
+                return response.output_text;
             }
 
+            input.push(...response.output);
             for (const toolCall of toolCalls) {
-                const content = await this.runToolCall(toolCall, request);
-                messages.push({ role: 'tool', tool_call_id: toolCall.id, content });
+                input.push({
+                    type: 'function_call_output',
+                    call_id: toolCall.call_id,
+                    output: await this.runToolCall(toolCall, request),
+                });
             }
         }
 
@@ -66,23 +69,20 @@ export class OpenAITranslationModel implements TranslationModel {
     }
 
     private async runToolCall(
-        toolCall: OpenAI.Chat.Completions.ChatCompletionMessageToolCall,
+        toolCall: OpenAI.Responses.ResponseFunctionToolCall,
         request: TranslationRequest,
     ): Promise<string> {
-        if (toolCall.type !== 'function') {
-            return 'Unknown tool type (expected a function call).';
-        }
-        const input = parseArguments(toolCall.function.arguments);
-        request.onToolCall?.({ name: toolCall.function.name, input });
+        const input = parseArguments(toolCall.arguments);
+        request.onToolCall?.({ name: toolCall.name, input });
 
-        if (toolCall.function.name === COMMIT_DIFF_TOOL.name) {
+        if (toolCall.name === COMMIT_DIFF_TOOL.name) {
             const hash = typeof input.hash === 'string' ? input.hash : '';
             return await request.fetchCommitDiff(hash);
         }
-        if (toolCall.function.name === GREP_TOOL.name) {
+        if (toolCall.name === GREP_TOOL.name) {
             return await request.grepCodebase(input);
         }
-        return `Unknown tool: ${toolCall.function.name}`;
+        return `Unknown tool: ${toolCall.name}`;
     }
 }
 

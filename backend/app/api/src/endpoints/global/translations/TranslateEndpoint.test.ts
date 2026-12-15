@@ -88,13 +88,10 @@ describe('Endpoint.Translate', () => {
         expect(mocker.requests).toHaveLength(2);
         for (const request of mocker.requests) {
             expect(request.model).toBe(TRANSLATION_MODEL);
-            const userMessage = JSON.parse(
-                request.messages.find((m) => m.role === 'user')!.content,
-            );
+            expect(request.text.format.type).toBe('json_object');
+            const userMessage = JSON.parse(request.input);
             expect(Object.keys(userMessage.inputs)).toEqual(['name', 'description']);
-            expect(request.messages.find((m) => m.role === 'system')!.content).toContain(
-                'written in Dutch',
-            );
+            expect(request.instructions).toContain('written in Dutch');
         }
     });
 
@@ -107,7 +104,7 @@ describe('Endpoint.Translate', () => {
             }),
         );
 
-        const system = mocker.lastRequest!.messages.find((m) => m.role === 'system')!.content;
+        const system = mocker.lastRequest!.instructions;
         expect(system).toContain('Use informal language (tutoyer).');
         expect(system).toContain('Detect the source language');
     });

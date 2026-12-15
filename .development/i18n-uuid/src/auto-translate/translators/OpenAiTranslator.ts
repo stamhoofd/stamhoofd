@@ -17,13 +17,13 @@ export class OpenAiTranslator extends Translator {
     }
 
     protected async generateResponse(prompt: string): Promise<string> {
-        const result = await this.openai!.chat.completions.create({
+        const result = await this.openai!.responses.create({
             model: 'gpt-6.3-astra',
             store: true,
-            messages: [{ role: 'user', content: prompt }],
-            response_format: {
-                type: 'json_schema',
-                json_schema: {
+            input: prompt,
+            text: {
+                format: {
+                    type: 'json_schema',
                     name: 'translations',
                     strict: true,
                     schema: {
@@ -49,7 +49,10 @@ export class OpenAiTranslator extends Translator {
             },
         });
 
-        return result.choices[0].message.content ?? '';
+        if (result.status !== 'completed') {
+            throw new Error(`OpenAI translation status: ${result.status}`);
+        }
+        return result.output_text;
     }
 
     protected override validateJson(json: any): { isValid: boolean; message?: string } {

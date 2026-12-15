@@ -73,21 +73,17 @@ export class TranslationService {
     ): Promise<Map<string, TranslatableValue>> {
         const inputs = Object.fromEntries(request.inputs);
 
-        let response: OpenAI.Chat.Completions.ChatCompletion;
+        let response: OpenAI.Responses.Response;
         try {
-            response = await client.chat.completions.create({
+            response = await client.responses.create({
                 model: TRANSLATION_MODEL,
-                response_format: { type: 'json_object' },
-                messages: [
-                    { role: 'system', content: this.buildSystemPrompt(request, targetLanguage) },
-                    {
-                        role: 'user',
-                        content: JSON.stringify({
-                            targetLanguage: LANGUAGE_NAMES[targetLanguage],
-                            inputs,
-                        }),
-                    },
-                ],
+                store: false,
+                text: { format: { type: 'json_object' } },
+                instructions: this.buildSystemPrompt(request, targetLanguage),
+                input: JSON.stringify({
+                    targetLanguage: LANGUAGE_NAMES[targetLanguage],
+                    inputs,
+                }),
             });
         } catch (e) {
             void reportException({
@@ -103,8 +99,10 @@ export class TranslationService {
             });
         }
 
-        const content = response.choices[0]?.message?.content;
-        const parsed = this.parseOutput(content);
+        if (response.status !== 'completed') {
+            throw this.invalidOutputError(`OpenAI translation status: ${response.status}`);
+        }
+        const parsed = this.parseOutput(response.output_text);
 
         const result = new Map<string, TranslatableValue>();
         for (const [key, original] of request.inputs) {
