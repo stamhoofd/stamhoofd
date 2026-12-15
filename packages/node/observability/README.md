@@ -34,7 +34,8 @@ identity is generated per process. Exporters use 1.5-second request deadlines;
 SDK shutdown is idempotent and bounded to two seconds.
 
 The default integration exports only this package's named lifecycle/server spans and
-fixed lifecycle/error log identifiers. Export adapters strip unapproved attributes,
+fixed lifecycle/error log identifiers. Approved event names are exported only as
+the `event.name` attribute. Export adapters strip log bodies, unapproved attributes,
 span events, links, and status messages. Route attributes must come from registered
 framework route templates, never request URLs. No automatic console, HTTP, SQL,
 host, or process capture is enabled. This is not a sanitizer for arbitrary existing

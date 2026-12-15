@@ -77,7 +77,9 @@ it('preserves a listener error and never reports readiness after failure', async
     await spanProcessor.forceFlush();
     await logProcessor.forceFlush();
     expect(spans.getFinishedSpans().at(-1)?.status.code).toBe(SpanStatusCode.ERROR);
-    expect(records.getFinishedLogRecords().at(-1)?.eventName).toBe('application.startup.failed');
+    expect(records.getFinishedLogRecords().at(-1)?.attributes['event.name']).toBe(
+        'application.startup.failed',
+    );
     expect(JSON.stringify(records.getFinishedLogRecords())).not.toContain('synthetic-secret');
 });
 
@@ -128,5 +130,9 @@ it('exports only approved fields and fixed messages, retaining real SDK span tim
     expect(exported.events).toEqual([]);
     expect(exported.status).toEqual({ code: SpanStatusCode.ERROR });
     expect(JSON.stringify(spans.getFinishedSpans())).not.toContain('synthetic-secret');
+    const record = records.getFinishedLogRecords().at(-1)!;
+    expect(record.attributes).toEqual({ 'event.name': 'application.ready' });
+    expect(record.eventName).toBeUndefined();
+    expect(record.body).toBeUndefined();
     expect(JSON.stringify(records.getFinishedLogRecords())).not.toContain('synthetic-secret');
 });

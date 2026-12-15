@@ -172,9 +172,10 @@ async function receiveTelemetry(
                                 if (parent === 'dropped') {
                                     logger.emit({ severityNumber: SeverityNumber.INFO, body: 'test.info' });
                                     logger.emit({ severityNumber: SeverityNumber.WARN4, body: 'test.warning' });
-                                    logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'test.error' });
+                                    logger.emit({ severityNumber: SeverityNumber.ERROR, eventName: 'test.failed', body: 'test.error' });
                                     logger.emit({ severityNumber: SeverityNumber.INFO, body: 'test.after' });
                                     logger.emit({ severityNumber: SeverityNumber.FATAL, body: 'test.fatal' });
+                                    logger.emit({ severityNumber: SeverityNumber.WARN, eventName: 'test.slow', attributes: { elapsedMs: 125 } });
                                 }
                                 span.end();
                             });
@@ -265,6 +266,10 @@ it('exports each warning and error once alongside local output', async () => {
     expect(requests[0].body).toMatch(/WARN.*test\.warning/s);
     expect(requests[0].body).toMatch(/ERROR.*test\.error/s);
     expect(requests[0].body).toMatch(/FATAL.*test\.fatal/s);
+    expect(requests[0].body.match(/event\.name/g)).toHaveLength(2);
+    expect(requests[0].body.match(/test\.failed/g)).toHaveLength(1);
+    expect(requests[0].body.match(/test\.slow/g)).toHaveLength(1);
+    expect(requests[0].body).toContain('elapsedMs');
     expect(requests[0].body).not.toContain('test.info');
 });
 

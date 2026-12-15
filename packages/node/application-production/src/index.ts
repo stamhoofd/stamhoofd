@@ -21,6 +21,11 @@ function collectorLogs(): LogRecordProcessor | undefined {
         onEmit(record) {
             const severity = record.severityNumber;
             if (severity === undefined || severity < SeverityNumber.WARN) return;
+            // Better Stack doesn't expose the native OTLP event name in stored logs.
+            if (record.eventName) {
+                record.setAttribute('event.name', record.eventName);
+                record.eventName = undefined;
+            }
             // OTLP keeps text and number separate. Better Stack needs text for its level field.
             record.severityText ??=
                 severity >= SeverityNumber.FATAL

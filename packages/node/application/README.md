@@ -77,6 +77,8 @@ two seconds for both exporters to flush. For production, set the endpoints to th
 collector. The collector owns onward routing and vendor credentials.
 For exported logs, the production runner fills missing `severityText` from
 `severityNumber` (`WARN`, `ERROR` or `FATAL`) and preserves the numeric severity.
+It exports `eventName` only as the searchable `event.name` attribute in Better Stack.
+The message column contains only the explicit log body.
 
 Set `STAM_METRICS_PORT` in the production runner to expose `/metrics` on
 loopback. The `stamhoofd.nodejs.event_loop.delay` gauges report the mean
