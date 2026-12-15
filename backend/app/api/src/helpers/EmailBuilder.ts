@@ -21,7 +21,7 @@ import {
 import type { Language } from '@stamhoofd/types/Language';
 import { Formatter } from '@stamhoofd/utility';
 
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { I18n } from '@stamhoofd/backend-i18n/I18n';
 import type { SQLWhere } from '@stamhoofd/node-sql';
 import { SQL } from '@stamhoofd/node-sql';
@@ -93,6 +93,10 @@ export async function getEmailTemplate(data: EmailTemplateOptions) {
         }
     }
 
+    void reportException(
+        'backend.email.template',
+        new Error(`Missing email template: ${data.type}`),
+    );
     if (STAMHOOFD.environment !== 'test') {
         logger.emit({
             severityNumber: SeverityNumber.ERROR,
@@ -281,12 +285,6 @@ async function getEmailBuilderForTemplate(
     });
 
     if (!template) {
-        if (STAMHOOFD.environment === 'production') {
-            logger.emit({
-                severityNumber: SeverityNumber.WARN,
-                body: 'No matching email template found',
-            });
-        }
         return undefined;
     }
 
@@ -389,7 +387,7 @@ async function getReplacementAttachments(
             const signed = await file.withSignedUrl();
             if (!signed?.signedUrl) {
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: SeverityNumber.WARN,
                     body: 'Could not create a signed url for replacement file attachment',
                 });
                 continue;
@@ -535,6 +533,7 @@ export async function getEmailBuilder(
             ]);
             cleaned.push(recipient);
         } catch (error) {
+            void reportException('backend.email.recipient', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to prepare email recipient',

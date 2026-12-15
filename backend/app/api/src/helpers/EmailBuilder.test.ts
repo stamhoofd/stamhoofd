@@ -1,4 +1,6 @@
 import { S3Client } from '@aws-sdk/client-s3';
+import { subscribeToExceptions } from '@stamhoofd/common-errors';
+import { vi } from 'vitest';
 import { Email as MailTransport, EmailMocker } from '@stamhoofd/email';
 import {
     EmailContent,
@@ -400,8 +402,13 @@ describe('getEmailTemplate', () => {
         expect((await getEmailTemplate({ type, group }))?.id).toBe(template.id);
     });
 
-    test('Returns nothing when there is no template', async () => {
+    test('Reports a missing template only after exhausting the fallbacks', async ({
+        onTestFinished,
+    }) => {
+        const report = vi.fn();
+        onTestFinished(subscribeToExceptions(report));
         expect(await getTemplateId()).toBeUndefined();
+        expect(report).toHaveBeenCalledExactlyOnceWith('backend.email.template', expect.any(Error));
     });
 });
 
