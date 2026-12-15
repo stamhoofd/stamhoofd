@@ -5,6 +5,11 @@ import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import fs from 'node:fs';
 import archiver from 'archiver';
+import { abortExcelWriter, reportExcelCleanupFailure } from '../cleanup.js';
+
+function isMissingFile(error: unknown): boolean {
+    return error instanceof Error && (error as NodeJS.ErrnoException).code === 'ENOENT';
+}
 
 export class ArchiverWriterAdapter implements ZipWriterAdapter {
     output: Writable;
@@ -86,34 +91,31 @@ export class ArchiverWriterAdapter implements ZipWriterAdapter {
         }
 
         await archive.finalize();
-
-        // Clear all tmp files
-        for (const { tmpFile } of this.fileStreams) {
-            try {
-                await fs.promises.unlink(tmpFile);
-                await fs.promises.rmdir(path.dirname(tmpFile));
-            } catch (e) {
-                console.error('Error while deleting tmp file', tmpFile, e);
-            }
-        }
+        await this.removeTemporaryFiles();
     }
 
     async abort() {
         for (const { stream } of this.fileStreams) {
-            try {
-                await stream.abort();
-            } catch (e) {
-                // Ignore
-            }
+            await abortExcelWriter(stream, 'Failed to abort Excel temporary file stream');
         }
 
-        // Clear all tmp files
+        await this.removeTemporaryFiles();
+    }
+
+    private async removeTemporaryFiles() {
         for (const { tmpFile } of this.fileStreams) {
             try {
-                await fs.promises.unlink(tmpFile);
+                await fs.promises.unlink(tmpFile).catch((error: unknown) => {
+                    if (!isMissingFile(error)) throw error;
+                });
                 await fs.promises.rmdir(path.dirname(tmpFile));
-            } catch (e) {
-                console.error('Error while deleting tmp file', tmpFile, e);
+            } catch (error) {
+                if (!isMissingFile(error)) {
+                    reportExcelCleanupFailure(
+                        'backend.excel.temporary_cleanup',
+                        'Failed to remove Excel temporary files',
+                    );
+                }
             }
         }
     }

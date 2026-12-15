@@ -1,4 +1,5 @@
-import { ArchiverWriterAdapter } from '@stamhoofd/excel-writer';
+import { setExceptionReporter } from '@stamhoofd/common-errors';
+import { ArchiverWriterAdapter, XlsxWriter } from '@stamhoofd/excel-writer';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,10 +10,94 @@ import { afterEach, expect, it, vi } from 'vitest';
 let directory: string;
 
 afterEach(async () => {
+    setExceptionReporter(undefined);
     vi.restoreAllMocks();
     if (directory) {
         await fs.rm(directory, { recursive: true, force: true });
     }
+});
+
+it.each(['close', 'abort'] as const)('reports failed cleanup on %s', async (operation) => {
+    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'excel-cleanup-'));
+    vi.spyOn(os, 'tmpdir').mockReturnValue(directory);
+    const report = vi.fn<(boundary: string, error: Error) => void>();
+    setExceptionReporter(report);
+    const output = new Writable({
+        write(_chunk, _encoding, callback) {
+            callback();
+        },
+    });
+    const adapter = new ArchiverWriterAdapter(output);
+    for (const name of ['sheet1.xml', 'sheet2.xml']) {
+        const writer = (await adapter.addFile(name)).getWriter();
+        await writer.write(Buffer.from('<sheet/>'));
+        await writer.close();
+        writer.releaseLock();
+    }
+
+    const [first, second] = adapter.fileStreams;
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(fs, 'unlink').mockRejectedValueOnce(
+        Object.assign(new Error(`Permission denied for ${first.tmpFile}`), { code: 'EACCES' }),
+    );
+
+    await adapter[operation]();
+    if (operation === 'close') {
+        await finished(output);
+    }
+
+    await expect(fs.stat(path.dirname(second.tmpFile))).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(report).toHaveBeenCalledExactlyOnceWith(
+        'backend.excel.temporary_cleanup',
+        expect.objectContaining({ message: 'Failed to remove Excel temporary files' }),
+    );
+    expect(report.mock.calls[0][1].cause).toBeUndefined();
+    expect(report.mock.calls[0][1].stack).not.toContain(first.tmpFile);
+    expect(log).toHaveBeenCalledExactlyOnceWith('Failed to remove Excel temporary files');
+});
+
+it('tolerates already-missing temporary files and expected stream abort errors', async () => {
+    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'excel-cleanup-'));
+    vi.spyOn(os, 'tmpdir').mockReturnValue(directory);
+    const report = vi.fn();
+    setExceptionReporter(report);
+    const adapter = new ArchiverWriterAdapter(new Writable());
+    const stream = await adapter.addFile('sheet.xml');
+    const writer = stream.getWriter();
+    await writer.write(Buffer.from('<sheet/>'));
+    await writer.close();
+    writer.releaseLock();
+    await fs.unlink(adapter.fileStreams[0].tmpFile);
+    vi.spyOn(stream, 'abort').mockRejectedValueOnce(new DOMException('Aborted', 'AbortError'));
+
+    await adapter.abort();
+    await adapter.abort();
+
+    expect(await fs.readdir(directory)).toEqual([]);
+    expect(report).not.toHaveBeenCalled();
+});
+
+it('reports unexpected workbook abort failures and still aborts the ZIP writer', async () => {
+    const report = vi.fn();
+    setExceptionReporter(report);
+    const abort = vi.fn().mockResolvedValue(undefined);
+    const writer = new XlsxWriter({
+        addFile: () => Promise.resolve(new WritableStream()),
+        addDirectory: () => Promise.resolve(),
+        close: () => Promise.resolve(),
+        abort,
+    });
+    vi.spyOn(writer.styles, 'abort').mockRejectedValueOnce(new Error('Cannot close /private/file'));
+    writer.sharedStrings.writeStream = new WritableStream();
+    await writer.sharedStrings.writeStream.close();
+
+    await writer.abort();
+
+    expect(abort).toHaveBeenCalledOnce();
+    expect(report).toHaveBeenCalledExactlyOnceWith(
+        'backend.excel.abort',
+        expect.objectContaining({ message: 'Failed to abort Excel styles writer' }),
+    );
 });
 
 it('finishes the ZIP before removing its private temporary directory', async () => {

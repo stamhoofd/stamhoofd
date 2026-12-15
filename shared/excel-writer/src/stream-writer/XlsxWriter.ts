@@ -1,4 +1,5 @@
 import type { CellValue, XlsxWriterAdapter } from '../interfaces.js';
+import { abortExcelWriter } from './cleanup.js';
 import type { ZipWriterAdapter } from './interfaces.js';
 import { XlsxAppPropsWriter } from './XlsxAppPropsWriter.js';
 import { XlsxContentTypesWriter } from './XlsxContentTypesWriter.js';
@@ -214,83 +215,28 @@ export class XlsxWriter implements XlsxWriterAdapter {
     }
 
     async abort(): Promise<void> {
-        // Close all sheet writers
         for (const writer of this.sheetWriters.values()) {
-            try {
-                await writer.abort();
-            } catch (e) {
-                console.error('Error closing sheet writer', e);
-            }
+            await abortExcelWriter(writer, 'Failed to abort Excel sheet writer');
         }
 
-        // Close styles
-        try {
-            await this.styles.abort();
-        } catch (e) {
-            console.error('Error closing styles', e);
-        }
-
-        // Close shared strings
-        try {
-            await this.sharedStrings.abort();
-        } catch (e) {
-            console.error('Error closing shared strings', e);
-        }
-
-        // Close workbook
-        try {
-            await this.workbook.abort();
-        } catch (e) {
-            console.error('Error closing workbook', e);
-        }
-
-        // Close workbook relations
-        try {
-            await this.workbookRelations.abort();
-        } catch (e) {
-            console.error('Error closing workbook relations', e);
-        }
-
-        // Close global relations
-        try {
-            await this.globalRelations.abort();
-        } catch (e) {
-            console.error('Error closing global relations', e);
-        }
-
-        // Close core props
-        try {
-            await this.coreProps.abort();
-        } catch (e) {
-            console.error('Error closing core props', e);
-        }
-
-        // Close app props
-        try {
-            await this.appProps.abort();
-        } catch (e) {
-            console.error('Error closing app props', e);
-        }
-
-        // Close theme
-        try {
-            await this.theme.abort();
-        } catch (e) {
-            console.error('Error closing theme', e);
-        }
-
-        // Close content types
-        try {
-            await this.contentTypes.abort();
-        } catch (e) {
-            console.error('Error closing content types', e);
-        }
-
-        // All write streams should be closed now
-        try {
-            await this.zipWriter.abort();
-        } catch (e) {
-            console.error('Error closing zip writer', e);
-        }
+        await abortExcelWriter(this.styles, 'Failed to abort Excel styles writer');
+        await abortExcelWriter(this.sharedStrings, 'Failed to abort Excel shared strings writer');
+        await abortExcelWriter(this.workbook, 'Failed to abort Excel workbook writer');
+        await abortExcelWriter(
+            this.workbookRelations,
+            'Failed to abort Excel workbook relations writer',
+        );
+        await abortExcelWriter(
+            this.globalRelations,
+            'Failed to abort Excel global relations writer',
+        );
+        await abortExcelWriter(this.coreProps, 'Failed to abort Excel core properties writer');
+        await abortExcelWriter(
+            this.appProps,
+            'Failed to abort Excel application properties writer',
+        );
+        await abortExcelWriter(this.theme, 'Failed to abort Excel theme writer');
+        await abortExcelWriter(this.contentTypes, 'Failed to abort Excel content types writer');
+        await abortExcelWriter(this.zipWriter, 'Failed to abort Excel ZIP writer');
     }
 }
