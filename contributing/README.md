@@ -1,6 +1,9 @@
 # Getting started
 
 [Development do’s and don’ts](development-guidelines.md)
+
+[Writing and reviewing TypeScript libraries](libraries.md)
+
 [Playwright tests](../tests/playwright/README.md)
 
 ## Installation

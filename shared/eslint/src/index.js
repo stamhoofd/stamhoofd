@@ -2,6 +2,8 @@
 import eslint from '@eslint/js';
 import stylistic from '@stylistic/eslint-plugin';
 import importPlugin from 'eslint-plugin-import';
+import jsdoc from 'eslint-plugin-jsdoc';
+import tsdoc from 'eslint-plugin-tsdoc';
 import tseslint from 'typescript-eslint';
 
 // Configs
@@ -39,6 +41,8 @@ const rules = {
 const stamhoofdPlugin = {
     rules,
 };
+
+const overviewTag = { mustExist: true, initialCommentsOnly: true, preventDuplicates: true };
 
 const baseRules = [
     eslintOwnership,
@@ -180,6 +184,68 @@ export default {
     rules,
     configs: {
         base: baseRules,
+        library: [
+            {
+                files: ['**/*.ts'],
+                plugins: { jsdoc, tsdoc },
+                rules: {
+                    'tsdoc/syntax': 'error',
+                    'jsdoc/require-file-overview': ['error', {
+                        tags: { module: overviewTag },
+                    }],
+                    'jsdoc/require-description': ['error', { contexts: ['any'] }],
+                    'jsdoc/check-param-names': 'error',
+                    'jsdoc/no-types': 'error',
+                    'jsdoc/no-blank-blocks': 'error',
+                    'jsdoc/require-jsdoc': ['error', {
+                        require: { FunctionDeclaration: false },
+                        enableFixer: false,
+                        contexts: [
+                            'ExportNamedDeclaration[declaration]',
+                            'ExportDefaultDeclaration',
+                            'ExportNamedDeclaration > ClassDeclaration > ClassBody > :matches(MethodDefinition, PropertyDefinition):not([accessibility="private"]):not([key.type="PrivateIdentifier"])',
+                            'ExportNamedDeclaration > TSInterfaceDeclaration > TSInterfaceBody > *',
+                            'ExportNamedDeclaration > TSTypeAliasDeclaration > TSTypeLiteral > *',
+                        ],
+                    }],
+                },
+            },
+            {
+                files: ['index.ts', 'src/index.ts'],
+                rules: {
+                    'jsdoc/require-file-overview': ['error', {
+                        tags: { packageDocumentation: overviewTag },
+                    }],
+                },
+            },
+            {
+                files: ['src/**/*.ts', 'index.ts'],
+                rules: {
+                    '@typescript-eslint/explicit-function-return-type': 'error',
+                    '@typescript-eslint/explicit-module-boundary-types': 'error',
+                    '@typescript-eslint/no-explicit-any': 'error',
+                    '@typescript-eslint/no-unsafe-argument': 'error',
+                    '@typescript-eslint/no-unsafe-assignment': 'error',
+                    '@typescript-eslint/no-unsafe-call': 'error',
+                    '@typescript-eslint/no-unsafe-member-access': 'error',
+                    '@typescript-eslint/no-unsafe-return': 'error',
+                },
+            },
+            {
+                files: ['**/*.test.ts', '**/*.spec.ts', '**/tests/**/*.ts'],
+                rules: {
+                    'jsdoc/require-jsdoc': 'off',
+                    '@typescript-eslint/explicit-function-return-type': 'off',
+                    '@typescript-eslint/explicit-module-boundary-types': 'off',
+                    '@typescript-eslint/no-unsafe-argument': 'off',
+                    '@typescript-eslint/no-unsafe-assignment': 'off',
+                    '@typescript-eslint/no-unsafe-member-access': 'off',
+                    '@typescript-eslint/no-explicit-any': 'error',
+                    '@typescript-eslint/no-unsafe-call': 'error',
+                    '@typescript-eslint/no-unsafe-return': 'error',
+                },
+            },
+        ],
         frontend: [
             ...baseRules,
             ...frontend,
