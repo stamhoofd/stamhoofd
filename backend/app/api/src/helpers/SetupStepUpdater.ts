@@ -110,10 +110,11 @@ export class SetupStepUpdater {
                 SetupStepUpdater.updateForOrganizationId(event.model.organizationId, {
                     types: [SetupStepType.Registrations],
                 }).catch((error) => {
-                    void reportException('backend.setup_step.update_registrations', error);
-                    logger.emit({
+                    void reportException({
+                        error,
+                        boundary: 'backend.setup_step.update_registrations',
+                        logger,
                         body: 'Failed to update registration setup steps',
-                        severityNumber: SeverityNumber.ERROR,
                     });
                 });
             }
@@ -128,10 +129,11 @@ export class SetupStepUpdater {
                 SetupStepUpdater.updateForOrganizationId(organizationId, {
                     types: [SetupStepType.Responsibilities],
                 }).catch((error) => {
-                    void reportException('backend.setup_step.update_responsibilities', error);
-                    logger.emit({
+                    void reportException({
+                        error,
+                        boundary: 'backend.setup_step.update_responsibilities',
+                        logger,
                         body: 'Failed to update responsibility setup steps',
-                        severityNumber: SeverityNumber.ERROR,
                     });
                 });
             },
@@ -210,12 +212,10 @@ export class SetupStepUpdater {
                             organizationPeriodMap.get(organizationId);
 
                         if (!organizationRegistrationPeriod) {
-                            void reportException(
-                                'backend.setup_step.missing_organization_period',
-                                new Error('Organization registration period not found'),
-                            );
-                            logger.emit({
-                                severityNumber: SeverityNumber.ERROR,
+                            void reportException({
+                                error: new Error('Organization registration period not found'),
+                                boundary: 'backend.setup_step.missing_organization_period',
+                                logger,
                                 body: 'Organization registration period not found',
                             });
                             continue;
@@ -277,12 +277,10 @@ export class SetupStepUpdater {
         if (!platform) {
             platform = await Platform.getSharedPrivateStruct();
             if (!platform) {
-                void reportException(
-                    'backend.setup_step.missing_platform',
-                    new Error('Platform not found for setup steps'),
-                );
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: new Error('Platform not found for setup steps'),
+                    boundary: 'backend.setup_step.missing_platform',
+                    logger,
                     body: 'No platform not found',
                 });
                 return;
@@ -299,12 +297,10 @@ export class SetupStepUpdater {
             )[0];
 
             if (!organizationRegistrationPeriod) {
-                void reportException(
-                    'backend.setup_step.missing_organization_period',
-                    new Error('Organization registration period not found'),
-                );
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: new Error('Organization registration period not found'),
+                    boundary: 'backend.setup_step.missing_organization_period',
+                    logger,
                     body: 'OrganizationRegistrationPeriod with organizationId and periodId not found',
                 });
                 return;
@@ -415,14 +411,17 @@ export class SetupStepUpdater {
                     organization.getBaseStructureWithPrivateMeta(), // private data needed for answers
                 );
             } catch (error) {
-                const unexpected = shouldReportError(error);
-                if (unexpected) {
-                    void reportException('backend.setup_step.validate_record_categories', error);
+                const body = 'Error validating record categories for organization';
+                if (shouldReportError(error)) {
+                    void reportException({
+                        error,
+                        boundary: 'backend.setup_step.validate_record_categories',
+                        logger,
+                        body,
+                    });
+                } else {
+                    logger.emit({ severityNumber: SeverityNumber.WARN, body });
                 }
-                logger.emit({
-                    severityNumber: unexpected ? SeverityNumber.ERROR : SeverityNumber.WARN,
-                    body: 'Error validating record categories for organization',
-                });
                 finishedSteps = 0;
             }
         }

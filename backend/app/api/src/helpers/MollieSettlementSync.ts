@@ -18,8 +18,12 @@ import type { SettlementSyncSummary } from './ProviderSettlementSyncRunner.js';
 const logger = logs.getLogger('@stamhoofd/backend');
 
 function reportInvalidResponse(error: Error) {
-    void reportException('backend.settlement.mollie.response', error);
-    logger.emit({ severityNumber: SeverityNumber.ERROR, body: error.message });
+    void reportException({
+        error,
+        boundary: 'backend.settlement.mollie.response',
+        logger,
+        body: error.message,
+    });
 }
 
 type MollieSettlement = {
@@ -240,9 +244,10 @@ export class MollieSettlementSync {
                     // An interrupted settlement is not a failing settlement
                     abort?.throwIfAborted();
 
-                    void reportException('backend.settlement.mollie.sync', e);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.settlement.mollie.sync',
+                        logger,
                         body: 'Mollie settlement sync failed',
                         attributes: { errorType: errorDiagnostics(e).errorType },
                     });
@@ -338,9 +343,10 @@ export class MollieSettlementSync {
             // Recount what was stored before the walk broke, without hiding what broke it
             await SettlementService.refreshTotalsForIds([...touchedSettlementIds]).catch(
                 (error) => {
-                    void reportException('backend.settlement.mollie.totals', error);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error,
+                        boundary: 'backend.settlement.mollie.totals',
+                        logger,
                         body: 'Failed to refresh Mollie settlement totals',
                         attributes: { errorType: errorDiagnostics(error).errorType },
                     });

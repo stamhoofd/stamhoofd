@@ -1,6 +1,6 @@
 import { QueueMetrics } from '@stamhoofd/node-application/queue-metrics';
 import type { PendingQueueItems } from '@stamhoofd/node-application/queue-metrics';
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { Database } from '@stamhoofd/node-database';
 
@@ -65,10 +65,11 @@ export class ThrottledQueue<T> {
         Database.instance
             .afterCommit(async () => this.addNow(added))
             .catch((error) => {
-                void reportException('backend.queue.add_after_commit', error);
-                logger.emit({
+                void reportException({
+                    error,
+                    boundary: 'backend.queue.add_after_commit',
+                    logger,
                     body: 'Failed to add items to queue after commit',
-                    severityNumber: SeverityNumber.ERROR,
                 });
             });
     }
@@ -144,9 +145,10 @@ export class ThrottledQueue<T> {
                 finish?.('success');
             } catch (error) {
                 finish?.('error');
-                void reportException('backend.queue.process_batch', error);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error,
+                    boundary: 'backend.queue.process_batch',
+                    logger,
                     body: 'Error processing batch in ThrottledQueue',
                     attributes: {
                         batchSize: batch.length,
@@ -158,9 +160,10 @@ export class ThrottledQueue<T> {
     }
 
     processErrorHandler(error: Error) {
-        void reportException('backend.queue.flush', error);
-        logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+        void reportException({
+            error,
+            boundary: 'backend.queue.flush',
+            logger,
             body: 'Error in ThrottledQueue flush',
             attributes: { errorType: errorDiagnostics(error).errorType },
         });

@@ -22,9 +22,10 @@ export class MollieSettlementSyncRunner implements ProviderSettlementSyncRunner 
         const accessToken = STAMHOOFD.MOLLIE_ORGANIZATION_TOKEN;
         if (!accessToken) {
             const error = new Error('Missing Mollie organization token');
-            void reportException('backend.settlement.mollie.token', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error,
+                boundary: 'backend.settlement.mollie.token',
+                logger,
                 body: error.message,
             });
         } else {
@@ -47,9 +48,10 @@ export class MollieSettlementSyncRunner implements ProviderSettlementSyncRunner 
                 // An interrupted account is not a failing account
                 abort.throwIfAborted();
 
-                void reportException('backend.settlement.mollie.platform', error);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error,
+                    boundary: 'backend.settlement.mollie.platform',
+                    logger,
                     body: 'Platform Mollie settlement sync failed',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
@@ -82,9 +84,10 @@ export class MollieSettlementSyncRunner implements ProviderSettlementSyncRunner 
             } catch (error) {
                 abort.throwIfAborted();
 
-                void reportException('backend.settlement.mollie.organization', error);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error,
+                    boundary: 'backend.settlement.mollie.organization',
+                    logger,
                     body: 'Organization Mollie settlement sync failed',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });

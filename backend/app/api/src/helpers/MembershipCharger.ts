@@ -90,12 +90,10 @@ export const MembershipCharger = {
 
                 const type = getType(membership.membershipTypeId);
                 if (!type) {
-                    void reportException(
-                        'backend.membership.unknown_type',
-                        new Error('Membership type missing for charge'),
-                    );
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: new Error('Membership type missing for charge'),
+                        boundary: 'backend.membership.unknown_type',
+                        logger,
                         body: 'Unknown membership type id',
                     });
                     continue;
@@ -104,12 +102,10 @@ export const MembershipCharger = {
                 const member = members.find((m) => m.id === membership.memberId);
 
                 if (!member) {
-                    void reportException(
-                        'backend.membership.missing_member',
-                        new Error('Member missing while processing membership'),
-                    );
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: new Error('Member missing while processing membership'),
+                        boundary: 'backend.membership.missing_member',
+                        logger,
                         body: 'Unexpected missing member id',
                     });
                     continue;
@@ -119,9 +115,10 @@ export const MembershipCharger = {
                 try {
                     await PlatformMembershipService.calculatePrice(membership, member);
                 } catch (e) {
-                    void reportException('backend.membership.calculate_charge_price', e);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.membership.calculate_charge_price',
+                        logger,
                         body: 'Failed to update price for membership. Not charged',
                     });
                     continue;
@@ -231,12 +228,10 @@ export const MembershipCharger = {
                 const member = members.find((m) => m.id === membership.memberId);
 
                 if (!member) {
-                    void reportException(
-                        'backend.membership.missing_member',
-                        new Error('Member missing while processing membership'),
-                    );
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: new Error('Member missing while processing membership'),
+                        boundary: 'backend.membership.missing_member',
+                        logger,
                         body: 'Unexpected missing member id',
                     });
                     continue;
@@ -247,9 +242,10 @@ export const MembershipCharger = {
                     await PlatformMembershipService.calculatePrice(membership, member);
                     await membership.save();
                 } catch (e) {
-                    void reportException('backend.membership.refresh_price', e);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.membership.refresh_price',
+                        logger,
                         body: 'Failed to update price for membership',
                     });
                     continue;

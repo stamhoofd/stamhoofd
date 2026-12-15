@@ -93,16 +93,13 @@ export async function getEmailTemplate(data: EmailTemplateOptions) {
         }
     }
 
-    void reportException(
-        'backend.email.template',
-        new Error(`Missing email template: ${data.type}`),
-    );
-    if (STAMHOOFD.environment !== 'test') {
-        logger.emit({
-            severityNumber: SeverityNumber.ERROR,
-            body: 'Could not find email template for type',
-        });
-    }
+    void reportException({
+        error: new Error(`Missing email template: ${data.type}`),
+        boundary: 'backend.email.template',
+        logger,
+        body:
+            STAMHOOFD.environment === 'test' ? undefined : 'Could not find email template for type',
+    });
 }
 
 export async function canSendFromEmail(fromAddress: string, organization: Organization | null) {
@@ -533,9 +530,10 @@ export async function getEmailBuilder(
             ]);
             cleaned.push(recipient);
         } catch (error) {
-            void reportException('backend.email.recipient', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error,
+                boundary: 'backend.email.recipient',
+                logger,
                 body: 'Failed to prepare email recipient',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });

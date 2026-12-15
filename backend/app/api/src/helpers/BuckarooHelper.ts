@@ -141,14 +141,19 @@ export class BuckarooHelper {
         } catch (error) {
             const { errorType, status } = errorDiagnostics(error);
             const rejected = status === 401 || status === 403;
-            if (!rejected) {
-                void reportException('backend.payment.test_buckaroo', error);
+            const body = 'Buckaroo test payment failed';
+            const attributes = { errorType };
+            if (rejected) {
+                logger.emit({ severityNumber: SeverityNumber.WARN, body, attributes });
+            } else {
+                void reportException({
+                    error,
+                    boundary: 'backend.payment.test_buckaroo',
+                    logger,
+                    body,
+                    attributes,
+                });
             }
-            logger.emit({
-                severityNumber: rejected ? SeverityNumber.WARN : SeverityNumber.ERROR,
-                body: 'Buckaroo test payment failed',
-                attributes: { errorType },
-            });
         }
         return false;
     }
@@ -243,9 +248,10 @@ export class BuckarooHelper {
 
             return response['RequiredAction']?.['RedirectURL'] ?? null;
         } catch (error) {
-            void reportException('backend.payment.create_buckaroo', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error,
+                boundary: 'backend.payment.create_buckaroo',
+                logger,
                 body: 'Failed to create Buckaroo payment',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });

@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import { reportException } from '@stamhoofd/common-errors';
 import { Database } from '@stamhoofd/node-database';
 
@@ -38,10 +38,11 @@ export class GroupedThrottledQueue<T> {
         Database.instance
             .afterCommit(async () => this.addNow(group, added))
             .catch((error) => {
-                void reportException('backend.queue.add_group_after_commit', error);
-                logger.emit({
+                void reportException({
+                    error,
+                    boundary: 'backend.queue.add_group_after_commit',
+                    logger,
                     body: 'Failed to add items to grouped queue after commit',
-                    severityNumber: SeverityNumber.ERROR,
                 });
             });
     }

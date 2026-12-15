@@ -836,75 +836,64 @@ export async function runConversion(): Promise<void> {
         let payment = stInvoice.paymentId
             ? ((await Payment.getByID(stInvoice.paymentId)) ?? null)
             : null;
-        try {
-            if (stInvoice.number !== null) {
-                if (!payment) {
-                    if (stInvoice.meta.stripeAccountId) {
-                        // Create a new unpaid payment
-                        payment = new Payment();
-                        payment.adminUserId = systemUser.id;
+        if (stInvoice.number !== null) {
+            if (!payment) {
+                if (stInvoice.meta.stripeAccountId) {
+                    // Create a new unpaid payment
+                    payment = new Payment();
+                    payment.adminUserId = systemUser.id;
 
-                        // Who will receive this money?
-                        payment.organizationId = membershipOrganization.id;
+                    // Who will receive this money?
+                    payment.organizationId = membershipOrganization.id;
 
-                        // Who paid
-                        payment.payingOrganizationId = stInvoice.payingOrganizationId;
-                        payment.customer = null; // will get filled in later
+                    // Who paid
+                    payment.payingOrganizationId = stInvoice.payingOrganizationId;
+                    payment.customer = null; // will get filled in later
 
-                        payment.status = PaymentStatus.Succeeded;
-                        payment.price = stInvoice.meta.totalPrice * 100;
-                        payment.roundingAmount = 0;
-                        payment.method = PaymentMethod.AccountDeductions;
-                        payment.type = PaymentType.Payment;
-                        payment.createMandate = null;
+                    payment.status = PaymentStatus.Succeeded;
+                    payment.price = stInvoice.meta.totalPrice * 100;
+                    payment.roundingAmount = 0;
+                    payment.method = PaymentMethod.AccountDeductions;
+                    payment.type = PaymentType.Payment;
+                    payment.createMandate = null;
 
-                        payment.provider = PaymentProvider.Stripe;
-                        payment.createdAt = stInvoice.createdAt;
-                        payment.paidAt = stInvoice.createdAt;
-                        await payment.save();
-                    } else {
-                        if (stInvoice.meta.totalPrice < 0) {
-                            // Refund
-                            payment = new Payment();
-                            payment.adminUserId = systemUser.id;
+                    payment.provider = PaymentProvider.Stripe;
+                    payment.createdAt = stInvoice.createdAt;
+                    payment.paidAt = stInvoice.createdAt;
+                    await payment.save();
+                } else if (stInvoice.meta.totalPrice < 0) {
+                    // Refund
+                    payment = new Payment();
+                    payment.adminUserId = systemUser.id;
 
-                            // Who will receive this money?
-                            payment.organizationId = membershipOrganization.id;
+                    // Who will receive this money?
+                    payment.organizationId = membershipOrganization.id;
 
-                            // Who paid
-                            payment.payingOrganizationId = stInvoice.payingOrganizationId;
-                            payment.customer = null; // will get filled in later
+                    // Who paid
+                    payment.payingOrganizationId = stInvoice.payingOrganizationId;
+                    payment.customer = null; // will get filled in later
 
-                            payment.status = PaymentStatus.Succeeded;
-                            payment.price = stInvoice.meta.totalPrice * 100;
-                            payment.roundingAmount = 0;
-                            payment.method = PaymentMethod.Unknown;
-                            payment.type = PaymentType.Refund;
-                            payment.createMandate = null;
-                            payment.createdAt = stInvoice.createdAt;
-                            payment.paidAt = stInvoice.createdAt;
+                    payment.status = PaymentStatus.Succeeded;
+                    payment.price = stInvoice.meta.totalPrice * 100;
+                    payment.roundingAmount = 0;
+                    payment.method = PaymentMethod.Unknown;
+                    payment.type = PaymentType.Refund;
+                    payment.createMandate = null;
+                    payment.createdAt = stInvoice.createdAt;
+                    payment.paidAt = stInvoice.createdAt;
 
-                            // payment.provider = PaymentProvider.Mollie;
-                            // We currently don't have an ID stored for these refunds: to complete in the future after migration
-                            await payment.save();
-                        } else {
-                            throw new Error(
-                                'Unexpected missing payment for invoice that was not for stripe invoice nor refund ' +
-                                    stInvoice.id,
-                            );
-                        }
-                    }
+                    // payment.provider = PaymentProvider.Mollie;
+                    // We currently don't have an ID stored for these refunds: to complete in the future after migration
+                    await payment.save();
+                } else {
+                    throw new Error(
+                        'Missing payment for a legacy invoice that is neither a Stripe invoice nor a refund',
+                    );
                 }
-                results.push(await convertPaidInvoice(stInvoice, payment, ctx));
-            } else if (payment) {
-                results.push(await convertInProgressInvoice(stInvoice, payment, ctx));
             }
-        } catch (e) {
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
-                body: 'Could not process legacy invoice',
-            });
-            throw e;
+            results.push(await convertPaidInvoice(stInvoice, payment, ctx));
+        } else if (payment) {
+            results.push(await convertInProgressInvoice(stInvoice, payment, ctx));
         }
     }
 

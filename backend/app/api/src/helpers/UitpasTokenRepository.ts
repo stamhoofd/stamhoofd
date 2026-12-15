@@ -20,12 +20,10 @@ function assertIsUitpasTokenResponse(json: unknown): asserts json is UitpasToken
         typeof json.expires_in !== 'number' ||
         json.expires_in <= 0
     ) {
-        void reportException(
-            'backend.uitpas.invalid_token_response',
-            new Error('UiTPAS returned an invalid token response'),
-        );
-        logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+        void reportException({
+            error: new Error('UiTPAS returned an invalid token response'),
+            boundary: 'backend.uitpas.invalid_token_response',
+            logger,
             body: 'Invalid response when fetching UiTPAS token',
         });
         throw new SimpleError({
@@ -162,16 +160,17 @@ export class UitpasTokenRepository {
                     human: $t('%1BK'),
                 });
             }
+            const body = 'UiTPAS token request failed';
             if (response.status >= 500) {
-                void reportException(
-                    'backend.uitpas.request_token',
-                    new Error('UiTPAS token request returned a server error'),
-                );
+                void reportException({
+                    error: new Error('UiTPAS token request returned a server error'),
+                    boundary: 'backend.uitpas.request_token',
+                    logger,
+                    body,
+                });
+            } else {
+                logger.emit({ severityNumber: SeverityNumber.WARN, body });
             }
-            logger.emit({
-                severityNumber: response.status >= 500 ? SeverityNumber.ERROR : SeverityNumber.WARN,
-                body: 'UiTPAS token request failed',
-            });
             throw new SimpleError({
                 statusCode: this.uitpasClientCredential.organizationId === null ? 500 : 400, // Internal, non visible error in case it is a built in credential
                 code: 'unsuccessful_response_fetching_uitpas_token',

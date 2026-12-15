@@ -4,18 +4,18 @@ import { sleep } from '@stamhoofd/utility';
 import { waitUntilDeadline } from './waitUntilDeadline.js';
 
 describe('Helper.waitUntilDeadline', () => {
-    let errors: string[] = [];
+    let records: LogRecord[] = [];
 
     beforeAll(() => {
         logs.setGlobalLoggerProvider({
-            getLogger: () => ({
+            getLogger: (scope) => ({
                 enabled: () => true,
                 emit(record: LogRecord) {
                     if (
-                        (record.severityNumber ?? 0) >= SeverityNumber.WARN &&
-                        typeof record.body === 'string'
+                        scope === '@stamhoofd/backend' &&
+                        (record.severityNumber ?? 0) >= SeverityNumber.WARN
                     ) {
-                        errors.push(record.body);
+                        records.push(record);
                     }
                 },
             }),
@@ -23,7 +23,7 @@ describe('Helper.waitUntilDeadline', () => {
     });
 
     beforeEach(() => {
-        errors = [];
+        records = [];
     });
 
     afterAll(() => {
@@ -37,7 +37,7 @@ describe('Helper.waitUntilDeadline', () => {
         await waitUntilDeadline(sleep(10), { deadline: deadlineIn(60_000), description: 'work' });
 
         expect(Date.now() - started).toBeLessThan(1000);
-        expect(errors).toHaveLength(0);
+        expect(records).toHaveLength(0);
     });
 
     test('gives up on work that never finishes', async () => {
@@ -46,7 +46,9 @@ describe('Helper.waitUntilDeadline', () => {
             description: 'work',
         });
 
-        expect(errors).toContain('Gave up waiting for work to finish');
+        expect(records).toContainEqual(
+            expect.objectContaining({ body: 'Gave up waiting for work to finish' }),
+        );
     });
 
     test('a deadline that already passed does not wait', async () => {
@@ -55,7 +57,9 @@ describe('Helper.waitUntilDeadline', () => {
             description: 'work',
         });
 
-        expect(errors).toContain('Gave up waiting for work to finish');
+        expect(records).toContainEqual(
+            expect.objectContaining({ body: 'Gave up waiting for work to finish' }),
+        );
     });
 
     test('a failure in the work is logged instead of thrown', async () => {
@@ -64,7 +68,15 @@ describe('Helper.waitUntilDeadline', () => {
             description: 'work',
         });
 
-        expect(errors).toContain('Failed to wait for work');
-        expect(errors).not.toContain('Gave up waiting for work to finish');
+        expect(records).toEqual([
+            expect.objectContaining({
+                body: 'Failed to wait for work',
+                eventName: 'exception.reported',
+                severityNumber: SeverityNumber.ERROR,
+                attributes: expect.objectContaining({
+                    'exception.boundary': 'backend.shutdown.wait',
+                }),
+            }),
+        ]);
     });
 });

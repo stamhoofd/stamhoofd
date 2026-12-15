@@ -1322,14 +1322,17 @@ export class AdminPermissionChecker {
                 return await this.hasFullAccess(organizationId);
             } catch (e) {
                 // An organization that no longer exists cannot be judged, so don't allow it
-                const unexpected = shouldReportError(e);
-                if (unexpected) {
-                    void reportException('backend.permissions.check_member_access', e);
+                const body = 'Could not check member access for organization';
+                if (shouldReportError(e)) {
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.permissions.check_member_access',
+                        logger,
+                        body,
+                    });
+                } else {
+                    logger.emit({ severityNumber: SeverityNumber.WARN, body });
                 }
-                logger.emit({
-                    severityNumber: unexpected ? SeverityNumber.ERROR : SeverityNumber.WARN,
-                    body: 'Could not check member access for organization',
-                });
                 return false;
             }
         };
@@ -1378,14 +1381,17 @@ export class AdminPermissionChecker {
                 }
             } catch (e) {
                 // An organization that no longer exists cannot be judged, so don't allow it
-                const unexpected = shouldReportError(e);
-                if (unexpected) {
-                    void reportException('backend.permissions.check_responsibility_coverage', e);
+                const body = 'Could not check responsibility coverage for organization';
+                if (shouldReportError(e)) {
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.permissions.check_responsibility_coverage',
+                        logger,
+                        body,
+                    });
+                } else {
+                    logger.emit({ severityNumber: SeverityNumber.WARN, body });
                 }
-                logger.emit({
-                    severityNumber: unexpected ? SeverityNumber.ERROR : SeverityNumber.WARN,
-                    body: 'Could not check responsibility coverage for organization',
-                });
                 return false;
             }
         }
@@ -1467,14 +1473,17 @@ export class AdminPermissionChecker {
                 }
             } catch (e) {
                 // An organization that no longer exists cannot be judged, so don't allow it
-                const unexpected = shouldReportError(e);
-                if (unexpected) {
-                    void reportException('backend.permissions.check_permission_coverage', e);
+                const body = 'Could not check permissions coverage for organization';
+                if (shouldReportError(e)) {
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.permissions.check_permission_coverage',
+                        logger,
+                        body,
+                    });
+                } else {
+                    logger.emit({ severityNumber: SeverityNumber.WARN, body });
                 }
-                logger.emit({
-                    severityNumber: unexpected ? SeverityNumber.ERROR : SeverityNumber.WARN,
-                    body: 'Could not check permissions coverage for organization',
-                });
                 return false;
             }
         }
@@ -2362,12 +2371,10 @@ export class AdminPermissionChecker {
                 return null;
             }
             // should never get called if no organization
-            void reportException(
-                'backend.permissions.record_without_organization',
-                new Error('Record lookup was called without an organization'),
-            );
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: new Error('Record lookup was called without an organization'),
+                boundary: 'backend.permissions.record_without_organization',
+                logger,
                 body: 'getRecord called without an organization',
             });
             return null;
@@ -2494,12 +2501,10 @@ export class AdminPermissionChecker {
 
             if (!organization) {
                 // normally this should not happen
-                void reportException(
-                    'backend.permissions.record_settings_without_organization',
-                    new Error('Record settings access was checked without an organization'),
-                );
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: new Error('Record settings access was checked without an organization'),
+                    boundary: 'backend.permissions.record_settings_without_organization',
+                    logger,
                     body: 'loopRecordAnswerSettingsAccess called without an organization set',
                 });
                 let organizationId = member.organizationId;

@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import { reportException } from '@stamhoofd/common-errors';
 import type { SQLSortDefinitions } from '@stamhoofd/node-sql';
 import { getSortFilter, LimitedFilteredRequest } from '@stamhoofd/structures';
@@ -6,11 +6,13 @@ import { getSortFilter, LimitedFilteredRequest } from '@stamhoofd/structures';
 const logger = logs.getLogger('@stamhoofd/backend');
 
 /** A repeated cursor ends the listing early; report the internal failure without its filter data. */
-export function reportStalledPagination() {
-    void reportException(
-        'backend.pagination.stalled',
-        new Error('Pagination cursor did not advance'),
-    );
+export function reportStalledPagination(body = 'Pagination did not advance') {
+    void reportException({
+        error: new Error('Pagination cursor did not advance'),
+        boundary: 'backend.pagination.stalled',
+        logger,
+        body,
+    });
 }
 
 /**
@@ -33,7 +35,6 @@ export function getNextPageRequest<T>(
 
     if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
         reportStalledPagination();
-        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Pagination did not advance' });
         return undefined;
     }
 

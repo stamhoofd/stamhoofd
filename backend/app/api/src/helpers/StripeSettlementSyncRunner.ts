@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, shouldReportError } from '@stamhoofd/common-errors';
 import { StripeAccount } from '@stamhoofd/models';
 import { Settlement } from '@stamhoofd/models/models/Settlement.js';
 import { AbortSignal } from '@stamhoofd/queues';
@@ -80,14 +80,21 @@ export class StripeSettlementSyncRunner implements ProviderSettlementSyncRunner 
             } catch (error) {
                 abort.throwIfAborted();
 
-                // syncFees already emailed nothing: it throws an aggregate, the month is retried by
-                // the next run and the month is not invoiced until it completes
-                void reportException('backend.settlement.stripe.fees', error);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                // A failed month is retried next run and cannot be invoiced yet.
+                const failure = {
                     body: 'Stripe application fee sync failed',
                     attributes: { errorType: errorDiagnostics(error).errorType },
-                });
+                };
+                if (shouldReportError(error)) {
+                    void reportException({
+                        error,
+                        boundary: 'backend.settlement.stripe.fees',
+                        logger,
+                        ...failure,
+                    });
+                } else {
+                    logger.emit({ severityNumber: SeverityNumber.WARN, ...failure });
+                }
                 summary.failedFeeMonths += 1;
             }
 
@@ -171,9 +178,10 @@ export class StripeSettlementSyncRunner implements ProviderSettlementSyncRunner 
                     totals.skipped += 1;
                     continue;
                 }
-                void reportException('backend.settlement.stripe.account', e);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: e,
+                    boundary: 'backend.settlement.stripe.account',
+                    logger,
                     body: 'Stripe account payout sync failed',
                     attributes: { errorType: errorDiagnostics(e).errorType },
                 });
@@ -234,14 +242,19 @@ export class StripeSettlementSyncRunner implements ProviderSettlementSyncRunner 
                 abort.throwIfAborted();
 
                 const exhausted = failureCountBefore + 1 >= MAXIMUM_FAILURE_COUNT;
-                if (exhausted) {
-                    void reportException('backend.settlement.stripe.retry', e);
+                const body = 'Stripe settlement retry failed';
+                const attributes = { errorType: errorDiagnostics(e).errorType, exhausted };
+                if (exhausted && shouldReportError(e)) {
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.settlement.stripe.retry',
+                        logger,
+                        body,
+                        attributes,
+                    });
+                } else {
+                    logger.emit({ severityNumber: SeverityNumber.WARN, body, attributes });
                 }
-                logger.emit({
-                    severityNumber: exhausted ? SeverityNumber.ERROR : SeverityNumber.WARN,
-                    body: 'Stripe settlement retry failed',
-                    attributes: { errorType: errorDiagnostics(e).errorType },
-                });
 
                 // Errors before the walk (e.g. the payout can't be retrieved anymore) don't pass
                 // markSyncFailed: count them here or the retry cap never triggers

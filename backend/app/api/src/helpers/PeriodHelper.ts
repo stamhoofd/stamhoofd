@@ -128,12 +128,10 @@ export class PeriodHelper {
                     try {
                         await this.moveOrganizationToPeriod(organization, period);
                     } catch (error) {
-                        void reportException(
-                            'backend.registration_period.move_organization',
+                        void reportException({
                             error,
-                        );
-                        logger.emit({
-                            severityNumber: SeverityNumber.ERROR,
+                            boundary: 'backend.registration_period.move_organization',
+                            logger,
                             body: 'Error moving organization to period',
                         });
                     }

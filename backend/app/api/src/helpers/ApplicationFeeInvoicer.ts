@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import { Database } from '@stamhoofd/node-database';
 import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import {
@@ -175,9 +175,10 @@ export class ApplicationFeeInvoicer {
                 await platformSync.syncFees({ start: day, end: nextDay });
                 await this.generateInvoicesForDay(sellingOrganization, day);
             } catch (e) {
-                void reportException('backend.invoice.application_fee_day', e);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: e,
+                    boundary: 'backend.invoice.application_fee_day',
+                    logger,
                     body: 'Invoicing application fees failed for day',
                 });
                 WebmasterReport.report(
@@ -236,9 +237,10 @@ export class ApplicationFeeInvoicer {
                             orphanedBefore,
                         });
                     } catch (e) {
-                        void reportException('backend.invoice.application_fee_payer', e);
-                        logger.emit({
-                            severityNumber: SeverityNumber.ERROR,
+                        void reportException({
+                            error: e,
+                            boundary: 'backend.invoice.application_fee_payer',
+                            logger,
                             body: 'Invoicing application fees failed for payer',
                         });
                         WebmasterReport.report(

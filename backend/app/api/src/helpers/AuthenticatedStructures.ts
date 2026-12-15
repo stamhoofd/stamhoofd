@@ -440,11 +440,7 @@ export class AuthenticatedStructures {
             });
             const period = periodMap.get(periodId);
             if (!period) {
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Registration period not found',
-                });
-                throw new Error('Period not found for id ' + periodId);
+                throw new Error('Registration period not found');
             }
 
             // Automatically create missing organization periods for now
@@ -560,12 +556,12 @@ export class AuthenticatedStructures {
         for (const organization of organizations) {
             const registrationPeriod = periodMap.get(organization.periodId);
             if (!registrationPeriod) {
-                void reportException(
-                    'backend.organization.structure_missing_period',
-                    new Error('Registration period missing while building organization structure'),
-                );
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: new Error(
+                        'Registration period missing while building organization structure',
+                    ),
+                    boundary: 'backend.organization.structure_missing_period',
+                    logger,
                     body: 'Registration period is undefined',
                 });
                 continue;
@@ -574,12 +570,12 @@ export class AuthenticatedStructures {
             const organizationId = organization.id;
             const data = organizationData.get(organizationId);
             if (data === undefined) {
-                void reportException(
-                    'backend.organization.structure_missing_data',
-                    new Error('Organization data missing while building organization structure'),
-                );
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: new Error(
+                        'Organization data missing while building organization structure',
+                    ),
+                    boundary: 'backend.organization.structure_missing_data',
+                    logger,
                     body: 'Organization data is undefined',
                 });
                 continue;
@@ -1022,12 +1018,10 @@ export class AuthenticatedStructures {
                         if (g) {
                             base.group = g;
                         } else {
-                            void reportException(
-                                'backend.registration.structure_missing_group',
-                                new Error('Group not preloaded for registration'),
-                            );
-                            logger.emit({
-                                severityNumber: SeverityNumber.ERROR,
+                            void reportException({
+                                error: new Error('Group not preloaded for registration'),
+                                boundary: 'backend.registration.structure_missing_group',
+                                logger,
                                 body: 'Group not preloaded for registration',
                             });
                         }
@@ -1218,21 +1212,20 @@ export class AuthenticatedStructures {
             const eventId = row['_event_notifications_events']['eventsId'];
 
             if (typeof eventId !== 'string') {
-                void reportException(
-                    'backend.event_notification.invalid_event_id',
-                    new Error('Invalid event ID in notification relation'),
-                );
-                logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Invalid event id' });
+                void reportException({
+                    error: new Error('Invalid event ID in notification relation'),
+                    boundary: 'backend.event_notification.invalid_event_id',
+                    logger,
+                    body: 'Invalid event id',
+                });
                 continue;
             }
 
             if (typeof notificationId !== 'string') {
-                void reportException(
-                    'backend.event_notification.invalid_notification_id',
-                    new Error('Invalid notification ID in event relation'),
-                );
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: new Error('Invalid notification ID in event relation'),
+                    boundary: 'backend.event_notification.invalid_notification_id',
+                    logger,
                     body: 'Invalid notification id',
                 });
                 continue;

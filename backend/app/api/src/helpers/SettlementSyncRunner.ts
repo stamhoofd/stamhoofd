@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { AbortSignal } from '@stamhoofd/queues';
 import { PaymentProvider } from '@stamhoofd/structures';
@@ -73,9 +73,10 @@ export class SettlementSyncRunner {
                     // providers after it would only be interrupted at their first step too
                     abort.throwIfAborted();
 
-                    void reportException('backend.settlement.stripe', error);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error,
+                        boundary: 'backend.settlement.stripe',
+                        logger,
                         body: 'Stripe settlement sync failed',
                         attributes: { errorType: errorDiagnostics(error).errorType },
                     });
@@ -90,9 +91,10 @@ export class SettlementSyncRunner {
                 } catch (error) {
                     abort.throwIfAborted();
 
-                    void reportException('backend.settlement.mollie', error);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error,
+                        boundary: 'backend.settlement.mollie',
+                        logger,
                         body: 'Mollie settlement sync failed',
                         attributes: { errorType: errorDiagnostics(error).errorType },
                     });

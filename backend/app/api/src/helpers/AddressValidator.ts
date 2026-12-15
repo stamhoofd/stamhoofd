@@ -106,9 +106,10 @@ export class AddressValidatorStatic {
                 try {
                     await this.syncCity(c!);
                 } catch (e) {
-                    void reportException('backend.address.sync_city', e);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.address.sync_city',
+                        logger,
                         body: 'Ignored error while syncing city',
                     });
                 }
@@ -269,9 +270,10 @@ export class AddressValidatorStatic {
                 try {
                     await this.syncCity(city);
                 } catch (e) {
-                    void reportException('backend.address.sync_city', e);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.address.sync_city',
+                        logger,
                         body: 'Failed to synchronize city address data',
                     });
                 }

@@ -47,8 +47,12 @@ export async function resumeEmails() {
                 await EmailSendService.resumeSending(email);
             });
         } catch (e) {
-            void reportException('backend.email.resume_pending', e);
-            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Error resuming email' });
+            void reportException({
+                error: e,
+                boundary: 'backend.email.resume_pending',
+                logger,
+                body: 'Error resuming email',
+            });
         }
     }
 }

@@ -24,9 +24,10 @@ export async function waitUntilDeadline(
                 if (isAbortedError(error) || isCanceledError(error)) {
                     return false;
                 }
-                void reportException('backend.shutdown.wait', error);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error,
+                    boundary: 'backend.shutdown.wait',
+                    logger,
                     body: `Failed to wait for ${description}`,
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
