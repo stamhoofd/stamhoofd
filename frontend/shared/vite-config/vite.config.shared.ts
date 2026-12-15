@@ -104,6 +104,7 @@ export async function buildConfig(options: { name: FrontendApp.WebApp | Frontend
                 // Linked packages can resolve dependencies from their local node_modules folder.
                 // this can cause type issues because multiple versions of the same package are loaded
                 '@stamhoofd/common-encoding',
+                '@stamhoofd/common-errors',
                 '@stamhoofd/node-database',
             ],
         },

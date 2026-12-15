@@ -2410,6 +2410,9 @@ importers:
       '@stamhoofd/browser-navigation':
         specifier: workspace:*
         version: link:../../../packages/browser/navigation
+      '@stamhoofd/common-errors':
+        specifier: workspace:*
+        version: link:../../../packages/common/errors
       '@stamhoofd/frontend-storage':
         specifier: workspace:*
         version: link:../storage
@@ -2540,6 +2543,9 @@ importers:
 
   frontend/shared/pdf-viewer:
     dependencies:
+      '@stamhoofd/common-errors':
+        specifier: workspace:*
+        version: link:../../../packages/common/errors
       '@stamhoofd/scss':
         specifier: workspace:*
         version: link:../scss
@@ -2846,6 +2852,9 @@ importers:
 
   packages/browser/navigation:
     dependencies:
+      '@stamhoofd/common-errors':
+        specifier: workspace:*
+        version: link:../../common/errors
       '@vue/shared':
         specifier: 3.5.47
         version: 3.5.47

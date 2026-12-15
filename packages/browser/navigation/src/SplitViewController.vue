@@ -19,6 +19,7 @@ import NavigationController from './NavigationController.vue';
 import { type PushOptions } from './PushOptions';
 import { injectHooks } from './utils/injectHooks';
 import { useUrl, type DefaultRouteHandler } from './utils/navigationHooks';
+import { reportNavigationException } from './utils/reportNavigationException.js';
 
 // Credits https://codeburst.io/throttling-and-debouncing-in-javascript-b01cad5c8edf
 const throttle = (func: any, limit: any) => {
@@ -142,11 +143,17 @@ export default defineComponent({
 
             if (this.shouldCollapse()) {
                 if (this.detail) {
-                    this.collapse().catch(console.error);
+                    this.collapse().catch((e) => {
+                        reportNavigationException('browser.navigation.collapse', e);
+                        console.error(e);
+                    });
                 }
             } else {
                 if (this.canExpand()) {
-                    this.expand().catch(console.error);
+                    this.expand().catch((e) => {
+                        reportNavigationException('browser.navigation.expand', e);
+                        console.error(e);
+                    });
                 }
             }
         },

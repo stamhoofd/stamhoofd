@@ -1,4 +1,5 @@
 import { isSimpleError } from './SimpleError.js';
+import { isModuleImportError } from './isModuleImportError.js';
 import { isSimpleErrors, SimpleErrors } from './SimpleErrors.js';
 
 /** Accept unexpected `Error` objects; validation errors and arbitrary thrown values stay local. */
@@ -35,7 +36,16 @@ export function setExceptionReporter(destination: ExceptionReporter | undefined)
     removeSdkReporter =
         destination &&
         subscribeToExceptions((boundary, error) => {
-            if (shouldReportError(error)) return Promise.resolve(destination(boundary, error));
+            if (!shouldReportError(error)) return;
+            // Browser parser and chunk-loader errors can quote response data or URLs.
+            if (
+                boundary.startsWith('browser.') &&
+                (error instanceof SyntaxError ||
+                    error.name === 'AbortError' ||
+                    isModuleImportError(error))
+            )
+                return;
+            return Promise.resolve(destination(boundary, error));
         });
 }
 

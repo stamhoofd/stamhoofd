@@ -5,6 +5,25 @@ import { SimpleErrors } from './SimpleErrors.js';
 
 afterEach(() => setExceptionReporter(undefined));
 
+it('keeps response fragments, cancelled requests and missing chunks out of browser reports', () => {
+    const send = vi.fn();
+    setExceptionReporter(send);
+    try {
+        JSON.parse('private-value');
+    } catch (error) {
+        void reportException('browser.session.load', error);
+    }
+    void reportException('browser.navigation.route', new DOMException('Cancelled', 'AbortError'));
+    void reportException(
+        'browser.locale.load',
+        new TypeError('Failed to fetch dynamically imported module: https://example.com/private'),
+    );
+    expect(send).not.toHaveBeenCalled();
+    const defect = new TypeError('Unexpected locale');
+    void reportException('browser.locale.load', defect);
+    expect(send).toHaveBeenCalledExactlyOnceWith('browser.locale.load', defect);
+});
+
 it('keeps the local subscriber active when the SDK is replaced, rejects, or filters a throw', async () => {
     const local = vi.fn();
     const first = vi.fn();

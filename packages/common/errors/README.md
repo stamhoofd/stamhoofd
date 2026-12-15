@@ -24,7 +24,9 @@ waiting, or await it before process exit. Without a configured reporter this doe
 nothing. Use a fixed boundary label because it is sent as a tag and used for grouping.
 
 Explicit captures skip non-errors and `SimpleError(s)` before invoking the SDK.
-Vue and window integrations apply the same rule to automatic captures. Each client
+Vue and window integrations apply the same rule to automatic captures. Explicit
+`browser.*` reports also skip aborts, dynamic import failures and `SyntaxError`
+messages that can quote response data. Each client
 reports an accepted error object once. Fatal Node boundaries wait briefly for a
 flush; ordinary request handlers do not flush the client.
 

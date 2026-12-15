@@ -17,6 +17,7 @@ import { type ComponentWithProperties, getExposeProxy, useCurrentComponent } fro
 import ComponentWithPropertiesInstance from './ComponentWithPropertiesInstance.js';
 import type { PopOptions } from './PopOptions';
 import { useFocused, usePop } from './utils/navigationHooks';
+import { reportNavigationException } from './utils/reportNavigationException.js';
 import { useModalStackComponent } from './utils/useModalStackComponent.js';
 
 // Self reference
@@ -76,6 +77,11 @@ const buildClass = computed(() => {
 
 const isFocused = useFocused();
 
+function reportPopupFailure(error: unknown) {
+    reportNavigationException('browser.navigation.dismiss_popup', error);
+    console.error(error);
+}
+
 const onKey = (event: { defaultPrevented: any; repeat: any; key: any; keyCode: any; preventDefault: () => void }) => {
     if (event.defaultPrevented || event.repeat) {
         return;
@@ -88,7 +94,7 @@ const onKey = (event: { defaultPrevented: any; repeat: any; key: any; keyCode: a
     const key = event.key || event.keyCode;
 
     if (key === 'Escape' || key === 'Esc' || key === 27) {
-        dismiss().catch(console.error);
+        dismiss().catch(reportPopupFailure);
         event.preventDefault();
     }
 };
@@ -111,13 +117,13 @@ const dismiss = async (options?: PopOptions) => {
 
     // Let everyone know they should ignore us for now
     component!.isDismissing.value = true;
-    pop(options)?.catch(console.error);
+    pop(options)?.catch(reportPopupFailure);
 };
 
 const onClick = (event: MouseEvent) => {
     // Check click is inside mainContent
     if (mainContent.value && event.target && !mainContent.value.contains(event.target as any) && ((event.target as any).isConnected || document.body.contains(event.target as any))) {
-        dismiss().catch(console.error);
+        dismiss().catch(reportPopupFailure);
         event.preventDefault();
     }
 };

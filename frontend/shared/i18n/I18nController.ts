@@ -1,5 +1,6 @@
 // i18n-setup.js
 import { HistoryManager, UrlHelper } from '@stamhoofd/browser-navigation';
+import { reportException } from '@stamhoofd/common-errors';
 import { countries, languages } from '@stamhoofd/locales';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { countryToCode } from '@stamhoofd/structures';
@@ -99,7 +100,10 @@ export class I18nController {
             this.loadLocale(),
         ]);
 
-        this.saveLocaleToStorage().catch(console.error);
+        this.saveLocaleToStorage().catch((e) => {
+            void reportException('browser.i18n.save_locale', e);
+            console.error(e);
+        });
     }
 
     transformUrlForLocale(url: string, language: string, country: string, addPrefix = true) {

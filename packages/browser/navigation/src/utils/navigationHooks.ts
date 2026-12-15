@@ -7,6 +7,7 @@ import type { PopOptions } from '../PopOptions.js';
 import type { PushOptions } from '../PushOptions.js';
 import { UrlHelper, mergeSearchParams, templateToUrl, type ParamsFromConstructors, type UrlMatchResult, type UrlParamsConstructors } from './UrlHelper.js';
 import { createTrackedSearchParams } from './createTrackedSearchParams.js';
+import { reportNavigationException } from './reportNavigationException.js';
 
 /**
  * reactive_navigation_url
@@ -537,6 +538,7 @@ export function defineRoutes(tmpRoutes: Route<any>[]) {
                 } catch (e) {
                     // Route error:
                     // - continue to next route
+                    reportNavigationException('browser.navigation.route', e);
                     console.error('Failed to navigate to route', route, e);
                 }
             }
@@ -550,6 +552,7 @@ export function defineRoutes(tmpRoutes: Route<any>[]) {
         } catch (e) {
             // Route error:
             // - continue to next route
+            reportNavigationException('browser.navigation.default_route', e);
             console.error('Failed to navigate to default (non-detail) route', e);
         }
 
@@ -575,6 +578,7 @@ export function defineRoutes(tmpRoutes: Route<any>[]) {
                 });
                 return true;
             } catch (e) {
+                reportNavigationException('browser.navigation.default_route', e);
                 console.error('Failed to navigate to default route', defaultRoute, e);
             }
         }

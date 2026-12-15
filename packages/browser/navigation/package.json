@@ -33,6 +33,7 @@
         "lint": "eslint . --quiet"
     },
     "dependencies": {
+        "@stamhoofd/common-errors": "workspace:*",
         "@vue/shared": "3.5.47",
         "vue": "3.5.47",
         "tslib": "2.9.1"

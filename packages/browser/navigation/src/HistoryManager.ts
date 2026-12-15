@@ -1,4 +1,5 @@
 import { ReactiveUrl } from './utils/navigationHooks.js';
+import { reportNavigationException } from './utils/reportNavigationException.js';
 import { UrlHelper } from './utils/UrlHelper.js';
 
 /**
@@ -105,7 +106,10 @@ class HistoryManagerStatic {
             // console.log('Running history queue action');
             const p = action();
             if (p) {
-                p.finally(() => this.runQueue()).catch(console.error);
+                p.finally(() => this.runQueue()).catch((e) => {
+                    reportNavigationException('browser.navigation.history_queue', e);
+                    console.error(e);
+                });
             } else {
                 this.runQueue();
             }
@@ -559,7 +563,10 @@ class HistoryManagerStatic {
         // else {
         // Create push pop listener that will execute undo actions
         window.addEventListener('popstate', (event) => {
-            onPopState.call(this, event).catch(console.error);
+            onPopState.call(this, event).catch((e) => {
+                reportNavigationException('browser.navigation.pop_state', e);
+                console.error(e);
+            });
         });
         // }
 

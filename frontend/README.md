@@ -10,6 +10,20 @@ In development, Caddy is managed by the repository CLI. Run `pnpm stam setup` to
 
 Run `pnpm stam dev frontend` from the repository root to start the frontend applications. Dashboard and registration are source packages compiled through `app/web-app`, not standalone applications.
 
+### Exception reporting
+
+When a catch consumes an unexpected exception and continues with a fallback, use
+`void reportException('browser.<area>.<operation>', error)` from `@stamhoofd/common-errors`
+with a fixed label and the original error. Keep expected cancellation, retry and
+validation paths local. An exception that reaches Vue, the window, or `useErrors().handle`
+already has a reporting path.
+
+For detached UI promises, `.catch(reportCaughtException('browser.<area>.<operation>'))`
+from `@stamhoofd/components/errors/reportCaughtException` preserves the local log
+and filters expected request and import failures.
+
+Production delivery uses the [configured browser origin](../packages/common/errors/README.md).
+
 ### Linking shared dependencies
 
 We use shared dependencies between front and back end. In order to debug changes in multiple repositories, you need to use `yalc`. Use `pnpm run build && yalc publish --push` in one of the dependencies and use `yalc link @stamhoofd/stamhoofd-structures` once (for example, change the name of the dependency). Restart development servers after linking or unlinking. After the dependencies are deployed and have new version numbers, you'll need to upgrade the dependencies without yalc.

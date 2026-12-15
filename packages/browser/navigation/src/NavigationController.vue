@@ -29,6 +29,7 @@ import FramedComponent from './FramedComponent.vue';
 import { HistoryManager } from './HistoryManager';
 import { type PopOptions } from './PopOptions';
 import { type PushOptions } from './PushOptions';
+import { reportNavigationException } from './utils/reportNavigationException.js';
 
 /**
  * A stack of covering views. Pushing preserves the covered views' instances and
@@ -252,6 +253,7 @@ const NavigationController = defineComponent({
             }
 
             next().catch((e) => {
+                reportNavigationException('browser.navigation.queue', e);
                 console.error('Error in async queue', e);
             }).finally(() => {
                 this.asyncQueueRunning = false;
