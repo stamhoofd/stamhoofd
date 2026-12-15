@@ -8,7 +8,7 @@
 
 <script lang="ts" setup>
 import type { Decoder } from '@stamhoofd/common-encoding';
-import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
+import { isSimpleError, isSimpleErrors, reportException } from '@stamhoofd/common-errors';
 import type { PushOptions } from '@stamhoofd/browser-navigation';
 import { ComponentWithProperties, HistoryManager, ModalStackComponent, NavigationController, useManualPresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -93,6 +93,7 @@ const root = new ComponentWithProperties(PromiseView, {
                         return new ComponentWithProperties(LoadingView, {});
                     }
                 } catch (e) {
+                    void reportException('browser.webshop.redirect', e);
                     console.error(e);
                 }
             }
@@ -135,7 +136,10 @@ const root = new ComponentWithProperties(PromiseView, {
                 await session.fetchPlatform();
             } else if (fromCache) {
                 // We served a platform that came from storage, so refresh it in the background.
-                session.fetchPlatform().catch(console.error);
+                session.fetchPlatform().catch((e) => {
+                    void reportException('browser.platform.refresh', e);
+                    console.error(e);
+                });
             }
 
             if (!response.data.webshop) {
@@ -154,6 +158,7 @@ const root = new ComponentWithProperties(PromiseView, {
 
             return await getWebshopRootView(session, webshop, { preview });
         } catch (e) {
+            void reportException('browser.webshop.startup', e);
             console.log(e);
             // Check if we have an organization on this domain
             if (!I18nController.shared) {
@@ -162,6 +167,7 @@ const root = new ComponentWithProperties(PromiseView, {
                         defaultLanguage: Language.Dutch,
                     });
                 } catch (e) {
+                    void reportException('browser.webshop.default_locale', e);
                     console.error(e);
                 }
             }

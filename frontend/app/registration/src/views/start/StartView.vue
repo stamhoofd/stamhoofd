@@ -164,6 +164,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { defineRoute, useNavigate } from '@stamhoofd/browser-navigation';
 import { buildTranslatedUrl, getUrls } from '@stamhoofd/components/containers/TranslatedUrl.ts';
 import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
@@ -316,7 +317,7 @@ onMounted(async () => {
                 .setButton(
                     new ToastButton(
                         $t('%1eP'), () => {
-                            Storage.keyValue.setItem(EXPLAIN_KEY, '1').catch(console.error);
+                            Storage.keyValue.setItem(EXPLAIN_KEY, '1').catch(reportCaughtException('browser.registration.start_view'));
                         },
                     ),
                 )
@@ -370,6 +371,7 @@ async function onDownloadDocument(document: Document) {
     try {
         await downloadDocument(context.value, document, requestOwner);
     } catch (e) {
+        reportBrowserException('browser.registration.start_view', e);
         console.error(e);
     }
     downloadingDocuments.value = downloadingDocuments.value.filter(d => d.id !== document.id);

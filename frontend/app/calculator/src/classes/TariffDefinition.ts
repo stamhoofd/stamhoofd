@@ -1,4 +1,4 @@
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import type { CalculationInput } from './CalculationInput';
 import type { CalculationLine, CalculationRemark } from './CalculationOutput';
 import { CalculationGroup, CalculationOutput, FixedPriceCalculationLine, VolumePercentageCalculationLine } from './CalculationOutput';
@@ -407,6 +407,7 @@ export class Tiers {
                     }
                 } catch (e) {
                     // If the calculation fails, we skip this tier
+                    void reportException('browser.calculator.calculate_tier', e);
                     console.error('Failed to calculate tier', tier, 'for input', input, e);
                 }
             }

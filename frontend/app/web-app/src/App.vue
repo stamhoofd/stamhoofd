@@ -8,6 +8,7 @@
 <script lang="ts" setup>
 import type { PushOptions } from '@stamhoofd/browser-navigation';
 import { ComponentWithProperties, HistoryManager, ModalStackComponent, useManualPresent } from '@stamhoofd/browser-navigation';
+import { reportException } from '@stamhoofd/common-errors';
 import PromiseView from '@stamhoofd/components/containers/PromiseView.vue';
 import { useProvideEventViews } from '@stamhoofd/components/events/provideEventViews';
 import { useProvideGroupViews } from '@stamhoofd/components/groups/provideGroupViews';
@@ -51,6 +52,7 @@ const root = new ComponentWithProperties(PromiseView, {
                 defaultLanguage: Language.Dutch,
             });
         } catch (e) {
+            void reportException('browser.web_app.default_locale', e);
             console.error('Failed to load default locale', e);
         }
 

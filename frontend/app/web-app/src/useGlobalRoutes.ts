@@ -1,4 +1,5 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
+import { reportException } from '@stamhoofd/common-errors';
 import { ComponentWithProperties, defineRoute, NavigationController, onCheckRoutes, ReactiveUrl, UrlHelper, useModalStackComponent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
@@ -84,7 +85,10 @@ export function useGlobalRoutes() {
                         CenteredMessage.fromError(error).addCloseButton().show();
                     },
                     finishedHandler: async function (navigationActions: NavigationActions, payment: PaymentGeneral | null) {
-                        GlobalEventBus.sendEvent('paymentPatch', payment).catch(console.error);
+                        GlobalEventBus.sendEvent('paymentPatch', payment).catch((e) => {
+                            void reportException('browser.web_app.payment_patch_event', e);
+                            console.error(e);
+                        });
 
                         if (payment && payment.status === PaymentStatus.Succeeded) {
                             await navigationActions.show({
@@ -184,6 +188,7 @@ async function unsubscribe(id: string, token: string, type: 'all' | 'marketing',
             new Toast($t('%Ij'), 'success').setHide(15 * 1000).show();
         }
     } catch (e) {
+        void reportException('browser.web_app.manage_email', e);
         console.error(e);
         toast.hide();
         Toast.fromError(e).show();

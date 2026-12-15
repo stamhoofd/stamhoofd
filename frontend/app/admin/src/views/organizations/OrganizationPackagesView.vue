@@ -40,6 +40,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -79,7 +80,7 @@ const auth = useAuth();
 const canEditPackages = auth.hasPlatformFullAccess();
 
 onMounted(() => {
-    reload().catch(console.error);
+    reload().catch(reportCaughtException('browser.admin.organization_packages_view'));
 });
 
 async function reload() {

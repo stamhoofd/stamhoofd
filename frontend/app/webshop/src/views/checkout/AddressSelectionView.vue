@@ -25,6 +25,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException } from '@stamhoofd/components/errors/reportCaughtException';
 import AddressInput from '@stamhoofd/components/inputs/AddressInput.vue';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
@@ -80,6 +81,7 @@ async function goNext() {
     try {
         await props.continueCheckout(navigationActions);
     } catch (e) {
+        reportBrowserException('browser.webshop.address_selection_view', e);
         console.error(e);
         errors.errorBox = new ErrorBox(e);
     }

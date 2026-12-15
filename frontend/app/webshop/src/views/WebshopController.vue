@@ -9,7 +9,7 @@
                         <span class="icon close" />
                         <span>{{ $t('%9b') }}</span>
                     </button>
-                    <button v-if="cartEnabled && !showingOrder" class="primary button" type="button" data-testid="cart-button" @click="openCart().catch(console.error)">
+                    <button v-if="cartEnabled && !showingOrder" class="primary button" type="button" data-testid="cart-button" @click="openCart().catch(reportCaughtException('browser.webshop.webshop_controller'))">
                         <span class="icon basket" />
                         <span>{{ cartCount }}</span>
                     </button>
@@ -23,6 +23,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import { FramedComponent } from '@stamhoofd/browser-navigation';
 import { getWebshopSquareLogo } from '@stamhoofd/components/helpers/webshopIdentity.ts';
@@ -125,14 +126,14 @@ function selectStep(index: number) {
     }
     const url = progress.value.steps[index].url;
     if (url === rootStepUrl) {
-        navigationController.value?.popToRoot().catch(console.error);
+        navigationController.value?.popToRoot().catch(reportCaughtException('browser.webshop.webshop_controller'));
         return;
     }
-    CheckoutStepsManager.popToUrl(navigationController.value, url).catch(console.error);
+    CheckoutStepsManager.popToUrl(navigationController.value, url).catch(reportCaughtException('browser.webshop.webshop_controller'));
 }
 
 function backToWebshop() {
-    navigationController.value?.popToRoot().catch(console.error);
+    navigationController.value?.popToRoot().catch(reportCaughtException('browser.webshop.webshop_controller'));
 }
 
 async function openCart() {

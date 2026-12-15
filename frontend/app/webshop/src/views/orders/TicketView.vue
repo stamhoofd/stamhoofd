@@ -11,6 +11,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
@@ -77,11 +78,11 @@ function openTicket() {
         ],
         modalDisplayStyle: 'sheet',
         animated: false,
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function created() {
-    downloadTickets().catch(console.error);
+    downloadTickets().catch(reportCaughtException('browser.webshop.ticket_view'));
 }
 
 created();

@@ -109,8 +109,9 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
-import { errorDiagnostics, isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, isSimpleError, isSimpleErrors, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import { ComponentWithProperties, useCanDismiss, useCanPop, useDismiss, usePop, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -269,10 +270,10 @@ const isComplete = computed(() => name.value.length > 2 && address.value !== nul
 
 function onPop() {
     if (canPop.value) {
-        pop()?.catch(console.error);
+        pop()?.catch(reportCaughtException('browser.navigation.pop'));
     }
     if (canDismiss.value) {
-        dismiss().catch(console.error);
+        dismiss().catch(reportCaughtException('browser.navigation.dismiss'));
     } else if (window.history.length > 1) {
         // Go back using the history API
         window.history.back();
@@ -288,6 +289,7 @@ async function loadRegisterCode() {
             await Storage.keyValue.setItem('savedRegisterCode', JSON.stringify(props.initialRegisterCode));
             await Storage.keyValue.setItem('savedRegisterCodeDate', new Date().getTime() + '');
         } catch (e) {
+            void reportException('browser.signup.save_register_code', e);
             console.error(errorDiagnostics(e));
         }
     }

@@ -40,6 +40,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ReactiveUrl } from '@stamhoofd/browser-navigation';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
@@ -153,6 +154,7 @@ async function goToOrder(id: string, args: NavigationActions) {
     // Force reload webshop (stock will have changed: prevent invalidating the cart)
     // Update stock in background
     webshopManager.reload().catch((e) => {
+        reportBrowserException('browser.webshop.payment_selection_view', e);
         console.error(e);
     });
 
@@ -210,7 +212,7 @@ async function goNext() {
             }, () => {
                 // failure
                 loading.value = false;
-            }).catch(console.error);
+            }).catch(reportCaughtException('browser.webshop.payment_selection_view'));
             return;
         }
 

@@ -1,4 +1,5 @@
 import { ComponentWithProperties, ModalStackComponent } from '@stamhoofd/browser-navigation';
+import { reportException } from '@stamhoofd/common-errors';
 import AccountSwitcher from '@stamhoofd/components/context/AccountSwitcher.vue';
 import ContextNavigationBar from '@stamhoofd/components/context/ContextNavigationBar.vue';
 import ContextProvider from '@stamhoofd/components/containers/ContextProvider.vue';
@@ -45,7 +46,10 @@ export async function wrap(organization: Organization | null = null, app: AppTyp
         await context.fetchPlatform();
     } else if (fromCache) {
         // We served a platform that came from storage, so refresh it in the background.
-        context.fetchPlatform().catch(console.error);
+        context.fetchPlatform().catch((e) => {
+            void reportException('browser.platform.refresh', e);
+            console.error(e);
+        });
     }
 
     const themeManager = new ThemeManager(context, app);

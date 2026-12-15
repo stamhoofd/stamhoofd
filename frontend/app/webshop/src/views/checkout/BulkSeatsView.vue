@@ -42,6 +42,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException } from '@stamhoofd/components/errors/reportCaughtException';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
@@ -166,6 +167,7 @@ async function save() {
     try {
         await props.continueCheckout(navigationActions);
     } catch (e) {
+        reportBrowserException('browser.webshop.bulk_seats_view', e);
         console.error(e);
         errorBox.value = new ErrorBox(e);
     }

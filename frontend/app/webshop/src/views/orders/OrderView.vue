@@ -375,6 +375,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, NavigationController, ReactiveUrl, setUrl, usePop, usePresent, useUrl } from '@stamhoofd/browser-navigation';
@@ -569,7 +570,7 @@ function openTransferView(payment: Payment) {
                 settings: webshopManager.webshop.meta.transferSettings,
                 isPopup: true,
             }),
-        }).setDisplayStyle('popup')).catch(console.error);
+        }).setDisplayStyle('popup')).catch(reportCaughtException('browser.navigation.present'));
     }
 }
 
@@ -608,11 +609,12 @@ onMounted(() => {
 
         // Update stock in background
         webshopManager.reload().catch((e) => {
+            reportBrowserException('browser.webshop.order_view', e);
             console.error(e);
         });
     }
     if (order.value) {
-        checkTickets().catch(console.error);
+        checkTickets().catch(reportCaughtException('browser.webshop.order_view'));
         return;
     }
     // Load order
@@ -625,12 +627,13 @@ onMounted(() => {
             }).then((response) => {
                 const orderValue = response.data;
                 order.value = orderValue;
-                checkTickets().catch(console.error);
+                checkTickets().catch(reportCaughtException('browser.webshop.order_view'));
             }).catch((e) => {
                 // too: handle this
+                reportBrowserException('browser.webshop.order_view', e);
                 console.error(e);
                 new CenteredMessage($t('%a5R'), $t('%a5e'), 'error').addCloseButton().show();
-                pop({ force: true })?.catch(console.error);
+                pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
             });
     } else {
         if (!props.paymentId) {
@@ -644,12 +647,13 @@ onMounted(() => {
             }).then((response) => {
                 const orderValue = response.data;
                 order.value = orderValue;
-                checkTickets().catch(console.error);
+                checkTickets().catch(reportCaughtException('browser.webshop.order_view'));
             }).catch((e) => {
                 // too: handle this
+                reportBrowserException('browser.webshop.order_view', e);
                 console.error(e);
                 new CenteredMessage($t('%a5R'), $t('%a5e'), 'error').addCloseButton().show();
-                pop({ force: true })?.catch(console.error);
+                pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
             });
     }
 });
@@ -678,7 +682,7 @@ function openTicket(ticket: TicketPublic) {
             }),
         ],
         modalDisplayStyle: 'sheet',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 </script>
 

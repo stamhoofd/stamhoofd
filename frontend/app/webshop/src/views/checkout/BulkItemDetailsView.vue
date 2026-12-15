@@ -36,6 +36,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException } from '@stamhoofd/components/errors/reportCaughtException';
 import { patchObject } from '@stamhoofd/common-encoding';
 import { isSimpleError, isSimpleErrors, SimpleErrors } from '@stamhoofd/common-errors';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
@@ -234,6 +235,7 @@ async function goNext() {
             cart.value.validateItem(webshop.value, entry.item);
             return true;
         } catch (e) {
+            reportBrowserException('browser.webshop.bulk_item_details_view', e);
             console.error(e);
             setItemError(entry, e);
             valid = false;
@@ -247,6 +249,7 @@ async function goNext() {
             await validateUitpasNumbers(entry.item, webshopManager.optionalAuthenticatedServer, owner);
             setItemError(entry, null);
         } catch (e) {
+            reportBrowserException('browser.webshop.bulk_item_details_view', e);
             console.error(e);
             setItemError(entry, e);
             valid = false;
@@ -262,6 +265,7 @@ async function goNext() {
     try {
         await props.continueCheckout(navigationActions);
     } catch (e) {
+        reportBrowserException('browser.webshop.bulk_item_details_view', e);
         console.error(e);
         // handleCartError already ran (no navigation needed: this is the details step)
         checkoutManager.pendingCartError = null;

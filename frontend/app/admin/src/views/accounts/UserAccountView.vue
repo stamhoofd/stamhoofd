@@ -139,6 +139,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { ComponentWithProperties, NavigationController, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { useImpersonation } from '@stamhoofd/components/admins/hooks/useImpersonation.ts';
@@ -355,7 +356,7 @@ async function deleteAccount() {
             owner,
         }));
 
-        GlobalEventBus.sendEvent('user-accounts-deleted', [props.userAccount]).catch(console.error);
+        GlobalEventBus.sendEvent('user-accounts-deleted', [props.userAccount]).catch(reportCaughtException('browser.application.event_listener'));
         Toast.success($t('%aAN')).show();
         await pop({ force: true });
     } catch (e) {

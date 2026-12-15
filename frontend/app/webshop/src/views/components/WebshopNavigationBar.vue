@@ -19,6 +19,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import OrganizationLogo from '@stamhoofd/components/context/OrganizationLogo.vue';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
@@ -51,6 +52,6 @@ function switchAccount() {
         webshopId: webshop.value.id,
         prompt: 'select_account',
         providerType: LoginProviderType.SSO,
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.webshop.webshop_navigation_bar'));
 }
 </script>

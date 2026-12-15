@@ -29,6 +29,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException } from '@stamhoofd/components/errors/reportCaughtException';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
@@ -94,6 +95,7 @@ async function goNext() {
     try {
         await props.continueCheckout(navigationActions);
     } catch (e) {
+        reportBrowserException('browser.webshop.checkout_method_selection_view', e);
         console.error(e);
         errors.errorBox = new ErrorBox(e);
     }

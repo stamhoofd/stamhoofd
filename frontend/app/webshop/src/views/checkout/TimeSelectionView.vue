@@ -36,6 +36,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException } from '@stamhoofd/components/errors/reportCaughtException';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import Radio from '@stamhoofd/components/inputs/Radio.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
@@ -102,6 +103,7 @@ async function goNext() {
     try {
         await props.continueCheckout(navigationActions);
     } catch (e) {
+        reportBrowserException('browser.webshop.time_selection_view', e);
         console.error(e);
         errors.errorBox = new ErrorBox(e);
     }

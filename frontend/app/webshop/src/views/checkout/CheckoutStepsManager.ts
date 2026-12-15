@@ -1,3 +1,4 @@
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { SimpleErrors } from '@stamhoofd/common-errors';
 import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import { ComponentWithProperties, ReactiveUrl } from '@stamhoofd/browser-navigation';
@@ -385,6 +386,7 @@ export class CheckoutStepsManager {
                 // not an error yet: the details step collects and shows them.
                 this.$checkoutManager.cart.validate(webshop, false, { validateDetails: false, validateSeats: this.allSeatsChosen });
             } catch (e) {
+                reportBrowserException('browser.webshop.checkout_steps_manager', e);
                 console.error(e);
             }
             this.$checkoutManager.saveCart();
@@ -455,7 +457,7 @@ export class CheckoutStepsManager {
         navigate.show({
             components: [await this.getStepComponent(nextStep)],
             animated: true,
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.webshop.checkout_steps_manager'));
     }
 
     /**

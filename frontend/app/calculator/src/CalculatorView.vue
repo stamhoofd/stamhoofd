@@ -84,6 +84,7 @@
 
 <script lang="ts" setup>
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
+import { reportException } from '@stamhoofd/common-errors';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import NumberInput from '@stamhoofd/components/inputs/NumberInput.vue';
 import PriceInput from '@stamhoofd/components/inputs/PriceInput.vue';
@@ -187,6 +188,7 @@ const result = computed(() => {
     try {
         return tariffDef.calculate(input.value);
     } catch (error) {
+        void reportException('browser.calculator.calculate', error);
         console.error('Error calculating tariff:', error);
         return null;
     }

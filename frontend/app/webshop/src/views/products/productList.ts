@@ -1,3 +1,4 @@
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import type { Product, Webshop } from '@stamhoofd/structures';
@@ -94,6 +95,6 @@ export function useShowProductInfo() {
                 }),
             ],
             modalDisplayStyle: 'sheet',
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.navigation.present'));
     };
 }

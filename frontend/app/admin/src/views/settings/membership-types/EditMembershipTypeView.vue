@@ -97,6 +97,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { PatchMap } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
@@ -134,7 +135,7 @@ const loading = ref(false);
 const originalPeriods = ref([]) as Ref<RegistrationPeriod[]>;
 const present = usePresent();
 
-loadData().catch(console.error);
+loadData().catch(reportCaughtException('browser.admin.edit_membership_type_view'));
 
 const props = defineProps<{
     type: PlatformMembershipType;

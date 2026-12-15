@@ -42,6 +42,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import BalanceItemCartItemRow from '@stamhoofd/components/members/components/group/BalanceItemCartItemRow.vue';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox';
 import PriceBreakdownBox from '@stamhoofd/components/views/PriceBreakdownBox.vue';
@@ -82,7 +83,7 @@ onMounted(() => {
     }
 });
 onActivated(() => {
-    memberManager.updateBalances(checkout.value, { owner }).catch(console.error);
+    memberManager.updateBalances(checkout.value, { owner }).catch(reportCaughtException('browser.registration.cart_view'));
     checkout.value.updatePrices();
 });
 

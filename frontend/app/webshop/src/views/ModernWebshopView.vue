@@ -40,7 +40,7 @@
                 <template v-if="!showPreview">
                     <CartItemView v-if="embeddedCartItem" ref="embeddedForm" :key="embeddedCartItem.id" :cart-item="embeddedCartItem" :old-item="embeddedCartItem" :checkout="checkout" :webshop="webshop" :save-handler="onAddEmbeddedItem" :live-save-handler="saveLiveCartItem" :embedded="true" />
                     <WebshopProducts v-else-if="canOrder" ref="productsPart" :webshop="webshop" :checkout="checkout" :products="products" :categories="categories" :save-handler="onAddItem" @click="hideCartToast" @open-single-product="openSingleProduct" @start-bulk-order="startBulkOrder" />
-                    <WebshopCartButton v-if="showCartButton" :count="cartCount" @open="showCart().catch(console.error)" />
+                    <WebshopCartButton v-if="showCartButton" :count="cartCount" @open="showCart().catch(reportCaughtException('browser.webshop.open_cart'))" />
                     <WebshopPlatformFooter />
                 </template>
                 <PreviewOutlet />
@@ -56,13 +56,14 @@
             <!-- Only next to the content (wide) the ordering part gets a title: below the content it follows the title of the webshop -->
             <CartItemView v-if="embeddedCartItem" ref="embeddedForm" :key="embeddedCartItem.id" :cart-item="embeddedCartItem" :old-item="embeddedCartItem" :checkout="checkout" :webshop="webshop" :save-handler="onAddEmbeddedItem" :live-save-handler="saveLiveCartItem" :embedded="true" :title="previewWide ? (webshop.meta.orderTitle || embeddedCartItem.product.name) : ''" />
             <WebshopProducts v-else ref="productsPart" :webshop="webshop" :list-title="previewWide ? orderListTitle : ''" :checkout="checkout" :products="products" :categories="categories" :save-handler="onAddItem" @click="hideCartToast" @open-single-product="openSingleProduct" @start-bulk-order="startBulkOrder" />
-            <WebshopCartButton v-if="showCartButton" :count="cartCount" @open="showCart().catch(console.error)" />
+            <WebshopCartButton v-if="showCartButton" :count="cartCount" @open="showCart().catch(reportCaughtException('browser.webshop.open_cart'))" />
             <WebshopPlatformFooter />
         </template>
     </PreviewPanel>
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { useDismiss, usePopup } from '@stamhoofd/browser-navigation';
 import { ComponentWithProperties, NavigationController, ReactiveUrl, useNavigationController, usePresent, useShow } from '@stamhoofd/browser-navigation';
@@ -188,6 +189,7 @@ async function openCheckout(animated = true, reload = false) {
             components: [await CheckoutStepsManager.for(checkoutManager).getStepComponent(nextStep)],
         });
     } catch (e) {
+        reportBrowserException('browser.webshop.modern_webshop_view', e);
         console.error(e);
         Toast.fromError(e).show();
     }
@@ -239,6 +241,7 @@ function getLiveCartItem(product: Product): CartItem {
             saveLiveCartItem(existing);
             return existing;
         } catch (e) {
+            reportBrowserException('browser.webshop.modern_webshop_view', e);
             console.error(e);
         }
     }
@@ -261,7 +264,7 @@ function startBulkOrder() {
         Toast.warning($t('%Zzb')).show();
         return;
     }
-    openCheckout(true, true).catch(console.error);
+    openCheckout(true, true).catch(reportCaughtException('browser.webshop.modern_webshop_view'));
 }
 
 /**
@@ -271,14 +274,14 @@ function startBulkOrder() {
 function openSingleProduct(product: Product, animated = true) {
     if (!hasProductStep(product)) {
         getLiveCartItem(product);
-        openCheckout(animated).catch(console.error);
+        openCheckout(animated).catch(reportCaughtException('browser.webshop.modern_webshop_view'));
         return;
     }
     show({
         animated,
         adjustHistory: animated,
         components: [getSingleProductComponent(product)],
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.show'));
 }
 
 /**
@@ -441,7 +444,7 @@ onDeactivated(hideCartToast);
 function onAddItem(cartItem: CartItem, oldItem: CartItem | null, args: { dismiss: ReturnType<typeof useDismiss> } | null) {
     if (cartEnabled.value) {
         if (args) {
-            args.dismiss({ force: true }).catch(console.error);
+            args.dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));
         }
 
         if (oldItem) {
@@ -455,18 +458,18 @@ function onAddItem(cartItem: CartItem, oldItem: CartItem | null, args: { dismiss
         hideCartToast();
         cartToast = Toast.success($t('%Zym', { name: cartItem.product.name }))
             .setButton(new ToastButton($t('%Zys'), () => {
-                showCart().catch(console.error);
+                showCart().catch(reportCaughtException('browser.webshop.modern_webshop_view'));
             }))
             .setTestId('cart-added-toast')
             .show();
     } else {
         checkoutManager.cart.clear();
         if (args) {
-            args.dismiss({ force: true }).catch(console.error);
+            args.dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));
         }
         checkoutManager.cart.addItem(cartItem);
         checkoutManager.saveCart();
-        openCheckout(true).catch(console.error);
+        openCheckout(true).catch(reportCaughtException('browser.webshop.modern_webshop_view'));
     }
 }
 
@@ -493,6 +496,7 @@ async function check() {
         }
         cart.value.validate(webshopManager.webshop, false, { validateSeats: !bulk, validateDetails: !bulk });
     } catch (e) {
+        reportBrowserException('browser.webshop.modern_webshop_view', e);
         console.error(e);
     }
     checkoutManager.saveCart();
@@ -500,6 +504,7 @@ async function check() {
     try {
         await checkoutManager.validateCodes();
     } catch (e) {
+        reportBrowserException('browser.webshop.modern_webshop_view', e);
         console.error(e);
     }
 }
@@ -509,15 +514,15 @@ onMounted(() => {
     const params = UrlHelper.shared.getSearchParams();
     UrlHelper.shared.clear();
 
-    check().catch(console.error);
+    check().catch(reportCaughtException('browser.webshop.modern_webshop_view'));
 
     if (path.length === 2 && path[0] === 'code') {
         if (cartEnabled.value) {
-            openCart(false).catch(console.error);
+            openCart(false).catch(reportCaughtException('browser.webshop.modern_webshop_view'));
         }
 
         const code = path[1];
-        checkoutManager.applyCode(code).catch(console.error);
+        checkoutManager.applyCode(code).catch(reportCaughtException('browser.webshop.modern_webshop_view'));
     } else if (path.length === 2 && path[0] === 'order') {
         const orderId = path[1];
         show({
@@ -527,7 +532,7 @@ onMounted(() => {
                 getOrderComponent({ orderId }),
             ],
             url: path.join('/'),
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.navigation.show'));
     } else if (path.length === 2 && path[0] === 'tickets') {
         const secret = path[1];
         present({
@@ -537,7 +542,7 @@ onMounted(() => {
                 AsyncComponent(() => import('./orders/TicketView.vue'), { secret }),
             ],
             url: path.join('/'),
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.navigation.present'));
     } else if (path.length === 1 && path[0] === 'payment' && params.get('id')) {
         const paymentId = params.get('id');
         const cancel = params.get('cancel') === 'true';
@@ -559,13 +564,14 @@ onMounted(() => {
                                 ],
                                 replace: 1, // replace pending view
                                 force: true,
-                            }).catch(console.error);
+                            }).catch(reportCaughtException('browser.navigation.show'));
                         } else {
-                            navigationActions.pop({ force: true })?.catch(console.error);
+                            navigationActions.pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 
                             // Force reload webshop (stock will have changed: prevent invalidating the cart)
                             // Update stock in background
                             webshopManager.reload().catch((e) => {
+                                reportBrowserException('browser.webshop.modern_webshop_view', e);
                                 console.error(e);
                             });
 
@@ -577,13 +583,14 @@ onMounted(() => {
                 }),
             ],
             url: path.join('/'),
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.navigation.show'));
     } else if (path.length >= 2 && path[0] === 'checkout') {
         resumeStep('/' + path.join('/'), false).catch((e) => {
+            reportBrowserException('browser.webshop.modern_webshop_view', e);
             console.error(e);
         });
     } else if (path.length === 1 && path[0] === 'cart' && cartEnabled.value) {
-        openCart(false).catch(console.error);
+        openCart(false).catch(reportCaughtException('browser.webshop.modern_webshop_view'));
     } else if (path.length === 1 && path[0] === CheckoutStepsManager.productUrl && stepProduct.value && !closed.value) {
         openSingleProduct(stepProduct.value, false);
     }
@@ -605,6 +612,7 @@ async function resumeStep(destination: string, animated = true) {
             step = nextStep;
         } catch (e) {
             // Possible invalid checkout -> stop here
+            reportBrowserException('browser.webshop.modern_webshop_view', e);
             console.error(e);
             break;
         }

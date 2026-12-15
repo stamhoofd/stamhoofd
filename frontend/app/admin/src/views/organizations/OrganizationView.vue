@@ -234,6 +234,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
@@ -406,7 +407,7 @@ async function deleteMe() {
             owner,
         });
 
-        GlobalEventBus.sendEvent('organizations-deleted', [props.organization]).catch(console.error);
+        GlobalEventBus.sendEvent('organizations-deleted', [props.organization]).catch(reportCaughtException('browser.application.event_listener'));
         Toast.success($t('%1LO')).show();
         await pop({ force: true });
     } catch (e) {

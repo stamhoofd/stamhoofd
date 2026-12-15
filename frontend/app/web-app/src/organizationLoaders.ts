@@ -1,4 +1,5 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
+import { reportException } from '@stamhoofd/common-errors';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { NetworkManager } from '@stamhoofd/networking/NetworkManager';
 import { Organization } from '@stamhoofd/structures';
@@ -28,6 +29,7 @@ async function fetchOrganization({ path, query, orgId }: { path: string; query?:
         });
         return response.data;
     } catch (e) {
+        void reportException('browser.web_app.fetch_organization', e);
         console.error('Failed to fetch organization', e);
         return null;
     }

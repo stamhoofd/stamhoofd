@@ -39,6 +39,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import LoadingViewTransition from '@stamhoofd/components/containers/LoadingViewTransition.vue';
 import OrganizationLogo from '@stamhoofd/components/context/OrganizationLogo.vue';
 import { MetaKey, useMetaInfo } from '@stamhoofd/components/helpers/useMetaInfo.ts';
@@ -69,7 +70,7 @@ watch(ssoConfig, () => {
     // The identity provider signed the user in, but the login still needs a second factor:
     // continue that instead of starting the whole flow over again.
     if (hasPendingSSOTwoFactor()) {
-        continuePendingSSOTwoFactor().catch(console.error);
+        continuePendingSSOTwoFactor().catch(reportCaughtException('browser.webshop.required_login_view'));
         return;
     }
 
@@ -79,9 +80,10 @@ watch(ssoConfig, () => {
         // Only try an automatic login once per session.
         if (!sessionStorage.getItem('triedLogin') && !search.get('error') && !search.get('oid_rt')) {
             sessionStorage.setItem('triedLogin', 'true');
-            login().catch(console.error);
+            login().catch(reportCaughtException('browser.webshop.required_login_view'));
         }
     } catch (e) {
+        reportBrowserException('browser.webshop.required_login_view', e);
         console.error(e);
     }
 }, { immediate: true });

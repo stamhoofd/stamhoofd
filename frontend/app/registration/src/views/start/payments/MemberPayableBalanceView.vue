@@ -5,6 +5,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, useDismiss, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -35,7 +36,7 @@ const show = useShow();
 const platform = usePlatform();
 const dismiss = useDismiss();
 
-updateBalance().catch(console.error);
+updateBalance().catch(reportCaughtException('browser.registration.member_payable_balance_view'));
 
 // Fetch balance
 async function updateBalance() {

@@ -48,6 +48,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { ComponentWithProperties, NavigationController, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import AddDiscountCodeBox from '@stamhoofd/components/views/AddDiscountCodeBox.vue';
@@ -97,6 +98,7 @@ async function goToCheckout() {
     try {
         await CheckoutStepsManager.for(checkoutManager).goNext(undefined, navigationActions);
     } catch (e) {
+        reportBrowserException('browser.webshop.cart_view', e);
         console.error(e);
         errors.errorBox = new ErrorBox(e);
     }
@@ -147,11 +149,11 @@ function editCartItem(cartItem: CartItem) {
             }),
         ],
         modalDisplayStyle: 'sheet',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 onMounted(() => {
-    check().catch(console.error);
+    check().catch(reportCaughtException('browser.webshop.cart_view'));
 });
 
 async function check() {
@@ -159,6 +161,7 @@ async function check() {
         await webshopManager.reload();
     } catch (e) {
         // Possible: but don't skip validation
+        reportBrowserException('browser.webshop.cart_view', e);
         console.error(e);
     }
 
@@ -166,6 +169,7 @@ async function check() {
         cart.value.validate(webshopManager.webshop);
         errors.errorBox = null;
     } catch (e) {
+        reportBrowserException('browser.webshop.cart_view', e);
         console.error(e);
         errors.errorBox = new ErrorBox(e);
     }
@@ -174,13 +178,14 @@ async function check() {
     try {
         await checkoutManager.validateCodes();
     } catch (e) {
+        reportBrowserException('browser.webshop.cart_view', e);
         console.error(e);
     }
 }
 
 function activated() {
     errors.errorBox = null;
-    check().catch(console.error);
+    check().catch(reportCaughtException('browser.webshop.cart_view'));
 }
 
 activated();

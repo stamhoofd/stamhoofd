@@ -275,6 +275,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
@@ -317,7 +318,7 @@ const { externalOrganization: membershipOrganization, choose: $chooseMembershipO
 useInterval(reload, 10 * 1000);
 
 onActivated(() => {
-    reload().catch(console.error);
+    reload().catch(reportCaughtException('browser.admin.charge_memberships_view'));
 });
 
 const chooseMembershipOrganization = () => {

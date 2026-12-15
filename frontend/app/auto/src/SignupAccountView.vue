@@ -58,7 +58,7 @@
 </template>
 
 <script lang="ts" setup>
-import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
+import { reportException, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { useDismiss } from '@stamhoofd/browser-navigation';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
@@ -173,6 +173,7 @@ async function goNext() {
         try {
             await SessionManager.addOrganizationToStorage(props.organization);
         } catch (e) {
+            void reportException('browser.signup.organization_storage', e);
             console.error('Failed to add organization to storage', e);
         }
 
@@ -189,6 +190,7 @@ async function goNext() {
         // Show popup to confirm e-mail
     } catch (e) {
         loading.value = false;
+        void reportException('browser.signup.account', e);
         console.error(e);
         errors.errorBox = new ErrorBox(e);
         plausible('signupAccountError');

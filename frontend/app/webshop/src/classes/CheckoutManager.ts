@@ -1,6 +1,7 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, ObjectData, VersionBox, VersionBoxDecoder } from '@stamhoofd/common-encoding';
 import type { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
+import { reportException } from '@stamhoofd/common-errors';
 import { Checkout, DiscountCode, Version } from '@stamhoofd/structures';
 
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -106,6 +107,7 @@ export class CheckoutManager {
                 return versionBox.data;
             }
         } catch (e) {
+            if (!(e instanceof SyntaxError)) void reportException('browser.webshop.checkout_restore', e);
             console.error('Failed to load cart');
             console.error(e);
         }
@@ -122,6 +124,7 @@ export class CheckoutManager {
             const json = JSON.stringify(data);
             localStorage.setItem(this.$webshopManager.webshop.id + '-checkout', json);
         } catch (e) {
+            void reportException('browser.webshop.checkout_save', e);
             console.error('Failed to save cart');
             console.error(e);
         }
