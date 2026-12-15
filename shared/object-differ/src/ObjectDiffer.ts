@@ -1,14 +1,29 @@
+/**
+ * Compares decoded values recursively to produce audit entries. Only fields
+ * present in an object patch participate, so omissions never imply removal.
+ *
+ * @module
+ */
+
 import type { Decoder, Field } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, AutoEncoder, EnumDecoder, getOptionalId, isPatchMap, SymbolDecoder } from '@stamhoofd/common-encoding';
 import { AuditLogPatchItem, AuditLogPatchItemType, AuditLogReplacement, AuditLogReplacementType, getAuditLogEnumDecoderObject, getAuditLogEnumType, TranslatedString, Version } from '@stamhoofd/structures';
 import { DataValidator, Formatter } from '@stamhoofd/utility';
 
+/** Associates a field with a custom explanation for callers that dispatch changes themselves. */
 export type PatchExplainer = {
+    /** Field name used by the caller to select the handler. */
     key: string;
+    /** Returns audit entries in display order, or an empty list to omit the change. */
     handler: (oldValue: unknown, value: unknown) => AuditLogPatchItem[];
 };
 
-function getDiffEnumValue(enumObject: object | undefined, value: unknown) {
+/** Keep the receiver when calling optional hooks and check their results before use. */
+function hasDiffHook<K extends 'getDiffName' | 'getDiffPutName' | 'getDiffValue' | 'transformForDiff'>(value: unknown, key: K): value is Record<K, () => unknown> {
+    return typeof value === 'object' && value !== null && key in value && typeof Reflect.get(value, key) === 'function';
+}
+
+function getDiffEnumValue(enumObject: object | undefined, value: unknown): AuditLogReplacement | undefined {
     if (typeof value !== 'string' && typeof value !== 'number') {
         return undefined;
     }
@@ -17,7 +32,8 @@ function getDiffEnumValue(enumObject: object | undefined, value: unknown) {
     return enumType ? AuditLogReplacement.enum(enumType, value) : AuditLogReplacement.key(String(value));
 }
 
-function diffEnum(oldValue: unknown, value: unknown, key?: AuditLogReplacement, enumObject?: object) {
+/** An undefined enum patch leaves the field untouched, unlike an explicit null. */
+function diffEnum(oldValue: unknown, value: unknown, key?: AuditLogReplacement, enumObject?: object): AuditLogPatchItem[] {
     if (oldValue === value) {
         return [];
     }
@@ -36,7 +52,8 @@ function diffEnum(oldValue: unknown, value: unknown, key?: AuditLogReplacement, 
     ];
 }
 
-function diffDate(oldValue: unknown, value: unknown, key?: AuditLogReplacement) {
+/** Include times to disambiguate dates, except for birthdays which are calendar dates. */
+function diffDate(oldValue: unknown, value: unknown, key?: AuditLogReplacement): AuditLogPatchItem[] {
     if (!(oldValue instanceof Date) && oldValue !== null) {
         return [];
     }
@@ -79,7 +96,7 @@ function getDiffKey(autoEncoder: unknown): AuditLogReplacement | undefined {
 }
 
 /**
- * For arrays or maps, use this name instead of the index/key to identify an object
+ * Prefer a display name over an array index or map key when labeling a change.
  */
 function getDiffName(autoEncoder: unknown): AuditLogReplacement | null {
     if (typeof autoEncoder === 'string') {
@@ -89,7 +106,7 @@ function getDiffName(autoEncoder: unknown): AuditLogReplacement | null {
         return AuditLogReplacement.string(autoEncoder);
     }
 
-    if (typeof autoEncoder === 'object' && autoEncoder !== null && 'getDiffName' in autoEncoder && typeof autoEncoder.getDiffName === 'function') {
+    if (hasDiffHook(autoEncoder, 'getDiffName')) {
         const name = autoEncoder.getDiffName();
         if (typeof name === 'string') {
             return name ? AuditLogReplacement.string(name) : AuditLogReplacement.key('untitled');
@@ -111,8 +128,10 @@ function getDiffName(autoEncoder: unknown): AuditLogReplacement | null {
     }
     return null;
 }
+
+/** Additions and removals can supply a label instead of listing individual fields. */
 function getDiffPutValue(autoEncoder: unknown, key?: AuditLogReplacement): AuditLogReplacement | null {
-    if (typeof autoEncoder === 'object' && autoEncoder !== null && 'getDiffPutName' in autoEncoder && typeof autoEncoder.getDiffPutName === 'function') {
+    if (hasDiffHook(autoEncoder, 'getDiffPutName')) {
         const name = autoEncoder.getDiffPutName();
         if (typeof name === 'string') {
             return AuditLogReplacement.string(name);
@@ -127,6 +146,7 @@ function getDiffPutValue(autoEncoder: unknown, key?: AuditLogReplacement): Audit
     return getDiffValue(autoEncoder, key);
 }
 
+/** Return a comparable display value, or null to retain nested changes. */
 function getDiffValue(autoEncoder: unknown, key?: AuditLogReplacement): AuditLogReplacement | null {
     if (typeof autoEncoder === 'string') {
         if (DataValidator.isUuid(autoEncoder)) {
@@ -173,7 +193,7 @@ function getDiffValue(autoEncoder: unknown, key?: AuditLogReplacement): AuditLog
         return AuditLogReplacement.key('off');
     }
 
-    if (typeof autoEncoder === 'object' && autoEncoder !== null && 'getDiffValue' in autoEncoder && typeof autoEncoder.getDiffValue === 'function') {
+    if (hasDiffHook(autoEncoder, 'getDiffValue')) {
         const name = autoEncoder.getDiffValue();
         if (typeof name === 'string') {
             return AuditLogReplacement.string(name);
@@ -197,6 +217,7 @@ function findOriginalIndexById(id: unknown, oldArray: unknown[]): number {
     return id ? oldArray.findIndex(v => getId(v) === id) : -1;
 }
 
+/** Without a scalar identity, match by serialized content using the current encoding version. */
 function getId(object: unknown): string | number | null {
     const id = getOptionalId(object);
     if (typeof id !== 'string' && typeof id !== 'number') {
@@ -217,7 +238,8 @@ function findIndex(put: unknown, oldArray: unknown[]): number {
     return findOriginalIndexById(getId(put), oldArray);
 }
 
-function diffArray(oldValue: unknown, value: unknown, key?: AuditLogReplacement) {
+/** Visit new items first, then removals. A removal suppresses reorder reporting because it shifts indices. */
+function diffArray(oldValue: unknown, value: unknown, key?: AuditLogReplacement): AuditLogPatchItem[] {
     if (!Array.isArray(oldValue) || !Array.isArray(value)) {
         // Not supported
         return [];
@@ -240,7 +262,7 @@ function diffArray(oldValue: unknown, value: unknown, key?: AuditLogReplacement)
             added++;
         } else {
             // Has been overwritten
-            const original = oldValue[originalIndex];
+            const original: unknown = oldValue[originalIndex];
             items.push(...diffUnknown(
                 original,
                 newItem,
@@ -282,7 +304,8 @@ function diffArray(oldValue: unknown, value: unknown, key?: AuditLogReplacement)
     return items;
 };
 
-function diffMap(oldValue: unknown, value: unknown, key?: AuditLogReplacement) {
+/** Missing string keys count as removals only for full maps, never for patch maps. */
+function diffMap(oldValue: unknown, value: unknown, key?: AuditLogReplacement): AuditLogPatchItem[] {
     if (!(value instanceof Map)) {
         // Not supported
         return [];
@@ -300,7 +323,7 @@ function diffMap(oldValue: unknown, value: unknown, key?: AuditLogReplacement) {
             // Not supported
             continue;
         }
-        const original = oldValue?.get(k);
+        const original: unknown = oldValue?.get(k);
 
         if (v === null && isPatch) {
             // Delete
@@ -351,14 +374,21 @@ function diffMap(oldValue: unknown, value: unknown, key?: AuditLogReplacement) {
     return items;
 }
 
-export function transformValueForDiff(value: unknown) {
-    if (typeof value === 'object' && value !== null && 'transformForDiff' in value && typeof value.transformForDiff === 'function') {
+/**
+ * Calls an object's `transformForDiff()` once, returning its result as-is, or
+ * returns the input itself if there is no hook. Narrow the result before using it.
+ *
+ * @throws Propagates errors from the hook.
+ */
+export function transformValueForDiff(value: unknown): unknown {
+    if (hasDiffHook(value, 'transformForDiff')) {
         return value.transformForDiff();
     }
     return value;
 }
 
-function diffUnknown(oldValue: unknown, value: unknown, key?: AuditLogReplacement) {
+/** Compare projections first. Comparable display values supersede nested field changes. */
+function diffUnknown(oldValue: unknown, value: unknown, key?: AuditLogReplacement): AuditLogPatchItem[] {
     oldValue = transformValueForDiff(oldValue);
     value = transformValueForDiff(value);
 
@@ -444,9 +474,9 @@ function diffUnknown(oldValue: unknown, value: unknown, key?: AuditLogReplacemen
 };
 
 /**
- * Uses the autoencoder type information to provide a better change handler
+ * Preserve enum metadata for display. Only null permits fallback; an empty list is final.
  */
-function diffDecoder(decoder: Decoder<any>, oldValue: unknown, value: unknown, key?: AuditLogReplacement): AuditLogPatchItem[] | null {
+function diffDecoder(decoder: Decoder<unknown>, oldValue: unknown, value: unknown, key?: AuditLogReplacement): AuditLogPatchItem[] | null {
     if (decoder instanceof EnumDecoder) {
         return diffEnum(oldValue, value, key, getAuditLogEnumDecoderObject(decoder));
     }
@@ -509,9 +539,9 @@ function diffDecoder(decoder: Decoder<any>, oldValue: unknown, value: unknown, k
 }
 
 /**
- * Uses the autoencoder type information to provide a better change handler
+ * Prefer the field decoder over runtime inspection when it recognizes the change.
  */
-function diffField(field: Field<any>, oldValue: unknown, value: unknown, key?: AuditLogReplacement): AuditLogPatchItem[] {
+function diffField(field: Field<unknown>, oldValue: unknown, value: unknown, key?: AuditLogReplacement): AuditLogPatchItem[] {
     const items = diffDecoder(field.decoder, oldValue, value, key);
     if (items) {
         return items;
@@ -520,7 +550,8 @@ function diffField(field: Field<any>, oldValue: unknown, value: unknown, key?: A
     return diffUnknown(oldValue, value, key);
 }
 
-function diffObject(original: unknown | null, patch: unknown, rootKey?: AuditLogReplacement): AuditLogPatchItem[] {
+/** Walk only enumerable patch keys. Identity and undeclared AutoEncoder fields are not edits. */
+function diffObject(original: unknown, patch: unknown, rootKey?: AuditLogReplacement): AuditLogPatchItem[] {
     if (typeof patch !== 'object' || patch === null) {
         return [];
     }
@@ -536,8 +567,10 @@ function diffObject(original: unknown | null, patch: unknown, rootKey?: AuditLog
             continue;
         }
 
-        const oldValue = original?.[key] ?? null;
-        const value = patch[key];
+        const oldValue: unknown = original === null || original === undefined
+            ? null
+            : Reflect.get(typeof original === 'object' ? original : Object(original), key, original) ?? null;
+        const value: unknown = Reflect.get(patch, key);
 
         if (!(patch instanceof AutoEncoder) && !(oldValue instanceof AutoEncoder)) {
             // try manual without type information
@@ -563,8 +596,21 @@ function diffObject(original: unknown | null, patch: unknown, rootKey?: AuditLog
     return items;
 }
 
+/** Describes changes for display in audit logs without applying them. */
 export class ObjectDiffer {
-    static diff(oldValue: unknown, value: unknown, key?: AuditLogReplacement, decoder?: Decoder<any>): AuditLogPatchItem[] {
+    /**
+     * Compare an original value with an updated value or partial object.
+     * Omitted object fields and `id` are ignored. Supply complete arrays with
+     * unique, truthy IDs for reliable matching. Use acyclic values and pure hooks.
+     *
+     * @param oldValue - Original value before the edit.
+     * @param value - Updated value or partial object. Use `null` to clear a field.
+     * @param key - Optional prefix for field paths, also used for display formatting.
+     * @param decoder - Optional metadata for enum and array comparisons; inputs are already decoded.
+     * @returns Entries in traversal order, or an empty list for no visible changes.
+     * @throws Propagates hook and serialization errors without returning partial entries.
+     */
+    static diff(oldValue: unknown, value: unknown, key?: AuditLogReplacement, decoder?: Decoder<unknown>): AuditLogPatchItem[] {
         if (decoder) {
             const items = diffDecoder(decoder, oldValue, value, key);
             if (items) {
