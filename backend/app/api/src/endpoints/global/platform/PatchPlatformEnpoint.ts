@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { isPatchableArray, patchObject } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
@@ -321,10 +321,11 @@ export class PatchPlatformEndpoint extends Endpoint<Params, Query, Body, Respons
                     },
                 }).catch((error) => {
                     if (isAbortedError(error) || isCanceledError(error)) return;
-                    void reportException('backend.membership.refresh_platform_prices', error);
-                    logger.emit({
+                    void reportException({
+                        error,
+                        boundary: 'backend.membership.refresh_platform_prices',
+                        logger,
                         body: 'Failed to refresh platform memberships and prices',
-                        severityNumber: SeverityNumber.ERROR,
                     });
                 });
             }
@@ -341,20 +342,22 @@ export class PatchPlatformEndpoint extends Endpoint<Params, Query, Body, Respons
         if (shouldMoveToPeriod) {
             PeriodHelper.moveAllOrganizationsToPeriod(shouldMoveToPeriod).catch((error) => {
                 if (isAbortedError(error) || isCanceledError(error)) return;
-                void reportException('backend.registration_period.move_organizations', error);
-                logger.emit({
+                void reportException({
+                    error,
+                    boundary: 'backend.registration_period.move_organizations',
+                    logger,
                     body: 'Failed to move organizations to the registration period',
-                    severityNumber: SeverityNumber.ERROR,
                 });
             });
         } else if (shouldUpdateSetupSteps) {
             // Do not call this right away when moving to a period, because this needs to happen AFTER moving to the period
             SetupStepUpdater.updateSetupStepsForAllOrganizationsInCurrentPeriod().catch((error) => {
                 if (isAbortedError(error) || isCanceledError(error)) return;
-                void reportException('backend.setup_step.update_all_organizations', error);
-                logger.emit({
+                void reportException({
+                    error,
+                    boundary: 'backend.setup_step.update_all_organizations',
+                    logger,
                     body: 'Failed to update organization setup steps',
-                    severityNumber: SeverityNumber.ERROR,
                 });
             });
         }

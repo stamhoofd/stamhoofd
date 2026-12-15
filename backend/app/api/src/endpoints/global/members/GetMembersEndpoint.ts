@@ -237,12 +237,10 @@ export class GetMembersEndpoint extends Endpoint<Params, Query, Body, ResponseBo
 
         for (const member of members) {
             if (!(await Context.auth.canAccessMember(member, permissionLevel))) {
-                void reportException(
-                    'backend.member.outside_query_scope',
-                    new Error('Member query returned a member outside its permission scope'),
-                );
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: new Error('Member query returned a member outside its permission scope'),
+                    boundary: 'backend.member.outside_query_scope',
+                    logger,
                     body: 'Unexpected member returned',
                 });
                 throw Context.auth.error();

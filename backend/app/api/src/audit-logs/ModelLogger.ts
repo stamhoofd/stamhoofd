@@ -311,9 +311,10 @@ export class ModelLogger<ModelType extends typeof Model, M extends InstanceType<
             try {
                 log.validate();
             } catch (e) {
-                void reportException('backend.audit_log.validate', e);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: e,
+                    boundary: 'backend.audit_log.validate',
+                    logger,
                     body: 'AuditLog dit not pass validation',
                 });
             }
@@ -334,8 +335,12 @@ export class ModelLogger<ModelType extends typeof Model, M extends InstanceType<
             if (Database.instance.isInTransaction() && DatabaseInstance.isDeadlockError(e)) {
                 throw e;
             }
-            void reportException('backend.audit_log.save', e);
-            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to save log' });
+            void reportException({
+                error: e,
+                boundary: 'backend.audit_log.save',
+                logger,
+                body: 'Failed to save log',
+            });
         }
         return false;
     }

@@ -163,18 +163,20 @@ export class FetchMemberJudicialRecordEndpoint extends Endpoint<Params, Query, B
         }
 
         if (!response.ok || !response.body) {
-            const unexpected = response.status >= 500 || response.ok;
-            if (unexpected) {
-                void reportException(
-                    'backend.judicial_record.download_pdf',
-                    new Error('Judicial record provider did not return a PDF'),
-                );
-            }
-            logger.emit({
-                severityNumber: unexpected ? SeverityNumber.ERROR : SeverityNumber.WARN,
+            const failure = {
                 body: 'FOD Justitie refused to hand over a judicial record extract',
                 attributes: { httpStatus: response.status },
-            });
+            };
+            if (response.status >= 500 || response.ok) {
+                void reportException({
+                    error: new Error('Judicial record provider did not return a PDF'),
+                    boundary: 'backend.judicial_record.download_pdf',
+                    logger,
+                    ...failure,
+                });
+            } else {
+                logger.emit({ ...failure, severityNumber: SeverityNumber.WARN });
+            }
             throw this.notAPdf();
         }
 

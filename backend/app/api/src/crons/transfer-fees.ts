@@ -217,12 +217,10 @@ async function chargeTransferFees() {
                         .set('transferFeeManualCharged', SQL.column('transferFeeManual'))
                         .update();
                     if (changedRows !== payments.length) {
-                        void reportException(
-                            'backend.payment.incomplete_transfer_fee_update',
-                            new Error('Updated fewer manual transfer fees than expected'),
-                        );
-                        logger.emit({
-                            severityNumber: SeverityNumber.ERROR,
+                        void reportException({
+                            error: new Error('Updated fewer manual transfer fees than expected'),
+                            boundary: 'backend.payment.incomplete_transfer_fee_update',
+                            logger,
                             body: 'Updated fewer manual transfer fees than expected',
                             attributes: {
                                 expectedCount: payments.length,

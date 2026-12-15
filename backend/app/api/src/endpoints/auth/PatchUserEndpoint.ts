@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { isPatch } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
@@ -296,9 +296,10 @@ export class PatchUserEndpoint extends Endpoint<Params, Query, Body, ResponseBod
             const code = await EmailVerificationCode.createFor(editUser, newEmail);
             VerificationCodeService.send(code, editUser, organization, request.i18n, false).catch(
                 (error) => {
-                    void reportException('backend.auth.send_address_change_verification', error);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error,
+                        boundary: 'backend.auth.send_address_change_verification',
+                        logger,
                         body: 'Failed to send address change verification',
                         attributes: { errorType: errorDiagnostics(error).errorType },
                     });

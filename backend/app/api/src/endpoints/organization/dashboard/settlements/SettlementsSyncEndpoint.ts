@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import {
     ArrayDecoder,
@@ -125,9 +125,10 @@ export class SettlementsSyncEndpoint extends Endpoint<Params, Query, Body, Respo
             })
             .catch((error) => {
                 if (isAbortedError(error) || isCanceledError(error)) return;
-                void reportException('backend.settlement.sync', error);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error,
+                    boundary: 'backend.settlement.sync',
+                    logger,
                     body: 'Settlement sync failed',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });

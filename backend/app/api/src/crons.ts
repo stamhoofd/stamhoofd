@@ -48,10 +48,11 @@ async function checkDNS() {
         try {
             await OrganizationDNSService.updateDNSRecords(organization);
         } catch (e) {
-            void reportException('backend.dns.check_organization', e);
-            logger.emit({
+            void reportException({
+                error: e,
+                boundary: 'backend.dns.check_organization',
+                logger,
                 body: 'Failed to check organization DNS records',
-                severityNumber: SeverityNumber.ERROR,
             });
         }
     }
@@ -274,10 +275,11 @@ async function doCheckPayments(payments: Payment[]): Promise<void> {
                 await payment.save();
             }
         } catch (e) {
-            void reportException('backend.payment.check_pending', e);
-            logger.emit({
+            void reportException({
+                error: e,
+                boundary: 'backend.payment.check_pending',
+                logger,
                 body: 'Failed to check pending payment',
-                severityNumber: SeverityNumber.ERROR,
             });
         }
     }
@@ -352,10 +354,11 @@ async function checkFailedBuckarooPayments() {
                 }
             }
         } catch (e) {
-            void reportException('backend.payment.refresh_buckaroo', e);
-            logger.emit({
+            void reportException({
+                error: e,
+                boundary: 'backend.payment.refresh_buckaroo',
+                logger,
                 body: 'Failed to refresh Buckaroo payment status',
-                severityNumber: SeverityNumber.ERROR,
             });
         }
     }

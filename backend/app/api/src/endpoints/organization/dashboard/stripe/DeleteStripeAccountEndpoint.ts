@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { StripeAccount } from '@stamhoofd/models';
@@ -63,9 +63,10 @@ export class DeleteStripeAccountEndpoint extends Endpoint<Params, Query, Body, R
         try {
             await stripe.accounts.del(model.accountId);
         } catch (error) {
-            void reportException('backend.stripe.delete_account', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error,
+                boundary: 'backend.stripe.delete_account',
+                logger,
                 body: 'Failed to delete Stripe account',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });

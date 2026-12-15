@@ -89,12 +89,10 @@ export async function migrateDocumentYears() {
                 const creationYear = Formatter.luxon(document.createdAt).year;
                 if (creationYear < year) {
                     // This should never log: if this logs we should fix the migration
-                    void reportException(
-                        'backend.migration.document_year',
-                        new Error('Document year is later than its creation year'),
-                    );
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: new Error('Document year is later than its creation year'),
+                        boundary: 'backend.migration.document_year',
+                        logger,
                         body: 'Document year is later than its creation year',
                     });
                     year = creationYear;

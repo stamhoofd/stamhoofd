@@ -178,12 +178,10 @@ async function chargeServiceFees() {
                     .set('serviceFeeManualCharged', SQL.column('serviceFeeManual'))
                     .update();
                 if (changedRows !== payments.length) {
-                    void reportException(
-                        'backend.payment.incomplete_service_fee_update',
-                        new Error('Updated fewer manual service fees than expected'),
-                    );
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: new Error('Updated fewer manual service fees than expected'),
+                        boundary: 'backend.payment.incomplete_service_fee_update',
+                        logger,
                         body: 'Updated fewer manual service fees than expected',
                         attributes: { expectedCount: payments.length, changedRows },
                     });

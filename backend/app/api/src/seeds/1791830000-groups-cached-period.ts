@@ -28,12 +28,10 @@ export async function fillGroupCachedPeriods() {
             }
             const period = periods.get(group.periodId);
             if (!period) {
-                void reportException(
-                    'backend.seed.group_missing_period',
-                    new Error('Registration period missing for group'),
-                );
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: new Error('Registration period missing for group'),
+                    boundary: 'backend.seed.group_missing_period',
+                    logger,
                     body: 'No registration period found for group',
                 });
                 return;

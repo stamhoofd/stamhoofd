@@ -129,9 +129,10 @@ export class SignupEndpoint extends Endpoint<Params, Query, Body, ResponseBody> 
                         type: 'transactional',
                     });
                 })().catch((error) => {
-                    void reportException('backend.auth.send_signup_notification', error);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error,
+                        boundary: 'backend.auth.send_signup_notification',
+                        logger,
                         body: 'Failed to send signup notification',
                         attributes: { errorType: errorDiagnostics(error).errorType },
                     });
@@ -158,9 +159,10 @@ export class SignupEndpoint extends Endpoint<Params, Query, Body, ResponseBody> 
 
         if (sendCode) {
             VerificationCodeService.send(code, user, organization, request.i18n).catch((error) => {
-                void reportException('backend.auth.send_signup_verification', error);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error,
+                    boundary: 'backend.auth.send_signup_verification',
+                    logger,
                     body: 'Failed to send signup verification',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });

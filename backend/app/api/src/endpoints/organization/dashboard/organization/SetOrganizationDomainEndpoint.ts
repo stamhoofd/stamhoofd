@@ -238,10 +238,11 @@ export class SetOrganizationDomainEndpoint extends Endpoint<Params, Query, Body,
                         organization,
                         oldMailDomain,
                     ).catch((error) => {
-                        void reportException('backend.dns.update_domain_settings', error);
-                        logger.emit({
+                        void reportException({
+                            error,
+                            boundary: 'backend.dns.update_domain_settings',
+                            logger,
                             body: 'Failed to update organization domain settings',
-                            severityNumber: SeverityNumber.ERROR,
                         });
                     });
                 }

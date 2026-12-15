@@ -18,7 +18,7 @@ import type {
     PatchableArrayAutoEncoder,
 } from '@stamhoofd/common-encoding';
 import { PatchableArrayDecoder, StringDecoder } from '@stamhoofd/common-encoding';
-import { reportException, SimpleError } from '@stamhoofd/common-errors';
+import { reportException, shouldReportError, SimpleError } from '@stamhoofd/common-errors';
 import {
     Event,
     Group,
@@ -319,10 +319,11 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
 
             if (shouldUpdateSetupSteps) {
                 SetupStepUpdater.updateForOrganization(organization).catch((error) => {
-                    void reportException('backend.setup_step.update_registration_period', error);
-                    logger.emit({
+                    void reportException({
+                        error,
+                        boundary: 'backend.setup_step.update_registration_period',
+                        logger,
                         body: 'Failed to update organization setup steps for registration period',
-                        severityNumber: SeverityNumber.ERROR,
                     });
                 });
             }
@@ -457,9 +458,18 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
                     period,
                 );
             } catch (e) {
-                // Can happen when a group is no longer valid anymore when duplicating a period
-                void reportException('backend.registration_period.duplicate_group', e);
-                logger.emit({ severityNumber: SeverityNumber.WARN, body: 'Error creating group' });
+                const body = 'Error creating group';
+                if (shouldReportError(e)) {
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.registration_period.duplicate_group',
+                        logger,
+                        body,
+                    });
+                } else {
+                    // A group can be invalid in the duplicated period.
+                    logger.emit({ severityNumber: SeverityNumber.WARN, body });
+                }
             }
         }
         const groups = await Group.getAll(organization.id, organizationPeriod.periodId);

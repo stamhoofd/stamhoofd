@@ -219,15 +219,20 @@ export class ManageEmailAddressEndpoint extends Endpoint<Params, Query, Body, Re
                     const command = new DeleteSuppressedDestinationCommand(input);
                     await client.send(command);
                 } catch (error) {
-                    const notSuppressed = error instanceof NotFoundException;
-                    if (!notSuppressed) {
-                        void reportException('backend.email.remove_suppression', error);
-                    }
-                    logger.emit({
-                        severityNumber: notSuppressed ? SeverityNumber.INFO : SeverityNumber.ERROR,
+                    const failure = {
                         body: 'Error removing from suppression list',
                         attributes: { errorType: errorDiagnostics(error).errorType },
-                    });
+                    };
+                    if (error instanceof NotFoundException) {
+                        logger.emit({ ...failure, severityNumber: SeverityNumber.INFO });
+                    } else {
+                        void reportException({
+                            error,
+                            boundary: 'backend.email.remove_suppression',
+                            logger,
+                            ...failure,
+                        });
+                    }
                 }
             }
 

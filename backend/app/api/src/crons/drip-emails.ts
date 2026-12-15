@@ -43,10 +43,11 @@ async function checkDrips() {
         try {
             await OrganizationEmailService.checkDrips(organization);
         } catch (e) {
-            void reportException('backend.drip_email.check', e);
-            logger.emit({
+            void reportException({
+                error: e,
+                boundary: 'backend.drip_email.check',
+                logger,
                 body: 'Failed to check drip email',
-                severityNumber: SeverityNumber.ERROR,
             });
         }
     }

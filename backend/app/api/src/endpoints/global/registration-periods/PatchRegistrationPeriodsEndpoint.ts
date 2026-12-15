@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import type {
     ConvertArrayToPatchableArray,
     Decoder,
@@ -232,10 +232,11 @@ export class PatchRegistrationPeriodsEndpoint extends Endpoint<Params, Query, Bo
 
             // Schedule patch of all groups in this period
             PeriodHelper.updateGroupsInPeriod(model).catch((error) => {
-                void reportException('backend.registration_period.update_groups', error);
-                logger.emit({
+                void reportException({
+                    error,
+                    boundary: 'backend.registration_period.update_groups',
+                    logger,
                     body: 'Failed to update groups in registration period',
-                    severityNumber: SeverityNumber.ERROR,
                 });
             });
 

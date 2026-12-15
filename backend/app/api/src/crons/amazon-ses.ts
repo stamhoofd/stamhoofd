@@ -1,7 +1,7 @@
 import { DeleteMessageCommand, ReceiveMessageCommand, SQSClient } from '@aws-sdk/client-sqs';
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Counter } from '@opentelemetry/api';
-import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, shouldReportError } from '@stamhoofd/common-errors';
 import { registerCron } from '@stamhoofd/crons';
 import type { CronJobResult } from '@stamhoofd/crons';
 import { Email, EmailAddress } from '@stamhoofd/email';
@@ -493,15 +493,24 @@ export async function readFromQueue(queue: QueueRole, queueUrl: string): Promise
             if (acknowledged) {
                 failedAfterAck?.add(1, { queue, step });
             }
-            if (step === 'handle') {
-                void reportException('backend.ses.notification', error);
-            }
-            logger.emit({
+            const failure = {
                 eventName: 'ses.notification.failed',
-                severityNumber: step === 'handle' ? SeverityNumber.ERROR : SeverityNumber.WARN,
                 body: 'Failed to process SES message',
                 attributes: { queue, step },
-            });
+            };
+            if (step === 'handle' && shouldReportError(error)) {
+                void reportException({
+                    error,
+                    boundary: 'backend.ses.notification',
+                    logger,
+                    ...failure,
+                });
+            } else {
+                logger.emit({
+                    ...failure,
+                    severityNumber: SeverityNumber.WARN,
+                });
+            }
         } finally {
             finish?.(outcome);
         }

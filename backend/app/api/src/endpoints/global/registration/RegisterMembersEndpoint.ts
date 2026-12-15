@@ -1231,9 +1231,10 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             try {
                 await Group.freeStockReservations(groupId, stock);
             } catch (e) {
-                void reportException('backend.checkout.free_stock', e);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: e,
+                    boundary: 'backend.checkout.free_stock',
+                    logger,
                     body: 'Failed to free the stock of a failed checkout',
                 });
             }
@@ -1305,12 +1306,10 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
                 // The next checkout of these members can start as soon as this one returns
                 await BalanceItemService.flushCaches(context.organization.id);
             } catch (cleanupError) {
-                void reportException(
-                    'backend.checkout.flush_balance_caches_after_failure',
-                    cleanupError,
-                );
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: cleanupError,
+                    boundary: 'backend.checkout.flush_balance_caches_after_failure',
+                    logger,
                     body: 'Failed to clean up after a failed checkout',
                 });
             }
@@ -1321,9 +1320,10 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             await this.updateOccupancy(groups, changedRegistrations);
         } catch (e) {
             // The occupancy is only informative: the checkout itself succeeded
-            void reportException('backend.checkout.update_occupancy', e);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: e,
+                boundary: 'backend.checkout.update_occupancy',
+                logger,
                 body: 'Failed to update the occupancy after a checkout',
             });
         }
@@ -1393,9 +1393,10 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
             await this.freeReservations(registrations);
         } catch (e) {
             // The original error is more useful to the caller; the reservations expire on their own
-            void reportException('backend.checkout.free_reservations', e);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: e,
+                boundary: 'backend.checkout.free_reservations',
+                logger,
                 body: 'Failed to free the reservations of a failed checkout',
             });
         }
@@ -1425,9 +1426,10 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
                 await RegistrationService.freeReservation(id);
             } catch (e) {
                 // It keeps its reservation, which is freed when it expires
-                void reportException('backend.checkout.free_reservation', e);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: e,
+                    boundary: 'backend.checkout.free_reservation',
+                    logger,
                     body: 'Failed to free the reservation of a failed checkout',
                 });
             }

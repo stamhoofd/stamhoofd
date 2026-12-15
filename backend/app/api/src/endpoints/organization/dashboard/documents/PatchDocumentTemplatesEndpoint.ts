@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import type {
     AutoEncoderPatchType,
     Decoder,
@@ -82,10 +82,11 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
             // todo: Generate documents (maybe in background)
             template.buildAll().catch((error) => {
                 if (isAbortedError(error)) return;
-                void reportException('backend.document.rebuild_template', error);
-                logger.emit({
+                void reportException({
+                    error,
+                    boundary: 'backend.document.rebuild_template',
+                    logger,
                     body: 'Failed to rebuild documents for template',
-                    severityNumber: SeverityNumber.ERROR,
                 });
             });
 

@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import type {
     AutoEncoderPatchType,
     Decoder,
@@ -262,10 +262,11 @@ export class PatchOrganizationsEndpoint extends Endpoint<Params, Query, Body, Re
             try {
                 await organization.save();
             } catch (e) {
-                void reportException('backend.organization.update', e);
-                logger.emit({
+                void reportException({
+                    error: e,
+                    boundary: 'backend.organization.update',
+                    logger,
                     body: 'Failed to update organization',
-                    severityNumber: SeverityNumber.ERROR,
                 });
                 throw new SimpleError({
                     code: 'creating_organization',

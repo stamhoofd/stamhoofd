@@ -127,9 +127,10 @@ async function registerFile(
             return true;
         } catch (error) {
             // A file that is not registered is never deleted, so skipping it is safe
-            void reportException('backend.seed.register_uploaded_file', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error,
+                boundary: 'backend.seed.register_uploaded_file',
+                logger,
                 body: 'Skipped an uploaded file that cannot be registered',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });
@@ -216,9 +217,10 @@ export async function registerUploadedFiles() {
                 try {
                     resource = await model.getByID(id);
                 } catch (e) {
-                    void reportException('backend.seed.read_uploaded_file_resource', e);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.seed.read_uploaded_file_resource',
+                        logger,
                         body: 'Skipped a row that cannot be read',
                         attributes: { errorType: errorDiagnostics(e).errorType },
                     });
@@ -232,9 +234,10 @@ export async function registerUploadedFiles() {
                     resources++;
                 } catch (e) {
                     failed++;
-                    void reportException('backend.seed.register_resource_files', e);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.seed.register_resource_files',
+                        logger,
                         body: 'Failed to register uploaded files for row',
                         attributes: { errorType: errorDiagnostics(e).errorType },
                     });

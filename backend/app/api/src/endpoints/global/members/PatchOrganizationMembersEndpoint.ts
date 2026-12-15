@@ -922,9 +922,10 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
                     try {
                         await MemberNumberService.assignMemberNumber(member, membership);
                     } catch (error) {
-                        void reportException('backend.member.assign_number', error);
-                        logger.emit({
-                            severityNumber: SeverityNumber.ERROR,
+                        void reportException({
+                            error,
+                            boundary: 'backend.member.assign_number',
+                            logger,
                             body: 'Failed to assign member number',
                             attributes: { errorType: errorDiagnostics(error).errorType },
                         });
@@ -1076,10 +1077,11 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
                     }
                 },
             }).catch((error) => {
-                void reportException('backend.membership.refresh_organization_prices', error);
-                logger.emit({
+                void reportException({
+                    error,
+                    boundary: 'backend.membership.refresh_organization_prices',
+                    logger,
                     body: 'Failed to update organization membership prices',
-                    severityNumber: SeverityNumber.ERROR,
                 });
             });
         }
@@ -1088,10 +1090,11 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
             SetupStepUpdater.updateForOrganization(organization, {
                 types: [SetupStepType.Responsibilities],
             }).catch((error) => {
-                void reportException('backend.setup_step.update_responsibilities', error);
-                logger.emit({
+                void reportException({
+                    error,
+                    boundary: 'backend.setup_step.update_responsibilities',
+                    logger,
                     body: 'Failed to update organization responsibility setup steps',
-                    severityNumber: SeverityNumber.ERROR,
                 });
             });
         }

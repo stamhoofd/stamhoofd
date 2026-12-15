@@ -88,12 +88,10 @@ export async function checkMollieChargebacksFor(service: MollieService, checkAll
                             molliePayment.mollieId = chargeback.id;
                             await molliePayment.save();
                         } catch (error) {
-                            void reportException(
-                                'backend.payment.register_mollie_chargeback',
+                            void reportException({
                                 error,
-                            );
-                            logger.emit({
-                                severityNumber: SeverityNumber.ERROR,
+                                boundary: 'backend.payment.register_mollie_chargeback',
+                                logger,
                                 body: 'Failed to register Mollie chargeback',
                                 attributes: { errorType: errorDiagnostics(error).errorType },
                             });

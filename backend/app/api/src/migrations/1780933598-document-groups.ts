@@ -1,5 +1,4 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { Migration } from '@stamhoofd/node-database';
 import {
     DocumentTemplate,
@@ -93,26 +92,15 @@ function getPeriodName(period: RegistrationPeriod) {
 }
 
 async function getNewGroup(oldGroupId: string, cycle: number) {
-    try {
-        const migrationData = await V1GroupMigrationData.select()
-            .where('oldGroupId', oldGroupId)
-            .where('oldCycle', cycle)
-            // the group could have been deleted
-            .first(false);
+    const migrationData = await V1GroupMigrationData.select()
+        .where('oldGroupId', oldGroupId)
+        .where('oldCycle', cycle)
+        // the group could have been deleted
+        .first(false);
 
-        if (!migrationData) {
-            return null;
-        }
-
-        const newGroupId: string = migrationData.newGroupId;
-
-        return await Group.getByID(newGroupId);
-    } catch (e) {
-        logger.emit({
-            severityNumber: SeverityNumber.ERROR,
-            body: 'Failed to find the migrated group for a document template',
-            attributes: { errorType: errorDiagnostics(e).errorType },
-        });
-        throw e;
+    if (!migrationData) {
+        return null;
     }
+
+    return await Group.getByID(migrationData.newGroupId);
 }

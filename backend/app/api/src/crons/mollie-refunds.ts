@@ -110,9 +110,10 @@ export async function checkMollieRefundsFor(service: MollieService, checkAll = f
 
                         await reconcileRefundStatus(localRefund.id, refund.status, createdAt);
                     } catch (error) {
-                        void reportException('backend.payment.restore_mollie_refund', error);
-                        logger.emit({
-                            severityNumber: SeverityNumber.ERROR,
+                        void reportException({
+                            error,
+                            boundary: 'backend.payment.restore_mollie_refund',
+                            logger,
                             body: 'Failed to restore Mollie refund link',
                             attributes: { errorType: errorDiagnostics(error).errorType },
                         });
@@ -148,9 +149,10 @@ export async function checkMollieRefundsFor(service: MollieService, checkAll = f
                             molliePayment.mollieId = refund.id;
                             await molliePayment.save();
                         } catch (error) {
-                            void reportException('backend.payment.register_mollie_refund', error);
-                            logger.emit({
-                                severityNumber: SeverityNumber.ERROR,
+                            void reportException({
+                                error,
+                                boundary: 'backend.payment.register_mollie_refund',
+                                logger,
                                 body: 'Failed to register Mollie refund',
                                 attributes: { errorType: errorDiagnostics(error).errorType },
                             });
@@ -210,9 +212,10 @@ async function reconcileRefundStatus(
             paidAt: createdAt,
         });
     } catch (error) {
-        void reportException('backend.payment.reconcile_mollie_refund', error);
-        logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+        void reportException({
+            error,
+            boundary: 'backend.payment.reconcile_mollie_refund',
+            logger,
             body: 'Failed to reconcile refund status',
             attributes: { errorType: errorDiagnostics(error).errorType },
         });

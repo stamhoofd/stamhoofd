@@ -72,9 +72,10 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
                 await OrganizationAnonymizationService.anonymize(organization);
             }
         } catch (e) {
-            void reportException('backend.deletion_log.anonymize_organization', e);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: e,
+                boundary: 'backend.deletion_log.anonymize_organization',
+                logger,
                 body: 'Failed to anonymize restored organization',
                 attributes: { errorType: errorDiagnostics(e).errorType },
             });
@@ -105,9 +106,10 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
                     await MemberDeletionService.delete([member]);
                 }
             } catch (e) {
-                void reportException('backend.deletion_log.delete_member', e);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: e,
+                    boundary: 'backend.deletion_log.delete_member',
+                    logger,
                     body: 'Failed to delete restored member',
                     attributes: { errorType: errorDiagnostics(e).errorType },
                 });

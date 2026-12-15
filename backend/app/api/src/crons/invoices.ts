@@ -161,10 +161,11 @@ export async function createInvoicesFor(organization: Organization) {
             invoices.push(model);
             outcome = 'success';
         } catch (e) {
-            void reportException('backend.invoice.create', e);
-            logger.emit({
+            void reportException({
+                error: e,
+                boundary: 'backend.invoice.create',
+                logger,
                 body: 'Failed to create invoice from payments',
-                severityNumber: SeverityNumber.ERROR,
             });
 
             const prefix =

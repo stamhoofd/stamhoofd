@@ -77,10 +77,11 @@ export async function clearExcelCacheHelper({
                     });
                 }
             } catch (error) {
-                void reportException('backend.excel_cache.remove_expired', error);
-                logger.emit({
+                void reportException({
+                    error,
+                    boundary: 'backend.excel_cache.remove_expired',
+                    logger,
                     body: 'Failed to remove expired Excel cache entry',
-                    severityNumber: SeverityNumber.ERROR,
                 });
             }
         }

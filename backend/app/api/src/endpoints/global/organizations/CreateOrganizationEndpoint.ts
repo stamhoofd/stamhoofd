@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import type { Model } from '@stamhoofd/node-database';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
@@ -147,10 +147,11 @@ export class CreateOrganizationEndpoint extends Endpoint<Params, Query, Body, Re
         try {
             await organization.save();
         } catch (e) {
-            void reportException('backend.organization.provision', e);
-            logger.emit({
+            void reportException({
+                error: e,
+                boundary: 'backend.organization.provision',
+                logger,
                 body: 'Failed to provision organization',
-                severityNumber: SeverityNumber.ERROR,
             });
             throw new SimpleError({
                 code: 'creating_organization',
@@ -203,10 +204,11 @@ export class CreateOrganizationEndpoint extends Endpoint<Params, Query, Body, Re
 
         const code = await EmailVerificationCode.createFor(user, user.email);
         VerificationCodeService.send(code, user, organization, request.i18n).catch((error) => {
-            void reportException('backend.auth.send_organization_verification', error);
-            logger.emit({
+            void reportException({
+                error,
+                boundary: 'backend.auth.send_organization_verification',
+                logger,
                 body: 'Failed to send organization verification email',
-                severityNumber: SeverityNumber.ERROR,
             });
         });
 

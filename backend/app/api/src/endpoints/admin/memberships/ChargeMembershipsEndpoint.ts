@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { reportException, SimpleError } from '@stamhoofd/common-errors';
@@ -48,10 +48,11 @@ export class ChargeMembershipsEndpoint extends Endpoint<Params, Query, Body, Res
                 await MembershipCharger.charge();
             },
         }).catch((error) => {
-            void reportException('backend.membership.charge', error);
-            logger.emit({
+            void reportException({
+                error,
+                boundary: 'backend.membership.charge',
+                logger,
                 body: 'Failed to charge platform memberships',
-                severityNumber: SeverityNumber.ERROR,
             });
         });
 

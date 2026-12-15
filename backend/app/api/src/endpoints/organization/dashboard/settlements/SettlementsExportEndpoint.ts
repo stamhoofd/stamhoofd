@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { AutoEncoder, DateDecoder, EnumDecoder, field } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
@@ -137,9 +137,10 @@ export class SettlementsExportEndpoint extends Endpoint<Params, Query, Body, Res
             },
         }).catch((e) => {
             // The request already returned: without this the export just never arrives
-            void reportException('backend.settlement.export', e);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: e,
+                boundary: 'backend.settlement.export',
+                logger,
                 body: 'Settlements export failed',
             });
 

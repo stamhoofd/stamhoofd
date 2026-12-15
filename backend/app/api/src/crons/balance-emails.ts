@@ -286,9 +286,10 @@ async function sendTemplate({
             }
         }
     } catch (e) {
-        void reportException('backend.balance_email.send', e);
-        logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+        void reportException({
+            error: e,
+            boundary: 'backend.balance_email.send',
+            logger,
             body: 'Error sending email for organization',
         });
     }

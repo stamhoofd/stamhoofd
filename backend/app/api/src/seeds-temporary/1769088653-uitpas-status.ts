@@ -1,6 +1,6 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Migration } from '@stamhoofd/node-database';
-import { errorDiagnostics, isSimpleError } from '@stamhoofd/common-errors';
+import { isSimpleError } from '@stamhoofd/common-errors';
 import { Member } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
 import { UitpasSocialTariff, UitpasSocialTariffStatus } from '@stamhoofd/structures';
@@ -135,12 +135,6 @@ async function migrateMember(member: Member) {
                 return;
             }
         }
-
-        logger.emit({
-            severityNumber: SeverityNumber.ERROR,
-            body: 'Failed to migrate member UiTPAS status',
-            attributes: { errorType: errorDiagnostics(error).errorType },
-        });
 
         throw error;
     }

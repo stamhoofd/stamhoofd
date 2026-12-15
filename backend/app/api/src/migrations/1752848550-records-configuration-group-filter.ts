@@ -633,16 +633,7 @@ class GroupsPropertyFiltersTracker {
         // make sure there are no other $or filters (else the filter possibly cannot be moved)
         orFilters.forEach((filter) => {
             // should not contain $or filter on deeper level than root (unless in registrations filter)
-            try {
-                StamhoofdFilterHelper.throwIfHasOrFilter(filter, ['registrations']);
-            } catch (e) {
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Unsupported configuration filter',
-                    attributes: { errorType: errorDiagnostics(e).errorType },
-                });
-                throw e;
-            }
+            StamhoofdFilterHelper.throwIfHasOrFilter(filter, ['registrations']);
         });
 
         const globalFilters: StamhoofdFilter[] = [];
@@ -1191,31 +1182,14 @@ class OrganizationHandler {
                 return;
             }
 
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
-                body: 'Failed to migrate organization records configuration',
-                attributes: { errorType: errorDiagnostics(e).errorType },
-            });
-
             throw e;
         }
 
         for (const [key, value] of Object.entries(recordsConfig)) {
             if (value instanceof PropertyFilter) {
-                try {
-                    const shouldHandle =
-                        await PropertyFilterHandler.shouldHandlePropertyFilter(value);
-                    if (!shouldHandle) {
-                        continue;
-                    }
-                } catch (e) {
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
-                        body: 'Failed to check whether a configuration filter can be migrated',
-                        attributes: { errorType: errorDiagnostics(e).errorType },
-                    });
-
-                    throw e;
+                const shouldHandle = await PropertyFilterHandler.shouldHandlePropertyFilter(value);
+                if (!shouldHandle) {
+                    continue;
                 }
 
                 try {

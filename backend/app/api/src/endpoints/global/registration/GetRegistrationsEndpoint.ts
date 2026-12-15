@@ -1,4 +1,3 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
@@ -32,8 +31,6 @@ import { RegistrationSortData, registrationSorters } from '../../../sql-sorters/
 import { GetMembersEndpoint } from '../members/GetMembersEndpoint.js';
 import { validateGroupFilter } from '../members/helpers/validateGroupFilter.js';
 
-const logger = logs.getLogger('@stamhoofd/backend');
-
 type Params = Record<string, never>;
 type Query = LimitedFilteredRequest;
 type Body = undefined;
@@ -64,19 +61,11 @@ export class GetRegistrationsEndpoint extends Endpoint<Params, Query, Body, Resp
             const d = Registration.fromRow(row[Registration.table]);
 
             if (!d) {
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Could not transform row',
-                });
                 throw new Error('Missing data for model ' + Registration.table);
             }
 
             const g = Group.fromRow(row[Group.table]);
             if (!g) {
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Could not transform row',
-                });
                 throw new Error('Missing data for model ' + Group.table);
             }
 
