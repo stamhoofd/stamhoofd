@@ -138,7 +138,8 @@ source locations resolved with each build's private maps.
 
 For links from stack frames to GitHub, [connect the repository in Better Stack](https://betterstack.com/docs/errors/integrations/github/)
 and select `stamhoofd/stamhoofd` under **Errors → Applications → Configure → Connect repository**.
-The private maps use repository-relative paths. To inspect the exact deployed revision,
-open `https://github.com/stamhoofd/stamhoofd/blob/<release>/<path>#L<line>`.
+The private maps use repository-relative paths. For a release such as
+`v2.164.1+a1b2c3d4`, use the commit after `+` to inspect the deployed revision:
+`https://github.com/stamhoofd/stamhoofd/blob/a1b2c3d4/<path>#L<line>`.
 
 See [Verify application telemetry delivery on staging](https://github.com/stamhoofd/devops/blob/main/verify-application-telemetry.md).
