@@ -364,10 +364,12 @@ export class PayconiqPayment extends QueryableModel {
                                 return;
                             }
 
+                            const failed = response.statusCode < 200 || response.statusCode >= 300;
                             let json: T;
                             try {
                                 json = JSON.parse(body);
                             } catch (error) {
+                                // oxlint-disable-next-line stamhoofd/report-logged-exception -- Reject with a safe error instead of sending the response body.
                                 logger.emit({
                                     severityNumber: SeverityNumber.ERROR,
                                     body: 'Invalid JSON from Payconiq',
@@ -377,30 +379,21 @@ export class PayconiqPayment extends QueryableModel {
                                     },
                                 });
 
-                                // invalid json
-                                if (response.statusCode < 200 || response.statusCode >= 300) {
-                                    if (body.length == 0) {
-                                        reject(new Error('Status ' + response.statusCode));
-                                        return;
-                                    }
-                                    reject(new Error(body));
-                                    return;
-                                } else {
-                                    // something wrong: throw parse error
-                                    reject(error);
-                                    return;
-                                }
+                                // Parser errors can include the response body.
+                                const message = failed
+                                    ? 'Payconiq request failed'
+                                    : 'Invalid JSON from Payconiq';
+                                reject(new Error(message));
+                                return;
                             }
 
-                            if (response.statusCode < 200 || response.statusCode >= 300) {
+                            if (failed) {
                                 logger.emit({
                                     severityNumber: SeverityNumber.ERROR,
                                     body: 'Payconiq request failed',
                                     attributes: { statusCode: response.statusCode },
                                 });
-                                reject(
-                                    new Error(response.statusCode + ' ' + response.statusMessage),
-                                );
+                                reject(new Error('Payconiq request failed'));
                                 return;
                             }
 

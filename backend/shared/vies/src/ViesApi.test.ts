@@ -53,6 +53,17 @@ describe('ViesApi', () => {
         );
     });
 
+    test.each([
+        'private-provider-response',
+        { errorWrappers: [{ error: 'private-provider-response' }] },
+    ])('does not expose untrusted response text when VIES rejects a request', async (response) => {
+        nock(VIES_HOST).post(VIES_PATH).reply(200, response);
+
+        await expect(ViesApi.checkVATNumber(Country.Belgium, 'BE0411905847')).rejects.toThrow(
+            /^Invalid response from VIES$/,
+        );
+    });
+
     test('aborts a request that runs past the maximum duration', async () => {
         const api = new ViesApiStatic({ maxDurationMs: 100 });
         nock(VIES_HOST).post(VIES_PATH).delay(300).reply(200, { valid: true });

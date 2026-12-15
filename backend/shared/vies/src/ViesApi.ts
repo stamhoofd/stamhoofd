@@ -9,6 +9,8 @@ const MaxRequestMs = 5_000;
 // Only retry when at least this much time is left for the request itself
 const MinRequestMs = 1_000;
 
+const KnownErrorCodes = new Set(['INVALID_INPUT', 'MS_MAX_CONCURRENT_REQ']);
+
 function getErrorCodes(data: unknown): string[] {
     if (
         typeof data !== 'object' ||
@@ -22,7 +24,8 @@ function getErrorCodes(data: unknown): string[] {
         typeof wrapper === 'object' &&
         wrapper !== null &&
         'error' in wrapper &&
-        typeof wrapper.error === 'string'
+        typeof wrapper.error === 'string' &&
+        KnownErrorCodes.has(wrapper.error)
             ? [wrapper.error]
             : [],
     );
@@ -63,7 +66,12 @@ export class ViesApiStatic {
             throw new Error(`VIES request failed with status ${response.status}`);
         }
 
-        const data = await response.json();
+        const data: unknown = await response.json().catch((error: unknown) => {
+            if (error instanceof SyntaxError) {
+                throw new Error('Invalid response from VIES');
+            }
+            throw error;
+        });
         logger.emit({
             body: 'VIES request completed',
             severityNumber: SeverityNumber.DEBUG,

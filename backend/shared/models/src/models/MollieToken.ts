@@ -25,7 +25,9 @@ function sleep(ms: number) {
 type TokenResponse = { access_token?: string; refresh_token?: string; scope?: unknown };
 
 export class MollieError extends Error {
-    body: PlainObject;
+    constructor(readonly invalidGrant: boolean) {
+        super('Mollie request failed');
+    }
 }
 
 export class MollieToken extends QueryableModel {
@@ -216,10 +218,12 @@ export class MollieToken extends QueryableModel {
                                 return;
                             }
 
-                            let json: PlainObject;
+                            const failed = response.statusCode < 200 || response.statusCode >= 300;
+                            let json: unknown;
                             try {
                                 json = JSON.parse(body);
                             } catch (error) {
+                                // oxlint-disable-next-line stamhoofd/report-logged-exception -- Reject with a safe error instead of sending the response body.
                                 logger.emit({
                                     severityNumber: SeverityNumber.ERROR,
                                     body: 'Invalid JSON from Mollie',
@@ -229,22 +233,15 @@ export class MollieToken extends QueryableModel {
                                     },
                                 });
 
-                                // invalid json
-                                if (response.statusCode < 200 || response.statusCode >= 300) {
-                                    if (body.length == 0) {
-                                        reject(new Error('Status ' + response.statusCode));
-                                        return;
-                                    }
-                                    reject(new Error(body));
-                                    return;
-                                } else {
-                                    // something wrong: throw parse error
-                                    reject(error);
-                                    return;
-                                }
+                                // Parser errors can include the response body.
+                                const message = failed
+                                    ? 'Mollie request failed'
+                                    : 'Invalid JSON from Mollie';
+                                reject(new Error(message));
+                                return;
                             }
 
-                            if (response.statusCode < 200 || response.statusCode >= 300) {
+                            if (failed) {
                                 logger.emit({
                                     severityNumber:
                                         response.statusCode >= 400 && response.statusCode < 500
@@ -253,11 +250,12 @@ export class MollieToken extends QueryableModel {
                                     body: 'Mollie request failed',
                                     attributes: { statusCode: response.statusCode },
                                 });
-                                const e = new MollieError(
-                                    response.statusCode + ' ' + response.statusMessage,
-                                );
-                                e.body = json;
-                                reject(e);
+                                const invalidGrant =
+                                    typeof json === 'object' &&
+                                    json !== null &&
+                                    'error' in json &&
+                                    json.error === 'invalid_grant';
+                                reject(new MollieError(invalidGrant));
                                 return;
                             }
 
@@ -321,23 +319,12 @@ export class MollieToken extends QueryableModel {
             }
             throw new SimpleError({ code: '', message: 'Something went wrong in the response' });
         } catch (e) {
-            if (e instanceof MollieError) {
-                if (
-                    e.body &&
-                    typeof e.body === 'object' &&
-                    'error' in e.body &&
-                    e.body.error === 'invalid_grant'
-                ) {
-                    // Refresh token not valid.
-                    logger.emit({
-                        severityNumber: SeverityNumber.WARN,
-                        body: 'Deleting Mollie Token because invalid refresh token',
-                    });
-                    await this.delete();
-
-                    // Still throw
-                    throw e;
-                }
+            if (e instanceof MollieError && e.invalidGrant) {
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Deleting Mollie Token because invalid refresh token',
+                });
+                await this.delete();
             }
             throw e;
         }
