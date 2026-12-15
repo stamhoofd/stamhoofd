@@ -1,11 +1,6 @@
-import {
-    Member,
-    MemberFactory,
-    OrganizationFactory,
-    backfillIdentityHashes,
-    getIdentityHash,
-} from '@stamhoofd/models';
+import { Member, MemberFactory, OrganizationFactory, getIdentityHash } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
+import { backfillIdentityHashes } from '../../src/seeds/1794326104-backfill-member-identity-hash.js';
 
 /**
  * `members.identityHash` is written by a `beforeSave` hook, so it is only right as long as every write

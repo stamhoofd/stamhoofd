@@ -1,8 +1,6 @@
+import { Member, getIdentityHash } from '@stamhoofd/models';
 import { Migration } from '@stamhoofd/node-database';
 import { SQL } from '@stamhoofd/node-sql';
-
-import { getIdentityHash } from '../helpers/identityHash.js';
-import { Member } from '../models/Member.js';
 
 /**
  * Fills the hash for members that already existed.
