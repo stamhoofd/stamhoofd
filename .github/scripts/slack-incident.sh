@@ -14,7 +14,7 @@
 #
 # Required env: SLACK_BOT_TOKEN, SLACK_CHANNEL_ID, SPACES_CI_BUCKET, SPACES_CI_REGION,
 #   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, HEAD_SHA, COMMIT_MSG, AUTHOR, RUN_URL.
-# Optional env: TRACE_LINKS, GITHUB_RUN_ID,
+# Optional env: FLAKINESS_PROJECT (org/project), GITHUB_RUN_ID,
 #   STATE_KEY (default incidents/main.json), SLACK_API_BASE (default https://slack.com/api).
 
 set -uo pipefail
@@ -97,18 +97,14 @@ mode="${1:-}"
 case "$mode" in
     report-failure)
         label="${2:?job label required}"
-        # Playwright trace links are stored in Spaces by publish-traces.sh and fetched
-        # here — GitHub job outputs don't reliably propagate from a failed job.
-        if [ -z "${TRACE_LINKS:-}" ] && [ -n "${TRACE_LINKS_KEY:-}" ]; then
-            TRACE_LINKS="$(aws s3 cp "s3://${SPACES_CI_BUCKET}/${TRACE_LINKS_KEY}" - --endpoint-url "$ENDPOINT" 2>/dev/null || true)"
+        report_link=""
+        if [[ "$label" == *" Tests" && -n "${FLAKINESS_PROJECT:-}" ]]; then
+            report_link=" · <https://flakiness.io/${FLAKINESS_PROJECT}|Flakiness.io reports>"
         fi
         state="$(state_read)"
         if state_is_open "$state"; then
             thread="$(printf '%s' "$state" | jq -r '.thread_ts')"
-            text=":x: *${label}* failed — ${COMMIT_REF} (<${RUN_URL}|run>)"
-            if [ -n "${TRACE_LINKS:-}" ]; then
-                text="${text}"$'\n'"${TRACE_LINKS}"
-            fi
+            text=":x: *${label}* failed — ${COMMIT_REF} (<${RUN_URL}|run>)${report_link}"
             slack_post_message "$text" "$thread" >/dev/null
             # Record the newest failing run so an older green run can't falsely resolve us.
             stored_lfr="$(printf '%s' "$state" | jq -r '.last_failure_run_id // 0')"
@@ -118,10 +114,7 @@ case "$mode" in
             echo "Posted failure reply for '${label}' in thread ${thread}."
         else
             msg_first="$(printf '%s' "${COMMIT_MSG:-}" | head -n1)"
-            text=":rotating_light: *CI failing on \`main\`* — *${label}* failed for \`${msg_first}\` by ${AUTHOR:-unknown}"$'\n'"${COMMIT_REF} · <${RUN_URL}|View run>"
-            if [ -n "${TRACE_LINKS:-}" ]; then
-                text="${text}"$'\n'"${TRACE_LINKS}"
-            fi
+            text=":rotating_light: *CI failing on \`main\`* — *${label}* failed for \`${msg_first}\` by ${AUTHOR:-unknown}"$'\n'"${COMMIT_REF} · <${RUN_URL}|View run>${report_link}"
             if ! ts="$(slack_post_message "$text" "")"; then
                 echo "Failed to post root message; leaving incident state untouched." >&2
                 exit 1

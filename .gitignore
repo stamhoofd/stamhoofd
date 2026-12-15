@@ -239,7 +239,8 @@ __screenshots__
 /playwright/.auth/
 /tests/playwright/playwright-report
 /tests/playwright/test-results
-/tests/playwright/blob-report
+flakiness-report/
+/tests/playwright/flakiness-timings.json
 /frontend/app/dashboard/dist-playwright
 /frontend/app/registration/dist-playwright
 /frontend/app/web-app/dist-playwright

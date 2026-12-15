@@ -8,6 +8,7 @@ permissions:
 
 env:
     PUPPETEER_SKIP_DOWNLOAD: 'true'
+    FLAKINESS_PROJECT: stamhoofd/stamhoofd
 
 on:
     merge_group:
@@ -149,6 +150,7 @@ jobs:
                         - 'turbo.json*'
                         - '.github/workflows/ci.yml'
                         - '.github/actions/**'
+                        - '.github/scripts/flakiness-vitest.mjs'
 
             # PR file lists can omit lower layers. Compare the full stack with its base.
             - name: Determine changed packages across the stack
@@ -178,7 +180,7 @@ jobs:
                       frontend/*|packages/browser/*) frontend=true; playwright=true ;;
                       tests/playwright/*|.development/Corefile|.development/loadenv.sh) playwright=true ;;
                       .development/stam.mjs) shared=true ;;
-                      .nvmrc|tsconfig*.json|jest-extended.d.ts|.development/i18n-uuid/*|turbo.json*|.github/workflows/ci.yml|.github/actions/*) ci=true ;;
+                      .nvmrc|tsconfig*.json|jest-extended.d.ts|.development/i18n-uuid/*|turbo.json*|.github/workflows/ci.yml|.github/actions/*|.github/scripts/flakiness-vitest.mjs) ci=true ;;
                     esac
                   done < "$RUNNER_TEMP/stack-files"
 
@@ -262,6 +264,14 @@ jobs:
                   path: .turbo/runs/*.json
                   include-hidden-files: true
                   retention-days: 7
+            # Resolve history once: all shards (including partial reruns) must see the same split.
+            - name: Restore Playwright duration hints
+              if: needs.job_setup.outputs.rerun_playwright == 'true'
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: tests/playwright/flakiness-timings.json
+                  key: playwright-timings-v1-${{ github.run_id }}
+                  restore-keys: playwright-timings-v1-
             - name: Upload shared build output
               uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
               with:
@@ -270,6 +280,7 @@ jobs:
                   if-no-files-found: error
                   include-hidden-files: true
                   path: |
+                      tests/playwright/flakiness-timings.json
                       shared/*/dist
                       shared/*/dist-types
                       shared/*/.cache/*.tsbuildinfo
@@ -291,6 +302,9 @@ jobs:
 
     job_test_backend_app_shards:
         name: 'Backend App Tests (shard ${{ matrix.shard }}/2)'
+        permissions:
+            contents: read
+            id-token: write
         runs-on: ubuntu-latest
         needs: [job_setup, job_build_shared]
         if: needs.job_setup.outputs.in_stack_range == 'true' && needs.job_setup.outputs.changed_backend_apps == 'true'
@@ -305,6 +319,9 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: ./.github/actions/setup
+            - uses: flakiness/authenticate-fork-prs@b84c39fb86796b063a9152bdec3020b71c870477 # v1
+              if: github.event.pull_request.head.repo.fork
+              continue-on-error: true
             - name: Download shared build output
               uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
               with:
@@ -318,24 +335,17 @@ jobs:
             # Typecheck has its own required job. Each shard keeps one Vitest worker and
             # lets stam own its isolated MySQL, migrations, and teardown.
             - name: Run API tests
-              run: >-
-                  pnpm stam test api --ci --skip-build
-                  --shard ${{ matrix.shard }}/2
-                  --json-report "${{ runner.temp }}/api-test-reports/api-${{ matrix.shard }}.json"
-            - name: Upload API test timings
-              if: ${{ !cancelled() }}
-              uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-              with:
-                  name: api-test-report-${{ matrix.shard }}
-                  path: ${{ runner.temp }}/api-test-reports/*.json
-                  if-no-files-found: error
-                  retention-days: 7
+              env:
+                  FLAKINESS_TITLE: API shard ${{ matrix.shard }}/2
+              run: pnpm stam test api --ci --skip-build --shard ${{ matrix.shard }}/2
             - name: Run other backend app tests once
               if: ${{ !cancelled() && matrix.shard == 1 }}
               run: |
-                  pnpm stam test renderer --ci --skip-build
-                  pnpm stam test redirecter --ci --skip-build
-                  pnpm stam test statistics-syncer --ci --skip-build
+                  result=0
+                  for app in renderer redirecter statistics-syncer; do
+                      pnpm stam test "$app" --ci --skip-build || result=1
+                  done
+                  exit "$result"
 
     job_test_backend_apps:
         name: 'Backend App Tests'
@@ -357,6 +367,9 @@ jobs:
 
     job_test_backend_shared:
         name: 'Backend Shared Tests'
+        permissions:
+            contents: read
+            id-token: write
         runs-on: ubuntu-latest
         needs: [job_setup, job_build_shared]
         if: needs.job_setup.outputs.in_stack_range == 'true' && needs.job_setup.outputs.changed_backend_shared == 'true'
@@ -376,27 +389,36 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: ./.github/actions/setup
+            - uses: flakiness/authenticate-fork-prs@b84c39fb86796b063a9152bdec3020b71c870477 # v1
+              if: github.event.pull_request.head.repo.fork
+              continue-on-error: true
             - name: Download shared build output
               uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
               with:
                   name: shared-dist
             - name: Run tests
-              run: pnpm exec turbo run test --filter='./backend/shared/*' --filter='./packages/node/*' --concurrency=1 --env-mode=loose --output-logs=errors-only -- --run --bail=1 --silent=passed-only --reporter=dot
+              run: pnpm exec turbo run test --filter='./backend/shared/*' --filter='./packages/node/*' --concurrency=1 --env-mode=loose --continue=always --output-logs=errors-only -- --run --silent=passed-only --reporter=dot --includeTaskLocation --reporter="$GITHUB_WORKSPACE/.github/scripts/flakiness-vitest.mjs"
 
     job_test_shared:
         name: 'Shared Package Tests'
+        permissions:
+            contents: read
+            id-token: write
         runs-on: ubuntu-latest
         needs: [job_setup, job_build_shared]
         if: needs.job_setup.outputs.in_stack_range == 'true' && needs.job_setup.outputs.changed_shared == 'true'
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: ./.github/actions/setup
+            - uses: flakiness/authenticate-fork-prs@b84c39fb86796b063a9152bdec3020b71c870477 # v1
+              if: github.event.pull_request.head.repo.fork
+              continue-on-error: true
             - name: Download shared build output
               uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
               with:
                   name: shared-dist
             - name: Run tests
-              run: pnpm exec turbo run test --filter='./shared/*' --filter='./packages/common/*' --filter=i18n-uuid --concurrency=2 --env-mode=loose --output-logs=errors-only -- --run --bail=1 --silent=passed-only --reporter=dot
+              run: pnpm exec turbo run test --filter='./shared/*' --filter='./packages/common/*' --filter=i18n-uuid --concurrency=2 --env-mode=loose --continue=always --output-logs=errors-only -- --run --silent=passed-only --reporter=dot --includeTaskLocation --reporter="$GITHUB_WORKSPACE/.github/scripts/flakiness-vitest.mjs"
 
     job_boot:
         name: 'API boot and shutdown'
@@ -527,12 +549,18 @@ jobs:
 
     job_test_components_vitest:
         name: 'Components Browser Tests'
+        permissions:
+            contents: read
+            id-token: write
         runs-on: ubuntu-latest
         needs: [job_setup, job_build_shared]
         if: needs.job_setup.outputs.in_stack_range == 'true' && needs.job_setup.outputs.changed_frontend == 'true'
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: ./.github/actions/setup
+            - uses: flakiness/authenticate-fork-prs@b84c39fb86796b063a9152bdec3020b71c870477 # v1
+              if: github.event.pull_request.head.repo.fork
+              continue-on-error: true
             - name: Determine Playwright version
               id: playwright-version
               run: |
@@ -550,11 +578,14 @@ jobs:
               with:
                   name: shared-dist
             - name: Run frontend shared tests
-              run: pnpm exec turbo run test --filter='./frontend/shared/*' --filter='./packages/browser/*' --concurrency=1 --env-mode=loose --output-logs=errors-only -- --run --bail=1 --silent=passed-only --reporter=dot
+              run: pnpm exec turbo run test --filter='./frontend/shared/*' --filter='./packages/browser/*' --concurrency=1 --env-mode=loose --continue=always --output-logs=errors-only -- --run --silent=passed-only --reporter=dot --includeTaskLocation --reporter="$GITHUB_WORKSPACE/.github/scripts/flakiness-vitest.mjs"
 
     job_test_playwright_shards:
         name: 'Playwright Tests (shard ${{ matrix.shard }}/4)'
         timeout-minutes: 60
+        permissions:
+            contents: read
+            id-token: write
         runs-on: ubuntu-latest
         needs: [job_setup, job_build_shared]
         if: needs.job_setup.outputs.in_stack_range == 'true' && needs.job_setup.outputs.rerun_playwright == 'true'
@@ -574,6 +605,9 @@ jobs:
               id: mysql
               run: node shared/cli/bin/ci-mysql.mjs start
             - uses: ./.github/actions/setup
+            - uses: flakiness/authenticate-fork-prs@b84c39fb86796b063a9152bdec3020b71c870477 # v1
+              if: github.event.pull_request.head.repo.fork
+              continue-on-error: true
             - name: Restore API Turbo tasks
               id: api-cache
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -728,24 +762,21 @@ jobs:
                   name: playwright-mysql-startup-${{ matrix.shard }}
                   path: ${{ runner.temp }}/stamhoofd-ci-mysql
                   retention-days: 7
-            - name: Upload Playwright blob report
+            - name: Upload Playwright results for timing analysis
               if: ${{ !cancelled() }}
               uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
               with:
-                  name: playwright-blob-${{ matrix.shard }}
-                  path: tests/playwright/blob-report
+                  name: playwright-results-${{ matrix.shard }}
+                  path: tests/playwright/flakiness-report/report.json
                   if-no-files-found: error
                   overwrite: true
-                  compression-level: 0
                   retention-days: 1
-            - name: Upload Playwright artifacts
+            - name: Preserve failure attachments if Flakiness.io is unavailable
               if: failure()
               uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
               with:
                   name: playwright-traces-${{ github.run_attempt }}-${{ matrix.shard }}
-                  path: |
-                      tests/playwright/playwright-report
-                      tests/playwright/test-results
+                  path: tests/playwright/test-results
                   retention-days: 1
 
     job_test_playwright:
@@ -757,40 +788,15 @@ jobs:
             needs.job_setup.outputs.in_stack_range == 'true' &&
             needs.job_setup.outputs.rerun_playwright == 'true' &&
             needs.job_test_playwright_shards.result != 'skipped'
-        permissions:
-            contents: read
-            pull-requests: write
-        env:
-            SPACES_CI_BUCKET: stamhoofd-ci-traces
-            SPACES_CI_REGION: ams3
         steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-            - uses: ./.github/actions/setup
-            - name: Download Playwright blob reports
+            - name: Checkout timing tool dependencies
+              if: github.ref == 'refs/heads/main'
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - name: Download Playwright results
               uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
               with:
-                  pattern: playwright-blob-*
-                  path: tests/playwright/blob-report
-                  merge-multiple: true
-            - name: Download Playwright failure artifacts
-              if: ${{ !cancelled() && needs.job_test_playwright_shards.result != 'success' }}
-              uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-              with:
-                  pattern: playwright-traces-${{ github.run_attempt }}-*
-                  path: tests/playwright/test-results
-            - name: Merge Playwright reports
-              if: ${{ !cancelled() }}
-              run: pnpm --dir tests/playwright run merge-reports
-            - name: Upload combined Playwright report
-              if: ${{ !cancelled() }}
-              uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-              with:
-                  name: playwright-traces
-                  overwrite: true
-                  path: |
-                      tests/playwright/playwright-report
-                      tests/playwright/test-results
-                  retention-days: 1
+                  pattern: playwright-results-*
+                  path: reports
             - name: Check all Playwright shards succeeded
               if: ${{ !cancelled() }}
               env:
@@ -800,29 +806,23 @@ jobs:
                       echo "Playwright shards finished with: $SHARD_RESULT"
                       exit 1
                   fi
-                  count=$(find tests/playwright/blob-report -maxdepth 1 -name '*.zip' | wc -l)
+                  count=$(find reports -mindepth 2 -maxdepth 2 -name report.json -size +0c | wc -l)
                   if [ "$count" -ne 4 ]; then
                       echo "Expected 4 shard reports, found $count"
                       exit 1
                   fi
-            - name: Publish traces to Spaces & build notifications
-              id: publish_traces
-              if: failure()
-              working-directory: tests/playwright
-              env:
-                  AWS_ACCESS_KEY_ID: ${{ secrets.SPACES_CI_KEY }}
-                  AWS_SECRET_ACCESS_KEY: ${{ secrets.SPACES_CI_SECRET }}
-                  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-              run: bash scripts/publish-traces.sh
-            - name: Comment trace links on PR
-              if: failure() && github.event_name == 'pull_request'
-              env:
-                  GH_TOKEN: ${{ github.token }}
-                  PR_NUMBER: ${{ github.event.pull_request.number }}
-              run: |
-                  gh pr comment "$PR_NUMBER" --body-file "${RUNNER_TEMP}/pr-comment.md" --edit-last \
-                    || gh pr comment "$PR_NUMBER" --body-file "${RUNNER_TEMP}/pr-comment.md" \
-                    || echo "Could not post PR comment (read-only token on fork PR?)"
+            - name: Set up timing tool
+              uses: ./.github/actions/setup
+              if: github.ref == 'refs/heads/main'
+            - name: Build Playwright duration hints
+              if: github.ref == 'refs/heads/main'
+              run: pnpm --dir tests/playwright exec flakiness-playwright-timings build "$GITHUB_WORKSPACE"/reports/*/report.json -o flakiness-timings.json
+            - name: Save Playwright duration hints
+              if: github.ref == 'refs/heads/main'
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: tests/playwright/flakiness-timings.json
+                  key: playwright-timings-v1-${{ github.run_id }}
 
     # ---------------------------------------------------------------------------
     # Slack incident notifications (pushes to main only).
@@ -1040,7 +1040,6 @@ jobs:
               with:
                   mode: report-failure
                   job-label: 'Playwright Tests'
-                  trace-links-key: traces/${{ github.run_id }}/${{ github.run_attempt }}/slack-links.txt
                   slack-token: ${{ secrets.SLACK_BOT_TOKEN }}
                   slack-channel: ${{ github.ref_name == 'ci-test' && secrets.SLACK_CHANNEL_ID_TEST || secrets.SLACK_CHANNEL_ID }}
                   spaces-key: ${{ secrets.SPACES_CI_KEY }}

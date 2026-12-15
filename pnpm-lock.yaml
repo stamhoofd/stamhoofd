@@ -315,6 +315,9 @@ importers:
         specifier: https://cdn.sheetjs.com/xlsx-0.20.2/xlsx-0.20.2.tgz
         version: https://cdn.sheetjs.com/xlsx-0.20.2/xlsx-0.20.2.tgz
     devDependencies:
+      '@flakiness/vitest':
+        specifier: 1.12.0
+        version: 1.12.0
       '@oxc-project/runtime':
         specifier: 0.161.0
         version: 0.161.0
@@ -3882,6 +3885,9 @@ importers:
         specifier: 10.4.0
         version: 10.4.0
     devDependencies:
+      '@flakiness/playwright':
+        specifier: 2.1.0
+        version: 2.1.0
       '@playwright/test':
         specifier: 1.65.2
         version: 1.65.2
@@ -4824,6 +4830,15 @@ packages:
 
   '@fingerprintjs/botd@2.0.0':
     resolution: {integrity: sha512-yhuz23NKEcBDTHmGz/ULrXlGnbHenO+xZmVwuBkuqHUkqvaZ5TAA0kAgcRy4Wyo5dIBdkIf57UXX8/c9UlMLJg==}
+
+  '@flakiness/playwright@2.1.0':
+    resolution: {integrity: sha512-B5dPdSZ5O5CMY5zMi2zCBa+x2ggiWZAT5k+wmHhNAj6DQ1EvyhoZjlaBVE9LFouvodF9fuwaXqIBDqgrJFSCAw==}
+    engines: {node: ^20.17.0 || >=22.9.0}
+    hasBin: true
+
+  '@flakiness/vitest@1.12.0':
+    resolution: {integrity: sha512-EK62OOfDNwBzAToRODUAZwbubJdvxnntHj4PokwvKVTvbypDgZs/4RQiQGshGnKZ2hpC9luIvQ/73/GOvWMb+w==}
+    engines: {node: ^20.17.0 || >=22.9.0}
 
   '@floating-ui/core@1.8.0':
     resolution: {integrity: sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ==}
@@ -16531,6 +16546,10 @@ snapshots:
       levn: 0.4.1
 
   '@fingerprintjs/botd@2.0.0': {}
+
+  '@flakiness/playwright@2.1.0': {}
+
+  '@flakiness/vitest@1.12.0': {}
 
   '@floating-ui/core@1.8.0':
     dependencies:

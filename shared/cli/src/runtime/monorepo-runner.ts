@@ -366,6 +366,12 @@ export async function runUnitTests(
             args.push(
                 `--reporter=${fileURLToPath(new URL('./vitest-progress-reporter.js', import.meta.url))}`,
             );
+            if (options.ci && process.env.FLAKINESS_PROJECT) {
+                args.push(
+                    '--includeTaskLocation',
+                    `--reporter=${path.join(context.rootDir, '.github/scripts/flakiness-vitest.mjs')}`,
+                );
+            }
             if (options.shard !== undefined) {
                 args.push('--shard', options.shard);
             }

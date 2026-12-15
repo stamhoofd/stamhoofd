@@ -1,5 +1,19 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices, type ReporterDescription } from '@playwright/test';
+import { existsSync } from 'node:fs';
 import { getWorkerCount } from './src/setup/helpers/WorkerCount.js';
+
+const reporters: ReporterDescription[] = [
+    [process.env.PLAYWRIGHT_VERBOSE ? 'line' : 'dot'],
+    ['./src/reporters/progress.js'],
+];
+if (process.env.CI && process.env.FLAKINESS_PROJECT) {
+    const timingsFile = 'flakiness-timings.json';
+    reporters.push(['@flakiness/playwright', {
+        flakinessProject: process.env.FLAKINESS_PROJECT,
+        collectBrowserVersions: true,
+        shardBalancing: existsSync(timingsFile) ? { timingsFile } : undefined,
+    }]);
+}
 
 /**
  * See https://playwright.dev/docs/test-configuration.
@@ -17,12 +31,7 @@ export default defineConfig({
     retries: process.env.CI ? 1 : 0,
     /* Must match the number of slots the global setup reserves, see WorkerCount. */
     workers: getWorkerCount(),
-    /* Reporter to use. See https://playwright.dev/docs/test-reporters */
-    reporter: [
-        [process.env.PLAYWRIGHT_VERBOSE ? 'line' : 'dot'],
-        ...(process.env.CI ? [['blob'] as ['blob']] : []),
-        ['./src/reporters/progress.js'],
-    ],
+    reporter: reporters,
 
     // Suppress logs in tests
     quiet: true,

@@ -70,10 +70,12 @@ describe('Playwright CI aggregation', () => {
     });
 
     async function createReports(count: number) {
-        const reports = path.join(directory, 'tests/playwright/blob-report');
-        await mkdir(reports, { recursive: true });
+        const reports = path.join(directory, 'reports');
+        await mkdir(reports);
         for (let shard = 1; shard <= count; shard++) {
-            await writeFile(path.join(reports, `report-${shard}.zip`), 'report');
+            const folder = path.join(reports, `playwright-results-${shard}`);
+            await mkdir(folder);
+            await writeFile(path.join(folder, 'report.json'), '{}');
         }
     }
 
