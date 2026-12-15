@@ -20,7 +20,7 @@ export class Geolocator {
         const text = await readFile(file, { encoding: 'utf-8' });
         set.addText(text, () => {
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.WARN,
                 body: 'Failed to parse geolocation range',
             });
         });

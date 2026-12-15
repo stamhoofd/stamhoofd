@@ -52,7 +52,7 @@ export class InvoiceCounter {
             if (stripYear) {
                 if (last.length <= 4) {
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.WARN,
                         body: 'Could not parse invoice number from string (could not trim year prefix)',
                     });
                     return null;
@@ -67,7 +67,7 @@ export class InvoiceCounter {
         }
 
         logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+            severityNumber: SeverityNumber.WARN,
             body: 'Could not parse invoice number from string',
         });
         return null;

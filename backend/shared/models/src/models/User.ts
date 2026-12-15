@@ -15,7 +15,7 @@ import argon2 from 'argon2';
 import type { Language } from '@stamhoofd/types/Language';
 import { v4 as uuidv4 } from 'uuid';
 
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { QueueHandler } from '@stamhoofd/queues';
 
 const logger = logs.getLogger('@stamhoofd/models');
@@ -311,6 +311,7 @@ export class User extends QueryableModel {
             }
         } catch (error) {
             // internal failure
+            void reportException('backend.user.verify_password', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to check login password',

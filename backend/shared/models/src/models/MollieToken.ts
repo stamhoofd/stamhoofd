@@ -2,7 +2,7 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import { column } from '@stamhoofd/node-database';
 import type { PlainObject } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, StringDecoder } from '@stamhoofd/common-encoding';
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { QueryableModel } from '@stamhoofd/node-sql';
 import { MollieRequiredScopes } from '@stamhoofd/structures/MollieScopes.js';
 import type { IncomingMessage } from 'http';
@@ -246,7 +246,10 @@ export class MollieToken extends QueryableModel {
 
                             if (response.statusCode < 200 || response.statusCode >= 300) {
                                 logger.emit({
-                                    severityNumber: SeverityNumber.ERROR,
+                                    severityNumber:
+                                        response.statusCode >= 400 && response.statusCode < 500
+                                            ? SeverityNumber.WARN
+                                            : SeverityNumber.ERROR,
                                     body: 'Mollie request failed',
                                     attributes: { statusCode: response.statusCode },
                                 });
@@ -327,7 +330,7 @@ export class MollieToken extends QueryableModel {
                 ) {
                     // Refresh token not valid.
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.WARN,
                         body: 'Deleting Mollie Token because invalid refresh token',
                     });
                     await this.delete();
@@ -355,6 +358,7 @@ export class MollieToken extends QueryableModel {
                 'urlencoded',
             );
         } catch (error) {
+            void reportException('backend.mollie.revoke_token', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to revoke Mollie token',

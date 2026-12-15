@@ -291,7 +291,7 @@ export class Order extends QueryableModel {
                 if (!webshop) {
                     // ignore for now
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.WARN,
                         body: 'Missing webshop with id in webshop stock queue for order',
                     });
                     return;
@@ -321,7 +321,7 @@ export class Order extends QueryableModel {
                 if (!webshop) {
                     // ignore for now
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.WARN,
                         body: 'Missing webshop with id in webshop stock queue for order',
                     });
                     return;
@@ -354,7 +354,7 @@ export class Order extends QueryableModel {
                     if (!webshop) {
                         // ignore for now
                         logger.emit({
-                            severityNumber: SeverityNumber.ERROR,
+                            severityNumber: SeverityNumber.WARN,
                             body: 'Missing webshop with id in webshop stock queue for order',
                         });
                         return;
@@ -546,7 +546,7 @@ export class Order extends QueryableModel {
                 changed = changed || updated;
             } else {
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: SeverityNumber.WARN,
                     body: 'Missing timeslot in webshop',
                 });
             }
@@ -871,7 +871,7 @@ export class Order extends QueryableModel {
         );
         if (!webshop) {
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.WARN,
                 body: 'Missing webshop for order',
             });
             return;

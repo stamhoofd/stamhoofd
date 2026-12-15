@@ -1,6 +1,6 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { column } from '@stamhoofd/node-database';
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { QueryableModel } from '@stamhoofd/node-sql';
 import type { PayconiqAccount } from '@stamhoofd/structures';
 import { PaymentStatus, Version } from '@stamhoofd/structures';
@@ -135,6 +135,7 @@ export class PayconiqPayment extends QueryableModel {
                 }
                 await payment.save();
             } catch (error) {
+                void reportException('backend.payconiq.save_iban', error);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to save IBAN for Payconiq payment',
@@ -149,7 +150,7 @@ export class PayconiqPayment extends QueryableModel {
             if (amount < payment.price) {
                 // We do NOT allow lower prices
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: SeverityNumber.WARN,
                     body: 'Manual price change detected by Payconiq user. Failing the payment',
                 });
                 return PaymentStatus.Failed;
@@ -179,6 +180,7 @@ export class PayconiqPayment extends QueryableModel {
             );
             return true;
         } catch (error) {
+            void reportException('backend.payconiq.cancel', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to cancel Payconiq payment',
@@ -265,6 +267,10 @@ export class PayconiqPayment extends QueryableModel {
         let paymentQRCode = response._links.qrcode.href;
 
         if (typeof paymentUrl !== 'string' || typeof paymentQRCode !== 'string') {
+            void reportException(
+                'backend.payconiq.checkout',
+                new Error('Unsupported Payconiq checkout response'),
+            );
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Unsupported Payconiq response',
@@ -280,7 +286,8 @@ export class PayconiqPayment extends QueryableModel {
             const u = new URL(paymentQRCode);
             u.searchParams.set('s', 'L');
             paymentQRCode = u.toString();
-        } catch {
+        } catch (error) {
+            void reportException('backend.payconiq.checkout', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Found unreadable payment QR Code',

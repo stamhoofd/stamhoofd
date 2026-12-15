@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import type { PeppolEndointId } from '@stamhoofd/structures';
 import { PeppolScheme } from '@stamhoofd/structures';
 import axios from 'axios';
@@ -53,6 +53,7 @@ export class PeppolDirectoryServiceStatic {
             data = response.data;
         } catch (e) {
             // The directory is unavailable: we can't validate the id right now.
+            void reportException('backend.peppol.directory', e);
             logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'PEPPOL directory error' });
             throw new SimpleError({
                 code: 'service_unavailable',
@@ -63,6 +64,10 @@ export class PeppolDirectoryServiceStatic {
         }
 
         if (typeof data !== 'object' || data === null || !Array.isArray(data.matches)) {
+            void reportException(
+                'backend.peppol.directory',
+                new Error('Invalid response from PEPPOL directory'),
+            );
             throw new SimpleError({
                 code: 'service_unavailable',
                 message: 'Invalid response from PEPPOL directory',

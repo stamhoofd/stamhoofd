@@ -158,7 +158,7 @@ export class EmailVerificationCode extends QueryableModel {
         if (verificationCode.token !== token) {
             // Safety check, is not possible
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.WARN,
                 body: 'Security check failed for verify: check MySQL optimization',
             });
             return false;
@@ -214,7 +214,7 @@ export class EmailVerificationCode extends QueryableModel {
         if (verificationCode.token !== token) {
             // Safety check, is not possible
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.WARN,
                 body: 'Security check failed for verify: check MySQL optimization',
             });
             return;

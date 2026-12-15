@@ -1,6 +1,7 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import bwipjs from '@bwip-js/node';
 import { ObjectData } from '@stamhoofd/common-encoding';
+import { reportException } from '@stamhoofd/common-errors';
 import { Image } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import Handlebars from 'handlebars';
@@ -194,7 +195,7 @@ AsyncResolver.registerAsyncHelper(Handlebars, 'src', async (a, options) => {
 
     if (width !== undefined && typeof width !== 'number') {
         logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+            severityNumber: SeverityNumber.WARN,
             body: 'src helper: width is not a number',
         });
         return '';
@@ -202,7 +203,7 @@ AsyncResolver.registerAsyncHelper(Handlebars, 'src', async (a, options) => {
 
     if (height !== undefined && typeof height !== 'number') {
         logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+            severityNumber: SeverityNumber.WARN,
             body: 'src helper: height is not a number',
         });
         return '';
@@ -216,14 +217,19 @@ AsyncResolver.registerAsyncHelper(Handlebars, 'src', async (a, options) => {
         );
 
         // Private files cannot be used unless we have a signed url
-        const fileWithSignedUrl = await resolution.file.withSignedUrl();
-        if (fileWithSignedUrl) {
-            return fileWithSignedUrl.getPublicPath();
+        try {
+            const fileWithSignedUrl = await resolution.file.withSignedUrl();
+            return (fileWithSignedUrl ?? resolution.file).getPublicPath();
+        } catch (error) {
+            void reportException('backend.template.image_source', error);
+            logger.emit({
+                severityNumber: SeverityNumber.ERROR,
+                body: 'Failed to resolve template image source',
+            });
+            return '';
         }
-
-        return resolution.file.getPublicPath();
-    } catch (e) {
-        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'src helper' });
+    } catch {
+        logger.emit({ severityNumber: SeverityNumber.WARN, body: 'Invalid image for src helper' });
         return '';
     }
 });
@@ -233,7 +239,7 @@ Handlebars.registerHelper('src-width', (a, options) => {
 
     if (width !== undefined && typeof width !== 'number') {
         logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+            severityNumber: SeverityNumber.WARN,
             body: 'src-width helper: width is not a number',
         });
         return 0;
@@ -241,7 +247,7 @@ Handlebars.registerHelper('src-width', (a, options) => {
 
     if (height !== undefined && typeof height !== 'number') {
         logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+            severityNumber: SeverityNumber.WARN,
             body: 'src-width helper: height is not a number',
         });
         return 0;
@@ -254,8 +260,11 @@ Handlebars.registerHelper('src-width', (a, options) => {
             height as number | undefined,
         );
         return resolution.width;
-    } catch (e) {
-        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'src-width helper' });
+    } catch {
+        logger.emit({
+            severityNumber: SeverityNumber.WARN,
+            body: 'Invalid image for src-width helper',
+        });
         return 0;
     }
 });
@@ -265,7 +274,7 @@ Handlebars.registerHelper('src-height', (a, options) => {
 
     if (width !== undefined && typeof width !== 'number') {
         logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+            severityNumber: SeverityNumber.WARN,
             body: 'src-height helper: width is not a number',
         });
         return 0;
@@ -273,7 +282,7 @@ Handlebars.registerHelper('src-height', (a, options) => {
 
     if (height !== undefined && typeof height !== 'number') {
         logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+            severityNumber: SeverityNumber.WARN,
             body: 'src-height helper: height is not a number',
         });
         return 0;
@@ -286,8 +295,11 @@ Handlebars.registerHelper('src-height', (a, options) => {
             height as number | undefined,
         );
         return resolution.height;
-    } catch (e) {
-        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'src-height helper' });
+    } catch {
+        logger.emit({
+            severityNumber: SeverityNumber.WARN,
+            body: 'Invalid image for src-height helper',
+        });
         return 0;
     }
 });
@@ -315,9 +327,16 @@ export async function render(htmlTemplate: string, context: any): Promise<string
         const renderedHtml = template({ ...context, asyncResolver: resolver });
         const html = await resolver.replace(renderedHtml);
         return html;
-    } catch (e) {
+    } catch (error) {
+        // Template errors can include excerpts from an editable template.
+        const invalidTemplate =
+            error instanceof Handlebars.Exception ||
+            (error instanceof Error && /^(?:Parse|Lexical) error on line /.test(error.message));
+        if (!invalidTemplate) {
+            void reportException('backend.template.render', error);
+        }
         logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+            severityNumber: invalidTemplate ? SeverityNumber.WARN : SeverityNumber.ERROR,
             body: 'Failed to render document html',
         });
         return null;

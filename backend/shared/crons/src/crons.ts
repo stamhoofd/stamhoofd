@@ -111,6 +111,10 @@ export async function checkReadOnly(): Promise<boolean> {
     // Check if database is in read only mode. If so, skip running cronjobs.
     const [results] = await Database.select("SHOW VARIABLES LIKE 'read_only'");
     if (results.length !== 1) {
+        void reportException(
+            'backend.cron.read_only',
+            new Error('Unexpected database read-only row count'),
+        );
         logger.emit({
             severityNumber: SeverityNumber.ERROR,
             body: 'Could not determine database read-only mode: unexpected row count',
@@ -118,6 +122,10 @@ export async function checkReadOnly(): Promise<boolean> {
     } else {
         const result = results[0]['session_variables'];
         if (!result) {
+            void reportException(
+                'backend.cron.read_only',
+                new Error('Missing database read-only session variables'),
+            );
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Could not determine database read-only mode: missing session variables',
@@ -125,6 +133,10 @@ export async function checkReadOnly(): Promise<boolean> {
         } else {
             const value = result['Value'];
             if (value !== 'ON' && value !== 'OFF') {
+                void reportException(
+                    'backend.cron.read_only',
+                    new Error('Unexpected database read-only setting'),
+                );
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Could not determine database read-only mode: unexpected setting',
@@ -200,7 +212,7 @@ export async function runCronJobs(options: {
     if (STAMHOOFD.CRONS_DISABLED) {
         skipDispatch('disabled', registeredCronJobs);
         logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+            severityNumber: SeverityNumber.INFO,
             body: 'Crons are disabled. Make sure to enable them in the environment variables',
         });
         return;
@@ -209,7 +221,7 @@ export async function runCronJobs(options: {
     if (!options.allowReadOnly && (await checkReadOnly())) {
         skipDispatch('read_only', registeredCronJobs);
         logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+            severityNumber: SeverityNumber.WARN,
             body: 'MySQL is in read-only mode: crons are disabled',
         });
         return;
@@ -250,7 +262,7 @@ export async function runCronJobs(options: {
                 if (!options.allowReadOnly && (await checkReadOnly())) {
                     skipDispatch('read_only', registeredCronJobs.slice(index + 1));
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.WARN,
                         body: 'MySQL is in read-only mode: crons are interrupted',
                     });
                     return;

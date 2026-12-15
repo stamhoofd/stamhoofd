@@ -87,7 +87,7 @@ export default new Migration(async () => {
             const splitted = line.split('\t');
             if (splitted.length !== 3) {
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: SeverityNumber.WARN,
                     body: 'Failed to parse postcode row',
                 });
                 continue;

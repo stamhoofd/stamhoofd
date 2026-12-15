@@ -2,7 +2,7 @@ import { QueueMetrics } from '@stamhoofd/node-application/queue-metrics';
 import type { PendingQueueItems } from '@stamhoofd/node-application/queue-metrics';
 import { context, logs, SeverityNumber, SpanStatusCode, trace } from '@opentelemetry/api';
 import type { Span } from '@opentelemetry/api';
-import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
+import { isSimpleError, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 const reporters = new Map<string, QueueMetrics>();
@@ -166,7 +166,15 @@ export class AbortSignal {
         for (const listener of this.listeners) {
             const promise = listener(this.abortWithError);
             if (promise instanceof Promise) {
-                promise.catch(() => {
+                promise.catch((error: unknown) => {
+                    if (
+                        this.wasAbortedWith(error) ||
+                        isAbortedError(error) ||
+                        isCanceledError(error)
+                    ) {
+                        return;
+                    }
+                    void reportException('backend.queue.abort_listener', error);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Error in abort listener',
@@ -387,7 +395,8 @@ export class QueueHandler {
             this.queues.set(serializedKey, q);
 
             // Run the next item if not already running
-            this.runNext(serializedKey).catch(() => {
+            this.runNext(serializedKey).catch((error: unknown) => {
+                void reportException('backend.queue.dispatch', error);
                 logger.emit({
                     eventName: 'queue.dispatch.failed',
                     attributes: { queue: item.name },

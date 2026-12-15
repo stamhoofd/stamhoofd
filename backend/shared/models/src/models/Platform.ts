@@ -1,6 +1,6 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { column } from '@stamhoofd/node-database';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { QueueHandler } from '@stamhoofd/queues';
 import { QueryableModel } from '@stamhoofd/node-sql';
 import {
@@ -305,6 +305,10 @@ export class Platform extends QueryableModel {
 
         const parent = await this.getByID(model.parentTenantId);
         if (!parent) {
+            void reportException(
+                'backend.platform.parent_tenant',
+                new Error('Tenant parent is missing'),
+            );
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Tenant has an unknown parentTenantId',

@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 
 const logger = logs.getLogger('@stamhoofd/logging');
 
@@ -114,6 +114,7 @@ class StaticCpuService {
             try {
                 listener(five);
             } catch (e) {
+                void reportException('backend.cpu.sample_listener', e);
                 logger.emit({
                     body: 'CPU sample listener failed',
                     severityNumber: SeverityNumber.ERROR,
@@ -129,6 +130,7 @@ class StaticCpuService {
         }
         this.interval = setInterval(() => {
             this.saveSample().catch((error) => {
+                void reportException('backend.cpu.sample', error);
                 logger.emit({
                     body: 'Failed to sample CPU usage',
                     severityNumber: SeverityNumber.ERROR,

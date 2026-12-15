@@ -1,6 +1,12 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
-import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
+import {
+    errorDiagnostics,
+    isSimpleError,
+    isSimpleErrors,
+    reportException,
+    SimpleError,
+} from '@stamhoofd/common-errors';
 import { ViesCachedResult } from '@stamhoofd/models/models/ViesCachedResult.js';
 import type { Company } from '@stamhoofd/structures';
 import { PeppolScheme } from '@stamhoofd/structures';
@@ -237,6 +243,7 @@ export class ViesServiceStatic {
                 throw e;
             }
             // Unavailable: ignore for now
+            void reportException('backend.vies.validate_vat', e);
             throw new SimpleError({
                 code: 'service_unavailable',
                 message: $t('%1Sf'),
@@ -258,12 +265,13 @@ export class ViesServiceStatic {
         try {
             result = await ViesApi.checkVATNumber(country, VATNumber);
         } catch (error) {
+            const useCachedResult = cached && cached.checkedAt >= monthsAgo(ExpireAfterMonths);
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: useCachedResult ? SeverityNumber.WARN : SeverityNumber.ERROR,
                 body: 'VIES error',
-                attributes: { error: error instanceof Error ? error.message : String(error) },
+                attributes: { errorType: errorDiagnostics(error).errorType },
             });
-            if (cached && cached.checkedAt >= monthsAgo(ExpireAfterMonths)) {
+            if (useCachedResult) {
                 return cached.result;
             }
             throw error;

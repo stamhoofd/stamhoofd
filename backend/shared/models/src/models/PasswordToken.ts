@@ -6,7 +6,7 @@ import basex from 'base-x';
 import crypto from 'crypto';
 
 import { User } from './User.js';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 
 const logger = logs.getLogger('@stamhoofd/models');
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
@@ -92,6 +92,10 @@ export class PasswordToken extends QueryableModel {
         const user = User.fromRow(rows[0]['user']) || null;
 
         if (!user) {
+            void reportException(
+                'backend.password_token.load',
+                new Error('Password token without a valid user'),
+            );
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Password token without a valid user',

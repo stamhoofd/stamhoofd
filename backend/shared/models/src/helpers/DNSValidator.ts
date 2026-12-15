@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { SimpleErrors, SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import type { DNSRecord } from '@stamhoofd/structures';
 import { DNSRecordStatus, DNSRecordType } from '@stamhoofd/structures';
 import { sleep } from '@stamhoofd/utility';
@@ -163,9 +163,13 @@ export async function validateDNSRecords(dnsRecords: DNSRecord[], didRetry = fal
                     );
                 }
             } else {
+                const exhausted = !record.optional && didRetry;
+                if (exhausted) {
+                    void reportException('backend.dns.validate_records', e);
+                }
                 logger.emit({
                     body: 'Failed to resolve DNS records',
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: exhausted ? SeverityNumber.ERROR : SeverityNumber.WARN,
                 });
                 if (!record.optional) {
                     record.errors = new SimpleErrors(

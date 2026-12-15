@@ -532,12 +532,8 @@ export async function backupBinlogs() {
 
     if (rows.length > MAX_BINARY_LOGS) {
         logger.emit({
-            body: 'MAX_BINARY_LOGS exceeds the binary logs available in MySQL',
-            severityNumber: SeverityNumber.ERROR,
-        });
-        logger.emit({
-            severityNumber: SeverityNumber.ERROR,
-            body: 'Found binlogs. Increasing binary logs max size',
+            severityNumber: SeverityNumber.WARN,
+            body: 'MySQL has more binary logs than expected. Increasing MAX_BINARY_LOGS',
             attributes: { rowsCount: rows.length },
         });
         MAX_BINARY_LOGS = rows.length;
