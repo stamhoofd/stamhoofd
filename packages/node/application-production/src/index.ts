@@ -1,5 +1,9 @@
 import { SeverityNumber } from '@opentelemetry/api';
-import { runApplication, runApplicationCommand, initializeTelemetry } from '@stamhoofd/node-application';
+import {
+    runApplication,
+    runApplicationCommand,
+    initializeTelemetry,
+} from '@stamhoofd/node-application';
 import type { Application } from '@stamhoofd/node-application';
 import { collectorTraces, productionSampler } from './traces.js';
 import { localLogs } from './local-logs.js';

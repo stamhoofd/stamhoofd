@@ -1,7 +1,11 @@
 import { context, logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics, isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import { matchedEndpointName } from '@stamhoofd/node-endpoints';
-import type { RequestMiddleware, ResponseMiddleware, RouterServer } from '@stamhoofd/node-endpoints';
+import type {
+    RequestMiddleware,
+    ResponseMiddleware,
+    RouterServer,
+} from '@stamhoofd/node-endpoints';
 import type { IncomingMessage } from 'node:http';
 import { boundedHttpMethod } from './httpMethod.js';
 import { onHttpResponseEnd } from './onHttpResponseEnd.js';

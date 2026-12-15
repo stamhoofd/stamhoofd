@@ -19,8 +19,8 @@ import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
 import type {
     MemberWithUsersAndRegistrations,
     MemberWithUsersRegistrationsAndGroups,
-
-    Registration} from '@stamhoofd/models';
+    Registration,
+} from '@stamhoofd/models';
 import {
     AuditLog,
     Group,

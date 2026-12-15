@@ -26,8 +26,7 @@ import {
     RegistrationPeriodFactory,
     UserFactory,
 } from '@stamhoofd/models';
-import type { SortList, StamhoofdFilter ,
-    MemberResponsibility} from '@stamhoofd/structures';
+import type { SortList, StamhoofdFilter, MemberResponsibility } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';

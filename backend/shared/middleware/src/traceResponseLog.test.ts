@@ -1,4 +1,11 @@
-import { context, isSpanContextValid, logs, SeverityNumber, trace, TraceFlags } from '@opentelemetry/api';
+import {
+    context,
+    isSpanContextValid,
+    logs,
+    SeverityNumber,
+    trace,
+    TraceFlags,
+} from '@opentelemetry/api';
 import type { SpanContext } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import {
