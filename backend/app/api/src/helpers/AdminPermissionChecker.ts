@@ -1,7 +1,13 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { isEmptyPatch, PatchMap } from '@stamhoofd/common-encoding';
-import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
+import {
+    isSimpleError,
+    isSimpleErrors,
+    reportException,
+    shouldReportError,
+    SimpleError,
+} from '@stamhoofd/common-errors';
 import type {
     BalanceItem,
     Document,
@@ -123,7 +129,7 @@ export class AdminPermissionChecker {
             const result = await promise;
             if (!result) {
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: SeverityNumber.WARN,
                     body: 'Unexpected missing organization in AdminPermissionChecker.getOrganization',
                 });
                 this.organizationCache.delete(id);
@@ -1316,8 +1322,12 @@ export class AdminPermissionChecker {
                 return await this.hasFullAccess(organizationId);
             } catch (e) {
                 // An organization that no longer exists cannot be judged, so don't allow it
+                const unexpected = shouldReportError(e);
+                if (unexpected) {
+                    void reportException('backend.permissions.check_member_access', e);
+                }
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: unexpected ? SeverityNumber.ERROR : SeverityNumber.WARN,
                     body: 'Could not check member access for organization',
                 });
                 return false;
@@ -1368,8 +1378,12 @@ export class AdminPermissionChecker {
                 }
             } catch (e) {
                 // An organization that no longer exists cannot be judged, so don't allow it
+                const unexpected = shouldReportError(e);
+                if (unexpected) {
+                    void reportException('backend.permissions.check_responsibility_coverage', e);
+                }
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: unexpected ? SeverityNumber.ERROR : SeverityNumber.WARN,
                     body: 'Could not check responsibility coverage for organization',
                 });
                 return false;
@@ -1453,8 +1467,12 @@ export class AdminPermissionChecker {
                 }
             } catch (e) {
                 // An organization that no longer exists cannot be judged, so don't allow it
+                const unexpected = shouldReportError(e);
+                if (unexpected) {
+                    void reportException('backend.permissions.check_permission_coverage', e);
+                }
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: unexpected ? SeverityNumber.ERROR : SeverityNumber.WARN,
                     body: 'Could not check permissions coverage for organization',
                 });
                 return false;
@@ -2344,6 +2362,10 @@ export class AdminPermissionChecker {
                 return null;
             }
             // should never get called if no organization
+            void reportException(
+                'backend.permissions.record_without_organization',
+                new Error('Record lookup was called without an organization'),
+            );
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'getRecord called without an organization',
@@ -2472,6 +2494,10 @@ export class AdminPermissionChecker {
 
             if (!organization) {
                 // normally this should not happen
+                void reportException(
+                    'backend.permissions.record_settings_without_organization',
+                    new Error('Record settings access was checked without an organization'),
+                );
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'loopRecordAnswerSettingsAccess called without an organization set',

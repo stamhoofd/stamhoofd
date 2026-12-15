@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { UitpasClientCredential } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
 
@@ -20,6 +20,10 @@ function assertIsUitpasTokenResponse(json: unknown): asserts json is UitpasToken
         typeof json.expires_in !== 'number' ||
         json.expires_in <= 0
     ) {
+        void reportException(
+            'backend.uitpas.invalid_token_response',
+            new Error('UiTPAS returned an invalid token response'),
+        );
         logger.emit({
             severityNumber: SeverityNumber.ERROR,
             body: 'Invalid response when fetching UiTPAS token',
@@ -158,8 +162,14 @@ export class UitpasTokenRepository {
                     human: $t('%1BK'),
                 });
             }
+            if (response.status >= 500) {
+                void reportException(
+                    'backend.uitpas.request_token',
+                    new Error('UiTPAS token request returned a server error'),
+                );
+            }
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: response.status >= 500 ? SeverityNumber.ERROR : SeverityNumber.WARN,
                 body: 'UiTPAS token request failed',
             });
             throw new SimpleError({

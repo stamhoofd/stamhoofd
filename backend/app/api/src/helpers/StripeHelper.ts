@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import type { I18n } from '@stamhoofd/backend-i18n';
 import type { Organization, StripeAccount } from '@stamhoofd/models';
 import { Payment, StripeCheckoutSession, StripePaymentIntent } from '@stamhoofd/models';
@@ -108,6 +108,7 @@ export class StripeHelper {
             }
             await payment.save();
         } catch (error) {
+            void reportException('backend.payment.process_stripe_charge', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed processing charge',
@@ -189,8 +190,14 @@ export class StripeHelper {
                     return PaymentStatus.Failed;
                 }
             } catch (error) {
+                const changedStatus =
+                    error instanceof Stripe.errors.StripeInvalidRequestError &&
+                    error.code === 'payment_intent_unexpected_state';
+                if (!changedStatus) {
+                    void reportException('backend.payment.cancel_stripe_intent', error);
+                }
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: changedStatus ? SeverityNumber.WARN : SeverityNumber.ERROR,
                     body: 'Error cancelling payment intent',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
@@ -365,8 +372,17 @@ export class StripeHelper {
             const url = paymentIntent.next_action?.redirect_to_url?.url;
 
             if (paymentIntent.status !== 'requires_action' || !url) {
+                const missingRedirect = paymentIntent.status === 'requires_action';
+                if (missingRedirect) {
+                    void reportException(
+                        'backend.payment.stripe_missing_redirect',
+                        new Error(
+                            'Stripe payment requiring action did not provide a usable redirect',
+                        ),
+                    );
+                }
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: missingRedirect ? SeverityNumber.ERROR : SeverityNumber.WARN,
                     body: 'Stripe payment intent status is not requires_action',
                 });
                 throw new SimpleError({
@@ -440,6 +456,10 @@ export class StripeHelper {
             const session = await stripe.checkout.sessions.create(data);
 
             if (!session.url) {
+                void reportException(
+                    'backend.payment.stripe_missing_checkout_url',
+                    new Error('Stripe checkout session did not provide a URL'),
+                );
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Stripe session has no url',

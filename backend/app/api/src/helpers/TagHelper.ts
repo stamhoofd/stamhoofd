@@ -97,7 +97,7 @@ export class TagHelper extends SharedTagHelper {
 
             if (tag.childTags.includes(tagId)) {
                 // a tag cannot contain itself
-                logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Tag contains itself' });
+                logger.emit({ severityNumber: SeverityNumber.WARN, body: 'Tag contains itself' });
                 return false;
             }
 
@@ -116,7 +116,7 @@ export class TagHelper extends SharedTagHelper {
                     if (isChildTag) {
                         // a tag can only be a child tag of 1 tag
                         logger.emit({
-                            severityNumber: SeverityNumber.ERROR,
+                            severityNumber: SeverityNumber.WARN,
                             body: 'Tag is a child tag of multiple tags',
                         });
                         return false;
@@ -128,7 +128,7 @@ export class TagHelper extends SharedTagHelper {
                     // infinite loop if tag contains other tag in hierarchy
                     if (this.containsDeep(tagId, otherTagId, { tagMap })) {
                         logger.emit({
-                            severityNumber: SeverityNumber.ERROR,
+                            severityNumber: SeverityNumber.WARN,
                             body: 'Found a cycle between tags',
                         });
                         return false;

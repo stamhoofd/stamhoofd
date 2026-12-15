@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import {
     BalanceItem,
     Member,
@@ -90,6 +90,10 @@ export const MembershipCharger = {
 
                 const type = getType(membership.membershipTypeId);
                 if (!type) {
+                    void reportException(
+                        'backend.membership.unknown_type',
+                        new Error('Membership type missing for charge'),
+                    );
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Unknown membership type id',
@@ -100,6 +104,10 @@ export const MembershipCharger = {
                 const member = members.find((m) => m.id === membership.memberId);
 
                 if (!member) {
+                    void reportException(
+                        'backend.membership.missing_member',
+                        new Error('Member missing while processing membership'),
+                    );
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Unexpected missing member id',
@@ -111,6 +119,7 @@ export const MembershipCharger = {
                 try {
                     await PlatformMembershipService.calculatePrice(membership, member);
                 } catch (e) {
+                    void reportException('backend.membership.calculate_charge_price', e);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Failed to update price for membership. Not charged',
@@ -222,6 +231,10 @@ export const MembershipCharger = {
                 const member = members.find((m) => m.id === membership.memberId);
 
                 if (!member) {
+                    void reportException(
+                        'backend.membership.missing_member',
+                        new Error('Member missing while processing membership'),
+                    );
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Unexpected missing member id',
@@ -234,6 +247,7 @@ export const MembershipCharger = {
                     await PlatformMembershipService.calculatePrice(membership, member);
                     await membership.save();
                 } catch (e) {
+                    void reportException('backend.membership.refresh_price', e);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Failed to update price for membership',

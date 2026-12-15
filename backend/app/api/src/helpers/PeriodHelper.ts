@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import type { RegistrationPeriod } from '@stamhoofd/models';
 import {
     Group,
@@ -128,6 +128,10 @@ export class PeriodHelper {
                     try {
                         await this.moveOrganizationToPeriod(organization, period);
                     } catch (error) {
+                        void reportException(
+                            'backend.registration_period.move_organization',
+                            error,
+                        );
                         logger.emit({
                             severityNumber: SeverityNumber.ERROR,
                             body: 'Error moving organization to period',

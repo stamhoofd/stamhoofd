@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import type { Payment } from '@stamhoofd/models';
 import { BuckarooPayment } from '@stamhoofd/models';
 import { PaymentMethod, PaymentStatus } from '@stamhoofd/structures';
@@ -139,10 +139,15 @@ export class BuckarooHelper {
                 status === PaymentStatus.Succeeded
             );
         } catch (error) {
+            const { errorType, status } = errorDiagnostics(error);
+            const rejected = status === 401 || status === 403;
+            if (!rejected) {
+                void reportException('backend.payment.test_buckaroo', error);
+            }
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: rejected ? SeverityNumber.WARN : SeverityNumber.ERROR,
                 body: 'Buckaroo test payment failed',
-                attributes: { errorType: errorDiagnostics(error).errorType },
+                attributes: { errorType },
             });
         }
         return false;
@@ -238,6 +243,7 @@ export class BuckarooHelper {
 
             return response['RequiredAction']?.['RedirectURL'] ?? null;
         } catch (error) {
+            void reportException('backend.payment.create_buckaroo', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to create Buckaroo payment',

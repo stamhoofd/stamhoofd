@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportException } from '@stamhoofd/common-errors';
 import { Email, Organization, User } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
 import { EmailStatus } from '@stamhoofd/structures';
@@ -46,6 +47,7 @@ export async function resumeEmails() {
                 await EmailSendService.resumeSending(email);
             });
         } catch (e) {
+            void reportException('backend.email.resume_pending', e);
             logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Error resuming email' });
         }
     }

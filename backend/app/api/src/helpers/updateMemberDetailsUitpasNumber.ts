@@ -1,6 +1,11 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
-import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
+import {
+    isSimpleError,
+    reportException,
+    shouldReportError,
+    SimpleError,
+} from '@stamhoofd/common-errors';
 import { Member } from '@stamhoofd/models';
 import type { MemberDetails, ReviewTimes } from '@stamhoofd/structures';
 import { UitpasSocialTariff, UitpasSocialTariffStatus } from '@stamhoofd/structures';
@@ -81,8 +86,12 @@ export async function updateMemberDetailsUitpasNumberForPatch(
 
         // do not throw if the number did not change
         if (isUitpasEqual) {
+            const unexpected = shouldReportError(error);
+            if (unexpected) {
+                void reportException('backend.uitpas.refresh_member_social_tariff', error);
+            }
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: unexpected ? SeverityNumber.ERROR : SeverityNumber.WARN,
                 body: 'Catched error while updating social tariff for member (uitpas number did not change)',
             });
             return false;
@@ -115,6 +124,7 @@ export function uitpasApiResponseToSocialTariff(response: GetPassResponse): Uitp
         try {
             endDate = new Date(response.socialTariff.endDate);
         } catch (e) {
+            void reportException('backend.uitpas.parse_social_tariff_end_date', e);
             logger.emit({
                 body: 'Failed to parse UiTPAS social tariff end date',
                 severityNumber: SeverityNumber.ERROR,

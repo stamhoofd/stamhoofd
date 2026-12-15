@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import type { I18n } from '@stamhoofd/backend-i18n/I18n';
 import type { User, Token } from '@stamhoofd/models';
 import {
@@ -231,6 +231,7 @@ export class TwoFactorHelper {
         try {
             await PasswordForgotService.sendPasswordRecoveryEmail(user, organization, i18n);
         } catch (e) {
+            void reportException('backend.auth.send_two_factor_enrollment_confirmation', e);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Could not send the two-factor enrollment confirmation email',

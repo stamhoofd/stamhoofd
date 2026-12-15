@@ -1,6 +1,6 @@
 import { logs, SeverityNumber, trace } from '@opentelemetry/api';
 import { instrument, withSpan } from '@stamhoofd/common-opentelemetry-decorators';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import type {
     AuditLog,
     Document,
@@ -560,6 +560,10 @@ export class AuthenticatedStructures {
         for (const organization of organizations) {
             const registrationPeriod = periodMap.get(organization.periodId);
             if (!registrationPeriod) {
+                void reportException(
+                    'backend.organization.structure_missing_period',
+                    new Error('Registration period missing while building organization structure'),
+                );
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Registration period is undefined',
@@ -570,6 +574,10 @@ export class AuthenticatedStructures {
             const organizationId = organization.id;
             const data = organizationData.get(organizationId);
             if (data === undefined) {
+                void reportException(
+                    'backend.organization.structure_missing_data',
+                    new Error('Organization data missing while building organization structure'),
+                );
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Organization data is undefined',
@@ -918,8 +926,10 @@ export class AuthenticatedStructures {
                         catch (e) {
                             if (e.message.includes('Unexpected missing organization')) {
                                 // This user has permissions for an organization that is deleted
-                                console.error(e);
-                                console.error('User has permissions for an organization that is not found:', organizationId, 'userid', includeUser.id);
+                                logger.emit({
+                                    severityNumber: SeverityNumber.WARN,
+                                    body: 'Removing permissions for an organization that no longer exists',
+                                });
 
                                 // Remove permissions for this organization
                                 if (includeUser.permissions) {
@@ -1012,6 +1022,10 @@ export class AuthenticatedStructures {
                         if (g) {
                             base.group = g;
                         } else {
+                            void reportException(
+                                'backend.registration.structure_missing_group',
+                                new Error('Group not preloaded for registration'),
+                            );
                             logger.emit({
                                 severityNumber: SeverityNumber.ERROR,
                                 body: 'Group not preloaded for registration',
@@ -1204,11 +1218,19 @@ export class AuthenticatedStructures {
             const eventId = row['_event_notifications_events']['eventsId'];
 
             if (typeof eventId !== 'string') {
+                void reportException(
+                    'backend.event_notification.invalid_event_id',
+                    new Error('Invalid event ID in notification relation'),
+                );
                 logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Invalid event id' });
                 continue;
             }
 
             if (typeof notificationId !== 'string') {
+                void reportException(
+                    'backend.event_notification.invalid_notification_id',
+                    new Error('Invalid notification ID in event relation'),
+                );
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Invalid notification id',

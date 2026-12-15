@@ -2,6 +2,7 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { SQLSortDefinitions } from '@stamhoofd/node-sql';
 import { getSortFilter, LimitedFilteredRequest } from '@stamhoofd/structures';
+import { reportStalledPagination } from './getNextPageRequest.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -56,6 +57,7 @@ export class LimitedFilteredRequestHelper {
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(request.pageFilter)) {
+                reportStalledPagination();
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Pagination did not advance',
@@ -93,6 +95,7 @@ export class LimitedFilteredRequestHelper {
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(request.pageFilter)) {
+                reportStalledPagination();
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Pagination did not advance',

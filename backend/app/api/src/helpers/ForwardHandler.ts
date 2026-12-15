@@ -59,7 +59,7 @@ export class ForwardHandler {
                     await model.save();
                 } else {
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.WARN,
                         body: 'Received an unsubscribe request for an unknown address',
                     });
 
@@ -130,7 +130,7 @@ export class ForwardHandler {
                     // ignore
                 } else {
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.WARN,
                         body: 'Missing reply emails for organization',
                     });
                 }

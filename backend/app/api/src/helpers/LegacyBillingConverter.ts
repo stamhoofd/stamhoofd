@@ -165,14 +165,14 @@ async function buildBalanceItem(
             if (!creditId) {
                 // This happens sadly because of incorrect data in the v1 database
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: SeverityNumber.WARN,
                     body: 'Missing creditId on invoice /',
                 });
             } else {
                 const original = await BalanceItem.getByID(creditId);
                 if (!original) {
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.WARN,
                         body: 'Could not find BalanceItem for creditId at invoice',
                     });
                 } else {

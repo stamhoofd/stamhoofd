@@ -8,7 +8,7 @@ import {
     ObjectData,
     StringDecoder,
 } from '@stamhoofd/common-encoding';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { City, PostalCode, Street } from '@stamhoofd/models';
 import type { Address } from '@stamhoofd/structures';
 import { ValidatedAddress } from '@stamhoofd/structures';
@@ -106,13 +106,10 @@ export class AddressValidatorStatic {
                 try {
                     await this.syncCity(c!);
                 } catch (e) {
+                    void reportException('backend.address.sync_city', e);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Ignored error while syncing city',
-                    });
-                    logger.emit({
-                        body: 'Address validation failed',
-                        severityNumber: SeverityNumber.ERROR,
                     });
                 }
                 streets = await Street.where({ cityId: city.parentCityId ?? city.id });
@@ -208,10 +205,6 @@ export class AddressValidatorStatic {
                 url = result.volgende;
             }
         } catch (e) {
-            logger.emit({
-                body: 'Failed to download street data',
-                severityNumber: SeverityNumber.ERROR,
-            });
             throw new Error('Failed to fetch streets', { cause: e });
         }
 
@@ -276,6 +269,7 @@ export class AddressValidatorStatic {
                 try {
                     await this.syncCity(city);
                 } catch (e) {
+                    void reportException('backend.address.sync_city', e);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Failed to synchronize city address data',
