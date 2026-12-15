@@ -846,6 +846,12 @@ export class DocumentTemplate extends QueryableModel {
                   )
         ).filter((d) => d.status !== DocumentStatus.Deleted);
 
+        // The data of an anonymized member is gone and its balance items no longer link to the registration:
+        // building again would empty the name and the paid amount. Its documents follow their own retention term.
+        if (registration.member.anonymizedAt) {
+            return existingDocuments;
+        }
+
         if (!this.checkRegistrationIncluded(registration)) {
             // Fast fail without building answers
             for (const document of existingDocuments) {
@@ -1407,6 +1413,11 @@ export class DocumentTemplate extends QueryableModel {
     }
 
     async updateDocumentFor(document: Document, registration: RegistrationWithMember) {
+        if (registration.member.anonymizedAt) {
+            // See updateForRegistration: the document keeps its answers
+            await this.updateDocumentWithAnswers(document, document.data.fieldAnswers);
+            return;
+        }
         const balance = await BalanceItem.getForRegistration(registration.id, this.organizationId);
         const debtors = await this.getDebtors(registration, balance.items);
         const index =

@@ -43,6 +43,7 @@ import {
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Formatter } from '@stamhoofd/utility';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
+import { DataRetentionMemberAnonymizer } from '../../../services/data-retention/DataRetentionMemberAnonymizer.js';
 import { DocumentRenderService } from '../../../services/DocumentRenderService.js';
 import { SessionService } from '../../../services/SessionService.js';
 import { PatchDocumentEndpoint } from '../../organization/dashboard/documents/PatchDocumentEndpoint.js';
@@ -233,6 +234,26 @@ describe('Endpoint.PatchOrganizationMembersEndpoint.documents', () => {
             expect(answer(document, 'registration.pricePaid')).toBe(total);
         }
     }
+
+    test('the certificate of an anonymized member stays as it was', async () => {
+        const linda = parent('Linda', {
+            nationalRegisterNumber: '93042012345',
+            isMemberTaxDependent: true,
+        });
+        const { member, registration } = await createFamily([linda]);
+        const [before] = await loadDocuments(registration);
+        expect(answer(before, 'debtor.firstName')).toBe('Linda');
+
+        // Empties the member and unlinks its balance items from the registration
+        await DataRetentionMemberAnonymizer.anonymize(member.id);
+        await template.buildAll();
+
+        const documents = await loadDocuments(registration);
+        expect(documents.map((d) => d.id)).toEqual([before.id]);
+        expect(documents[0].status).toBe(before.status);
+        expect(JSON.stringify(documents[0].data)).toEqual(JSON.stringify(before.data));
+        expectDocumentPrices(documents, total);
+    });
 
     test('marking a second parent as tax dependent splits the existing document', async () => {
         const linda = parent('Linda', {
