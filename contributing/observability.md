@@ -30,9 +30,21 @@ Use a fixed `eventName` when the identity of the event matters to a consumer or
 query, such as filtering slow database queries. For routine progress and
 diagnostics, emit a readable `body` with severity and any safe, bounded attributes.
 
-Migration commands write operator output through `MigrationOutput`. A quiet run
-discards successful progress and replays it on failure. Startup seeds keep progress
-quiet.
+Migration commands use the application logger for both the terminal and Better Stack.
+`Migration.output` routes free-form script messages to the local `migration.output`
+event. Quiet runs buffer these messages until failure. Startup seeds suppress free-form
+progress and emit the same structured lifecycle events as migrations.
+
+Each file that runs through `Migration.runAll` emits `migration.started` and then
+`migration.completed` or `migration.failed`, with `migration.progress` every 30 seconds while it is still
+running. These events carry the migration filename (`migration.name`) and
+`elapsedMs`. Failures include allowlisted diagnostic fields such as the error
+type and code. Exported logs and spans exclude `MigrationOutput` text, SQL,
+bindings and raw exceptions. Commands and startup seeds use `throwOnError: true`
+so [backend exception reporting](../packages/node/application/README.md#backend-exception-reporting)
+receives the original error rather than a generic failure. Startup seeds pass `kind: 'seed'` to
+`Migration.runAll`, which labels their spans and events with `migration.kind`
+set to `seed`. The default kind is `migration`.
 
 In development, set `LOG_SLOW_QUERIES=1` for API warnings on queries over 75 ms
 and full table scans. The API runs `EXPLAIN` on successful queries and warns
@@ -65,6 +77,12 @@ shows request duration and the time spent acquiring a database connection
 to see all captured spans.
 
 A slow-query warning emitted inside an active span can carry its trace and span IDs, so someone investigating the warning can find the surrounding request. Emit the warning and record metrics even when the trace isn’t sampled.
+
+Migration runs trace migration history setup (`migration.prepare`), file and
+history discovery (`migration.discover`), and each migration that executes
+(`migration.execute`). The execution span includes the write to migration history,
+so a migration only reports completion once that write succeeds. MySQL checkout
+and query spans remain children of the active phase or execution span.
 
 ## Metrics: how often does it happen?
 

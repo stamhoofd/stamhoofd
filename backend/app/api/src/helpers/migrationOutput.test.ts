@@ -1,23 +1,27 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { withMigrationOutput } from './migrationOutput.js';
 
 describe('migration output', () => {
     let messages: string[];
 
-    beforeEach(() => {
-        messages = [];
-        vi.spyOn(process.stdout, 'write').mockImplementation((message) => {
-            messages.push(`stdout: ${String(message).trimEnd()}`);
-            return true;
-        });
-        vi.spyOn(process.stderr, 'write').mockImplementation((message) => {
-            messages.push(`stderr: ${String(message).trimEnd()}`);
-            return true;
+    beforeAll(() => {
+        logs.setGlobalLoggerProvider({
+            getLogger: () => ({
+                enabled: () => true,
+                emit(record) {
+                    if (typeof record.body !== 'string') return;
+                    const level = record.severityNumber === SeverityNumber.ERROR ? 'ERROR' : 'INFO';
+                    messages.push(`${level}: ${record.body}`);
+                },
+            }),
         });
     });
 
-    afterEach(() => {
-        vi.restoreAllMocks();
+    afterAll(() => logs.disable());
+
+    beforeEach(() => {
+        messages = [];
     });
 
     it('hides successful migration output by default', async () => {
@@ -33,7 +37,7 @@ describe('migration output', () => {
     it('streams migration output in verbose mode', async () => {
         await withMigrationOutput(async (output) => {
             output.log('[Migration] Running example.sql');
-            expect(messages).toEqual(['stdout: [Migration] Running example.sql']);
+            expect(messages).toEqual(['INFO: [Migration] Running example.sql']);
         }, true);
     });
 
@@ -49,8 +53,8 @@ describe('migration output', () => {
         ).rejects.toBe(error);
 
         expect(messages).toEqual([
-            'stdout: [Migration] Running example.sql',
-            'stderr: [Migration] example.sql failed: invalid SQL',
+            'INFO: [Migration] Running example.sql',
+            'ERROR: [Migration] example.sql failed: invalid SQL',
         ]);
     });
 
@@ -62,7 +66,7 @@ describe('migration output', () => {
             }, false),
         ).rejects.toThrow('Connection lost');
 
-        expect(messages).toEqual(['stdout: [Migration] Running example.sql']);
+        expect(messages).toEqual(['INFO: [Migration] Running example.sql']);
     });
 
     it('never hides errors even if the callback completes successfully', async () => {
@@ -70,7 +74,7 @@ describe('migration output', () => {
             output.error('Migration warning');
         }, false);
 
-        expect(messages).toEqual(['stderr: Migration warning']);
+        expect(messages).toEqual(['ERROR: Migration warning']);
     });
 
     it('keeps concurrent migrations and setup output independent', async () => {
@@ -87,16 +91,17 @@ describe('migration output', () => {
             output.log('[Migration] Running other.sql');
             output.error('[Migration] other.sql failed');
         }, false);
-        process.stdout.write('SSO server started.\n');
+        const logger = logs.getLogger('setup');
+        logger.emit({ body: 'SSO server started.' });
         finish();
         await migration;
-        process.stdout.write('Running tests.\n');
+        logger.emit({ body: 'Running tests.' });
 
         expect(messages).toEqual([
-            'stdout: [Migration] Running other.sql',
-            'stderr: [Migration] other.sql failed',
-            'stdout: SSO server started.',
-            'stdout: Running tests.',
+            'INFO: [Migration] Running other.sql',
+            'ERROR: [Migration] other.sql failed',
+            'INFO: SSO server started.',
+            'INFO: Running tests.',
         ]);
     });
 });

@@ -1,6 +1,10 @@
 import type { MigrationOutput } from '@stamhoofd/node-database';
 import { terminalMigrationOutput } from '@stamhoofd/node-database';
 
+/**
+ * Forward free-form migration messages to the logger, buffering them in quiet
+ * runs until an error occurs. Structured lifecycle events do not pass through this buffer.
+ */
 export async function withMigrationOutput(
     run: (output: MigrationOutput) => Promise<void>,
     verbose: boolean,

@@ -93,11 +93,8 @@ describe('Migration.runAll', () => {
         expect(defaultRows).toHaveLength(0);
     });
 
-    test('Routes migration body output between the runner progress messages', () => {
-        const index = output.indexOf('Created scoped test table');
-        expect(index).toBeGreaterThan(0);
-        expect(output[index - 1]).toBe(`[Migration] Running ${migrationFile}`);
-        expect(output[index + 1]).toBe(`[Migration] ✓ Migration ${migrationFile} ran successfully`);
+    test('Routes only migration body messages to the supplied output', () => {
+        expect(output).toEqual(['Created scoped test table']);
     });
 
     test('Runs nothing a second time, so it can run against a database that is up to date', async () => {
