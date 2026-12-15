@@ -3,6 +3,7 @@ import { setExceptionReporter, SimpleError } from '@stamhoofd/common-errors';
 import {
     BalanceItemFactory,
     BalanceItemPayment,
+    EmailTemplateFactory,
     Invoice,
     OrganizationFactory,
     Payment,
@@ -11,6 +12,7 @@ import { EmailMocker } from '@stamhoofd/email';
 import { InvoiceCounter } from '@stamhoofd/models/helpers/InvoiceCounter.js';
 import {
     Company,
+    EmailTemplateType,
     PaymentCustomer,
     PaymentMethod,
     PaymentStatus,
@@ -136,6 +138,9 @@ describe('Cron.invoices', () => {
 
     test('reports an unexpected invoice defect once and keeps expected invoice rejections local', async () => {
         const context = await init();
+        await new EmailTemplateFactory({
+            type: EmailTemplateType.InvoiceGenerationErrors,
+        }).create();
         const payment = await createPayment({ ...context, price: 10_0000, paidAt: lastMonth() });
         const unexpected = new Error('private invoice failure');
         const expected = new SimpleError({ code: 'invoice_rejected', message: 'Expected refusal' });

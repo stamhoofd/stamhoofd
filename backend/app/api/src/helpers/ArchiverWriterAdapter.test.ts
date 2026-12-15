@@ -1,3 +1,5 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import type { LogRecord } from '@opentelemetry/api';
 import { setExceptionReporter } from '@stamhoofd/common-errors';
 import { ArchiverWriterAdapter, XlsxWriter } from '@stamhoofd/excel-writer';
 import fs from 'node:fs/promises';
@@ -5,11 +7,28 @@ import os from 'node:os';
 import path from 'node:path';
 import { Writable } from 'node:stream';
 import { finished } from 'node:stream/promises';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 
 let directory: string;
+const log = vi.fn<(record: LogRecord) => void>();
+
+beforeAll(() => {
+    logs.setGlobalLoggerProvider({
+        getLogger: (scope) => ({
+            enabled: () => true,
+            emit(record: LogRecord) {
+                if (scope === '@stamhoofd/excel-writer') log(record);
+            },
+        }),
+    });
+});
+
+afterAll(() => {
+    logs.disable();
+});
 
 afterEach(async () => {
+    log.mockClear();
     setExceptionReporter(undefined);
     vi.restoreAllMocks();
     if (directory) {
@@ -36,7 +55,6 @@ it.each(['close', 'abort'] as const)('reports failed cleanup on %s', async (oper
     }
 
     const [first, second] = adapter.fileStreams;
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(fs, 'unlink').mockRejectedValueOnce(
         Object.assign(new Error(`Permission denied for ${first.tmpFile}`), { code: 'EACCES' }),
     );
@@ -53,7 +71,15 @@ it.each(['close', 'abort'] as const)('reports failed cleanup on %s', async (oper
     );
     expect(report.mock.calls[0][1].cause).toBeUndefined();
     expect(report.mock.calls[0][1].stack).not.toContain(first.tmpFile);
-    expect(log).toHaveBeenCalledExactlyOnceWith('Failed to remove Excel temporary files');
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+            body: 'Failed to remove Excel temporary files',
+            severityNumber: SeverityNumber.ERROR,
+            attributes: expect.objectContaining({
+                'exception.boundary': 'backend.excel.temporary_cleanup',
+            }),
+        }),
+    );
 });
 
 it('tolerates already-missing temporary files and expected stream abort errors', async () => {
