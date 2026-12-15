@@ -42,6 +42,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
@@ -85,11 +86,11 @@ function setPrice(group: Group, value: number) {
 }
 
 function openSettings(group: Group) {
-    getGroupActions({ group, period: viewModel.period }).editGroup().catch(console.error);
+    getGroupActions({ group, period: viewModel.period }).editGroup().catch(reportCaughtException('browser.dashboard.onboarding_group_prices_view'));
 }
 
 function openMenu(event: MouseEvent, group: Group) {
-    getGroupActions({ group, period: viewModel.period }).showMenu(event).catch(console.error);
+    getGroupActions({ group, period: viewModel.period }).showMenu(event).catch(reportCaughtException('browser.dashboard.onboarding_group_prices_view'));
 }
 
 async function goNext() {

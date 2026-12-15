@@ -49,6 +49,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { usePop } from '@stamhoofd/browser-navigation';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
@@ -127,7 +128,7 @@ async function save() {
         return;
     }
     props.saveHandler(patch.value);
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 const isSingle = computed(() => patched.value.options.length <= 1);
@@ -144,7 +145,7 @@ async function deleteMe() {
     const p = OptionMenu.patch({});
     p.options.addDelete(props.option.id);
     props.saveHandler(p);
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 async function shouldNavigateAway() {

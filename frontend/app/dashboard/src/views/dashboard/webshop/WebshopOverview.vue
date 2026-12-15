@@ -462,6 +462,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
@@ -731,6 +732,7 @@ defineRoute({
                         });
                     }
                 } catch (e) {
+                    reportBrowserException('browser.dashboard.webshop_overview', e);
                     console.error(e);
                     new Toast($t('%a6L'), 'warning').show();
                 }
@@ -745,6 +747,7 @@ function reload() {
     loading.value = true;
 
     webshopManager.value.loadWebshopIfNeeded().catch((e) => {
+        reportBrowserException('browser.dashboard.webshop_overview', e);
         console.error(e);
         Toast.fromError(e).show();
     }).finally(() => {
@@ -776,7 +779,7 @@ function openPackages() {
         return;
     }
 
-    $navigate(Routes.Packages).catch(console.error);
+    $navigate(Routes.Packages).catch(reportCaughtException('browser.dashboard.webshop_overview'));
 }
 
 function openWebshopUrl() {
@@ -796,6 +799,7 @@ function toggleTodoList() {
             localStorage.removeItem('hideWebshopOnboarding');
         }
     } catch (e) {
+        reportBrowserException('browser.dashboard.webshop_overview', e);
         console.error('Could not write to localStorage', e);
     }
 }
@@ -808,7 +812,7 @@ function duplicateWebshop() {
         return;
     }
 
-    $navigate(Routes.Duplicate).catch(console.error);
+    $navigate(Routes.Duplicate).catch(reportCaughtException('browser.dashboard.webshop_overview'));
 }
 
 async function closeWebshop() {
@@ -913,7 +917,7 @@ async function deleteWebshop() {
         }
 
         // Save updated organization to cache
-        organizationManager.value.save().catch(console.error);
+        organizationManager.value.save().catch(reportCaughtException('browser.dashboard.webshop_overview'));
 
         if (canPop.value) {
             await pop({ force: true });
@@ -1057,6 +1061,7 @@ onMounted(() => {
             openTodoList.value = false;
         }
     } catch (e) {
+        reportBrowserException('browser.dashboard.webshop_overview', e);
         console.error('Could not read from localStorage', e);
     }
 });

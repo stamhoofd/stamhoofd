@@ -10,6 +10,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { usePop } from '@stamhoofd/browser-navigation';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
@@ -35,6 +36,6 @@ async function save() {
     }
 
     props.saveHandler(count.value ?? 1);
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 </script>

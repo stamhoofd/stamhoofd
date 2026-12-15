@@ -114,6 +114,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
@@ -168,7 +169,7 @@ function created() {
     if (!hasOrders.value && props.webshopManager) {
         props.webshopManager.orders.stream({ callback: () => {
             hasOrders.value = true;
-        }, limit: 1 }).catch(console.error);
+        }, limit: 1 }).catch(reportCaughtException('browser.dashboard.edit_webshop_link_view'));
     }
 }
 
@@ -383,12 +384,12 @@ function openDnsRecordSettings(replace = false) {
         show({
             components: [component],
             animated: true,
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.navigation.show'));
     } else {
         present({
             components: [component],
             modalDisplayStyle: 'popup',
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.navigation.present'));
     }
 }
 
@@ -444,7 +445,7 @@ async function copyLink(event: MouseEvent) {
         x: event.clientX,
         y: event.clientY + 10,
     });
-    present(displayedComponent.setDisplayStyle('overlay')).catch(console.error);
+    present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
 
     setTimeout(() => {
         (displayedComponent.componentInstance() as any)?.hide?.();

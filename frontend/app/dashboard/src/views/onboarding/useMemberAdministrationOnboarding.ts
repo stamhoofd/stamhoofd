@@ -1,3 +1,4 @@
+import { reportBrowserException } from '@stamhoofd/components/errors/reportCaughtException';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
@@ -93,6 +94,7 @@ export function useMemberAdministrationOnboarding() {
                 }),
             );
         } catch (e) {
+            reportBrowserException('browser.dashboard.use_member_administration_onboarding', e);
             console.error(e);
             Toast.fromError(e).show();
             return;
@@ -113,6 +115,7 @@ export function useMemberAdministrationOnboarding() {
 
             await finishHandler();
         } catch (e) {
+            reportBrowserException('browser.dashboard.use_member_administration_onboarding', e);
             console.error('Failed to dismiss', e);
         }
 

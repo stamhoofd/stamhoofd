@@ -187,6 +187,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, defineRoute, defineRoutes, NavigationController, useNavigate, useNavigationController, usePresent, useShow } from '@stamhoofd/browser-navigation';
@@ -611,6 +612,7 @@ async function convertToEvent() {
         // set the created event
         await saveEvent(event);
     } catch (e) {
+        reportBrowserException('browser.dashboard.group_overview', e);
         console.error(e);
         Toast.error($t('%1NI')).show();
         return;
@@ -792,18 +794,19 @@ async function fetchInvitationCount() {
     try {
         invitationsCount.value = await countAll(invitationsFetcher);
     } catch (e) {
+        reportBrowserException('browser.dashboard.group_overview', e);
         console.error(e);
         invitationsCount.value = 0;
     }
 }
 
-fetchInvitationCount().catch(console.error);
+fetchInvitationCount().catch(reportCaughtException('browser.dashboard.group_overview'));
 
 useRegistrationInvitationEventListener('updated', async (value) => {
     // update the invitation count if invitations for this groups changed
     // do not fetch again if the change originated in the invitations table (prevent double fetch)
     if (value.origin !== 'invitations-table' && value.groupIds.has(props.group.id)) {
-        fetchInvitationCount().catch(console.error);
+        fetchInvitationCount().catch(reportCaughtException('browser.dashboard.group_overview'));
     }
 });
 </script>

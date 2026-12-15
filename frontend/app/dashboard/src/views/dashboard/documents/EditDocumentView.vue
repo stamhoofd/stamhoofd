@@ -26,6 +26,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import { useDismiss } from '@stamhoofd/browser-navigation';
@@ -147,8 +148,9 @@ async function save() {
             props.document.deepSet(updatedDocument);
         }
 
-        dismiss({ force: true }).catch(console.error);
+        dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));
     } catch (e) {
+        reportBrowserException('browser.dashboard.edit_document_view', e);
         console.error(e);
         errors.errorBox = new ErrorBox(e);
     }

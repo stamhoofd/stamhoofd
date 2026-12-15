@@ -1,3 +1,4 @@
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent';
@@ -153,7 +154,7 @@ export function useBreakdownView<T extends PaymentBreakdown | BalanceItemBreakdo
     const pathTitle = computed(() => (props.pathNames ?? []).join(' · ') || props.title);
 
     onMounted(() => {
-        load().catch(console.error);
+        load().catch(reportCaughtException('browser.dashboard.use_breakdown_view'));
     });
 
     async function load() {

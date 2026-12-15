@@ -27,6 +27,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { usePop } from '@stamhoofd/browser-navigation';
@@ -115,7 +116,7 @@ async function save() {
             return;
         }
         props.saveHandler(patch.value);
-        pop({ force: true })?.catch(console.error);
+        pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
     } catch (e) {
         errors.errorBox = new ErrorBox(e);
     }
@@ -131,7 +132,7 @@ async function deleteMe() {
         return;
     }
     props.deleteHandler?.();
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 async function shouldNavigateAway() {

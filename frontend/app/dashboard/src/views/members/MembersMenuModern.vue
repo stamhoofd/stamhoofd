@@ -60,6 +60,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { Request } from '@stamhoofd/common-networking';
 import { ComponentWithProperties, defineRoute, defineRoutes, SplitViewController, useCheckRoute, useNavigate, useNavigationController, usePop, usePresent, useSplitViewController } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -311,7 +312,7 @@ function openOverviewForNewPeriodIfExpanded() {
     }
     shouldOpenOverviewForNewPeriod = false;
     if (!splitViewController.value.shouldCollapse()) {
-        $navigate(Routes.All).catch(console.error);
+        $navigate(Routes.All).catch(reportCaughtException('browser.dashboard.members_menu_modern'));
     }
 }
 
@@ -412,7 +413,7 @@ async function switchPeriod(event: MouseEvent) {
                 ])
             : []),
     ]);
-    menu.show({ clickEvent: event }).catch(console.error);
+    menu.show({ clickEvent: event }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 
 class ActionButton {

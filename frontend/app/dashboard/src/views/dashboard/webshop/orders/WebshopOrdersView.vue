@@ -19,6 +19,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { Request } from '@stamhoofd/common-networking';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { getWebshopOrderUIFilterBuilders } from '@stamhoofd/components/filters/filter-builders/orders.ts';
@@ -571,10 +572,10 @@ function openOrder(order: PrivateOrder) {
     });
 
     if (isMobile) {
-        show(component).catch(console.error);
+        show(component).catch(reportCaughtException('browser.navigation.show'));
     } else {
         component.modalDisplayStyle = 'popup';
-        present(component).catch(console.error);
+        present(component).catch(reportCaughtException('browser.navigation.present'));
     }
 }
 

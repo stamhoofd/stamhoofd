@@ -82,6 +82,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import STList from '@stamhoofd/components/layout/STList.vue';
@@ -174,11 +175,11 @@ function showContextMenu(event: MouseEvent) {
             markedRowsAreSelected: true,
         } as TableActionSelection<Document>,
     });
-    present(displayedComponent.setDisplayStyle('overlay')).catch(console.error);
+    present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function resetDocument() {
-    actionBuilder.value.resetDocuments([props.document]).catch(console.error);
+    actionBuilder.value.resetDocuments([props.document]).catch(reportCaughtException('browser.dashboard.document_view'));
 }
 
 const recordCategories = computed(() => {

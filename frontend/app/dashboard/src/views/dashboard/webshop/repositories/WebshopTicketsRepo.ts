@@ -1,3 +1,4 @@
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, ObjectData } from '@stamhoofd/common-encoding';
 import { isSimpleErrors } from '@stamhoofd/common-errors';
@@ -143,7 +144,7 @@ export class WebshopTicketsRepo {
 
         // Try to save all remaining patches to the server (once)
         // Don't wait
-        this.trySavePatches().catch(console.error);
+        this.trySavePatches().catch(reportCaughtException('browser.dashboard.webshop_tickets_repo'));
     }
 
     /**
@@ -253,7 +254,7 @@ export class WebshopTicketsRepo {
             // No db support or other error. Should ignore
         }
 
-        this.eventBus.sendEvent('fetched', patched).catch(console.error);
+        this.eventBus.sendEvent('fetched', patched).catch(reportCaughtException('browser.dashboard.webshop_tickets_repo'));
         return patched;
     }
 }

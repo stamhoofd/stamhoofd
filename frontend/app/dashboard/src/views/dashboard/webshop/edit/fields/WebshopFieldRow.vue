@@ -13,6 +13,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -35,7 +36,7 @@ function editField() {
         emits('patch', patch);
 
         // TODO: if webshop is saveable: also save it. But maybe that should not happen here but in a special type of emit?
-    } }).setDisplayStyle('sheet')).catch(console.error);
+    } }).setDisplayStyle('sheet')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function moveUp() {

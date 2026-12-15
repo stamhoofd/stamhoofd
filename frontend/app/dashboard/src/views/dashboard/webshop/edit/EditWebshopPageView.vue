@@ -200,6 +200,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -277,7 +278,7 @@ function addPolicy() {
             }),
         ],
         modalDisplayStyle: 'sheet',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function editPolicy(policy: Policy) {
@@ -296,7 +297,7 @@ function editPolicy(policy: Policy) {
             }),
         ],
         modalDisplayStyle: 'sheet',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function deletePolicy(policy: Policy) {
@@ -355,13 +356,13 @@ function showPolicyContextMenu(policy: Policy, event: TouchEvent | MouseEvent | 
                 destructive: true,
                 icon: 'trash',
                 action: () => {
-                    confirmDeletePolicy(policy).catch(console.error);
+                    confirmDeletePolicy(policy).catch(reportCaughtException('browser.dashboard.edit_webshop_page_view'));
                     return true;
                 },
             }),
         ],
     ]);
-    menu.show({ clickEvent: event }).catch(console.error);
+    menu.show({ clickEvent: event }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 
 async function confirmDeletePolicy(policy: Policy) {
@@ -584,7 +585,7 @@ function previewTicket() {
             }),
         ],
         modalDisplayStyle: 'sheet',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 defineExpose({

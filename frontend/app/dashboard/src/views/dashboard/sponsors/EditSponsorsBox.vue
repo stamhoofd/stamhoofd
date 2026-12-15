@@ -30,6 +30,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -77,7 +78,7 @@ function addSponsor() {
             }),
         ],
         modalDisplayStyle: 'sheet',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function editSponsor(sponsor: Sponsor) {
@@ -100,7 +101,7 @@ function editSponsor(sponsor: Sponsor) {
             }),
         ],
         modalDisplayStyle: 'sheet',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 const draggableSponsors = computed({

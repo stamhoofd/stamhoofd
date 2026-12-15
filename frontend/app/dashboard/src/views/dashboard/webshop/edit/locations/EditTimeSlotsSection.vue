@@ -42,6 +42,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -82,7 +83,7 @@ function addTimeSlot() {
         addPatch(p.patch(patch));
 
         // TODO: if webshop is saveable: also save it. But maybe that should not happen here but in a special type of emit?
-    } }).setDisplayStyle('sheet')).catch(console.error);
+    } }).setDisplayStyle('sheet')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function editTimeSlot(timeSlot: WebshopTimeSlot) {
@@ -90,6 +91,6 @@ function editTimeSlot(timeSlot: WebshopTimeSlot) {
         addPatch(patch);
 
         // TODO: if webshop is saveable: also save it. But maybe that should not happen here but in a special type of emit?
-    } }).setDisplayStyle('sheet')).catch(console.error);
+    } }).setDisplayStyle('sheet')).catch(reportCaughtException('browser.navigation.present'));
 }
 </script>

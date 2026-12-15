@@ -80,6 +80,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { ObjectData, VersionBoxDecoder } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-navigation';
@@ -141,7 +142,7 @@ async function save() {
     }
 
     props.saveHandler(patchProduct.value, patchWebshop.value);
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 function addSeatingPlanIfNotInWebshop(id: string | null) {
@@ -333,7 +334,7 @@ function addSeatingPlan() {
             }),
         ],
         modalDisplayStyle: 'popup',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function editSeatingPlan(seatingPlan: SeatingPlan) {
@@ -358,7 +359,7 @@ function editSeatingPlan(seatingPlan: SeatingPlan) {
             }),
         ],
         modalDisplayStyle: 'popup',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 async function importSeatingPlan(event: InputEvent & any) {
@@ -416,7 +417,7 @@ async function importSeatingPlan(event: InputEvent & any) {
                 }),
             ],
             modalDisplayStyle: 'popup',
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.navigation.present'));
     } catch (e) {
         console.error(e);
         const message = $t('%4A');

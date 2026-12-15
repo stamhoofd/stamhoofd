@@ -1,3 +1,4 @@
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
@@ -308,7 +309,7 @@ export class PaymentActionBuilder {
                     originalPayment.deepSet(paymentResponse);
                 }
 
-                GlobalEventBus.sendEvent('paymentPatch', paymentResponse).catch(console.error);
+                GlobalEventBus.sendEvent('paymentPatch', paymentResponse).catch(reportCaughtException('browser.application.event_listener'));
             }
 
             const message = payments.length === 1 ? $t('%Mb') : $t('%1NY', { count: payments.length });

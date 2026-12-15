@@ -101,6 +101,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { ComponentWithProperties, useNavigationController, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
@@ -178,7 +179,7 @@ function openCategorySelector(event: MouseEvent) {
             ...actions,
         ],
     ]);
-    menu.show({ clickEvent: event, xPlacement: 'right', yPlacement: 'bottom' }).catch(console.error);
+    menu.show({ clickEvent: event, xPlacement: 'right', yPlacement: 'bottom' }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 
 function swapCategory(category: GroupCategory) {
@@ -189,7 +190,7 @@ function swapCategory(category: GroupCategory) {
         })],
         replace: navigationController.value?.components?.length ?? 1,
         animated: false,
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.show'));
 }
 
 const reactiveCategory = computed(() => {
@@ -230,14 +231,14 @@ function openCategory(category: GroupCategory) {
     show(new ComponentWithProperties(currentComponent, {
         category,
         period: props.period,
-    })).catch(console.error);
+    })).catch(reportCaughtException('browser.navigation.show'));
 }
 
 function openGroup(group: Group) {
     show(AsyncComponent(() => import('./GroupOverview.vue'), {
         group,
         period: props.period,
-    })).catch(console.error);
+    })).catch(reportCaughtException('browser.navigation.show'));
 }
 
 function openAll(animated = true) {
@@ -256,7 +257,7 @@ function openAll(animated = true) {
             displayedComponent,
         ],
         animated,
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.show'));
 }
 
 const createGroupView = useCreateGroupView();

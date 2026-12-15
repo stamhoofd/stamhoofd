@@ -69,6 +69,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { usePop } from '@stamhoofd/browser-navigation';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
@@ -129,7 +130,7 @@ async function save() {
 
     try {
         props.saveHandler(patchSponsor.value);
-        pop({ force: true })?.catch(console.error);
+        pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
     } catch (e) {
         errors.errorBox = new ErrorBox(e);
     }
@@ -147,7 +148,7 @@ async function deleteMe() {
     if (props.deleteHandler) {
         props.deleteHandler();
     }
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 async function shouldNavigateAway() {

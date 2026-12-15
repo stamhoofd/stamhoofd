@@ -1,3 +1,4 @@
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
@@ -49,7 +50,7 @@ export class DocumentActionBuilder {
                 needsSelection: true,
                 allowAutoSelectAll: true,
                 handler: (documents: DocumentStruct[]) => {
-                    this.downloadDocuments(documents).catch(console.error);
+                    this.downloadDocuments(documents).catch(reportCaughtException('browser.dashboard.document_action_builder'));
                 },
             }),
 
@@ -172,7 +173,7 @@ export class DocumentActionBuilder {
             template: this.template,
             isNew: false,
         });
-        this.navigationActions.present(displayedComponent.setDisplayStyle('popup')).catch(console.error);
+        this.navigationActions.present(displayedComponent.setDisplayStyle('popup')).catch(reportCaughtException('browser.dashboard.document_action_builder'));
     }
 
     async deleteDocuments(documents: DocumentStruct[]) {
@@ -292,7 +293,7 @@ export class DocumentActionBuilder {
             const duplicatedDocument = response.data[0];
             if (duplicatedDocument) {
                 this.addDocument?.(duplicatedDocument);
-                this.editDocument(duplicatedDocument).catch(console.error);
+                this.editDocument(duplicatedDocument).catch(reportCaughtException('browser.dashboard.document_action_builder'));
 
                 new Toast($t('%KI'), 'success').show();
             } else {

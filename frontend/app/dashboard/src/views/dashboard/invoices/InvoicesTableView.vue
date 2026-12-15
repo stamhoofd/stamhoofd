@@ -19,6 +19,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { useInvoicesObjectFetcher } from '@stamhoofd/components/fetchers/useInvoicesObjectFetcher.ts';
@@ -336,7 +337,7 @@ function showInvoice(invoice: Invoice) {
         return;
     }
     if (invoice.xml) {
-        AppManager.shared.downloadFile(new URL(invoice.xml.getPublicPath()), invoice.number + '.xml').catch(console.error);
+        AppManager.shared.downloadFile(new URL(invoice.xml.getPublicPath()), invoice.number + '.xml').catch(reportCaughtException('browser.dashboard.invoices_table_view'));
     } else {
         window.open(invoice.pdf.getPublicPath(), '_blank');
     }

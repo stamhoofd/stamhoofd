@@ -77,6 +77,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
@@ -510,7 +511,7 @@ async function save() {
 
         props.afterImport(response.data);
         new Toast(emails.length > 0 ? $t('%Zwt') : $t('%ZuK'), 'success green').show();
-        pop({ force: true })?.catch(console.error);
+        pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
     } catch (e) {
         console.error(e);
         errors.errorBox = new ErrorBox(e);

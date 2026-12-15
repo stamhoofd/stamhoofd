@@ -64,6 +64,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
@@ -90,7 +91,7 @@ const requestOwner = {};
 const formatDate = Formatter.date.bind(Formatter);
 
 onMounted(() => {
-    load().catch(console.error);
+    load().catch(reportCaughtException('browser.dashboard.api_users_view'));
 });
 onBeforeUnmount(() => Request.cancelAll(requestOwner));
 
@@ -135,7 +136,7 @@ async function createUser() {
                 permissions,
             }),
             isNew: true,
-            callback: () => load().catch(console.error),
+            callback: () => load().catch(reportCaughtException('browser.dashboard.api_users_view')),
         }),
     }).setDisplayStyle('popup'));
 }
@@ -145,7 +146,7 @@ async function editUser(user: ApiUser) {
         root: AsyncComponent(() => import('./ApiUserView.vue'), {
             user,
             isNew: false,
-            callback: () => load().catch(console.error),
+            callback: () => load().catch(reportCaughtException('browser.dashboard.api_users_view')),
         }),
     }).setDisplayStyle('popup'));
 }

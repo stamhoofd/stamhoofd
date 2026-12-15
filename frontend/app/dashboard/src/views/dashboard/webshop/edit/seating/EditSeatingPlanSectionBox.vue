@@ -78,6 +78,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { ContextMenu, ContextMenuItem } from '@stamhoofd/components/overlays/ContextMenu.ts';
@@ -721,8 +722,8 @@ function addRightSeat(row: SeatingPlanRow) {
     nextTick(() => {
         nextTick(() => {
             selectSingleSeat(seat);
-        }).catch(console.error);
-    }).catch(console.error);
+        }).catch(reportCaughtException('browser.dashboard.edit_seating_plan_section_box'));
+    }).catch(reportCaughtException('browser.dashboard.edit_seating_plan_section_box'));
 }
 
 function addLeftSeat(row: SeatingPlanRow) {
@@ -741,8 +742,8 @@ function addLeftSeat(row: SeatingPlanRow) {
     nextTick(() => {
         nextTick(() => {
             selectSingleSeat(seat);
-        }).catch(console.error);
-    }).catch(console.error);
+        }).catch(reportCaughtException('browser.dashboard.edit_seating_plan_section_box'));
+    }).catch(reportCaughtException('browser.dashboard.edit_seating_plan_section_box'));
 }
 
 function isRowSelected(row: SeatingPlanRow) {
@@ -919,8 +920,8 @@ function insertSeat(row: SeatingPlanRow, seat: SeatingPlanSeat | null, event: Ke
         nextTick(() => {
             nextTick(() => {
                 selectSingleSeat(newSeat);
-            }).catch(console.error);
-        }).catch(console.error);
+            }).catch(reportCaughtException('browser.dashboard.edit_seating_plan_section_box'));
+        }).catch(reportCaughtException('browser.dashboard.edit_seating_plan_section_box'));
     }
 
     // We handled the event, don't change the input
@@ -1444,7 +1445,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
     ]);
     contextMenu.show({
         clickEvent: event,
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 </script>
 

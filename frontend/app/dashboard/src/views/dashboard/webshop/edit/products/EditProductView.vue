@@ -14,6 +14,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, NavigationController, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -60,7 +61,7 @@ async function save() {
     const p = PrivateWebshop.patch(patchWebshop.value);
     p.products.addPatch(patchProduct.value);
     props.saveHandler(p);
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 // Opens the product as a buyer would see it, with the unsaved changes applied
@@ -79,13 +80,13 @@ function showExample() {
                     webshop,
                     checkout,
                     saveHandler: (_cartItem: CartItem, _oldItem: CartItem | null, component: { dismiss: (options?: { force?: boolean }) => Promise<unknown> | undefined }) => {
-                        component.dismiss({ force: true })?.catch(console.error);
+                        component.dismiss({ force: true })?.catch(reportCaughtException('browser.navigation.dismiss'));
                     },
                 }),
             }),
         ],
         modalDisplayStyle: 'sheet',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 async function deleteMe() {
@@ -101,7 +102,7 @@ async function deleteMe() {
     const p = PrivateWebshop.patch({});
     p.products.addDelete(props.product.id);
     props.saveHandler(p);
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 const hasChanges = computed(() => hasWebshopChanges.value || hasProductChanges.value);

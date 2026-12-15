@@ -128,6 +128,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray, PatchMap } from '@stamhoofd/common-encoding';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
@@ -933,7 +934,7 @@ async function addGroup() {
                             }),
                         });
 
-                        await actions.dismiss({ force: true }).catch(console.error);
+                        await actions.dismiss({ force: true }).catch(reportCaughtException('browser.dashboard.edit_document_template_view'));
                     },
                 }),
             }),
@@ -1013,11 +1014,12 @@ async function save() {
         }
 
         // TODO: open document
-        dismiss({ force: true }).catch(console.error);
+        dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));
         if (props.callback) {
             props.callback(props.document);
         }
     } catch (e) {
+        reportBrowserException('browser.dashboard.edit_document_template_view', e);
         console.error(e);
         errors.errorBox = new ErrorBox(e);
     }

@@ -38,6 +38,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -86,6 +87,7 @@ async function validate() {
             await show(AsyncComponent(() => import('./DNSRecordsDoneView.vue'), {}));
         }
     } catch (e) {
+        reportBrowserException('browser.dashboard.dns_records_view', e);
         console.error(e);
         errorBox.value = new ErrorBox(e);
         saving.value = false;

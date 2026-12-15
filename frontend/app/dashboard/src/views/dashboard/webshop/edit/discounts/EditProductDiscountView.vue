@@ -123,6 +123,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { usePop } from '@stamhoofd/browser-navigation';
@@ -272,7 +273,7 @@ async function save() {
     const p: PatchableArrayAutoEncoder<ProductDiscountSettings> = new PatchableArray();
     p.addPatch(patchProductDiscount.value);
     props.saveHandler(p);
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 async function deleteMe() {
@@ -288,7 +289,7 @@ async function deleteMe() {
     const p: PatchableArrayAutoEncoder<ProductDiscountSettings> = new PatchableArray();
     p.addDelete(props.productDiscount.id);
     props.saveHandler(p);
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 async function shouldNavigateAway() {

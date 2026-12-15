@@ -24,6 +24,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportBrowserException } from '@stamhoofd/components/errors/reportCaughtException';
 import { defineRoutes, useNavigate } from '@stamhoofd/browser-navigation';
 
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
@@ -62,6 +63,7 @@ function paramToPropsFactory(record: Record<string, unknown> = {}): () => Promis
             try {
                 await forceUpdateOrganization();
             } catch (error) {
+                reportBrowserException('browser.dashboard.setup_steps_view', error);
                 console.error(error);
             }
         }

@@ -24,6 +24,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { usePop } from '@stamhoofd/browser-navigation';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
@@ -42,6 +43,6 @@ const errors = useErrors();
 const saving = ref(false);
 
 function goNext() {
-    pop()?.then(() => props.onNext()).catch(console.error);
+    pop()?.then(() => props.onNext()).catch(reportCaughtException('browser.navigation.pop'));
 }
 </script>

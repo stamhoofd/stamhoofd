@@ -467,6 +467,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder, PartialWithoutMethods, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ObjectData, PatchableArray, VersionBoxDecoder } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
@@ -581,7 +582,7 @@ const atLeastOneUitpasSocialTariff = computed(() => {
 });
 
 function onPastEventListener(event: Event) {
-    onPaste(event).catch(console.error);
+    onPaste(event).catch(reportCaughtException('browser.dashboard.edit_product_box'));
 }
 
 async function onPaste(event: Event) {
@@ -653,7 +654,7 @@ function chooseSeatingPlan() {
             }),
         ],
         modalDisplayStyle: 'popup',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 const name = computed({
@@ -943,7 +944,7 @@ function addOptionMenu() {
             // TODO: if webshop is saveable: also save it. But maybe that should not happen here but in a special type of emit?
         },
     }).setDisplayStyle('popup'))
-        .catch(console.error);
+        .catch(reportCaughtException('browser.navigation.present'));
 }
 
 function addField() {
@@ -960,7 +961,7 @@ function addField() {
                 addFieldsPatch(p.patch(patch));
             },
         }).setDisplayStyle('sheet'),
-    ).catch(console.error);
+    ).catch(reportCaughtException('browser.navigation.present'));
 }
 
 async function openUitpasEventSearch() {
@@ -1023,7 +1024,7 @@ async function addProductPrice(enableUitpasSocialTariff: boolean = false) {
 
                 // TODO: if webshop is saveable: also save it. But maybe that should not happen here but in a special type of emit?
             } }).setDisplayStyle('popup'))
-                .catch(console.error);
+                .catch(reportCaughtException('browser.navigation.present'));
         };
 
         await goToUitpasConfiguration(onFixed);
@@ -1039,7 +1040,7 @@ async function addProductPrice(enableUitpasSocialTariff: boolean = false) {
 
         // TODO: if webshop is saveable: also save it. But maybe that should not happen here but in a special type of emit?
     } }).setDisplayStyle('popup'))
-        .catch(console.error);
+        .catch(reportCaughtException('browser.navigation.present'));
 }
 
 function movePriceUp(price: ProductPrice) {

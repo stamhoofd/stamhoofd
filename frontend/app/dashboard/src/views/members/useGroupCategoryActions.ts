@@ -1,3 +1,4 @@
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { usePresent } from '@stamhoofd/browser-navigation';
@@ -176,6 +177,7 @@ export function useGroupCategoryActions(saveHandler?: (patch: PatchableArrayAuto
             try {
                 await save([OrganizationRegistrationPeriod.patch({ id: props.period.id, settings })], [props.period]);
             } catch (e) {
+                reportBrowserException('browser.dashboard.use_group_category_actions', e);
                 console.error(e);
                 Toast.fromError(e).show();
             }
@@ -206,6 +208,7 @@ export function useGroupCategoryActions(saveHandler?: (patch: PatchableArrayAuto
             try {
                 await save([OrganizationRegistrationPeriod.patch({ id: props.period.id, settings })], [props.period]);
             } catch (e) {
+                reportBrowserException('browser.dashboard.use_group_category_actions', e);
                 console.error(e);
                 Toast.fromError(e).show();
                 return;
@@ -275,6 +278,7 @@ export function useGroupCategoryActions(saveHandler?: (patch: PatchableArrayAuto
                 // order is important here: move to the other period first, then clean up the current period
                 await save([otherPeriodPatch, periodPatch], [props.period, otherPeriod]);
             } catch (e) {
+                reportBrowserException('browser.dashboard.use_group_category_actions', e);
                 console.error(e);
                 Toast.fromError(e).show();
                 return;
@@ -350,6 +354,7 @@ export function useGroupCategoryActions(saveHandler?: (patch: PatchableArrayAuto
             try {
                 await save([OrganizationRegistrationPeriod.patch({ id: props.period.id, settings })], [props.period]);
             } catch (e) {
+                reportBrowserException('browser.dashboard.use_group_category_actions', e);
                 console.error(e);
                 Toast.fromError(e).show();
                 return;
@@ -382,6 +387,7 @@ export function useGroupCategoryActions(saveHandler?: (patch: PatchableArrayAuto
             try {
                 await save([OrganizationRegistrationPeriod.patch({ id: props.period.id, settings })], [props.period]);
             } catch (e) {
+                reportBrowserException('browser.dashboard.use_group_category_actions', e);
                 console.error(e);
                 Toast.fromError(e).show();
                 return;
@@ -433,7 +439,7 @@ export function useGroupCategoryActions(saveHandler?: (patch: PatchableArrayAuto
                     name: c.getName(p),
                     rightText: c.categoryIds.length + '',
                     action: () => {
-                        moveToOtherPeriod(p, c).catch(console.error);
+                        moveToOtherPeriod(p, c).catch(reportCaughtException('browser.dashboard.use_group_category_actions'));
                         return true;
                     },
                 }));
@@ -445,7 +451,7 @@ export function useGroupCategoryActions(saveHandler?: (patch: PatchableArrayAuto
                         name: c.getName(p),
                         rightText: c.categoryIds.length + '',
                         action: () => {
-                            moveToOtherPeriod(p, c).catch(console.error);
+                            moveToOtherPeriod(p, c).catch(reportCaughtException('browser.dashboard.use_group_category_actions'));
                             return true;
                         },
                     }));

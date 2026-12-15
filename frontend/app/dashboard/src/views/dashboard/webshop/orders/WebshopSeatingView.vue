@@ -35,6 +35,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, NavigationController, usePresent, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -118,7 +119,7 @@ function created() {
     ordersEventBus.addListener(requestOwner, 'deleted', onDeleteOrders);
 
     reload();
-    loadOrders().catch(console.error);
+    loadOrders().catch(reportCaughtException('browser.dashboard.webshop_seating_view'));
 }
 
 created();
@@ -198,7 +199,7 @@ function editSeatingPlan() {
             }),
         ],
         modalDisplayStyle: 'popup',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function chooseProduct(event: MouseEvent) {
@@ -217,7 +218,7 @@ function chooseProduct(event: MouseEvent) {
     contextMenu.show({
         button: event.currentTarget as HTMLElement,
         xPlacement: 'right',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 
 function onClickSeat(seat: ReservedSeat) {
@@ -292,6 +293,7 @@ async function loadOrders() {
         }
     } catch (e) {
         // Database error. We can ignore this and simply move on.
+        reportBrowserException('browser.dashboard.webshop_seating_view', e);
         console.error(e);
     }
     await refresh(false);
@@ -326,6 +328,7 @@ async function refresh(reset = false) {
 
         // Do we still have some missing patches that are not yet synced with the server?
         props.webshopManager.tickets.trySavePatches().catch((e: Error) => {
+            reportBrowserException('browser.dashboard.webshop_seating_view', e);
             console.error(e);
             Toast.fromError(e).show();
         });
@@ -342,6 +345,7 @@ function reload() {
     loading.value = true;
 
     props.webshopManager.loadWebshopIfNeeded().catch((e) => {
+        reportBrowserException('browser.dashboard.webshop_seating_view', e);
         console.error(e);
         Toast.fromError(e).show();
     }).finally(() => {
@@ -361,10 +365,10 @@ function openOrder(order: PrivateOrderWithTickets) {
     });
 
     if (isMobile) {
-        show(component).catch(console.error);
+        show(component).catch(reportCaughtException('browser.navigation.show'));
     } else {
         component.modalDisplayStyle = 'popup';
-        present(component).catch(console.error);
+        present(component).catch(reportCaughtException('browser.navigation.present'));
     }
 }
 </script>

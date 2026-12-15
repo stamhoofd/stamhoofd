@@ -108,6 +108,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { ref, computed } from 'vue';
 import { ComponentWithProperties, usePresent, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -199,7 +200,7 @@ const openSetUitpasClientCredentialsView = async () => {
             }),
         ],
         modalDisplayStyle: 'sheet',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 };
 
 const openSearchUitpasEvent = async () => {
@@ -218,7 +219,7 @@ const openSearchUitpasEvent = async () => {
                 showNoteAboutNonOfficialFlow: false, // we are specifically going to settings to use the official flow
             }),
         ],
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.show'));
 };
 
 // Optional: define or pass in actual errorBox if needed

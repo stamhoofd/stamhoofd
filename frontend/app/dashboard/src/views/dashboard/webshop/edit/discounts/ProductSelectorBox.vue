@@ -63,6 +63,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { PatchMap } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
@@ -118,7 +119,7 @@ function changeProduct() {
             }),
         ],
         modalDisplayStyle: 'sheet',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 async function validate() {
@@ -226,7 +227,7 @@ function showRequirementMenu(menu: OptionMenu, option: Option, event: MouseEvent
         button: event.currentTarget as HTMLElement,
         xPlacement: 'left',
         yPlacement: 'bottom',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.dashboard.product_selector_box'));
 }
 </script>
 

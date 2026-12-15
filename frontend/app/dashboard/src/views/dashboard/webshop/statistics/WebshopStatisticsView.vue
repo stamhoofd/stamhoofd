@@ -77,6 +77,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
@@ -393,7 +394,7 @@ const totalByProduct: Ref<{ amount: number; name: string; description: string; p
 let reviewTimer: ReturnType<typeof setTimeout> | null = null;
 
 onMounted(() => {
-    reload().catch(console.error);
+    reload().catch(reportCaughtException('browser.dashboard.webshop_statistics_view'));
 });
 
 const totalByCategory = computed(() => {

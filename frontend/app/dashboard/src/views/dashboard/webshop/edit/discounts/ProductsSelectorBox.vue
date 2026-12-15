@@ -65,6 +65,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
@@ -228,7 +229,7 @@ function showRequirementMenu(productSelector: ProductSelector, menu: OptionMenu,
         button: event.currentTarget as HTMLElement,
         xPlacement: 'left',
         yPlacement: 'bottom',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 </script>
 

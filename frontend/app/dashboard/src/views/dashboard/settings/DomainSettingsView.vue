@@ -85,6 +85,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { usePop, useShow } from '@stamhoofd/browser-navigation';
@@ -190,6 +191,7 @@ async function save() {
         context.value.updateOrganization(response.data);
         await show(AsyncComponent(() => import('./DNSRecordsView.vue'), {}));
     } catch (e) {
+        reportBrowserException('browser.dashboard.domain_settings_view', e);
         console.error(e);
         errorBox.value = new ErrorBox(e);
     }
@@ -218,6 +220,7 @@ async function deleteMe() {
         context.value.updateOrganization(response.data);
         await pop({ force: true });
     } catch (e) {
+        reportBrowserException('browser.dashboard.domain_settings_view', e);
         console.error(e);
         errorBox.value = new ErrorBox(e);
     }

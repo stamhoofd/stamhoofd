@@ -77,6 +77,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { ComponentWithProperties, usePop, useShow } from '@stamhoofd/browser-navigation';
@@ -207,6 +208,7 @@ async function save() {
             await pop({ force: true });
         }
     } catch (e) {
+        reportBrowserException('browser.dashboard.api_user_view', e);
         console.error(e);
         errors.errorBox = new ErrorBox(e);
         saving.value = false;
@@ -245,6 +247,7 @@ async function doDelete() {
         deleting.value = false;
         Toast.success($t('%CK', { name: props.user.name ?? '?' })).setHide(2000).show();
     } catch (e) {
+        reportBrowserException('browser.dashboard.api_user_view', e);
         console.error(e);
         errors.errorBox = new ErrorBox(e);
         deleting.value = false;

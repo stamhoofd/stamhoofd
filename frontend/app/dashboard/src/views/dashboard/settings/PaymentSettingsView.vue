@@ -333,6 +333,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
@@ -537,7 +538,7 @@ async function save() {
         await patchOrganization(organizationPatch.value, { cancelOnUnmount: false });
         resetPatch();
         Toast.success($t('%HA')).show();
-        dismiss({ force: true }).catch(console.error);
+        dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));
     } catch (e) {
         errors.errorBox = new ErrorBox(e);
     }
@@ -640,12 +641,13 @@ async function doLinkMollie(code: string, state: string) {
         await Storage.keyValue.removeItem('mollie-saved-state');
         await Storage.keyValue.removeItem('mollie-saved-redirect-url');
     } catch (e) {
+        reportBrowserException('browser.dashboard.payment_settings_view', e);
         console.error(e);
         toast.hide();
         new Toast('Koppelen mislukt', 'error red').show();
     }
 
-    updateMollie().catch(console.error);
+    updateMollie().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
 }
 
 let lastAddedStripeAccount: string | null = null;
@@ -659,17 +661,17 @@ onMounted(() => {
         const state = mollieMatch.query.get('state');
 
         if (code && state) {
-            doLinkMollie(code, state).catch(console.error);
+            doLinkMollie(code, state).catch(reportCaughtException('browser.dashboard.payment_settings_view'));
         } else {
             const error = mollieMatch.query.get('error') ?? '';
             if (error) {
                 new Toast('Koppelen mislukt', 'error red').show();
             }
-            updateMollie().catch(console.error);
+            updateMollie().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
         }
     } else {
         if (patchedOrganization.value.privateMeta && patchedOrganization.value.privateMeta.mollieOnboarding) {
-            updateMollie().catch(console.error);
+            updateMollie().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
         }
     }
     lastAddedStripeAccount = urlParams.get('recheck-stripe-account');
@@ -678,7 +680,7 @@ onMounted(() => {
 });
 
 function doRefresh() {
-    loadStripeAccounts(lastAddedStripeAccount).catch(console.error);
+    loadStripeAccounts(lastAddedStripeAccount).catch(reportCaughtException('browser.dashboard.payment_settings_view'));
 }
 
 function refreshOnReturn() {
@@ -697,6 +699,7 @@ async function loadStripeAccounts(recheckStripeAccount: string | null) {
                     owner,
                 });
             } catch (e) {
+                reportBrowserException('browser.dashboard.payment_settings_view', e);
                 console.error(e);
             }
         }
@@ -719,11 +722,13 @@ async function loadStripeAccounts(recheckStripeAccount: string | null) {
                     });
                     account.deepSet(response.data);
                 } catch (e) {
+                    reportBrowserException('browser.dashboard.payment_settings_view', e);
                     console.error(e);
                 }
             }
         }
     } catch (e) {
+        reportBrowserException('browser.dashboard.payment_settings_view', e);
         console.error(e);
     }
     loadingStripeAccounts.value = false;
@@ -781,6 +786,7 @@ async function createStripeAccount() {
         // Open connect url
         await openStripeAccountLink(account.id, tab);
     } catch (e) {
+        reportBrowserException('browser.dashboard.payment_settings_view', e);
         console.error(e);
         Toast.fromError(e).show();
         tab?.close();
@@ -824,6 +830,7 @@ async function openStripeAccountLink(accountId: string, initialTab?: Window | nu
             window.location.href = response.data.url;
         }
     } catch (e) {
+        reportBrowserException('browser.dashboard.payment_settings_view', e);
         console.error(e);
         Toast.fromError(e).show();
         tab?.close();
@@ -861,6 +868,7 @@ async function deleteStripeAccount(account: StripeAccount) {
         });
         stripeAccounts.value = stripeAccounts.value.filter(a => a.id !== account.id);
     } catch (e) {
+        reportBrowserException('browser.dashboard.payment_settings_view', e);
         console.error(e);
         Toast.fromError(e).show();
     }
@@ -894,6 +902,7 @@ async function loginStripeAccount(accountId: string) {
             window.location.href = response.data.url;
         }
     } catch (e) {
+        reportBrowserException('browser.dashboard.payment_settings_view', e);
         console.error(e);
         Toast.fromError(e).show();
         tab?.close();
@@ -913,6 +922,7 @@ async function updateMollie() {
         mollieProfiles.value = response.data.profiles;
         context.value.updateOrganization(response.data.organization);
     } catch (e) {
+        reportBrowserException('browser.dashboard.payment_settings_view', e);
         console.error(e);
         Toast.fromError(e).show();
     }

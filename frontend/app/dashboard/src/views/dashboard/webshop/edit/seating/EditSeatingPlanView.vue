@@ -103,6 +103,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { VersionBox } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
@@ -215,7 +216,7 @@ async function save() {
 
     try {
         await props.saveHandler(patchWebshop.value);
-        pop({ force: true })?.catch(console.error);
+        pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
     } catch (e) {
         errors.errorBox = new ErrorBox(e);
     }
@@ -285,6 +286,7 @@ async function downloadSettings() {
         const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
         await AppManager.shared.downloadFile(zipBlob, Formatter.fileSlug(patchedSeatingPlan.value.name) + '.plan');
     } catch (e) {
+        reportBrowserException('browser.dashboard.edit_seating_plan_view', e);
         console.error(e);
         new Toast($t('%a0b'), 'error red');
     } finally {
@@ -317,7 +319,7 @@ function addCategory() {
             }),
         ],
         modalDisplayStyle: 'sheet',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function editCategory(category: SeatingPlanCategory) {
@@ -333,7 +335,7 @@ function editCategory(category: SeatingPlanCategory) {
             }),
         ],
         modalDisplayStyle: 'sheet',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 defineExpose({

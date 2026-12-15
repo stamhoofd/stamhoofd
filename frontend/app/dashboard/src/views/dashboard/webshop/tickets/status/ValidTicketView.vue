@@ -377,6 +377,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { useCanPop, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import { ColorHelper } from '@stamhoofd/components/ColorHelper.ts';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -429,7 +430,7 @@ const organizationManager = useOrganizationManager();
 const platform = usePlatform();
 
 const webshop = computed(() => props.webshopManager.webshop);
-props.webshopManager.loadWebshopIfNeeded(false, true).catch(console.error);
+props.webshopManager.loadWebshopIfNeeded(false, true).catch(reportCaughtException('browser.dashboard.valid_ticket_view'));
 
 const recordAnswers = computed(() => props.order.data.recordAnswers);
 const isMissingPayments = computed(() => props.order.payments.reduce((a, b) => a + b.price, 0) !== props.order.totalToPay);
@@ -499,7 +500,7 @@ function openPayment(payment: Payment) {
             }),
         ],
         modalDisplayStyle: 'popup',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function markAs(event: Event) {
@@ -512,7 +513,7 @@ function markAs(event: Event) {
         actions: actionBuilder.value.getStatusActions(),
         // todo: selection
     });
-    present(displayedComponent.setDisplayStyle('overlay')).catch(console.error);
+    present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function changePaymentStatus(event: Event) {
@@ -525,7 +526,7 @@ function changePaymentStatus(event: Event) {
         actions: actionBuilder.value.getPaymentActions(),
         // todo: selection
     });
-    present(displayedComponent.setDisplayStyle('overlay')).catch(console.error);
+    present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 async function cancelScan() {
@@ -537,7 +538,7 @@ async function cancelScan() {
             scannedBy: null,
         }));
     }
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 async function markScanned() {
@@ -550,7 +551,7 @@ async function markScanned() {
         }));
     }
 
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 const recordCategories = computed(() => {
@@ -579,7 +580,7 @@ function openOrder() {
             }),
         ],
         modalDisplayStyle: 'popup',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 const owner = {};
@@ -637,7 +638,7 @@ function createPayment() {
     present({
         components: [component],
         modalDisplayStyle: 'popup',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 </script>
 

@@ -61,6 +61,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { ComponentWithProperties, defineRoute, NavigationController, useNavigate, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { useDocumentTemplatesObjectFetcher } from '@stamhoofd/components/fetchers/useDocumentTemplatesObjectFetcher.ts';
@@ -222,12 +223,12 @@ function addDocument() {
                 callback: (template: DocumentTemplatePrivate) => {
                     fetcher.reset();
                     setTabItemFromYear(template.year);
-                    openTemplate(template).catch(console.error);
+                    openTemplate(template).catch(reportCaughtException('browser.dashboard.document_templates_view'));
                 },
             }),
         ],
         modalDisplayStyle: 'popup',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 async function openTemplate(template: DocumentTemplatePrivate) {

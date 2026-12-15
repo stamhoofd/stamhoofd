@@ -63,6 +63,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
@@ -101,8 +102,8 @@ function created() {
                     disabledProducts.value = ticketProducts.value?.filter(p => value.includes(p.id));
                 }
             }
-        }).catch(console.error);
-    }).catch(console.error);
+        }).catch(reportCaughtException('browser.dashboard.ticket_scanner_setup_view'));
+    }).catch(reportCaughtException('browser.dashboard.ticket_scanner_setup_view'));
 
     // Initialize offline storage: check if everything works okay
     isChecking.value = true;
@@ -115,7 +116,7 @@ function created() {
 
         if (isSupported) {
             // Start downloading before the scanner opens, so tickets are available sooner
-            props.webshopManager.syncAll().catch(console.error);
+            props.webshopManager.syncAll().catch(reportCaughtException('browser.dashboard.ticket_scanner_setup_view'));
         }
     }).catch(console.error);
 }
@@ -179,9 +180,9 @@ function start() {
             webshopManager: props.webshopManager,
             disabledProducts: disabledProducts.value,
         }),
-    })).catch(console.error);
+    })).catch(reportCaughtException('browser.navigation.present'));
 
     // Save disabled products in database
-    props.webshopManager.settings.set('disabledProducts', disabledProducts.value.map(p => p.id)).catch(console.error);
+    props.webshopManager.settings.set('disabledProducts', disabledProducts.value.map(p => p.id)).catch(reportCaughtException('browser.dashboard.ticket_scanner_setup_view'));
 }
 </script>

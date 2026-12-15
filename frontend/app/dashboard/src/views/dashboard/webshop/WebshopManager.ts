@@ -1,5 +1,6 @@
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { EncodeMedium, ObjectData } from '@stamhoofd/common-encoding';
+import { reportException } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
@@ -164,7 +165,10 @@ export class WebshopManager {
         // Clone data and keep references
         this.context.organization!.webshops.find(w => w.id === this.preview.id)?.deepSet(webshop);
         this.updatePreview(webshop);
-        new OrganizationManager(this.context).save().catch(console.error);
+        new OrganizationManager(this.context).save().catch((e) => {
+            void reportException('browser.dashboard.webshop_save', e);
+            console.error(e);
+        });
 
         try {
             await this.saveToDatabase(webshop);
@@ -195,7 +199,10 @@ export class WebshopManager {
      * Load the webshop without blocking.
      */
     backgroundReloadWebshop() {
-        this.loadWebshop(false).catch(console.error);
+        this.loadWebshop(false).catch((e) => {
+            void reportException('browser.dashboard.webshop_reload', e);
+            console.error(e);
+        });
     }
 
     async saveToDatabase(webshop: PrivateWebshop) {

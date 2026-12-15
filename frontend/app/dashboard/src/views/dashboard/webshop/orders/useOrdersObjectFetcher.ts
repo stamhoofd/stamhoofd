@@ -1,3 +1,4 @@
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import type { ObjectFetcher } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
@@ -77,7 +78,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 return;
             }
 
-            this.loadFromInternet().catch(console.error);
+            this.loadFromInternet().catch(reportCaughtException('browser.dashboard.use_orders_object_fetcher'));
         },
         async loadFromInternet() {
             if (this.internetPromise) {

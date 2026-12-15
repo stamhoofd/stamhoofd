@@ -27,6 +27,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -62,7 +63,7 @@ function editProduct() {
         emits('patch', patch);
 
         // TODO: if webshop is saveable: also save it. But maybe that should not happen here but in a special type of emit?
-    } }).setDisplayStyle('popup')).catch(console.error);
+    } }).setDisplayStyle('popup')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function moveUp() {
@@ -200,13 +201,13 @@ function showContextMenu(event: MouseEvent) {
                 destructive: true,
                 icon: 'trash',
                 action: () => {
-                    doDelete().catch(console.error);
+                    doDelete().catch(reportCaughtException('browser.dashboard.product_row'));
                     return true;
                 },
             }),
         ],
     ]);
-    menu.show({ clickEvent: event }).catch(console.error);
+    menu.show({ clickEvent: event }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 </script>
 

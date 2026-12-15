@@ -26,6 +26,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { ContextMenu, ContextMenuItem } from '@stamhoofd/components/overlays/ContextMenu.ts';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
@@ -87,7 +88,7 @@ function openMenu(clickEvent: MouseEvent) {
                 name: $t('%Ob'),
                 disabled: !hasWrite.value,
                 action: () => {
-                    openTicket().catch(console.error);
+                    openTicket().catch(reportCaughtException('browser.dashboard.ticket_row'));
                     return true;
                 },
             }),
@@ -99,14 +100,14 @@ function openMenu(clickEvent: MouseEvent) {
             new ContextMenuItem({
                 name: $t('%1JW'),
                 action: () => {
-                    download().catch(console.error);
+                    download().catch(reportCaughtException('browser.dashboard.ticket_row'));
                     return true;
                 },
                 icon: 'download',
             }),
         ],
     ]);
-    contextMenu.show({ clickEvent }).catch(console.error);
+    contextMenu.show({ clickEvent }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 
 function markAs(event: MouseEvent) {
@@ -115,7 +116,7 @@ function markAs(event: MouseEvent) {
     }
     const el: HTMLElement = (event.currentTarget as HTMLElement).querySelector('.right') ?? event.currentTarget as HTMLElement;
     const contextMenu = getMarkAsMenu();
-    contextMenu.show({ button: el, xPlacement: 'left' }).catch(console.error);
+    contextMenu.show({ button: el, xPlacement: 'left' }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 
 function getMarkAsMenu() {
@@ -130,7 +131,7 @@ function getMarkAsMenu() {
                         secret: props.ticket.secret, // needed for lookups
                         scannedAt: new Date(),
                         scannedBy: context.value.user?.firstName ?? null,
-                    })).catch(console.error);
+                    })).catch(reportCaughtException('browser.dashboard.ticket_row'));
                     return true;
                 },
             }),
@@ -143,7 +144,7 @@ function getMarkAsMenu() {
                         secret: props.ticket.secret, // needed for lookups
                         scannedAt: null,
                         scannedBy: null,
-                    })).catch(console.error);
+                    })).catch(reportCaughtException('browser.dashboard.ticket_row'));
                     return true;
                 },
             }),

@@ -91,6 +91,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { useAppContext } from '@stamhoofd/components/context/appContext.ts';
@@ -191,7 +192,7 @@ function switchPeriod(event: MouseEvent) {
         const endYear = p.endDate.getFullYear();
 
         return props.year >= startYear && props.year <= endYear;
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.dashboard.choose_document_template_group'));
 }
 
 function filterGroup(group: Group): boolean {
@@ -224,7 +225,7 @@ async function selectGroup(group: Group) {
 }
 
 onMounted(() => {
-    load().catch(console.error);
+    load().catch(reportCaughtException('browser.dashboard.choose_document_template_group'));
 });
 
 async function load() {

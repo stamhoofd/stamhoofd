@@ -41,6 +41,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -85,7 +86,7 @@ function addOnSiteMethod() {
         },
     })
         .setDisplayStyle('popup'))
-        .catch(console.error);
+        .catch(reportCaughtException('browser.navigation.present'));
 }
 
 function addTakeoutMethod() {
@@ -108,7 +109,7 @@ function addTakeoutMethod() {
         },
     })
         .setDisplayStyle('popup'))
-        .catch(console.error);
+        .catch(reportCaughtException('browser.navigation.present'));
 }
 
 function addDeliveryMethod() {
@@ -128,7 +129,7 @@ function addDeliveryMethod() {
             addPatch(p.patch(patch));
         },
     }).setDisplayStyle('popup'),
-    ).catch(console.error);
+    ).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function editCheckoutMethod(checkoutMethod: CheckoutMethod) {
@@ -143,7 +144,7 @@ function editCheckoutMethod(checkoutMethod: CheckoutMethod) {
                     addPatch(patch);
                 },
             }).setDisplayStyle('popup'),
-        ).catch(console.error); ;
+        ).catch(reportCaughtException('browser.navigation.present')); ;
     } else {
         present(
             AsyncComponent(() => import('./locations/EditDeliveryMethodView.vue'), {
@@ -155,7 +156,7 @@ function editCheckoutMethod(checkoutMethod: CheckoutMethod) {
                     addPatch(patch);
                 },
             }).setDisplayStyle('popup'),
-        ).catch(console.error);
+        ).catch(reportCaughtException('browser.navigation.present'));
     }
 }
 

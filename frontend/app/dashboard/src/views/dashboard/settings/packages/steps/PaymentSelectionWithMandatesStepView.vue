@@ -146,6 +146,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { SimpleError } from '@stamhoofd/common-errors';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -276,7 +277,7 @@ watch(realCreateMandate, (n, old) => {
     }
 
     Request.cancelAll(loadProFormaBag);
-    loadProForma().catch(console.error);
+    loadProForma().catch(reportCaughtException('browser.dashboard.payment_selection_with_mandates_step_view'));
 }, { immediate: true });
 
 async function loadProForma() {

@@ -53,6 +53,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { Request } from '@stamhoofd/common-networking';
 import { useDismiss, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -358,7 +359,7 @@ function validateQR(result: string) {
     checkingTicket.value = true;
     checkTicket(result).then(() => {
         checkingTicket.value = false;
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.dashboard.ticket_scanner_view'));
 }
 
 function stopStream() {
@@ -567,7 +568,7 @@ function alreadyScannedTicket(ticket: TicketPrivate, order: Order) {
         ticket,
         order,
         openTicketHandler: createTicketPresenter(props.webshopManager),
-    })).catch(console.error);
+    })).catch(reportCaughtException('browser.navigation.show'));
 }
 
 function validTicket(ticket: TicketPrivate, order: PrivateOrder) {
@@ -581,7 +582,7 @@ function validTicket(ticket: TicketPrivate, order: PrivateOrder) {
         ticket,
         order,
         openTicketHandler: createTicketPresenter(props.webshopManager),
-    })).catch(console.error);
+    })).catch(reportCaughtException('browser.navigation.show'));
 }
 
 function canceledTicket() {
@@ -777,11 +778,11 @@ onActivated(() => {
     updateCurrentDateInterval.value = window.setInterval(() => {
         currentDate.value = new Date();
         if (!isLoading.value) {
-            updateTickets().catch(console.error);
+            updateTickets().catch(reportCaughtException('browser.dashboard.ticket_scanner_view'));
         }
     }, 1000 * 30);
 
-    updateTickets().catch(console.error);
+    updateTickets().catch(reportCaughtException('browser.dashboard.ticket_scanner_view'));
 });
 
 onBeforeUnmount(() => stopScanning());

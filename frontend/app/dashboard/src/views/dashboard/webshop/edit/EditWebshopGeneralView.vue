@@ -236,6 +236,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
@@ -533,7 +534,7 @@ const type = computed({
                     ticketType.value = list[0].value;
                 }
             }
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.dashboard.edit_webshop_general_view'));
     },
 });
 
@@ -702,8 +703,9 @@ async function loadStripeAccounts() {
         // todo: use watch instead?
         nextTick(() => {
             setDefaultSelection();
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.dashboard.edit_webshop_general_view'));
     } catch (e) {
+        reportBrowserException('browser.dashboard.edit_webshop_general_view', e);
         console.error(e);
     }
 }
@@ -743,7 +745,7 @@ function getEnableErrorMessage(paymentMethod: PaymentMethod): string | undefined
 }
 
 // on created
-loadStripeAccounts().catch(console.error);
+loadStripeAccounts().catch(reportCaughtException('browser.dashboard.edit_webshop_general_view'));
 
 function getPaymentMethod(method: PaymentMethod) {
     return config.value.paymentMethods.includes(method);

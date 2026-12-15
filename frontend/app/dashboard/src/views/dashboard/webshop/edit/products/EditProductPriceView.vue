@@ -14,6 +14,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { useDismiss } from '@stamhoofd/browser-navigation';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
@@ -89,7 +90,7 @@ async function save() {
         }
     }
     props.saveHandler(patch.value);
-    dismiss({ force: true })?.catch(console.error);
+    dismiss({ force: true })?.catch(reportCaughtException('browser.navigation.dismiss'));
 }
 
 async function deleteMe() {
@@ -98,7 +99,7 @@ async function deleteMe() {
         return;
     }
     props.saveHandler(p);
-    dismiss({ force: true })?.catch(console.error);
+    dismiss({ force: true })?.catch(reportCaughtException('browser.navigation.dismiss'));
 }
 
 async function shouldNavigateAway() {

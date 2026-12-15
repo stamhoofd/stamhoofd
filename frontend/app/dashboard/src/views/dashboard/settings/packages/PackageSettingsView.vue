@@ -80,6 +80,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { ComponentWithProperties, useDismiss, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import LoadingViewTransition from '@stamhoofd/components/containers/LoadingViewTransition.vue';
@@ -334,6 +335,7 @@ function getUpdatedPackages() {
 
             packages.push(pp);
         } catch (e) {
+            reportBrowserException('browser.dashboard.package_settings_view', e);
             console.error(e);
         }
     }
@@ -348,7 +350,7 @@ async function stopTrial(pack: SelectablePackage) {
         return;
     }
     // Activate trial if possible (otherwise go to confirm)
-    deactivatePackage.deactivate(pack.package, $t('%1M2')).catch(console.error);
+    deactivatePackage.deactivate(pack.package, $t('%1M2')).catch(reportCaughtException('browser.dashboard.package_settings_view'));
 }
 
 const activatePackages = useActivatePackages();

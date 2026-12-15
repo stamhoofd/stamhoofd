@@ -1,3 +1,4 @@
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { usePresent } from '@stamhoofd/browser-navigation';
@@ -118,6 +119,7 @@ export function useGroupActions(saveHandler?: (patch: PatchableArrayAutoEncoder<
             try {
                 await save([OrganizationRegistrationPeriod.patch({ id: props.period.id, settings })], [props.period]);
             } catch (e) {
+                reportBrowserException('browser.dashboard.use_group_actions', e);
                 console.error(e);
                 Toast.fromError(e).show();
             }
@@ -153,6 +155,7 @@ export function useGroupActions(saveHandler?: (patch: PatchableArrayAutoEncoder<
                     }),
                 ], [props.period]);
             } catch (e) {
+                reportBrowserException('browser.dashboard.use_group_actions', e);
                 console.error(e);
                 Toast.fromError(e).show();
                 return;
@@ -212,6 +215,7 @@ export function useGroupActions(saveHandler?: (patch: PatchableArrayAutoEncoder<
                 // order is important here
                 await save([otherPeriodPatch, periodPatch], [props.period, otherPeriod]);
             } catch (e) {
+                reportBrowserException('browser.dashboard.use_group_actions', e);
                 console.error(e);
                 Toast.fromError(e).show();
                 return;
@@ -263,6 +267,7 @@ export function useGroupActions(saveHandler?: (patch: PatchableArrayAutoEncoder<
             try {
                 await save([periodPatch], [props.period]);
             } catch (e) {
+                reportBrowserException('browser.dashboard.use_group_actions', e);
                 console.error(e);
                 Toast.fromError(e).show();
                 return;
@@ -307,6 +312,7 @@ export function useGroupActions(saveHandler?: (patch: PatchableArrayAutoEncoder<
             try {
                 await save([periodPatch], [props.period]);
             } catch (e) {
+                reportBrowserException('browser.dashboard.use_group_actions', e);
                 console.error(e);
                 Toast.fromError(e).show();
                 return false;
@@ -354,6 +360,7 @@ export function useGroupActions(saveHandler?: (patch: PatchableArrayAutoEncoder<
             try {
                 await save([periodPatch], [props.period]);
             } catch (e) {
+                reportBrowserException('browser.dashboard.use_group_actions', e);
                 console.error(e);
                 Toast.fromError(e).show();
                 return false;
@@ -385,6 +392,7 @@ export function useGroupActions(saveHandler?: (patch: PatchableArrayAutoEncoder<
             try {
                 await save([periodPatch], [props.period]);
             } catch (e) {
+                reportBrowserException('browser.dashboard.use_group_actions', e);
                 console.error(e);
                 Toast.fromError(e).show();
                 return false;
@@ -413,7 +421,7 @@ export function useGroupActions(saveHandler?: (patch: PatchableArrayAutoEncoder<
                     name: c.getName(p),
                     rightText: c.groupIds.length + '',
                     action: () => {
-                        moveToOtherPeriod(p, c).catch(console.error);
+                        moveToOtherPeriod(p, c).catch(reportCaughtException('browser.dashboard.use_group_actions'));
                         return true;
                     },
                 }));
@@ -425,7 +433,7 @@ export function useGroupActions(saveHandler?: (patch: PatchableArrayAutoEncoder<
                             name: c.getName(p),
                             rightText: c.groupIds.length + '',
                             action: () => {
-                                moveToOtherPeriod(p, c).catch(console.error);
+                                moveToOtherPeriod(p, c).catch(reportCaughtException('browser.dashboard.use_group_actions'));
                                 return true;
                             },
                         }),
@@ -451,7 +459,7 @@ export function useGroupActions(saveHandler?: (patch: PatchableArrayAutoEncoder<
                         name: $t('%f9'),
                         icon: 'edit',
                         action: () => {
-                            editGroup().catch(console.error);
+                            editGroup().catch(reportCaughtException('browser.dashboard.use_group_actions'));
                             return true;
                         },
                     }),

@@ -58,6 +58,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
@@ -208,12 +209,12 @@ onMounted(() => {
         }
     }
 
-    reloadPayableBalance().catch(console.error);
+    reloadPayableBalance().catch(reportCaughtException('browser.dashboard.balance_selection_step_view'));
 });
 
 onActivated(() => {
     clean();
-    reloadPayableBalance().catch(console.error);
+    reloadPayableBalance().catch(reportCaughtException('browser.dashboard.balance_selection_step_view'));
 });
 
 const total = computed(() => {

@@ -46,6 +46,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { usePop } from '@stamhoofd/browser-navigation';
 import AddressInput from '@stamhoofd/components/inputs/AddressInput.vue';
@@ -102,7 +103,7 @@ async function save() {
     meta.checkoutMethods.addPatch(patchTakeoutMethod.value);
     p.meta = meta;
     props.saveHandler(p);
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 async function deleteMe() {
@@ -120,7 +121,7 @@ async function deleteMe() {
     meta.checkoutMethods.addDelete(props.takeoutMethod.id);
     p.meta = meta;
     props.saveHandler(p);
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 async function shouldNavigateAway() {

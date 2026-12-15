@@ -203,6 +203,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { usePop, usePresent, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
@@ -449,7 +450,7 @@ function openAssignment() {
                 description: m.importRegistrationResult.autoAssignedGroup.settings.name,
             }];
         }),
-    }).setDisplayStyle('popup')).catch(console.error);
+    }).setDisplayStyle('popup')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function openPriorityAssignedToGroup(group: Group) {
@@ -471,7 +472,7 @@ function openPriorityAssignedToGroup(group: Group) {
 
             return [];
         }),
-    }).setDisplayStyle('popup')).catch(console.error);
+    }).setDisplayStyle('popup')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function openMultipleGroups() {
@@ -489,7 +490,7 @@ function openMultipleGroups() {
                 description: matchingGroups.map(g => g.settings.name).join(', '),
             }];
         }),
-    }).setDisplayStyle('popup')).catch(console.error);
+    }).setDisplayStyle('popup')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function getParentDescription(parent: Parent): string[] {
@@ -671,7 +672,7 @@ function openResultView() {
                 description: description.join('\n'),
             };
         }),
-    }).setDisplayStyle('popup')).catch(console.error);
+    }).setDisplayStyle('popup')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 const draggableGroups = computed({
@@ -695,7 +696,7 @@ function openWithoutMatchingGroups() {
                 group: '/',
             }];
         }),
-    }).setDisplayStyle('popup')).catch(console.error);
+    }).setDisplayStyle('popup')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 async function goNext() {
@@ -721,15 +722,16 @@ async function goNext() {
             show(AsyncComponent(() => import('./ImportMembersErrorReportView.vue'), {
                 reports,
                 onNext: () => {
-                    pop()?.catch(console.error);
+                    pop()?.catch(reportCaughtException('browser.navigation.pop'));
                 },
-            })).catch(console.error);
+            })).catch(reportCaughtException('browser.navigation.show'));
         } else {
             new Toast($t('%19n'), 'success green').show();
-            navigate.dismiss({ force: true }).catch(console.error);
+            navigate.dismiss({ force: true }).catch(reportCaughtException('browser.dashboard.import_members_questions_view'));
         }
     } catch (e) {
         toast.hide();
+        reportBrowserException('browser.dashboard.import_members_questions_view', e);
         console.error(e);
         Toast.fromError(e).show();
     }

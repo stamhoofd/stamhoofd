@@ -256,6 +256,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { defineRoute, useNavigate } from '@stamhoofd/browser-navigation';
 import LoadingViewTransition from '@stamhoofd/components/containers/LoadingViewTransition.vue';
@@ -494,7 +495,7 @@ const canSyncSettlements = computed(() => {
     return isMembershipOrganizationAdmin.value && getFeatureFlag('settlements');
 });
 
-const balancePromise = updateBalance().catch(console.error);
+const balancePromise = updateBalance().catch(reportCaughtException('browser.dashboard.finances_view'));
 
 // Fetch balance
 async function updateBalance() {
@@ -515,7 +516,7 @@ async function updateBalance() {
 }
 
 useGlobalEventListener('payment-succeeded', async () => {
-    updateBalance().catch(console.error);
+    updateBalance().catch(reportCaughtException('browser.dashboard.finances_view'));
 });
 
 </script>

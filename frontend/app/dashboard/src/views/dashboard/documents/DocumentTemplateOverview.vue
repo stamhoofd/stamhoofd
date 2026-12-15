@@ -88,6 +88,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray, PatchMap } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
@@ -322,10 +323,10 @@ async function deleteTemplate() {
             owner: requestOwner,
         });
 
-        GlobalEventBus.sendEvent('document-template-deleted', props.template).catch(console.error);
+        GlobalEventBus.sendEvent('document-template-deleted', props.template).catch(reportCaughtException('browser.application.event_listener'));
         Toast.success($t('%1IW')).show();
 
-        pop({ force: true })?.catch(console.error);
+        pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
     } catch (e) {
         Toast.fromError(e).show();
     }
@@ -417,7 +418,7 @@ async function downloadXml() {
 function gotoRecordCategory(index: number) {
     if (index >= props.template.privateSettings.templateDefinition.exportFieldCategories.length) {
         const pendingToast = new Toast($t('%a8d'), 'spinner').setProgress(0).setHide(null).show();
-        downloadXml().catch(console.error).finally(() => {
+        downloadXml().catch(reportCaughtException('browser.dashboard.document_template_overview')).finally(() => {
             pendingToast.hide();
         });
         return;
@@ -438,10 +439,10 @@ function gotoRecordCategory(index: number) {
 
             const c = gotoRecordCategory(index + 1);
             if (!c) {
-                component.dismiss({ force: true }).catch(console.error);
+                component.dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));
                 return;
             }
-            component.show(c).catch(console.error);
+            component.show(c).catch(reportCaughtException('browser.navigation.show'));
         },
     });
 }

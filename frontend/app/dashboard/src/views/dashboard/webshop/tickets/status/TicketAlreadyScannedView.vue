@@ -49,6 +49,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { ComponentWithProperties, useCanPop, usePop, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { ColorHelper } from '@stamhoofd/components/ColorHelper.ts';
@@ -98,7 +99,7 @@ function viewTicket() {
         ],
         replace: 1,
         force: true,
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.show'));
 }
 </script>
 

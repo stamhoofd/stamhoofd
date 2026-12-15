@@ -1,3 +1,4 @@
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import type { usePresent } from '@stamhoofd/browser-navigation';
@@ -286,7 +287,7 @@ export class OrderActionBuilder {
             webshopManager: this.webshopManager,
             isNew: true,
         });
-        this.present(displayedComponent.setDisplayStyle('popup')).catch(console.error);
+        this.present(displayedComponent.setDisplayStyle('popup')).catch(reportCaughtException('browser.navigation.present'));
     }
 
     async editOrder(order: PrivateOrder, mode?: 'comments') {
@@ -295,14 +296,14 @@ export class OrderActionBuilder {
             webshopManager: this.webshopManager,
             mode,
         });
-        this.present(displayedComponent.setDisplayStyle('popup')).catch(console.error);
+        this.present(displayedComponent.setDisplayStyle('popup')).catch(reportCaughtException('browser.navigation.present'));
     }
 
     async sms(orders: PrivateOrder[]) {
         const displayedComponent = await LoadComponent(() => import(/* webpackChunkName: "SMSView" */ '@stamhoofd/components/views/SMSView.vue'), {
             customers: orders.map(o => o.data.customer),
         });
-        this.present(displayedComponent.setDisplayStyle('popup')).catch(console.error);
+        this.present(displayedComponent.setDisplayStyle('popup')).catch(reportCaughtException('browser.navigation.present'));
     }
 
     async openMail(selection: TableActionSelection<PrivateOrder>) {
@@ -519,7 +520,7 @@ export class OrderActionBuilder {
                     }
                 }
                 for (const payment of response.data) {
-                    GlobalEventBus.sendEvent('paymentPatch', payment).catch(console.error);
+                    GlobalEventBus.sendEvent('paymentPatch', payment).catch(reportCaughtException('browser.application.event_listener'));
                 }
                 new Toast($t('%Mb'), 'success').setHide(1000).show();
             } catch (e) {

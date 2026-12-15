@@ -1,3 +1,4 @@
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, EncodeMedium, ObjectData } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
@@ -189,12 +190,12 @@ export class WebshopOrdersRepo {
 
         // Patching orders can result in changed tickets. We'll need to pull those in.
         try {
-            this.tickets.fetchAllUpdated().catch(console.error);
+            this.tickets.fetchAllUpdated().catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
         } catch (e) {
             console.error(e);
         }
 
-        this.eventBus.sendEvent('fetched', patched).catch(console.error);
+        this.eventBus.sendEvent('fetched', patched).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
         return patched;
     }
 

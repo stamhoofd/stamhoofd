@@ -31,6 +31,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { usePop } from '@stamhoofd/browser-navigation';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
@@ -80,6 +81,6 @@ function formatDateRange(dateRange: ProductDateRange) {
 
 function selectProduct(product: Product) {
     props.saveHandler(product);
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 </script>

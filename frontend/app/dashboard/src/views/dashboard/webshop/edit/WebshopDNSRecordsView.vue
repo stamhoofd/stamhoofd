@@ -45,6 +45,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { useDismiss } from '@stamhoofd/browser-navigation';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
@@ -78,7 +79,7 @@ function skip() {
     if (!isComplete.value) {
         new Toast($t('%Zo0'), 'warning yellow').setHide(15 * 1000).show();
     }
-    dismiss().catch(console.error);
+    dismiss().catch(reportCaughtException('browser.navigation.dismiss'));
 }
 
 async function validate() {
@@ -98,15 +99,16 @@ async function validate() {
 
         saving.value = false;
 
-        props.webshopManager.updateWebshop(response.data).catch(console.error);
+        props.webshopManager.updateWebshop(response.data).catch(reportCaughtException('browser.dashboard.webshop_dnsrecords_view'));
 
         if (response.data.meta.domainActive) {
             new Toast($t('%ZoP'), 'success green').show();
-            dismiss({ force: true }).catch(console.error);
+            dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));
         } else {
             new Toast($t('%ZoE'), 'error red').show();
         }
     } catch (e) {
+        reportBrowserException('browser.dashboard.webshop_dns_records_view', e);
         console.error(e);
         errors.errorBox = new ErrorBox(e);
         saving.value = false;

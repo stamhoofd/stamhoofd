@@ -1,3 +1,4 @@
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
@@ -208,7 +209,7 @@ export class DiscountCodeActionBuilder {
                 }),
             ],
             modalDisplayStyle: 'popup',
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.dashboard.discount_code_action_builder'));
     }
 
     importDiscountCodes() {
@@ -220,7 +221,7 @@ export class DiscountCodeActionBuilder {
                 }),
             ],
             modalDisplayStyle: 'popup',
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.dashboard.discount_code_action_builder'));
     }
 
     editDiscountCode(discountCode: PrivateDiscountCode) {
@@ -234,7 +235,7 @@ export class DiscountCodeActionBuilder {
                 }),
             ],
             modalDisplayStyle: 'popup',
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.dashboard.discount_code_action_builder'));
     }
 
     duplicateOnce(discountCode: PrivateDiscountCode) {
@@ -250,7 +251,7 @@ export class DiscountCodeActionBuilder {
                 }),
             ],
             modalDisplayStyle: 'popup',
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.dashboard.discount_code_action_builder'));
     }
 
     async duplicateMultiple(discountCode: PrivateDiscountCode) {
@@ -302,7 +303,7 @@ export class DiscountCodeActionBuilder {
                 }),
             ],
             modalDisplayStyle: 'popup',
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.dashboard.discount_code_action_builder'));
     }
 
     async deleteDiscountCodes(discountCodes: PrivateDiscountCode[]) {

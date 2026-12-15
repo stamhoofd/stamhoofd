@@ -329,6 +329,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
 import { usePop, usePresent } from '@stamhoofd/browser-navigation';
@@ -383,7 +384,7 @@ const { hasNext, hasPrevious, goBack, goForward } = useBackForward('initialOrder
 const webshop = computed(() => props.webshopManager.webshop);
 const auth = useAuth();
 
-props.webshopManager.loadWebshopIfNeeded().catch(console.error);
+props.webshopManager.loadWebshopIfNeeded().catch(reportCaughtException('browser.dashboard.order_view'));
 
 const isMissingPayments = computed(() => order.value.payments.reduce((a, b) => a + b.price, 0) !== order.value.totalToPay);
 const didChangePrice = computed(() => order.value.balanceItems.flatMap(b => b.payments).length > 1 || isMissingPayments.value);
@@ -431,7 +432,7 @@ function openTickets() {
             }),
         ],
         modalDisplayStyle: 'popup',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function openPayment(payment: PrivatePayment) {
@@ -445,7 +446,7 @@ function openPayment(payment: PrivatePayment) {
             }),
         ],
         modalDisplayStyle: 'popup',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 const hasPaymentsWrite = computed(() => {
@@ -533,7 +534,7 @@ function showContextMenu(event: MouseEvent) {
             markedRowsAreSelected: true,
         } as TableActionSelection<PrivateOrderWithTickets>,
     });
-    present(displayedComponent.setDisplayStyle('overlay')).catch(console.error);
+    present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function markAs(event: MouseEvent) {
@@ -551,7 +552,7 @@ function markAs(event: MouseEvent) {
             markedRowsAreSelected: true,
         } as TableActionSelection<PrivateOrderWithTickets>,
     });
-    present(displayedComponent.setDisplayStyle('overlay')).catch(console.error);
+    present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function changePaymentStatus(event: TouchEvent | MouseEvent) {
@@ -571,11 +572,11 @@ function changePaymentStatus(event: TouchEvent | MouseEvent) {
             markedRowsAreSelected: true,
         } as TableActionSelection<PrivateOrderWithTickets>,
     });
-    present(displayedComponent.setDisplayStyle('overlay')).catch(console.error);
+    present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function editComments() {
-    actionBuilder.editOrder(order.value, 'comments').catch(console.error);
+    actionBuilder.editOrder(order.value, 'comments').catch(reportCaughtException('browser.dashboard.order_view'));
 }
 
 async function onOrdersDeleted(orders: PrivateOrder[]): Promise<void> {
@@ -622,6 +623,7 @@ function recheckTickets() {
             order.value.tickets = tickets;
             loadingTickets.value = false;
         }).catch((e) => {
+            reportBrowserException('browser.dashboard.order_view', e);
             console.error(e);
             loadingTickets.value = false;
         }).finally(() => {
@@ -708,6 +710,6 @@ function createPayment() {
     present({
         components: [component],
         modalDisplayStyle: 'popup',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 </script>

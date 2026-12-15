@@ -52,6 +52,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, PatchableArray } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -132,7 +133,7 @@ function addProduct() {
         addPatch(p.patch(patch));
 
         // TODO: if webshop is saveable: also save it. But maybe that should not happen here but in a special type of emit?
-    } }).setDisplayStyle('popup')).catch(console.error);
+    } }).setDisplayStyle('popup')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function addCategoryPatch(patch: AutoEncoderPatchType<Category>) {
@@ -167,7 +168,7 @@ function addPatch(patch: AutoEncoderPatchType<PrivateWebshop>) {
 
 function save() {
     props.saveHandler(patch.value);
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 async function deleteMe() {
@@ -186,7 +187,7 @@ async function deleteMe() {
         p.products.addDelete(id);
     }
     props.saveHandler(p);
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 function moveProductUp(product: Product) {

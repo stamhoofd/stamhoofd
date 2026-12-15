@@ -72,6 +72,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { usePresent, useShow } from '@stamhoofd/browser-navigation';
@@ -138,7 +139,7 @@ function addDiscount() {
             }),
         ],
         modalDisplayStyle: 'popup',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function editDiscount(discount: Discount) {
@@ -154,7 +155,7 @@ function editDiscount(discount: Discount) {
             }),
         ],
         modalDisplayStyle: 'popup',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function openDiscountCodes() {
@@ -165,7 +166,7 @@ function openDiscountCodes() {
             }),
         ],
         adjustHistory: false,
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.show'));
 }
 
 defineExpose({

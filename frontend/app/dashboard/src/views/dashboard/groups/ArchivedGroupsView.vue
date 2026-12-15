@@ -36,6 +36,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { Request } from '@stamhoofd/common-networking';
 import { ComponentWithProperties, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -56,7 +57,7 @@ const loadingGroups = ref(true);
 const groups = shallowRef<Group[]>([]);
 const title = 'Leden archief';
 
-onMounted(() => load().catch(console.error));
+onMounted(() => load().catch(reportCaughtException('browser.dashboard.archived_groups_view')));
 onBeforeUnmount(() => Request.cancelAll(requestOwner));
 
 async function load() {

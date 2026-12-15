@@ -17,6 +17,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { VersionBox } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
@@ -92,7 +93,7 @@ function showContextMenu(event: MouseEvent) {
             }),
         ],
     ]);
-    menu.show({ clickEvent: event }).catch(console.error);
+    menu.show({ clickEvent: event }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 
 function addOption() {
@@ -107,7 +108,7 @@ function addOption() {
         emits('patch', product);
 
         // TODO: if webshop is saveable: also save it. But maybe that should not happen here but in a special type of emit?
-    } }).setDisplayStyle('sheet')).catch(console.error);
+    } }).setDisplayStyle('sheet')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function editOptionMenu() {
@@ -118,7 +119,7 @@ function editOptionMenu() {
         saveHandler: (patch: AutoEncoderPatchType<Product>) => {
             emits('patch', patch);
             // TODO: if webshop is saveable: also save it. But maybe that should not happen here but in a special type of emit?
-        } }).setDisplayStyle('popup')).catch(console.error);
+        } }).setDisplayStyle('popup')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function addOptionMenuPatch(patch: AutoEncoderPatchType<OptionMenu>) {

@@ -38,6 +38,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import GroupAvatar from '@stamhoofd/components/GroupAvatar.vue';
@@ -77,7 +78,7 @@ const allCategories = computed(() => props.period.getCategoryTree({
 const owner = useRequestOwner();
 const patchOrganizationPeriod = usePatchOrganizationPeriod();
 
-load().catch(console.error);
+load().catch(reportCaughtException('browser.dashboard.group_trash_view'));
 
 function formatDate(date: Date) {
     return Formatter.dateTime(date);
@@ -117,13 +118,13 @@ async function restoreGroup(event: TouchEvent | MouseEvent | undefined, group: G
                 name: cat.settings.name,
                 rightText: cat.groupIds.length + '',
                 action: () => {
-                    restoreTo(group, cat).catch(console.error);
+                    restoreTo(group, cat).catch(reportCaughtException('browser.dashboard.group_trash_view'));
                     return true;
                 },
             }),
         ),
     ]);
-    menu.show({ clickEvent: event }).catch(console.error);
+    menu.show({ clickEvent: event }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 
 async function restoreTo(group: Group, cat: GroupCategoryTree) {
@@ -166,6 +167,6 @@ async function restoreTo(group: Group, cat: GroupCategoryTree) {
         Toast.fromError(e).show();
     }
 
-    load().catch(console.error);
+    load().catch(reportCaughtException('browser.dashboard.group_trash_view'));
 }
 </script>

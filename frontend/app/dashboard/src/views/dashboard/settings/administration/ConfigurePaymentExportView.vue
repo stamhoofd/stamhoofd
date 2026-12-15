@@ -180,6 +180,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
@@ -369,7 +370,7 @@ onMounted(() => {
     methods.value = sortedPaymentMethods.value.slice();
     buildSuggestions();
     selectSuggestion(dateRangeSuggestions.value[0]!);
-    loadStripeAccounts().catch(console.error);
+    loadStripeAccounts().catch(reportCaughtException('browser.dashboard.configure_payment_export_view'));
 });
 onBeforeUnmount(() => Request.cancelAll(requestOwner));
 
@@ -431,6 +432,7 @@ async function loadStripeAccounts() {
         stripeAccounts.value = response.data;
         providers.value = allPaymentProviders.value.slice();
     } catch (e) {
+        reportBrowserException('browser.dashboard.configure_payment_export_view', e);
         console.error(e);
     }
     loadingStripeAccounts.value = false;

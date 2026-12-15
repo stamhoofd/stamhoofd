@@ -12,6 +12,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import Dropdown from '@stamhoofd/components/inputs/Dropdown.vue';
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
@@ -27,7 +28,7 @@ const organizationManager = useOrganizationManager();
 const owner = useRequestOwner();
 
 // Load groups
-organizationManager.value.loadPeriods(false, false, owner).catch(console.error);
+organizationManager.value.loadPeriods(false, false, owner).catch(reportCaughtException('browser.dashboard.registration_period_selector'));
 
 const periods = computed(() => {
     const periods = organizationManager.value.organization.periods?.organizationPeriods;

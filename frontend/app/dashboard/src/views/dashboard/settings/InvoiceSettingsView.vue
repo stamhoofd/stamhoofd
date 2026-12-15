@@ -77,6 +77,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { SimpleErrors } from '@stamhoofd/common-errors';
 import { useDismiss } from '@stamhoofd/browser-navigation';
 import EmailInput from '@stamhoofd/components/inputs/EmailInput.vue';
@@ -298,7 +299,7 @@ async function save() {
         await patchOrganization(organizationPatch.value);
         resetPatch();
         Toast.success($t('%HA')).show();
-        dismiss({ force: true }).catch(console.error);
+        dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));
     } catch (e) {
         errors.errorBox = new ErrorBox(e);
     }

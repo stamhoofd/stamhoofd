@@ -190,6 +190,7 @@
     </SaveView>
 </template>
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray, patchContainsChanges } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, NavigationController, useDismiss, usePresent } from '@stamhoofd/browser-navigation';
@@ -644,7 +645,7 @@ async function save() {
         }
         patchOrder.value = PrivateOrder.patch({});
         answersClone.value = order.data.fieldAnswers.map(f => f.clone());
-        dismiss({ force: true }).catch(console.error);
+        dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));
     } catch (e) {
         saving.value = false;
         errors.errorBox = new ErrorBox(e);
@@ -677,7 +678,7 @@ async function addProduct() {
                 patchOrder.value = patchOrder.value.patch({ data: clone });
             },
         }),
-    }).setDisplayStyle('sheet')).catch(console.error);
+    }).setDisplayStyle('sheet')).catch(reportCaughtException('browser.navigation.present'));
 }
 
 async function editCartItem(cartItem: CartItem) {
@@ -723,7 +724,7 @@ async function editCartItem(cartItem: CartItem) {
             }),
         ],
         modalDisplayStyle: 'sheet',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 async function deleteItem(cartItem: CartItem) {

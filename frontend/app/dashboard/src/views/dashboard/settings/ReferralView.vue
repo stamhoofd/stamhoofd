@@ -130,6 +130,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import LoadingViewTransition from '@stamhoofd/components/containers/LoadingViewTransition.vue';
@@ -176,6 +177,7 @@ async function downloadQR() {
         anchor.download = 'qr-code.png';
         anchor.click();
     } catch (e) {
+        reportBrowserException('browser.dashboard.referral_view', e);
         console.error(e);
     }
 }
@@ -191,6 +193,7 @@ async function loadCode() {
         response.data.usedCodes.sort((a, b) => Sorter.byDateValue(b.createdAt, a.createdAt));
         status.value = response.data;
     } catch (e) {
+        reportBrowserException('browser.dashboard.referral_view', e);
         console.error(e);
         Toast.fromError(e).show();
     }
@@ -200,5 +203,5 @@ function openFacebookShare() {
     window.open('https://www.facebook.com/sharer/sharer.php?u=https://' + LocalizedDomains.marketing + '&quote=' + encodeURIComponent(referralText), 'pop', 'width=600, height=400, scrollbars=no');
 }
 
-loadCode().catch(console.error);
+loadCode().catch(reportCaughtException('browser.dashboard.referral_view'));
 </script>

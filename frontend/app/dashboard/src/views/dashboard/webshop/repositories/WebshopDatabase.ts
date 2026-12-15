@@ -1,3 +1,4 @@
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { Version } from '@stamhoofd/structures';
@@ -74,7 +75,7 @@ export class WebshopDatabase {
                 }
 
                 // Try to delete this database if something goes wrong
-                this.delete().catch(console.error);
+                this.delete().catch(reportCaughtException('browser.dashboard.webshop_database'));
 
                 resolved = true;
                 reject(new SimpleError({

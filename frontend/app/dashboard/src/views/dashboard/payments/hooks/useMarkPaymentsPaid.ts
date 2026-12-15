@@ -1,3 +1,4 @@
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, deepSetArray, PatchableArray } from '@stamhoofd/common-encoding';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
@@ -68,7 +69,7 @@ async function markPaymentsPaid(context: SessionContext, payments: PaymentGenera
             new Toast($t('%Mb'), 'success').setHide(3000).show();
 
             for (const payment of response.data) {
-                GlobalEventBus.sendEvent('paymentPatch', payment).catch(console.error);
+                GlobalEventBus.sendEvent('paymentPatch', payment).catch(reportCaughtException('browser.application.event_listener'));
             }
         } catch (e) {
             Toast.fromError(e).show();

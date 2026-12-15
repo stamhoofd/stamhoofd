@@ -85,6 +85,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
@@ -147,7 +148,7 @@ const errors = useErrors({ validator: props.validator });
 const present = usePresent();
 const navigate = useNavigate();
 
-loadStripeAccounts().catch(console.error);
+loadStripeAccounts().catch(reportCaughtException('browser.dashboard.edit_payment_methods_box'));
 
 if (props.validator) {
     useValidation(props.validator, async () => {
@@ -231,8 +232,9 @@ async function loadStripeAccounts() {
 
         nextTick().finally(() => {
             setDefaultSelection();
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.dashboard.edit_payment_methods_box'));
     } catch (e) {
+        reportBrowserException('browser.dashboard.edit_payment_methods_box', e);
         console.error(e);
         new Toast($t('%JQ'), 'error red').show();
     }
@@ -278,7 +280,7 @@ const stripeAccountId = computed({
         // Clear all unsupported payment methods
         nextTick().finally(() => {
             clean();
-        }).catch(console.error);
+        }).catch(reportCaughtException('browser.dashboard.edit_payment_methods_box'));
     },
 });
 
@@ -432,7 +434,7 @@ function setPaymentMethod(method: PaymentMethod, enabled: boolean, force = false
             const toast = new Toast(errorMessage, 'error red');
 
             toast.setButton(new ToastButton('Open instellingen', () => {
-                navigate(Routes.Settings).catch(console.error);
+                navigate(Routes.Settings).catch(reportCaughtException('browser.dashboard.edit_payment_methods_box'));
             }, 'settings'));
 
             toast.setHide(15 * 1000).show();
@@ -454,7 +456,7 @@ function setPaymentMethod(method: PaymentMethod, enabled: boolean, force = false
 
     if (enabled && method === PaymentMethod.Transfer) {
         // Open dialog
-        editPaymentMethodSettings(method).catch(console.error);
+        editPaymentMethodSettings(method).catch(reportCaughtException('browser.dashboard.edit_payment_methods_box'));
     }
 }
 
@@ -530,7 +532,7 @@ const enableMandates = computed({
                         enableMandates,
                     }));
                 }
-            }).catch(console.error);
+            }).catch(reportCaughtException('browser.dashboard.edit_payment_methods_box'));
             return;
         }
         patchConfig(PaymentConfiguration.patch({

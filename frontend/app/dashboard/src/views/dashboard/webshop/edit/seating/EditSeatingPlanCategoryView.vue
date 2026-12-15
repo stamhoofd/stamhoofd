@@ -44,6 +44,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { usePop } from '@stamhoofd/browser-navigation';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
@@ -113,7 +114,7 @@ async function save() {
         return;
     }
     props.saveHandler(patchSeatingPlan.value);
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 const isSingle = computed(() => patchedSeatingPlan.value.categories.length <= 1);
@@ -130,7 +131,7 @@ async function deleteMe() {
     const p = SeatingPlan.patch({});
     p.categories.addDelete(props.category.id);
     props.saveHandler(p);
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 async function shouldNavigateAway() {

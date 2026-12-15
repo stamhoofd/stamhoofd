@@ -1,3 +1,4 @@
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { useGlobalEventListener } from '@stamhoofd/components/hooks/useGlobalEventListener';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
@@ -98,7 +99,7 @@ export function useOrganizationPackages(options?: {
 
     if (options?.onMounted) {
         onMounted(() => {
-            loadIfMissing().catch(console.error);
+            loadIfMissing().catch(reportCaughtException('browser.dashboard.use_organization_packages'));
         });
     }
 

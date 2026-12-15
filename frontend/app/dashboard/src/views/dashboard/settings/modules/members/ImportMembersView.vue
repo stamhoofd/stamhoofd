@@ -102,6 +102,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import type { PushOptions, ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -603,12 +604,12 @@ async function startImport(sheet: XLSX.WorkSheet, columns: MatchedColumn[], exis
     if (result.errors.length > 0) {
         showCallback(AsyncComponent(() => import('./ImportMembersErrorsView.vue'), {
             importErrors: result.errors,
-        })).catch(console.error);
+        })).catch(reportCaughtException('browser.dashboard.import_members_view'));
     } else {
         showCallback(AsyncComponent(() => import('./ImportMembersQuestionsView.vue'), {
             importMemberResults: result.data,
             period: period.value,
-        })).catch(console.error);
+        })).catch(reportCaughtException('browser.dashboard.import_members_view'));
     }
 }
 
@@ -625,7 +626,7 @@ async function goNext() {
         if (result.errors.length > 0) {
             show(AsyncComponent(() => import('./ImportMembersErrorsView.vue'), {
                 importErrors: result.errors,
-            })).catch(console.error);
+            })).catch(reportCaughtException('browser.navigation.show'));
         } else {
             // find equal members and possible equal members
             const results = await findExistingMembers(result.data);
@@ -637,7 +638,7 @@ async function goNext() {
                 const idColumnIndex = columns.value.find(c => c.matcher instanceof MemberIdColumnMatcher)?.index ?? 0;
                 show(AsyncComponent(() => import('./ImportMembersErrorsView.vue'), {
                     importErrors: notFoundResults.map(r => new ImportError(r.baseMemerData.row, idColumnIndex, $t('%Zbv', { id: r.baseMemerData.id ?? '' }))),
-                })).catch(console.error);
+                })).catch(reportCaughtException('browser.navigation.show'));
                 saving.value = false;
                 return;
             }

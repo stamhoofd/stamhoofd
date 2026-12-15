@@ -1,3 +1,4 @@
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { usePop } from '@stamhoofd/browser-navigation';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
@@ -79,7 +80,7 @@ export function useEditWebshop({ validate, afterSave, shouldDismiss, getProps }:
                 organizationManager.value.organization.webshops.push(preview);
 
                 // Save updated organization to cache
-                organizationManager.value.save().catch(console.error);
+                organizationManager.value.save().catch(reportCaughtException('browser.dashboard.use_edit_webshop'));
 
                 // Check if we have in memory full access to the webshop (we should)
                 // if not, we need to reload the user

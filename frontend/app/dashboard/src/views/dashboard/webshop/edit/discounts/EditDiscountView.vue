@@ -108,6 +108,7 @@
 </template>
 
 <script lang="ts" setup>
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-navigation';
@@ -212,7 +213,7 @@ function addRequirement() {
             }),
         ],
         modalDisplayStyle: 'popup',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function editRequirement(discountRequirement: DiscountRequirement) {
@@ -228,7 +229,7 @@ function editRequirement(discountRequirement: DiscountRequirement) {
             }),
         ],
         modalDisplayStyle: 'popup',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function addProductDiscount() {
@@ -257,7 +258,7 @@ function addProductDiscount() {
             }),
         ],
         modalDisplayStyle: 'popup',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 function editProductDiscount(productDiscount: ProductDiscountSettings) {
@@ -273,7 +274,7 @@ function editProductDiscount(productDiscount: ProductDiscountSettings) {
             }),
         ],
         modalDisplayStyle: 'popup',
-    }).catch(console.error);
+    }).catch(reportCaughtException('browser.navigation.present'));
 }
 
 async function save() {
@@ -284,7 +285,7 @@ async function save() {
     const p: PatchableArrayAutoEncoder<Discount> = new PatchableArray();
     p.addPatch(patchDiscount.value);
     props.saveHandler(p);
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 async function deleteMe() {
@@ -300,7 +301,7 @@ async function deleteMe() {
     const p: PatchableArrayAutoEncoder<Discount> = new PatchableArray();
     p.addDelete(props.discount.id);
     props.saveHandler(p);
-    pop({ force: true })?.catch(console.error);
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 async function shouldNavigateAway() {

@@ -141,6 +141,7 @@
 </template>
 
 <script setup lang="ts">
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { Request } from '@stamhoofd/common-networking';
 import { defineRoutes, useNavigate } from '@stamhoofd/browser-navigation';
 import CompanyRow from '@stamhoofd/components/companies/CompanyRow.vue';
@@ -177,11 +178,11 @@ const showPackages = computed(() => {
 });
 
 useGlobalEventListener('payment-succeeded', async () => {
-    reload().catch(console.error);
+    reload().catch(reportCaughtException('browser.dashboard.billing_settings_view'));
 });
 
 useVisibilityChange(() => {
-    reload().catch(console.error);
+    reload().catch(reportCaughtException('browser.dashboard.billing_settings_view'));
 });
 
 const balanceTotal = computed(() => BalanceItem.getOutstandingBalance(props.item.balanceItems.filter(b => b.isDue)).priceOpen);
