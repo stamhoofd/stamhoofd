@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { Column, Database } from '@stamhoofd/node-database';
 import { ApplicationLifecycle } from '@stamhoofd/node-application';
 import { startCrons, stopCrons, waitForCrons } from '@stamhoofd/crons';
@@ -57,6 +57,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
                 body: 'Failed to close the database connections',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });
+            await reportException('backend.shutdown', error);
         }
 
         // Should not be needed, but added for security as sometimes a promise hangs somewhere
@@ -79,6 +80,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
                 body: 'Shutdown failed',
                 attributes: { signal, errorType: errorDiagnostics(error).errorType },
             });
+            await reportException('backend.shutdown', error);
             await lifecycle.close().finally(() => process.exit(1));
         });
     };

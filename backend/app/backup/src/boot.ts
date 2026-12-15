@@ -1,6 +1,6 @@
 import { observeHttpServer } from '@stamhoofd/node-application/http-metrics';
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { waitForListening } from '@stamhoofd/node-application';
 import type { ApplicationLifecycle } from '@stamhoofd/node-application';
 import {
@@ -77,6 +77,7 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
                 body: 'Failed to stop HTTP server',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });
+            await reportException('backend.shutdown', error);
         }
 
         await waitForCrons();
@@ -99,6 +100,7 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
                 body: 'Shutdown failed',
                 attributes: { signal, errorType: errorDiagnostics(error).errorType },
             });
+            await reportException('backend.shutdown', error);
             await lifecycle.close().finally(() => process.exit(1));
         });
     };
