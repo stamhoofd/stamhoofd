@@ -169,6 +169,7 @@ async function createFilledMember(organization: Organization) {
     const balanceItem = await new BalanceItemFactory({
         organizationId: organization.id,
         memberId: member.id,
+        registrationId: registration.id,
         amount: 2,
         unitPrice: 15_00,
         pricePaid: 30_00,
@@ -245,34 +246,32 @@ async function createFilledMember(organization: Organization) {
     document.data.fieldAnswers = answers(fileAnswer(files.document));
     await document.save();
 
-    return { member, ownAccount, parentAccount, files };
+    return { member, ownAccount, parentAccount, files, balanceItem };
 }
 
 /**
  * Every row that held personal data of the member, as stored in the database.
  */
-async function getStoredRows(memberId: string) {
+async function getStoredRows(memberId: string, balanceItemIds: string[]) {
     const rows: unknown[] = [];
     for (const [table, column] of [
         ['members', 'id'],
         ['registrations', 'memberId'],
         ['merged_members', 'mergedToId'],
         ['email_recipients', 'memberId'],
-        ['balance_items', 'memberId'],
         ['audit_logs', 'objectId'],
     ] as const) {
         rows.push(...(await SQL.select().from(table).where(column, memberId).fetch()));
     }
-    const balanceItemIds = (await BalanceItem.select('id').where('memberId', memberId).fetch()).map(
-        (item) => item.id,
-    );
+    // By id: anonymizing removes the link between the balance items and the member
+    rows.push(...(await SQL.select().from('balance_items').where('id', balanceItemIds).fetch()));
     rows.push(...(await SQL.select().from('audit_logs').where('objectId', balanceItemIds).fetch()));
     rows.push(...(await SQL.select().from('notifications').fetch()));
     return JSON.stringify(rows);
 }
 
-async function getBookkeeping(memberId: string) {
-    const items = await BalanceItem.select().where('memberId', memberId).fetch();
+async function getBookkeeping(balanceItemIds: string[]) {
+    const items = await BalanceItem.select().where('id', balanceItemIds).fetch();
     return items.map((item) => ({
         id: item.id,
         amount: item.amount,
@@ -280,6 +279,8 @@ async function getBookkeeping(memberId: string) {
         pricePaid: item.pricePaid,
         priceOpen: item.priceOpen,
         status: item.status,
+        organizationId: item.organizationId,
+        relations: [...item.relations.keys()],
     }));
 }
 
@@ -294,12 +295,12 @@ describe('DataRetentionMemberAnonymizer', () => {
 
     test('No personal data of the member remains in any row that held it', async () => {
         const organization = await new OrganizationFactory({}).create();
-        const { member } = await createFilledMember(organization);
-        expect(await getStoredRows(member.id)).toContain(MARK);
+        const { member, balanceItem } = await createFilledMember(organization);
+        expect(await getStoredRows(member.id, [balanceItem.id])).toContain(MARK);
 
         await DataRetentionMemberAnonymizer.anonymize(member.id);
 
-        const stored = await getStoredRows(member.id);
+        const stored = await getStoredRows(member.id, [balanceItem.id]);
         expect(stored).not.toContain(MARK);
         expect(stored).not.toContain('2010-05-05');
 
@@ -327,7 +328,7 @@ describe('DataRetentionMemberAnonymizer', () => {
 
     test('A member that a restored backup brought back is anonymized again', async () => {
         const organization = await new OrganizationFactory({}).create();
-        const { member } = await createFilledMember(organization);
+        const { member, balanceItem } = await createFilledMember(organization);
         const backup = (await Member.getByID(member.id))!.details.clone();
 
         await DataRetentionMemberAnonymizer.anonymize(member.id);
@@ -340,23 +341,38 @@ describe('DataRetentionMemberAnonymizer', () => {
         restored.details = backup;
         restored.anonymizedAt = null;
         await restored.save();
-        expect(await getStoredRows(member.id)).toContain(MARK);
+        expect(await getStoredRows(member.id, [balanceItem.id])).toContain(MARK);
 
         await replayDeletionLog(new Date());
 
-        expect(await getStoredRows(member.id)).not.toContain(MARK);
+        expect(await getStoredRows(member.id, [balanceItem.id])).not.toContain(MARK);
         expect((await Member.getByID(member.id))!.anonymizedAt).toBeInstanceOf(Date);
     });
 
     test('The bookkeeping and the registrations stay the same', async () => {
         const organization = await new OrganizationFactory({}).create();
-        const { member } = await createFilledMember(organization);
-        const before = await getBookkeeping(member.id);
+        const { member, balanceItem } = await createFilledMember(organization);
+        const before = await getBookkeeping([balanceItem.id]);
 
         await DataRetentionMemberAnonymizer.anonymize(member.id);
 
-        expect(await getBookkeeping(member.id)).toEqual(before);
+        expect(await getBookkeeping([balanceItem.id])).toEqual(before);
         expect(await Registration.select().where('memberId', member.id).count()).toBe(1);
+    });
+
+    test('A balance item no longer leads to the member or its registration', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const { member, balanceItem } = await createFilledMember(organization);
+
+        await DataRetentionMemberAnonymizer.anonymize(member.id);
+
+        const reloaded = (await BalanceItem.getByID(balanceItem.id))!;
+        expect(reloaded.memberId).toBeNull();
+        expect(reloaded.registrationId).toBeNull();
+        expect(reloaded.relations.get(BalanceItemRelationType.Member)?.name.toString()).toBe(
+            'Geanonimiseerd lid',
+        );
+        expect(JSON.stringify(await SQL.select().from('balance_items').where('id', balanceItem.id).fetch())).not.toContain(member.id);
     });
 
     test('Uploaded files are deleted by the nightly cleanup, except the ones a document of the member still uses', async () => {
@@ -388,10 +404,10 @@ describe('DataRetentionMemberAnonymizer', () => {
 
     test('Anonymizing twice gives the same result', async () => {
         const organization = await new OrganizationFactory({}).create();
-        const { member } = await createFilledMember(organization);
+        const { member, balanceItem } = await createFilledMember(organization);
 
         await DataRetentionMemberAnonymizer.anonymize(member.id);
-        const first = await getStoredRows(member.id);
+        const first = await getStoredRows(member.id, [balanceItem.id]);
         const anonymizedAt = (await Member.getByID(member.id))!.anonymizedAt;
 
         await DataRetentionMemberAnonymizer.anonymize(member.id);
@@ -399,6 +415,6 @@ describe('DataRetentionMemberAnonymizer', () => {
         expect((await Member.getByID(member.id))!.anonymizedAt).toEqual(anonymizedAt);
         // Only updatedAt may differ
         const strip = (json: string) => json.replace(/"updatedAt":"[^"]*"/g, '');
-        expect(strip(await getStoredRows(member.id))).toEqual(strip(first));
+        expect(strip(await getStoredRows(member.id, [balanceItem.id]))).toEqual(strip(first));
     });
 });

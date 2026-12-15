@@ -39,7 +39,7 @@
                 </p>
             </STListItem>
 
-            <STListItem v-for="[type, relation] in patchedBalanceItem.relations" :key="type" :selectable="canOpenRelation(type)" @click="canOpenRelation(type) ? openRelation(type, relation) : undefined">
+            <STListItem v-for="[type, relation] in patchedBalanceItem.relations" :key="type" :selectable="canOpenRelation(type)" @click="canOpenRelation(type) ? openRelation(type) : undefined">
                 <h3 class="style-definition-label">
                     {{ getBalanceItemRelationTypeName(type) }}
                 </h3>
@@ -199,7 +199,7 @@ import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { usePop, usePresent, useShow } from '@stamhoofd/browser-navigation';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
-import type { BalanceItemRelation, Invoice } from '@stamhoofd/structures';
+import type { Invoice } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { BalanceItem, BalanceItemRelationType, BalanceItemStatus, BalanceItemWithPayments, getBalanceItemRelationTypeDescription, getBalanceItemRelationTypeName, getBalanceItemTypeName, InvoiceTypeHelper, LimitedFilteredRequest, PlatformFamily, SortItemDirection, UserWithMembers } from '@stamhoofd/structures';
 import { Formatter, Sorter } from '@stamhoofd/utility';
@@ -682,15 +682,17 @@ async function openInvoice(invoice: Invoice) {
 
 function canOpenRelation(type: BalanceItemRelationType) {
     if (type === BalanceItemRelationType.Member) {
-        return true;
+        // Deleting or anonymizing a member removes the link, but keeps the name on the relation
+        return patchedBalanceItem.value.memberId !== null;
     }
+    return false;
 }
 
 const showMember = useShowMember();
 
-function openRelation(type: BalanceItemRelationType, relation: BalanceItemRelation) {
-    if (type === BalanceItemRelationType.Member) {
-        return showMember(relation.id);
+function openRelation(type: BalanceItemRelationType) {
+    if (type === BalanceItemRelationType.Member && patchedBalanceItem.value.memberId) {
+        return showMember(patchedBalanceItem.value.memberId);
     }
 }
 

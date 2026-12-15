@@ -10,7 +10,10 @@
         </STNavigationBar>
 
         <main>
-            <h1 v-if="!isAnonymized" class="style-navigation-title with-icons">
+            <h1 v-if="isAnonymized" class="style-navigation-title anonymized-title">
+                {{ $t('Geanonimiseerd lid') }}
+            </h1>
+            <h1 v-else class="style-navigation-title with-icons">
                 <span class="icon-spacer">{{ member.member.details.firstName }}</span>
                 <span v-if="member.member.details.gender === Gender.Male" v-tooltip="member.member.details.defaultAge >= 18 ? $t('%XK') : $t('%XL')" class="icon male blue icon-spacer" />
                 <span v-if="member.member.details.gender === Gender.Female" v-tooltip="member.member.details.defaultAge >= 18 ? $t('%XM') : $t('%XN')" class="icon female pink icon-spacer" />
@@ -172,3 +175,11 @@ useGlobalEventListener('members-deleted', async (members) => {
 });
 
 </script>
+
+<style lang="scss" scoped>
+@use "@stamhoofd/scss/base/variables.scss" as *;
+
+.anonymized-title {
+    color: $color-gray-text;
+}
+</style>

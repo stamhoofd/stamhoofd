@@ -20,6 +20,7 @@ import {
 
 import { MemberUserSyncer } from '../../helpers/MemberUserSyncer.js';
 import { AuditLogService } from '../AuditLogService.js';
+import { BalanceItemService } from '../BalanceItemService.js';
 import { DeletionLogService } from '../DeletionLogService.js';
 import { keepBirthYear, keepPostalCode } from './DataRetentionMemberFields.js';
 
@@ -86,9 +87,10 @@ export class DataRetentionMemberAnonymizer {
             }
 
             await this.anonymizeEmailRecipients(member.id);
-            await this.anonymizeBalanceItems(member.id);
             await this.anonymizeNotifications(member.id);
+            // Before the balance items: their logs are found through the link with the member, which is then removed
             await this.anonymizeAuditLogs(member.id);
+            await this.anonymizeBalanceItems(member.id);
 
             member.details = MemberDetails.create({
                 firstName: '',
@@ -125,24 +127,31 @@ export class DataRetentionMemberAnonymizer {
     }
 
     /**
-     * Amounts, VAT and status stay the same: only the name of the member on the balance item is replaced.
+     * Amounts, VAT and status stay the same, and the item still tells what was paid for. It loses the name of the
+     * member and its link to the member and the registration: from a payment you no longer find out what else this
+     * person was registered for. The balance does not change, because a member with an open balance is never anonymized.
      */
     private static async anonymizeBalanceItems(memberId: string) {
         const balanceItems = await BalanceItem.select().where('memberId', memberId).fetch();
         for (const item of balanceItems) {
-            const relation = item.relations.get(BalanceItemRelationType.Member);
-            if (!relation || relation.name.toString() === getAnonymousName()) {
-                continue;
+            if (item.relations.has(BalanceItemRelationType.Member)) {
+                item.relations = new Map(item.relations);
+                item.relations.set(
+                    BalanceItemRelationType.Member,
+                    BalanceItemRelation.create({
+                        id: '',
+                        name: new TranslatedString(getAnonymousName()),
+                    }),
+                );
             }
-            item.relations = new Map(item.relations);
-            item.relations.set(
-                BalanceItemRelationType.Member,
-                BalanceItemRelation.create({
-                    id: relation.id,
-                    name: new TranslatedString(getAnonymousName()),
-                }),
-            );
+            item.memberId = null;
+            // The cached balance of the registration is not updated: that would also recalculate its documents
+            item.registrationId = null;
             await item.save();
+        }
+
+        for (const organizationId of new Set(balanceItems.map((item) => item.organizationId))) {
+            BalanceItemService.scheduleMemberUpdate(organizationId, memberId);
         }
     }
 

@@ -75,7 +75,10 @@
                 <dt>{{ $t('%Cn') }}</dt>
                 <dd>
                     <span v-copyable class="style-copyable">
-                        {{ member.patchedMember.details.address.street }} {{ member.patchedMember.details.address.number }}<br>
+                        <!-- Erasing an address keeps only the postal code -->
+                        <template v-if="member.patchedMember.details.address.street">
+                            {{ member.patchedMember.details.address.street }} {{ member.patchedMember.details.address.number }}<br>
+                        </template>
                         {{ member.patchedMember.details.address.postalCode }} {{ member.patchedMember.details.address.city }}
                         <template v-if="member.patchedMember.details.address.country !== currentCountry">
                             <br>{{ formatCountry(member.patchedMember.details.address.country) }}
