@@ -1,3 +1,4 @@
+import { subscribeToExceptions } from '@stamhoofd/common-errors';
 import type { Organization } from '@stamhoofd/models';
 import { OrganizationFactory } from '@stamhoofd/models';
 import { Settlement } from '@stamhoofd/models/models/Settlement.js';
@@ -5,6 +6,7 @@ import { AbortSignal } from '@stamhoofd/queues';
 import { PaymentProvider } from '@stamhoofd/structures';
 import { STExpect } from '@stamhoofd/test-utils';
 import { v4 as uuidv4 } from 'uuid';
+import { vi } from 'vitest';
 
 import { StripeMocker } from '../../tests/helpers/StripeMocker.js';
 import { SettlementService } from '../services/SettlementService.js';
@@ -55,6 +57,19 @@ describe('Helper.StripeSettlementSyncRunner', () => {
         const fresh = await Settlement.getByID(settlement.id);
         expect(fresh!.syncFailureCount).toBe(2);
         expect(fresh!.syncedAt).toBeNull();
+    });
+
+    test('reports the retry failure only when the cap is reached', async ({ onTestFinished }) => {
+        await createUnsyncedSettlement(3);
+        const report = vi.fn();
+        onTestFinished(subscribeToExceptions(report));
+        await retry();
+        expect(report).not.toHaveBeenCalled();
+        await retry();
+        expect(report).toHaveBeenCalledExactlyOnceWith(
+            'backend.settlement.stripe.retry',
+            expect.any(Error),
+        );
     });
 
     test('a settlement at the failure cap is not retried anymore', async () => {

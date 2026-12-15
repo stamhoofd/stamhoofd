@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import type { MollieToken } from '@stamhoofd/models';
 import { MolliePayment, Payment } from '@stamhoofd/models';
 import { PaymentSettlement } from '@stamhoofd/models/models/PaymentSettlement.js';
@@ -16,6 +16,11 @@ import { measurePaymentProviderRequest } from './PaymentProviderMetrics.js';
 import type { SettlementSyncSummary } from './ProviderSettlementSyncRunner.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
+
+function reportInvalidResponse(error: Error) {
+    void reportException('backend.settlement.mollie.response', error);
+    logger.emit({ severityNumber: SeverityNumber.ERROR, body: error.message });
+}
 
 type MollieSettlement = {
     id: string;
@@ -180,19 +185,13 @@ export class MollieSettlementSync {
             const request = await this.#get<{ settlements: MollieSettlement[] }>(url);
 
             if (request.status !== 200) {
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Failed to fetch Mollie settlements',
-                });
+                reportInvalidResponse(new Error('Failed to fetch Mollie settlements'));
                 return range;
             }
 
             const settlements: MollieSettlement[] | undefined = request.data._embedded?.settlements;
             if (!settlements) {
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Unreadable settlements',
-                });
+                reportInvalidResponse(new Error('Unreadable Mollie settlements'));
                 return range;
             }
 
@@ -207,10 +206,7 @@ export class MollieSettlementSync {
                 const settledAt = new Date(settlement.settledAt);
 
                 if (isNaN(settledAt.getTime())) {
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
-                        body: 'Invalid Mollie settlement date',
-                    });
+                    reportInvalidResponse(new Error('Invalid Mollie settlement date'));
                     continue;
                 }
 
@@ -244,6 +240,7 @@ export class MollieSettlementSync {
                     // An interrupted settlement is not a failing settlement
                     abort?.throwIfAborted();
 
+                    void reportException('backend.settlement.mollie.sync', e);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Mollie settlement sync failed',
@@ -339,12 +336,15 @@ export class MollieSettlementSync {
             await this.#walkTransactionFees({ range, abort }, touchedSettlementIds);
         } catch (e) {
             // Recount what was stored before the walk broke, without hiding what broke it
-            await SettlementService.refreshTotalsForIds([...touchedSettlementIds]).catch((error) =>
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Failed to refresh Mollie settlement totals',
-                    attributes: { errorType: errorDiagnostics(error).errorType },
-                }),
+            await SettlementService.refreshTotalsForIds([...touchedSettlementIds]).catch(
+                (error) => {
+                    void reportException('backend.settlement.mollie.totals', error);
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to refresh Mollie settlement totals',
+                        attributes: { errorType: errorDiagnostics(error).errorType },
+                    });
+                },
             );
             throw e;
         }
@@ -375,20 +375,14 @@ export class MollieSettlementSync {
             );
 
             if (request.status !== 200) {
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Failed to fetch Mollie balance transactions',
-                });
+                reportInvalidResponse(new Error('Failed to fetch Mollie balance transactions'));
                 return;
             }
 
             const transactions: MollieBalanceTransaction[] | undefined =
                 request.data._embedded?.balance_transactions;
             if (!transactions) {
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Unreadable balance transactions',
-                });
+                reportInvalidResponse(new Error('Unreadable Mollie balance transactions'));
                 return;
             }
 
@@ -398,10 +392,7 @@ export class MollieSettlementSync {
                 const createdAt = new Date(transaction.createdAt);
 
                 if (isNaN(createdAt.getTime())) {
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
-                        body: 'Invalid Mollie balance transaction date',
-                    });
+                    reportInvalidResponse(new Error('Invalid Mollie balance transaction date'));
                     continue;
                 }
 
@@ -531,10 +522,7 @@ export class MollieSettlementSync {
                 );
             }
         } else {
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
-                body: 'Failed to fetch Mollie settlement transactions',
-            });
+            reportInvalidResponse(new Error('Failed to fetch Mollie settlement transactions'));
         }
     }
 

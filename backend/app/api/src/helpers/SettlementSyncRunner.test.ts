@@ -1,9 +1,10 @@
+import { subscribeToExceptions } from '@stamhoofd/common-errors';
 import type { Organization } from '@stamhoofd/models';
 import { MolliePayment, OrganizationFactory, Payment } from '@stamhoofd/models';
 import { Settlement } from '@stamhoofd/models/models/Settlement.js';
 import { AbortSignal } from '@stamhoofd/queues';
 import { PaymentMethod, PaymentProvider, PaymentStatus } from '@stamhoofd/structures';
-import { STExpect } from '@stamhoofd/test-utils';
+import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { v4 as uuidv4 } from 'uuid';
 import { vi } from 'vitest';
 
@@ -75,6 +76,17 @@ describe('Helper.SettlementSyncRunner', () => {
         return { payment, mockPayment };
     };
 
+    const createMollieSettlement = async () => {
+        const organization = await new OrganizationFactory({}).create();
+        await mollieMocker.setupToken(organization);
+        const { mockPayment } = await createMolliePayment(organization);
+        return mollieMocker.createSettlement({
+            payments: [mockPayment],
+            value: '50.00',
+            settledAt: new Date(2026, 0, 20),
+        });
+    };
+
     test('One run syncs the settlements of both providers', async () => {
         // Stripe: a payment settled in a platform payout
         const organization = await new OrganizationFactory({}).create();
@@ -93,14 +105,7 @@ describe('Helper.SettlementSyncRunner', () => {
         });
 
         // Mollie: a payment settled in a settlement of an organization token
-        const mollieOrganization = await new OrganizationFactory({}).create();
-        await mollieMocker.setupToken(mollieOrganization);
-        const { mockPayment } = await createMolliePayment(mollieOrganization);
-        const mollieSettlement = mollieMocker.createSettlement({
-            payments: [mockPayment],
-            value: '50.00',
-            settledAt: new Date(2026, 0, 20),
-        });
+        const mollieSettlement = await createMollieSettlement();
 
         const runner = new SettlementSyncRunner();
         const summary = await runner.run({
@@ -120,19 +125,35 @@ describe('Helper.SettlementSyncRunner', () => {
         expect(summary.synced).toBeGreaterThanOrEqual(2);
     });
 
-    test('A hard Stripe failure does not block the Mollie walk', async () => {
-        const mollieOrganization = await new OrganizationFactory({}).create();
-        await mollieMocker.setupToken(mollieOrganization);
-        const { mockPayment } = await createMolliePayment(mollieOrganization);
-        const mollieSettlement = mollieMocker.createSettlement({
-            payments: [mockPayment],
-            value: '50.00',
-            settledAt: new Date(2026, 0, 20),
+    test('Reports a missing platform token without blocking the organization walk', async ({
+        onTestFinished,
+    }) => {
+        TestUtils.setEnvironment('MOLLIE_ORGANIZATION_TOKEN', '');
+        const settlement = await createMollieSettlement();
+        const report = vi.fn();
+        onTestFinished(subscribeToExceptions(report));
+        await new SettlementSyncRunner().run({
+            start: new Date(2026, 0, 1),
+            end: new Date(2026, 0, 31),
+            providers: [PaymentProvider.Mollie],
         });
+        const row = await Settlement.select().where('externalId', settlement.id).first(true);
+        expect(row.syncedAt).not.toBeNull();
+        expect(report).toHaveBeenCalledExactlyOnceWith(
+            'backend.settlement.mollie.token',
+            expect.any(Error),
+        );
+    });
 
+    test('A hard Stripe failure does not block the Mollie walk', async ({ onTestFinished }) => {
+        const mollieSettlement = await createMollieSettlement();
+
+        const report = vi.fn();
+        onTestFinished(subscribeToExceptions(report));
+        const failure = new Error('Stripe is down');
         const spy = vi
             .spyOn(StripeSettlementSyncRunner.prototype, 'run')
-            .mockRejectedValue(new Error('Stripe is down'));
+            .mockRejectedValue(failure);
         try {
             const summary = await new SettlementSyncRunner().run({
                 start: new Date(2026, 0, 1),
@@ -140,6 +161,7 @@ describe('Helper.SettlementSyncRunner', () => {
                 providers: [PaymentProvider.Stripe, PaymentProvider.Mollie],
             });
             expect(spy).toHaveBeenCalled();
+            expect(report).toHaveBeenCalledWith('backend.settlement.stripe', failure);
             expect(summary.failed).toBeGreaterThanOrEqual(1);
         } finally {
             spy.mockRestore();
@@ -151,7 +173,9 @@ describe('Helper.SettlementSyncRunner', () => {
         expect(mollieRow.syncedAt).not.toBeNull();
     });
 
-    test('An aborted run walks nothing and does not report a failure', async () => {
+    test('An aborted run walks nothing and does not report a failure', async ({
+        onTestFinished,
+    }) => {
         const organization = await new OrganizationFactory({}).create();
         const stripePayment = await createStripePayment(organization);
 
@@ -169,6 +193,8 @@ describe('Helper.SettlementSyncRunner', () => {
 
         const abort = new AbortSignal();
         abort.abort();
+        const report = vi.fn();
+        onTestFinished(subscribeToExceptions(report));
 
         // Throwing instead of returning a summary: a caller may not read an interrupted run as a
         // completed one
@@ -182,17 +208,11 @@ describe('Helper.SettlementSyncRunner', () => {
         ).rejects.toThrow(STExpect.simpleError({ code: 'queue-aborted' }));
 
         expect(await Settlement.select().where('externalId', payout.id).first(false)).toBeNull();
+        expect(report).not.toHaveBeenCalled();
     });
 
     test('An aborted run walks nothing of a provider Stripe never reached', async () => {
-        const mollieOrganization = await new OrganizationFactory({}).create();
-        await mollieMocker.setupToken(mollieOrganization);
-        const { mockPayment } = await createMolliePayment(mollieOrganization);
-        const mollieSettlement = mollieMocker.createSettlement({
-            payments: [mockPayment],
-            value: '50.00',
-            settledAt: new Date(2026, 0, 20),
-        });
+        const mollieSettlement = await createMollieSettlement();
 
         const abort = new AbortSignal();
         abort.abort();

@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { StripeAccount } from '@stamhoofd/models';
 import { Settlement } from '@stamhoofd/models/models/Settlement.js';
 import { AbortSignal } from '@stamhoofd/queues';
@@ -82,6 +82,7 @@ export class StripeSettlementSyncRunner implements ProviderSettlementSyncRunner 
 
                 // syncFees already emailed nothing: it throws an aggregate, the month is retried by
                 // the next run and the month is not invoiced until it completes
+                void reportException('backend.settlement.stripe.fees', error);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Stripe application fee sync failed',
@@ -161,7 +162,7 @@ export class StripeSettlementSyncRunner implements ProviderSettlementSyncRunner 
                 ) {
                     // Stripe account no longer in active use
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.WARN,
                         body: 'Marking Stripe account as inaccessible',
                         attributes: { errorType: errorDiagnostics(e).errorType },
                     });
@@ -170,6 +171,7 @@ export class StripeSettlementSyncRunner implements ProviderSettlementSyncRunner 
                     totals.skipped += 1;
                     continue;
                 }
+                void reportException('backend.settlement.stripe.account', e);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Stripe account payout sync failed',
@@ -231,8 +233,12 @@ export class StripeSettlementSyncRunner implements ProviderSettlementSyncRunner 
                 // for a real attempt
                 abort.throwIfAborted();
 
+                const exhausted = failureCountBefore + 1 >= MAXIMUM_FAILURE_COUNT;
+                if (exhausted) {
+                    void reportException('backend.settlement.stripe.retry', e);
+                }
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: exhausted ? SeverityNumber.ERROR : SeverityNumber.WARN,
                     body: 'Stripe settlement retry failed',
                     attributes: { errorType: errorDiagnostics(e).errorType },
                 });

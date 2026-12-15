@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { MollieToken } from '@stamhoofd/models';
 
 import { SettlementService } from '../services/SettlementService.js';
@@ -18,11 +18,14 @@ const logger = logs.getLogger('@stamhoofd/backend');
  */
 export class MollieSettlementSyncRunner implements ProviderSettlementSyncRunner {
     async run({ start, end, summary, onProgress, abort }: ProviderSyncRunOptions): Promise<void> {
+        abort.throwIfAborted();
         const accessToken = STAMHOOFD.MOLLIE_ORGANIZATION_TOKEN;
         if (!accessToken) {
+            const error = new Error('Missing Mollie organization token');
+            void reportException('backend.settlement.mollie.token', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
-                body: 'Missing mollie organization token',
+                body: error.message,
             });
         } else {
             try {
@@ -44,6 +47,7 @@ export class MollieSettlementSyncRunner implements ProviderSettlementSyncRunner 
                 // An interrupted account is not a failing account
                 abort.throwIfAborted();
 
+                void reportException('backend.settlement.mollie.platform', error);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Platform Mollie settlement sync failed',
@@ -78,6 +82,7 @@ export class MollieSettlementSyncRunner implements ProviderSettlementSyncRunner 
             } catch (error) {
                 abort.throwIfAborted();
 
+                void reportException('backend.settlement.mollie.organization', error);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Organization Mollie settlement sync failed',
