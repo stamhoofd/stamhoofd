@@ -34,7 +34,8 @@ export function configureVueExceptions(app: App, config: ExceptionDeployment, lo
     });
     if (client?.getDsn()) {
         setExceptionReporter((boundary, error) => {
-            client.captureException(error, { originalException: error, data: { boundary } });
+            const eventId = client.captureException(error, { originalException: error, data: { boundary } });
+            return { eventId };
         });
     }
     return client;

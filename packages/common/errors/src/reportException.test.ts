@@ -1,9 +1,24 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { SeverityNumber } from '@opentelemetry/api';
+import type { Logger } from '@opentelemetry/api';
+import { afterEach, expect, expectTypeOf, it, vi } from 'vitest';
 import { reportException, setExceptionReporter, subscribeToExceptions } from './reportException.js';
+import type { ReportExceptionOptions } from './reportException.js';
 import { SimpleError } from './SimpleError.js';
 import { SimpleErrors } from './SimpleErrors.js';
 
 afterEach(() => setExceptionReporter(undefined));
+
+it('allows fatal reports but excludes warnings from the reporting API', () => {
+    expectTypeOf<SeverityNumber.WARN>().not.toExtend<ReportExceptionOptions['severityNumber']>();
+    const logger = { emit: vi.fn<Logger['emit']>(), enabled: () => true };
+    void reportException({
+        error: new Error(),
+        boundary: 'backend.uncaught',
+        logger,
+        severityNumber: SeverityNumber.FATAL,
+    });
+    expect(logger.emit.mock.calls[0][0].severityNumber).toBe(SeverityNumber.FATAL);
+});
 
 it('keeps response fragments, cancelled requests and missing chunks out of browser reports', () => {
     const send = vi.fn();
@@ -11,16 +26,21 @@ it('keeps response fragments, cancelled requests and missing chunks out of brows
     try {
         JSON.parse('private-value');
     } catch (error) {
-        void reportException('browser.session.load', error);
+        void reportException({ boundary: 'browser.session.load', error });
     }
-    void reportException('browser.navigation.route', new DOMException('Cancelled', 'AbortError'));
-    void reportException(
-        'browser.locale.load',
-        new TypeError('Failed to fetch dynamically imported module: https://example.com/private'),
-    );
+    void reportException({
+        boundary: 'browser.navigation.route',
+        error: new DOMException('Cancelled', 'AbortError'),
+    });
+    void reportException({
+        boundary: 'browser.locale.load',
+        error: new TypeError(
+            'Failed to fetch dynamically imported module: https://example.com/private',
+        ),
+    });
     expect(send).not.toHaveBeenCalled();
     const defect = new TypeError('Unexpected locale');
-    void reportException('browser.locale.load', defect);
+    void reportException({ boundary: 'browser.locale.load', error: defect });
     expect(send).toHaveBeenCalledExactlyOnceWith('browser.locale.load', defect);
 });
 
@@ -34,27 +54,30 @@ it('keeps the local subscriber active when the SDK is replaced, rejects, or filt
     try {
         setExceptionReporter(first);
         setExceptionReporter(second);
-        const delivery = reportException(boundary, error);
+        const delivery = reportException({ boundary, error });
         expect(local).toHaveBeenCalledWith(boundary, error);
         await delivery;
         expect(second).toHaveBeenCalledWith(boundary, error);
         expect(first).not.toHaveBeenCalled();
-        await reportException(boundary, 'non-Error throw');
+        await reportException({ boundary, error: 'non-Error throw' });
         expect(second).toHaveBeenCalledTimes(1);
         expect(local).toHaveBeenLastCalledWith(boundary, 'non-Error throw');
         setExceptionReporter(undefined);
-        await reportException(boundary, error);
+        await reportException({ boundary, error });
         expect(local).toHaveBeenCalledTimes(3);
     } finally {
         unsubscribe();
     }
-    await reportException(boundary, error);
+    await reportException({ boundary, error });
     expect(local).toHaveBeenCalledTimes(3);
 });
 
 it('does not inspect exceptions without an explicit sink', () => {
     const inspect = vi.fn();
-    void reportException('backend.request', new Proxy(new Error(), { get: inspect }));
+    void reportException({
+        boundary: 'backend.request',
+        error: new Proxy(new Error(), { get: inspect }),
+    });
     expect(inspect).not.toHaveBeenCalled();
 });
 
@@ -73,7 +96,7 @@ it('passes the call-site boundary and original error to the sink', () => {
             release: 'canary-release',
         },
     );
-    void reportException('backend.job', error);
+    void reportException({ boundary: 'backend.job', error });
     expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith('backend.job', error);
 });
@@ -98,7 +121,7 @@ it('drops expected, malformed and non-Error input before SDK capture', () => {
             },
         }),
     ]) {
-        void reportException('backend.request', value);
+        void reportException({ boundary: 'backend.request', error: value });
     }
     expect(send).not.toHaveBeenCalled();
 });
@@ -110,7 +133,58 @@ it('does not propagate synchronous or asynchronous delivery failures', async () 
         throw new Error('canary-sink');
     });
     send.mockRejectedValueOnce(new Error('canary-rejection'));
-    await reportException('backend.rejection', new Error());
-    await reportException('backend.rejection', new Error());
+    await reportException({ boundary: 'backend.rejection', error: new Error() });
+    await reportException({ boundary: 'backend.rejection', error: new Error() });
     expect(send).toHaveBeenCalledTimes(2);
+});
+
+it('logs once with the capture ID and protects derived fields from untyped callers', async () => {
+    const logger = { emit: vi.fn<Logger['emit']>(), enabled: () => true };
+    const error = new TypeError('private-canary');
+    const boundary = 'backend.cron.execute';
+    const capture = vi.fn(() => ({ eventId: 'capture-id', flush: Promise.resolve(true) }));
+    setExceptionReporter(capture);
+    await reportException({
+        logger,
+        error,
+        boundary,
+        eventName: 'worker.failed',
+        body: 'Worker failed',
+        attributes: {
+            worker: 'sync',
+            // @ts-expect-error The event ID belongs to the SDK.
+            'exception.event_id': 'spoofed',
+            // @ts-expect-error The boundary comes from the capture site.
+            'exception.boundary': 'spoofed',
+            // @ts-expect-error The event name belongs on the record.
+            'event.name': 'spoofed',
+        },
+    });
+    void reportException({ logger, error, boundary });
+    expect(capture).toHaveBeenCalledExactlyOnceWith(boundary, error);
+    expect(logger.emit).toHaveBeenCalledExactlyOnceWith({
+        eventName: 'worker.failed',
+        severityNumber: SeverityNumber.ERROR,
+        body: 'Worker failed',
+        attributes: {
+            worker: 'sync',
+            'exception.boundary': boundary,
+            'exception.type': 'TypeError',
+            'exception.event_id': 'capture-id',
+        },
+    });
+});
+
+it('logs unexpected failures without an SDK, excluding filtered reports', () => {
+    const logger = { emit: vi.fn<Logger['emit']>(), enabled: () => true };
+    const boundary = 'backend.request';
+    void reportException({ logger, boundary, error: new SimpleErrors() });
+    void reportException({ logger, boundary, error: 'private' });
+    void reportException({ logger, boundary: 'browser.form', error: new SyntaxError() });
+    void reportException({ logger, boundary, error: new Error('private') });
+    expect(logger.emit).toHaveBeenCalledExactlyOnceWith({
+        eventName: 'exception.reported',
+        severityNumber: SeverityNumber.ERROR,
+        attributes: { 'exception.boundary': boundary, 'exception.type': 'Error' },
+    });
 });

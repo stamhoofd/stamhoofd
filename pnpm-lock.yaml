@@ -2917,6 +2917,9 @@ importers:
 
   packages/common/errors:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@sentry/core':
         specifier: 10.78.0
         version: 10.78.0

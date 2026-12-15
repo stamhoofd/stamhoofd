@@ -137,22 +137,37 @@ await organization.save();
 
 A taken name produces a validation response and no exception report. If the lookup or save throws an unexpected database error, the request handler returns a generic 500 and, when reporting is enabled, submits one report to Better Stack Errors. Catching that error just to log it and throw a `SimpleError` hides the original failure: `SimpleError` is excluded even when its status is 500. An ERROR log alone does not create an exception report.
 
-Catch errors locally when the code can act on them. For example, if cancellation is harmless, ignore that specific error and rethrow anything else unchanged. If a job must continue after an unexpected failure, report it once where the job decides to continue.
+Report an unexpected failure where the code decides to continue. For example,
+an invoice has already been sent, but saving its number on the billed charges
+fails. Retrying the whole operation could send a duplicate invoice. Report the
+failed update so someone can repair the charges.
 
 ```ts
-catch (error) {
-    abort.throwIfAborted();
-    void reportException('backend.settlement.stripe', error);
-    logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Stripe settlement sync failed' });
-    summary.failed += 1;
+import { reportException } from '@stamhoofd/common-errors';
+
+try {
+    await ApplicationFeeService.setProviderInvoiceIdsForSettlementCharges(payments, invoice);
+} catch (error) {
+    void reportException({
+        error,
+        boundary: 'backend.invoice.stamp_charges',
+        logger,
+        body: 'Invoice sent, but saving its number on the billed charges failed',
+    });
 }
 ```
 
-Import `reportException` from `@stamhoofd/common-errors`. Use a fixed boundary and
-the original exception, before converting it to feedback. If a required resource
-is missing and nothing threw, create an `Error` with a safe message at the point
-of failure. Error messages are sent as written. Keep expected skips and intermediate
-retry attempts at WARN or below; report the failure when retries are exhausted.
+Use a fixed boundary and report the original exception before converting it to feedback.
+If a required resource is missing and nothing threw, create an `Error` with a safe
+message at the point of failure. Error messages are sent as written.
+
+Log warnings with `logger.emit()`, not `reportException()`. If expected skips or
+intermediate retry attempts need a log, use WARN or below. Report an unexpected
+failure only after retries are exhausted. `reportException()` already emits an
+ERROR log. Pass `body`, `eventName` and `attributes` to it instead of logging
+separately. Set `severityNumber: SeverityNumber.FATAL` when the failure stops
+the application. The [shared lint rule](../shared/eslint/README.md) enforces
+this convention across production code.
 
 ### Frontend
 

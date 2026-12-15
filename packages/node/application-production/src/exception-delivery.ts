@@ -93,19 +93,18 @@ export function configureBackendExceptions(service: string): ((name: string) => 
     if (!client.getDsn()) return;
     const scope = new Scope();
     scope.setClient(client);
-    setExceptionReporter(async (boundary, error) => {
+    setExceptionReporter((boundary, error) => {
         // A handled exception may leave the enclosing operation successful.
         trace.getActiveSpan()?.setAttribute('stamhoofd.exception.reported', true);
-        scope.captureException(error, { data: { boundary } });
-        if (
+        const eventId = scope.captureException(error, { data: { boundary } });
+        const shouldFlush =
             boundary === 'backend.startup' ||
             boundary === 'backend.shutdown' ||
             boundary === 'backend.migration' ||
             boundary === 'backend.seed' ||
             boundary === 'backend.rejection' ||
-            boundary === 'backend.uncaught'
-        )
-            await client.flush(1000);
+            boundary === 'backend.uncaught';
+        return { eventId, flush: shouldFlush ? Promise.resolve(client.flush(1000)) : undefined };
     });
     return (name: string) => {
         deployment.service = name;
