@@ -1,7 +1,7 @@
 import { QueueMetrics } from '@stamhoofd/node-application/queue-metrics';
 import type { PendingQueueItems } from '@stamhoofd/node-application/queue-metrics';
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { Database } from '@stamhoofd/node-database';
 
 const queueMetrics = new QueueMetrics('throttled_batch');
@@ -64,12 +64,13 @@ export class ThrottledQueue<T> {
         const added = [...items];
         Database.instance
             .afterCommit(async () => this.addNow(added))
-            .catch(() =>
+            .catch((error) => {
+                void reportException('backend.queue.add_after_commit', error);
                 logger.emit({
                     body: 'Failed to add items to queue after commit',
                     severityNumber: SeverityNumber.ERROR,
-                }),
-            );
+                });
+            });
     }
 
     addItem(item: T): void {
@@ -143,6 +144,7 @@ export class ThrottledQueue<T> {
                 finish?.('success');
             } catch (error) {
                 finish?.('error');
+                void reportException('backend.queue.process_batch', error);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Error processing batch in ThrottledQueue',
@@ -156,6 +158,7 @@ export class ThrottledQueue<T> {
     }
 
     processErrorHandler(error: Error) {
+        void reportException('backend.queue.flush', error);
         logger.emit({
             severityNumber: SeverityNumber.ERROR,
             body: 'Error in ThrottledQueue flush',

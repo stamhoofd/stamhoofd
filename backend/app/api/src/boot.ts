@@ -25,7 +25,7 @@ import { Version } from '@stamhoofd/structures';
 import { sleep } from '@stamhoofd/utility';
 
 import { AutoEncoder } from '@stamhoofd/common-encoding';
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { markAllSeedsFinished, startCrons, stopCrons, waitForCrons } from '@stamhoofd/crons';
 import { AuditLog, Platform } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
@@ -218,6 +218,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     });
 
     resumeEmails().catch((error) => {
+        void reportException('backend.email.load_pending', error);
         logger.emit({
             body: 'Failed to resume pending emails',
             severityNumber: SeverityNumber.ERROR,
@@ -277,6 +278,10 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
 
         if (STAMHOOFD.environment === 'development') {
             setTimeout(() => {
+                void reportException(
+                    'backend.shutdown.forced',
+                    new Error('API shutdown exceeded its deadline'),
+                );
                 logger.emit({
                     eventName: 'application.shutdown.forced',
                     severityNumber: SeverityNumber.FATAL,
@@ -290,6 +295,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
             await routerServer.close();
             logger.emit({ body: 'HTTP server stopped', severityNumber: SeverityNumber.INFO });
         } catch (err) {
+            await reportException('backend.shutdown', err);
             logger.emit({
                 body: 'Failed to stop HTTP server',
                 severityNumber: SeverityNumber.ERROR,
@@ -337,6 +343,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
                 severityNumber: SeverityNumber.INFO,
             });
         } catch (err) {
+            await reportException('backend.shutdown', err);
             logger.emit({
                 body: 'Failed to close database connections',
                 severityNumber: SeverityNumber.ERROR,
@@ -359,6 +366,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
                 attributes: { signal },
             });
             void shutdown().catch(async (error) => {
+                await reportException('backend.shutdown', error);
                 logger.emit({
                     eventName: 'application.shutdown.failed',
                     severityNumber: SeverityNumber.FATAL,

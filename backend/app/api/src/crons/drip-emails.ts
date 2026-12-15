@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportException } from '@stamhoofd/common-errors';
 import { registerRootTenantCron } from './helpers/registerTenantCron.js';
 import { Organization } from '@stamhoofd/models';
 import { OrganizationEmailService } from '../services/OrganizationEmailService.js';
@@ -42,6 +43,7 @@ async function checkDrips() {
         try {
             await OrganizationEmailService.checkDrips(organization);
         } catch (e) {
+            void reportException('backend.drip_email.check', e);
             logger.emit({
                 body: 'Failed to check drip email',
                 severityNumber: SeverityNumber.ERROR,

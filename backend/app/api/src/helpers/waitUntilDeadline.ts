@@ -1,5 +1,6 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
+import { isAbortedError, isCanceledError } from '@stamhoofd/queues';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -8,7 +9,7 @@ const logger = logs.getLogger('@stamhoofd/backend');
  * checks its abort signal, or that is stuck on a network call. What is left behind runs again after
  * the restart.
  *
- * A failure in the awaited work is logged instead of thrown: it may not stop the shutdown either.
+ * Unexpected failures in the awaited work are reported without stopping shutdown.
  */
 export async function waitUntilDeadline(
     promise: Promise<unknown>,
@@ -20,6 +21,10 @@ export async function waitUntilDeadline(
         promise
             .then(() => false)
             .catch((error) => {
+                if (isAbortedError(error) || isCanceledError(error)) {
+                    return false;
+                }
+                void reportException('backend.shutdown.wait', error);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: `Failed to wait for ${description}`,

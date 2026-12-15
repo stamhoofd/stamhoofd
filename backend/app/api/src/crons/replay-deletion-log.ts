@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { Member, Organization } from '@stamhoofd/models';
 import { AutomaticDeletionService } from '../services/AutomaticDeletionService.js';
 import { DeletionLogService } from '../services/DeletionLogService.js';
@@ -72,6 +72,7 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
                 await OrganizationAnonymizationService.anonymize(organization);
             }
         } catch (e) {
+            void reportException('backend.deletion_log.anonymize_organization', e);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to anonymize restored organization',
@@ -104,6 +105,7 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
                     await MemberDeletionService.delete([member]);
                 }
             } catch (e) {
+                void reportException('backend.deletion_log.delete_member', e);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to delete restored member',

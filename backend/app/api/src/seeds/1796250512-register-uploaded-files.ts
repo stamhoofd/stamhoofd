@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import {
     Document,
     DocumentTemplate,
@@ -115,7 +115,7 @@ async function registerFile(
     try {
         await UploadedFileService.register(file, owner);
         return true;
-    } catch (e) {
+    } catch {
         // Registered by another server in the meantime
         if (await UploadedFile.select().where('path', file.path).first(false)) {
             return true;
@@ -125,12 +125,13 @@ async function registerFile(
         try {
             await UploadedFileService.register(file, { ...owner, id: uuidv4() });
             return true;
-        } catch {
+        } catch (error) {
             // A file that is not registered is never deleted, so skipping it is safe
+            void reportException('backend.seed.register_uploaded_file', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Skipped an uploaded file that cannot be registered',
-                attributes: { errorType: errorDiagnostics(e).errorType },
+                attributes: { errorType: errorDiagnostics(error).errorType },
             });
             return false;
         }
@@ -215,6 +216,7 @@ export async function registerUploadedFiles() {
                 try {
                     resource = await model.getByID(id);
                 } catch (e) {
+                    void reportException('backend.seed.read_uploaded_file_resource', e);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Skipped a row that cannot be read',
@@ -230,6 +232,7 @@ export async function registerUploadedFiles() {
                     resources++;
                 } catch (e) {
                     failed++;
+                    void reportException('backend.seed.register_resource_files', e);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Failed to register uploaded files for row',

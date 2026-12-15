@@ -46,7 +46,7 @@ export default new Migration(async () => {
                 const day = parseDay(payment.reference);
                 if (!day) {
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.WARN,
                         body: 'Skipped application fee payment: could not parse reference',
                     });
                     skipped++;
@@ -58,7 +58,7 @@ export default new Migration(async () => {
                     .map((b) => b.balanceItemId);
                 if (itemIds.length < 1 || itemIds.length > 2) {
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.WARN,
                         body: `Skipped application fee payment: unexpected balance item count (${itemIds.length})`,
                     });
                     skipped++;

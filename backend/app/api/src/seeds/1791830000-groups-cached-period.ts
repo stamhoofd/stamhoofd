@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportException } from '@stamhoofd/common-errors';
 import { Migration } from '@stamhoofd/node-database';
 import { Group, RegistrationPeriod } from '@stamhoofd/models';
 import { SeedTools } from '../helpers/SeedTools.js';
@@ -27,6 +28,10 @@ export async function fillGroupCachedPeriods() {
             }
             const period = periods.get(group.periodId);
             if (!period) {
+                void reportException(
+                    'backend.seed.group_missing_period',
+                    new Error('Registration period missing for group'),
+                );
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'No registration period found for group',

@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportException } from '@stamhoofd/common-errors';
 import { registerTenantCron } from './helpers/registerTenantCron.js';
 import { CachedBalance, Email, EmailRecipient, Organization, User } from '@stamhoofd/models';
 import type { IterableSQLSelect } from '@stamhoofd/node-sql';
@@ -285,6 +286,7 @@ async function sendTemplate({
             }
         }
     } catch (e) {
+        void reportException('backend.balance_email.send', e);
         logger.emit({
             severityNumber: SeverityNumber.ERROR,
             body: 'Error sending email for organization',

@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { registerCron } from '@stamhoofd/crons';
 import { MolliePayment, MollieToken, Organization, Payment } from '@stamhoofd/models';
 import { PaymentStatus, PaymentType } from '@stamhoofd/structures';
@@ -99,7 +99,7 @@ export async function checkMollieRefundsFor(service: MollieService, checkAll = f
                     localRefund.organizationId === service.sellingOrganization.id
                 ) {
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.WARN,
                         body: 'Restoring missing Mollie refund link',
                     });
                     try {
@@ -110,6 +110,7 @@ export async function checkMollieRefundsFor(service: MollieService, checkAll = f
 
                         await reconcileRefundStatus(localRefund.id, refund.status, createdAt);
                     } catch (error) {
+                        void reportException('backend.payment.restore_mollie_refund', error);
                         logger.emit({
                             severityNumber: SeverityNumber.ERROR,
                             body: 'Failed to restore Mollie refund link',
@@ -147,6 +148,7 @@ export async function checkMollieRefundsFor(service: MollieService, checkAll = f
                             molliePayment.mollieId = refund.id;
                             await molliePayment.save();
                         } catch (error) {
+                            void reportException('backend.payment.register_mollie_refund', error);
                             logger.emit({
                                 severityNumber: SeverityNumber.ERROR,
                                 body: 'Failed to register Mollie refund',
@@ -156,7 +158,7 @@ export async function checkMollieRefundsFor(service: MollieService, checkAll = f
                     }
                 } else {
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.WARN,
                         body: 'Mollie refund payment not found',
                     });
                 }
@@ -208,6 +210,7 @@ async function reconcileRefundStatus(
             paidAt: createdAt,
         });
     } catch (error) {
+        void reportException('backend.payment.reconcile_mollie_refund', error);
         logger.emit({
             severityNumber: SeverityNumber.ERROR,
             body: 'Failed to reconcile refund status',

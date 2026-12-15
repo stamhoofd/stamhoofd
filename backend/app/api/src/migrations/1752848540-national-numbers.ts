@@ -429,7 +429,7 @@ function setRemainingNumbers(
 
 function rrnTypeToParentType(type: RrnTypes): ParentType | null {
     if (type === RrnTypes.Member) {
-        logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'rrn type is member' });
+        logger.emit({ severityNumber: SeverityNumber.WARN, body: 'rrn type is member' });
         return null;
     }
 

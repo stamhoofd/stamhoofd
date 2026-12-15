@@ -1025,7 +1025,7 @@ class PropertyChangesLoggerHelper {
             throw new Error('not implemented');
         } catch (err) {
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.WARN,
                 body: 'Failed to write migration diagnostics',
                 attributes: { errorType: errorDiagnostics(err).errorType },
             });
@@ -1184,7 +1184,7 @@ class OrganizationHandler {
                 testSkip.has(organization.id + name)
             ) {
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: SeverityNumber.WARN,
                     body: 'Ignored a records configuration migration failure',
                     attributes: { errorType: errorDiagnostics(e).errorType },
                 });

@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { registerCron } from '@stamhoofd/crons';
 import { MolliePayment, MollieToken, Organization, Payment } from '@stamhoofd/models';
 import { MollieService } from '../services/MollieService.js';
@@ -88,6 +88,10 @@ export async function checkMollieChargebacksFor(service: MollieService, checkAll
                             molliePayment.mollieId = chargeback.id;
                             await molliePayment.save();
                         } catch (error) {
+                            void reportException(
+                                'backend.payment.register_mollie_chargeback',
+                                error,
+                            );
                             logger.emit({
                                 severityNumber: SeverityNumber.ERROR,
                                 body: 'Failed to register Mollie chargeback',
@@ -97,7 +101,7 @@ export async function checkMollieChargebacksFor(service: MollieService, checkAll
                     }
                 } else {
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.WARN,
                         body: 'Mollie chargeback payment not found',
                     });
                 }

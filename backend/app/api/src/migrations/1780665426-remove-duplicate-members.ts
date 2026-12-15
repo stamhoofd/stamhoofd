@@ -114,7 +114,7 @@ export default new Migration(async () => {
 
         if (memberA.details.name !== memberB.details.name) {
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.WARN,
                 body: 'Member names do not match',
             });
             continue; // Names do not match, cannot merge
@@ -125,7 +125,7 @@ export default new Migration(async () => {
             memberA.details.birthDayFormatted !== memberB.details.birthDayFormatted
         ) {
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.WARN,
                 body: 'Member birthday do not match',
             });
             continue; // Names do not match, cannot merge

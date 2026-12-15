@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportException } from '@stamhoofd/common-errors';
 import { registerCron } from '@stamhoofd/crons';
 import fs from 'fs/promises';
 
@@ -76,6 +77,7 @@ export async function clearExcelCacheHelper({
                     });
                 }
             } catch (error) {
+                void reportException('backend.excel_cache.remove_expired', error);
                 logger.emit({
                     body: 'Failed to remove expired Excel cache entry',
                     severityNumber: SeverityNumber.ERROR,
@@ -91,22 +93,22 @@ function getDateFromDirectoryName(file: string): Date {
     const parts = file.split('-');
 
     if (parts.length !== 3) {
-        throw new Error(`Invalid directory ${file} in cache.`);
+        throw new Error('Invalid Excel cache directory name');
     }
 
     const year = parseInt(parts[0]);
     if (isNaN(year)) {
-        throw new Error(`Year is NAN for directory ${file} in cache.`);
+        throw new Error('Invalid year in Excel cache directory name');
     }
 
     const month = parseInt(parts[1]);
     if (isNaN(month)) {
-        throw new Error(`Month is NAN for directory ${file} in cache.`);
+        throw new Error('Invalid month in Excel cache directory name');
     }
 
     const day = parseInt(parts[2]);
     if (isNaN(day)) {
-        throw new Error(`Day is NAN for directory ${file} in cache.`);
+        throw new Error('Invalid day in Excel cache directory name');
     }
 
     return new Date(year, month - 1, day);

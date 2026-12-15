@@ -67,7 +67,7 @@ export default new Migration(async () => {
     } catch (e) {
         if (e.code === 'ER_NO_SUCH_TABLE') {
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.INFO,
                 body: 'Migration skipped: admins table does not exist',
             });
             return;

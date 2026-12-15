@@ -361,7 +361,7 @@ export async function handleComplaint(message: SesNotification): Promise<void> {
 
         if (type === 'virus' || type === 'fraud') {
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.WARN,
                 body: 'Received virus or fraud complaint',
             });
             if (STAMHOOFD.environment !== 'development') {
@@ -498,7 +498,7 @@ export async function readFromQueue(queue: QueueRole, queueUrl: string): Promise
             }
             logger.emit({
                 eventName: 'ses.notification.failed',
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: step === 'handle' ? SeverityNumber.ERROR : SeverityNumber.WARN,
                 body: 'Failed to process SES message',
                 attributes: { queue, step },
             });

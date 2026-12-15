@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportException } from '@stamhoofd/common-errors';
 import { Migration } from '@stamhoofd/node-database';
 import { DocumentTemplate, Group } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
@@ -88,6 +89,10 @@ export async function migrateDocumentYears() {
                 const creationYear = Formatter.luxon(document.createdAt).year;
                 if (creationYear < year) {
                     // This should never log: if this logs we should fix the migration
+                    void reportException(
+                        'backend.migration.document_year',
+                        new Error('Document year is later than its creation year'),
+                    );
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Document year is later than its creation year',

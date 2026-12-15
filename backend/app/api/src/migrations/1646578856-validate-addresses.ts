@@ -47,8 +47,8 @@ export default new Migration(async () => {
                                 //console.log("Updated city: " + s + " => " + e)
                             }
                         }
-                    } catch (e) {
-                        console.error("Invalid address: " + address.toString()+" — "+e.message)
+                    } catch {
+                        logger.emit({ severityNumber: SeverityNumber.WARN, body: 'Invalid address' })
                     }
                 }
 

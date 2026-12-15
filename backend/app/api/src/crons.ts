@@ -48,6 +48,7 @@ async function checkDNS() {
         try {
             await OrganizationDNSService.updateDNSRecords(organization);
         } catch (e) {
+            void reportException('backend.dns.check_organization', e);
             logger.emit({
                 body: 'Failed to check organization DNS records',
                 severityNumber: SeverityNumber.ERROR,
@@ -266,7 +267,7 @@ async function doCheckPayments(payments: Payment[]): Promise<void> {
             // Check expired
             if (PaymentService.isManualExpired(payment.status, payment)) {
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: SeverityNumber.WARN,
                     body: 'Could not resolve handler for expired payment, marking as failed',
                 });
                 payment.status = PaymentStatus.Failed;
@@ -351,6 +352,7 @@ async function checkFailedBuckarooPayments() {
                 }
             }
         } catch (e) {
+            void reportException('backend.payment.refresh_buckaroo', e);
             logger.emit({
                 body: 'Failed to refresh Buckaroo payment status',
                 severityNumber: SeverityNumber.ERROR,

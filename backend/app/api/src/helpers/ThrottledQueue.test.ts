@@ -1,5 +1,6 @@
 import { logs } from '@opentelemetry/api';
 import type { LogRecord } from '@opentelemetry/api';
+import { subscribeToExceptions } from '@stamhoofd/common-errors';
 import { Database } from '@stamhoofd/node-database';
 
 import { ThrottledQueue } from './ThrottledQueue.js';
@@ -136,15 +137,23 @@ describe('ThrottledQueue', () => {
         expect(emptyHandler).toHaveBeenCalled();
     });
 
-    it('should not fail if handler throws an error', async () => {
+    it('reports the original handler error once and processes the next batch', async () => {
         const error = new Error('Test error');
-        const handler = vitest.fn().mockRejectedValue(error);
-        const queue = new ThrottledQueue(handler);
+        const handler = vitest.fn().mockRejectedValueOnce(error).mockResolvedValue(undefined);
+        const queue = new ThrottledQueue(handler, { maxBatchSize: 1 });
+        const report = vitest.fn();
+        const unsubscribe = subscribeToExceptions(report);
 
-        queue.addItem(1);
-        await queue.flushAndWait();
+        try {
+            queue.addItems([1, 2]);
+            await queue.flushAndWait();
+        } finally {
+            unsubscribe();
+        }
 
-        expect(handler).toHaveBeenCalledWith([1]);
+        expect(handler.mock.calls).toEqual([[[1]], [[2]]]);
+        expect(report).toHaveBeenCalledExactlyOnceWith('backend.queue.process_batch', error);
+        expect(report.mock.calls[0][1]).toBe(error);
         expect(emit).toHaveBeenCalledWith(
             expect.objectContaining({
                 body: 'Error processing batch in ThrottledQueue',

@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportException } from '@stamhoofd/common-errors';
 import type { ModelEvent } from '@stamhoofd/node-database';
 import { Database, DatabaseInstance, Model } from '@stamhoofd/node-database';
 import { AuditLog } from '@stamhoofd/models';
@@ -310,6 +311,7 @@ export class ModelLogger<ModelType extends typeof Model, M extends InstanceType<
             try {
                 log.validate();
             } catch (e) {
+                void reportException('backend.audit_log.validate', e);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'AuditLog dit not pass validation',
@@ -332,6 +334,7 @@ export class ModelLogger<ModelType extends typeof Model, M extends InstanceType<
             if (Database.instance.isInTransaction() && DatabaseInstance.isDeadlockError(e)) {
                 throw e;
             }
+            void reportException('backend.audit_log.save', e);
             logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to save log' });
         }
         return false;

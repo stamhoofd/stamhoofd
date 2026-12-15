@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportException } from '@stamhoofd/common-errors';
 import { registerRootTenantCron } from './helpers/registerTenantCron.js';
 import { BalanceItem, Organization, Payment, Platform } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
@@ -177,6 +178,10 @@ async function chargeServiceFees() {
                     .set('serviceFeeManualCharged', SQL.column('serviceFeeManual'))
                     .update();
                 if (changedRows !== payments.length) {
+                    void reportException(
+                        'backend.payment.incomplete_service_fee_update',
+                        new Error('Updated fewer manual service fees than expected'),
+                    );
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Updated fewer manual service fees than expected',

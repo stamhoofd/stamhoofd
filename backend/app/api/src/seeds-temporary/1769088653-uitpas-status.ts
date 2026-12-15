@@ -63,7 +63,7 @@ export async function migrateUitpasStatusOfAllMembers() {
 async function migrateMember(member: Member) {
     if (member.details.uitpasNumberDetails?.uitpasNumber === undefined) {
         logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+            severityNumber: SeverityNumber.WARN,
             body: 'Missing UiTPAS number during migration',
         });
         return;
