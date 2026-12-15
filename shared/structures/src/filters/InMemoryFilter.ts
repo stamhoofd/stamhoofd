@@ -1,4 +1,5 @@
-import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportException, shouldReportError, SimpleError } from '@stamhoofd/common-errors';
 import { StringCompare } from '@stamhoofd/utility';
 
 import type {
@@ -17,11 +18,17 @@ import type {
     StamhoofdFilter,
 } from '@stamhoofd/common-filters/StamhoofdFilter';
 
+const logger = logs.getLogger('@stamhoofd/structures');
+
 export type InMemoryFilterRunner = (object: any) => boolean;
 
 export function reportFilterError(boundary: string, error: unknown) {
-    void reportException(boundary, error);
-    console.error('Error while compiling filter', errorDiagnostics(error));
+    const body = 'Error while compiling filter';
+    if (shouldReportError(error)) {
+        void reportException({ boundary, error, logger, body });
+    } else {
+        logger.emit({ severityNumber: SeverityNumber.WARN, body, attributes: { boundary } });
+    }
 }
 
 export type InMemoryRequiredFilterCompiler = RequiredFilterCompiler<InMemoryFilterRunner>;

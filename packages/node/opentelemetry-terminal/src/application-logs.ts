@@ -6,9 +6,11 @@ import { traceReference } from './trace-reference.js';
 export function formatApplicationLog(record: ReadableLogRecord) {
     const severity = record.severityNumber || SeverityNumber.INFO;
     const level =
+        // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Maps an existing record's severity to its terminal level.
         severity >= SeverityNumber.FATAL
             ? 'FATAL'
-            : severity >= SeverityNumber.ERROR
+            : // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Maps an existing record's severity to its terminal level.
+              severity >= SeverityNumber.ERROR
               ? 'ERROR'
               : severity >= SeverityNumber.WARN
                 ? 'WARN'
@@ -46,6 +48,7 @@ export function bufferedTerminalLogs(): LogRecordProcessor & { replay(): void; c
         ...terminalLogs,
         onEmit(record) {
             pending.push(formatApplicationLog(record));
+            // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Uses the incoming record's severity to replay buffered diagnostics.
             if ((record.severityNumber ?? SeverityNumber.INFO) >= SeverityNumber.ERROR) replay();
         },
         replay,

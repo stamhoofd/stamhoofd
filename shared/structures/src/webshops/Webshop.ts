@@ -5,6 +5,7 @@ import {
     field,
     StringDecoder,
 } from '@stamhoofd/common-encoding';
+import { logs } from '@opentelemetry/api';
 import { reportException } from '@stamhoofd/common-errors';
 import { Formatter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
@@ -22,12 +23,18 @@ import {
     WebshopStatus,
 } from './WebshopMetaData.js';
 
+const logger = logs.getLogger('@stamhoofd/structures');
+
 function defaultWebshopDomain(country: string): string {
     const domains = STAMHOOFD.domains.webshop;
     if (!domains) {
         const error = new Error('No webshop domains configured');
-        void reportException('shared.webshop.domain', error);
-        console.error(error.message);
+        void reportException({
+            error,
+            boundary: 'shared.webshop.domain',
+            logger,
+            body: error.message,
+        });
         return '';
     }
     return domains[country] ?? domains[''];

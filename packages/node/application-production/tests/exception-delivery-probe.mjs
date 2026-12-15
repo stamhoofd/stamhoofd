@@ -1,9 +1,10 @@
 import { reportException, SimpleError } from '@stamhoofd/common-errors';
-import { context, ROOT_CONTEXT, trace, TraceFlags } from '@opentelemetry/api';
+import { context, logs, ROOT_CONTEXT, trace, TraceFlags } from '@opentelemetry/api';
 
 import { getIsolationScope } from '@sentry/node';
 import { configureBackendExceptions } from '../dist/exception-delivery.js';
 
+const logger = logs.getLogger('exception-delivery-probe');
 const base = {
     dsn: 'https://fixture@fixture.eu-test.betterstackdata.com/123',
     release: 'a'.repeat(40),
@@ -28,7 +29,11 @@ export default {
             }
             return event;
         });
-        await reportException('backend.request', new Error('trigger-canary'));
+        await reportException({
+            boundary: 'backend.request',
+            error: new Error('trigger-canary'),
+            logger,
+        });
         if (!failed) throw new Error('Expected a processing failure');
         for (const config of [
             base,
@@ -49,13 +54,15 @@ export default {
                     spanId: String(n).repeat(16),
                     traceFlags: TraceFlags.SAMPLED,
                 });
-                await context.with(request, () => reportException('backend.request', defect));
-                await reportException('backend.request', defect); // framework rethrow
+                const report = { boundary: 'backend.request', error: defect, logger };
+                await context.with(request, () => reportException(report));
+                await reportException(report); // framework rethrow
             }
-            await reportException(
-                'backend.request',
-                new SimpleError({ code: 'canary', message: 'canary' }),
-            );
+            await reportException({
+                boundary: 'backend.request',
+                error: new SimpleError({ code: 'canary', message: 'canary' }),
+                logger,
+            });
         }
         void Promise.reject(new Error('canary-fatal'));
     },

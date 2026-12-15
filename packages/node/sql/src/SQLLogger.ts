@@ -17,9 +17,10 @@ class StaticSQLLogger {
         } catch {
             const message = 'Error running EXPLAIN on slow query';
             // Driver errors can include SQL and binding values in their messages.
-            void reportException('backend.database.explain', new Error(message));
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: new Error(message),
+                boundary: 'backend.database.explain',
+                logger,
                 body: message,
             });
         }
@@ -29,16 +30,7 @@ class StaticSQLLogger {
     async log<T>(queryPromise: Promise<T>, query: string, params: any[]): Promise<T> {
         const timed = this.slowQueryThresholdMs !== null || this.explainAllAndLogInefficient;
         const startTime = timed ? process.hrtime.bigint() : undefined;
-        let result: T;
-        try {
-            result = await queryPromise;
-        } catch (error) {
-            logger.emit({
-                eventName: 'database.query.failed',
-                severityNumber: SeverityNumber.ERROR,
-            });
-            throw error;
-        }
+        const result = await queryPromise;
 
         if (startTime === undefined) {
             return result;

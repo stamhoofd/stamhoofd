@@ -37,10 +37,6 @@ export class QueryableModel extends Model {
             // If there are any other namespaces, include it as metadata
 
             if (!d) {
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Could not transform row',
-                });
                 throw new Error('Missing data for model ' + this.table);
             }
             if (d instanceof QueryableModel) {

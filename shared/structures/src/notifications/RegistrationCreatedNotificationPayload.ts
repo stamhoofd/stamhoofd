@@ -1,3 +1,4 @@
+import { logs } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import {
     AutoEncoder,
@@ -9,6 +10,8 @@ import {
 import { reportException } from '@stamhoofd/common-errors';
 import { NamedObject } from '../Event.js';
 import { Version } from '../Version.js';
+
+const logger = logs.getLogger('@stamhoofd/structures');
 
 /**
  * Stored in a VersionBox because notifications are kept in the database
@@ -28,9 +31,13 @@ export class RegistrationCreatedNotificationPayload extends AutoEncoder {
                     RegistrationCreatedNotificationPayload as Decoder<RegistrationCreatedNotificationPayload>,
                 ),
             ).data;
-        } catch (e) {
-            void reportException('shared.notification.decode', e);
-            console.error('Failed to decode notification payload', e);
+        } catch (error) {
+            void reportException({
+                error,
+                boundary: 'shared.notification.decode',
+                logger,
+                body: 'Failed to decode notification payload',
+            });
             return null;
         }
     }

@@ -1,3 +1,4 @@
+import { logs } from '@opentelemetry/api';
 import {
     ArrayDecoder,
     AutoEncoder,
@@ -14,6 +15,8 @@ import type { RenderContext } from './AuditLogRenderer.js';
 import { renderTemplate } from './AuditLogRenderer.js';
 import { AuditLogReplacement } from './AuditLogReplacement.js';
 import { NamedObject } from './Event.js';
+
+const logger = logs.getLogger('@stamhoofd/structures');
 
 export enum AuditLogSource {
     User = 'User',
@@ -980,9 +983,13 @@ export class AuditLog extends AutoEncoder {
                 context: this.renderContext,
                 helpers,
             });
-        } catch (e) {
-            void reportException('shared.audit_log.title', e);
-            console.error('Invalid render template', e);
+        } catch (error) {
+            void reportException({
+                error,
+                boundary: 'shared.audit_log.title',
+                logger,
+                body: 'Invalid render template',
+            });
             return ['Onbekende actie'];
         }
     }
@@ -999,9 +1006,13 @@ export class AuditLog extends AutoEncoder {
                 context: this.renderContext,
                 helpers,
             });
-        } catch (e) {
-            void reportException('shared.audit_log.description', e);
-            console.error('Invalid render template', e);
+        } catch (error) {
+            void reportException({
+                error,
+                boundary: 'shared.audit_log.description',
+                logger,
+                body: 'Invalid render template',
+            });
             return ['Onbekende actie'];
         }
     }

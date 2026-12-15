@@ -114,12 +114,10 @@ export class Column {
                     parsed = JSON.parse(data);
                 } catch {
                     // JSON parser messages can quote stored values.
-                    void reportException(
-                        'backend.database.json',
-                        new Error('Unreadable JSON column'),
-                    );
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: new Error('Unreadable JSON column'),
+                        boundary: 'backend.database.json',
+                        logger,
                         body: 'Unreadable JSON column',
                     });
                     parsed = {};

@@ -3487,6 +3487,9 @@ importers:
 
   shared/excel-writer:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/common-errors':
         specifier: workspace:*
         version: link:../../packages/common/errors
@@ -3704,6 +3707,9 @@ importers:
 
   shared/structures:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/common-encoding':
         specifier: workspace:*
         version: link:../../packages/common/encoding

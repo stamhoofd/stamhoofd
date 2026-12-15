@@ -170,7 +170,7 @@ async function receiveTelemetry(
                                 .catch(error => deepStrictEqual(error, failure));
                         } else if (process.env.STAM_ERRORS_ENABLED) {
                             await tracer.startActiveSpan('test.recovered', async span => {
-                                await reportException('backend.request', new Error('handled failure'));
+                                await reportException({ error: new Error('handled failure'), boundary: 'backend.request', logger });
                                 span.end();
                             });
                         }
@@ -245,11 +245,17 @@ it('delivers an awaited shutdown failure before the application exits', async ()
                 '-e',
                 `
                 import { runProduction } from '${entry}';
+                import { logs, SeverityNumber } from '@opentelemetry/api';
                 import { reportException } from '@stamhoofd/common-errors';
                 await runProduction({
                     name: 'shutdown-test',
                     async start() {
-                        await reportException('backend.shutdown', new Error('shutdown failed'));
+                        await reportException({
+                            error: new Error('shutdown failed'),
+                            boundary: 'backend.shutdown',
+                            logger: logs.getLogger('shutdown-test'),
+                            severityNumber: SeverityNumber.FATAL,
+                        });
                         process.exit(1);
                     },
                 });
@@ -328,11 +334,16 @@ it.each([0, 1])('flushes migration telemetry before exiting with %i', async (exi
     expect(envelopes).toHaveLength(exitCode);
     if (exitCode) {
         expect(logs).toMatch(/FATAL.*migration\.run\.failed/s);
-        expect(JSON.parse(envelopes[0].body.split('\n')[2])).toMatchObject({
+        const event = JSON.parse(envelopes[0].body.split('\n')[2]);
+        expect(event).toMatchObject({
+            event_id: expect.any(String),
             tags: { service: 'api-migrations', boundary: 'backend.migration' },
             exception: { values: [{ type: 'TypeError', value: 'private failure' }] },
             contexts: { trace: { trace_id: expect.any(String) } },
         });
+        expect(logs).toContain('exception.event_id');
+        expect(logs).toContain(event.event_id);
+        expect(logs).toContain('backend.migration');
     }
 });
 

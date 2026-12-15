@@ -1,7 +1,7 @@
 import { logs, SeverityNumber, SpanStatusCode, trace } from '@opentelemetry/api';
 import type { Attributes } from '@opentelemetry/api';
 import { promises as fs } from 'fs';
-import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, shouldReportError } from '@stamhoofd/common-errors';
 
 import { Migration as MigrationModel } from '../models/Migration.js';
 import { Database, DatabaseInstance } from './Database.js';
@@ -40,12 +40,14 @@ async function withMigrationSpan<T>(
  *
  * @param name - Repository filename, without its deployment path.
  * @param kind - Distinguishes startup seeds from schema and data migrations.
+ * @param throwOnError - The caller owns reporting when it propagates migration failures.
  * @param run - Executes the migration body and records it in migration history.
  * @throws The original error after emitting bounded diagnostics.
  */
 async function executeMigration(
     name: string,
     kind: MigrationKind,
+    throwOnError: boolean,
     run: () => Promise<void>,
 ): Promise<void> {
     const attributes = { 'migration.name': name, 'migration.kind': kind };
@@ -74,9 +76,8 @@ async function executeMigration(
             });
         } catch (error) {
             const { errorType, code, status } = errorDiagnostics(error);
-            logger.emit({
+            const failure = {
                 eventName: 'migration.failed',
-                severityNumber: SeverityNumber.ERROR,
                 attributes: {
                     ...attributes,
                     elapsedMs: elapsedMs(),
@@ -84,7 +85,18 @@ async function executeMigration(
                     code,
                     status,
                 },
-            });
+            };
+            if (throwOnError || !shouldReportError(error)) {
+                // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Records the failed file and its timing; command-level reporting sees only the run failure.
+                logger.emit({ ...failure, severityNumber: SeverityNumber.ERROR });
+            } else {
+                void reportException({
+                    error,
+                    boundary: kind === 'seed' ? 'backend.seed' : 'backend.migration',
+                    logger,
+                    ...failure,
+                });
+            }
             throw error;
         } finally {
             clearInterval(progress);
@@ -234,12 +246,12 @@ export class Migration {
 
         const { found, migrations } = discovery;
         if (found === 0) {
+            if (throwOnError) throw new Error('No migrations found');
             logger.emit({
                 eventName: 'migration.empty',
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.WARN,
                 attributes,
             });
-            if (throwOnError) throw new Error('No migrations found');
             return false;
         }
 
@@ -251,13 +263,12 @@ export class Migration {
             }
 
             try {
-                await executeMigration(name, kind, async () => {
+                await executeMigration(name, kind, throwOnError, async () => {
                     await migration.up();
                     await MigrationModel.markAsExecuted(name);
                 });
             } catch (e) {
                 if (throwOnError) throw e;
-                void reportException(kind === 'seed' ? 'backend.seed' : 'backend.migration', e);
                 return false;
             }
         }

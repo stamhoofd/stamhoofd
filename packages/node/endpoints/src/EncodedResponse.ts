@@ -89,8 +89,12 @@ export class EncodedResponse {
                     encoded.body = response.body;
                 } else {
                     const error = new Error('Unexpected non-string value as body');
-                    void reportException('backend.response.encode', error);
-                    logger.emit({ severityNumber: SeverityNumber.ERROR, body: error.message });
+                    void reportException({
+                        error,
+                        boundary: 'backend.response.encode',
+                        logger,
+                        body: error.message,
+                    });
                     encoded.body = '';
                 }
             }

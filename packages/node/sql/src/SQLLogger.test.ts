@@ -1,4 +1,3 @@
-import { SeverityNumber } from '@opentelemetry/api';
 import type { LogRecord } from '@opentelemetry/api';
 import { setExceptionReporter } from '@stamhoofd/common-errors';
 import { Database } from '@stamhoofd/node-database';
@@ -18,7 +17,7 @@ afterEach(() => {
     SQLLogger.explainAllAndLogInefficient = false;
 });
 
-it('records a query failure once without SQL, bindings or driver details and rethrows', async () => {
+it('propagates the original query failure without logging or reporting it', async () => {
     const error = new Error('Driver error with private details');
     const report = vi.fn();
     setExceptionReporter(report);
@@ -27,9 +26,7 @@ it('records a query failure once without SQL, bindings or driver details and ret
         SQLLogger.log(Promise.reject(error), 'SELECT ? AS private_field', ['private binding']),
     ).rejects.toBe(error);
 
-    expect(emit.mock.calls).toEqual([
-        [{ eventName: 'database.query.failed', severityNumber: SeverityNumber.ERROR }],
-    ]);
+    expect(emit).not.toHaveBeenCalled();
     expect(report).not.toHaveBeenCalled();
 });
 

@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import type { ReportExceptionOptions } from '@stamhoofd/common-errors';
 import {
     reportException,
     errorDiagnostics,
@@ -30,7 +31,12 @@ type HttpsOptions = {
 type HandleHttpRequest = (onRouteMatch?: OnRouteMatch) => Promise<void>;
 const matchedEndpoints = new WeakMap<http.ServerResponse, string>();
 
-function reportResponseFailure(boundary: string, error: unknown) {
+function reportResponseFailure({
+    boundary,
+    error,
+    body,
+}: Required<Pick<ReportExceptionOptions, 'boundary' | 'error' | 'body'>>) {
+    const attributes = { errorType: errorDiagnostics(error).errorType };
     try {
         if (error instanceof Error && 'code' in error) {
             const code = error.code;
@@ -40,13 +46,14 @@ function reportResponseFailure(boundary: string, error: unknown) {
                 code === 'ERR_STREAM_DESTROYED' ||
                 code === 'ERR_STREAM_PREMATURE_CLOSE'
             ) {
+                logger.emit({ severityNumber: SeverityNumber.WARN, body, attributes });
                 return;
             }
         }
     } catch {
         // A throwing code accessor cannot prevent response cleanup.
     }
-    void reportException(boundary, error);
+    void reportException({ boundary, error, logger, body, attributes });
 }
 
 /**
@@ -113,7 +120,7 @@ export class RouterServer {
     }
 
     async processError(res: http.ServerResponse, e: Error, request: Request) {
-        void reportException('backend.request', e);
+        void reportException({ error: e, boundary: 'backend.request', logger });
         const response = this.errorToResponse(e);
 
         // Process response middlewares
@@ -121,9 +128,10 @@ export class RouterServer {
             try {
                 await middleware.handleResponse(request, response, e);
             } catch (error) {
-                void reportException('backend.request.error_response_middleware', error);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error,
+                    boundary: 'backend.request.error_response_middleware',
+                    logger,
                     body: 'Error in response middleware',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
@@ -137,7 +145,7 @@ export class RouterServer {
             const encodedResponse = EncodedResponse.encode(response, request);
             if (res.headersSent) {
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: SeverityNumber.WARN,
                     body: 'Headers already sent, cannot send error to client',
                 });
 
@@ -147,9 +155,12 @@ export class RouterServer {
                 this.setHead(res, encodedResponse);
 
                 if (isReadableStream(encodedResponse.body)) {
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
-                        body: 'Cannot use Readable streams for error responses',
+                    const error = new Error('Cannot use Readable streams for error responses');
+                    void reportException({
+                        error,
+                        boundary: 'backend.request.error_response_stream',
+                        logger,
+                        body: error.message,
                     });
                     res.end();
                 } else {
@@ -157,32 +168,29 @@ export class RouterServer {
                 }
             }
         } catch (error) {
-            reportResponseFailure('backend.request.error_response_write', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            reportResponseFailure({
+                error,
+                boundary: 'backend.request.error_response_write',
                 body: 'Failed to end error response',
-                attributes: { errorType: errorDiagnostics(error).errorType },
             });
             try {
                 res.statusCode = 500;
                 res.end('Internal server error');
             } catch (error) {
-                reportResponseFailure('backend.request.error_response_fallback', error);
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                reportResponseFailure({
+                    error,
+                    boundary: 'backend.request.error_response_fallback',
                     body: 'Failed to end error response with body',
-                    attributes: { errorType: errorDiagnostics(error).errorType },
                 });
 
                 // Try to hangup connection
                 try {
                     res.socket?.end();
                 } catch (error) {
-                    reportResponseFailure('backend.request.error_response_close', error);
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    reportResponseFailure({
+                        error,
+                        boundary: 'backend.request.error_response_close',
                         body: 'Failed to hangup connection',
-                        attributes: { errorType: errorDiagnostics(error).errorType },
                     });
                 }
             }
@@ -233,16 +241,20 @@ export class RouterServer {
                 parsingIncomingRequest = true;
                 request = Request.fromHttp(req);
             } catch (error) {
-                if (!parsingIncomingRequest) {
-                    void reportException('backend.request.start_middleware', error);
-                }
-                logger.emit({
-                    severityNumber: parsingIncomingRequest
-                        ? SeverityNumber.WARN
-                        : SeverityNumber.ERROR,
+                const failure = {
                     body: 'Invalid incoming HTTP request',
                     attributes: { errorType: errorDiagnostics(error).errorType },
-                });
+                };
+                if (parsingIncomingRequest) {
+                    logger.emit({ ...failure, severityNumber: SeverityNumber.WARN });
+                } else {
+                    void reportException({
+                        error,
+                        boundary: 'backend.request.start_middleware',
+                        logger,
+                        ...failure,
+                    });
+                }
                 res.end();
                 return;
             }
@@ -355,11 +367,10 @@ export class RouterServer {
             }
         } catch (error) {
             // Catch errors in error logic
-            reportResponseFailure('backend.request.error_handler', error);
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            reportResponseFailure({
+                error,
+                boundary: 'backend.request.error_handler',
                 body: 'Failed to handle HTTP request',
-                attributes: { errorType: errorDiagnostics(error).errorType },
             });
         }
     }

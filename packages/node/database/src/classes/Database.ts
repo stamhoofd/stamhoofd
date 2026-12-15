@@ -1,5 +1,5 @@
 import { logs, SeverityNumber, SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
-import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, shouldReportError } from '@stamhoofd/common-errors';
 import { durationOptions, onApplicationMeter } from '@stamhoofd/node-application/metrics';
 import type { Histogram } from '@opentelemetry/api';
 import fs from 'fs';
@@ -341,11 +341,12 @@ export class DatabaseInstance {
                     await this.traceOperation('rollback', () => connection.rollback());
                 } catch (e) {
                     broken = true;
-                    void reportException('backend.database.rollback', e);
                     const { errorType, code } = errorDiagnostics(e);
-                    logger.emit({
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.database.rollback',
+                        logger,
                         body: 'Failed to roll back transaction',
-                        severityNumber: SeverityNumber.ERROR,
                         attributes: { errorType, code },
                     });
                 }
@@ -362,6 +363,7 @@ export class DatabaseInstance {
                 if (running.afterCommit.length) {
                     // It may have committed anyway: makes stale caches traceable
                     logger.emit({
+                        // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Records dropped callbacks after an ambiguous commit; the original failure propagates.
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Dropped afterCommit handlers of a transaction whose commit failed',
                         attributes: { afterCommitCount: running.afterCommit.length },
@@ -390,13 +392,21 @@ export class DatabaseInstance {
             try {
                 await handler();
             } catch (e) {
-                void reportException('backend.database.after_commit', e);
                 const { errorType, code } = errorDiagnostics(e);
-                logger.emit({
+                const failure = {
                     body: 'Failed to run a handler after committing a transaction',
-                    severityNumber: SeverityNumber.ERROR,
                     attributes: { errorType, code },
-                });
+                };
+                if (shouldReportError(e)) {
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.database.after_commit',
+                        logger,
+                        ...failure,
+                    });
+                } else {
+                    logger.emit({ ...failure, severityNumber: SeverityNumber.WARN });
+                }
             }
         }
         return result;
