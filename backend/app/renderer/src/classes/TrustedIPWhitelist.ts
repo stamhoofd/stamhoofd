@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { IPRangeSet } from '@stamhoofd/utility/IPRange.js';
 import fs from 'fs/promises';
 import path from 'path';
@@ -73,7 +73,7 @@ export class TrustedIPWhitelist {
     private parse(text: string): IPRangeSet {
         const set = new IPRangeSet();
         set.addText(text, () => {
-            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Invalid IP range' });
+            logger.emit({ severityNumber: SeverityNumber.WARN, body: 'Invalid IP range' });
         });
         return set;
     }
@@ -98,7 +98,7 @@ export class TrustedIPWhitelist {
         try {
             const response = await fetch(url, { signal: controller.signal });
             if (!response.ok) {
-                throw new Error(`Unexpected status ${response.status} while fetching ${url}`);
+                throw new Error(`Unexpected status ${response.status} while fetching trusted IP whitelist`);
             }
             return await response.text();
         } finally {
@@ -119,6 +119,7 @@ export class TrustedIPWhitelist {
             await fs.mkdir(STAMHOOFD.CACHE_PATH, { recursive: true });
             await fs.writeFile(this.cacheFilePath, text, 'utf-8');
         } catch (error) {
+            void reportException('backend.renderer.whitelist_cache_write', error);
             logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to persist whitelist cache', attributes: { errorType: errorDiagnostics(error).errorType } });
         }
     }
@@ -134,6 +135,7 @@ export class TrustedIPWhitelist {
             return;
         }
 
+        let remoteFailure: { error: unknown } | undefined;
         try {
             const text = await this.fetchRemote();
             const set = this.parse(text);
@@ -146,9 +148,10 @@ export class TrustedIPWhitelist {
                 return;
             }
 
-            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Remote whitelist was empty, falling back to local cache' });
+            logger.emit({ severityNumber: SeverityNumber.WARN, body: 'Remote whitelist was empty, falling back to local cache' });
         } catch (error) {
-            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to fetch remote whitelist, falling back to local cache', attributes: { errorType: errorDiagnostics(error).errorType } });
+            remoteFailure = { error };
+            logger.emit({ severityNumber: SeverityNumber.WARN, body: 'Failed to fetch remote whitelist, falling back to local cache', attributes: { errorType: errorDiagnostics(error).errorType } });
         }
 
         // Fall back to the last known good copy on disk. We keep the current in-memory set until
@@ -165,6 +168,7 @@ export class TrustedIPWhitelist {
 
         // No usable list at all: block every request (fail-closed). Monitoring should alert on this.
         this.set = new IPRangeSet();
+        void reportException('backend.renderer.whitelist_load', remoteFailure ? remoteFailure.error : new Error('No usable trusted IP whitelist'));
         logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'No trusted IP whitelist available (remote and cache both failed). Prerender requests will be blocked' });
     }
 

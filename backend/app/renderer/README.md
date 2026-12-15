@@ -27,7 +27,8 @@ replaced before reuse.
 
 Each PDF attempt has a `pdf.render` span with its retry index. A failed
 attempt records a fixed failure type; document contents and browser errors are
-excluded from the span.
+excluded from the span. Exception reporting receives the final PDF or prerender
+error when retries are exhausted. Browser launch failures still skip retries.
 
 ## Renderer metrics
 

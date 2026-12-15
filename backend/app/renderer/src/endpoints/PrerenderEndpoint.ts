@@ -1,7 +1,7 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { AutoEncoder, field, URLDecoder } from '@stamhoofd/common-encoding';
@@ -60,6 +60,7 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
         try {
             data = await PrerenderEndpoint.getUrlHtml(url, { retryCount: 2, startDate: new Date() });
         } catch (error) {
+            void reportException('backend.renderer.prerender', error);
             logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Prerender failed', attributes: { errorType: errorDiagnostics(error).errorType } });
         }
         if (!data) {
@@ -197,14 +198,15 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                     rendererMetrics.recordCacheOutcome('hit');
                     return d;
                 } else {
-                    logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Invalid cached prerender data' });
+                    logger.emit({ severityNumber: SeverityNumber.WARN, body: 'Invalid cached prerender data' });
                 }
             } catch (error) {
-                logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Prerender cache read failed', attributes: { errorType: errorDiagnostics(error).errorType } });
+                logger.emit({ severityNumber: SeverityNumber.WARN, body: 'Prerender cache parse failed', attributes: { errorType: errorDiagnostics(error).errorType } });
             }
             rendererMetrics.recordCacheOutcome('invalid');
         }
 
+        let renderError: unknown;
         const response = await BrowserPool.useBrowser(browser =>
             BrowserPool.usePage(browser, 'prerender', async (page) => {
                 await page.setUserAgent({
@@ -225,11 +227,11 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                 page.on('request', (req) => {
                     if (BLOCKED_RESOURCE_TYPES.has(req.resourceType())) {
                         req.abort().catch(error =>
-                            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Browser request abort failed', attributes: { errorType: errorDiagnostics(error).errorType } }),
+                            logger.emit({ severityNumber: SeverityNumber.WARN, body: 'Browser request abort failed', attributes: { errorType: errorDiagnostics(error).errorType } }),
                         );
                     } else {
                         req.continue().catch(error =>
-                            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Browser request continuation failed', attributes: { errorType: errorDiagnostics(error).errorType } }),
+                            logger.emit({ severityNumber: SeverityNumber.WARN, body: 'Browser request continuation failed', attributes: { errorType: errorDiagnostics(error).errorType } }),
                         );
                     }
                 });
@@ -266,7 +268,7 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                     if (dmetaLocation) {
                         metaLocation = dmetaLocation;
                     } else {
-                        // something went wrong...
+                        void reportException('backend.renderer.prerender_redirect', new Error('Prerender redirect is missing a Location header'));
                         logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Missing Location header' });
                         effectiveStatus = 500;
                     }
@@ -313,25 +315,36 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                     headers: cleanedHeaders,
                 };
             }).catch((error: unknown) => {
-                logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to render URL', attributes: { errorType: errorDiagnostics(error).errorType } });
+                renderError = error;
                 return null;
             }), 'prerender');
 
         // Retry logic
-        if (response === null && options.retryCount > 0 && Date.now() - options.startDate.getTime() < 15000) {
-            rendererMetrics.recordRetry('prerender');
-            return this.getUrlHtml(url, { ...options, retryCount: options.retryCount - 1 });
+        if (response === null) {
+            const retry = options.retryCount > 0 && Date.now() - options.startDate.getTime() < 15000;
+            if (renderError !== undefined) {
+                logger.emit({
+                    severityNumber: retry ? SeverityNumber.WARN : SeverityNumber.ERROR,
+                    body: 'Failed to render URL',
+                    attributes: { errorType: errorDiagnostics(renderError).errorType },
+                });
+                if (!retry) {
+                    void reportException('backend.renderer.prerender', renderError);
+                }
+            }
+            if (retry) {
+                rendererMetrics.recordRetry('prerender');
+                return this.getUrlHtml(url, { ...options, retryCount: options.retryCount - 1 });
+            }
+            return null;
         }
 
         // Store in cache
-        if (response !== null) {
-            await this.fileCache.cacheFile(url, JSON.stringify(response)).catch((error: unknown) => {
-                rendererMetrics.recordCacheOutcome('write_error');
-                throw error;
-            });
-            rendererMetrics.recordCacheOutcome('stored');
-            return response;
-        }
-        return null;
+        await this.fileCache.cacheFile(url, JSON.stringify(response)).catch((error: unknown) => {
+            rendererMetrics.recordCacheOutcome('write_error');
+            throw error;
+        });
+        rendererMetrics.recordCacheOutcome('stored');
+        return response;
     }
 }

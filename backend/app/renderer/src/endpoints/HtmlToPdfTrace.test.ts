@@ -1,6 +1,7 @@
 import { context, propagation, SpanStatusCode, trace } from '@opentelemetry/api';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
 import { signInternal } from '@stamhoofd/backend-env';
+import { setExceptionReporter } from '@stamhoofd/common-errors';
 import { initializeTelemetry } from '@stamhoofd/node-application';
 import { Router, RouterServer } from '@stamhoofd/node-endpoints';
 import { Version } from '@stamhoofd/structures';
@@ -59,6 +60,7 @@ describe('render request trace parentage', () => {
 
     afterEach(() => {
         exporter.reset();
+        setExceptionReporter(undefined);
         vi.restoreAllMocks();
     });
 
@@ -152,6 +154,8 @@ describe('render request trace parentage', () => {
     });
 
     test('records the failed render attempt and its retry under the authenticated request', async () => {
+        const report = vi.fn();
+        setExceptionReporter(report);
         const pdf = vi.fn<Page['pdf']>().mockRejectedValueOnce(new Error('private browser error')).mockResolvedValueOnce(Buffer.from('PDF'));
         const close = vi.fn<Page['close']>().mockResolvedValue(undefined);
         const browser = {
@@ -182,6 +186,7 @@ describe('render request trace parentage', () => {
         expect(response.status).toBe(200);
         expect(await response.text()).toBe('PDF');
         expect(close).toHaveBeenCalledTimes(2);
+        expect(report).not.toHaveBeenCalled();
 
         await expect.poll(() => exporter.getFinishedSpans().length).toBe(3);
         const spans = exporter.getFinishedSpans();
@@ -199,6 +204,43 @@ describe('render request trace parentage', () => {
             { code: SpanStatusCode.ERROR },
             { code: SpanStatusCode.UNSET },
         ]);
+    });
+
+    test('reports the original final PDF error after exhausting retries', async () => {
+        const report = vi.fn();
+        setExceptionReporter(report);
+        const finalError = new Error('Final browser error');
+        const pdf = vi.fn<Page['pdf']>()
+            .mockRejectedValueOnce(new Error('First browser error'))
+            .mockRejectedValueOnce(new Error('Second browser error'))
+            .mockRejectedValueOnce(finalError);
+        const close = vi.fn<Page['close']>().mockResolvedValue(undefined);
+        const browser = {
+            newPage: async (): Promise<Partial<Page>> => ({
+                setJavaScriptEnabled: vi.fn<Page['setJavaScriptEnabled']>().mockResolvedValue(undefined),
+                emulateMediaType: vi.fn<Page['emulateMediaType']>().mockResolvedValue(undefined),
+                setContent: vi.fn<Page['setContent']>().mockResolvedValue(undefined),
+                pdf,
+                close,
+            }),
+        } as unknown as Browser;
+        vi.spyOn(BrowserPool, 'useBrowser').mockImplementation(callback => callback(browser));
+
+        const html = '<html>Document</html>';
+        const cacheId = 'failed-document';
+        const timestamp = '2000';
+        const expires = String(Date.now() + 50_000);
+        const grant = signInternal('html-to-pdf', cacheId, timestamp, expires, html);
+        const response = await fetch(url, {
+            method: 'POST',
+            body: renderForm(html, cacheId, timestamp, expires, grant),
+        });
+        expect(response.ok).toBe(false);
+        await response.text();
+        expect(pdf).toHaveBeenCalledTimes(3);
+        expect(close).toHaveBeenCalledTimes(3);
+        expect(report).toHaveBeenCalledExactlyOnceWith('backend.renderer.pdf', finalError);
+        expect(report.mock.calls[0][1]).toBe(finalError);
     });
 
     test('renders a signed synthetic document in Chromium over HTTP and caches the PDF', async () => {

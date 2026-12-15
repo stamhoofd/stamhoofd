@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { Formatter } from '@stamhoofd/utility';
 import fs from 'fs/promises';
 import path from 'path';
@@ -16,9 +16,7 @@ export class TTLFileCache {
         this.cachePath = STAMHOOFD.CACHE_PATH + '/' + Formatter.slug(name);
 
         // Clear on boot
-        this.clear().catch(error =>
-            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to clear renderer cache', attributes: { errorType: errorDiagnostics(error).errorType } }),
-        );
+        void this.clear();
     }
 
     keyToFilePath(key: string): string {
@@ -60,8 +58,10 @@ export class TTLFileCache {
     async clear() {
         try {
             await fs.rm(this.cachePath, { recursive: true });
-        } catch (e) {
-            // ignore
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return;
+            void reportException('backend.renderer.cache_clear', error);
+            logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to clear renderer cache', attributes: { errorType: errorDiagnostics(error).errorType } });
         }
     }
 

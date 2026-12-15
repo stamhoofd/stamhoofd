@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { QueueHandler } from '@stamhoofd/queues';
 import type { Browser, Page } from 'puppeteer';
 import puppeteer from 'puppeteer';
@@ -77,6 +77,7 @@ export class BrowserPool {
             await browser.close();
         } catch (error) {
             rendererMetrics.recordLifecycleFailure('browser_close');
+            void reportException('backend.renderer.browser_close', error);
             logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Renderer browser close failed', attributes: { errorType: errorDiagnostics(error).errorType } });
         } finally {
             this.closingBrowsers.delete(browser);

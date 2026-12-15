@@ -1,7 +1,7 @@
 import { isSpanContextValid, logs, SeverityNumber, SpanStatusCode, TraceFlags, trace } from '@opentelemetry/api';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { verifyInternalSignature } from '@stamhoofd/backend-env';
 import { continueHttpRequest } from '@stamhoofd/backend-middleware';
 import formidable from 'formidable';
@@ -176,6 +176,7 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
         try {
             pdf = await this.htmlToPdf(html, { retryCount: 2, startDate: new Date() });
         } catch (error) {
+            void reportException('backend.renderer.pdf', error);
             logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'PDF rendering failed', attributes: { errorType: errorDiagnostics(error).errorType } });
         }
         if (!pdf) {
@@ -197,6 +198,7 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
      * the retry count or time budget runs out. Browser launch errors propagate.
      */
     async htmlToPdf(html: string, options: { retryCount: number; startDate: Date }): Promise<Uint8Array | null> {
+        let renderError: unknown;
         const response = await BrowserPool.useBrowser(browser =>
             tracer.startActiveSpan('pdf.render', async (span) => {
                 try {
@@ -220,17 +222,26 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                     logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Rendered document pdf' });
                     return pdf;
                 } catch (error) {
+                    renderError = error;
                     span.setAttribute('error.type', 'render');
                     span.setStatus({ code: SpanStatusCode.ERROR });
-                    logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to render document pdf', attributes: { errorType: errorDiagnostics(error).errorType } });
                     return null;
                 } finally {
                     span.end();
                 }
             }), 'pdf');
-        if (response === null && options.retryCount > 0 && new Date().getTime() - options.startDate.getTime() < 15000) {
-            rendererMetrics.recordRetry('pdf');
-            return await this.htmlToPdf(html, { ...options, retryCount: options.retryCount - 1 });
+        if (response === null) {
+            const retry = options.retryCount > 0 && new Date().getTime() - options.startDate.getTime() < 15000;
+            logger.emit({
+                severityNumber: retry ? SeverityNumber.WARN : SeverityNumber.ERROR,
+                body: 'Failed to render document pdf',
+                attributes: { errorType: errorDiagnostics(renderError).errorType },
+            });
+            if (retry) {
+                rendererMetrics.recordRetry('pdf');
+                return await this.htmlToPdf(html, { ...options, retryCount: options.retryCount - 1 });
+            }
+            void reportException('backend.renderer.pdf', renderError);
         }
         return response;
     }
