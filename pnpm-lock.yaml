@@ -552,6 +552,9 @@ importers:
       '@stamhoofd/node-application':
         specifier: workspace:*
         version: link:../../../packages/node/application
+      '@stamhoofd/node-application-production':
+        specifier: workspace:*
+        version: link:../../../packages/node/application-production
       '@stamhoofd/node-database':
         specifier: workspace:*
         version: link:../../../packages/node/database
@@ -925,6 +928,9 @@ importers:
       '@stamhoofd/node-application':
         specifier: workspace:*
         version: link:../../../packages/node/application
+      '@stamhoofd/node-application-production':
+        specifier: workspace:*
+        version: link:../../../packages/node/application-production
       '@stamhoofd/node-database':
         specifier: workspace:*
         version: link:../../../packages/node/database

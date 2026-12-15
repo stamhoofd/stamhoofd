@@ -113,11 +113,7 @@ it.each([
     ).toBe(decision);
 });
 
-async function receiveTelemetry(
-    environment: (endpoint: string) => NodeJS.ProcessEnv,
-    stall = false,
-    development = false,
-) {
+async function captureTelemetry(run: (endpoint: string) => Promise<void>, stall = false) {
     const requests: { path: string; body: string }[] = [];
     const server = createServer((req, res) => {
         const chunks: Buffer[] = [];
@@ -131,6 +127,22 @@ async function receiveTelemetry(
         await once(server, 'listening');
         const address = server.address();
         if (!address || typeof address === 'string') throw new Error('Expected TCP listener');
+        await run(`http://127.0.0.1:${address.port}`);
+        return requests;
+    } finally {
+        await new Promise<void>((resolve) => {
+            server.close(() => resolve());
+            server.closeAllConnections();
+        });
+    }
+}
+
+async function receiveTelemetry(
+    environment: (endpoint: string) => NodeJS.ProcessEnv,
+    stall = false,
+    development = false,
+) {
+    return captureTelemetry(async (endpoint) => {
         const child = spawn(
             process.execPath,
             [
@@ -139,6 +151,7 @@ async function receiveTelemetry(
                 `
                 import { logs, ROOT_CONTEXT, SeverityNumber, trace, TraceFlags } from '@opentelemetry/api';
                 import { reportException } from '@stamhoofd/common-errors';
+                import { traceMigrationRun } from '@stamhoofd/node-application';
                 import { channel } from 'node:diagnostics_channel';
                 import { deepStrictEqual } from 'node:assert';
                 import { ${development ? 'runDevelopment' : 'runProduction'} as run } from '${development ? new URL('../../application-development/dist/index.js', import.meta.url).href : entry}';
@@ -151,7 +164,11 @@ async function receiveTelemetry(
                         await lifecycle.ready();
                         const tracer = trace.getTracer('test');
                         const logger = logs.getLogger('test');
-                        if (process.env.STAM_ERRORS_ENABLED) {
+                        if (process.env.TEST_SEEDS) {
+                            const failure = new TypeError('seed failure');
+                            await traceMigrationRun('seed', async () => { throw failure; })
+                                .catch(error => deepStrictEqual(error, failure));
+                        } else if (process.env.STAM_ERRORS_ENABLED) {
                             await tracer.startActiveSpan('test.recovered', async span => {
                                 await reportException('backend.request', new Error('handled failure'));
                                 span.end();
@@ -189,7 +206,7 @@ async function receiveTelemetry(
             `,
             ],
             {
-                env: environment(`http://127.0.0.1:${address.port}`),
+                env: environment(endpoint),
                 signal: AbortSignal.timeout(8000),
             },
         );
@@ -206,14 +223,110 @@ async function receiveTelemetry(
         expect(stdout).toContain('test.warning');
         expect(stdout).toMatch(/test\.warning[^\n]*\n[^\n]*test\.error[^\n]*\n[^\n]*test\.after/);
         expect(stderr).not.toContain('test.error');
-        return requests;
-    } finally {
-        await new Promise<void>((resolve) => {
-            server.close(() => resolve());
-            server.closeAllConnections();
+    }, stall);
+}
+
+function exceptionEnvironment(endpoint: string) {
+    return {
+        STAM_ERRORS_ENABLED: '1',
+        STAM_ERRORS_DSN: endpoint.replace('http://', 'http://fixture@') + '/123',
+        STAM_ERRORS_BRAND: 'fixture',
+        STAM_ERRORS_RELEASE: 'test',
+        STAM_ERRORS_ENVIRONMENT: 'production',
+    };
+}
+
+it.each([0, 1])('flushes migration telemetry before exiting with %i', async (exitCode) => {
+    const requests = await captureTelemetry(async (endpoint) => {
+        const child = spawn(
+            process.execPath,
+            [
+                '--input-type=module',
+                '-e',
+                `
+            import { runMigrationCommand } from '${entry}';
+            import { logs, SeverityNumber, trace } from '@opentelemetry/api';
+            await runMigrationCommand('api-migrations', async () => {
+                const logger = logs.getLogger('test');
+                logger.emit({ severityNumber: SeverityNumber.INFO, body: 'private output' });
+                logger.emit({ eventName: 'migration.output', severityNumber: SeverityNumber.ERROR, body: 'private diagnostic' });
+                logger.emit({ eventName: 'migration.progress', severityNumber: SeverityNumber.INFO, attributes: { elapsedMs: 30000 } });
+                trace.getTracer('test').startSpan('mysql.execute').end();
+                if (${exitCode}) throw new TypeError('private failure');
+            });
+        `,
+            ],
+            {
+                env: {
+                    ...exceptionEnvironment(endpoint),
+                    OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: `${endpoint}/logs`,
+                    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `${endpoint}/traces`,
+                },
+                signal: AbortSignal.timeout(8000),
+            },
+        );
+        let stdout = '';
+        child.stdout.on('data', (chunk: Buffer) => {
+            stdout += chunk.toString();
+        });
+        let stderr = '';
+        child.stderr.on('data', (chunk: Buffer) => {
+            stderr += chunk.toString();
+        });
+        expect((await once(child, 'close'))[0], stderr).toBe(exitCode);
+        expect(stderr).not.toContain('private failure');
+        expect(stdout).not.toContain('private failure');
+        expect(stdout).toContain('private diagnostic');
+        expect(stdout.match(/migration\.run\.started/g)).toHaveLength(1);
+        expect(stdout.match(/migration\.progress/g)).toHaveLength(1);
+        expect(stdout).toContain('elapsedMs=30000');
+        expect(stdout).toContain(exitCode ? 'migration.run.failed' : 'migration.run.completed');
+    });
+    const logs = requests.find(({ path }) => path === '/logs')?.body;
+    const traces = requests.find(({ path }) => path === '/traces')?.body;
+    expect(logs).toMatch(/INFO.*migration\.run\.started/s);
+    expect(logs).toContain(exitCode ? 'migration.run.failed' : 'migration.run.completed');
+    expect(logs?.match(/migration\.progress/g)).toHaveLength(1);
+    expect(logs).toContain('elapsedMs');
+    expect(logs).not.toContain('private');
+    expect(traces).toContain('api-migrations');
+    expect(traces).toContain('migration.run');
+    expect(traces).toContain('mysql.execute');
+    expect(traces).not.toContain('private');
+    const envelopes = requests.filter(({ path }) => path.startsWith('/api/123/envelope/'));
+    expect(envelopes).toHaveLength(exitCode);
+    if (exitCode) {
+        expect(JSON.parse(envelopes[0].body.split('\n')[2])).toMatchObject({
+            tags: { service: 'api-migrations', boundary: 'backend.migration' },
+            exception: { values: [{ type: 'TypeError', value: 'private failure' }] },
+            contexts: { trace: { trace_id: expect.any(String) } },
         });
     }
-}
+});
+
+it('reports a startup seed failure once and exports its trace and logs', async () => {
+    const requests = await receiveTelemetry((endpoint) => ({
+        ...exceptionEnvironment(endpoint),
+        TEST_SEEDS: '1',
+        OTEL_TRACES_SAMPLER: 'parentbased_always_on',
+        OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: `${endpoint}/logs`,
+        OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `${endpoint}/traces`,
+    }));
+    const logs = requests.find(({ path }) => path === '/logs')?.body;
+    expect(logs).toContain('migration.run.started');
+    expect(logs).toContain('migration.run.failed');
+    expect(logs).not.toContain('migration.run.completed');
+    expect(logs).not.toContain('test.info');
+    const envelopes = requests.filter(({ path }) => path.startsWith('/api/123/envelope/'));
+    expect(envelopes).toHaveLength(1);
+    expect(JSON.parse(envelopes[0].body.split('\n')[2])).toMatchObject({
+        tags: { boundary: 'backend.seed' },
+        exception: { values: [{ type: 'TypeError', value: 'seed failure' }] },
+    });
+    expect(requests.find(({ path }) => path === '/traces')?.body).toMatch(
+        /migration\.run.*migration\.kind.*seed/s,
+    );
+});
 
 it('writes production records locally without a collector', async () => {
     expect(await receiveTelemetry(() => ({}))).toEqual([]);
@@ -307,11 +420,7 @@ it('marks a reported exception for tail sampling even when the operation recover
     const requests = await receiveTelemetry((endpoint) => ({
         OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
         OTEL_TRACES_SAMPLER: 'parentbased_always_on',
-        STAM_ERRORS_ENABLED: '1',
-        STAM_ERRORS_DSN: endpoint.replace('http://', 'http://fixture@') + '/123',
-        STAM_ERRORS_BRAND: 'fixture',
-        STAM_ERRORS_RELEASE: 'test',
-        STAM_ERRORS_ENVIRONMENT: 'production',
+        ...exceptionEnvironment(endpoint),
     }));
     const traces = requests.find(({ path }) => path === '/v1/traces')?.body;
     expect(traces).toContain('test.recovered');

@@ -15,6 +15,8 @@ export function getStatisticsMigrationsPath(): string {
  *
  * That database keeps its own migration history, in its own `migrations` table, so it can be moved
  * to another server without dragging the main database along.
+ *
+ * @throws The original schema or migration error so the launcher can report its stack.
  */
 export async function runStatisticsMigrations(): Promise<void> {
     const database = getStatisticsDatabaseConfig().DB_DATABASE;
@@ -32,11 +34,8 @@ export async function runStatisticsMigrations(): Promise<void> {
         await globalDatabase.end();
     }
 
-    if (
-        !(await Migration.runAll(getStatisticsMigrationsPath(), {
-            database: getStatisticsConnection(),
-        }))
-    ) {
-        throw new Error('Platform statistics migrations failed');
-    }
+    await Migration.runAll(getStatisticsMigrationsPath(), {
+        database: getStatisticsConnection(),
+        throwOnError: true,
+    });
 }

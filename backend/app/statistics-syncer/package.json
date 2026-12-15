@@ -41,6 +41,7 @@
         "@stamhoofd/common-errors": "workspace:*",
         "@stamhoofd/common-opentelemetry-decorators": "workspace:*",
         "@stamhoofd/node-application": "workspace:*",
+        "@stamhoofd/node-application-production": "workspace:*",
         "@stamhoofd/node-database": "workspace:*",
         "@stamhoofd/backend-env": "workspace:*",
         "@stamhoofd/crons": "workspace:*",

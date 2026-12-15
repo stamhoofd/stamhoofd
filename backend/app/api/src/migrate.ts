@@ -1,13 +1,7 @@
 import chalk from 'chalk';
 
 import type { MigrationOutput } from '@stamhoofd/node-database';
-import {
-    Column,
-    Database,
-    DatabaseInstance,
-    Migration,
-    terminalMigrationOutput,
-} from '@stamhoofd/node-database';
+import { Column, Database, DatabaseInstance, Migration } from '@stamhoofd/node-database';
 import { Version } from '@stamhoofd/structures';
 import path from 'path';
 
@@ -66,24 +60,19 @@ const start = async (output: MigrationOutput) => {
         await globalDatabase.statement(query);
 
         // External migrations
-        if (!(await Migration.runAll(path.dirname(modelsPath) + '/migrations', { output }))) {
-            throw new Error('Migrations failed');
-        }
-        if (!(await Migration.runAll(path.dirname(emailPath) + '/../migrations', { output }))) {
-            throw new Error('Email migrations failed');
-        }
+        const options = { output, throwOnError: true };
+        await Migration.runAll(path.dirname(modelsPath) + '/migrations', options);
+        await Migration.runAll(path.dirname(emailPath) + '/../migrations', options);
 
         // Internal
         await I18n.load((message) => output.log(message));
         GlobalHelper.loadGlobalTranslateFunction();
 
-        if (!(await Migration.runAll(import.meta.dirname + '/migrations', { output }))) {
-            throw new Error('Internal migrations failed');
-        }
+        await Migration.runAll(import.meta.dirname + '/migrations', options);
 
         if (killSignalReceived) {
             output.error(chalk.red('Killing process due to received signal during migration'));
-            process.exit(1);
+            throw new Error('Migration interrupted by shutdown signal');
         }
 
         // Reload database to prevent connection state leakage
@@ -95,10 +84,13 @@ const start = async (output: MigrationOutput) => {
     }
 };
 
-/** Manual and production migrations stay verbose; test callers can opt out of successful output. */
+/**
+ * Apply model, email and API migrations in order under the caller's telemetry context.
+ *
+ * @param options - Set `verbose` to `false` to replay operator output only on failure.
+ * @throws The original migration failure, or an interruption after a shutdown signal.
+ * The executable owns exception delivery and process exit.
+ */
 export async function run({ verbose = true }: { verbose?: boolean } = {}) {
-    await withMigrationOutput(start, verbose).catch((error) => {
-        terminalMigrationOutput.error('Failed to run migrations', error);
-        process.exit(1);
-    });
+    await withMigrationOutput(start, verbose);
 }

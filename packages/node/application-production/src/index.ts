@@ -3,6 +3,7 @@ import {
     runApplication,
     runApplicationCommand,
     initializeTelemetry,
+    traceMigrationRun,
 } from '@stamhoofd/node-application';
 import type { Application } from '@stamhoofd/node-application';
 import { collectorTraces, productionSampler } from './traces.js';
@@ -12,6 +13,11 @@ import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
 import { BatchLogRecordProcessor } from '@opentelemetry/sdk-logs';
 import type { LogRecordProcessor } from '@opentelemetry/sdk-logs';
 
+/**
+ * Export migration lifecycle events at INFO and other records at WARN or higher.
+ * Free-form `migration.output` can contain application data and stays local at every severity.
+ * Better Stack indexes the event name as `event.name` and uses severity text for the level.
+ */
 function collectorLogs(): LogRecordProcessor | undefined {
     if (!process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT) return;
     const batch = new BatchLogRecordProcessor({
@@ -19,8 +25,14 @@ function collectorLogs(): LogRecordProcessor | undefined {
     });
     return {
         onEmit(record) {
+            if (record.eventName === 'migration.output') return;
             const severity = record.severityNumber;
-            if (severity === undefined || severity < SeverityNumber.WARN) return;
+            const migrationEvent = record.eventName?.startsWith('migration.');
+            if (
+                severity === undefined ||
+                severity < (migrationEvent ? SeverityNumber.INFO : SeverityNumber.WARN)
+            )
+                return;
             // Better Stack doesn't expose the native OTLP event name in stored logs.
             if (record.eventName) {
                 record.setAttribute('event.name', record.eventName);
@@ -32,12 +44,44 @@ function collectorLogs(): LogRecordProcessor | undefined {
                     ? 'FATAL'
                     : severity >= SeverityNumber.ERROR
                       ? 'ERROR'
-                      : 'WARN';
+                      : severity >= SeverityNumber.WARN
+                        ? 'WARN'
+                        : 'INFO';
             batch.onEmit(record);
         },
         forceFlush: () => batch.forceFlush(),
         shutdown: () => batch.shutdown(),
     };
+}
+
+/**
+ * Run a standalone migration command with its own telemetry and exception clients.
+ * The local and remote processors consume the same records, including progress updates.
+ * Initializes reporting before environment loading and keeps generated stack positions
+ * for the release's private source maps. Startup seeds use the API's existing clients.
+ *
+ * @param service - Deployment service name used for traces, logs and exception grouping.
+ * @param run - Load configuration and run migrations. Reject on failure instead of exiting.
+ * @returns Never resolves. Exits with status 0 on success or 1 on failure after bounded delivery.
+ */
+export async function runMigrationCommand(
+    service: string,
+    run: () => Promise<void>,
+): Promise<never> {
+    if (await initializeExceptions(service)) process.setSourceMapsEnabled(false);
+    const runtime = initializeTelemetry(service, {
+        logs: [localLogs, collectorLogs],
+        traces: collectorTraces,
+    });
+    let exitCode = 0;
+    try {
+        await traceMigrationRun('migration', run);
+    } catch {
+        exitCode = 1;
+    } finally {
+        await runtime.shutdown();
+    }
+    process.exit(exitCode);
 }
 
 async function initializeExceptions(service: string) {

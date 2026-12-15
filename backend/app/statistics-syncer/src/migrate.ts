@@ -10,7 +10,13 @@ if (new Date().getTimezoneOffset() !== 0) {
     throw new Error('Process should always run in UTC timezone');
 }
 
-const start = async () => {
+/**
+ * Run statistics migrations and close their connection before returning to the launcher.
+ * A shutdown signal lets the active work finish before signalling failure.
+ *
+ * @throws The migration error or interruption for command-level exception reporting.
+ */
+export async function run() {
     let killSignalReceived = false;
     const handler = () => {
         terminalMigrationOutput.error('Ignoring kill signal during migration');
@@ -27,7 +33,7 @@ const start = async () => {
             terminalMigrationOutput.error(
                 'Killing process due to received signal during migration',
             );
-            process.exit(1);
+            throw new Error('Migration interrupted by shutdown signal');
         }
     } finally {
         process.off('SIGTERM', handler);
@@ -36,11 +42,4 @@ const start = async () => {
         // These migrations run on the statistics database only: the main one is never connected to.
         await endStatisticsConnection();
     }
-};
-
-export async function run() {
-    await start().catch((error) => {
-        terminalMigrationOutput.error('Failed to run migrations', error);
-        process.exit(1);
-    });
 }

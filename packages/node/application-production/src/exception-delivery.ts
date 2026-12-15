@@ -29,6 +29,9 @@ function requestIdentity(key: string | undefined, brand: string, environment: st
 
 /**
  * Install a standalone SDK client without taking over process handlers or tracing.
+ * Migration and seed failures wait up to one second for delivery because the
+ * command exits or the API may be shutting down. Request reporting stays asynchronous.
+ *
  * @param service - Trusted deployment label, or `backend-runner` before module import.
  * @returns A setter for the loaded application's service name, or nothing if disabled.
  */
@@ -96,6 +99,8 @@ export function configureBackendExceptions(service: string): ((name: string) => 
         scope.captureException(error, { data: { boundary } });
         if (
             boundary === 'backend.startup' ||
+            boundary === 'backend.migration' ||
+            boundary === 'backend.seed' ||
             boundary === 'backend.rejection' ||
             boundary === 'backend.uncaught'
         )

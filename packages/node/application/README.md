@@ -68,7 +68,7 @@ Logs and traces use HTTP/protobuf and are enabled independently:
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Explicit collector trace URL, including the path (e.g. `http://127.0.0.1:4318/v1/traces`).                                                                                         |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`        | Collector base URL used for traces if the trace-specific URL is unset. The exporter appends `/v1/traces`.                                                                          |
-| `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`   | Explicit collector log URL (e.g. `http://127.0.0.1:4318/v1/logs`). Sends WARN and higher, including records emitted inside unsampled spans.                                        |
+| `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`   | Explicit collector log URL (e.g. `http://127.0.0.1:4318/v1/logs`). Sends WARN and higher plus migration lifecycle events, independently of trace sampling.                          |
 | `OTEL_TRACES_SAMPLER`                | Defaults to `parentbased_traceidratio`. `parentbased_always_on` and `parentbased_always_off` override the decision for roots only. Child spans follow their parent's sampled flag. |
 | `OTEL_TRACES_SAMPLER_ARG`            | Root ratio between `0` and `1`, inclusive. Unset, blank or invalid values use `0.1` (10%).                                                                                         |
 
@@ -76,9 +76,23 @@ Export requests have a 1.5-second timeout per signal; application shutdown waits
 two seconds for both exporters to flush. For production, set the endpoints to the
 collector. The collector owns onward routing and vendor credentials.
 For exported logs, the production runner fills missing `severityText` from
-`severityNumber` (`WARN`, `ERROR` or `FATAL`) and preserves the numeric severity.
+`severityNumber` (`INFO`, `WARN`, `ERROR` or `FATAL`) and preserves the numeric severity.
 It exports `eventName` only as the searchable `event.name` attribute in Better Stack.
 The message column contains only the explicit log body.
+
+The standalone API and statistics migration commands use `runMigrationCommand` to
+trace the entire run, including environment loading, and flush before exiting.
+The terminal and Better Stack consume the same lifecycle events. The production exporter
+accepts migration lifecycle events from INFO upwards and other logs at WARN and above.
+Free-form `migration.output` records stay local at every severity.
+The commands use `api-migrations` and `statistics-syncer-migrations`.
+Startup seeds use the API's SDK with `migration.kind=seed`.
+With backend exception reporting enabled, unexpected failures reach Better Stack
+Errors as `backend.migration` or `backend.seed` with the original error and run
+trace ID. Standalone commands wait up to one second for SDK delivery before
+flushing logs and traces and exiting.
+The development server and test fixtures call the migration functions directly
+and use their caller's telemetry configuration.
 
 Set `STAM_METRICS_PORT` in the production runner to expose `/metrics` on
 loopback. The `stamhoofd.nodejs.event_loop.delay` gauges report the mean
