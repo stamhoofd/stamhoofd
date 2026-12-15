@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { Organization, STPackage, User } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
 import {
@@ -97,6 +97,7 @@ export class OrganizationTerminationService {
             try {
                 await step();
             } catch (e) {
+                void reportException('backend.organization.sweep_terminations', e);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to handle inactive or terminated organizations',
@@ -148,6 +149,7 @@ export class OrganizationTerminationService {
                 await this.sendInactivityNotice(organization, now);
                 sent++;
             } catch (e) {
+                void reportException('backend.organization.send_inactivity_notice', e);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to send inactivity notice',
@@ -237,6 +239,7 @@ export class OrganizationTerminationService {
                     await this.terminate(organization, now);
                 }
             } catch (e) {
+                void reportException('backend.organization.terminate', e);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to terminate organization',
@@ -290,6 +293,7 @@ export class OrganizationTerminationService {
 
                 await OrganizationAnonymizationService.anonymize(current);
             } catch (e) {
+                void reportException('backend.organization.anonymize', e);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to anonymize organization',

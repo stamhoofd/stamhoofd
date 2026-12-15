@@ -2,7 +2,7 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3'; // ES Modules import
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { DecodedRequest, Request, Response } from '@stamhoofd/node-endpoints';
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { File, supportedFileTypes } from '@stamhoofd/structures';
 import * as jose from 'jose';
 
@@ -84,7 +84,7 @@ export class FileSignService {
                 const decoded = new TextDecoder().decode(payload);
                 if (decoded !== file.signPayload) {
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.WARN,
                         body: 'Signed file payload does not match',
                     });
                     return false;
@@ -95,9 +95,19 @@ export class FileSignService {
                 if (e instanceof jose.errors.JWSSignatureVerificationFailed) {
                     return false;
                 }
+                const invalidSignature =
+                    e instanceof jose.errors.JWSInvalid ||
+                    e instanceof jose.errors.JWKSNoMatchingKey ||
+                    e instanceof jose.errors.JOSEAlgNotAllowed ||
+                    e instanceof jose.errors.JOSENotSupported;
+                if (!invalidSignature) {
+                    void reportException('backend.file.verify_signature', e);
+                }
                 if (STAMHOOFD.environment !== 'test') {
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: invalidSignature
+                            ? SeverityNumber.WARN
+                            : SeverityNumber.ERROR,
                         body: 'Failed to verify file signature',
                         attributes: { errorType: errorDiagnostics(e).errorType },
                     });
@@ -149,7 +159,7 @@ export class FileSignService {
     static async withSignedUrl(file: File, duration = 60 * 60) {
         if (file.signedUrl) {
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.WARN,
                 body: 'Warning: file already signed',
             });
         }
@@ -167,6 +177,7 @@ export class FileSignService {
                 signedUrl: url,
             });
         } catch (error) {
+            void reportException('backend.file.generate_signed_url', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to generate signed URL for file',

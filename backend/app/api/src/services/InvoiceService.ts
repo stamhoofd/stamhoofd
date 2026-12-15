@@ -434,6 +434,10 @@ export class InvoiceService {
 
         const organization = await Organization.getByID(model.organizationId);
         if (!organization) {
+            void reportException(
+                'backend.invoice.missing_organization',
+                new Error('Organization missing for invoice'),
+            );
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Missing organization for invoice',
@@ -531,7 +535,7 @@ export class InvoiceService {
 
         if (!organization.privateMeta.invoiceSettings.forwardEmailHandlers.length) {
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.WARN,
                 body: 'PEPPOL email handlers NOT CONFIGURED',
             });
             return;
@@ -541,7 +545,7 @@ export class InvoiceService {
 
         if (!xml) {
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.WARN,
                 body: 'Could not send PEPPOL for invoice , xml not set',
             });
             return;

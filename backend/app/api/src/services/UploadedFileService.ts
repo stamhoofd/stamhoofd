@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { Image } from '@stamhoofd/models';
 import { UploadedFile } from '@stamhoofd/models/models/UploadedFile.js';
@@ -217,6 +217,7 @@ export class UploadedFileService {
                 }
             }
         } catch (e) {
+            void reportException('backend.uploaded_file.read_previous', e);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to read previous uploaded files',
@@ -285,6 +286,7 @@ export class UploadedFileService {
                     await this.checkReferencesOf(check);
                 } catch (e) {
                     // Tried again the next run
+                    void reportException('backend.uploaded_file.check_references', e);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Failed to check uploaded files',
@@ -394,6 +396,10 @@ export class UploadedFileService {
         for (const row of rows) {
             const table: unknown = Object.values(row)[0]?.['resourceType'];
             if (typeof table !== 'string' || !/^\w+$/.test(table)) {
+                void reportException(
+                    'backend.uploaded_file.invalid_reference_type',
+                    new Error('Invalid resource type in uploaded file references'),
+                );
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Invalid resource type in uploaded file references',
@@ -404,6 +410,7 @@ export class UploadedFileService {
             try {
                 await this.deleteReferencesOfDeletedRows(table);
             } catch (e) {
+                void reportException('backend.uploaded_file.clean_up_references', e);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to clean up uploaded file references',
@@ -499,6 +506,7 @@ export class UploadedFileService {
                     }
                 } catch (e) {
                     // Tried again the next run
+                    void reportException('backend.uploaded_file.delete', e);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Failed to delete uploaded file',

@@ -1,6 +1,6 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import type { Invoice } from '@stamhoofd/models';
 import { Image, InvoicedBalanceItem, Organization, Payment } from '@stamhoofd/models';
 import { putObject } from '@stamhoofd/node-s3';
@@ -462,6 +462,7 @@ export class InvoiceXMlService {
 
             await invoice.save();
         } catch (e) {
+            void reportException('backend.invoice.generate_xml', e);
             logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Failed to generate XML' });
             return;
         }

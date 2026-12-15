@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import type {
     TipTapDocument,
     TranslatableValue,
@@ -90,6 +90,7 @@ export class TranslationService {
                 ],
             });
         } catch (e) {
+            void reportException('backend.translation.request', e);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'OpenAI translation request failed',

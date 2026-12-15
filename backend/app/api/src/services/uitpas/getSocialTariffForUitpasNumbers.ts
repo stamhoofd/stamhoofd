@@ -1,5 +1,11 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { isSimpleError, isSimpleErrors, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
+import {
+    isSimpleError,
+    isSimpleErrors,
+    reportException,
+    SimpleError,
+    SimpleErrors,
+} from '@stamhoofd/common-errors';
 import { UitpasNumberAndPrice } from '@stamhoofd/structures';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -41,6 +47,10 @@ function assertsIsSocialTariffResponse(json: unknown): asserts json is SocialTar
                 typeof item.remaining === 'number',
         )
     ) {
+        void reportException(
+            'backend.uitpas.invalid_pass_tariff',
+            new Error('UiTPAS returned an invalid passholder social tariff'),
+        );
         logger.emit({
             severityNumber: SeverityNumber.ERROR,
             body: 'Invalid response when getting UiTPAS social tariff',

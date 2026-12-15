@@ -227,7 +227,7 @@ export class SessionService {
                 return undefined;
             }
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.WARN,
                 body: 'Detected an expired refresh token, deleting all sessions and tokens for user',
             });
             await UserSession.delete().where('userId', token.userId).delete();

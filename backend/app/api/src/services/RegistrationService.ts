@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportException } from '@stamhoofd/common-errors';
 import { ManyToOneRelation } from '@stamhoofd/node-database';
 import { encodeObject } from '@stamhoofd/common-encoding';
 import {
@@ -105,12 +106,13 @@ export const RegistrationService = {
             member
                 .tryUpdateLastRegisteredAt(registration)
                 // errors should never stop other logic, lastRegisteredAt is only used for sorting
-                .catch(() =>
+                .catch((error) => {
+                    void reportException('backend.registration.update_last_registered_at', error);
                     logger.emit({
                         body: 'Failed to update registration dependencies after validation',
                         severityNumber: SeverityNumber.ERROR,
-                    }),
-                );
+                    });
+                });
         }
 
         // The occupancy is only informative (stock is validated with the stock reservations). Waiting
@@ -118,6 +120,7 @@ export const RegistrationService = {
         try {
             await GroupService.updateOccupancy(registration.groupId);
         } catch (e) {
+            void reportException('backend.registration.update_occupancy', e);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to update the occupancy after activating a registration',
@@ -133,6 +136,7 @@ export const RegistrationService = {
                 );
             }
         } catch (e) {
+            void reportException('backend.registration.send_notification', e);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to send registration notification',
@@ -174,6 +178,7 @@ export const RegistrationService = {
                 await invitation.delete();
             } catch (e) {
                 // an error should not stop other logic (impact of an error is low)
+                void reportException('backend.registration.delete_used_invitation', e);
                 logger.emit({
                     body: 'Failed to delete used registration invitation',
                     severityNumber: SeverityNumber.ERROR,
@@ -199,6 +204,7 @@ export const RegistrationService = {
                 }
             } catch (e) {
                 // an error should not stop other logic (impact of an error is low)
+                void reportException('backend.registration.remove_from_waiting_list', e);
                 logger.emit({
                     body: 'Failed to remove registration from waiting list',
                     severityNumber: SeverityNumber.ERROR,
@@ -521,6 +527,7 @@ export const RegistrationService = {
                             );
                         } catch (e) {
                             // The registration is gone, so this should not block deleting the member
+                            void reportException('backend.registration.free_deleted_stock', e);
                             logger.emit({
                                 severityNumber: SeverityNumber.ERROR,
                                 body: 'Failed to free the stock of deleted registration',
@@ -599,6 +606,7 @@ export const RegistrationService = {
                 await RegistrationService.freeReservation(registration.id, { expiredBefore: now });
                 groupIds.add(registration.groupId);
             } catch (e) {
+                void reportException('backend.registration.free_expired_reservation', e);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to free an expired reservation',
@@ -611,6 +619,7 @@ export const RegistrationService = {
                 await GroupService.updateOccupancy(groupId);
             } catch (e) {
                 // The reservations are freed already: keep updating the other groups
+                void reportException('backend.registration.update_occupancy', e);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to update the occupancy after freeing reservations',
@@ -625,6 +634,7 @@ export const RegistrationService = {
         await RegistrationService.scheduleStockUpdateJob(id).catch((e) => {
             // A newer update for the same registration replaced this one
             if (!isCanceledError(e)) {
+                void reportException('backend.registration.update_stock', e);
                 logger.emit({
                     body: 'Failed to update registration stock',
                     severityNumber: SeverityNumber.ERROR,

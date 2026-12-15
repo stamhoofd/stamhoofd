@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportException } from '@stamhoofd/common-errors';
 import { Database } from '@stamhoofd/node-database';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -45,6 +46,7 @@ export class UniqueUserService {
             );
             logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Unique constraint created' });
         } catch (e) {
+            void reportException('backend.database.create_unique_user_constraint', e);
             logger.emit({
                 body: 'Failed to create unique user email constraint',
                 severityNumber: SeverityNumber.ERROR,
@@ -57,6 +59,7 @@ export class UniqueUserService {
             await Database.statement('ALTER TABLE `users` DROP INDEX `' + UNIQUE_KEY_NAME + '`;');
             logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Unique constraint dropped' });
         } catch (e) {
+            void reportException('backend.database.drop_unique_user_constraint', e);
             logger.emit({
                 body: 'Failed to drop unique user email constraint',
                 severityNumber: SeverityNumber.ERROR,

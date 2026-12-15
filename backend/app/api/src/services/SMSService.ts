@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { Platform } from '@stamhoofd/models';
 import { Country } from '@stamhoofd/types/Country';
 import type { CountryCode } from 'libphonenumber-js';
@@ -95,8 +95,14 @@ export class SMSService {
 
         if (!response.ok) {
             const body = await response.text();
+            if (response.status >= 500) {
+                void reportException(
+                    'backend.sms.send',
+                    new Error('SMS provider returned a server error'),
+                );
+            }
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: response.status >= 500 ? SeverityNumber.ERROR : SeverityNumber.WARN,
                 body: 'Failed to send SMS via GatewayAPI',
             });
             throw new SimpleError({

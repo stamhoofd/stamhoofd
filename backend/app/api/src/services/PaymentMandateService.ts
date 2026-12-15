@@ -5,7 +5,7 @@ import { Platform } from '@stamhoofd/models';
 import { PaymentMandateStatus } from '@stamhoofd/structures/PaymentMandate.js';
 import type { PaymentMandate } from '@stamhoofd/structures/PaymentMandate.js';
 import { MollieService } from './MollieService.js';
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { Context } from '../helpers/Context.js';
 import { PaymentProvider } from '@stamhoofd/structures';
 
@@ -324,6 +324,7 @@ export class PaymentMandateService {
                             user,
                         });
                     } catch (error) {
+                        void reportException('backend.payment.delete_mollie_mandate', error);
                         logger.emit({
                             severityNumber: SeverityNumber.ERROR,
                             body: 'Failed to delete Mollie mandate',
@@ -383,6 +384,7 @@ export class PaymentMandateService {
                 }
             }
         } catch (error) {
+            void reportException('backend.payment.save_default_mandate', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to save default payment mandate',

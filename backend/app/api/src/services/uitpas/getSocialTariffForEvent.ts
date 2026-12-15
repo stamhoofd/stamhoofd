@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -26,6 +26,10 @@ function assertsIsStaticSocialTariffResponse(
                 typeof item.price === 'number',
         )
     ) {
+        void reportException(
+            'backend.uitpas.invalid_event_tariff',
+            new Error('UiTPAS returned an invalid event social tariff'),
+        );
         logger.emit({
             severityNumber: SeverityNumber.ERROR,
             body: 'Invalid response when getting static UiTPAS social tariff',

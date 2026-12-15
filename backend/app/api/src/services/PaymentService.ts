@@ -3,6 +3,7 @@ import {
     errorDiagnostics,
     isSimpleError,
     isSimpleErrors,
+    reportException,
     SimpleError,
 } from '@stamhoofd/common-errors';
 import type { Member, User } from '@stamhoofd/models';
@@ -387,6 +388,7 @@ export class PaymentService {
                     date: payment.paidAt ?? new Date(),
                 });
             } catch (error) {
+                void reportException('backend.payment.register_mandate_chargeback', error);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to register mandate chargeback count',
@@ -403,6 +405,7 @@ export class PaymentService {
                     paymentId: payment.id,
                 });
             } catch (error) {
+                void reportException('backend.payment.block_mandate_after_chargeback', error);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to block mandate after chargeback',
@@ -523,6 +526,7 @@ export class PaymentService {
                 payingOrganizationId: payment.payingOrganizationId,
             });
         } catch (error) {
+            void reportException('backend.payment.unblock_mandate', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to unblock mandate after payment',
@@ -549,7 +553,7 @@ export class PaymentService {
                         payingUserId: payment.payingUserId,
                     });
                 } catch (error) {
-                    // Ignore as setting the payment status is more important
+                    void reportException('backend.payment.set_default_mandate', error);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Failed to set default mandate',
@@ -586,7 +590,7 @@ export class PaymentService {
                 org.id !== payment.payingOrganizationId
             ) {
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: SeverityNumber.WARN,
                     body: 'Non-matching organization found for payment',
                 });
                 return;
@@ -598,7 +602,7 @@ export class PaymentService {
                 async () => {
                     if (!payment.organizationId) {
                         logger.emit({
-                            severityNumber: SeverityNumber.ERROR,
+                            severityNumber: SeverityNumber.WARN,
                             body: 'Payment without organization not supported',
                         });
                         return;
@@ -609,6 +613,10 @@ export class PaymentService {
                             ? org
                             : await Organization.getByID(payment.organizationId);
                     if (!organization) {
+                        void reportException(
+                            'backend.payment.missing_organization',
+                            new Error('Organization missing while updating payment status'),
+                        );
                         logger.emit({
                             severityNumber: SeverityNumber.ERROR,
                             body: 'Organization not found for payment',
@@ -621,7 +629,7 @@ export class PaymentService {
                         org.id !== payment.payingOrganizationId
                     ) {
                         logger.emit({
-                            severityNumber: SeverityNumber.ERROR,
+                            severityNumber: SeverityNumber.WARN,
                             body: 'Non-matching organization found for payment',
                         });
                         return;
@@ -658,11 +666,12 @@ export class PaymentService {
                                     });
                                 } else {
                                     logger.emit({
-                                        severityNumber: SeverityNumber.ERROR,
+                                        severityNumber: SeverityNumber.WARN,
                                         body: 'Missing Mollie credentials for refund payment',
                                     });
                                 }
                             } catch (error) {
+                                void reportException('backend.payment.poll_mollie_refund', error);
                                 logger.emit({
                                     severityNumber: SeverityNumber.ERROR,
                                     body: 'Refund check failed Mollie',
@@ -686,7 +695,7 @@ export class PaymentService {
 
                                 if (this.isManualExpired(status, payment)) {
                                     logger.emit({
-                                        severityNumber: SeverityNumber.ERROR,
+                                        severityNumber: SeverityNumber.INFO,
                                         body: 'Manually marking Stripe payment as expired',
                                     });
                                     status = PaymentStatus.Failed;
@@ -705,6 +714,7 @@ export class PaymentService {
                                 });
                             } catch (error) {
                                 options?.onStripeError?.();
+                                void reportException('backend.payment.poll_stripe', error);
                                 logger.emit({
                                     severityNumber: SeverityNumber.ERROR,
                                     body: 'Payment check failed Stripe',
@@ -712,7 +722,7 @@ export class PaymentService {
                                 });
                                 if (this.isManualExpired(payment.status, payment)) {
                                     logger.emit({
-                                        severityNumber: SeverityNumber.ERROR,
+                                        severityNumber: SeverityNumber.INFO,
                                         body: 'Manually marking Stripe payment as expired',
                                     });
                                     await this.handlePaymentStatusUpdate({
@@ -735,7 +745,7 @@ export class PaymentService {
 
                                     if (this.isManualExpired(status, payment)) {
                                         logger.emit({
-                                            severityNumber: SeverityNumber.ERROR,
+                                            severityNumber: SeverityNumber.INFO,
                                             body: 'Manually marking Mollie payment as expired',
                                         });
                                         status = PaymentStatus.Failed;
@@ -754,12 +764,12 @@ export class PaymentService {
                                     });
                                 } else {
                                     logger.emit({
-                                        severityNumber: SeverityNumber.ERROR,
+                                        severityNumber: SeverityNumber.WARN,
                                         body: 'Missing Mollie Credentials for payment',
                                     });
                                     if (this.isManualExpired(payment.status, payment)) {
                                         logger.emit({
-                                            severityNumber: SeverityNumber.ERROR,
+                                            severityNumber: SeverityNumber.INFO,
                                             body: 'Manually marking Mollie payment as expired',
                                         });
                                         await this.handlePaymentStatusUpdate({
@@ -770,6 +780,7 @@ export class PaymentService {
                                     }
                                 }
                             } catch (error) {
+                                void reportException('backend.payment.poll_mollie', error);
                                 logger.emit({
                                     severityNumber: SeverityNumber.ERROR,
                                     body: 'Payment check failed Mollie',
@@ -777,7 +788,7 @@ export class PaymentService {
                                 });
                                 if (this.isManualExpired(payment.status, payment)) {
                                     logger.emit({
-                                        severityNumber: SeverityNumber.ERROR,
+                                        severityNumber: SeverityNumber.INFO,
                                         body: 'Manually marking Mollie payment as expired',
                                     });
                                     await this.handlePaymentStatusUpdate({
@@ -798,7 +809,7 @@ export class PaymentService {
 
                                 if (this.isManualExpired(status, payment)) {
                                     logger.emit({
-                                        severityNumber: SeverityNumber.ERROR,
+                                        severityNumber: SeverityNumber.INFO,
                                         body: 'Manually marking Buckaroo payment as expired',
                                     });
                                     status = PaymentStatus.Failed;
@@ -816,6 +827,7 @@ export class PaymentService {
                                     source: 'provider_poll',
                                 });
                             } catch (error) {
+                                void reportException('backend.payment.poll_buckaroo', error);
                                 logger.emit({
                                     severityNumber: SeverityNumber.ERROR,
                                     body: 'Payment check failed Buckaroo',
@@ -823,7 +835,7 @@ export class PaymentService {
                                 });
                                 if (this.isManualExpired(payment.status, payment)) {
                                     logger.emit({
-                                        severityNumber: SeverityNumber.ERROR,
+                                        severityNumber: SeverityNumber.INFO,
                                         body: 'Manually marking Buckaroo payment as expired',
                                     });
                                     await this.handlePaymentStatusUpdate({
@@ -845,7 +857,7 @@ export class PaymentService {
 
                                 if (cancel) {
                                     logger.emit({
-                                        severityNumber: SeverityNumber.ERROR,
+                                        severityNumber: SeverityNumber.INFO,
                                         body: 'Cancelling Payconiq payment on request',
                                     });
                                     await payconiqPayment.cancel(organization);
@@ -855,14 +867,14 @@ export class PaymentService {
 
                                 if (!cancel && this.shouldTryToCancel(status, payment)) {
                                     logger.emit({
-                                        severityNumber: SeverityNumber.ERROR,
+                                        severityNumber: SeverityNumber.INFO,
                                         body: 'Manually cancelling Payconiq payment',
                                     });
                                     if (await payconiqPayment.cancel(organization)) {
                                         status = PaymentStatus.Failed;
                                     } else {
                                         logger.emit({
-                                            severityNumber: SeverityNumber.ERROR,
+                                            severityNumber: SeverityNumber.WARN,
                                             body: 'Failed to manually cancel payment',
                                         });
                                     }
@@ -870,7 +882,7 @@ export class PaymentService {
 
                                 if (this.isManualExpired(status, payment)) {
                                     logger.emit({
-                                        severityNumber: SeverityNumber.ERROR,
+                                        severityNumber: SeverityNumber.INFO,
                                         body: 'Manually marking Payconiq payment as expired',
                                     });
                                     status = PaymentStatus.Failed;
@@ -890,7 +902,7 @@ export class PaymentService {
 
                                 if (this.isManualExpired(payment.status, payment)) {
                                     logger.emit({
-                                        severityNumber: SeverityNumber.ERROR,
+                                        severityNumber: SeverityNumber.INFO,
                                         body: 'Manually marking Payconiq payment as expired because not found',
                                     });
                                     await this.handlePaymentStatusUpdate({
@@ -902,12 +914,12 @@ export class PaymentService {
                             }
                         } else {
                             logger.emit({
-                                severityNumber: SeverityNumber.ERROR,
+                                severityNumber: SeverityNumber.WARN,
                                 body: 'Invalid payment provider',
                             });
                             if (this.isManualExpired(payment.status, payment)) {
                                 logger.emit({
-                                    severityNumber: SeverityNumber.ERROR,
+                                    severityNumber: SeverityNumber.INFO,
                                     body: 'Manually marking unknown payment as expired',
                                 });
                                 await this.handlePaymentStatusUpdate({
@@ -1416,7 +1428,7 @@ export class PaymentService {
         const mollieService = await MollieService.create({ sellingOrganization: organization });
         if (!mollieService) {
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.WARN,
                 body: 'Missing Mollie credentials while checking pending refunds',
             });
             return;
@@ -1427,6 +1439,7 @@ export class PaymentService {
                 const { status } = await mollieService.getRefundStatus(refund);
                 await this.handlePaymentStatusUpdate({ payment: refund, organization, status });
             } catch (error) {
+                void reportException('backend.payment.check_pending_refund', error);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to check pending refund',
@@ -1800,6 +1813,7 @@ export class PaymentService {
             // Update the (pending) refund amount of the reversed payment
             await this.updateReversedPaymentsFor(reversal);
         } catch (error) {
+            void reportException('backend.payment.clean_up_reversal', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to clean up reversal payment',
@@ -2027,6 +2041,7 @@ export class PaymentService {
                 try {
                     await this.sendTransferEmail(customer, user?.id ?? null, organization, payment);
                 } catch (error) {
+                    void reportException('backend.payment.send_transfer_email', error);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Failed to send transfer email',

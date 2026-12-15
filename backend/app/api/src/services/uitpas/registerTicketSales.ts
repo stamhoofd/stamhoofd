@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -45,6 +45,10 @@ function assertisSuccessResponse(json: unknown): asserts json is SuccessResponse
         !('eventId' in json) ||
         typeof json.eventId !== 'string'
     ) {
+        void reportException(
+            'backend.uitpas.invalid_ticket_sale',
+            new Error('UiTPAS returned an invalid ticket sale'),
+        );
         logger.emit({
             severityNumber: SeverityNumber.ERROR,
             body: 'Invalid register ticket sale response',
@@ -67,7 +71,7 @@ export async function registerTicketSales(
 ): Promise<Map<RegisterTicketSaleRequest, RegisterTicketSaleResponse>> {
     // https://docs.publiq.be/docs/uitpas/uitpas-api/reference/operations/create-a-ticket-sale
 
-    logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Registering ticket sales' });
+    logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Registering ticket sales' });
     if (registerTicketSaleRequests.length === 0) {
         return new Map();
     }
@@ -111,8 +115,14 @@ export async function registerTicketSales(
     });
     if (!response.ok) {
         await response.body?.cancel().catch(() => undefined);
+        if (response.status >= 500) {
+            void reportException(
+                'backend.uitpas.register_ticket_sales',
+                new Error('UiTPAS ticket sales request returned a server error'),
+            );
+        }
         logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+            severityNumber: response.status >= 500 ? SeverityNumber.ERROR : SeverityNumber.WARN,
             body: 'UiTPAS ticket sales request failed',
             attributes: { statusCode: response.status },
         });
@@ -124,6 +134,10 @@ export async function registerTicketSales(
     }
     const json = await response.json().catch(() => {});
     if (!json || !Array.isArray(json)) {
+        void reportException(
+            'backend.uitpas.invalid_ticket_sales',
+            new Error('UiTPAS returned an invalid ticket sales response'),
+        );
         logger.emit({
             severityNumber: SeverityNumber.ERROR,
             body: 'Invalid response when registering ticket sales',
@@ -145,6 +159,10 @@ export async function registerTicketSales(
                 r.uitpasTariffId === ticketSale.tariff.id,
         );
         if (!request) {
+            void reportException(
+                'backend.uitpas.unmatched_ticket_sale',
+                new Error('UiTPAS ticket sale did not match a request'),
+            );
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Could not find request for ticket sale',

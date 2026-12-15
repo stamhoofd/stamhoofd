@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportException } from '@stamhoofd/common-errors';
 import { BalanceItem, Organization, Platform, STPackage } from '@stamhoofd/models';
 import { sendEmailTemplate } from '../helpers/EmailBuilder.js';
 import { SQL } from '@stamhoofd/node-sql';
@@ -64,6 +65,10 @@ export class STPackageService {
     static async markValid(packageId: string) {
         const pack = await STPackage.getByID(packageId);
         if (!pack) {
+            void reportException(
+                'backend.package.missing_on_activation',
+                new Error('Package missing while activating it'),
+            );
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Missing STPackage when marking STPackage as valid',
@@ -302,6 +307,10 @@ export class STPackageService {
             organization.meta.packages.packages = map;
             await organization.save();
         } else {
+            void reportException(
+                'backend.package.missing_organization',
+                new Error('Organization missing while updating packages'),
+            );
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: "Couldn't find organization when updating packages",
@@ -413,6 +422,10 @@ export class STPackageService {
         const organization = await Organization.getByID(pack.organizationId);
 
         if (!organization) {
+            void reportException(
+                'backend.package.missing_organization',
+                new Error('Organization missing while updating packages'),
+            );
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Could not find package organization',

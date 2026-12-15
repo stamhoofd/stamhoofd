@@ -9,7 +9,7 @@ import {
     trace,
 } from '@opentelemetry/api';
 import { signInternal } from '@stamhoofd/backend-env';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { Version } from '@stamhoofd/structures';
 import type { BackendEnvironment } from '@stamhoofd/types/Environment';
 
@@ -75,6 +75,10 @@ export async function requestRenderedPdf(
 
             failure = 'http_status';
             await response.body?.cancel().catch(() => {});
+            void reportException(
+                'backend.renderer.pdf_http_failure',
+                new Error('PDF renderer returned an unsuccessful status'),
+            );
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to generate invoice PDF. Non 200 statuscode',

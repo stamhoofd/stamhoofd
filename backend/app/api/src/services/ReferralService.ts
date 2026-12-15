@@ -155,7 +155,7 @@ export class ReferralService {
         if (usedCode.balanceItemId) {
             // Already received
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.INFO,
                 body: 'Already rewarded for used register code',
             });
             return;
@@ -164,7 +164,7 @@ export class ReferralService {
         const code = await RegisterCode.getByID(usedCode.code);
         if (!code || !code.organizationId) {
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.WARN,
                 body: "Couldn't find code for used register code",
             });
             return;
@@ -173,7 +173,7 @@ export class ReferralService {
         const organization = await Organization.getByID(usedCode.organizationId);
         if (!organization) {
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.WARN,
                 body: "Couldn't find organization with id for used register code",
             });
             return;
@@ -182,7 +182,7 @@ export class ReferralService {
         const receivingOrganization = await Organization.getByID(code.organizationId);
         if (!receivingOrganization) {
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.WARN,
                 body: "Couldn't find receiving organization with id for used register code",
             });
             return;

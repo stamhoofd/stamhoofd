@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import type { Payment, User } from '@stamhoofd/models';
 import type { Organization } from '@stamhoofd/models';
 import { MolliePayment, MollieToken, Platform } from '@stamhoofd/models';
@@ -134,6 +134,7 @@ export class MollieService {
                     },
                 });
             } catch (error) {
+                void reportException('backend.mollie.submit_onboarding', error);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to submit Mollie onboarding data',
@@ -187,8 +188,12 @@ export class MollieService {
                     return customerId;
                 }
             } catch (error) {
+                const missingCustomer = error instanceof ClientError && error.statusCode === 404;
+                if (!missingCustomer) {
+                    void reportException('backend.mollie.get_customer', error);
+                }
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: missingCustomer ? SeverityNumber.WARN : SeverityNumber.ERROR,
                     body: 'Failed to get Mollie customer',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
@@ -264,6 +269,7 @@ export class MollieService {
                 }
             }
         } catch (error) {
+            void reportException('backend.mollie.load_mandates', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to load Mollie mandates',
@@ -421,6 +427,7 @@ export class MollieService {
             }
             return profiles;
         } catch (error) {
+            void reportException('backend.mollie.parse_profiles', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to parse Mollie profiles',
@@ -445,6 +452,7 @@ export class MollieService {
                 missingScopes: this.missingScopes,
             });
         } catch (error) {
+            void reportException('backend.mollie.get_onboarding_status', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to request Mollie onboarding status',
@@ -479,6 +487,7 @@ export class MollieService {
 
             return stamhoofdProfileId ?? firstProfileId;
         } catch (error) {
+            void reportException('backend.mollie.get_profile_id', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to request Mollie profile ID',
@@ -633,6 +642,7 @@ export class MollieService {
                 await payment.save();
             }
         } catch (error) {
+            void reportException('backend.payment.process_mollie_charge', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed processing Mollie charge',
@@ -675,8 +685,12 @@ export class MollieService {
                 });
                 return await this.getStatusFor(newData, payment, false);
             } catch (error) {
+                const rejected = MollieService.getApiErrorDetail(error) !== null;
+                if (!rejected) {
+                    void reportException('backend.payment.cancel_mollie', error);
+                }
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: rejected ? SeverityNumber.WARN : SeverityNumber.ERROR,
                     body: 'Failed to cancel Mollie payment',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
@@ -768,13 +782,13 @@ export class MollieService {
                 status: MollieService.refundStatusToPaymentStatus(refund.status),
             };
         } catch (e) {
+            const detail = MollieService.getApiErrorDetail(e);
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: detail !== null ? SeverityNumber.WARN : SeverityNumber.ERROR,
                 body: 'Failed to create Mollie refund',
                 attributes: { errorType: errorDiagnostics(e).errorType },
             });
 
-            const detail = MollieService.getApiErrorDetail(e);
             if (detail !== null) {
                 // E.g. the amount is higher than the remaining refundable amount, the payment
                 // was already (fully) refunded, or there is not enough balance available

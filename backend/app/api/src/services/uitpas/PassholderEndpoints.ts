@@ -1,5 +1,10 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
+import {
+    isSimpleError,
+    isSimpleErrors,
+    reportException,
+    SimpleError,
+} from '@stamhoofd/common-errors';
 import { handleUitpasResponse } from './handleUitpasResponse.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -166,6 +171,7 @@ function assertValidGetPassResponse(json: unknown): asserts json is GetPassRespo
             });
         }
     } catch (error) {
+        void reportException('backend.uitpas.validate_pass_response', error);
         logger.emit({
             severityNumber: SeverityNumber.ERROR,
             body: 'Invalid response when retrieving pass by UiTPAS number',

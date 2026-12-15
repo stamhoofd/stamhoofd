@@ -85,7 +85,7 @@ export class ImpersonationService {
         // A client cannot fake this address: Caddy overwrites X-Forwarded-For in production
         if (model.createdIp !== Context.request.getIP()) {
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.WARN,
                 body: 'Impersonation ticket used from a different IP address',
             });
             throw invalid;

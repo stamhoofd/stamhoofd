@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportException } from '@stamhoofd/common-errors';
 import { Model } from '@stamhoofd/node-database';
 import { Organization, Platform } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
@@ -27,12 +28,13 @@ class MemberRecordStoreService {
         }
 
         // Load initial data
-        this.loadIfNeeded().catch(() =>
+        this.loadIfNeeded().catch((error) => {
+            void reportException('backend.member_record.load_definitions', error);
             logger.emit({
                 body: 'Failed to load member record definitions',
                 severityNumber: SeverityNumber.ERROR,
-            }),
-        );
+            });
+        });
     }
 
     private listening = false;
@@ -160,6 +162,10 @@ class MemberRecordStoreService {
                         .recordCategories) {
                         for (const record of recordCategory.getAllRecords()) {
                             if (this.cache.has(record.id)) {
+                                void reportException(
+                                    'backend.member_record.duplicate_definition',
+                                    new Error('Duplicate member record definition'),
+                                );
                                 logger.emit({
                                     severityNumber: SeverityNumber.ERROR,
                                     body: 'Found duplicate record ID in organization',

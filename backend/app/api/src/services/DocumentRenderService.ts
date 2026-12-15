@@ -1,5 +1,10 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics, isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
+import {
+    errorDiagnostics,
+    isSimpleError,
+    isSimpleErrors,
+    reportException,
+} from '@stamhoofd/common-errors';
 import type { Document, Organization } from '@stamhoofd/models';
 import { DocumentTemplate, Platform } from '@stamhoofd/models';
 import { render } from '@stamhoofd/models/helpers/Handlebars.js';
@@ -165,6 +170,7 @@ export class DocumentRenderService {
             const renderedHtml = await render(htmlTemplate, context);
             return renderedHtml;
         } catch (e) {
+            void reportException('backend.document.render_html', e);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to render document HTML',
@@ -200,6 +206,7 @@ export class DocumentRenderService {
             if (isSimpleError(e) || isSimpleErrors(e)) {
                 throw e;
             }
+            void reportException('backend.document.render_xml', e);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to render document XML',

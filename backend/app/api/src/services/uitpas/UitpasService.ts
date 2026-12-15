@@ -1,6 +1,6 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Model } from '@stamhoofd/node-database';
-import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
+import { isSimpleError, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { Order, WebshopUitpasNumber } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
 import type {
@@ -240,7 +240,7 @@ export class UitpasService {
                 canceledUitpasId = await cancelTicketSales(access_token, toBeCanceledUitpasIds);
                 if (canceledUitpasId.length !== toBeCanceledUitpasIds.length) {
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.WARN,
                         body: 'Failed to cancel some UiTPAS ticket sales, successfully canceled',
                     });
                 }
@@ -250,6 +250,7 @@ export class UitpasService {
                         toBeRegisteredUitpasRequests,
                     );
                 } catch (e) {
+                    void reportException('backend.uitpas.register_ticket_sales', e);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Failed to register UiTPAS ticket sales',
@@ -335,6 +336,7 @@ export class UitpasService {
                     }
                 }
             } catch (e) {
+                void reportException('backend.uitpas.update_order_numbers', e);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to update UiTPAS-numbers after order update',
@@ -445,7 +447,7 @@ export class UitpasService {
         } catch (e) {
             if (isSimpleError(e) && e.hasCode('uitpas_api_not_configured_for_platform')) {
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: SeverityNumber.INFO,
                     body: 'UiTPAS API has not been configured for this platform, so defaulting to an unknown status for number',
                 });
                 // Ignore and return status of unknown

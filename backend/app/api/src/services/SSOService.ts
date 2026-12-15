@@ -5,6 +5,8 @@ import {
     errorDiagnostics,
     isSimpleError,
     isSimpleErrors,
+    reportException,
+    shouldReportError,
     SimpleError,
 } from '@stamhoofd/common-errors';
 import { Organization, Platform, Token, User, Webshop } from '@stamhoofd/models';
@@ -583,8 +585,12 @@ export class SSOService {
             return response;
         } catch (e) {
             const message = isSimpleError(e) || isSimpleErrors(e) ? e.getHuman() : $t('%G0');
+            const unexpected = shouldReportError(e);
+            if (unexpected) {
+                void reportException('backend.sso.openid_callback', e);
+            }
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: unexpected ? SeverityNumber.ERROR : SeverityNumber.WARN,
                 body: 'Error in openID callback',
                 attributes: { errorType: errorDiagnostics(e).errorType },
             });
@@ -908,8 +914,12 @@ export class SSOServiceWithSession {
             return response;
         } catch (e) {
             const message = isSimpleError(e) || isSimpleErrors(e) ? e.getHuman() : $t('%G0');
+            const unexpected = shouldReportError(e);
+            if (unexpected) {
+                void reportException('backend.sso.openid_session_callback', e);
+            }
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: unexpected ? SeverityNumber.ERROR : SeverityNumber.WARN,
                 body: 'Error in openID callback',
                 attributes: { errorType: errorDiagnostics(e).errorType },
             });

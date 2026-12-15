@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportException } from '@stamhoofd/common-errors';
 import { Database } from '@stamhoofd/node-database';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -60,6 +61,7 @@ export class UniqueMemberNumberService {
             await Database.statement('ALTER TABLE `members` DROP INDEX `' + key + '`;');
             logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Unique constraint dropped' });
         } catch (e) {
+            void reportException('backend.database.drop_unique_member_number_constraint', e);
             logger.emit({
                 body: 'Failed to drop unique member number constraint',
                 severityNumber: SeverityNumber.ERROR,
@@ -76,6 +78,7 @@ export class UniqueMemberNumberService {
             );
             logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Unique constraint created' });
         } catch (e) {
+            void reportException('backend.database.create_unique_member_number_constraint', e);
             logger.emit({
                 body: 'Failed to create unique member number constraint',
                 severityNumber: SeverityNumber.ERROR,

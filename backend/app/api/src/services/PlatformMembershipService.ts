@@ -1,6 +1,6 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Model } from '@stamhoofd/node-database';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import {
     BalanceItem,
     Group,
@@ -161,6 +161,7 @@ export class PlatformMembershipService {
                 });
             },
         }).catch((e) => {
+            void reportException('backend.membership.lock_for_period', e);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to lock memberships for registration period',
@@ -201,6 +202,7 @@ export class PlatformMembershipService {
                 }
             },
         }).catch((e) => {
+            void reportException('backend.membership.update_for_group', e);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to update memberships for group',
@@ -419,6 +421,10 @@ export class PlatformMembershipService {
                                 period.id,
                             );
                             if (!periodConfig) {
+                                void reportException(
+                                    'backend.membership.missing_prices',
+                                    new Error('Membership prices not found'),
+                                );
                                 logger.emit({
                                     severityNumber: SeverityNumber.ERROR,
                                     body: 'Missing membership prices',
@@ -476,10 +482,14 @@ export class PlatformMembershipService {
                                             me,
                                             cheapestMembership.registration,
                                         );
-                                    } catch {
+                                    } catch (error) {
                                         // Ignore error: membership might not be available anymore
+                                        void reportException(
+                                            'backend.membership.calculate_active_price',
+                                            error,
+                                        );
                                         logger.emit({
-                                            severityNumber: SeverityNumber.ERROR,
+                                            severityNumber: SeverityNumber.WARN,
                                             body: 'Failed to calculate price for active membership',
                                         });
                                     }
@@ -508,10 +518,14 @@ export class PlatformMembershipService {
                                     if (!m.locked) {
                                         try {
                                             await PlatformMembershipService.calculatePrice(m, me);
-                                        } catch {
+                                        } catch (error) {
                                             // Ignore error: membership might not be available anymore
+                                            void reportException(
+                                                'backend.membership.calculate_undeletable_price',
+                                                error,
+                                            );
                                             logger.emit({
-                                                severityNumber: SeverityNumber.ERROR,
+                                                severityNumber: SeverityNumber.WARN,
                                                 body: 'Failed to calculate price for undeletable membership',
                                             });
                                         }

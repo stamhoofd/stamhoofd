@@ -4,10 +4,12 @@ import {
     CreateEmailIdentityCommand,
     DeleteEmailIdentityCommand,
     GetEmailIdentityCommand,
+    NotFoundException,
     PutEmailIdentityFeedbackAttributesCommand,
     PutEmailIdentityMailFromAttributesCommand,
     SESv2Client,
 } from '@aws-sdk/client-sesv2';
+import { reportException } from '@stamhoofd/common-errors';
 import type { Organization } from '@stamhoofd/models';
 import { validateDNSRecords } from '@stamhoofd/models/helpers/DNSValidator.js';
 import { DNSRecordStatus, EmailTemplateType } from '@stamhoofd/structures';
@@ -207,9 +209,13 @@ export class OrganizationDNSService {
             await client.send(deleteCmd);
             logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Deleted AWS mail identity' });
         } catch (e) {
+            const missingIdentity = e instanceof NotFoundException;
+            if (!missingIdentity) {
+                void reportException('backend.dns.delete_mail_identity', e);
+            }
             logger.emit({
                 body: 'Failed to delete AWS mail identity',
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: missingIdentity ? SeverityNumber.INFO : SeverityNumber.ERROR,
             });
         }
     }
@@ -233,7 +239,7 @@ export class OrganizationDNSService {
             ].includes(organization.privateMeta.mailDomain)
         ) {
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.WARN,
                 body: 'Tried to validate AWS mail identity with protected domains @',
             });
             organization.privateMeta.mailDomainActive = false;
@@ -269,7 +275,7 @@ export class OrganizationDNSService {
                 // Not allowed to use this identity
                 organization.privateMeta.mailDomainActive = false;
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: SeverityNumber.WARN,
                     body: 'Organization is not allowed to use email identity @ , got',
                 });
                 return;
@@ -278,7 +284,7 @@ export class OrganizationDNSService {
             organization.privateMeta.mailDomainActive = existing.VerifiedForSendingStatus ?? false;
 
             if (existing.VerifiedForSendingStatus !== true) {
-                logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Not validated @' });
+                logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Not validated @' });
             }
 
             if (
@@ -286,7 +292,7 @@ export class OrganizationDNSService {
                 existing.DkimAttributes?.Status === 'FAILED'
             ) {
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: SeverityNumber.WARN,
                     body: 'AWS failed to verify DKIM records. Triggering a forced recheck @',
                 });
 
@@ -299,9 +305,13 @@ export class OrganizationDNSService {
                 exists = false;
             }
         } catch (e) {
+            const missingIdentity = e instanceof NotFoundException;
+            if (!missingIdentity) {
+                void reportException('backend.dns.verify_mail_identity', e);
+            }
             logger.emit({
                 body: 'Failed to verify AWS mail identity',
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: missingIdentity ? SeverityNumber.INFO : SeverityNumber.ERROR,
             });
         }
 

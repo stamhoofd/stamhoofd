@@ -1,6 +1,6 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { UitpasOrganizerResponse, UitpasOrganizersResponse } from '@stamhoofd/structures';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -30,6 +30,10 @@ function assertIsOrganizersResponse(json: unknown): asserts json is OrganizersRe
                 typeof member.name === 'string',
         )
     ) {
+        void reportException(
+            'backend.uitpas.invalid_organizers',
+            new Error('UiTPAS returned invalid organizers'),
+        );
         logger.emit({
             severityNumber: SeverityNumber.ERROR,
             body: 'Invalid response when searching for UiTPAS organizers',

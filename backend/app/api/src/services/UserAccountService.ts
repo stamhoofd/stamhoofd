@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import {
     CachedBalance,
     Member,
@@ -133,12 +133,14 @@ export class UserAccountService {
         // Sent separately: the other administrators have to hear about it, also when the email
         // to the user fails
         this.sendTwoFactorResetEmailToUser(user).catch((e) => {
+            void reportException('backend.auth.notify_user_of_two_factor_reset', e);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to notify user of their two-factor reset',
             });
         });
         this.sendTwoFactorResetEmailToAdministrators(user, admin).catch((e) => {
+            void reportException('backend.auth.notify_admins_of_two_factor_reset', e);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to notify the administrators of the two-factor reset of user',

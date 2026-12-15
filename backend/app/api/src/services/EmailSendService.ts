@@ -3,6 +3,7 @@ import {
     errorDiagnostics,
     isSimpleError,
     isSimpleErrors,
+    reportException,
     SimpleError,
     SimpleErrors,
 } from '@stamhoofd/common-errors';
@@ -60,13 +61,14 @@ export class EmailSendService {
         if (waitForSending) {
             return await this.resumeSending(email);
         } else {
-            this.resumeSending(email).catch((error) =>
+            this.resumeSending(email).catch((error) => {
+                void reportException('backend.email.resume_delivery', error);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to resume email delivery',
                     attributes: { errorType: errorDiagnostics(error).errorType },
-                }),
-            );
+                });
+            });
         }
         return email;
     }
@@ -197,6 +199,7 @@ export class EmailSendService {
                     await recipient.save();
                 }
             } catch (error) {
+                void reportException('backend.email.save_delivery_result', error);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to save email delivery result',
@@ -218,13 +221,14 @@ export class EmailSendService {
             type: email.emailType ? 'transactional' : 'broadcast',
             attachments: data.attachments,
             callback(error: Error | null) {
-                callback(error).catch((error) =>
+                callback(error).catch((error) => {
+                    void reportException('backend.email.delivery_callback', error);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Email delivery callback failed',
                         attributes: { errorType: errorDiagnostics(error).errorType },
-                    }),
-                );
+                    });
+                });
             },
             headers: new Map([
                 ['X-Email-Id', email.id],
@@ -277,6 +281,10 @@ export class EmailSendService {
                                 new Date(new Date().getTime() - 1000 * 60 * 60 * 24 * 2)
                             ) {
                                 // Too long
+                                void reportException(
+                                    'backend.email.delivery_stalled',
+                                    new Error('Email delivery did not finish in time'),
+                                );
                                 logger.emit({
                                     severityNumber: SeverityNumber.ERROR,
                                     body: 'Email has been sending for too long. Marking as failed',
@@ -287,7 +295,7 @@ export class EmailSendService {
                             }
                         } else if (upToDate.status !== EmailStatus.Queued) {
                             logger.emit({
-                                severityNumber: SeverityNumber.ERROR,
+                                severityNumber: SeverityNumber.WARN,
                                 body: 'Email is not queued or sending, cannot send',
                             });
                             return upToDate;
@@ -756,6 +764,7 @@ export class EmailSendService {
                     upToDate.membersCount = membersSet.size;
                     await upToDate.save();
                 } catch (e: unknown) {
+                    void reportException('backend.email.build_recipients', e);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Failed to build email recipients',
@@ -856,6 +865,7 @@ export class EmailSendService {
                         body: 'No example recipient found for email',
                     });
                 } catch (error) {
+                    void reportException('backend.email.build_example_recipient', error);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Failed to build example email recipient',

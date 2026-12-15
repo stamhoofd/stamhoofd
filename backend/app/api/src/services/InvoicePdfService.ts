@@ -1,7 +1,7 @@
 import { logs, SeverityNumber, trace } from '@opentelemetry/api';
 import { instrument, withSpan } from '@stamhoofd/common-opentelemetry-decorators';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, shouldReportError, SimpleError } from '@stamhoofd/common-errors';
 import { signInternal } from '@stamhoofd/backend-env';
 import type { Invoice } from '@stamhoofd/models';
 import { Image, InvoicedBalanceItem, Organization, Payment, Platform } from '@stamhoofd/models';
@@ -305,6 +305,7 @@ export class InvoicePdfService {
             if (err instanceof DOMException && err.name === 'AbortError') {
                 throw new Error('Request timed out after 10s', { cause: err });
             }
+            void reportException('backend.invoice.download_pdf', err);
             logger.emit({
                 body: 'Failed to download invoice PDF',
                 severityNumber: SeverityNumber.ERROR,
@@ -369,12 +370,17 @@ export class InvoicePdfService {
                 await withSpan('invoice.persist', () => invoice.save(), { tracer });
             }
         } catch (err) {
+            const aborted = err instanceof DOMException && err.name === 'AbortError';
+            const unexpected = !aborted && shouldReportError(err);
+            if (unexpected) {
+                void reportException('backend.invoice.generate_pdf', err);
+            }
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: unexpected ? SeverityNumber.ERROR : SeverityNumber.WARN,
                 body: 'Failed to generate invoice PDF',
             });
 
-            if (err instanceof DOMException && err.name === 'AbortError') {
+            if (aborted) {
                 throw new SimpleError({
                     code: 'pdf_creation_timeout',
                     message: 'Failed to generate invoice PDF: timeout',

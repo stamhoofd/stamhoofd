@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportException } from '@stamhoofd/common-errors';
 import { I18n } from '@stamhoofd/backend-i18n';
 import type { Organization, Payment, Ticket } from '@stamhoofd/models';
 import { Order, Webshop, WebshopCounter } from '@stamhoofd/models';
@@ -45,6 +46,10 @@ export class OrderService {
             organization,
         );
         if (!webshop) {
+            void reportException(
+                'backend.order.missing_webshop',
+                new Error('Webshop missing for order'),
+            );
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Missing webshop for order',
@@ -162,6 +167,10 @@ export class OrderService {
                             type: EmailTemplateType.TicketsConfirmationTransfer,
                         });
                     } else {
+                        void reportException(
+                            'backend.order.missing_tickets',
+                            new Error('Tickets missing for order that requires them'),
+                        );
                         logger.emit({
                             severityNumber: SeverityNumber.ERROR,
                             body: 'Unexpected missing tickets for order where tickets are expected',

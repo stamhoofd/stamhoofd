@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportException } from '@stamhoofd/common-errors';
 import { Model } from '@stamhoofd/node-database';
 import type { PlainObject } from '@stamhoofd/common-encoding';
 import type {
@@ -103,6 +104,7 @@ export class DocumentService {
                 }
             }
         } catch (e) {
+            void reportException('backend.document.update_member', e);
             logger.emit({
                 body: 'Failed to update documents for member',
                 severityNumber: SeverityNumber.ERROR,
@@ -127,6 +129,7 @@ export class DocumentService {
                 await template.updateForRegistration(registration);
             }
         } catch (e) {
+            void reportException('backend.document.update_registration', e);
             logger.emit({
                 body: 'Failed to update documents for registration',
                 severityNumber: SeverityNumber.ERROR,
@@ -165,6 +168,7 @@ export class DocumentService {
                 }
             }
         } catch (e) {
+            void reportException('backend.document.update_registrations', e);
             logger.emit({
                 body: 'Failed to update documents for registrations',
                 severityNumber: SeverityNumber.ERROR,
@@ -193,6 +197,7 @@ export class DocumentService {
                 }
             }
         } catch (e) {
+            void reportException('backend.document.update_group', e);
             logger.emit({
                 body: 'Failed to update documents for group',
                 severityNumber: SeverityNumber.ERROR,
@@ -230,6 +235,7 @@ export class DocumentService {
                     );
                 }
             } catch (e) {
+                void reportException('backend.document.handle_group_change', e);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to update documents after group change',
