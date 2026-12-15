@@ -33,12 +33,16 @@ describe('formatting without semantic linting', { timeout: 15_000 }, () => {
         await rm(cwd, { recursive: true, force: true });
     });
 
-    it.each(['ts', 'tsx', 'mts', 'cts'])('formats %s without a project, without fixing semantic problems', async (extension) => {
-        const file = path.join(cwd, `example.${extension}`);
-        await writeFile(file, 'const name: number = "Ada"\n');
+    it('formats all TypeScript extensions without a project, without fixing semantic problems', async () => {
+        const files = ['ts', 'tsx', 'mts', 'cts'].map(extension => path.join(cwd, `example.${extension}`));
+        for (const file of files) {
+            await writeFile(file, 'const name: number = "Ada"\n');
+        }
         const result = await run(cwd, true);
         expect(result.code, result.stdout + result.stderr).toBe(0);
-        expect(await readFile(file, 'utf8')).toBe('const name: number = \'Ada\';\n');
+        for (const file of files) {
+            expect(await readFile(file, 'utf8'), file).toBe('const name: number = \'Ada\';\n');
+        }
         expect((await run(cwd)).code).toBe(0);
     });
 

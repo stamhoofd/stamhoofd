@@ -31,39 +31,29 @@ function testOptimalSum(matrix: number[][]) {
         return total + matrix[rowIndex][colIndex];
     }, 0);
 
-    // Verify this is indeed optimal by checking all possible permutations for small matrices
-    if (matrix.length <= 10) {
-        const allPermutations = generatePermutations(
-            Array.from({ length: Math.min(matrix.length, matrix[0].length) }, (_, i) => i),
-        );
-        let maxSum = -Infinity;
+    // Explore every assignment, but solve each remaining set of columns only once.
+    if (matrix[0].length <= 10) {
+        const maxima = new Map<number, number>();
+        function maximum(row: number, used: number): number {
+            if (row === matrix.length) return 0;
+            const cached = maxima.get(used);
+            if (cached !== undefined) return cached;
 
-        for (const perm of allPermutations) {
-            if (perm.length === matrix.length) {
-                const permSum = perm.reduce((total, colIndex, rowIndex) => {
-                    return total + matrix[rowIndex][colIndex];
-                }, 0);
-                maxSum = Math.max(maxSum, permSum);
+            let best = -Infinity;
+            for (const [column, value] of matrix[row].entries()) {
+                const bit = 1 << column;
+                if (!(used & bit)) {
+                    best = Math.max(best, value + maximum(row + 1, used | bit));
+                }
             }
+            maxima.set(used, best);
+            return best;
         }
 
-        expect(sum).toBe(maxSum);
+        expect(sum).toBe(maximum(0, 0));
     }
 
     return { result, sum };
-}
-
-function generatePermutations<T>(arr: T[]): T[][] {
-    if (arr.length <= 1) return [arr];
-    const result: T[][] = [];
-    for (let i = 0; i < arr.length; i++) {
-        const rest = [...arr.slice(0, i), ...arr.slice(i + 1)];
-        const perms = generatePermutations(rest);
-        for (const perm of perms) {
-            result.push([arr[i], ...perm]);
-        }
-    }
-    return result;
 }
 
 describe('calculateHungarianAlgorithm', () => {
@@ -283,11 +273,8 @@ describe('calculateHungarianAlgorithm', () => {
                 Array.from({ length: size }, (_, j) => Math.floor(Math.random() * 1000)),
             );
 
-            testOptimalSum(matrix); // because it is 10x10 the result will still be checked against all permutations
-
-            // Note: timeout here is for testing if the random matrix generated a real optimum using brute force techniques.
-            // The algorithm itself should resolve in a much shorter time frame
-        }, 20_000);
+            testOptimalSum(matrix);
+        });
 
         it('should handle larger matrices efficiently', () => {
             const size = 500;

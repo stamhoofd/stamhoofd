@@ -9,6 +9,7 @@ import {
     Organization,
     OrganizationFactory,
     RegisterCodeFactory,
+    UsedRegisterCode,
 } from '@stamhoofd/models';
 import { AcquisitionType } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
@@ -254,7 +255,7 @@ test.describe('Onboarding', () => {
     test.describe('registerCode', () => {
         test('happy flow', async ({ page }) => {
             const name = 'Vereniging ' + Math.floor(Math.random() * 1000000);
-            const referrer = await (new OrganizationFactory({ name: 'referrer' })).create();
+            const referrer = await new OrganizationFactory({}).create();
             const registerCode = await (new RegisterCodeFactory({ organization: referrer })).create();
 
             // step 1
@@ -299,11 +300,11 @@ test.describe('Onboarding', () => {
             expect(newOrganization.privateMeta.acquisitionTypes).toHaveLength(1);
             expect(newOrganization.privateMeta.acquisitionTypes).toContain(AcquisitionType.Recommended);
 
-            // todo: check if code was applied
+            expect((await UsedRegisterCode.getFor(newOrganization.id))?.code).toBe(registerCode.code);
         });
 
         test('retries the original referral after a temporary lookup failure', async ({ page }) => {
-            const referrer = await (new OrganizationFactory({ name: 'referrer' })).create();
+            const referrer = await new OrganizationFactory({}).create();
             const { code } = await (new RegisterCodeFactory({ organization: referrer })).create();
             const lookup = `**/register-code/${code.toUpperCase()}`;
             await page.route(lookup, route => route.fulfill({

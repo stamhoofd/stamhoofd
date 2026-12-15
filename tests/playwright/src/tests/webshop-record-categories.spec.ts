@@ -119,7 +119,8 @@ test.describe('Webshop checkout steps @webshop-record-categories', () => {
 
         // The step is the only root category: its child categories are listed directly, without the step's name
         await topView(page).locator('.record-row').filter({ hasText: 'Noodnummer' }).click({ button: 'right' });
-        await page.getByTestId('context-menu-item-title').filter({ hasText: 'Verplaats naar' }).hover();
+        // The opening animation can move the item out from under the pointer.
+        await page.locator('.context-menu-container:not(.show-enter-active)').getByTestId('context-menu-item-title').filter({ hasText: 'Verplaats naar' }).hover();
         await expect(page.getByTestId('context-menu-item-title').filter({ hasText: 'Algemene vraag' })).toBeVisible();
         await expect(page.getByTestId('context-menu-item-title').filter({ hasText: 'Kamp' })).toHaveCount(0);
         await page.keyboard.press('Escape');
