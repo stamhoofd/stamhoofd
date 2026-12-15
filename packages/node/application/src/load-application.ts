@@ -1,5 +1,10 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
-import { reportException, errorDiagnostics, subscribeToExceptions } from '@stamhoofd/common-errors';
+import { createNoopLogger, logs, SeverityNumber } from '@opentelemetry/api';
+import {
+    reportException,
+    errorDiagnostics,
+    shouldReportError,
+    subscribeToExceptions,
+} from '@stamhoofd/common-errors';
 import { shutdownTelemetry } from './telemetry.js';
 import { writeSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -11,7 +16,27 @@ async function reportFatal(
     boundary: 'backend.startup' | 'backend.rejection' | 'backend.uncaught',
     error: unknown,
 ) {
-    const delivery = reportException(boundary, error);
+    const startup = boundary === 'backend.startup';
+    const record = {
+        eventName: startup ? 'application.startup.failed' : 'application.unhandled',
+        // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Non-Error rejections need the same fatal log as exception reports.
+        severityNumber: SeverityNumber.FATAL,
+        attributes: startup
+            ? undefined
+            : {
+                  origin:
+                      boundary === 'backend.rejection' ? 'unhandledRejection' : 'uncaughtException',
+              },
+    } as const;
+    // Even a non-Error rejection terminates the process.
+    if (!startup && !shouldReportError(error)) logger.emit(record);
+    const delivery = reportException({
+        boundary,
+        error,
+        // The lifecycle records startup failure before shutting down telemetry.
+        logger: startup ? createNoopLogger() : logger,
+        ...record,
+    });
     if (!delivery) return;
     let timeout: NodeJS.Timeout | undefined;
     try {
@@ -64,17 +89,6 @@ export async function runApplicationCommand(run: (application: Application) => P
                 return;
         }
         writeSync(process.stderr.fd, `${message} ${JSON.stringify(errorDiagnostics(error))}\n`);
-    });
-    subscribeToExceptions((boundary) => {
-        if (boundary !== 'backend.uncaught' && boundary !== 'backend.rejection') return;
-        logger.emit({
-            eventName: 'application.unhandled',
-            severityNumber: SeverityNumber.FATAL,
-            attributes: {
-                origin:
-                    boundary === 'backend.rejection' ? 'unhandledRejection' : 'uncaughtException',
-            },
-        });
     });
     let handlingFatal = false;
     const handleUnhandled = (

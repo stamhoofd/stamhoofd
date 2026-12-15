@@ -38,9 +38,11 @@ function collectorLogs(): LogRecordProcessor | undefined {
             }
             // OTLP keeps text and number separate. Better Stack needs text for its level field.
             record.severityText ??=
+                // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Maps an existing record's severity to OTLP severity text.
                 severity >= SeverityNumber.FATAL
                     ? 'FATAL'
-                    : severity >= SeverityNumber.ERROR
+                    : // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Maps an existing record's severity to OTLP severity text.
+                      severity >= SeverityNumber.ERROR
                       ? 'ERROR'
                       : severity >= SeverityNumber.WARN
                         ? 'WARN'

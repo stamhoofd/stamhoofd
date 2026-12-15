@@ -1,10 +1,12 @@
-import { SeverityNumber } from '@opentelemetry/api';
+import { createNoopLogger, SeverityNumber } from '@opentelemetry/api';
 import type { Logger } from '@opentelemetry/api';
 import { afterEach, expect, expectTypeOf, it, vi } from 'vitest';
 import { reportException, setExceptionReporter, subscribeToExceptions } from './reportException.js';
 import type { ReportExceptionOptions } from './reportException.js';
 import { SimpleError } from './SimpleError.js';
 import { SimpleErrors } from './SimpleErrors.js';
+
+const logger = createNoopLogger();
 
 afterEach(() => setExceptionReporter(undefined));
 
@@ -26,21 +28,23 @@ it('keeps response fragments, cancelled requests and missing chunks out of brows
     try {
         JSON.parse('private-value');
     } catch (error) {
-        void reportException({ boundary: 'browser.session.load', error });
+        void reportException({ boundary: 'browser.session.load', error, logger });
     }
     void reportException({
         boundary: 'browser.navigation.route',
+        logger,
         error: new DOMException('Cancelled', 'AbortError'),
     });
     void reportException({
         boundary: 'browser.locale.load',
+        logger,
         error: new TypeError(
             'Failed to fetch dynamically imported module: https://example.com/private',
         ),
     });
     expect(send).not.toHaveBeenCalled();
     const defect = new TypeError('Unexpected locale');
-    void reportException({ boundary: 'browser.locale.load', error: defect });
+    void reportException({ boundary: 'browser.locale.load', error: defect, logger });
     expect(send).toHaveBeenCalledExactlyOnceWith('browser.locale.load', defect);
 });
 
@@ -54,21 +58,21 @@ it('keeps the local subscriber active when the SDK is replaced, rejects, or filt
     try {
         setExceptionReporter(first);
         setExceptionReporter(second);
-        const delivery = reportException({ boundary, error });
+        const delivery = reportException({ boundary, error, logger });
         expect(local).toHaveBeenCalledWith(boundary, error);
         await delivery;
         expect(second).toHaveBeenCalledWith(boundary, error);
         expect(first).not.toHaveBeenCalled();
-        await reportException({ boundary, error: 'non-Error throw' });
+        await reportException({ boundary, error: 'non-Error throw', logger });
         expect(second).toHaveBeenCalledTimes(1);
         expect(local).toHaveBeenLastCalledWith(boundary, 'non-Error throw');
         setExceptionReporter(undefined);
-        await reportException({ boundary, error });
+        await reportException({ boundary, error, logger });
         expect(local).toHaveBeenCalledTimes(3);
     } finally {
         unsubscribe();
     }
-    await reportException({ boundary, error });
+    await reportException({ boundary, error, logger });
     expect(local).toHaveBeenCalledTimes(3);
 });
 
@@ -76,6 +80,7 @@ it('does not inspect exceptions without an explicit sink', () => {
     const inspect = vi.fn();
     void reportException({
         boundary: 'backend.request',
+        logger,
         error: new Proxy(new Error(), { get: inspect }),
     });
     expect(inspect).not.toHaveBeenCalled();
@@ -96,7 +101,7 @@ it('passes the call-site boundary and original error to the sink', () => {
             release: 'canary-release',
         },
     );
-    void reportException({ boundary: 'backend.job', error });
+    void reportException({ boundary: 'backend.job', error, logger });
     expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith('backend.job', error);
 });
@@ -121,7 +126,7 @@ it('drops expected, malformed and non-Error input before SDK capture', () => {
             },
         }),
     ]) {
-        void reportException({ boundary: 'backend.request', error: value });
+        void reportException({ boundary: 'backend.request', error: value, logger });
     }
     expect(send).not.toHaveBeenCalled();
 });
@@ -133,16 +138,50 @@ it('does not propagate synchronous or asynchronous delivery failures', async () 
         throw new Error('canary-sink');
     });
     send.mockRejectedValueOnce(new Error('canary-rejection'));
-    await reportException({ boundary: 'backend.rejection', error: new Error() });
-    await reportException({ boundary: 'backend.rejection', error: new Error() });
+    await reportException({ boundary: 'backend.rejection', error: new Error(), logger });
+    await reportException({ boundary: 'backend.rejection', error: new Error(), logger });
     expect(send).toHaveBeenCalledTimes(2);
+});
+
+it('logs a fatal escalation and flushes the original capture without sending it twice', async () => {
+    const logger = { emit: vi.fn<Logger['emit']>(), enabled: () => true };
+    const capture = vi.fn(() => 'original-id');
+    const flush = vi.fn().mockResolvedValue(true);
+    setExceptionReporter(capture, flush);
+    const error = new Error();
+    void reportException({ error, logger, boundary: 'backend.request' });
+    await reportException({
+        error,
+        logger,
+        boundary: 'backend.uncaught',
+        severityNumber: SeverityNumber.FATAL,
+    });
+    expect(capture).toHaveBeenCalledOnce();
+    expect(flush).toHaveBeenLastCalledWith('backend.uncaught', SeverityNumber.FATAL);
+    expect(logger.emit).toHaveBeenCalledTimes(2);
+    expect(logger.emit.mock.calls[1][0]).toMatchObject({
+        severityNumber: SeverityNumber.FATAL,
+        attributes: { 'exception.event_id': 'original-id' },
+    });
+});
+
+it('does not let a broken logger interrupt error recovery', () => {
+    const logger = {
+        enabled: () => {
+            throw new Error('Logger unavailable');
+        },
+        emit: vi.fn(),
+    };
+    expect(() =>
+        reportException({ error: new Error(), boundary: 'backend.request', logger }),
+    ).not.toThrow();
 });
 
 it('logs once with the capture ID and protects derived fields from untyped callers', async () => {
     const logger = { emit: vi.fn<Logger['emit']>(), enabled: () => true };
     const error = new TypeError('private-canary');
     const boundary = 'backend.cron.execute';
-    const capture = vi.fn(() => ({ eventId: 'capture-id', flush: Promise.resolve(true) }));
+    const capture = vi.fn(() => 'capture-id');
     setExceptionReporter(capture);
     await reportException({
         logger,

@@ -1,4 +1,4 @@
-import { isSpanContextValid, trace } from '@opentelemetry/api';
+import { isSpanContextValid, SeverityNumber, trace } from '@opentelemetry/api';
 import { ExceptionDelivery, setExceptionReporter } from '@stamhoofd/common-errors';
 import { exceptionRequest } from '@stamhoofd/node-application';
 import { NodeClient, Scope, defaultStackParser, makeNodeTransport } from '@sentry/node';
@@ -93,19 +93,24 @@ export function configureBackendExceptions(service: string): ((name: string) => 
     if (!client.getDsn()) return;
     const scope = new Scope();
     scope.setClient(client);
-    setExceptionReporter((boundary, error) => {
-        // A handled exception may leave the enclosing operation successful.
-        trace.getActiveSpan()?.setAttribute('stamhoofd.exception.reported', true);
-        const eventId = scope.captureException(error, { data: { boundary } });
-        const shouldFlush =
-            boundary === 'backend.startup' ||
-            boundary === 'backend.shutdown' ||
-            boundary === 'backend.migration' ||
-            boundary === 'backend.seed' ||
-            boundary === 'backend.rejection' ||
-            boundary === 'backend.uncaught';
-        return { eventId, flush: shouldFlush ? Promise.resolve(client.flush(1000)) : undefined };
-    });
+    setExceptionReporter(
+        (boundary, error) => {
+            // A handled exception may leave the enclosing operation successful.
+            trace.getActiveSpan()?.setAttribute('stamhoofd.exception.reported', true);
+            return scope.captureException(error, { data: { boundary } });
+        },
+        (boundary, severity) => {
+            if (
+                // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Fatal reports need to flush before process exit.
+                severity >= SeverityNumber.FATAL ||
+                boundary === 'backend.shutdown' ||
+                boundary === 'backend.migration' ||
+                boundary === 'backend.seed'
+            )
+                return client.flush(1000);
+            return undefined;
+        },
+    );
     return (name: string) => {
         deployment.service = name;
     };

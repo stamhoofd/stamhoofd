@@ -327,6 +327,7 @@ it.each([0, 1])('flushes migration telemetry before exiting with %i', async (exi
     const envelopes = requests.filter(({ path }) => path.startsWith('/api/123/envelope/'));
     expect(envelopes).toHaveLength(exitCode);
     if (exitCode) {
+        expect(logs).toMatch(/FATAL.*migration\.run\.failed/s);
         expect(JSON.parse(envelopes[0].body.split('\n')[2])).toMatchObject({
             tags: { service: 'api-migrations', boundary: 'backend.migration' },
             exception: { values: [{ type: 'TypeError', value: 'private failure' }] },
@@ -345,7 +346,7 @@ it('reports a startup seed failure once and exports its trace and logs', async (
     }));
     const logs = requests.find(({ path }) => path === '/logs')?.body;
     expect(logs).toContain('migration.run.started');
-    expect(logs).toContain('migration.run.failed');
+    expect(logs).toMatch(/ERROR.*migration\.run\.failed/s);
     expect(logs).not.toContain('migration.run.completed');
     expect(logs).not.toContain('test.info');
     const envelopes = requests.filter(({ path }) => path.startsWith('/api/123/envelope/'));

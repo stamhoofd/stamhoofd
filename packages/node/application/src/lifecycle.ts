@@ -78,7 +78,8 @@ export class ApplicationLifecycle {
     private record(eventName: string): void {
         logger.emit({
             eventName,
-            severityNumber: this.phase === 'failed' ? SeverityNumber.ERROR : SeverityNumber.INFO,
+            // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Records the startup span outcome before telemetry shuts down; the runner reports the exception.
+            severityNumber: this.phase === 'failed' ? SeverityNumber.FATAL : SeverityNumber.INFO,
             context:
                 this.phase === 'stopped'
                     ? context.active()

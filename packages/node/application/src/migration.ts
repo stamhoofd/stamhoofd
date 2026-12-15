@@ -1,5 +1,5 @@
 import { logs, SeverityNumber, SpanStatusCode, trace } from '@opentelemetry/api';
-import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, shouldReportError } from '@stamhoofd/common-errors';
 
 const logger = logs.getLogger('@stamhoofd/node-application');
 const tracer = trace.getTracer('@stamhoofd/node-application');
@@ -25,20 +25,37 @@ export function traceMigrationRun(
             severityNumber: SeverityNumber.INFO,
             attributes,
         });
-        let errorType: string | undefined;
         try {
             await run();
+            logger.emit({
+                eventName: 'migration.run.completed',
+                severityNumber: SeverityNumber.INFO,
+                attributes: { ...attributes, elapsedMs: performance.now() - start },
+            });
         } catch (error) {
             span.setStatus({ code: SpanStatusCode.ERROR });
-            errorType = errorDiagnostics(error).errorType;
-            await reportException(kind === 'seed' ? 'backend.seed' : 'backend.migration', error);
+            const failure = {
+                eventName: 'migration.run.failed',
+                // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Share the report severity with the fallback log for non-Error throws.
+                severityNumber: kind === 'migration' ? SeverityNumber.FATAL : SeverityNumber.ERROR,
+                attributes: {
+                    ...attributes,
+                    elapsedMs: performance.now() - start,
+                    errorType: errorDiagnostics(error).errorType,
+                },
+            } as const;
+            if (shouldReportError(error)) {
+                await reportException({
+                    error,
+                    boundary: kind === 'seed' ? 'backend.seed' : 'backend.migration',
+                    logger,
+                    ...failure,
+                });
+            } else {
+                logger.emit(failure);
+            }
             throw error;
         } finally {
-            logger.emit({
-                eventName: errorType ? 'migration.run.failed' : 'migration.run.completed',
-                severityNumber: errorType ? SeverityNumber.ERROR : SeverityNumber.INFO,
-                attributes: { ...attributes, elapsedMs: performance.now() - start, errorType },
-            });
             span.end();
         }
     });

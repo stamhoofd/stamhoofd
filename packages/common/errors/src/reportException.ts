@@ -1,4 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
+import { SeverityNumber } from '@opentelemetry/api';
 import type { Logger, LogRecord } from '@opentelemetry/api';
 import { errorDiagnostics } from './errorDiagnostics.js';
 import { isSimpleError } from './SimpleError.js';
@@ -27,15 +27,16 @@ export function shouldReportError(error: unknown, boundary?: string): error is E
     }
 }
 
-type ExceptionReporter = (
+type ExceptionReporter = (boundary: string, error: Error) => void | Promise<void> | string;
+type FlushReporter = (
     boundary: string,
-    error: Error,
-) => void | Promise<void> | { eventId: string; flush?: Promise<unknown> };
+    severity: ExceptionSeverity,
+) => PromiseLike<unknown> | undefined;
 type ExceptionSubscriber = (boundary: string, error: unknown) => void | Promise<void>;
 const subscribers = new Set<ExceptionSubscriber>();
 let reporter: ExceptionReporter | undefined;
-let reported = new WeakSet<Error>();
-const defaultLogger = logs.getLogger('@stamhoofd/common-errors');
+let flushReporter: FlushReporter | undefined;
+let reported = new WeakMap<Error, { eventId?: string; fatal: boolean }>();
 
 /** Observe reports, including non-Error throws. Each subscriber owns its filtering and redaction. */
 export function subscribeToExceptions(subscriber: ExceptionSubscriber): () => void {
@@ -45,10 +46,14 @@ export function subscribeToExceptions(subscriber: ExceptionSubscriber): () => vo
     };
 }
 
-/** Install the process or page's SDK adapter. Pass `undefined` to disable explicit capture. */
-export function setExceptionReporter(destination: ExceptionReporter | undefined): void {
+/** The SDK returns its event ID immediately. A later fatal escalation can flush it without recapturing. */
+export function setExceptionReporter(
+    destination: ExceptionReporter | undefined,
+    flush?: FlushReporter,
+): void {
     reporter = destination;
-    reported = new WeakSet();
+    flushReporter = flush;
+    reported = new WeakMap();
 }
 
 function exceptionAttributes(boundary: string, error: Error, eventId?: string) {
@@ -71,7 +76,7 @@ export interface ReportExceptionOptions extends Pick<LogRecord, 'eventName' | 'b
     /** Fixed capture site used for grouping. Never include request or user data. */
     boundary: string;
     /** Pass the calling package's logger to preserve its instrumentation scope. */
-    logger?: Logger;
+    logger: Logger;
     /** Defaults to ERROR. Use FATAL when the failure stops the application. */
     severityNumber?: ExceptionSeverity;
     attributes?: LogRecord['attributes'] & { [K in ReservedAttribute]?: never };
@@ -88,15 +93,22 @@ export interface ReportExceptionOptions extends Pick<LogRecord, 'eventName' | 'b
 export function reportException({
     error,
     boundary,
-    logger = defaultLogger,
+    logger,
     eventName = 'exception.reported',
+    // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Exception reports own the default log severity.
     severityNumber = SeverityNumber.ERROR,
     body,
     attributes,
 }: ReportExceptionOptions): Promise<void> | undefined {
-    if (!reporter && !subscribers.size && !logger.enabled({ eventName, severityNumber })) return;
+    if (!reporter && !subscribers.size) {
+        try {
+            if (!logger.enabled({ eventName, severityNumber })) return;
+        } catch {
+            return;
+        }
+    }
 
-    const pending: Promise<unknown>[] = [];
+    const pending: PromiseLike<unknown>[] = [];
     for (const subscriber of subscribers) {
         try {
             const delivery = subscriber(boundary, error);
@@ -105,21 +117,32 @@ export function reportException({
             // A failed subscriber must not suppress another destination.
         }
     }
-    if (shouldReportError(error, boundary) && !reported.has(error)) {
-        reported.add(error);
-        let eventId: string | undefined;
+    if (shouldReportError(error, boundary)) {
+        const previous = reported.get(error);
+        // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Escalating a previous report to fatal requires a flush.
+        const fatal = severityNumber >= SeverityNumber.FATAL;
+        if (previous && (!fatal || previous.fatal)) {
+            return pending.length ? Promise.allSettled(pending).then(() => {}) : undefined;
+        }
+        const report = { fatal, eventId: previous?.eventId };
+        reported.set(error, report);
         try {
-            const capture = reporter?.(boundary, error);
-            if (capture && 'eventId' in capture) {
-                eventId = capture.eventId;
-                if (capture.flush) pending.push(capture.flush);
-            } else if (capture) pending.push(capture);
+            if (!previous) {
+                const capture = reporter?.(boundary, error);
+                if (typeof capture === 'string') report.eventId = capture;
+                else if (capture) pending.push(capture);
+            }
+            const flush = flushReporter?.(boundary, severityNumber);
+            if (flush) pending.push(flush);
         } catch {
             // The log is independent of SDK availability.
         }
 
         try {
-            const fields = { ...attributes, ...exceptionAttributes(boundary, error, eventId) };
+            const fields = {
+                ...attributes,
+                ...exceptionAttributes(boundary, error, report.eventId),
+            };
             delete fields['event.name'];
             logger.emit({ eventName, severityNumber, body, attributes: fields });
         } catch {

@@ -80,6 +80,7 @@ it('preserves a listener error and never reports readiness after failure', async
     expect(records.getFinishedLogRecords().at(-1)?.attributes['event.name']).toBe(
         'application.startup.failed',
     );
+    expect(records.getFinishedLogRecords().at(-1)?.severityNumber).toBe(SeverityNumber.FATAL);
     expect(JSON.stringify(records.getFinishedLogRecords())).not.toContain('synthetic-secret');
 });
 

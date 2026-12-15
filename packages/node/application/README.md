@@ -34,11 +34,13 @@ stam-run-production ./dist/src/application.js
 
 To migrate another backend, default-export its `Application` and ensure its build produces `dist/src/application.js`. There are no per-service launcher files, manifests, or runner-selection flags. Both commands expect this path; they do not fall back to `dist/index.js`.
 
-The runtime emits `application.ready` and `application.stopped` at INFO and `application.startup.failed` at ERROR. The runner records `application.unhandled` on an uncaught exception or unhandled rejection. Before exiting with status 1 it prints one bounded diagnostic to stderr and flushes telemetry. The PM2 writer skips the duplicate fatal lifecycle record; the remote log still gets it when configured.
+The runtime emits `application.ready` and `application.stopped` at INFO and `application.startup.failed` at FATAL. The runner records `application.unhandled` at FATAL on an uncaught exception or unhandled rejection. Before exiting with status 1 it prints one bounded diagnostic to stderr and flushes telemetry. The PM2 writer skips the duplicate fatal lifecycle record; the remote log still gets it when configured.
 
 Fatal handlers call `reportException` once. The local stderr subscriber handles
 fatal throws even when the thrown value is not an `Error`. The optional Sentry
-subscriber accepts unexpected `Error` objects only. Fatal exit waits at most
+reporter accepts unexpected `Error` objects only. If a previously reported error
+becomes fatal, the runner logs the escalation with the original event ID and
+flushes the SDK without submitting a second exception. Fatal exit waits at most
 1.5 seconds for exception delivery, independently of the telemetry flush.
 
 The runner leaves `SIGINT` and `SIGTERM` handling to the application. On Unix,
@@ -68,7 +70,7 @@ Logs and traces use HTTP/protobuf and are enabled independently:
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Explicit collector trace URL, including the path (e.g. `http://127.0.0.1:4318/v1/traces`).                                                                                         |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`        | Collector base URL used for traces if the trace-specific URL is unset. The exporter appends `/v1/traces`.                                                                          |
-| `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`   | Explicit collector log URL (e.g. `http://127.0.0.1:4318/v1/logs`). Sends WARN and higher plus migration lifecycle events, independently of trace sampling.                          |
+| `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`   | Explicit collector log URL (e.g. `http://127.0.0.1:4318/v1/logs`). Sends WARN and higher plus migration lifecycle events, independently of trace sampling.                         |
 | `OTEL_TRACES_SAMPLER`                | Defaults to `parentbased_traceidratio`. `parentbased_always_on` and `parentbased_always_off` override the decision for roots only. Child spans follow their parent's sampled flag. |
 | `OTEL_TRACES_SAMPLER_ARG`            | Root ratio between `0` and `1`, inclusive. Unset, blank or invalid values use `0.1` (10%).                                                                                         |
 

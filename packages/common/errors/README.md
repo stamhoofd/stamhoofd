@@ -19,11 +19,11 @@ a recognized exception type and code, numeric HTTP status and up to eight
 application source locations. It omits messages, causes and provider responses.
 Keep these diagnostics out of remote log records.
 
-Use `void reportException({ error, boundary: 'backend.request' })` for a terminal
+Use `void reportException({ error, boundary: 'backend.request', logger })` for a terminal
 failure, or await it before process exit. The fixed boundary groups exceptions and
 appears as `exception.boundary` on the log. Severity defaults to ERROR. Set
 `severityNumber` to `SeverityNumber.FATAL` if the failure stops the application.
-Use `logger.emit()` for warnings. Pass `logger`, `eventName`, `body`
+Use the calling package's logger and `logger.emit()` for warnings. Pass `eventName`, `body`
 and `attributes` to customise the log without changing the exception payload.
 The default event is `exception.reported`. The log includes a safe `exception.type`
 and the SDK's `exception.event_id` when available. Logging works without an SDK.

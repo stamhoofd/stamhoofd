@@ -1,7 +1,7 @@
 import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
 import { onApplicationMeter } from '@stamhoofd/node-application/metrics';
 import { Database } from '@stamhoofd/node-database';
-import { reportException } from '@stamhoofd/common-errors';
+import { reportException, shouldReportError } from '@stamhoofd/common-errors';
 import { logs, ROOT_CONTEXT, SeverityNumber, SpanStatusCode, trace } from '@opentelemetry/api';
 import type { Counter } from '@opentelemetry/api';
 import { sleep } from '@stamhoofd/utility';
@@ -111,34 +111,28 @@ export async function checkReadOnly(): Promise<boolean> {
     // Check if database is in read only mode. If so, skip running cronjobs.
     const [results] = await Database.select("SHOW VARIABLES LIKE 'read_only'");
     if (results.length !== 1) {
-        void reportException(
-            'backend.cron.read_only',
-            new Error('Unexpected database read-only row count'),
-        );
-        logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+        void reportException({
+            error: new Error('Unexpected database read-only row count'),
+            boundary: 'backend.cron.read_only',
+            logger,
             body: 'Could not determine database read-only mode: unexpected row count',
         });
     } else {
         const result = results[0]['session_variables'];
         if (!result) {
-            void reportException(
-                'backend.cron.read_only',
-                new Error('Missing database read-only session variables'),
-            );
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: new Error('Missing database read-only session variables'),
+                boundary: 'backend.cron.read_only',
+                logger,
                 body: 'Could not determine database read-only mode: missing session variables',
             });
         } else {
             const value = result['Value'];
             if (value !== 'ON' && value !== 'OFF') {
-                void reportException(
-                    'backend.cron.read_only',
-                    new Error('Unexpected database read-only setting'),
-                );
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                void reportException({
+                    error: new Error('Unexpected database read-only setting'),
+                    boundary: 'backend.cron.read_only',
+                    logger,
                     body: 'Could not determine database read-only mode: unexpected setting',
                 });
             } else {
@@ -188,14 +182,9 @@ async function runJob(job: CronJobDefinition): Promise<void> {
                 }
             } catch (error) {
                 finish?.('error');
-                void reportException('backend.cron.execute', error);
                 span.setAttribute('error.type', 'execution');
                 span.setStatus({ code: SpanStatusCode.ERROR });
-                logger.emit({
-                    eventName: 'worker.failed',
-                    severityNumber: SeverityNumber.ERROR,
-                    attributes: { worker: job.name },
-                });
+                reportWorkerFailure({ error, boundary: 'backend.cron.execute', worker: job.name });
             } finally {
                 delete job.runningSince;
                 span.end();
@@ -295,11 +284,10 @@ export function startCrons(
 
     const dispatch = (): void => {
         void runCronJobs(options).catch((error: unknown) => {
-            void reportException('backend.cron.dispatch', error);
-            logger.emit({
-                eventName: 'worker.failed',
-                severityNumber: SeverityNumber.ERROR,
-                attributes: { worker: 'cron_dispatch' },
+            reportWorkerFailure({
+                error,
+                boundary: 'backend.cron.dispatch',
+                worker: 'cron_dispatch',
             });
         });
     };
@@ -308,6 +296,23 @@ export function startCrons(
         STAMHOOFD.environment === 'development' ? 10 * 1000 : 5 * 60 * 1000,
     );
     dispatch();
+}
+
+function reportWorkerFailure({
+    error,
+    boundary,
+    worker,
+}: {
+    error: unknown;
+    boundary: string;
+    worker: string;
+}) {
+    const failure = { eventName: 'worker.failed', attributes: { worker } };
+    if (shouldReportError(error)) {
+        void reportException({ error, boundary, logger, ...failure });
+    } else {
+        logger.emit({ ...failure, severityNumber: SeverityNumber.WARN });
+    }
 }
 
 /** Stop scheduling new work without interrupting already running jobs. */
@@ -334,9 +339,10 @@ export async function waitForCrons(): Promise<void> {
             running = areCronsRunning();
         }
     } catch (error) {
-        void reportException('backend.cron.wait', error);
-        logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+        void reportException({
+            error,
+            boundary: 'backend.cron.wait',
+            logger,
             body: 'Failed to wait for crons to finish',
         });
     }
