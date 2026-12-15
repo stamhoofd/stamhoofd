@@ -1,4 +1,3 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
 import { reportStalledPagination } from '../../../helpers/getNextPageRequest.js';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
@@ -22,8 +21,6 @@ import { applySQLSorter, compileToSQLFilter } from '@stamhoofd/node-sql';
 import { Context } from '../../../helpers/Context.js';
 import { registrationPeriodFilterCompilers } from '../../../sql-filters/registration-periods.js';
 import { registrationPeriodSorters } from '../../../sql-sorters/registration-periods.js';
-
-const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = LimitedFilteredRequest;
@@ -120,11 +117,9 @@ export class GetRegistrationPeriodsEndpoint extends Endpoint<Params, Query, Body
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
-                reportStalledPagination();
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Pagination did not advance while listing registration periods',
-                });
+                reportStalledPagination(
+                    'Pagination did not advance while listing registration periods',
+                );
                 next = undefined;
             }
         }

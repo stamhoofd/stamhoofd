@@ -1,4 +1,3 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
 import { reportStalledPagination } from '../../../../helpers/getNextPageRequest.js';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
@@ -22,8 +21,6 @@ import {
     paymentFilterCompilers,
 } from '../../../../sql-filters/payments.js';
 import { paymentSorters } from '../../../../sql-sorters/payments.js';
-
-const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = LimitedFilteredRequest;
@@ -130,11 +127,7 @@ export class GetPaymentsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
-                reportStalledPagination();
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Pagination did not advance while listing payments',
-                });
+                reportStalledPagination('Pagination did not advance while listing payments');
                 next = undefined;
             }
         }

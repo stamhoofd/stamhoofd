@@ -1,4 +1,3 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
 import { reportStalledPagination } from '../../../../helpers/getNextPageRequest.js';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
@@ -20,8 +19,6 @@ import { InvoicePdfService } from '../../../../services/InvoicePdfService.js';
 import { InvoiceXMlService } from '../../../../services/InvoiceXMLService.js';
 import { invoiceFilterCompilers } from '../../../../sql-filters/invoices.js';
 import { invoiceSorters } from '../../../../sql-sorters/invoices.js';
-
-const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = LimitedFilteredRequest;
@@ -189,11 +186,7 @@ export class GetInvoicesEndpoint extends Endpoint<Params, Query, Body, ResponseB
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
-                reportStalledPagination();
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Pagination did not advance while listing invoices',
-                });
+                reportStalledPagination('Pagination did not advance while listing invoices');
                 next = undefined;
             }
         }

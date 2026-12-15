@@ -1,4 +1,3 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
 import { reportStalledPagination } from '../../../helpers/getNextPageRequest.js';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
@@ -23,8 +22,6 @@ import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructure
 import { Context } from '../../../helpers/Context.js';
 import { auditLogFilterCompilers } from '../../../sql-filters/audit-logs.js';
 import { auditLogSorters } from '../../../sql-sorters/audit-logs.js';
-
-const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = LimitedFilteredRequest;
@@ -127,11 +124,7 @@ export class GetAuditLogsEndpoint extends Endpoint<Params, Query, Body, Response
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
-                reportStalledPagination();
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Pagination did not advance while listing audit logs',
-                });
+                reportStalledPagination('Pagination did not advance while listing audit logs');
                 next = undefined;
             }
         }

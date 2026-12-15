@@ -266,11 +266,7 @@ export class GetMembersEndpoint extends Endpoint<Params, Query, Body, ResponseBo
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
-                reportStalledPagination();
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Found infinite member pagination loop',
-                });
+                reportStalledPagination('Found infinite member pagination loop');
                 next = undefined;
             }
         }

@@ -1,4 +1,3 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
 import { reportStalledPagination } from '../../../../helpers/getNextPageRequest.js';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
@@ -24,8 +23,6 @@ import { Context } from '../../../../helpers/Context.js';
 import { LimitedFilteredRequestHelper } from '../../../../helpers/LimitedFilteredRequestHelper.js';
 import { orderFilterCompilers } from '../../../../sql-filters/orders.js';
 import { orderSorters } from '../../../../sql-sorters/orders.js';
-
-const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = LimitedFilteredRequest;
@@ -156,11 +153,7 @@ export class GetWebshopOrdersEndpoint extends Endpoint<Params, Query, Body, Resp
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
-                reportStalledPagination();
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Pagination did not advance while listing webshop orders',
-                });
+                reportStalledPagination('Pagination did not advance while listing webshop orders');
                 next = undefined;
             }
         }

@@ -1,4 +1,3 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
 import { reportStalledPagination } from '../../../helpers/getNextPageRequest.js';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
@@ -26,8 +25,6 @@ import { Context } from '../../../helpers/Context.js';
 import { UserAccountService } from '../../../services/UserAccountService.js';
 import { userAccountFilterCompilers } from '../../../sql-filters/user-accounts.js';
 import { userAccountSorters } from '../../../sql-sorters/user-accounts.js';
-
-const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Query = LimitedFilteredRequest;
@@ -137,11 +134,7 @@ export class GetUserAccountsEndpoint extends Endpoint<Params, Query, Body, Respo
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
-                reportStalledPagination();
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Pagination did not advance while listing user accounts',
-                });
+                reportStalledPagination('Pagination did not advance while listing user accounts');
                 next = undefined;
             }
         }

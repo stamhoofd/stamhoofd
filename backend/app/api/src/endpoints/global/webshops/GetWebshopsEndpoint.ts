@@ -210,11 +210,7 @@ export class GetWebshopsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
-                reportStalledPagination();
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Pagination did not advance while listing webshops',
-                });
+                reportStalledPagination('Pagination did not advance while listing webshops');
                 next = undefined;
             }
         }
