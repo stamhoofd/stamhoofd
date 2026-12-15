@@ -1,3 +1,4 @@
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { StringCompare } from '@stamhoofd/utility';
 
 import type {
@@ -17,6 +18,11 @@ import type {
 } from '@stamhoofd/common-filters/StamhoofdFilter';
 
 export type InMemoryFilterRunner = (object: any) => boolean;
+
+export function reportFilterError(boundary: string, error: unknown) {
+    void reportException(boundary, error);
+    console.error('Error while compiling filter', errorDiagnostics(error));
+}
 
 export type InMemoryRequiredFilterCompiler = RequiredFilterCompiler<InMemoryFilterRunner>;
 export type InMemoryFilterCompiler = FilterCompiler<InMemoryFilterRunner>;
@@ -179,7 +185,10 @@ function $inInMemoryFilterCompiler(filter: StamhoofdFilter): InMemoryFilterRunne
         }
 
         if (!Array.isArray(filter)) {
-            throw new Error('Invalid filter: expected array as value for $in filter');
+            throw new SimpleError({
+                code: 'invalid_filter',
+                message: 'Invalid filter: expected array as value for $in filter',
+            });
         }
 
         if (Array.isArray(val)) {
@@ -224,7 +233,10 @@ function $elemMatchInMemoryFilterCompiler(
         }
 
         if (!Array.isArray(val)) {
-            throw new Error('Invalid filter: expected array as value for $elemMatch filter');
+            throw new SimpleError({
+                code: 'invalid_filter',
+                message: 'Invalid filter: expected array as value for $elemMatch filter',
+            });
         }
 
         for (const o of val) {
@@ -249,7 +261,10 @@ function $lengthInMemoryFilterCompiler(
             return runner(val.length);
         }
 
-        throw new Error('Invalid filter: expected string or array as value for $length filter');
+        throw new SimpleError({
+            code: 'invalid_filter',
+            message: 'Invalid filter: expected string or array as value for $length filter',
+        });
     };
 }
 
@@ -322,7 +337,10 @@ function normalizeValue(val: StamhoofdCompareValue): string | number | null {
                 return normalizeValue(val['value']);
             }
             default:
-                throw new Error('Unsupported magic value ' + specialValue);
+                throw new SimpleError({
+                    code: 'invalid_filter',
+                    message: 'Unsupported magic value ' + specialValue,
+                });
         }
     }
 

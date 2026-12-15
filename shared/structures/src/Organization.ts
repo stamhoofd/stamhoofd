@@ -13,7 +13,7 @@ import { Language } from '@stamhoofd/types/Language';
 import { Address } from './addresses/Address.js';
 import { appToUri, getAppHost } from './AppType.js';
 import { Company } from './Company.js';
-import { compileToInMemoryFilter } from './filters/InMemoryFilter.js';
+import { compileToInMemoryFilter, reportFilterError } from './filters/InMemoryFilter.js';
 import { organizationItemInMemoryFilterCompilers } from './filters/inMemoryFilterDefinitions.js';
 import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilter';
 import { Group } from './Group.js';
@@ -306,11 +306,9 @@ export class Organization extends BaseOrganization implements ObjectWithRecords 
                 filter,
                 organizationItemInMemoryFilterCompilers,
             );
-            const value = compiledFilter(this);
-            console.log('does match filter', filter, this, value);
-            return value;
+            return compiledFilter(this);
         } catch (e) {
-            console.error('Error while compiling filter', e, filter);
+            reportFilterError('shared.organization.filter', e);
         }
         return false;
     }

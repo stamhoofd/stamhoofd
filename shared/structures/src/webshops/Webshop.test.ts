@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { subscribeToExceptions } from '@stamhoofd/common-errors';
+import { describe, expect, it, vi } from 'vitest';
 
 import { Product, ProductPrice } from './Product.js';
-import { PrivateWebshop, Webshop } from './Webshop.js';
+import { PrivateWebshop, Webshop, WebshopPreview } from './Webshop.js';
 import { WebshopMetaData, WebshopOrderMode } from './WebshopMetaData.js';
 
 function createWebshop({
@@ -22,6 +23,20 @@ function createWebshop({
         ],
     });
 }
+
+it('reports missing webshop domains and keeps the empty fallback', ({ onTestFinished }) => {
+    vi.stubGlobal('STAMHOOFD', { ...STAMHOOFD, domains: {} });
+    onTestFinished(() => {
+        vi.unstubAllGlobals();
+    });
+    const report = vi.fn();
+    onTestFinished(subscribeToExceptions(report));
+    for (const shop of [new Webshop(), new WebshopPreview()]) {
+        expect(shop.getDefaultDomain({ address: { country: 'BE' } })).toBe('');
+        expect(report).toHaveBeenCalledExactlyOnceWith('shared.webshop.domain', expect.any(Error));
+        report.mockClear();
+    }
+});
 
 describe('Webshop.orderMode', () => {
     it('follows the order mode of the settings', () => {

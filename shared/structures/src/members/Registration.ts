@@ -10,7 +10,7 @@ import {
 } from '@stamhoofd/common-encoding';
 import { v4 as uuidv4 } from 'uuid';
 import { AppliedRegistrationDiscount } from '../AppliedRegistrationDiscount.js';
-import { compileToInMemoryFilter } from '../filters/InMemoryFilter.js';
+import { compileToInMemoryFilter, reportFilterError } from '../filters/InMemoryFilter.js';
 import { registrationInMemoryFilterCompilers } from '../filters/inMemoryFilterDefinitions.js';
 import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilter';
 import { GenericBalance } from '../GenericBalance.js';
@@ -232,7 +232,7 @@ export class Registration extends AutoEncoder implements ObjectWithRecords {
             );
             return compiledFilter(this);
         } catch (e) {
-            console.error('Error while compiling filter', e, filter);
+            reportFilterError('shared.registration.filter', e);
         }
         return false;
     }

@@ -12,7 +12,7 @@ import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-er
 import { Formatter } from '@stamhoofd/utility';
 
 import { ValidatedAddress } from '../addresses/Address.js';
-import { compileToInMemoryFilter } from '../filters/InMemoryFilter.js';
+import { compileToInMemoryFilter, reportFilterError } from '../filters/InMemoryFilter.js';
 import { checkoutInMemoryFilterCompilers } from '../filters/inMemoryFilterDefinitions.js';
 import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilter';
 import type { I18n } from '../I18nInterface.js';
@@ -221,7 +221,7 @@ export class Checkout extends AutoEncoder implements ObjectWithRecords {
             const compiledFilter = compileToInMemoryFilter(filter, checkoutInMemoryFilterCompilers);
             return compiledFilter(this);
         } catch (e) {
-            console.error('Error while compiling filter', e, filter);
+            reportFilterError('shared.checkout.filter', e);
         }
         return false;
     }

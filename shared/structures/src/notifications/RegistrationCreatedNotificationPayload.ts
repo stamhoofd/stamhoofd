@@ -6,6 +6,7 @@ import {
     VersionBox,
     VersionBoxDecoder,
 } from '@stamhoofd/common-encoding';
+import { reportException } from '@stamhoofd/common-errors';
 import { NamedObject } from '../Event.js';
 import { Version } from '../Version.js';
 
@@ -28,6 +29,7 @@ export class RegistrationCreatedNotificationPayload extends AutoEncoder {
                 ),
             ).data;
         } catch (e) {
+            void reportException('shared.notification.decode', e);
             console.error('Failed to decode notification payload', e);
             return null;
         }

@@ -8,6 +8,7 @@ import {
     StringDecoder,
     StringOrNumberDecoder,
 } from '@stamhoofd/common-encoding';
+import { reportException } from '@stamhoofd/common-errors';
 import { Formatter } from '@stamhoofd/utility';
 import type { RenderContext } from './AuditLogRenderer.js';
 import { renderTemplate } from './AuditLogRenderer.js';
@@ -980,6 +981,7 @@ export class AuditLog extends AutoEncoder {
                 helpers,
             });
         } catch (e) {
+            void reportException('shared.audit_log.title', e);
             console.error('Invalid render template', e);
             return ['Onbekende actie'];
         }
@@ -998,6 +1000,7 @@ export class AuditLog extends AutoEncoder {
                 helpers,
             });
         } catch (e) {
+            void reportException('shared.audit_log.description', e);
             console.error('Invalid render template', e);
             return ['Onbekende actie'];
         }

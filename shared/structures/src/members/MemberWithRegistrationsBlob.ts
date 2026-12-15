@@ -7,7 +7,7 @@ import { Organization } from '../Organization.js';
 import { User } from '../User.js';
 import { EmailRecipient } from '../email/Email.js';
 import { Replacement } from '../endpoints/EmailRequest.js';
-import { compileToInMemoryFilter } from '../filters/InMemoryFilter.js';
+import { compileToInMemoryFilter, reportFilterError } from '../filters/InMemoryFilter.js';
 import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilter';
 import { memberWithRegistrationsBlobInMemoryFilterCompilers } from '../filters/inMemoryFilterDefinitions.js';
 import { Member } from './Member.js';
@@ -54,7 +54,7 @@ export class MemberWithRegistrationsBlob extends Member implements Filterable {
             );
             return compiledFilter(this);
         } catch (e) {
-            console.error('Error while compiling filter', e, filter);
+            reportFilterError('shared.member.filter', e);
         }
         return false;
     }

@@ -9,7 +9,7 @@ import {
 import { v4 as uuidv4 } from 'uuid';
 import { Event, NamedObject } from './Event.js';
 import { EventNotificationStatus } from './EventNotificationStatus.js';
-import { compileToInMemoryFilter } from './filters/InMemoryFilter.js';
+import { compileToInMemoryFilter, reportFilterError } from './filters/InMemoryFilter.js';
 import { eventNotificationsInMemoryFilterCompilers } from './filters/inMemoryFilterDefinitions.js';
 import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilter';
 import type { ObjectWithRecords, PatchAnswers } from './members/ObjectWithRecords.js';
@@ -95,7 +95,7 @@ export class EventNotification extends AutoEncoder implements ObjectWithRecords 
             );
             return compiledFilter(this);
         } catch (e) {
-            console.error('Error while compiling filter', e, filter);
+            reportFilterError('shared.event_notification.filter', e);
         }
         return false;
     }

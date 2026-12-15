@@ -17,6 +17,7 @@ import {
     baseInMemoryFilterCompilers,
     compileToInMemoryFilter,
     createInMemoryFilterCompiler,
+    reportFilterError,
 } from './filters/InMemoryFilter.js';
 import { documentInMemoryFilterCompilers } from './filters/inMemoryFilterDefinitions.js';
 import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilter';
@@ -313,7 +314,7 @@ export class DocumentTemplatePrivate extends AutoEncoder implements ObjectWithRe
             const compiledFilter = compileToInMemoryFilter(filter, defs);
             return compiledFilter(this);
         } catch (e) {
-            console.error('Error while compiling filter', e, filter);
+            reportFilterError('shared.document.filter', e);
         }
         return false;
     }
@@ -399,7 +400,7 @@ export class Document extends AutoEncoder implements ObjectWithRecords {
             const compiledFilter = compileToInMemoryFilter(filter, documentInMemoryFilterCompilers);
             return compiledFilter(this);
         } catch (e) {
-            console.error('Error while compiling filter', e, filter);
+            reportFilterError('shared.document.filter', e);
         }
         return false;
     }

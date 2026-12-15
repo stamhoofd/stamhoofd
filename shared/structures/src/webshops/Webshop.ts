@@ -5,6 +5,7 @@ import {
     field,
     StringDecoder,
 } from '@stamhoofd/common-encoding';
+import { reportException } from '@stamhoofd/common-errors';
 import { Formatter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -20,6 +21,17 @@ import {
     WebshopPrivateMetaData,
     WebshopStatus,
 } from './WebshopMetaData.js';
+
+function defaultWebshopDomain(country: string): string {
+    const domains = STAMHOOFD.domains.webshop;
+    if (!domains) {
+        const error = new Error('No webshop domains configured');
+        void reportException('shared.webshop.domain', error);
+        console.error(error.message);
+        return '';
+    }
+    return domains[country] ?? domains[''];
+}
 
 export class WebshopPreview extends AutoEncoder {
     @field({ decoder: StringDecoder, defaultValue: () => uuidv4() })
@@ -72,13 +84,7 @@ export class WebshopPreview extends AutoEncoder {
     }
 
     getDefaultDomain(organization: { address: { country: string } }): string {
-        if (!STAMHOOFD.domains.webshop) {
-            console.error('No webshop domains configured');
-            return '';
-        }
-        return (
-            STAMHOOFD.domains.webshop[organization.address.country] ?? STAMHOOFD.domains.webshop['']
-        );
+        return defaultWebshopDomain(organization.address.country);
     }
 
     getDefaultUrl(organization: { address: { country: string } }): string {
@@ -298,14 +304,7 @@ export class Webshop extends AutoEncoder {
     }
 
     getDefaultDomain(organization: { address: { country: string } }): string {
-        if (!STAMHOOFD.domains.webshop) {
-            console.error('No webshop domains configured');
-            return '';
-        }
-
-        return (
-            STAMHOOFD.domains.webshop[organization.address.country] ?? STAMHOOFD.domains.webshop['']
-        );
+        return defaultWebshopDomain(organization.address.country);
     }
 
     getDefaultUrl(organization: { address: { country: string } }): string {

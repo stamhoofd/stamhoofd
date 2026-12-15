@@ -12,7 +12,7 @@ import { isSimpleError, isSimpleErrors, SimpleError, SimpleErrors } from '@stamh
 import { Formatter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 import { BalanceItem } from '../../BalanceItem.js';
-import { compileToInMemoryFilter } from '../../filters/InMemoryFilter.js';
+import { compileToInMemoryFilter, reportFilterError } from '../../filters/InMemoryFilter.js';
 import { registerItemInMemoryFilterCompilers } from '../../filters/inMemoryFilterDefinitions.js';
 import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilter';
 import type { Group } from '../../Group.js';
@@ -1788,7 +1788,7 @@ export class RegisterItem implements ObjectWithRecords {
             );
             return compiledFilter(this);
         } catch (e) {
-            console.error('Error while compiling filter', e, filter);
+            reportFilterError('shared.register_item.filter', e);
         }
         return false;
     }
