@@ -81,14 +81,22 @@ async function expectVerifyEmailLayout(page: Page) {
     const title = view.locator('main h1');
     const codeInput = view.locator('.code-input-container');
 
-    const fontSize = await title.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    await expect(title).toBeVisible();
+    await expect(codeInput).toBeVisible();
+
+    const { fontSize, titleTextBottom } = await title.evaluate((el) => {
+        const titleText = document.createRange();
+        titleText.selectNodeContents(el);
+
+        return {
+            fontSize: parseFloat(getComputedStyle(el).fontSize),
+            titleTextBottom: titleText.getBoundingClientRect().bottom,
+        };
+    });
     expect(fontSize).toBeGreaterThanOrEqual(24);
 
-    const titleBox = await title.boundingBox();
-    const codeInputBox = await codeInput.boundingBox();
-    expect(titleBox).not.toBeNull();
-    expect(codeInputBox).not.toBeNull();
-    expect(codeInputBox!.y - (titleBox!.y + titleBox!.height)).toBeGreaterThanOrEqual(10);
+    const codeInputTop = await codeInput.evaluate(el => el.getBoundingClientRect().top);
+    expect(codeInputTop - titleTextBottom).toBeGreaterThanOrEqual(10);
 }
 
 async function checkScopedTo({ page, organization }: { page: Page; organization: Organization | null }) {
