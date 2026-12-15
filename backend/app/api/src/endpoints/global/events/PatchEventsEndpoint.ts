@@ -134,7 +134,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             if (event.organizationId === null && event.meta.groups !== null) {
                 event.meta.groups = null;
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: SeverityNumber.WARN,
                     body: 'Removed groups because organizationId is null for new event',
                 });
             }
@@ -409,7 +409,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
         if (event.organizationId === null && event.meta.groups !== null) {
             event.meta.groups = null;
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: SeverityNumber.WARN,
                 body: 'Removed groups because organizationId is null for event',
             });
         }

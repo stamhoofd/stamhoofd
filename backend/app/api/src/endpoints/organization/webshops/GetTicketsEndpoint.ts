@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportException } from '@stamhoofd/common-errors';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
@@ -88,8 +89,14 @@ export class GetTicketsEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                 order.webshopId !== request.params.id ||
                 order.organizationId !== organization.id
             ) {
+                if (!order) {
+                    void reportException(
+                        'backend.ticket.missing_order',
+                        new Error('Order missing for ticket'),
+                    );
+                }
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: order ? SeverityNumber.WARN : SeverityNumber.ERROR,
                     body: 'Error: missing order for ticket',
                 });
                 throw new SimpleError({
@@ -108,6 +115,10 @@ export class GetTicketsEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                     const item = order.data.cart.items.find((i) => i.id === ticket.itemId);
 
                     if (!item) {
+                        void reportException(
+                            'backend.ticket.missing_order_item',
+                            new Error('Order item missing for ticket'),
+                        );
                         logger.emit({
                             severityNumber: SeverityNumber.ERROR,
                             body: 'Error: missing item for ticket',

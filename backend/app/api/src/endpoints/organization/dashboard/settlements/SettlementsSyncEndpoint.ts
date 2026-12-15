@@ -10,9 +10,9 @@ import {
 } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { Platform } from '@stamhoofd/models';
-import { QueueHandler } from '@stamhoofd/queues';
+import { isAbortedError, isCanceledError, QueueHandler } from '@stamhoofd/queues';
 import { PaymentProvider } from '@stamhoofd/structures';
 import { SettlementsSyncStatus } from '@stamhoofd/structures/settlements/SettlementsSyncStatus.js';
 
@@ -123,13 +123,15 @@ export class SettlementsSyncEndpoint extends Endpoint<Params, Query, Body, Respo
                     (queued) => queued !== item,
                 );
             })
-            .catch((error) =>
+            .catch((error) => {
+                if (isAbortedError(error) || isCanceledError(error)) return;
+                void reportException('backend.settlement.sync', error);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Settlement sync failed',
                     attributes: { errorType: errorDiagnostics(error).errorType },
-                }),
-            );
+                });
+            });
 
         return new Response(undefined);
     }

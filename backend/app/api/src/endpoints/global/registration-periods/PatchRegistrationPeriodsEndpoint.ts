@@ -9,7 +9,7 @@ import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { RegistrationPeriod as RegistrationPeriodStruct } from '@stamhoofd/structures';
 
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { Group, Organization, Platform, Registration, RegistrationPeriod } from '@stamhoofd/models';
 import { RegistrationPeriodService } from '@stamhoofd/models/services/RegistrationPeriodService.js';
 import { SQL } from '@stamhoofd/node-sql';
@@ -231,12 +231,13 @@ export class PatchRegistrationPeriodsEndpoint extends Endpoint<Params, Query, Bo
             await model.save();
 
             // Schedule patch of all groups in this period
-            PeriodHelper.updateGroupsInPeriod(model).catch(() =>
+            PeriodHelper.updateGroupsInPeriod(model).catch((error) => {
+                void reportException('backend.registration_period.update_groups', error);
                 logger.emit({
                     body: 'Failed to update groups in registration period',
                     severityNumber: SeverityNumber.ERROR,
-                }),
-            );
+                });
+            });
 
             periods.push(model);
         }

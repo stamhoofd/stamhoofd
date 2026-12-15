@@ -109,7 +109,7 @@ export class ChargeReceivableBalancesEndpoint extends Endpoint<Params, Query, Bo
                 ) {
                     // Skip too small payments for Stamhoofd
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.INFO,
                         body: 'Skipped charging balance below the minimum payment amount',
                     });
                     continue;
@@ -121,7 +121,7 @@ export class ChargeReceivableBalancesEndpoint extends Endpoint<Params, Query, Bo
                     const p = await Organization.getByID(cachedBalance.objectId);
                     if (!p || !(await Context.auth.hasFullAccess(p))) {
                         logger.emit({
-                            severityNumber: SeverityNumber.ERROR,
+                            severityNumber: SeverityNumber.WARN,
                             body: 'Unexpected missing paying organization id',
                         });
                         continue;
@@ -136,7 +136,7 @@ export class ChargeReceivableBalancesEndpoint extends Endpoint<Params, Query, Bo
                     const p = await User.getByID(cachedBalance.objectId);
                     if (!p || !Context.auth.checkScope(p.organizationId)) {
                         logger.emit({
-                            severityNumber: SeverityNumber.ERROR,
+                            severityNumber: SeverityNumber.WARN,
                             body: 'Unexpected missing customer user id',
                         });
                         continue;
@@ -153,7 +153,7 @@ export class ChargeReceivableBalancesEndpoint extends Endpoint<Params, Query, Bo
                 if (!mandates.find((m) => m.isDefault)) {
                     // Not possible
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.WARN,
                         body: 'No payment mandates found',
                     });
                     continue;
@@ -166,7 +166,7 @@ export class ChargeReceivableBalancesEndpoint extends Endpoint<Params, Query, Bo
 
                 if (!mandate) {
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.WARN,
                         body: 'No usable payment mandate found',
                     });
                     continue;

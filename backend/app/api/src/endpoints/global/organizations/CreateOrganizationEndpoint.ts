@@ -3,7 +3,7 @@ import type { Model } from '@stamhoofd/node-database';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import type { EmailInterfaceBase } from '@stamhoofd/email';
 import { Email } from '@stamhoofd/email';
 import {
@@ -147,6 +147,7 @@ export class CreateOrganizationEndpoint extends Endpoint<Params, Query, Body, Re
         try {
             await organization.save();
         } catch (e) {
+            void reportException('backend.organization.provision', e);
             logger.emit({
                 body: 'Failed to provision organization',
                 severityNumber: SeverityNumber.ERROR,
@@ -201,12 +202,13 @@ export class CreateOrganizationEndpoint extends Endpoint<Params, Query, Body, Re
             .update();
 
         const code = await EmailVerificationCode.createFor(user, user.email);
-        VerificationCodeService.send(code, user, organization, request.i18n).catch(() =>
+        VerificationCodeService.send(code, user, organization, request.i18n).catch((error) => {
+            void reportException('backend.auth.send_organization_verification', error);
             logger.emit({
                 body: 'Failed to send organization verification email',
                 severityNumber: SeverityNumber.ERROR,
-            }),
-        );
+            });
+        });
 
         for (const email of delayEmails) {
             Email.send({

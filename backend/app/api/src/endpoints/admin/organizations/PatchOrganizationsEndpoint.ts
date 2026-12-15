@@ -7,7 +7,7 @@ import type {
 import { PatchableArrayDecoder, StringDecoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import {
     BalanceItem,
     Invoice,
@@ -262,6 +262,7 @@ export class PatchOrganizationsEndpoint extends Endpoint<Params, Query, Body, Re
             try {
                 await organization.save();
             } catch (e) {
+                void reportException('backend.organization.update', e);
                 logger.emit({
                     body: 'Failed to update organization',
                     severityNumber: SeverityNumber.ERROR,

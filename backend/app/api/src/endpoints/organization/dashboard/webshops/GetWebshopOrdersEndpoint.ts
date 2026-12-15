@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportStalledPagination } from '../../../../helpers/getNextPageRequest.js';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import type { CountFilteredRequest, PrivateOrder, StamhoofdFilter } from '@stamhoofd/structures';
@@ -155,6 +156,7 @@ export class GetWebshopOrdersEndpoint extends Endpoint<Params, Query, Body, Resp
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
+                reportStalledPagination();
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Pagination did not advance while listing webshop orders',

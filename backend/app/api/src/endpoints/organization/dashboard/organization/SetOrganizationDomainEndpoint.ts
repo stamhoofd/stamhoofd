@@ -2,7 +2,7 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
+import { reportException, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import type { Organization as OrganizationStruct } from '@stamhoofd/structures';
 import { DNSRecord, DNSRecordType, OrganizationDomains } from '@stamhoofd/structures';
 import NodeRSA from 'node-rsa';
@@ -237,12 +237,13 @@ export class SetOrganizationDomainEndpoint extends Endpoint<Params, Query, Body,
                     OrganizationDNSService.deleteAWSMailIdenitity(
                         organization,
                         oldMailDomain,
-                    ).catch(() =>
+                    ).catch((error) => {
+                        void reportException('backend.dns.update_domain_settings', error);
                         logger.emit({
                             body: 'Failed to update organization domain settings',
                             severityNumber: SeverityNumber.ERROR,
-                        }),
-                    );
+                        });
+                    });
                 }
 
                 if (

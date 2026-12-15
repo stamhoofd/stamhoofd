@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportStalledPagination } from '../../../helpers/getNextPageRequest.js';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { JudicialRecord, Member } from '@stamhoofd/models';
@@ -148,6 +149,7 @@ export class GetJudicialRecordsEndpoint extends Endpoint<Params, Query, Body, Re
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
+                reportStalledPagination();
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Found infinite judicial record pagination loop',

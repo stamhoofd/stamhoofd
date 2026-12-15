@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportStalledPagination } from '../../../helpers/getNextPageRequest.js';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { SQLResultNamespacedRow } from '@stamhoofd/node-database';
@@ -136,6 +137,7 @@ export class GetUserAccountsEndpoint extends Endpoint<Params, Query, Body, Respo
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
+                reportStalledPagination();
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Pagination did not advance while listing user accounts',

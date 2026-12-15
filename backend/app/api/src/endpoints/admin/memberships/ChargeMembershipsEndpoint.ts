@@ -1,7 +1,7 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { QueueHandler } from '@stamhoofd/queues';
 import { Context } from '../../../helpers/Context.js';
 import { MembershipCharger } from '../../../helpers/MembershipCharger.js';
@@ -47,12 +47,13 @@ export class ChargeMembershipsEndpoint extends Endpoint<Params, Query, Body, Res
             handler: async () => {
                 await MembershipCharger.charge();
             },
-        }).catch(() =>
+        }).catch((error) => {
+            void reportException('backend.membership.charge', error);
             logger.emit({
                 body: 'Failed to charge platform memberships',
                 severityNumber: SeverityNumber.ERROR,
-            }),
-        );
+            });
+        });
 
         return new Response(undefined);
     }

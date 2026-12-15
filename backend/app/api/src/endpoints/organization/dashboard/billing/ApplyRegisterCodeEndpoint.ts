@@ -60,7 +60,7 @@ export class ApplyRegisterCodeEndpoint extends Endpoint<Params, Query, Body, Res
                 }
             } catch (error) {
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: SeverityNumber.DEBUG,
                     body: 'Invalid register code URL',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });

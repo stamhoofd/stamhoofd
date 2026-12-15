@@ -156,7 +156,7 @@ export class UploadFile extends Endpoint<Params, Query, Body, ResponseBody> {
                 } catch (e) {
                     logger.emit({
                         body: 'Failed to parse file upload',
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: SeverityNumber.WARN,
                     });
                     reject(e);
                 }

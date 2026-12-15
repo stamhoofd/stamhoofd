@@ -3,7 +3,7 @@ import type { Decoder } from '@stamhoofd/common-encoding';
 import { AutoEncoder, DateDecoder, EnumDecoder, field } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { Email } from '@stamhoofd/email';
 import { Organization, Platform } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
@@ -137,6 +137,7 @@ export class SettlementsExportEndpoint extends Endpoint<Params, Query, Body, Res
             },
         }).catch((e) => {
             // The request already returned: without this the export just never arrives
+            void reportException('backend.settlement.export', e);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Settlements export failed',

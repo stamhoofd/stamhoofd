@@ -1,4 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportStalledPagination } from '../../../helpers/getNextPageRequest.js';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import type {
@@ -153,6 +154,7 @@ export class GetUserEmailsEndpoint extends Endpoint<Params, Query, Body, Respons
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
+                reportStalledPagination();
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Found infinite user email pagination loop',

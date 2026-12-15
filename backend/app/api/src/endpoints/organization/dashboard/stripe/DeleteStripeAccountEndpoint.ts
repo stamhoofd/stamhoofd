@@ -7,7 +7,7 @@ import { AuditLogType } from '@stamhoofd/structures';
 
 import { Context } from '../../../../helpers/Context.js';
 import { StripeHelper } from '../../../../helpers/StripeHelper.js';
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { AuditLogService } from '../../../../services/AuditLogService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -63,6 +63,7 @@ export class DeleteStripeAccountEndpoint extends Endpoint<Params, Query, Body, R
         try {
             await stripe.accounts.del(model.accountId);
         } catch (error) {
+            void reportException('backend.stripe.delete_account', error);
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
                 body: 'Failed to delete Stripe account',

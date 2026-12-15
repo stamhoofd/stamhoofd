@@ -15,7 +15,7 @@ import {
 } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import type {
     MemberWithUsersAndRegistrations,
     MemberWithUsersRegistrationsAndGroups,
@@ -922,6 +922,7 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
                     try {
                         await MemberNumberService.assignMemberNumber(member, membership);
                     } catch (error) {
+                        void reportException('backend.member.assign_number', error);
                         logger.emit({
                             severityNumber: SeverityNumber.ERROR,
                             body: 'Failed to assign member number',
@@ -1074,23 +1075,25 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
                         await MembershipCharger.updatePrices(id);
                     }
                 },
-            }).catch(() =>
+            }).catch((error) => {
+                void reportException('backend.membership.refresh_organization_prices', error);
                 logger.emit({
                     body: 'Failed to update organization membership prices',
                     severityNumber: SeverityNumber.ERROR,
-                }),
-            );
+                });
+            });
         }
 
         if (shouldUpdateSetupSteps && organization) {
             SetupStepUpdater.updateForOrganization(organization, {
                 types: [SetupStepType.Responsibilities],
-            }).catch(() =>
+            }).catch((error) => {
+                void reportException('backend.setup_step.update_responsibilities', error);
                 logger.emit({
                     body: 'Failed to update organization responsibility setup steps',
                     severityNumber: SeverityNumber.ERROR,
-                }),
-            );
+                });
+            });
         }
 
         const r = await AuthenticatedStructures.membersBlob(members);

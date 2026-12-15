@@ -12,7 +12,7 @@ import type {
 import { Platform as PlatformStruct, PlatformConfig } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { isAbortedError, isCanceledError, QueueHandler } from '@stamhoofd/queues';
 import { Context } from '../../../helpers/Context.js';
 import { MembershipCharger } from '../../../helpers/MembershipCharger.js';
@@ -319,12 +319,14 @@ export class PatchPlatformEndpoint extends Endpoint<Params, Query, Body, Respons
                         // Update memberships of all members (note: this only updates non-day memberships)
                         await PlatformMembershipService.updateAll();
                     },
-                }).catch(() =>
+                }).catch((error) => {
+                    if (isAbortedError(error) || isCanceledError(error)) return;
+                    void reportException('backend.membership.refresh_platform_prices', error);
                     logger.emit({
                         body: 'Failed to refresh platform memberships and prices',
                         severityNumber: SeverityNumber.ERROR,
-                    }),
-                );
+                    });
+                });
             }
         }
 
@@ -337,20 +339,24 @@ export class PatchPlatformEndpoint extends Endpoint<Params, Query, Body, Respons
         }
 
         if (shouldMoveToPeriod) {
-            PeriodHelper.moveAllOrganizationsToPeriod(shouldMoveToPeriod).catch(() =>
+            PeriodHelper.moveAllOrganizationsToPeriod(shouldMoveToPeriod).catch((error) => {
+                if (isAbortedError(error) || isCanceledError(error)) return;
+                void reportException('backend.registration_period.move_organizations', error);
                 logger.emit({
                     body: 'Failed to move organizations to the registration period',
                     severityNumber: SeverityNumber.ERROR,
-                }),
-            );
+                });
+            });
         } else if (shouldUpdateSetupSteps) {
             // Do not call this right away when moving to a period, because this needs to happen AFTER moving to the period
-            SetupStepUpdater.updateSetupStepsForAllOrganizationsInCurrentPeriod().catch(() =>
+            SetupStepUpdater.updateSetupStepsForAllOrganizationsInCurrentPeriod().catch((error) => {
+                if (isAbortedError(error) || isCanceledError(error)) return;
+                void reportException('backend.setup_step.update_all_organizations', error);
                 logger.emit({
                     body: 'Failed to update organization setup steps',
                     severityNumber: SeverityNumber.ERROR,
-                }),
-            );
+                });
+            });
         }
 
         if (shouldUpdateUserPermissions) {

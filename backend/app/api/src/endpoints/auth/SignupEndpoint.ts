@@ -2,7 +2,7 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { EmailVerificationCode, PasswordToken, Platform, User } from '@stamhoofd/models';
 import { sendEmailTemplate } from '../../helpers/EmailBuilder.js';
 import {
@@ -77,7 +77,7 @@ export class SignupEndpoint extends Endpoint<Params, Query, Body, ResponseBody> 
             if (!u) {
                 // Fail silently because user did exist, and we don't want to expose that the user doesn't exists
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: SeverityNumber.WARN,
                     body: 'Registration failed without an existing user',
                 });
 
@@ -128,13 +128,14 @@ export class SignupEndpoint extends Endpoint<Params, Query, Body, ResponseBody> 
                         },
                         type: 'transactional',
                     });
-                })().catch((error) =>
+                })().catch((error) => {
+                    void reportException('backend.auth.send_signup_notification', error);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Failed to send signup notification',
                         attributes: { errorType: errorDiagnostics(error).errorType },
-                    }),
-                );
+                    });
+                });
             } else {
                 // This is safe, because we are the first one. There is no password yet.
                 // If a hacker tries this, he won't be able to sign in, because he needs to
@@ -156,13 +157,14 @@ export class SignupEndpoint extends Endpoint<Params, Query, Body, ResponseBody> 
             : await EmailVerificationCode.createDecoy(user.organizationId, user.email);
 
         if (sendCode) {
-            VerificationCodeService.send(code, user, organization, request.i18n).catch((error) =>
+            VerificationCodeService.send(code, user, organization, request.i18n).catch((error) => {
+                void reportException('backend.auth.send_signup_verification', error);
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Failed to send signup verification',
                     attributes: { errorType: errorDiagnostics(error).errorType },
-                }),
-            );
+                });
+            });
         }
 
         return new Response(

@@ -1,7 +1,7 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { AutoEncoder, StringDecoder, field } from '@stamhoofd/common-encoding';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { readJudicialRecordExtractUrl } from '@stamhoofd/judicial-record-check';
@@ -163,8 +163,15 @@ export class FetchMemberJudicialRecordEndpoint extends Endpoint<Params, Query, B
         }
 
         if (!response.ok || !response.body) {
+            const unexpected = response.status >= 500 || response.ok;
+            if (unexpected) {
+                void reportException(
+                    'backend.judicial_record.download_pdf',
+                    new Error('Judicial record provider did not return a PDF'),
+                );
+            }
             logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+                severityNumber: unexpected ? SeverityNumber.ERROR : SeverityNumber.WARN,
                 body: 'FOD Justitie refused to hand over a judicial record extract',
                 attributes: { httpStatus: response.status },
             });

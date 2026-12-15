@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
@@ -60,13 +60,14 @@ export class ConnectMollieEndpoint extends Endpoint<Params, Query, Body, Respons
             // Check settlements after linking (shouldn't block)
             new MollieSettlementSync({ token: mollieToken })
                 .syncSettlements({ start: organization.createdAt })
-                .catch((error) =>
+                .catch((error) => {
+                    void reportException('backend.settlement.sync_after_mollie_connect', error);
                     logger.emit({
                         severityNumber: SeverityNumber.ERROR,
                         body: 'Mollie settlement sync failed',
                         attributes: { errorType: errorDiagnostics(error).errorType },
-                    }),
-                );
+                    });
+                });
         }
 
         return new Response(await AuthenticatedStructures.organization(organization));

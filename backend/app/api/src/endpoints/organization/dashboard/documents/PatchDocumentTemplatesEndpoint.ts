@@ -7,8 +7,9 @@ import type {
 import { PatchableArrayDecoder, StringDecoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { Document, DocumentTemplate } from '@stamhoofd/models';
+import { isAbortedError } from '@stamhoofd/queues';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { DocumentStatus, DocumentTemplatePrivate } from '@stamhoofd/structures';
 
@@ -79,12 +80,14 @@ export class PatchDocumentTemplatesEndpoint extends Endpoint<Params, Query, Body
             await template.save();
 
             // todo: Generate documents (maybe in background)
-            template.buildAll().catch(() =>
+            template.buildAll().catch((error) => {
+                if (isAbortedError(error)) return;
+                void reportException('backend.document.rebuild_template', error);
                 logger.emit({
                     body: 'Failed to rebuild documents for template',
                     severityNumber: SeverityNumber.ERROR,
-                }),
-            );
+                });
+            });
 
             // Return in response
             updatedTemplates.push(template.getPrivateStructure());

@@ -1,8 +1,9 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
+import { reportStalledPagination } from '../../../helpers/getNextPageRequest.js';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { Member } from '@stamhoofd/models';
 import { SQL, applySQLSorter, compileToSQLFilter } from '@stamhoofd/node-sql';
 import type { CountFilteredRequest, MembersBlob, StamhoofdFilter } from '@stamhoofd/structures';
@@ -152,7 +153,7 @@ export class GetMembersEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                 }
             } catch (error) {
                 logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
+                    severityNumber: SeverityNumber.DEBUG,
                     body: 'Failed to parse search as a phone number',
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 });
@@ -236,6 +237,10 @@ export class GetMembersEndpoint extends Endpoint<Params, Query, Body, ResponseBo
 
         for (const member of members) {
             if (!(await Context.auth.canAccessMember(member, permissionLevel))) {
+                void reportException(
+                    'backend.member.outside_query_scope',
+                    new Error('Member query returned a member outside its permission scope'),
+                );
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Unexpected member returned',
@@ -263,6 +268,7 @@ export class GetMembersEndpoint extends Endpoint<Params, Query, Body, ResponseBo
             });
 
             if (JSON.stringify(nextFilter) === JSON.stringify(requestQuery.pageFilter)) {
+                reportStalledPagination();
                 logger.emit({
                     severityNumber: SeverityNumber.ERROR,
                     body: 'Found infinite member pagination loop',

@@ -18,7 +18,7 @@ import type {
     PatchableArrayAutoEncoder,
 } from '@stamhoofd/common-encoding';
 import { PatchableArrayDecoder, StringDecoder } from '@stamhoofd/common-encoding';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import {
     Event,
     Group,
@@ -318,12 +318,13 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
             }
 
             if (shouldUpdateSetupSteps) {
-                SetupStepUpdater.updateForOrganization(organization).catch(() =>
+                SetupStepUpdater.updateForOrganization(organization).catch((error) => {
+                    void reportException('backend.setup_step.update_registration_period', error);
                     logger.emit({
                         body: 'Failed to update organization setup steps for registration period',
                         severityNumber: SeverityNumber.ERROR,
-                    }),
-                );
+                    });
+                });
             }
 
             periods.push(organizationPeriod);
@@ -457,7 +458,8 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
                 );
             } catch (e) {
                 // Can happen when a group is no longer valid anymore when duplicating a period
-                logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Error creating group' });
+                void reportException('backend.registration_period.duplicate_group', e);
+                logger.emit({ severityNumber: SeverityNumber.WARN, body: 'Error creating group' });
             }
         }
         const groups = await Group.getAll(organization.id, organizationPeriod.periodId);

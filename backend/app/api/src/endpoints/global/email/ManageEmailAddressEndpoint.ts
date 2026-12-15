@@ -3,10 +3,14 @@ import type { Decoder } from '@stamhoofd/common-encoding';
 import { AutoEncoder, BooleanDecoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { errorDiagnostics, SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { Email, EmailAddress } from '@stamhoofd/email';
 import { Context } from '../../../helpers/Context.js';
-import { SESv2Client, DeleteSuppressedDestinationCommand } from '@aws-sdk/client-sesv2'; // ES Modules import
+import {
+    SESv2Client,
+    DeleteSuppressedDestinationCommand,
+    NotFoundException,
+} from '@aws-sdk/client-sesv2'; // ES Modules import
 import { RateLimiter } from '@stamhoofd/models';
 import { SQL } from '@stamhoofd/node-sql';
 
@@ -215,8 +219,12 @@ export class ManageEmailAddressEndpoint extends Endpoint<Params, Query, Body, Re
                     const command = new DeleteSuppressedDestinationCommand(input);
                     await client.send(command);
                 } catch (error) {
+                    const notSuppressed = error instanceof NotFoundException;
+                    if (!notSuppressed) {
+                        void reportException('backend.email.remove_suppression', error);
+                    }
                     logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                        severityNumber: notSuppressed ? SeverityNumber.INFO : SeverityNumber.ERROR,
                         body: 'Error removing from suppression list',
                         attributes: { errorType: errorDiagnostics(error).errorType },
                     });
