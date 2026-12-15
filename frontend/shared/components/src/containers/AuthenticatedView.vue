@@ -20,6 +20,7 @@ import { onBeforeUnmount, ref } from 'vue';
 
 import { ErrorBox } from '../errors/ErrorBox';
 import { useContext } from '../hooks/useContext';
+import { logger } from '../logger';
 import LoadingViewTransition from './LoadingViewTransition.vue';
 
 const props = defineProps<{
@@ -73,7 +74,7 @@ function onVisibilityChange() {
         console.info('Updating organization');
         lastOrganizationFetch.value = new Date();
         context.value.updateData(true, false, false).catch((e) => {
-            void reportException('browser.session.background_update', e);
+            void reportException({ error: e, boundary: 'browser.session.background_update', logger });
             console.error(e);
         });
     }

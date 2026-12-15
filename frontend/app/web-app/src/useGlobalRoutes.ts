@@ -12,6 +12,7 @@ import type { NavigationActions } from '@stamhoofd/components/types/NavigationAc
 import { NetworkManager } from '@stamhoofd/networking/NetworkManager';
 import type { PaymentGeneral, Platform } from '@stamhoofd/structures';
 import { EmailAddressSettings, PaymentStatus } from '@stamhoofd/structures';
+import { logger } from './logger';
 
 let didCheckGlobalRoutes = false;
 
@@ -86,7 +87,7 @@ export function useGlobalRoutes() {
                     },
                     finishedHandler: async function (navigationActions: NavigationActions, payment: PaymentGeneral | null) {
                         GlobalEventBus.sendEvent('paymentPatch', payment).catch((e) => {
-                            void reportException('browser.web_app.payment_patch_event', e);
+                            void reportException({ error: e, boundary: 'browser.web_app.payment_patch_event', logger });
                             console.error(e);
                         });
 
@@ -188,7 +189,7 @@ async function unsubscribe(id: string, token: string, type: 'all' | 'marketing',
             new Toast($t('%Ij'), 'success').setHide(15 * 1000).show();
         }
     } catch (e) {
-        void reportException('browser.web_app.manage_email', e);
+        void reportException({ error: e, boundary: 'browser.web_app.manage_email', logger });
         console.error(e);
         toast.hide();
         Toast.fromError(e).show();

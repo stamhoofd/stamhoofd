@@ -141,6 +141,7 @@ import { AcquisitionType, Address, Organization, OrganizationMetaData, Organizat
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { logger } from './logger';
 
 useMetaInfo({
     title: 'Sluit jouw vereniging aan | Stamhoofd',
@@ -289,7 +290,7 @@ async function loadRegisterCode() {
             await Storage.keyValue.setItem('savedRegisterCode', JSON.stringify(props.initialRegisterCode));
             await Storage.keyValue.setItem('savedRegisterCodeDate', new Date().getTime() + '');
         } catch (e) {
-            void reportException('browser.signup.save_register_code', e);
+            void reportException({ error: e, boundary: 'browser.signup.save_register_code', logger });
             console.error(errorDiagnostics(e));
         }
     }

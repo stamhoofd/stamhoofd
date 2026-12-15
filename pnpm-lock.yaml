@@ -1454,6 +1454,9 @@ importers:
 
   frontend/app/auto:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/assets':
         specifier: workspace:*
         version: link:../../shared/assets
@@ -1527,6 +1530,9 @@ importers:
 
   frontend/app/calculator:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/assets':
         specifier: workspace:*
         version: link:../../shared/assets
@@ -1588,6 +1594,9 @@ importers:
 
   frontend/app/dashboard:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/assets':
         specifier: workspace:*
         version: link:../../shared/assets
@@ -1934,6 +1943,9 @@ importers:
 
   frontend/app/web-app:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@plausible-analytics/tracker':
         specifier: 0.4.7
         version: 0.4.7
@@ -2034,6 +2046,9 @@ importers:
 
   frontend/app/webshop:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/assets':
         specifier: workspace:*
         version: link:../../shared/assets
@@ -2101,6 +2116,9 @@ importers:
 
   frontend/shared/application:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@simplewebauthn/browser':
         specifier: 13.3.0
         version: 13.3.0
@@ -2164,6 +2182,9 @@ importers:
 
   frontend/shared/components:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@sentry/vue':
         specifier: 10.78.0
         version: 10.78.0(vue@3.5.47(typescript@6.0.3))
@@ -2345,6 +2366,9 @@ importers:
 
   frontend/shared/document-helper:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/assets':
         specifier: workspace:*
         version: link:../assets
@@ -2407,6 +2431,9 @@ importers:
 
   frontend/shared/i18n:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/browser-navigation':
         specifier: workspace:*
         version: link:../../../packages/browser/navigation
@@ -2438,6 +2465,9 @@ importers:
 
   frontend/shared/networking:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/browser-navigation':
         specifier: workspace:*
         version: link:../../../packages/browser/navigation
@@ -2543,6 +2573,9 @@ importers:
 
   frontend/shared/pdf-viewer:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/common-errors':
         specifier: workspace:*
         version: link:../../../packages/common/errors
@@ -2623,6 +2656,9 @@ importers:
 
   frontend/shared/session:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/browser-navigation':
         specifier: workspace:*
         version: link:../../../packages/browser/navigation
@@ -2672,6 +2708,9 @@ importers:
 
   frontend/shared/sgv:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/assets':
         specifier: workspace:*
         version: link:../assets
@@ -2828,6 +2867,9 @@ importers:
         specifier: 4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@4.1.12)(@vitest/browser@4.1.12)(@vitest/coverage-v8@4.1.12)(jsdom@24.1.3(supports-color@5.5.0))(vite@8.4.1(@types/node@22.20.4)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1))
     devDependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       playwright:
         specifier: 1.65.2
         version: 1.65.2
@@ -2852,6 +2894,9 @@ importers:
 
   packages/browser/navigation:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       '@stamhoofd/common-errors':
         specifier: workspace:*
         version: link:../../common/errors

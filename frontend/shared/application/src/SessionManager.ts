@@ -1,3 +1,4 @@
+import { logs } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, AutoEncoder, field, ObjectData, StringDecoder, VersionBox, VersionBoxDecoder } from '@stamhoofd/common-encoding';
 import { isSimpleError, isSimpleErrors, reportException, SimpleError } from '@stamhoofd/common-errors';
@@ -14,6 +15,8 @@ import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { loadSessionLocale } from './SessionLocalization';
 
+const logger = logs.getLogger('@stamhoofd/frontend-application');
+
 class SessionStorage extends AutoEncoder {
     @field({ decoder: new ArrayDecoder(Organization) })
     organizations: Organization[] = [];
@@ -27,7 +30,7 @@ const MAX_ORGANIZATIONS_STORED = 10;
 type AuthenticationStateListener = (changed: 'preventComplete' | 'user' | 'organization' | 'token' | 'session') => void;
 
 function reportOrganizationStorageFailure(error: unknown) {
-    void reportException('browser.session.organization_storage', error);
+    void reportException({ error, boundary: 'browser.session.organization_storage', logger });
     console.error(error);
 }
 
@@ -176,7 +179,7 @@ export class SessionManagerStatic {
             // = we don't need to block the UI for this ;)
             session.updateData(true, false, false, true).catch(async (e) => {
                 // Ignore network errors
-                void reportException('browser.session.background_update', e);
+                void reportException({ error: e, boundary: 'browser.session.background_update', logger });
                 console.error('Background fetch session error', e, session);
 
                 if (isSimpleErrors(e) || isSimpleError(e)) {
@@ -215,7 +218,7 @@ export class SessionManagerStatic {
             try {
                 await session.fetchPlatform();
             } catch (e) {
-                void reportException('browser.session.private_platform_config', e);
+                void reportException({ error: e, boundary: 'browser.session.private_platform_config', logger });
                 console.error('Failed to load the private platform config', e);
             }
         }
@@ -254,7 +257,7 @@ export class SessionManagerStatic {
             country: session?.organization?.address?.country,
         });
         this.saveMissingUserLanguage(session).catch((e) => {
-            void reportException('browser.session.save_user_language', e);
+            void reportException({ error: e, boundary: 'browser.session.save_user_language', logger });
             console.error(e);
         });
         return session;
@@ -315,7 +318,7 @@ export class SessionManagerStatic {
                 storage.organizations.pop();
                 this.saveSessionStorage(storage, false);
             } else {
-                void reportException('browser.session.organization_storage', e);
+                void reportException({ error: e, boundary: 'browser.session.organization_storage', logger });
             }
         }
     }
@@ -338,7 +341,7 @@ export class SessionManagerStatic {
                 }
             }
         } catch (e) {
-            void reportException('browser.session.organization_storage', e);
+            void reportException({ error: e, boundary: 'browser.session.organization_storage', logger });
             console.error(e);
         }
         const cache = SessionStorage.create({});

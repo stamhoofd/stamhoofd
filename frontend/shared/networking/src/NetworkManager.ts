@@ -1,3 +1,4 @@
+import { logs } from '@opentelemetry/api';
 import type { SimpleErrors } from '@stamhoofd/common-errors';
 import { reportException } from '@stamhoofd/common-errors';
 import type { Request, RequestMiddleware } from '@stamhoofd/common-networking';
@@ -7,6 +8,8 @@ import { Version } from '@stamhoofd/structures';
 
 import { getNetworkingConfiguration } from './NetworkingConfiguration';
 import { waitForNetworkOnline } from './utility/waitForNetworkOnline';
+
+const logger = logs.getLogger('@stamhoofd/networking');
 
 export function sleep(ms: number) {
     return new Promise(resolve => setTimeout(resolve, ms));
@@ -97,7 +100,7 @@ export class NetworkManagerStatic implements RequestMiddleware {
                 getNetworkingConfiguration().onClientUpdateRequired(error);
             }
         } catch (e) {
-            void reportException('browser.network.client_update_required', e);
+            void reportException({ error: e, boundary: 'browser.network.client_update_required', logger });
             console.error(e);
         }
 

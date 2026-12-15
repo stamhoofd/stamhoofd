@@ -3,6 +3,7 @@ import { reportException } from '@stamhoofd/common-errors';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import { savePlatformToStorage } from '@stamhoofd/frontend-session/loadPlatform';
 import { Platform } from '@stamhoofd/structures';
+import { logger } from '../logger';
 import { useContext } from './useContext';
 
 /**
@@ -27,7 +28,7 @@ export function usePatchPlatform() {
 
         // Save platform in localstorage
         savePlatformToStorage(context.value.platform).catch((e) => {
-            void reportException('browser.platform.save_cache', e);
+            void reportException({ error: e, boundary: 'browser.platform.save_cache', logger });
             console.error(e);
         });
     };

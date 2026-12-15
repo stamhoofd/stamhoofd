@@ -5,6 +5,7 @@ import { CalculationGroup, CalculationOutput, FixedPriceCalculationLine, VolumeP
 import { ModuleType } from './ModuleType';
 import { calculatePaymentMethodUsage, getPaymentMethodName, PaymentMethod } from './PaymentMethod';
 import { Formatter } from '@stamhoofd/utility';
+import { logger } from '../logger';
 
 export class TransferFee {
     provider: string | null = null; // the payment provider for which this fee applies, e.g., 'Stripe', 'Mollie', etc.
@@ -407,7 +408,7 @@ export class Tiers {
                     }
                 } catch (e) {
                     // If the calculation fails, we skip this tier
-                    void reportException('browser.calculator.calculate_tier', e);
+                    void reportException({ error: e, boundary: 'browser.calculator.calculate_tier', logger });
                     console.error('Failed to calculate tier', tier, 'for input', input, e);
                 }
             }

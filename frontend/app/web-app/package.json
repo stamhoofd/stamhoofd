@@ -18,6 +18,7 @@
         "typecheck:production": "vue-tsc --noEmit"
     },
     "dependencies": {
+        "@opentelemetry/api": "1.10.0",
         "@stamhoofd/frontend-application": "workspace:*",
         "@stamhoofd/frontend-session": "workspace:*",
         "@stamhoofd/frontend-platform": "workspace:*",

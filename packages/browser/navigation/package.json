@@ -33,6 +33,7 @@
         "lint": "eslint . --quiet"
     },
     "dependencies": {
+        "@opentelemetry/api": "1.10.0",
         "@stamhoofd/common-errors": "workspace:*",
         "@vue/shared": "3.5.47",
         "vue": "3.5.47",

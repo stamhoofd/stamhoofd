@@ -2,6 +2,7 @@ import { reportException } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import { computed, reactive } from 'vue';
 import { useUser } from '#hooks/useUser.ts';
+import { logger } from '../logger';
 import { useNotificationActions } from './useNotificationActions';
 
 /**
@@ -38,7 +39,7 @@ export function useUnreadNotificationsCount() {
                 unreadCounts.set(userId, await fetchUnreadCount());
             } catch (e) {
                 if (!Request.isAbortError(e)) {
-                    void reportException('browser.notifications.unread_count', e);
+                    void reportException({ error: e, boundary: 'browser.notifications.unread_count', logger });
                     console.error(e);
                 }
             } finally {

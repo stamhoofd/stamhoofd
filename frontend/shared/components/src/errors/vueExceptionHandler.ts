@@ -8,6 +8,7 @@ import { ErrorBox } from './ErrorBox';
 import { findFormErrors, formDisplayError } from './useErrors';
 import type { ExceptionArtifacts, ExceptionDeployment } from '@stamhoofd/common-errors';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
+import { logger } from '../logger';
 
 declare const __STAM_ERRORS_DEPLOYMENT__: ExceptionDeployment | null;
 declare const __STAM_OWNED_EXCEPTION_ARTIFACT__: ExceptionArtifacts;
@@ -40,7 +41,13 @@ export function vueExceptionHandler(error: unknown, component: ComponentPublicIn
         }
         if (isSimpleError(error) || isSimpleErrors(error)) return;
     }
-    if (!client) void reportException(AppManager.shared.isNative ? 'capacitor.webview.vue' : 'browser.vue', error);
+    if (!client) {
+        void reportException({
+            error,
+            boundary: AppManager.shared.isNative ? 'capacitor.webview.vue' : 'browser.vue',
+            logger,
+        });
+    }
     console.error('Vue caught an exception');
     if (import.meta.env.DEV) throw error;
 }

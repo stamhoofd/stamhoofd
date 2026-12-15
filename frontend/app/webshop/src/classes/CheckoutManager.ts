@@ -5,6 +5,7 @@ import { reportException } from '@stamhoofd/common-errors';
 import { Checkout, DiscountCode, Version } from '@stamhoofd/structures';
 
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import { logger } from '../logger';
 import type { WebshopManager } from './WebshopManager';
 
 /**
@@ -107,7 +108,7 @@ export class CheckoutManager {
                 return versionBox.data;
             }
         } catch (e) {
-            if (!(e instanceof SyntaxError)) void reportException('browser.webshop.checkout_restore', e);
+            if (!(e instanceof SyntaxError)) void reportException({ error: e, boundary: 'browser.webshop.checkout_restore', logger });
             console.error('Failed to load cart');
             console.error(e);
         }
@@ -124,7 +125,7 @@ export class CheckoutManager {
             const json = JSON.stringify(data);
             localStorage.setItem(this.$webshopManager.webshop.id + '-checkout', json);
         } catch (e) {
-            void reportException('browser.webshop.checkout_save', e);
+            void reportException({ error: e, boundary: 'browser.webshop.checkout_save', logger });
             console.error('Failed to save cart');
             console.error(e);
         }

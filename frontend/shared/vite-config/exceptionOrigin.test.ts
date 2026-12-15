@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { expect, it } from 'vitest';
 
@@ -15,11 +16,14 @@ it('only sends the public first-party Origin, never a tenant or embedding origin
         const key = path.join(tmp, 'test.key'), cert = path.join(tmp, 'test.crt');
         execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=fixture.invalid', '-days', '1', '-keyout', key, '-out', cert], { stdio: 'ignore' });
         const components = path.resolve(import.meta.dirname, '../components');
+        const telemetryApi = fileURLToPath(import.meta.resolve('@opentelemetry/api'));
         writeFileSync(path.join(tmp, 'entry.ts'), `
+            import { logs } from ${JSON.stringify(telemetryApi)};
             import { getCurrentScope } from ${JSON.stringify(path.join(components, 'node_modules/@sentry/vue/build/esm/index.js'))};
             import { configureVueExceptions } from ${JSON.stringify(path.join(components, 'src/errors/vue-exceptions.ts'))};
             import { reportException, SimpleError } from ${JSON.stringify(path.join(components, 'node_modules/@stamhoofd/common-errors/dist/index.js'))};
             import { createApp } from ${JSON.stringify(path.join(components, 'node_modules/vue/dist/vue.runtime.esm-bundler.js'))};
+            const logger = logs.getLogger('@stamhoofd/vite-config');
             export async function probe(dsn) {
                 const defect = new TypeError('Component failed');
                 const app = createApp({ mounted() { throw defect; }, render() {} });
@@ -31,9 +35,9 @@ it('only sends the public first-party Origin, never a tenant or embedding origin
                 window.dispatchEvent(new ErrorEvent('error', { error: defect }));
                 window.dispatchEvent(new ErrorEvent('error', { error: new RangeError('Out of range') }));
                 const handled = Object.freeze(Object.assign(new Error('Chunk failed to load'), { name: 'ChunkLoadError' }));
-                void reportException('browser.form', handled);
-                void reportException('browser.form', handled);
-                void reportException('browser.form', new SimpleError({ code: 'invalid', message: 'expected-canary' }));
+                void reportException({ error: handled, boundary: 'browser.form', logger });
+                void reportException({ error: handled, boundary: 'browser.form', logger });
+                void reportException({ error: new SimpleError({ code: 'invalid', message: 'expected-canary' }), boundary: 'browser.form', logger });
                 window.dispatchEvent(new ErrorEvent('error', { error: new SimpleError({ code: 'invalid', message: 'global-canary' }) }));
                 if (client?.getDsn()) {
                     let failed = false;
@@ -41,7 +45,7 @@ it('only sends the public first-party Origin, never a tenant or embedding origin
                         if (!failed) { failed = true; throw new Error('processor-canary'); }
                         return event;
                     });
-                    void reportException('browser.form', new Error('trigger-canary'));
+                    void reportException({ error: new Error('trigger-canary'), boundary: 'browser.form', logger });
                     await client.flush(1000);
                     if (!failed) throw new Error('Expected a processing failure');
                 }

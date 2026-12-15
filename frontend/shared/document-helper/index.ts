@@ -1,3 +1,4 @@
+import { logs } from '@opentelemetry/api';
 import { isSimpleError, isSimpleErrors, reportException } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -6,6 +7,8 @@ import { NetworkManager } from '@stamhoofd/networking/NetworkManager';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { Document } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
+
+const logger = logs.getLogger('@stamhoofd/document-helper');
 
 /**
  * Fetches currently authorized HTML and renderer grants through the session's API,
@@ -58,7 +61,7 @@ export async function getDocumentPdfBlob($context: SessionContext, document: Doc
             }
         }
         if (!ignore) {
-            void reportException('browser.document.cache_read', e);
+            void reportException({ error: e, boundary: 'browser.document.cache_read', logger });
             console.error(e);
         }
     }

@@ -1,3 +1,4 @@
+import { logs } from '@opentelemetry/api';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { EncodeMedium, ObjectData } from '@stamhoofd/common-encoding';
 import { reportException } from '@stamhoofd/common-errors';
@@ -15,6 +16,8 @@ import { OrdersStore, WebshopOrdersRepo } from './repositories/WebshopOrdersRepo
 import { WebshopSettingsStore } from './repositories/WebshopSettingsStore';
 import { WebshopTicketPatchesStore, WebshopTicketsRepo, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import type { SyncProgress } from './repositories/syncProgress';
+
+const logger = logs.getLogger('@stamhoofd/dashboard');
 
 export type SyncPart = { isRunning: boolean; progress: SyncProgress | null };
 
@@ -166,7 +169,7 @@ export class WebshopManager {
         this.context.organization!.webshops.find(w => w.id === this.preview.id)?.deepSet(webshop);
         this.updatePreview(webshop);
         new OrganizationManager(this.context).save().catch((e) => {
-            void reportException('browser.dashboard.webshop_save', e);
+            void reportException({ error: e, boundary: 'browser.dashboard.webshop_save', logger });
             console.error(e);
         });
 
@@ -200,7 +203,7 @@ export class WebshopManager {
      */
     backgroundReloadWebshop() {
         this.loadWebshop(false).catch((e) => {
-            void reportException('browser.dashboard.webshop_reload', e);
+            void reportException({ error: e, boundary: 'browser.dashboard.webshop_reload', logger });
             console.error(e);
         });
     }

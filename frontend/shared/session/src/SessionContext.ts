@@ -1,3 +1,4 @@
+import { logs } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ObjectData, VersionBox, VersionBoxDecoder } from '@stamhoofd/common-encoding';
 import type { SimpleErrors } from '@stamhoofd/common-errors';
@@ -18,6 +19,8 @@ import { QueueHandler } from './QueueHandler';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { UrlHelper } from '@stamhoofd/browser-navigation';
 
+const logger = logs.getLogger('@stamhoofd/frontend-session');
+
 type AuthenticationStateListener = (changed: 'user' | 'organization' | 'platform' | 'token' | 'preventComplete') => void;
 
 // dec2hex :: Integer -> String
@@ -34,7 +37,7 @@ function generateId(len: number) {
 }
 
 function reportSsoStateRemovalFailure(error: unknown) {
-    void reportException('browser.session.remove_sso_state', error);
+    void reportException({ error, boundary: 'browser.session.remove_sso_state', logger });
     console.error(error);
 }
 
@@ -99,7 +102,7 @@ export class SessionContext implements RequestMiddleware {
     enableStorage() {
         this.isStorageDisabled = false;
         this.saveToStorage().catch((e) => {
-            void reportException('browser.session.save', e);
+            void reportException({ error: e, boundary: 'browser.session.save', logger });
             console.error(e);
         });
     }
@@ -181,7 +184,7 @@ export class SessionContext implements RequestMiddleware {
         try {
             await Storage.secure.removeItem(key);
         } catch (e) {
-            void reportException('browser.session.drop_expired_token', e);
+            void reportException({ error: e, boundary: 'browser.session.drop_expired_token', logger });
             console.error(e);
         }
         return true;
@@ -233,7 +236,7 @@ export class SessionContext implements RequestMiddleware {
                 }
             }
         } catch (e) {
-            void reportException('browser.session.read_token', e);
+            void reportException({ error: e, boundary: 'browser.session.read_token', logger });
             console.error('Localstorage error');
             console.error(e);
         }
@@ -265,7 +268,7 @@ export class SessionContext implements RequestMiddleware {
                     }
                 }
             } catch (e) {
-                void reportException('browser.session.read_user', e);
+                void reportException({ error: e, boundary: 'browser.session.read_user', logger });
                 console.error('Localstorage error');
                 console.error(e);
             }
@@ -310,7 +313,7 @@ export class SessionContext implements RequestMiddleware {
                 console.log('[SessionContext] Saved token to storage, suffix: ' + suffix);
             }
         } catch (e) {
-            void reportException('browser.session.save', e);
+            void reportException({ error: e, boundary: 'browser.session.save', logger });
             console.error('Storage error when saving session');
             console.error(e);
         }
@@ -337,7 +340,7 @@ export class SessionContext implements RequestMiddleware {
                 await Storage.secure.removeItem('user-platform');
             }
         } catch (e) {
-            void reportException('browser.session.delete', e);
+            void reportException({ error: e, boundary: 'browser.session.delete', logger });
             console.error('Storage error when saving session');
             console.error(e);
         }
@@ -356,7 +359,7 @@ export class SessionContext implements RequestMiddleware {
             // Deprecated: but best to delete it for now
             void Storage.secure.removeItem('key-' + this.organizationId);
         } catch (e) {
-            void reportException('browser.session.delete', e);
+            void reportException({ error: e, boundary: 'browser.session.delete', logger });
             console.error('Storage error when deleting session');
             console.error(e);
         }
@@ -394,7 +397,7 @@ export class SessionContext implements RequestMiddleware {
                 Storage.secure.removeItem('oid-state').catch(reportSsoStateRemovalFailure);
                 return true;
             } catch (e) {
-                void reportException('browser.session.read_sso_state', e);
+                void reportException({ error: e, boundary: 'browser.session.read_sso_state', logger });
                 console.error(e);
 
                 if (!this.canGetCompleted()) {
@@ -423,7 +426,7 @@ export class SessionContext implements RequestMiddleware {
                 // We successfull logged in, so clear the tried login - will make sure we'll log in automatically next time
                 sessionStorage.removeItem('triedLogin');
             } catch (e) {
-                void reportException('browser.session.clear_login_attempt', e);
+                void reportException({ error: e, boundary: 'browser.session.clear_login_attempt', logger });
                 console.error(e);
             }
         }
@@ -464,7 +467,7 @@ export class SessionContext implements RequestMiddleware {
                 }
                 Storage.secure.removeItem('oid-state').catch(reportSsoStateRemovalFailure);
             } catch (e) {
-                void reportException('browser.session.read_sso_state', e);
+                void reportException({ error: e, boundary: 'browser.session.read_sso_state', logger });
                 console.error(e);
                 if (!this.canGetCompleted()) {
                     Toast.error($t('%kv')).setHide(20000).show();
@@ -497,7 +500,7 @@ export class SessionContext implements RequestMiddleware {
                 Toast.success(msg).show();
                 Storage.secure.removeItem('oid-state').catch(reportSsoStateRemovalFailure);
             } catch (e) {
-                void reportException('browser.session.read_sso_state', e);
+                void reportException({ error: e, boundary: 'browser.session.read_sso_state', logger });
                 console.error(e);
                 return;
             }
@@ -554,7 +557,7 @@ export class SessionContext implements RequestMiddleware {
 
             await this.setToken(response.data);
         } catch (e) {
-            void reportException('browser.session.impersonate', e);
+            void reportException({ error: e, boundary: 'browser.session.impersonate', logger });
             console.error(e);
             Toast.fromError(e).setHide(30000).show();
         }
@@ -570,7 +573,7 @@ export class SessionContext implements RequestMiddleware {
         try {
             await Storage.secure.setItem('oid-state', spaState);
         } catch (e) {
-            void reportException('browser.session.save_sso_state', e);
+            void reportException({ error: e, boundary: 'browser.session.save_sso_state', logger });
             console.error('Could not save state in local storage');
             Toast.error($t('%kw')).setHide(20000).show();
             return;
@@ -1013,7 +1016,7 @@ export class SessionContext implements RequestMiddleware {
                 // = we don't need to block the UI for this ;)
                 this.updateData(true, false, false).catch((e) => {
                     // Ignore network errors
-                    void reportException('browser.session.background_update', e);
+                    void reportException({ error: e, boundary: 'browser.session.background_update', logger });
                     console.error('Background session update error', e);
                 });
             }
@@ -1092,7 +1095,7 @@ export class SessionContext implements RequestMiddleware {
                     this.isLoggingOut = false;
                     throw e;
                 }
-                void reportException('browser.session.end', e);
+                void reportException({ error: e, boundary: 'browser.session.end', logger });
                 console.error('Failed to end session. Probably already ended?', e);
             }
 

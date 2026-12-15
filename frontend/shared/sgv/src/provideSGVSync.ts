@@ -1,3 +1,4 @@
+import { logs } from '@opentelemetry/api';
 import { reportException } from '@stamhoofd/common-errors';
 import { useAuth } from '@stamhoofd/components/hooks/useAuth';
 import { useOrganization } from '@stamhoofd/components/hooks/useOrganization';
@@ -7,6 +8,8 @@ import { computed, toValue } from 'vue';
 import { getSGVSyncStatus } from './SGVMemberStatus.ts';
 import { isMemberManaged } from './SGVSyncReport.ts';
 import { useSGVSync } from './useSGVSync.ts';
+
+const logger = logs.getLogger('@stamhoofd/sgv-frontend');
 
 export function useProvideSGVSync() {
     useProvideSGVSyncFactory((members, organizationOverride) => {
@@ -50,7 +53,7 @@ export function useProvideSGVSync() {
                 return;
             }
             sync.sgvSyncOpen().catch((e) => {
-                void reportException('browser.sgv.open_sync', e);
+                void reportException({ error: e, boundary: 'browser.sgv.open_sync', logger });
                 console.error(e);
             });
         }

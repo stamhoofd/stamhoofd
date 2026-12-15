@@ -1,3 +1,4 @@
+import { logs } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ObjectData, VersionBox, VersionBoxDecoder } from '@stamhoofd/common-encoding';
 import { reportException } from '@stamhoofd/common-errors';
@@ -5,6 +6,8 @@ import { AuditLogReplacementDependencies, Platform, Version } from '@stamhoofd/s
 import { uuidToName } from '@stamhoofd/structures/helpers/uuidToName.js';
 import { NetworkManager } from '@stamhoofd/networking/NetworkManager';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
+
+const logger = logs.getLogger('@stamhoofd/frontend-session');
 
 /**
  * Write the platform to local storage, so the next boot can start from it (see loadPlatform)
@@ -30,7 +33,7 @@ export async function loadPlatformFromStorage(): Promise<Platform | null> {
 
         return result.data;
     } catch (e) {
-        if (!(e instanceof SyntaxError)) void reportException('browser.platform.read_cache', e);
+        if (!(e instanceof SyntaxError)) void reportException({ error: e, boundary: 'browser.platform.read_cache', logger });
         console.error(e);
         return null;
     }

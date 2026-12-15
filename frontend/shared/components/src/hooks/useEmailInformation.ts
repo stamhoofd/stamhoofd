@@ -8,6 +8,7 @@ import type { ComputedRef, Ref } from 'vue';
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, unref, watch } from 'vue';
 import { useAppContext } from '../context/appContext';
 import { getInvalidEmailDescription } from '../helpers/getInvalidEmailDescription';
+import { logger } from '../logger';
 import { useContext } from './useContext';
 
 class EmailInformationManager {
@@ -151,7 +152,7 @@ class EmailInformationManager {
             });
             return response.data;
         } catch (e) {
-            void reportException('browser.email.fetch_information', e);
+            void reportException({ error: e, boundary: 'browser.email.fetch_information', logger });
             console.error(e);
         }
 

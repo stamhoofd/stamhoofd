@@ -97,6 +97,7 @@ import { ModuleType } from './classes/ModuleType';
 import { PaymentMethod } from './classes/PaymentMethod';
 import { StamhoofdTariffs } from './classes/tariffs/stamhoofd';
 import DetailedCalculationBox from './DetailedCalculationBox.vue';
+import { logger } from './logger';
 import ModuleListItem from './ModuleListItem.vue';
 
 const present = usePresent();
@@ -188,7 +189,7 @@ const result = computed(() => {
     try {
         return tariffDef.calculate(input.value);
     } catch (error) {
-        void reportException('browser.calculator.calculate', error);
+        void reportException({ error, boundary: 'browser.calculator.calculate', logger });
         console.error('Error calculating tariff:', error);
         return null;
     }

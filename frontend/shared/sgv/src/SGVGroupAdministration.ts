@@ -1,3 +1,4 @@
+import { logs } from '@opentelemetry/api';
 import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import type {
     RequestInitializer,
@@ -46,6 +47,8 @@ import type { AutoEncoderPatchType, Decoder, PatchableArrayAutoEncoder } from '@
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import { Sorter } from '@stamhoofd/utility';
+
+const logger = logs.getLogger('@stamhoofd/sgv-frontend');
 
 export { SGVOldMemberAction } from './SGVOldMemberAction.ts';
 
@@ -779,7 +782,7 @@ export class SGVGroupAdministration implements RequestMiddleware {
                 body: issue,
             });
         } catch (e) {
-            void reportException('browser.sgv.report_issue', e);
+            void reportException({ error: e, boundary: 'browser.sgv.report_issue', logger });
             console.error('Failed to report issue', issue, e);
         }
     }

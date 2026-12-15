@@ -17,6 +17,7 @@ import type { Ref } from 'vue';
 import { sessionFromOrganization, sessionGlobal } from './sessionBuilders';
 import { useGlobalRoutes } from './useGlobalRoutes';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
+import { logger } from './logger';
 
 function wrapWithModalStack(component: ComponentWithProperties) {
     return new ComponentWithProperties(ModalStackComponent, { root: component });
@@ -47,7 +48,7 @@ export async function wrap(organization: Organization | null = null, app: AppTyp
     } else if (fromCache) {
         // We served a platform that came from storage, so refresh it in the background.
         context.fetchPlatform().catch((e) => {
-            void reportException('browser.platform.refresh', e);
+            void reportException({ error: e, boundary: 'browser.platform.refresh', logger });
             console.error(e);
         });
     }

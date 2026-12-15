@@ -35,6 +35,7 @@ import { GoogleTranslateHelper, isReservedWebshopPathSegment } from '@stamhoofd/
 import { ref, watch } from 'vue';
 import { getWebshopRootView } from './getRootView';
 import { getWebshopPreviewLanguage, webshopPreviewParameter } from '@stamhoofd/components/webshops/webshopPreview.ts';
+import { logger } from './logger';
 
 const owner = {};
 
@@ -93,7 +94,7 @@ const root = new ComponentWithProperties(PromiseView, {
                         return new ComponentWithProperties(LoadingView, {});
                     }
                 } catch (e) {
-                    void reportException('browser.webshop.redirect', e);
+                    void reportException({ error: e, boundary: 'browser.webshop.redirect', logger });
                     console.error(e);
                 }
             }
@@ -137,7 +138,7 @@ const root = new ComponentWithProperties(PromiseView, {
             } else if (fromCache) {
                 // We served a platform that came from storage, so refresh it in the background.
                 session.fetchPlatform().catch((e) => {
-                    void reportException('browser.platform.refresh', e);
+                    void reportException({ error: e, boundary: 'browser.platform.refresh', logger });
                     console.error(e);
                 });
             }
@@ -158,7 +159,7 @@ const root = new ComponentWithProperties(PromiseView, {
 
             return await getWebshopRootView(session, webshop, { preview });
         } catch (e) {
-            void reportException('browser.webshop.startup', e);
+            void reportException({ error: e, boundary: 'browser.webshop.startup', logger });
             console.log(e);
             // Check if we have an organization on this domain
             if (!I18nController.shared) {
@@ -167,7 +168,7 @@ const root = new ComponentWithProperties(PromiseView, {
                         defaultLanguage: Language.Dutch,
                     });
                 } catch (e) {
-                    void reportException('browser.webshop.default_locale', e);
+                    void reportException({ error: e, boundary: 'browser.webshop.default_locale', logger });
                     console.error(e);
                 }
             }

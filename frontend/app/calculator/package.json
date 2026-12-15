@@ -15,6 +15,7 @@
         "production:preview": "cp preview/* dist/ && STAMHOOFD_ENV=stamhoofd NODE_ENV=development vite preview"
     },
     "dependencies": {
+        "@opentelemetry/api": "1.10.0",
         "@stamhoofd/frontend-platform": "workspace:*",
         "@stamhoofd/common-errors": "workspace:*",
         "@stamhoofd/browser-navigation": "workspace:*",

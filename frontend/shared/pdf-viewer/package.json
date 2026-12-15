@@ -15,6 +15,7 @@
         "typecheck": "vue-tsc --noEmit --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo"
     },
     "dependencies": {
+        "@opentelemetry/api": "1.10.0",
         "@stamhoofd/common-errors": "workspace:*",
         "@stamhoofd/scss": "workspace:*",
         "@stamhoofd/types": "workspace:*",

@@ -1,3 +1,4 @@
+import { logs } from '@opentelemetry/api';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, ObjectData, VersionBox, VersionBoxDecoder } from '@stamhoofd/common-encoding';
 import { reportException } from '@stamhoofd/common-errors';
@@ -6,6 +7,8 @@ import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext'
 import type { BalanceItem, Platform, RegisterCheckout } from '@stamhoofd/structures';
 import { DetailedPayableBalanceCollection, Document as DocumentStruct, Group, IDRegisterCheckout, LimitedFilteredRequest, MembersBlob, Organization, PaginatedResponseDecoder, PlatformFamily, Version } from '@stamhoofd/structures';
 import { inject, reactive, watch } from 'vue';
+
+const logger = logs.getLogger('@stamhoofd/frontend-application');
 
 export function useMemberManager() {
     return inject<MemberManager>('$memberManager', null as unknown as MemberManager) as MemberManager;
@@ -49,7 +52,7 @@ export class MemberManager {
                 if (this.$context.user && this.$context.user.members && !this.$context.user.members.isStale) {
                     lastUpdatedAt = new Date();
                     this.loadMembers().catch((e) => {
-                        void reportException('browser.members.refresh', e);
+                        void reportException({ error: e, boundary: 'browser.members.refresh', logger });
                         console.error(e);
                     });
                 }
@@ -157,7 +160,7 @@ export class MemberManager {
                 this.watchCheckout();
             }
         } catch (e) {
-            if (!(e instanceof SyntaxError)) void reportException('browser.member_checkout.restore', e);
+            if (!(e instanceof SyntaxError)) void reportException({ error: e, boundary: 'browser.member_checkout.restore', logger });
             console.error(e);
         }
     }
@@ -186,7 +189,7 @@ export class MemberManager {
             checkout.updateBalances(balanceItems);
         } catch (e) {
             // Invalid cehckout
-            void reportException('browser.member_checkout.update_balances', e);
+            void reportException({ error: e, boundary: 'browser.member_checkout.update_balances', logger });
             console.error('Error applying maximum discount', e);
         }
     }
@@ -198,7 +201,7 @@ export class MemberManager {
             const encoded = JSON.stringify(versionBox.encode({ version: Version }));
             await Storage.keyValue.setItem(this.storageKey, encoded);
         } catch (e) {
-            void reportException('browser.member_checkout.save', e);
+            void reportException({ error: e, boundary: 'browser.member_checkout.save', logger });
             console.error(e);
         }
     }

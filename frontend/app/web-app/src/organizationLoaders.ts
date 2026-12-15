@@ -3,6 +3,7 @@ import { reportException } from '@stamhoofd/common-errors';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { NetworkManager } from '@stamhoofd/networking/NetworkManager';
 import { Organization } from '@stamhoofd/structures';
+import { logger } from './logger';
 
 export async function idToOrganization(orgId: string) {
     return await fetchOrganization({ path: '/organization', orgId });
@@ -29,7 +30,7 @@ async function fetchOrganization({ path, query, orgId }: { path: string; query?:
         });
         return response.data;
     } catch (e) {
-        void reportException('browser.web_app.fetch_organization', e);
+        void reportException({ error: e, boundary: 'browser.web_app.fetch_organization', logger });
         console.error('Failed to fetch organization', e);
         return null;
     }

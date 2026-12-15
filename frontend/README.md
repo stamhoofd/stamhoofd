@@ -13,8 +13,10 @@ Run `pnpm stam dev frontend` from the repository root to start the frontend appl
 ### Exception reporting
 
 When a catch consumes an unexpected exception and continues with a fallback, use
-`void reportException('browser.<area>.<operation>', error)` from `@stamhoofd/common-errors`
-with a fixed label and the original error. Keep expected cancellation, retry and
+`void reportException({ error, boundary: 'browser.<area>.<operation>', logger })`
+from `@stamhoofd/common-errors` with the original error, a fixed boundary and
+your package's module-level `logs.getLogger('@stamhoofd/<package>')` from
+`@opentelemetry/api`. Keep expected cancellation, retry and
 validation paths local. An exception that reaches Vue, the window, or `useErrors().handle`
 already has a reporting path.
 

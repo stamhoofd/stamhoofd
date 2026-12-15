@@ -4,6 +4,7 @@ import { Sorter } from '@stamhoofd/utility';
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { useFetchOrganizationRegistrationPeriods } from './useFetchOrganizationRegistrationPeriods';
 import type { OrganizationRegistrationPeriod } from '@stamhoofd/structures';
+import { logger } from '../../logger';
 
 export function useLoadRecentPeriods() {
     const organizationManager = useOrganizationManager();
@@ -24,7 +25,7 @@ export function useLoadRecentPeriods() {
 
             return periodsCopy;
         } catch (e) {
-            void reportException('browser.organization.load_recent_periods', e);
+            void reportException({ error: e, boundary: 'browser.organization.load_recent_periods', logger });
             console.error(e);
             Toast.fromError(e).show();
             return [];

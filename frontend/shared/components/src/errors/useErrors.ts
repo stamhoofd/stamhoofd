@@ -5,6 +5,7 @@ import { reportException, isSimpleError, isSimpleErrors, SimpleError, type Simpl
 import { Request } from '@stamhoofd/common-networking';
 import { ErrorBox } from './ErrorBox';
 import { Validator } from './Validator';
+import { logger } from '../logger';
 
 export type FormErrors = {
     errorBox: ErrorBox | null;
@@ -51,7 +52,7 @@ export function useErrors(options?: { validator?: Validator | null }): FormError
             if (Request.isAbortError(error)) return;
             const display = message === undefined ? formDisplayError(error) : new SimpleError({ code: 'form_error', message: 'Form action failed', human: message });
             errors.errorBox = new ErrorBox(display);
-            void reportException('browser.form', error);
+            void reportException({ error, boundary: 'browser.form', logger });
         },
         clear() {
             errors.errorBox = null;

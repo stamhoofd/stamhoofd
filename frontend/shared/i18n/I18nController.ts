@@ -1,4 +1,5 @@
 // i18n-setup.js
+import { logs } from '@opentelemetry/api';
 import { HistoryManager, UrlHelper } from '@stamhoofd/browser-navigation';
 import { reportException } from '@stamhoofd/common-errors';
 import { countries, languages } from '@stamhoofd/locales';
@@ -9,6 +10,8 @@ import { Country } from '@stamhoofd/types/Country';
 import { Language } from '@stamhoofd/types/Language';
 import type { LocalizedDomain } from '@stamhoofd/types/Localized';
 import { I18n } from './I18n';
+
+const logger = logs.getLogger('@stamhoofd/frontend-i18n');
 
 export function useTranslate(): typeof I18n.prototype.$t {
     const i18n = I18nController.getI18n();
@@ -101,7 +104,7 @@ export class I18nController {
         ]);
 
         this.saveLocaleToStorage().catch((e) => {
-            void reportException('browser.i18n.save_locale', e);
+            void reportException({ error: e, boundary: 'browser.i18n.save_locale', logger });
             console.error(e);
         });
     }

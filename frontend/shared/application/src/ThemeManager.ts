@@ -1,3 +1,4 @@
+import { logs } from '@opentelemetry/api';
 import { reportException } from '@stamhoofd/common-errors';
 import { getApplicationPresentation } from './ApplicationPresentation';
 import { GlobalEventBus } from './EventBus';
@@ -5,6 +6,8 @@ import type { AppType, Platform } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
 import { inject, toRef } from 'vue';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
+
+const logger = logs.getLogger('@stamhoofd/frontend-application');
 
 export function useThemeManager(): Ref<ThemeManager> {
     return toRef(inject<ThemeManager>('$themeManager', null as unknown as ThemeManager)) as any as Ref<ThemeManager>;
@@ -36,7 +39,7 @@ export class ThemeManager {
             }
             this.updateStyles();
             GlobalEventBus.sendEvent('platform-updated', this.$platform).catch((e) => {
-                void reportException('browser.theme.platform_updated_event', e);
+                void reportException({ error: e, boundary: 'browser.theme.platform_updated_event', logger });
                 console.error(e);
             });
         });

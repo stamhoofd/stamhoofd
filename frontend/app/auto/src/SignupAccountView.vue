@@ -75,6 +75,7 @@ import { SessionManager } from '@stamhoofd/frontend-application/SessionManager';
 import { AppRoute } from '@stamhoofd/structures';
 import type { Organization } from '@stamhoofd/structures';
 import { ref } from 'vue';
+import { logger } from './logger';
 
 const props = defineProps<{
     organization: Organization;
@@ -173,7 +174,7 @@ async function goNext() {
         try {
             await SessionManager.addOrganizationToStorage(props.organization);
         } catch (e) {
-            void reportException('browser.signup.organization_storage', e);
+            void reportException({ error: e, boundary: 'browser.signup.organization_storage', logger });
             console.error('Failed to add organization to storage', e);
         }
 
@@ -190,7 +191,7 @@ async function goNext() {
         // Show popup to confirm e-mail
     } catch (e) {
         loading.value = false;
-        void reportException('browser.signup.account', e);
+        void reportException({ error: e, boundary: 'browser.signup.account', logger });
         console.error(e);
         errors.errorBox = new ErrorBox(e);
         plausible('signupAccountError');

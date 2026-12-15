@@ -1,7 +1,10 @@
+import { logs } from '@opentelemetry/api';
 import { reportException } from '@stamhoofd/common-errors';
 import { isModuleImportError } from '@stamhoofd/frontend-notifications/isModuleImportError';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
+
+const logger = logs.getLogger('@stamhoofd/frontend-application');
 
 const owner = {};
 let currentSession: SessionContext | null = null;
@@ -22,7 +25,7 @@ export async function loadSessionLocale(session: SessionContext | null, options:
     session?.addListener(owner, (changed) => {
         if (changed === 'organization' && session.organization && I18nController.shared === controller) {
             controller.switchToLocale({ country: session.organization.address.country }).catch((e) => {
-                if (e instanceof Error && !isModuleImportError(e)) void reportException('browser.session.switch_locale', e);
+                if (e instanceof Error && !isModuleImportError(e)) void reportException({ error: e, boundary: 'browser.session.switch_locale', logger });
                 console.error(e);
             });
         }

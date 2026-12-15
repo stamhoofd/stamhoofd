@@ -5,6 +5,7 @@ import type { Replacement } from '@stamhoofd/structures';
 import type { Language } from '@stamhoofd/types/Language';
 import type { Ref } from 'vue';
 import { ref, watch } from 'vue';
+import { logger } from '../../logger';
 
 /**
  * The visible example values of replacements are generated with $t, so by default they appear
@@ -48,7 +49,7 @@ async function buildForLanguage(language: Language | null, build: () => Replacem
         return I18nController.getI18n().runWithLocale(locale, build);
     } catch (e) {
         // A language without messages: keep the values in the interface language
-        if (e instanceof Error && !isModuleImportError(e)) void reportException('browser.email.load_replacement_locale', e);
+        if (e instanceof Error && !isModuleImportError(e)) void reportException({ error: e, boundary: 'browser.email.load_replacement_locale', logger });
         console.error('Failed to load locale for language', language, e);
         return base;
     }

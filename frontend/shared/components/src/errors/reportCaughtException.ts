@@ -1,4 +1,5 @@
 import { reportException } from '@stamhoofd/common-errors';
+import { logger } from '../logger';
 
 /**
  * Handle a detached browser promise without altering its local diagnostics or
@@ -14,5 +15,5 @@ export function reportCaughtException(boundary: `browser.${string}`): (error: un
 
 /** Report at a browser catch site that already has its own recovery or diagnostics. */
 export function reportBrowserException(boundary: `browser.${string}`, error: unknown): void {
-    void reportException(boundary, error);
+    void reportException({ error, boundary, logger });
 }

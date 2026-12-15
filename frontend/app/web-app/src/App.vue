@@ -27,6 +27,7 @@ import { Country } from '@stamhoofd/types/Country';
 import { Language } from '@stamhoofd/types/Language';
 import { onMounted, useTemplateRef } from 'vue';
 import { useProvideEventWebshopViews } from '@stamhoofd/dashboard/providers/provideEventWebshopViews.ts';
+import { logger } from './logger';
 import RouterAppView from './RouterAppView.vue';
 
 const modalStack = useTemplateRef<InstanceType<typeof ModalStackComponent>>('modalStack');
@@ -52,7 +53,7 @@ const root = new ComponentWithProperties(PromiseView, {
                 defaultLanguage: Language.Dutch,
             });
         } catch (e) {
-            void reportException('browser.web_app.default_locale', e);
+            void reportException({ error: e, boundary: 'browser.web_app.default_locale', logger });
             console.error('Failed to load default locale', e);
         }
 

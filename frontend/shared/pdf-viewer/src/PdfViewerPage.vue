@@ -12,6 +12,12 @@
     </div>
 </template>
 
+<script lang="ts">
+import { logs } from '@opentelemetry/api';
+
+const logger = logs.getLogger('@stamhoofd/frontend-pdf-viewer');
+</script>
+
 <script lang="ts" setup>
 import { reportException } from '@stamhoofd/common-errors';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist';
@@ -105,7 +111,7 @@ async function renderTextLayer(loadedPage: PDFPageProxy) {
     } catch (error) {
         // Only the selection is missing then: the page itself is on the canvas
         if (!(error instanceof Error && error.name === 'AbortException')) {
-            void reportException('browser.pdf.text_layer', error);
+            void reportException({ error, boundary: 'browser.pdf.text_layer', logger });
             console.error('Failed to lay out the text of pdf page', props.pageNumber, error);
         }
     }
@@ -183,7 +189,7 @@ async function render() {
         if (current !== generation || error instanceof RenderingCancelledException) {
             return;
         }
-        void reportException('browser.pdf.render_page', error);
+        void reportException({ error, boundary: 'browser.pdf.render_page', logger });
         console.error('Failed to render pdf page', props.pageNumber, error);
         failed.value = true;
     }
