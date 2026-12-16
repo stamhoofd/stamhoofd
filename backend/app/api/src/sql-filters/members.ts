@@ -129,6 +129,14 @@ export const memberFilterCompilers = (
             }),
         ],
         [
+            'anonymizedAt',
+            createColumnFilter({
+                expression: SQL.column(membersTable, 'anonymizedAt'),
+                type: SQLValueType.Datetime,
+                nullable: true,
+            }),
+        ],
+        [
             'lastRegisteredAt',
             createColumnFilter({
                 expression: SQL.column(membersTable, 'lastRegisteredAt'),

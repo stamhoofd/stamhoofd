@@ -3187,6 +3187,45 @@ describe('Endpoint.RegisterMembers', () => {
             expect(updatedGroup1After!.settings.reservedMembers).toBe(0);
         });
 
+        test('A registration of an anonymized member cannot be moved', async () => {
+            const { organization, group: group1, groupPrice: groupPrice1, token, member } =
+                await initData();
+            const registration = await new RegistrationFactory({
+                member,
+                group: group1,
+                groupPrice: groupPrice1,
+            }).create();
+            member.anonymizedAt = new Date();
+            await member.save();
+
+            const group = await new GroupFactory({ organization, price: 0 }).create();
+
+            const body = IDRegisterCheckout.create({
+                cart: IDRegisterCart.create({
+                    items: [
+                        IDRegisterItem.create({
+                            id: uuidv4(),
+                            replaceRegistrationIds: [registration.id],
+                            groupPrice: group.settings.prices[0],
+                            organizationId: organization.id,
+                            groupId: group.id,
+                            memberId: member.id,
+                        }),
+                    ],
+                }),
+                paymentMethod: PaymentMethod.PointOfSale,
+                totalPrice: 0,
+                asOrganizationId: organization.id,
+            });
+
+            await expect(post(body, organization, token)).rejects.toThrow(
+                STExpect.simpleError({ code: 'member_anonymized' }),
+            );
+            await registration.refresh();
+            expect(registration.deactivatedAt).toBeNull();
+            expect(registration.groupId).toBe(group1.id);
+        });
+
         test('[REGRESSION] Cannot replace registrations of locked periods', async () => {
             const { member, group, groupPrice, organization, token } = await initData();
 
@@ -3463,6 +3502,34 @@ describe('Endpoint.RegisterMembers', () => {
     describe('Delete registrations', () => {
         beforeEach(() => {
             defaultPermissionLevel = PermissionLevel.Full;
+        });
+
+        test('A registration of an anonymized member cannot be cancelled', async () => {
+            const { member, group, groupPrice, organization, token } = await initData();
+            const registration = await new RegistrationFactory({
+                member,
+                group,
+                groupPrice,
+            }).create();
+            member.anonymizedAt = new Date();
+            await member.save();
+
+            const body = IDRegisterCheckout.create({
+                cart: IDRegisterCart.create({
+                    deleteRegistrations: [
+                        IDDeleteRegisterItem.create({ registrationId: registration.id }),
+                    ],
+                }),
+                paymentMethod: PaymentMethod.PointOfSale,
+                totalPrice: 0,
+                asOrganizationId: organization.id,
+            });
+
+            await expect(post(body, organization, token)).rejects.toThrow(
+                STExpect.simpleError({ code: 'member_anonymized' }),
+            );
+            await registration.refresh();
+            expect(registration.deactivatedAt).toBeNull();
         });
 
         test('A failing stock update of a deleted registration does not fail the checkout', async () => {

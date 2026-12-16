@@ -9,10 +9,12 @@ import { SQL, applySQLSorter, compileToSQLFilter } from '@stamhoofd/node-sql';
 import type { CountFilteredRequest, MembersBlob, StamhoofdFilter } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
+    FilterWrapperMarker,
     LimitedFilteredRequest,
     PaginatedResponse,
     assertSort,
     getSortFilter,
+    unwrapFilterRecursively,
 } from '@stamhoofd/structures';
 import type { CountryCode } from '@stamhoofd/types/Country';
 import { Country } from '@stamhoofd/types/Country';
@@ -92,6 +94,10 @@ export class GetMembersEndpoint extends Endpoint<Params, Query, Body, ResponseBo
             query.where(await compileToSQLFilter(scopeFilter, scopedFilterCompilers));
         }
 
+        if (!GetMembersEndpoint.includesAnonymizedMembers(q.filter)) {
+            query.where('anonymizedAt', null);
+        }
+
         if (q.filter) {
             query.where(await compileToSQLFilter(q.filter, scopedFilterCompilers));
         }
@@ -113,6 +119,20 @@ export class GetMembersEndpoint extends Endpoint<Params, Query, Body, ResponseBo
         }
 
         return query;
+    }
+
+    /**
+     * Anonymized members stay out of member lists, searches, counts and exports.
+     * They are only returned when the filter asks for specific members by id (opening a member or following a link), or filters on anonymizedAt.
+     */
+    static includesAnonymizedMembers(filter: StamhoofdFilter | null | undefined): boolean {
+        if (!filter) {
+            return false;
+        }
+        return (
+            unwrapFilterRecursively(filter, { id: FilterWrapperMarker }).match ||
+            unwrapFilterRecursively(filter, { anonymizedAt: FilterWrapperMarker }).match
+        );
     }
 
     static buildSearchFilter(search: string | null): StamhoofdFilter | null {

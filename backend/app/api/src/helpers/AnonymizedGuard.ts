@@ -5,8 +5,8 @@ import type { MemberWithRegistrationsBlob, PrivateOrder } from '@stamhoofd/struc
 
 /**
  * Anonymized members and orders cannot get personal data again: after a restored backup the deletion log anonymizes them
- * again, which would erase that new data. Removing data (deleting the member, a registration, a responsibility or an
- * account link) stays allowed.
+ * again, which would erase that new data. Removing data (deleting the member, a responsibility or an account link) stays
+ * allowed. The registrations of an anonymized member cannot be cancelled or moved: they are kept for statistics.
  */
 export class AnonymizedGuard {
     static throwIfMemberAnonymized(member: { anonymizedAt: Date | null }) {

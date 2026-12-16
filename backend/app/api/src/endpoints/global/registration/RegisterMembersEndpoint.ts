@@ -923,6 +923,14 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
                 });
             }
 
+            // An anonymized registration is kept for statistics, so it cannot be cancelled or moved
+            const registrationMember =
+                members.find((m) => m.id === existingRegistration.memberId) ??
+                (await Member.getByID(existingRegistration.memberId));
+            if (registrationMember) {
+                AnonymizedGuard.throwIfMemberAnonymized(registrationMember);
+            }
+
             if (existingRegistration.deactivatedAt || !existingRegistration.registeredAt) {
                 throw new SimpleError({
                     code: 'invalid_data',

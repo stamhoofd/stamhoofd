@@ -34,10 +34,13 @@ export function getRegistrationColumns({ platform, organization, dateRange, grou
             enabled: false,
         }),
 
-        new Column<ObjectType, string>({
+        new Column<ObjectType, string | null>({
             id: 'member.name',
             name: $t('%1Os'),
-            getValue: registration => registration.member.member.name,
+            // Null for an anonymized member, which has no name anymore
+            getValue: registration => registration.member.member.anonymizedAt ? null : registration.member.member.name,
+            format: name => name ?? $t('Geanonimiseerd lid'),
+            getStyle: name => name === null ? 'gray' : '',
             minimumWidth: 100,
             recommendedWidth: 200,
             grow: true,

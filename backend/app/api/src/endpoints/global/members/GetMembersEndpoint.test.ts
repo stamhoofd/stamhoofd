@@ -2137,6 +2137,95 @@ describe('Endpoint.GetMembersEndpoint', () => {
         });
     });
 
+    describe('Anonymized members', () => {
+        async function setup() {
+            const organization = await new OrganizationFactory({ period }).create();
+
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({
+                    level: PermissionLevel.Full,
+                }),
+            }).create();
+
+            const token = await SessionService.createSession(user);
+            const group = await new GroupFactory({ organization, period }).create();
+
+            const member = await new MemberFactory({}).create();
+            const anonymizedMember = await new MemberFactory({}).create();
+            anonymizedMember.anonymizedAt = new Date();
+            await anonymizedMember.save();
+
+            await new RegistrationFactory({ member, group }).create();
+            await new RegistrationFactory({ member: anonymizedMember, group }).create();
+
+            return { organization, token, group, member, anonymizedMember };
+        }
+
+        async function fetchMembers(
+            organization: Organization,
+            token: Token,
+            filter: StamhoofdFilter,
+        ) {
+            const request = Request.get({
+                path: baseUrl,
+                host: organization.getApiHost(),
+                query: new LimitedFilteredRequest({
+                    filter,
+                    limit: 10,
+                }),
+                headers: {
+                    authorization: 'Bearer ' + token.accessToken,
+                },
+            });
+
+            const response = await testServer.test(endpoint, request);
+            expect(response.status).toBe(200);
+            return response.body.results.members;
+        }
+
+        test('Anonymized members are left out of the list and the count', async () => {
+            const { organization, token, group, member } = await setup();
+            const filter = { registrations: { $elemMatch: { groupId: group.id } } };
+
+            const members = await fetchMembers(organization, token, filter);
+            expect(members).toIncludeSameMembers([expect.objectContaining({ id: member.id })]);
+
+            const countRequest = Request.get({
+                path: baseUrl + '/count',
+                host: organization.getApiHost(),
+                query: new CountFilteredRequest({ filter }),
+                headers: {
+                    authorization: 'Bearer ' + token.accessToken,
+                },
+            });
+            const countResponse = await testServer.test(new GetMembersCountEndpoint(), countRequest);
+            expect(countResponse.body.count).toBe(1);
+        });
+
+        test('An anonymized member is returned when asked for by id', async () => {
+            const { organization, token, group, anonymizedMember } = await setup();
+
+            const members = await fetchMembers(organization, token, {
+                $and: [
+                    { registrations: { $elemMatch: { groupId: group.id } } },
+                    { id: { $in: [anonymizedMember.id] } },
+                ],
+            });
+            expect(members).toIncludeSameMembers([expect.objectContaining({ id: anonymizedMember.id })]);
+        });
+
+        test('Anonymized members can be listed by filtering on anonymizedAt', async () => {
+            const { organization, token, group, anonymizedMember } = await setup();
+
+            const members = await fetchMembers(organization, token, {
+                registrations: { $elemMatch: { groupId: group.id } },
+                anonymizedAt: { $neq: null },
+            });
+            expect(members).toIncludeSameMembers([expect.objectContaining({ id: anonymizedMember.id })]);
+        });
+    });
+
     describe('Record answer filtering', () => {
         test('A user can filter members on the date of a date record answer', async () => {
             const resources = new Map();

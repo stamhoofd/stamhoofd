@@ -13,6 +13,7 @@ import type { TableAction } from '#tables/classes/TableAction.ts';
 import { InMemoryTableAction, MenuTableAction } from '#tables/classes/TableAction.ts';
 import type { PlatformFamilyManager } from '../PlatformFamilyManager';
 import { usePlatformFamilyManager } from '../PlatformFamilyManager';
+import { showErrorIfAnonymizedRegistrations } from '../helpers/showErrorIfAnonymized';
 
 export function useRegistrationsActionBuilder() {
     const present = usePresent();
@@ -316,6 +317,9 @@ export class RegistrationsActionBuilder {
     }
 
     async deleteRegistration() {
+        if (showErrorIfAnonymizedRegistrations(this.members)) {
+            return;
+        }
         const deleteRegistrations: RegistrationWithPlatformMember[] = [];
 
         for (const registration of this.registrations) {
@@ -345,6 +349,9 @@ export class RegistrationsActionBuilder {
     }
 
     async moveRegistrations(group: Group) {
+        if (showErrorIfAnonymizedRegistrations(this.members)) {
+            return;
+        }
         const items: RegisterItem[] = [];
         const checkout = new RegisterCheckout();
         checkout.setDefaultOrganization(this.organization);
@@ -405,6 +412,9 @@ export class RegistrationsActionBuilder {
     }
 
     async editRegistrations() {
+        if (showErrorIfAnonymizedRegistrations(this.members)) {
+            return;
+        }
         const items: RegisterItem[] = [];
         const groupOrganization = this.organization;
         const checkout = new RegisterCheckout();

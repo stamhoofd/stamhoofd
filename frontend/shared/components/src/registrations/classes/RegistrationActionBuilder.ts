@@ -23,6 +23,7 @@ import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecip
 import { Formatter } from '@stamhoofd/utility';
 import { RegistrationsActionBuilder } from '../../members/classes/RegistrationsActionBuilder';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import { showErrorIfAnonymized, showErrorIfAnonymizedRegistrations } from '../../members/helpers/showErrorIfAnonymized';
 import { getSelectableWorkbook } from './getSelectableWorkbook';
 
 export function useDirectRegistrationActions(options?: {
@@ -214,6 +215,9 @@ export class RegistrationActionBuilder {
                 singleSelection: true,
                 enabled: () => this.hasWrite,
                 handler: (registrations: PlatformRegistration[]) => {
+                    if (showErrorIfAnonymized(getUniqueMembersFromRegistrations(registrations))) {
+                        return;
+                    }
                     if (registrations.length) {
                         presentEditMember({ member: registrations[0].member, present: this.present, context: this.context }).catch(reportCaughtException('browser.components.registration_action_builder'));
                     }
@@ -228,6 +232,9 @@ export class RegistrationActionBuilder {
                 singleSelection: true,
                 enabled: () => this.context.auth.hasFullAccess(),
                 handler: (registrations: PlatformRegistration[]) => {
+                    if (showErrorIfAnonymized(getUniqueMembersFromRegistrations(registrations))) {
+                        return;
+                    }
                     if (registrations.length) {
                         presentEditResponsibilities({ member: registrations[0].member, present: this.present }).catch(reportCaughtException('browser.components.registration_action_builder'));
                     }
@@ -311,6 +318,9 @@ export class RegistrationActionBuilder {
     }
 
     private async register(members: PlatformMember[], group: Group) {
+        if (showErrorIfAnonymized(members)) {
+            return;
+        }
         if (members.length === 1) {
             return await checkoutDefaultItem({
                 member: members[0],
@@ -846,6 +856,9 @@ export class RegistrationActionBuilder {
     }
 
     private async deleteRegistrations(registrations: PlatformRegistration[]) {
+        if (showErrorIfAnonymizedRegistrations(getUniqueMembersFromRegistrations(registrations))) {
+            return;
+        }
         const deleteRegistrations = registrations.map(registration => new RegistrationWithPlatformMember({
             registration,
             member: registration.member,

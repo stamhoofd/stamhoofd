@@ -32,6 +32,7 @@ import type { RecipientChooseOneOption } from '../../email/EmailView.vue';
 import { isMailchimpReady } from '../../mailchimp/useMailchimp';
 import { CenteredMessage } from '../../overlays/CenteredMessage';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import { showErrorIfAnonymized, showErrorIfAnonymizedRegistrations } from '../helpers/showErrorIfAnonymized';
 import type { NavigationActions } from '../../types/NavigationActions';
 import type { PlatformFamilyManager } from '../PlatformFamilyManager';
 import { usePlatformFamilyManager } from '../PlatformFamilyManager';
@@ -69,17 +70,6 @@ export function useMemberActions() {
             memberViewLoaders,
         });
     };
-}
-
-/**
- * Anonymized members cannot get data or registrations again. The server refuses it too.
- */
-function showErrorIfAnonymized(members: PlatformMember[]): boolean {
-    if (members.some(m => m.member.anonymizedAt !== null)) {
-        Toast.error($t('Een geanonimiseerd lid kan je niet meer wijzigen, inschrijven of uitnodigen.')).show();
-        return true;
-    }
-    return false;
 }
 
 export class MemberActionBuilder {
@@ -547,6 +537,9 @@ export class MemberActionBuilder {
     }
 
     editResponsibilities(member: PlatformMember) {
+        if (showErrorIfAnonymized([member])) {
+            return;
+        }
         presentEditResponsibilities({ member, present: this.present }).catch(reportCaughtException('browser.components.member_action_builder'));
     }
 
@@ -1113,6 +1106,9 @@ export class MemberActionBuilder {
     }
 
     async deleteRegistration(members: PlatformMember[]) {
+        if (showErrorIfAnonymizedRegistrations(members)) {
+            return;
+        }
         const deleteRegistrations = members.flatMap(member => member.filterRegistrations({ groups: this.groups }).map(registration => new RegistrationWithPlatformMember({
             registration,
             member,

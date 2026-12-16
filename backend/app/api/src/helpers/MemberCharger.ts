@@ -72,6 +72,11 @@ export class MemberCharger {
         dueAt: Date | null;
         createdAt: Date | null;
     }) {
+        // An anonymized member is skipped: a new charge would link personal data to it again
+        if (memberToCharge.anonymizedAt) {
+            return;
+        }
+
         const balanceItem = MemberCharger.createBalanceItem({
             price,
             amount,
