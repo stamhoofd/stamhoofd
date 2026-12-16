@@ -118,7 +118,7 @@ export class DataRetentionMemberAnonymizer {
             await this.anonymizeNotifications(member.id);
             // Before the balance items: their logs are found through the link with the member, which is then removed
             await this.anonymizeAuditLogs(member.id);
-            await this.anonymizeBalanceItems(member.id);
+            await this.anonymizeBalanceItems(member.id, member.details.name);
             await MemberResponsibilityRecord.delete().where('memberId', member.id);
 
             member.details = MemberDetails.create({
@@ -219,12 +219,18 @@ export class DataRetentionMemberAnonymizer {
 
     /**
      * Amounts, VAT and status stay the same, and the item still tells what was paid for. It loses the name of the
-     * member and its link to the member and the registration: from a payment you no longer find out what else this
-     * person was registered for. The balance does not change, because a member with an open balance is never anonymized.
+     * member (in its relations, name and description) and its link to the member and the registration: from a payment
+     * you no longer find out what else this person was registered for. The balance does not change, because a member
+     * with an open balance is never anonymized.
      */
-    private static async anonymizeBalanceItems(memberId: string) {
+    private static async anonymizeBalanceItems(memberId: string, memberName: string) {
         const balanceItems = await BalanceItem.select().where('memberId', memberId).fetch();
         for (const item of balanceItems) {
+            // The name of a registration is '<member> bij <group>'
+            if (memberName.trim()) {
+                item.name = item.name.replaceAll(memberName, getAnonymousName());
+                item.description = item.description?.replaceAll(memberName, getAnonymousName()) ?? null;
+            }
             if (item.relations.has(BalanceItemRelationType.Member)) {
                 item.relations = new Map(item.relations);
                 item.relations.set(

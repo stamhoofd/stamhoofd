@@ -186,6 +186,8 @@ async function createFilledMember(organization: Organization) {
             BalanceItemRelation.create({ id: member.id, name: new TranslatedString(MARK) }),
         ],
     ]);
+    // As RegisterMembersEndpoint names the item of a registration
+    balanceItem.name = `${member.details.name} bij Kapoenen`;
     await balanceItem.save();
 
     // BalanceItemLogger puts the name of the member in every log about its balance items
@@ -428,6 +430,7 @@ describe('DataRetentionMemberAnonymizer', () => {
         expect(reloaded.relations.get(BalanceItemRelationType.Member)?.name.toString()).toBe(
             'Geanonimiseerd lid',
         );
+        expect(reloaded.name).toBe('Geanonimiseerd lid bij Kapoenen');
         expect(JSON.stringify(await SQL.select().from('balance_items').where('id', balanceItem.id).fetch())).not.toContain(member.id);
     });
 
