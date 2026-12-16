@@ -67,7 +67,7 @@
                                 <span class="icon arrow-right-small gray" />
                             </template>
                         </STListItem>
-                        <STListItem v-if="canSet(DataRetentionKey.Payments) && !isMembershipOrganization" :selectable="true" data-testid="data-retention-payments" @click="openPayments">
+                        <STListItem v-if="canSet(DataRetentionKey.Payments) && !isMembershipOrganization && isPaymentsEnabled" :selectable="true" data-testid="data-retention-payments" @click="openPayments">
                             <h3 class="style-title-list">
                                 {{ $t('Betalingen, facturen en aanrekeningen') }}
                             </h3>
@@ -132,7 +132,7 @@
 <script lang="ts" setup>
 import { ComponentWithProperties, defineRoutes, NavigationController, useNavigate, usePresent } from '@stamhoofd/browser-navigation';
 import type { DataRetentionPlanSummary, DataRetentionSettings } from '@stamhoofd/structures';
-import { canSetDataRetentionTerm, DATA_RETENTION_ACCOUNT_ACTIVITY_TRACKED_SINCE, DataRetentionKey, formatDataRetentionMonths, getDataRetentionTerm, getOwnDataRetentionTerm } from '@stamhoofd/structures';
+import { canSetDataRetentionTerm, DATA_RETENTION_ACCOUNT_ACTIVITY_TRACKED_SINCE, DataRetentionKey, formatDataRetentionMonths, getDataRetentionTerm, getOwnDataRetentionTerm, isDataRetentionPaymentsEnabled } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, onMounted, ref } from 'vue';
 
@@ -287,6 +287,11 @@ const auditLogsSummary = computed(() => {
 /**
  * Payments of the membership organization follow the terms of the platform (or of Stamhoofd itself, in userMode organization).
  */
+/**
+ * Until payments are erased, they are only counted for the developers: a term would do nothing.
+ */
+const isPaymentsEnabled = computed(() => isDataRetentionPaymentsEnabled(platform.value.config.featureFlags));
+
 const isMembershipOrganization = computed(() => !!context.value.organization && context.value.organization.id === platform.value.membershipOrganizationId);
 
 async function openPayments() {

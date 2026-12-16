@@ -145,6 +145,28 @@ test.describe('Data retention of members @data-retention', () => {
         await expect(warning).toBeVisible();
     });
 
+    test('the term of payments is only shown once payments are erased', async ({ page }) => {
+        const { organization, admin } = await createOrganizationWithAdmin();
+        await loginAs({ page, user: admin, fresh: true });
+        await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}`);
+        await selectTab(page, 'settings');
+        await page.getByTestId('open-privacy-and-data').click();
+        await page.getByTestId('open-data-retention-settings').click();
+        await expect(activePopup(page).getByTestId('data-retention-members')).toBeVisible();
+        await expect(activePopup(page).getByTestId('data-retention-payments')).toBeHidden();
+
+        const platform = await Platform.getForEditing();
+        platform.config.featureFlags = [...platform.config.featureFlags, 'data-retention-payments'];
+        await platform.save();
+        try {
+            await page.reload();
+            await expect(activePopup(page).getByTestId('data-retention-payments')).toBeVisible();
+        } finally {
+            platform.config.featureFlags = platform.config.featureFlags.filter(f => f !== 'data-retention-payments');
+            await platform.save();
+        }
+    });
+
     test('the plan opens in its own popup, like the terms', async ({ page }) => {
         const { organization, admin } = await createOrganizationWithAdmin();
         await loginAs({ page, user: admin, fresh: true });
