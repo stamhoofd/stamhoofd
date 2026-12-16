@@ -11,6 +11,7 @@ import { useAppContext } from '../../context/appContext';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
 import { useContext } from '#hooks/useContext.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import { showErrorIfAnonymized } from '../helpers/showErrorIfAnonymized';
 import type { DisplayOptions, NavigationActions } from '../../types/NavigationActions';
 import { runDisplayOptions, useNavigationActions } from '../../types/NavigationActions';
 
@@ -421,6 +422,9 @@ export function useChooseOrganizationMembersForGroup() {
 // --------- Flow 4 -----------
 
 export async function chooseGroupForMember({ member, navigate, context, displayOptions, startCheckoutFlow, admin, defaultOrganization }: { admin?: boolean; member: PlatformMember; navigate: NavigationActions; context: SessionContext; displayOptions?: DisplayOptions; startCheckoutFlow?: boolean; defaultOrganization?: Organization }) {
+    if (showErrorIfAnonymized([member])) {
+        return;
+    }
     await runDisplayOptions({
         components: [
             new ComponentWithProperties(NavigationController, {
