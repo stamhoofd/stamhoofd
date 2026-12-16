@@ -4,7 +4,7 @@ import { SimpleError } from '@stamhoofd/common-errors';
 import type { SQLResultNamespacedRow } from '@stamhoofd/node-database';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { DataRetentionPlannedItem, User } from '@stamhoofd/models';
+import { DataRetentionPlannedItem, Platform, User } from '@stamhoofd/models';
 import {
     SQL,
     SQLScalar,
@@ -20,10 +20,12 @@ import {
     PaginatedResponse,
     assertSort,
     getSortFilter,
+    isDataRetentionEnabled,
 } from '@stamhoofd/structures';
 import type { UserAccount } from '@stamhoofd/structures/users/UserAccount.js';
 
 import { Context } from '../../../helpers/Context.js';
+import { DataRetentionPlanService } from '../../../services/data-retention/DataRetentionPlanService.js';
 import { UserAccountService } from '../../../services/UserAccountService.js';
 import { userAccountFilterCompilers } from '../../../sql-filters/user-accounts.js';
 import { userAccountSorters } from '../../../sql-sorters/user-accounts.js';
@@ -54,7 +56,7 @@ export class GetUserAccountsEndpoint extends Endpoint<Params, Query, Body, Respo
 
     /**
      * Platform administrators see all accounts. Administrators with full access to an organization only see the accounts
-     * in the data retention plan of their organization, to check which accounts will be deleted.
+     * in the current data retention plan of their organization, to check which accounts will be deleted.
      */
     static async getAccessScope(): Promise<SQLWhereExists | null> {
         if (Context.auth.hasPlatformFullAccess()) {
@@ -64,13 +66,21 @@ export class GetUserAccountsEndpoint extends Endpoint<Params, Query, Body, Respo
         if (!organization || !(await Context.auth.hasFullAccess(organization.id))) {
             throw Context.auth.error();
         }
+        const platform = await Platform.getSharedStruct();
+        if (!isDataRetentionEnabled({
+            platformFeatureFlags: platform.config.featureFlags,
+            organizationFeatureFlags: organization.privateMeta.featureFlags,
+        })) {
+            throw Context.auth.error();
+        }
+        const plan = await DataRetentionPlanService.getCurrentPlan(organization.id);
         const table = DataRetentionPlannedItem.table;
         return new SQLWhereExists(
             SQL.select()
                 .from(SQL.table(table))
+                .where(SQL.column(table, 'planId'), plan?.id ?? null)
                 .where(SQL.column(table, 'objectType'), DataRetentionObjectType.User)
-                .where(SQL.column(table, 'objectId'), SQL.column('users', 'id'))
-                .where(SQL.column(table, 'organizationId'), organization.id),
+                .where(SQL.column(table, 'objectId'), SQL.column('users', 'id')),
         );
     }
 

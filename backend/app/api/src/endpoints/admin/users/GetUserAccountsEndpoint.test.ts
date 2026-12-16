@@ -7,6 +7,7 @@ import {
     DataRetentionPlannedItem,
     MemberFactory,
     OrganizationFactory,
+    Platform,
     UserFactory,
 } from '@stamhoofd/models';
 import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
@@ -89,9 +90,14 @@ describe('Endpoint.GetUserAccountsEndpoint', () => {
             await expect(get({}, token)).rejects.toThrow(/permissions/i);
         });
 
-        test('A full admin of an organization only gets the accounts in the data retention plan of the organization', async () => {
+        test('A full admin of an organization only gets the accounts in the current data retention plan of the organization', async () => {
             TestUtils.setEnvironment('userMode', 'organization');
+            const platform = await Platform.getForEditing();
+            platform.config.featureFlags = ['data-retention'];
+            await platform.save();
             const organization = await new OrganizationFactory({}).create();
+            organization.privateMeta.featureFlags = ['data-retention'];
+            await organization.save();
             const otherOrganization = await new OrganizationFactory({}).create();
             const admin = await new UserFactory({
                 organization,
@@ -101,12 +107,16 @@ describe('Endpoint.GetUserAccountsEndpoint', () => {
             const notPlanned = await new UserFactory({ organization }).create();
             const plannedElsewhere = await new UserFactory({ organization: otherOrganization }).create();
 
-            const addToPlan = async (organizationId: string, userId: string) => {
+            const inEarlierPlan = await new UserFactory({ organization }).create();
+
+            const addToPlan = async (organizationId: string, userId: string, { closed = false } = {}) => {
                 const plan = new DataRetentionPlan();
                 plan.tenantId = TenantContext.currentOrRoot.tenantId;
                 plan.organizationId = organizationId;
-                plan.periodStart = new Date('2026-12-31T23:00:00.000Z');
-                plan.executeAt = new Date('2027-01-31T23:00:00.000Z');
+                plan.periodStart = new Date(closed ? '2026-11-30T23:00:00.000Z' : '2026-12-31T23:00:00.000Z');
+                plan.executeAt = new Date(closed ? '2026-12-31T23:00:00.000Z' : '2027-01-31T23:00:00.000Z');
+                plan.recordedAt = plan.periodStart;
+                plan.closedAt = closed ? plan.executeAt : null;
                 await plan.save();
                 const item = new DataRetentionPlannedItem();
                 item.planId = plan.id;
@@ -117,6 +127,7 @@ describe('Endpoint.GetUserAccountsEndpoint', () => {
                 await item.save();
             };
             await addToPlan(organization.id, planned.id);
+            await addToPlan(organization.id, inEarlierPlan.id, { closed: true });
             await addToPlan(otherOrganization.id, plannedElsewhere.id);
 
             const token = await SessionService.createSession(admin);
@@ -130,6 +141,11 @@ describe('Endpoint.GetUserAccountsEndpoint', () => {
                 permissions: Permissions.create({ level: PermissionLevel.Read }),
             }).create();
             await expect(get({}, await SessionService.createSession(member), host)).rejects.toThrow(/permissions/i);
+
+            // Not without the feature flag
+            organization.privateMeta.featureFlags = [];
+            await organization.save();
+            await expect(get({}, token, host)).rejects.toThrow(/permissions/i);
         });
     });
 
