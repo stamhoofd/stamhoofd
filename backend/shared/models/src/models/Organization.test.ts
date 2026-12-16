@@ -1,5 +1,8 @@
 import { Database } from '@stamhoofd/node-database';
 import { EventFactory } from '../factories/EventFactory.js';
+import { GroupFactory } from '../factories/GroupFactory.js';
+import { MemberFactory } from '../factories/MemberFactory.js';
+import { RegistrationFactory } from '../factories/RegistrationFactory.js';
 import { OrganizationFactory } from '../factories/OrganizationFactory.js';
 import { Organization } from './Organization.js';
 import { TestUtils } from '@stamhoofd/test-utils';
@@ -115,5 +118,23 @@ describe('Organization.updateFutureEventsForOrganizations', () => {
         await expect(Organization.updateFutureEventsForOrganizations([])).resolves.toBeUndefined();
 
         expect(await getHasFutureEvents(organization)).toBe(true);
+    });
+});
+
+describe('Organization.getActiveMembers', () => {
+    test('Anonymized members are not counted', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const group = await new GroupFactory({ organization }).create();
+        const active = await new MemberFactory({ organization }).create();
+        await new RegistrationFactory({ member: active, group }).create();
+        const anonymized = await new MemberFactory({ organization }).create();
+        await new RegistrationFactory({ member: anonymized, group }).create();
+
+        expect(await Organization.getActiveMembers(organization.id)).toBe(2);
+
+        anonymized.anonymizedAt = new Date();
+        await anonymized.save();
+
+        expect(await Organization.getActiveMembers(organization.id)).toBe(1);
     });
 });

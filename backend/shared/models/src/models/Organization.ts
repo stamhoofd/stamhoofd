@@ -535,8 +535,11 @@ export class Organization extends QueryableModel {
             return 0;
         }
 
+        // Anonymized members are no longer active: anonymizing must never raise the charge
         return await Registration.select()
             .join(SQL.join(Group.table).where(SQL.column('id'), SQL.parentColumn('groupId')))
+            .join(SQL.join('members').where(SQL.column('id'), SQL.parentColumn('memberId')))
+            .where(SQL.column('members', 'anonymizedAt'), null)
             .where('periodId', organization.periodId)
             .where('deactivatedAt', null)
             .where('registeredAt', '!=', null)
