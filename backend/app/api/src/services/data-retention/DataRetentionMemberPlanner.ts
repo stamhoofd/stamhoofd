@@ -46,6 +46,7 @@ import {
     getReviewedTermStart,
 } from './DataRetentionMemberTermStart.js';
 import type { DataRetentionDecision, DataRetentionObjectPlanner } from './DataRetentionPlanner.js';
+import { DataRetentionRegistrationAnonymizer } from './DataRetentionRegistrationAnonymizer.js';
 import { DataRetentionRegistrationDeleter } from './DataRetentionRegistrationDeleter.js';
 import { isDecisionDue } from './DataRetentionPlanner.js';
 import { DataRetentionTerms } from './DataRetentionTerms.js';
@@ -158,44 +159,36 @@ export function planMember(
         };
     };
 
+    // A member with a platform membership or a document is anonymized instead: those stay, linked to the anonymized member
+    const keepsMember = facts.memberships.length > 0 || facts.hasDocument;
     const unregistered = {
         ...base,
-        action: DataRetentionAction.DeleteUnregistered,
+        action: keepsMember ? DataRetentionAction.Anonymize : DataRetentionAction.DeleteUnregistered,
         key: null,
         keyName: null,
         fields: null,
         termMonths: DATA_RETENTION_UNREGISTERED_MEMBER_MONTHS,
     };
-    if (termRegistrations.length === 0) {
-        decide({ ...unregistered, startAt: facts.createdAt }, () =>
-            getMemberHolds(facts, input.now, true),
-        );
-    } else {
-        // Never due anymore, but tells why a planned deletion is cancelled: the member registered since
+    if (termRegistrations.length > 0) {
+        // Never due anymore, but tells why a planned item is cancelled: the member registered since
         decisions.push({ ...unregistered, startAt: memberStart, dueAt: null, heldBy: [] });
+    } else if (!(keepsMember && facts.anonymizedAt)) {
+        decide({ ...unregistered, startAt: facts.createdAt }, () =>
+            getMemberHolds(facts, input.now),
+        );
     }
 
-    decide(
-        {
-            ...base,
-            action: DataRetentionAction.Delete,
-            key: DataRetentionKey.MemberDeletion,
-            keyName: null,
-            fields: null,
-            termMonths: getDataRetentionTerm(
-                DataRetentionKey.MemberDeletion,
-                input.lookup,
-                input.context,
-            ),
-            startAt: memberStart,
-        },
-        () => getMemberHolds(facts, input.now, true),
-    );
+    if (facts.anonymizedAt) {
+        // Anonymizing already erased everything else, and gave each registration its own anonymized member
+        return decisions;
+    }
 
-    // Also after anonymizing: the registration itself stays until its own term passes
-    const deleteRegistration = (
+    // A registration moves to its own anonymized member, so it still counts in its group.
+    // One that was never completed counts nowhere, so it is deleted.
+    const planRegistration = (
         registration: { id: string; groupId: string },
         startAt: Date,
+        action: DataRetentionAction,
     ) => {
         const key = input.getRegistrationTermKey(registration.groupId);
         decide(
@@ -203,7 +196,7 @@ export function planMember(
                 objectType: DataRetentionObjectType.Registration,
                 objectId: registration.id,
                 organizationId: input.planOrganizationId,
-                action: DataRetentionAction.Delete,
+                action,
                 key,
                 keyName: getDataRetentionTermName(key, input.context),
                 fields: null,
@@ -214,15 +207,10 @@ export function planMember(
         );
     };
     for (const registration of facts.registrations) {
-        deleteRegistration(registration, registration.endDate);
+        planRegistration(registration, registration.endDate, DataRetentionAction.Anonymize);
     }
     for (const registration of facts.incompleteRegistrations) {
-        deleteRegistration(registration, registration.createdAt);
-    }
-
-    if (facts.anonymizedAt) {
-        // Anonymizing already erased everything else
-        return decisions;
+        planRegistration(registration, registration.createdAt, DataRetentionAction.Delete);
     }
 
     decide(
@@ -235,7 +223,7 @@ export function planMember(
             termMonths: getDataRetentionTerm(DataRetentionKey.Members, input.lookup, input.context),
             startAt: memberStart,
         },
-        () => getMemberHolds(facts, input.now, false),
+        () => getMemberHolds(facts, input.now),
     );
 
     // Faster erasing is never held: a running registration that asks for the data keeps the term from starting
@@ -398,11 +386,7 @@ function forEachKeyWithOwnTerm(
  * What keeps a member from being anonymized or deleted. A running registration needs no hold:
  * the term only starts at the end of the last registration.
  */
-export function getMemberHolds(
-    facts: MemberRetentionFacts,
-    now: Date,
-    forDeletion: boolean,
-): DataRetentionHoldReason[] {
+export function getMemberHolds(facts: MemberRetentionFacts, now: Date): DataRetentionHoldReason[] {
     const holds: DataRetentionHoldReason[] = [];
     if (facts.hasActiveResponsibility) {
         holds.push(DataRetentionHoldReason.ActiveResponsibility);
@@ -416,7 +400,8 @@ export function getMemberHolds(
     if (facts.hasOpenBalance) {
         holds.push(DataRetentionHoldReason.OpenBalance);
     }
-    if (forDeletion && facts.memberships.some((membership) => !membership.isCharged)) {
+    // MembershipCharger calculates the price from the data of the member when it charges
+    if (facts.memberships.some((membership) => !membership.isCharged)) {
         holds.push(DataRetentionHoldReason.UnchargedMembership);
     }
     return holds;
@@ -424,8 +409,8 @@ export function getMemberHolds(
 
 /**
  * The decisions of one member that go in the plan. Deleting includes anonymizing, and anonymizing erases all data
- * (also the answers on registrations), so those are left out when they would run anyway. Deleting a registration
- * includes erasing its answers. Deleting the member also deletes its registrations.
+ * (also the answers on registrations) and moves each registration to its own anonymized member, so those are left out
+ * when they would run anyway. Anonymizing or deleting a registration includes erasing its answers.
  * Held decisions are kept, so administrators can see what is kept, but only the strongest one.
  */
 export function selectMemberDecisionsToRecord(
@@ -435,8 +420,7 @@ export function selectMemberDecisionsToRecord(
     const due = decisions.filter((decision) => isDecisionDue(decision, executeAt));
     const isMemberDeletion = (decision: DataRetentionDecision) =>
         decision.objectType === DataRetentionObjectType.Member &&
-        (decision.action === DataRetentionAction.Delete ||
-            decision.action === DataRetentionAction.DeleteUnregistered);
+        decision.action === DataRetentionAction.DeleteUnregistered;
 
     const deletion = due.find(
         (decision) => isMemberDeletion(decision) && decision.heldBy.length === 0,
@@ -445,12 +429,13 @@ export function selectMemberDecisionsToRecord(
         return [deletion];
     }
 
-    const registrationDeletions = due.filter(
+    const registrationAnonymizations = due.filter(
         (decision) =>
             decision.objectType === DataRetentionObjectType.Registration &&
-            decision.action === DataRetentionAction.Delete,
+            (decision.action === DataRetentionAction.Anonymize ||
+                decision.action === DataRetentionAction.Delete),
     );
-    const deletedRegistrationIds = new Set(registrationDeletions.map((decision) => decision.objectId));
+    const anonymizedRegistrationIds = new Set(registrationAnonymizations.map((decision) => decision.objectId));
 
     const heldDeletion = due.find((decision) => isMemberDeletion(decision));
     const anonymize = due.find(
@@ -464,16 +449,17 @@ export function selectMemberDecisionsToRecord(
                 decision.action === DataRetentionAction.EraseDeletedAnswers) &&
             !(
                 decision.objectType === DataRetentionObjectType.Registration &&
-                deletedRegistrationIds.has(decision.objectId)
+                anonymizedRegistrationIds.has(decision.objectId)
             ),
     );
 
+    // Anonymizing the member also moves each registration to its own anonymized member
     if (anonymize && anonymize.heldBy.length === 0) {
-        return [...(heldDeletion ? [anonymize, heldDeletion] : [anonymize]), ...registrationDeletions];
+        return [anonymize];
     }
 
     const held = heldDeletion ?? anonymize;
-    return [...(held ? [held] : []), ...registrationDeletions, ...erase];
+    return [...(held ? [held] : []), ...registrationAnonymizations, ...erase];
 }
 
 /**
@@ -559,6 +545,10 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
 
     async execute(item: DataRetentionPlannedItem, fields: DataRetentionPlannedFields | null) {
         if (item.objectType === DataRetentionObjectType.Registration) {
+            if (item.action === DataRetentionAction.Anonymize) {
+                await DataRetentionRegistrationAnonymizer.anonymize(item.objectId);
+                return;
+            }
             if (item.action === DataRetentionAction.Delete) {
                 await DataRetentionRegistrationDeleter.delete(item.objectId);
                 return;
@@ -574,7 +564,6 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
             case DataRetentionAction.Anonymize:
                 await DataRetentionMemberAnonymizer.anonymize(item.objectId);
                 return;
-            case DataRetentionAction.Delete:
             case DataRetentionAction.DeleteUnregistered:
                 await DataRetentionMemberDeleter.delete(item.objectId);
                 return;

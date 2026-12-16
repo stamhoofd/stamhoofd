@@ -52,11 +52,11 @@ export const DATA_RETENTION_PLATFORM_OBJECT_ID = 'platform';
 
 export enum DataRetentionAction {
     /**
-     * Members and orders.
+     * Members, registrations (moved to their own anonymized member) and orders.
      */
     Anonymize = 'Anonymize',
     /**
-     * Deletes the object. For a member: completely, when the term of memberDeletion passed.
+     * Deletes the object. For a registration: only one that was never completed, the others are anonymized.
      */
     Delete = 'Delete',
     /**
@@ -115,7 +115,8 @@ export enum DataRetentionHoldReason {
     AdminAccount = 'AdminAccount',
     OpenBalance = 'OpenBalance',
     /**
-     * Only for deleting: the platform still has to charge this membership to the organization.
+     * The platform still has to charge this membership to the organization. Its price depends on the data of the member
+     * (financial support), which anonymizing erases.
      */
     UnchargedMembership = 'UnchargedMembership',
     /**
@@ -310,8 +311,6 @@ export function getDataRetentionPlanCountName(
             switch (row.action) {
                 case DataRetentionAction.Anonymize:
                     return $t('Leden anonimiseren');
-                case DataRetentionAction.Delete:
-                    return $t('Leden volledig verwijderen');
                 case DataRetentionAction.DeleteUnregistered:
                     return $t('Leden zonder inschrijving verwijderen');
                 case DataRetentionAction.EraseDeletedAnswers:
@@ -321,20 +320,22 @@ export function getDataRetentionPlanCountName(
             }
         case DataRetentionObjectType.Registration:
             switch (row.action) {
-                case DataRetentionAction.Delete:
+                case DataRetentionAction.Anonymize:
                     switch (row.key) {
                         case DataRetentionKey.Events:
-                            return $t('Inschrijvingen voor activiteiten verwijderen');
+                            return $t('Inschrijvingen voor activiteiten anonimiseren');
                         case DataRetentionKey.WaitingLists:
-                            return $t('Inschrijvingen op wachtlijsten verwijderen');
+                            return $t('Inschrijvingen op wachtlijsten anonimiseren');
                         case DataRetentionKey.Registrations:
                         case null:
                         case undefined:
-                            return $t('Inschrijvingen verwijderen');
+                            return $t('Inschrijvingen anonimiseren');
                         default:
                             // A type of event
-                            return $t('Inschrijvingen voor {name} verwijderen', { name: termName });
+                            return $t('Inschrijvingen voor {name} anonimiseren', { name: termName });
                     }
+                case DataRetentionAction.Delete:
+                    return $t('Onvoltooide inschrijvingen verwijderen');
                 case DataRetentionAction.EraseDeletedAnswers:
                     return $t('Antwoorden op verwijderde vragen wissen bij inschrijvingen');
                 default:

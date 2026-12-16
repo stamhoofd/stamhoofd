@@ -4,6 +4,7 @@ import type { DataRetentionContext } from '#/index.ts';
 import {
     AuditLogType,
     buildDataRetentionContext,
+    isKnownDataRetentionKey,
     DATA_RETENTION_FIXED_AUDIT_LOG_MONTHS,
     canSetDataRetentionTerm,
     DataRetentionKey,
@@ -64,9 +65,6 @@ describe('DataRetention', () => {
         test('Without rows, the defaults apply', () => {
             const context = buildContext();
             expect(getDataRetentionTerm(DataRetentionKey.Members, lookupOf({}), context)).toBe(60);
-            expect(
-                getDataRetentionTerm(DataRetentionKey.MemberDeletion, lookupOf({}), context),
-            ).toBeNull();
             expect(getDataRetentionTerm(DataRetentionKey.Events, lookupOf({}), context)).toBe(60);
             expect(
                 getDataRetentionTerm(DataRetentionKey.FiscalDocuments, lookupOf({}), context),
@@ -370,36 +368,8 @@ describe('DataRetention', () => {
             ).toEqual([]);
         });
 
-        test('Deleting members cannot be sooner than anonymizing', () => {
-            expect(
-                validate([DataRetentionKey.MemberDeletion], {
-                    [DataRetentionKey.MemberDeletion]: 60,
-                }),
-            ).toEqual([]);
-            expect(
-                validate([DataRetentionKey.MemberDeletion], {
-                    [DataRetentionKey.MemberDeletion]: 59,
-                }),
-            ).toHaveLength(1);
-            expect(
-                validate([DataRetentionKey.MemberDeletion], {
-                    [DataRetentionKey.MemberDeletion]: null,
-                }),
-            ).toEqual([]);
-        });
-
-        test('Making anonymizing longer than deleting is refused', () => {
-            expect(
-                validate([DataRetentionKey.Members], {
-                    [DataRetentionKey.Members]: 120,
-                    [DataRetentionKey.MemberDeletion]: 100,
-                }),
-            ).toEqual([
-                {
-                    field: DataRetentionKey.MemberDeletion,
-                    message: 'Deleting members cannot be sooner than anonymizing them',
-                },
-            ]);
+        test('Full deletion of members is no longer a term', () => {
+            expect(isKnownDataRetentionKey('memberDeletion', buildContext())).toBe(false);
         });
     });
 

@@ -4,8 +4,6 @@ import type { DataRetentionPlanCount, DataRetentionTermLookup } from '@stamhoofd
 import {
     appToUri,
     buildDataRetentionContext,
-    DataRetentionAction,
-    DataRetentionObjectType,
     EmailTemplateType,
     formatDataRetentionMonths,
     combineDataRetentionAuditLogCounts,
@@ -187,19 +185,6 @@ export function getDataRetentionPlanWarnings(
                 );
             }
         }
-    }
-
-    const deleted = plan.counts.find(
-        (row) =>
-            row.objectType === DataRetentionObjectType.Member &&
-            row.action === DataRetentionAction.Delete,
-    );
-    if (deleted) {
-        warnings.push(
-            $t('{count} leden worden volledig verwijderd, met hun inschrijvingen en documenten.', {
-                count: deleted.count.toString(),
-            }),
-        );
     }
 
     return warnings;

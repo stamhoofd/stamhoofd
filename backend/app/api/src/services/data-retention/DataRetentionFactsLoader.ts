@@ -1,5 +1,6 @@
 import {
     BalanceItem,
+    Document,
     Member,
     MemberPlatformMembership,
     MemberResponsibilityRecord,
@@ -19,7 +20,7 @@ import {
     SQLWhereSign,
 } from '@stamhoofd/node-sql';
 import type { ReviewTimeType } from '@stamhoofd/structures';
-import { BalanceItemStatus } from '@stamhoofd/structures';
+import { BalanceItemStatus, DocumentStatus } from '@stamhoofd/structures';
 
 import { getOrderAnswerIds } from './DataRetentionOrderAnonymizer.js';
 
@@ -76,6 +77,10 @@ export type MemberRetentionFacts = {
      * Without deleted memberships.
      */
     memberships: { organizationId: string; periodId: string; endDate: Date; isCharged: boolean }[];
+    /**
+     * Without deleted documents.
+     */
+    hasDocument: boolean;
     hasActiveResponsibility: boolean;
     hasAdminAccount: boolean;
     hasOpenBalance: boolean;
@@ -219,6 +224,7 @@ export class DataRetentionFactsLoader {
                     registrations: [],
                     incompleteRegistrations: [],
                     memberships: [],
+                    hasDocument: false,
                     hasActiveResponsibility: false,
                     hasAdminAccount: false,
                     hasOpenBalance: false,
@@ -316,6 +322,14 @@ export class DataRetentionFactsLoader {
                 // Same condition as MembershipCharger uses to find memberships it still has to charge
                 isCharged: membership.locked || membership.balanceItemId !== null,
             });
+        }
+
+        const documents = await Document.select('id', 'memberId')
+            .where('memberId', memberIds)
+            .whereNot('status', DocumentStatus.Deleted)
+            .fetch();
+        for (const document of documents) {
+            facts.get(document.memberId!)!.hasDocument = true;
         }
 
         const responsibilities = await MemberResponsibilityRecord.select('id', 'memberId')

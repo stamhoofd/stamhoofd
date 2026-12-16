@@ -53,6 +53,7 @@ function facts(overrides: Partial<MemberRetentionFacts> = {}): MemberRetentionFa
             },
         ],
         memberships: [],
+        hasDocument: false,
         hasActiveResponsibility: false,
         hasAdminAccount: false,
         hasOpenBalance: false,
@@ -114,27 +115,18 @@ describe('planMember', () => {
         ]);
     });
 
-    test('An uncharged membership only holds deleting', () => {
+    test.each([
+        ['a platform membership', { memberships: [{ organizationId: 'organization', periodId: 'period', endDate: new Date('2021-12-31'), isCharged: true }] }],
+        ['a document', { hasDocument: true }],
+    ])('Members without registrations, but with %s, are anonymized 6 months after they were created', (_, overrides) => {
         const decisions = due(
             planMember(
-                facts({
-                    memberships: [
-                        {
-                            organizationId: 'organization',
-                            periodId: 'period',
-                            endDate: new Date('2021-12-31'),
-                            isCharged: false,
-                        },
-                    ],
-                }),
-                input({ [DataRetentionKey.Members]: 60, [DataRetentionKey.MemberDeletion]: 60 }),
+                facts({ registrations: [], createdAt: new Date('2026-07-31T22:00:00.000Z'), ...overrides }),
+                input({}),
             ),
         );
-        expect(decisions.find((d) => d.action === DataRetentionAction.Anonymize)!.heldBy).toEqual(
-            [],
-        );
-        expect(decisions.find((d) => d.action === DataRetentionAction.Delete)!.heldBy).toEqual([
-            DataRetentionHoldReason.UnchargedMembership,
+        expect(decisions.map((d) => [d.action, d.key, d.heldBy])).toEqual([
+            [DataRetentionAction.Anonymize, null, []],
         ]);
     });
 
@@ -377,7 +369,7 @@ describe('Record categories with the same id', () => {
 });
 
 describe('Registrations', () => {
-    test('A registration is deleted when the term of its kind passes, counted from its end', () => {
+    test('A registration is anonymized when the term of its kind passes, counted from its end', () => {
         const decisions = due(
             planMember(
                 facts(),
@@ -391,7 +383,7 @@ describe('Registrations', () => {
             [
                 DataRetentionObjectType.Registration,
                 'registration',
-                DataRetentionAction.Delete,
+                DataRetentionAction.Anonymize,
                 DataRetentionKey.Events,
             ],
         ]);
@@ -416,8 +408,11 @@ describe('Registrations', () => {
                 input({ [DataRetentionKey.Members]: 120, [DataRetentionKey.Registrations]: 12 }),
             ),
         );
-        // The completed registration ended in 2021, so it is due as well
-        expect(decisions.map((d) => d.objectId)).toEqual(['registration', 'incomplete']);
+        // The completed registration ended in 2021, so it is due as well. The incomplete one counts nowhere, so it is deleted.
+        expect(decisions.map((d) => [d.objectId, d.action])).toEqual([
+            ['registration', DataRetentionAction.Anonymize],
+            ['incomplete', DataRetentionAction.Delete],
+        ]);
         expect(decisions[1].startAt).toEqual(new Date('2025-11-30T23:00:00.000Z'));
     });
 
@@ -436,7 +431,7 @@ describe('Registrations', () => {
         ).toBeNull();
     });
 
-    test('Deleting a registration replaces erasing its answers, and deleting the member replaces both', () => {
+    test('Anonymizing a registration replaces erasing its answers, and anonymizing the member replaces both', () => {
         const record = RecordSettings.create({ id: 'record' });
         const category = RecordCategory.create({ id: 'camp', records: [record] });
         const key = getDataRetentionRecordCategoryKey('camp');
@@ -460,75 +455,86 @@ describe('Registrations', () => {
             selectMemberDecisionsToRecord(decisions, executeAt).map((d) => [d.objectType, d.action]),
         ).toEqual([
             [DataRetentionObjectType.Member, DataRetentionAction.Anonymize],
-            [DataRetentionObjectType.Registration, DataRetentionAction.Delete],
+            [DataRetentionObjectType.Registration, DataRetentionAction.Anonymize],
         ]);
 
-        const deleted = planMember(
+        const anonymized = planMember(
             facts(),
             input(
-                {
-                    [DataRetentionKey.Members]: 24,
-                    [DataRetentionKey.MemberDeletion]: 24,
-                    [DataRetentionKey.Registrations]: 36,
-                },
+                { [DataRetentionKey.Members]: 24, [DataRetentionKey.Registrations]: 36 },
                 withCategory,
             ),
         );
         expect(
-            selectMemberDecisionsToRecord(deleted, executeAt).map((d) => [d.objectType, d.action]),
-        ).toEqual([[DataRetentionObjectType.Member, DataRetentionAction.Delete]]);
+            selectMemberDecisionsToRecord(anonymized, executeAt).map((d) => [d.objectType, d.action]),
+        ).toEqual([[DataRetentionObjectType.Member, DataRetentionAction.Anonymize]]);
     });
 
-    test('Registrations of an anonymized member are still deleted', () => {
+    test('Registrations of an anonymized member are not planned anymore', () => {
         const decisions = due(
             planMember(
                 facts({ anonymizedAt: new Date('2026-01-01') }),
                 input({ [DataRetentionKey.Registrations]: 36 }),
             ),
         );
-        expect(decisions.map((d) => [d.objectType, d.action])).toEqual([
-            [DataRetentionObjectType.Registration, DataRetentionAction.Delete],
-        ]);
+        expect(decisions).toEqual([]);
     });
 });
 
 describe('selectMemberDecisionsToRecord', () => {
     test('Deleting replaces anonymizing and erasing', () => {
         const decisions = planMember(
-            facts(),
+            facts({ registrations: [], answerIds: ['record'] }),
             input({
                 [DataRetentionKey.Members]: 24,
-                [DataRetentionKey.MemberDeletion]: 60,
                 [nationalRegisterNumberKey]: 12,
             }),
         );
         expect(selectMemberDecisionsToRecord(decisions, executeAt).map((d) => d.action)).toEqual([
-            DataRetentionAction.Delete,
+            DataRetentionAction.DeleteUnregistered,
         ]);
     });
 
-    test('Anonymizing replaces erasing, and a held deletion is still shown', () => {
-        const decisions = planMember(
-            facts({
-                memberships: [
-                    {
-                        organizationId: 'organization',
-                        periodId: 'period',
-                        endDate: new Date('2021-12-31'),
-                        isCharged: false,
-                    },
-                ],
-            }),
-            input({
-                [DataRetentionKey.Members]: 24,
-                [DataRetentionKey.MemberDeletion]: 60,
-                [nationalRegisterNumberKey]: 12,
-            }),
+    test('An uncharged membership holds anonymizing, also of a member without registrations', () => {
+        const uncharged = { organizationId: 'organization', periodId: 'period', endDate: new Date('2021-12-31'), isCharged: false };
+        for (const registrations of [undefined, []]) {
+            const decisions = planMember(
+                facts({ memberships: [uncharged], ...(registrations ? { registrations } : {}) }),
+                input({ [DataRetentionKey.Members]: 24 }),
+            );
+            expect(selectMemberDecisionsToRecord(decisions, executeAt).map((d) => [d.action, d.heldBy])).toEqual([
+                [DataRetentionAction.Anonymize, [DataRetentionHoldReason.UnchargedMembership]],
+            ]);
+        }
+
+        // Once charged, the member is anonymized
+        const charged = planMember(
+            facts({ memberships: [{ ...uncharged, isCharged: true }] }),
+            input({ [DataRetentionKey.Members]: 24 }),
         );
-        expect(selectMemberDecisionsToRecord(decisions, executeAt).map((d) => d.action)).toEqual([
-            DataRetentionAction.Anonymize,
-            DataRetentionAction.Delete,
+        expect(selectMemberDecisionsToRecord(charged, executeAt).map((d) => [d.action, d.heldBy])).toEqual([
+            [DataRetentionAction.Anonymize, []],
         ]);
+    });
+
+    test('An uncharged membership does not hold anonymizing a registration', () => {
+        const decisions = due(
+            planMember(
+                facts({ memberships: [{ organizationId: 'organization', periodId: 'period', endDate: new Date('2021-12-31'), isCharged: false }] }),
+                input({ [DataRetentionKey.Members]: 120, [DataRetentionKey.Registrations]: 24 }),
+            ),
+        );
+        expect(decisions.map((d) => [d.objectType, d.action, d.heldBy])).toEqual([
+            [DataRetentionObjectType.Registration, DataRetentionAction.Anonymize, []],
+        ]);
+    });
+
+    test('An anonymized member without registrations, but with a document, is not planned again', () => {
+        const decisions = planMember(
+            facts({ registrations: [], hasDocument: true, anonymizedAt: new Date('2026-01-01') }),
+            input({ [DataRetentionKey.Members]: 24 }),
+        );
+        expect(selectMemberDecisionsToRecord(decisions, executeAt)).toEqual([]);
     });
 
     test('Erasing still runs when anonymizing is held', () => {

@@ -62,7 +62,7 @@ describe('getDataRetentionPlanWarnings', () => {
     test('Warns about a shorter term that a key inherits from its parent', () => {
         const events = DataRetentionPlanCount.create({
             objectType: DataRetentionObjectType.Registration,
-            action: DataRetentionAction.Delete,
+            action: DataRetentionAction.Anonymize,
             key: DataRetentionKey.Events,
             count: 5,
         });
@@ -79,20 +79,15 @@ describe('getDataRetentionPlanWarnings', () => {
         ]);
     });
 
-    test('Compares nothing for the first plan, but always warns about members that are deleted completely', () => {
+    test('Compares nothing for the first plan', () => {
         const warnings = getDataRetentionPlanWarnings(
             {
-                counts: [
-                    row(DataRetentionAction.Delete, DataRetentionKey.MemberDeletion, 3),
-                    row(DataRetentionAction.EraseData, nationalRegisterNumberKey, 500),
-                ],
+                counts: [row(DataRetentionAction.EraseData, nationalRegisterNumberKey, 500)],
                 terms: [DataRetentionTerm.create({ key: nationalRegisterNumberKey, months: 24 })],
                 termNames,
             },
             null,
         );
-        expect(warnings).toEqual([
-            '3 leden worden volledig verwijderd, met hun inschrijvingen en documenten.',
-        ]);
+        expect(warnings).toEqual([]);
     });
 });

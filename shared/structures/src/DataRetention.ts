@@ -17,8 +17,6 @@ import type { RecordCategory } from './members/records/RecordCategory.js';
 export enum DataRetentionKey {
     /** When a member is anonymized */
     Members = 'members',
-    /** When an anonymized member is deleted completely. Not a child of members: it can only be longer. */
-    MemberDeletion = 'memberDeletion',
     Registrations = 'registrations',
     Events = 'registrations.events',
     WaitingLists = 'registrations.waitingLists',
@@ -93,7 +91,8 @@ export const DATA_RETENTION_FIXED_AUDIT_LOG_MONTHS = 5 * 12;
 export const DATA_RETENTION_ACCOUNT_ACTIVITY_TRACKED_SINCE = new Date('2026-07-31T00:00:00+02:00');
 
 /**
- * Members that never had a registration are deleted after this many months. There is no setting for this.
+ * Members that never had a registration are deleted after this many months, or anonymized when they have a platform
+ * membership or a document. There is no setting for this.
  */
 export const DATA_RETENTION_UNREGISTERED_MEMBER_MONTHS = 6;
 
@@ -134,7 +133,6 @@ export function addDataRetentionMonths(date: Date, months: number): Date {
  */
 const DEFAULT_MONTHS: Partial<Record<DataRetentionKey, number | null>> = {
     [DataRetentionKey.Members]: 5 * 12,
-    [DataRetentionKey.MemberDeletion]: null,
     [DataRetentionKey.Registrations]: 10 * 12,
     [DataRetentionKey.Events]: 5 * 12,
     [DataRetentionKey.WaitingLists]: 2 * 12,
@@ -553,7 +551,6 @@ export function getDataRetentionOwner(
 
     switch (key as DataRetentionKey) {
         case DataRetentionKey.Members:
-        case DataRetentionKey.MemberDeletion:
         case DataRetentionKey.Registrations:
         case DataRetentionKey.Events:
         case DataRetentionKey.WaitingLists:
@@ -680,13 +677,10 @@ function shortestTerm(a: number | null, b: number | null): number | null {
 }
 
 /**
- * Whether the key needs a term. Top-level terms cannot be turned off, except full deletion of members.
+ * Whether the key needs a term. Top-level terms cannot be turned off.
  * Children without a term follow their parent.
  */
 function isTermRequired(key: string, context: DataRetentionContext): boolean {
-    if (key === (DataRetentionKey.MemberDeletion as string)) {
-        return false;
-    }
     return (
         getDataRetentionParentKey(key, context) === null && !key.startsWith(AUDIT_LOG_TYPE_PREFIX)
     );
@@ -702,14 +696,8 @@ export function validateDataRetentionTerms(
     context: DataRetentionContext,
 ): SimpleErrors {
     const errors = new SimpleErrors();
-    const checked = new Set(keys);
 
-    // Full deletion depends on the term of members, so changing members can make it invalid
-    if (checked.has(DataRetentionKey.Members)) {
-        checked.add(DataRetentionKey.MemberDeletion);
-    }
-
-    for (const key of checked) {
+    for (const key of new Set(keys)) {
         const error = validateDataRetentionTerm(key, lookup, context) ?? validateReviewedDataRetentionTerm(key, lookup);
         if (error) {
             errors.addError(error);
@@ -758,19 +746,6 @@ function validateDataRetentionTerm(
                 minimum: formatDataRetentionMonths(minimum),
             }),
         });
-    }
-
-    if (key === (DataRetentionKey.MemberDeletion as string)) {
-        const anonymize = getDataRetentionTerm(DataRetentionKey.Members, lookup, context);
-        if (anonymize === null || months < anonymize) {
-            return new SimpleError({
-                code: 'invalid_field',
-                field: key,
-                message: 'Deleting members cannot be sooner than anonymizing them',
-                human: $t('Leden volledig verwijderen kan niet sneller dan anonimiseren.'),
-            });
-        }
-        return null;
     }
 
     if (key.startsWith(AUDIT_LOG_TYPE_PREFIX)) {
@@ -887,8 +862,6 @@ export function getDataRetentionTermName(key: string, context: DataRetentionCont
         switch (key) {
             case DataRetentionKey.Members:
                 return $t('Leden anonimiseren');
-            case DataRetentionKey.MemberDeletion:
-                return $t('Leden volledig verwijderen');
             case DataRetentionKey.Registrations:
                 return $t('Inschrijvingen');
             case DataRetentionKey.Events:

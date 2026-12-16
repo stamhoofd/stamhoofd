@@ -26,12 +26,6 @@ describe('DataRetentionTermsEditor.hasShorterTerms', () => {
         expect(editor.hasShorterTerms(context)).toBe(false);
     });
 
-    test('a term instead of never is shorter', () => {
-        const editor = createEditor({ [DataRetentionKey.MemberDeletion]: null });
-        editor.setOwnTerm(DataRetentionKey.MemberDeletion, 120);
-        expect(editor.hasShorterTerms(context)).toBe(true);
-    });
-
     test('a field that is erased sooner is shorter, and following the base term again is not', () => {
         const editor = createEditor({ [DataRetentionKey.Members]: 60, [nationalRegisterNumber]: 24 });
         editor.setOwnTerm(nationalRegisterNumber, 12);

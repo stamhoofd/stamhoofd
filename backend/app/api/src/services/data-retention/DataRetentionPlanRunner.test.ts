@@ -470,7 +470,7 @@ describe('DataRetentionPlanRunner', () => {
         );
     });
 
-    test('Deletes registrations after their term, keeps their balance items, and keeps the terms of the member starting after them', async () => {
+    test('Anonymizes registrations after their term, keeps their balance items, and keeps the terms of the member starting after them', async () => {
         await setFlags(['data-retention', 'data-retention-execute']);
         await setTerm(DataRetentionKey.Registrations, 24);
 
@@ -490,13 +490,16 @@ describe('DataRetentionPlanRunner', () => {
         const plan = await getPlan(januaryPeriodStart);
         const item = await getItem(plan.id, registration.id);
         expect(item?.objectType).toBe(DataRetentionObjectType.Registration);
-        expect(item?.action).toBe(DataRetentionAction.Delete);
+        expect(item?.action).toBe(DataRetentionAction.Anonymize);
         expect(item?.key).toBe(DataRetentionKey.Registrations);
         // The member itself is not due: its term starts at the end of the registration
         expect(await getItem(plan.id, member.id)).toBeNull();
 
         await run(february);
-        expect(await Registration.getByID(registration.id)).toBeUndefined();
+        // The registration still counts in its group, on its own anonymized member
+        const moved = (await Registration.getByID(registration.id))!;
+        expect(moved.groupId).toBe(registration.groupId);
+        expect((await MemberModel.getByID(moved.memberId))!.anonymizedAt).not.toBeNull();
         expect((await BalanceItem.getByID(balanceItem.id))!.registrationId).toBeNull();
         const updated = (await MemberModel.getByID(member.id))!;
         expect(updated.lastDeletedRegistrationEndAt).toEqual(registrationEnd);

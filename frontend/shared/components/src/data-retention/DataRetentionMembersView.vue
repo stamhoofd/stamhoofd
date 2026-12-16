@@ -10,18 +10,11 @@
                 <DataRetentionMonthsInput v-model="anonymizeMonths" data-testid="data-retention-anonymize" />
             </STInputBox>
 
-            <Checkbox v-model="deleteEnabled" data-testid="data-retention-delete-enabled">
-                {{ $t('Leden volledig verwijderen') }}
-            </Checkbox>
-            <STInputBox v-if="deleteMonths !== null" :title="$t('Volledig verwijderen na')" :error-fields="getDataRetentionErrorField(DataRetentionKey.MemberDeletion)" :error-box="errors.errorBox">
-                <DataRetentionMonthsInput v-model="deleteMonths" />
-            </STInputBox>
-            <p v-else class="style-description-small">
-                {{ $t('Nooit. Inschrijvingen, aansluitingen en documenten blijven bij het geanonimiseerde lid.') }}
-            </p>
-            <STErrorsInput v-if="deleteMonths === null" :error-fields="getDataRetentionErrorField(DataRetentionKey.MemberDeletion)" :error-box="errors.errorBox" />
             <p class="style-description-small">
-                {{ $t('Leden die nooit ingeschreven waren, bijvoorbeeld door een onvoltooide inschrijving, worden altijd verwijderd {term} nadat ze aangemaakt zijn. Ze staan niet in je ledenlijst.', { term: formatDataRetentionMonths(DATA_RETENTION_UNREGISTERED_MEMBER_MONTHS) }) }}
+                {{ $t('Elke inschrijving krijgt een eigen geanonimiseerd lid, zodat de aantallen per groep blijven kloppen. Documenten en aansluitingen gaan mee met de inschrijving.') }}
+            </p>
+            <p class="style-description-small">
+                {{ $t('Leden die nooit ingeschreven waren, bijvoorbeeld door een onvoltooide inschrijving, worden altijd verwijderd {term} nadat ze aangemaakt zijn, of geanonimiseerd als ze een aansluiting of document hebben. Ze staan niet in je ledenlijst.', { term: formatDataRetentionMonths(DATA_RETENTION_UNREGISTERED_MEMBER_MONTHS) }) }}
             </p>
 
             <hr>
@@ -97,11 +90,9 @@ import { computed, ref } from 'vue';
 
 import { useFreshAction } from '#auth/useFreshAction.ts';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
-import STErrorsInput from '#errors/STErrorsInput.vue';
 import { useErrors } from '#errors/useErrors.ts';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import { useContext } from '#hooks/useContext.ts';
-import Checkbox from '#inputs/Checkbox.vue';
 import STInputBox from '#inputs/STInputBox.vue';
 import STList from '#layout/STList.vue';
 import SaveView from '#navigation/SaveView.vue';
@@ -131,26 +122,11 @@ const saving = ref(false);
 
 const canSetMembers = computed(() => canSetDataRetentionTerm(DataRetentionKey.Members, level.value, STAMHOOFD.userMode, retentionContext.value));
 
-function useTerm(key: string) {
-    return computed({
-        get: () => editor.getOwnTerm(key),
-        set: (months: number | null) => editor.setOwnTerm(key, months),
-    });
-}
-
 const anonymizeMonths = computed({
     get: () => editor.getOwnTerm(DataRetentionKey.Members) ?? 60,
     set: (months: number) => editor.setOwnTerm(DataRetentionKey.Members, months),
 });
 const anonymizeTerm = computed(() => editor.getTerm(DataRetentionKey.Members, retentionContext.value));
-
-const deleteMonths = useTerm(DataRetentionKey.MemberDeletion);
-const deleteEnabled = computed({
-    get: () => deleteMonths.value !== null,
-    set: (enabled: boolean) => {
-        deleteMonths.value = enabled ? Math.max(anonymizeTerm.value ?? 0, 120) : null;
-    },
-});
 
 const memberFields = Object.values(DataRetentionMemberField).map(field => ({
     key: getDataRetentionMemberFieldKey(field),

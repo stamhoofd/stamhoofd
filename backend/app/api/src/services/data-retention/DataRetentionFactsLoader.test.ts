@@ -1,6 +1,8 @@
 import type { Organization } from '@stamhoofd/models';
 import {
     BalanceItemFactory,
+    Document,
+    DocumentTemplateFactory,
     GroupFactory,
     Member,
     MemberFactory,
@@ -15,6 +17,7 @@ import {
 } from '@stamhoofd/models';
 import {
     CartItem,
+    DocumentStatus,
     Permissions,
     Product,
     ProductDateRange,
@@ -56,6 +59,15 @@ async function createMembership(
     membership.locked = options.locked ?? false;
     membership.deletedAt = options.deletedAt ?? null;
     await membership.save();
+}
+
+async function createDocument(member: Member, organization: Organization, status: DocumentStatus) {
+    const document = new Document();
+    document.organizationId = organization.id;
+    document.templateId = (await new DocumentTemplateFactory({ groups: [] }).create()).id;
+    document.memberId = member.id;
+    document.status = status;
+    await document.save();
 }
 
 describe('DataRetentionFactsLoader', () => {
@@ -184,6 +196,17 @@ describe('DataRetentionFactsLoader', () => {
 
             const facts = await loadMember(member);
             expect(facts.memberships.map((m) => m.isCharged).sort()).toEqual([false, true]);
+        });
+
+        test('Deleted documents are left out', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const withDocument = await new MemberFactory({ organization }).create();
+            const withDeletedDocument = await new MemberFactory({ organization }).create();
+            await createDocument(withDocument, organization, DocumentStatus.Published);
+            await createDocument(withDeletedDocument, organization, DocumentStatus.Deleted);
+
+            expect((await loadMember(withDocument)).hasDocument).toBe(true);
+            expect((await loadMember(withDeletedDocument)).hasDocument).toBe(false);
         });
 
         test('Only a responsibility that did not end yet is active', async () => {
