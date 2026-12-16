@@ -152,10 +152,36 @@ const MINIMUM_MONTHS: Partial<Record<DataRetentionKey, number>> = {
 };
 
 /**
+ * In userMode platform, members and registrations are anonymized at the earliest a year after the end of the last
+ * registration: the Metabase statistics of a working year only freeze once it is locked.
+ */
+const PLATFORM_ANONYMIZE_MINIMUM_MONTHS = 12;
+
+/**
  * The shortest term the server accepts for a key, or null without a minimum.
  */
-export function getDataRetentionMinimumMonths(key: DataRetentionKey): number | null {
-    return MINIMUM_MONTHS[key] ?? null;
+export function getDataRetentionMinimumMonths(key: string): number | null {
+    const minimum = isStaticKey(key) ? MINIMUM_MONTHS[key] : undefined;
+    if (minimum !== undefined) {
+        return minimum;
+    }
+    if (STAMHOOFD.userMode === 'platform' && isAnonymizeTermKey(key)) {
+        return PLATFORM_ANONYMIZE_MINIMUM_MONTHS;
+    }
+    return null;
+}
+
+/**
+ * Terms that anonymize members or registrations. Invitations are deleted, so they are not one of them.
+ */
+function isAnonymizeTermKey(key: string): boolean {
+    return (
+        key === (DataRetentionKey.Members as string) ||
+        key === (DataRetentionKey.Registrations as string) ||
+        key === (DataRetentionKey.Events as string) ||
+        key === (DataRetentionKey.WaitingLists as string) ||
+        key.startsWith(EVENT_TYPE_PREFIX)
+    );
 }
 
 const STATIC_PARENTS: Partial<Record<DataRetentionKey, DataRetentionKey>> = {
@@ -736,8 +762,8 @@ function validateDataRetentionTerm(
         });
     }
 
-    const minimum = isStaticKey(key) ? MINIMUM_MONTHS[key] : undefined;
-    if (minimum !== undefined && months < minimum) {
+    const minimum = getDataRetentionMinimumMonths(key);
+    if (minimum !== null && months < minimum) {
         return new SimpleError({
             code: 'invalid_field',
             field: key,

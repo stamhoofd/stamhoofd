@@ -120,6 +120,11 @@ export enum DataRetentionHoldReason {
      */
     UnchargedMembership = 'UnchargedMembership',
     /**
+     * userMode platform: a registration in a working year that is not locked yet. The Metabase statistics of a working
+     * year only freeze once it is locked, so anonymizing earlier would change them. A member waits for all its working years.
+     */
+    PeriodNotLocked = 'PeriodNotLocked',
+    /**
      * Accounts: deleted only after the member is anonymized or deleted, which unlinks the account.
      */
     LinkedMember = 'LinkedMember',
@@ -422,6 +427,10 @@ export function getDataRetentionHoldReasonName(
         // Orders are only held by an open balance
         return $t('Bestellingen met een openstaand bedrag');
     }
+    if (objectType === DataRetentionObjectType.Registration) {
+        // Registrations are only held until their working year is locked
+        return $t('Inschrijvingen in een werkjaar dat nog niet afgesloten is');
+    }
     if (objectType === DataRetentionObjectType.User) {
         switch (reason) {
             case DataRetentionHoldReason.AdminAccount:
@@ -443,6 +452,8 @@ export function getDataRetentionHoldReasonName(
             return $t('Leden met een openstaand bedrag');
         case DataRetentionHoldReason.UnchargedMembership:
             return $t('Leden met een aansluiting die nog aangerekend moet worden');
+        case DataRetentionHoldReason.PeriodNotLocked:
+            return $t('Leden met een inschrijving in een werkjaar dat nog niet afgesloten is');
         case DataRetentionHoldReason.LinkedMember:
             return $t('Accounts gekoppeld aan een lid');
     }

@@ -343,6 +343,26 @@ describe('DataRetention', () => {
             ).toEqual([]);
         });
 
+        test('In userMode platform, members and registrations are kept at least a year, invitations not', () => {
+            const eventType = getDataRetentionEventTypeKey('camp');
+            const terms = {
+                [DataRetentionKey.Members]: 11,
+                [DataRetentionKey.Registrations]: 11,
+                [DataRetentionKey.Events]: 11,
+                [DataRetentionKey.WaitingLists]: 11,
+                [eventType]: 11,
+                [DataRetentionKey.Invitations]: 1,
+            };
+            const keys = Object.keys(terms);
+            expect(validate(keys, terms).map(e => e.field).sort()).toEqual(
+                [DataRetentionKey.Members, DataRetentionKey.Registrations, DataRetentionKey.Events, DataRetentionKey.WaitingLists, eventType].sort(),
+            );
+            expect(validate([DataRetentionKey.Members], { [DataRetentionKey.Members]: 12 })).toEqual([]);
+
+            TestUtils.setEnvironment('userMode', 'organization');
+            expect(validate(keys, terms)).toEqual([]);
+        });
+
         test('Types of audit logs have their own key, set by both levels, except the types that are kept for a fixed term', () => {
             const context = buildContext();
             TestUtils.setEnvironment('userMode', 'platform');

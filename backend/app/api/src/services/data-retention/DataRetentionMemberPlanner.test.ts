@@ -81,6 +81,7 @@ function input(
         getRegistrationRecordCategories: () => ({ categories: registrationRecordCategories, lookup }),
         getGroupRecordsConfiguration: () => OrganizationRecordsConfiguration.create({}),
         getRegistrationTermKey: () => DataRetentionKey.Registrations,
+        isPeriodLocked: () => true,
         isExistingRecord: () => true,
         executeAt,
         now,
@@ -514,6 +515,27 @@ describe('selectMemberDecisionsToRecord', () => {
         );
         expect(selectMemberDecisionsToRecord(charged, executeAt).map((d) => [d.action, d.heldBy])).toEqual([
             [DataRetentionAction.Anonymize, []],
+        ]);
+    });
+
+    test('A registration in a working year that is not locked holds anonymizing it and its member, but not deleting an incomplete one', () => {
+        const decisions = due(
+            planMember(
+                facts({
+                    incompleteRegistrations: [
+                        { id: 'incomplete', groupId: 'group', organizationId: 'organization', createdAt: new Date('2020-01-01'), answerIds: [] },
+                    ],
+                }),
+                input(
+                    { [DataRetentionKey.Members]: 24, [DataRetentionKey.Registrations]: 24 },
+                    { isPeriodLocked: (periodId) => periodId !== 'period' },
+                ),
+            ),
+        );
+        expect(decisions.map((d) => [d.objectType, d.action, d.heldBy])).toEqual([
+            [DataRetentionObjectType.Registration, DataRetentionAction.Anonymize, [DataRetentionHoldReason.PeriodNotLocked]],
+            [DataRetentionObjectType.Registration, DataRetentionAction.Delete, []],
+            [DataRetentionObjectType.Member, DataRetentionAction.Anonymize, [DataRetentionHoldReason.PeriodNotLocked]],
         ]);
     });
 

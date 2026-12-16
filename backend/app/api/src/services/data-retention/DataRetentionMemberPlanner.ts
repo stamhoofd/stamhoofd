@@ -1,5 +1,5 @@
 import type { DataRetentionPlannedItem } from '@stamhoofd/models';
-import { Event, Group, Member, Organization, Platform, Registration } from '@stamhoofd/models';
+import { Event, Group, Member, Organization, Platform, Registration, RegistrationPeriod } from '@stamhoofd/models';
 import type {
     DataRetentionContext,
     DataRetentionTermLookup,
@@ -90,6 +90,10 @@ export type MemberPlanInput = {
      * Whether a question still exists anywhere (DataRetentionExistingRecords).
      */
     isExistingRecord: (recordId: string) => boolean;
+    /**
+     * Whether the working year is locked. Always true in userMode organization: see DataRetentionHoldReason.PeriodNotLocked.
+     */
+    isPeriodLocked: (periodId: string) => boolean;
     executeAt: Date;
     now: Date;
 };
@@ -189,6 +193,7 @@ export function planMember(
         registration: { id: string; groupId: string },
         startAt: Date,
         action: DataRetentionAction,
+        getHolds: () => DataRetentionHoldReason[],
     ) => {
         const key = input.getRegistrationTermKey(registration.groupId);
         decide(
@@ -203,14 +208,17 @@ export function planMember(
                 termMonths: getDataRetentionTerm(key, input.lookup, input.context),
                 startAt,
             },
-            () => [],
+            getHolds,
         );
     };
     for (const registration of facts.registrations) {
-        planRegistration(registration, registration.endDate, DataRetentionAction.Anonymize);
+        planRegistration(registration, registration.endDate, DataRetentionAction.Anonymize, () =>
+            input.isPeriodLocked(registration.periodId) ? [] : [DataRetentionHoldReason.PeriodNotLocked],
+        );
     }
     for (const registration of facts.incompleteRegistrations) {
-        planRegistration(registration, registration.createdAt, DataRetentionAction.Delete);
+        // Counts in no group, so it never changes the statistics
+        planRegistration(registration, registration.createdAt, DataRetentionAction.Delete, () => []);
     }
 
     decide(
@@ -223,7 +231,12 @@ export function planMember(
             termMonths: getDataRetentionTerm(DataRetentionKey.Members, input.lookup, input.context),
             startAt: memberStart,
         },
-        () => getMemberHolds(facts, input.now),
+        () => [
+            ...getMemberHolds(facts, input.now),
+            ...(facts.registrations.some((registration) => !input.isPeriodLocked(registration.periodId))
+                ? [DataRetentionHoldReason.PeriodNotLocked]
+                : []),
+        ],
     );
 
     // Faster erasing is never held: a running registration that asks for the data keeps the term from starting
@@ -475,6 +488,10 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
      */
     private readonly eventTypeIds = new Map<string, string | null>();
     private readonly organizations = new Map<string, Organization | null>();
+    /**
+     * Whether each working year is locked. Only loaded in userMode platform.
+     */
+    private readonly lockedPeriods = new Map<string, boolean>();
     private readonly recordsConfigurations = new Map<string, OrganizationRecordsConfiguration | null>();
     /**
      * Loaded once per planner, when the first member is planned: every tick of the cron loads it again,
@@ -675,6 +692,9 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
             },
             getGroupRecordsConfiguration: (groupId) => this.getGroupRecordsConfiguration(groupId),
             getRegistrationTermKey: (groupId) => this.getRegistrationTermKey(groupId, context),
+            // A working year that no longer exists cannot be locked anymore, so it holds nothing
+            isPeriodLocked: (periodId) =>
+                STAMHOOFD.userMode !== 'platform' || (this.lockedPeriods.get(periodId) ?? true),
             executeAt,
             now,
         };
@@ -737,6 +757,17 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
             for (const id of groupIds) {
                 const event = events.find((e) => e.groupId === id);
                 this.eventTypeIds.set(id, event ? event.typeId : null);
+            }
+        }
+
+        if (STAMHOOFD.userMode === 'platform') {
+            const periodIds = [
+                ...new Set(factsList.flatMap((facts) => facts.registrations.map((r) => r.periodId))),
+            ].filter((id) => !this.lockedPeriods.has(id));
+            if (periodIds.length > 0) {
+                for (const period of await RegistrationPeriod.select('id', 'locked').where('id', periodIds).fetch()) {
+                    this.lockedPeriods.set(period.id, period.locked);
+                }
             }
         }
 

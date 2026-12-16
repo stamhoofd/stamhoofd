@@ -20,6 +20,7 @@ import {
     InvoicedBalanceItem,
     InvoiceNumberCounter,
     Member as MemberModel,
+    RegistrationPeriod as RegistrationPeriodModel,
     MemberFactory,
     MemberResponsibilityRecordFactory,
     Order,
@@ -113,12 +114,16 @@ async function createMember(name: string, registrationEnd = lastRegistrationEnd)
     return member;
 }
 
-async function register(member: Member, endDate: Date) {
+/**
+ * In userMode platform, registrations are only anonymized once their working year is locked: pass locked false to test that.
+ */
+async function register(member: Member, endDate: Date, { locked = true }: { locked?: boolean } = {}) {
     const group = await new GroupFactory({ organization: organizations.get(member.id)! }).create();
     const registration = await new RegistrationFactory({ member, group }).create();
     registration.registeredAt = endDate;
     registration.endDate = endDate;
     await registration.save();
+    await RegistrationPeriodModel.update().set('locked', locked).where('id', registration.periodId).update();
     return registration;
 }
 
@@ -260,6 +265,26 @@ describe('DataRetentionPlanRunner', () => {
         await DataRetentionRun.delete();
         await DataRetentionPlan.delete();
         await DataRetentionPolicy.delete();
+    });
+
+    test('In userMode platform, a member is only anonymized once all its working years with a registration are locked', async () => {
+        await setFlags(['data-retention', 'data-retention-execute']);
+        const member = await createMember('Werkjaar');
+        const [registration] = await Registration.select().where('memberId', member.id).fetch();
+        await RegistrationPeriodModel.update().set('locked', false).where('id', registration.periodId).update();
+
+        await run(january);
+        const plan = await getPlan(januaryPeriodStart);
+        expect((await getItem(plan.id, member.id))?.heldBy).toEqual([DataRetentionHoldReason.PeriodNotLocked]);
+
+        // Locking the working year lets the next plan anonymize the member
+        await RegistrationPeriodModel.update().set('locked', true).where('id', registration.periodId).update();
+        await run(february);
+        expect((await MemberModel.getByID(member.id))!.anonymizedAt).toBeNull();
+        const februaryPlan = await getPlan(new Date('2027-01-31T23:00:00.000Z'));
+        const item = await getItem(februaryPlan.id, member.id);
+        expect(item?.action).toBe(DataRetentionAction.Anonymize);
+        expect(item?.heldBy ?? []).toEqual([]);
     });
 
     test('Records the plan, emails the main administrators without names, and only executes what is still due', async () => {
@@ -1058,6 +1083,22 @@ describe('DataRetentionPlanRunner', () => {
             platform.membershipOrganizationId = previousMembershipOrganizationId;
             await platform.save();
         }
+    });
+
+    test('In userMode organization, a working year that is not locked holds nothing', async () => {
+        TestUtils.setEnvironment('userMode', 'organization');
+        await setFlags(['data-retention']);
+        const organization = await new OrganizationFactory({}).create();
+        organization.privateMeta.featureFlags = ['data-retention'];
+        await organization.save();
+        const member = await new MemberFactory({ organization }).create();
+        organizations.set(member.id, organization);
+        await register(member, lastRegistrationEnd, { locked: false });
+
+        await run(january);
+        const item = await getItem((await getOrganizationPlan(organization.id)).id, member.id);
+        expect(item?.action).toBe(DataRetentionAction.Anonymize);
+        expect(item?.heldBy ?? []).toEqual([]);
     });
 
     test('In userMode organization, what Stamhoofd itself charges or collects is never planned', async () => {
