@@ -285,6 +285,18 @@ describe('Endpoint.DataRetentionPlan', () => {
     test('Recalculating runs in the background and sets when the plan was last checked', async () => {
         const token = await initPlatformAdmin();
         await createPlan();
+
+        // Keeps the recalculation running until the status was checked
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const recalculate = DataRetentionPlanService.recalculate.bind(DataRetentionPlanService);
+        const spy = vi.spyOn(DataRetentionPlanService, 'recalculate').mockImplementation(async (plan, now) => {
+            await released;
+            await recalculate(plan, now);
+        });
+
         const summary = await call(
             recalculateEndpoint,
             'POST',
@@ -295,7 +307,9 @@ describe('Endpoint.DataRetentionPlan', () => {
         expect(summary.recalculatedAt).toBeNull();
         expect((await call(statusEndpoint, 'GET', '/data-retention/plan/status', token)).recalculating).toBe(true);
 
+        release();
         await QueueHandler.awaitAll();
+        spy.mockRestore();
 
         expect((await call(statusEndpoint, 'GET', '/data-retention/plan/status', token)).recalculating).toBe(false);
         const after = await call(getEndpoint, 'GET', '/data-retention/plan', token);

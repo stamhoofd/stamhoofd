@@ -26,7 +26,7 @@ import {
     parseDataRetentionAuditLogTypeKey,
 } from '@stamhoofd/structures';
 
-import { loadEnabledOrganizationIds } from './DataRetentionMemberPlanner.js';
+import type { DataRetentionPlannerSources } from './DataRetentionPlannerSources.js';
 import type { DataRetentionDecision, DataRetentionObjectPlanner } from './DataRetentionPlanner.js';
 import { DataRetentionTerms } from './DataRetentionTerms.js';
 
@@ -116,11 +116,8 @@ export class DataRetentionAuditLogPlanner implements DataRetentionObjectPlanner 
         private readonly organizationIds: string[] | undefined,
     ) {}
 
-    static async create(): Promise<DataRetentionAuditLogPlanner> {
-        return new DataRetentionAuditLogPlanner(
-            await DataRetentionTerms.load(),
-            STAMHOOFD.userMode === 'organization' ? await loadEnabledOrganizationIds() : undefined,
-        );
+    static create(sources: DataRetentionPlannerSources): DataRetentionAuditLogPlanner {
+        return new DataRetentionAuditLogPlanner(sources.terms, sources.organizationIds);
     }
 
     /**

@@ -25,6 +25,7 @@ import { DataRetentionMemberPlanner } from './DataRetentionMemberPlanner.js';
 import { DataRetentionOrderPlanner } from './DataRetentionOrderPlanner.js';
 import { DataRetentionPaymentPlanner } from './DataRetentionPaymentPlanner.js';
 import type { DataRetentionObjectPlanner } from './DataRetentionPlanner.js';
+import { DataRetentionPlannerSources } from './DataRetentionPlannerSources.js';
 import { getDecisionMatchKey, recheckPlannedItem } from './DataRetentionPlanner.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -35,15 +36,16 @@ const RECHECK_BATCH_SIZE = 200;
  * Every type of data in the plan. A new type of data adds its planner here.
  */
 export async function createDataRetentionPlanners(): Promise<DataRetentionObjectPlanner[]> {
+    const sources = await DataRetentionPlannerSources.load();
     return [
-        await DataRetentionMemberPlanner.create(),
-        await DataRetentionInvitationPlanner.create(),
-        await DataRetentionOrderPlanner.create(),
-        await DataRetentionDocumentPlanner.create(),
-        await DataRetentionEmailPlanner.create(),
-        await DataRetentionAccountPlanner.create(),
-        await DataRetentionPaymentPlanner.create(),
-        await DataRetentionAuditLogPlanner.create(),
+        DataRetentionMemberPlanner.create(sources),
+        DataRetentionInvitationPlanner.create(sources),
+        DataRetentionOrderPlanner.create(sources),
+        DataRetentionDocumentPlanner.create(sources),
+        DataRetentionEmailPlanner.create(sources),
+        DataRetentionAccountPlanner.create(sources),
+        DataRetentionPaymentPlanner.create(sources),
+        DataRetentionAuditLogPlanner.create(sources),
     ];
 }
 

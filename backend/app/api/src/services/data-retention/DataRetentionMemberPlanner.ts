@@ -1,5 +1,5 @@
 import type { DataRetentionPlannedItem } from '@stamhoofd/models';
-import { Event, Group, Member, Organization, Platform, Registration, RegistrationPeriod } from '@stamhoofd/models';
+import { Event, Group, Member, Organization, Registration, RegistrationPeriod } from '@stamhoofd/models';
 import type {
     DataRetentionContext,
     DataRetentionTermLookup,
@@ -9,7 +9,6 @@ import type {
 import {
     addDataRetentionMonths,
     buildDataRetentionContext,
-    DATA_RETENTION_FEATURE_FLAG,
     DATA_RETENTION_UNREGISTERED_MEMBER_MONTHS,
     DataRetentionAction,
     DataRetentionHoldReason,
@@ -32,11 +31,11 @@ import {
 } from '@stamhoofd/structures';
 
 import type { MemberRetentionFacts } from './DataRetentionFactsLoader.js';
-import { DataRetentionExistingRecords } from './DataRetentionExistingRecords.js';
 import { DataRetentionFactsLoader } from './DataRetentionFactsLoader.js';
 import { DataRetentionMemberAnonymizer } from './DataRetentionMemberAnonymizer.js';
 import { DataRetentionMemberDeleter } from './DataRetentionMemberDeleter.js';
 import { DataRetentionMemberFieldEraser } from './DataRetentionMemberFieldEraser.js';
+import type { DataRetentionPlannerSources } from './DataRetentionPlannerSources.js';
 import { hasMemberFieldData } from './DataRetentionMemberFields.js';
 import type { DataRetentionMemberData } from './DataRetentionMemberTermStart.js';
 import {
@@ -493,14 +492,10 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
      */
     private readonly lockedPeriods = new Map<string, boolean>();
     private readonly recordsConfigurations = new Map<string, OrganizationRecordsConfiguration | null>();
-    /**
-     * Loaded once per planner, when the first member is planned: every tick of the cron loads it again,
-     * so a question that was added since is never seen as deleted.
-     */
-    private existingRecords: DataRetentionExistingRecords | null = null;
 
     private constructor(
         private readonly loader: DataRetentionFactsLoader,
+        private readonly sources: DataRetentionPlannerSources,
         private readonly terms: DataRetentionTerms,
         private readonly platform: PlatformStruct,
         /**
@@ -509,13 +504,13 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
         private readonly organizationIds: string[] | undefined,
     ) {}
 
-    static async create(): Promise<DataRetentionMemberPlanner> {
-        const terms = await DataRetentionTerms.load();
+    static create(sources: DataRetentionPlannerSources): DataRetentionMemberPlanner {
         return new DataRetentionMemberPlanner(
-            await DataRetentionFactsLoader.create({ reviewDates: terms.hasReviewedTerms }),
-            terms,
-            await Platform.getSharedStruct(),
-            STAMHOOFD.userMode === 'organization' ? await loadEnabledOrganizationIds() : undefined,
+            DataRetentionFactsLoader.create({ periods: sources.periods, reviewDates: sources.terms.hasReviewedTerms }),
+            sources,
+            sources.terms,
+            sources.platform,
+            sources.organizationIds,
         );
     }
 
@@ -603,8 +598,7 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
         now: Date,
     ): Promise<Map<string, DataRetentionDecision[]>> {
         await this.loadGroupsAndOrganizations(factsList);
-        this.existingRecords ??= await DataRetentionExistingRecords.load();
-        const existingRecords = this.existingRecords;
+        const existingRecords = await this.sources.getExistingRecords();
 
         const byMember = new Map<string, DataRetentionDecision[]>();
         for (const facts of factsList) {
@@ -878,16 +872,4 @@ function getMemberPlanOrganizationId(facts: MemberRetentionFacts): string | null
         return null;
     }
     return facts.organizationId ?? undefined;
-}
-
-/**
- * In userMode organization, data retention only runs for organizations that turned it on.
- */
-export async function loadEnabledOrganizationIds(): Promise<string[]> {
-    const organizations = await Organization.select('id', 'privateMeta').fetch();
-    return organizations
-        .filter((organization) =>
-            organization.privateMeta.featureFlags.includes(DATA_RETENTION_FEATURE_FLAG),
-        )
-        .map((organization) => organization.id);
 }

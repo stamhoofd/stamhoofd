@@ -17,7 +17,7 @@ import { DeletionLogService } from '../DeletionLogService.js';
 import { UserAccountService } from '../UserAccountService.js';
 import type { AccountRetentionFacts } from './DataRetentionFactsLoader.js';
 import { DataRetentionFactsLoader } from './DataRetentionFactsLoader.js';
-import { loadEnabledOrganizationIds } from './DataRetentionMemberPlanner.js';
+import type { DataRetentionPlannerSources } from './DataRetentionPlannerSources.js';
 import type { DataRetentionDecision, DataRetentionObjectPlanner } from './DataRetentionPlanner.js';
 import { isDecisionDue } from './DataRetentionPlanner.js';
 import { DataRetentionTerms } from './DataRetentionTerms.js';
@@ -97,11 +97,11 @@ export class DataRetentionAccountPlanner implements DataRetentionObjectPlanner {
         private readonly organizationIds: string[] | undefined,
     ) {}
 
-    static async create(): Promise<DataRetentionAccountPlanner> {
+    static create(sources: DataRetentionPlannerSources): DataRetentionAccountPlanner {
         return new DataRetentionAccountPlanner(
-            await DataRetentionFactsLoader.create(),
-            await DataRetentionTerms.load(),
-            STAMHOOFD.userMode === 'organization' ? await loadEnabledOrganizationIds() : undefined,
+            DataRetentionFactsLoader.create({ periods: sources.periods }),
+            sources.terms,
+            sources.organizationIds,
         );
     }
 

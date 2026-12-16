@@ -24,9 +24,8 @@ import {
 } from '@stamhoofd/structures';
 
 import type { OrderRetentionFacts } from './DataRetentionFactsLoader.js';
-import { DataRetentionExistingRecords } from './DataRetentionExistingRecords.js';
 import { DataRetentionFactsLoader } from './DataRetentionFactsLoader.js';
-import { loadEnabledOrganizationIds } from './DataRetentionMemberPlanner.js';
+import type { DataRetentionPlannerSources } from './DataRetentionPlannerSources.js';
 import {
     DataRetentionOrderAnonymizer,
     getOrderAnswerIds,
@@ -188,13 +187,10 @@ export class DataRetentionOrderPlanner implements DataRetentionObjectPlanner {
     readonly objectTypes = [DataRetentionObjectType.Order];
 
     private readonly webshops = new Map<string, DataRetentionWebshopEntry | null>();
-    /**
-     * Loaded once per planner, see DataRetentionMemberPlanner.
-     */
-    private existingRecords: DataRetentionExistingRecords | null = null;
 
     private constructor(
         private readonly loader: DataRetentionFactsLoader,
+        private readonly sources: DataRetentionPlannerSources,
         private readonly terms: DataRetentionTerms,
         /**
          * In userMode organization, only organizations that turned data retention on. Undefined for all orders.
@@ -202,11 +198,12 @@ export class DataRetentionOrderPlanner implements DataRetentionObjectPlanner {
         private readonly organizationIds: string[] | undefined,
     ) {}
 
-    static async create(): Promise<DataRetentionOrderPlanner> {
+    static create(sources: DataRetentionPlannerSources): DataRetentionOrderPlanner {
         return new DataRetentionOrderPlanner(
-            await DataRetentionFactsLoader.create(),
-            await DataRetentionTerms.load(),
-            STAMHOOFD.userMode === 'organization' ? await loadEnabledOrganizationIds() : undefined,
+            DataRetentionFactsLoader.create({ periods: sources.periods }),
+            sources,
+            sources.terms,
+            sources.organizationIds,
         );
     }
 
@@ -254,8 +251,7 @@ export class DataRetentionOrderPlanner implements DataRetentionObjectPlanner {
         now: Date,
     ): Promise<Map<string, DataRetentionDecision[]>> {
         await this.loadWebshops(factsList.map((facts) => facts.webshopId));
-        this.existingRecords ??= await DataRetentionExistingRecords.load();
-        const existingRecords = this.existingRecords;
+        const existingRecords = await this.sources.getExistingRecords();
 
         const byOrder = new Map<string, DataRetentionDecision[]>();
         for (const facts of factsList) {

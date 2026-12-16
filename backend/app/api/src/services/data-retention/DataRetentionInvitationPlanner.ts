@@ -11,7 +11,7 @@ import {
     getDataRetentionTerm,
 } from '@stamhoofd/structures';
 
-import { loadEnabledOrganizationIds } from './DataRetentionMemberPlanner.js';
+import type { DataRetentionPlannerSources } from './DataRetentionPlannerSources.js';
 import type { DataRetentionDecision, DataRetentionObjectPlanner } from './DataRetentionPlanner.js';
 import { isDecisionDue } from './DataRetentionPlanner.js';
 import { DataRetentionTerms } from './DataRetentionTerms.js';
@@ -57,11 +57,8 @@ export class DataRetentionInvitationPlanner implements DataRetentionObjectPlanne
         private readonly organizationIds: string[] | undefined,
     ) {}
 
-    static async create(): Promise<DataRetentionInvitationPlanner> {
-        return new DataRetentionInvitationPlanner(
-            await DataRetentionTerms.load(),
-            STAMHOOFD.userMode === 'organization' ? await loadEnabledOrganizationIds() : undefined,
-        );
+    static create(sources: DataRetentionPlannerSources): DataRetentionInvitationPlanner {
+        return new DataRetentionInvitationPlanner(sources.terms, sources.organizationIds);
     }
 
     async planBatch(

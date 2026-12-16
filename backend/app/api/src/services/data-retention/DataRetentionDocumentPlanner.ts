@@ -14,7 +14,7 @@ import { Formatter } from '@stamhoofd/utility';
 
 import { AuditLogService } from '../AuditLogService.js';
 import { DeletionLogService } from '../DeletionLogService.js';
-import { loadEnabledOrganizationIds } from './DataRetentionMemberPlanner.js';
+import type { DataRetentionPlannerSources } from './DataRetentionPlannerSources.js';
 import type { DataRetentionDecision, DataRetentionObjectPlanner } from './DataRetentionPlanner.js';
 import { isDecisionDue } from './DataRetentionPlanner.js';
 import { DataRetentionTerms } from './DataRetentionTerms.js';
@@ -83,11 +83,8 @@ export class DataRetentionDocumentPlanner implements DataRetentionObjectPlanner 
         private readonly organizationIds: string[] | undefined,
     ) {}
 
-    static async create(): Promise<DataRetentionDocumentPlanner> {
-        return new DataRetentionDocumentPlanner(
-            await DataRetentionTerms.load(),
-            STAMHOOFD.userMode === 'organization' ? await loadEnabledOrganizationIds() : undefined,
-        );
+    static create(sources: DataRetentionPlannerSources): DataRetentionDocumentPlanner {
+        return new DataRetentionDocumentPlanner(sources.terms, sources.organizationIds);
     }
 
     /**

@@ -1,7 +1,7 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { Email } from '@stamhoofd/email';
 import type { DataRetentionPlannedItem } from '@stamhoofd/models';
-import { BalanceItem, BalanceItemPayment, DataRetentionPlan, Payment, Platform } from '@stamhoofd/models';
+import { BalanceItem, BalanceItemPayment, DataRetentionPlan, Payment } from '@stamhoofd/models';
 import { SQL, SQLOrderBy, SQLWhereExists, SQLWhereSign } from '@stamhoofd/node-sql';
 import type { DataRetentionTermLookup } from '@stamhoofd/structures';
 import {
@@ -18,7 +18,7 @@ import {
 } from '@stamhoofd/structures';
 
 import { TenantContext } from '../../helpers/TenantContext.js';
-import { loadEnabledOrganizationIds } from './DataRetentionMemberPlanner.js';
+import type { DataRetentionPlannerSources } from './DataRetentionPlannerSources.js';
 import type { LoadedPaymentGroup, PaymentGroupFacts, PaymentGroupPart } from './DataRetentionPaymentGroupLoader.js';
 import { DataRetentionPaymentGroupLoader } from './DataRetentionPaymentGroupLoader.js';
 import { DataRetentionPaymentDeleter } from './DataRetentionPaymentDeleter.js';
@@ -29,7 +29,6 @@ import type {
     DataRetentionStatistic,
 } from './DataRetentionPlanner.js';
 import { isDecisionDue } from './DataRetentionPlanner.js';
-import { DataRetentionTerms } from './DataRetentionTerms.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -219,12 +218,10 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
         private readonly countOnly: boolean,
     ) {}
 
-    static async create(): Promise<DataRetentionPaymentPlanner> {
-        const terms = await DataRetentionTerms.load();
-        const platform = await Platform.getSharedStruct();
+    static create(sources: DataRetentionPlannerSources): DataRetentionPaymentPlanner {
+        const { terms, platform } = sources;
         const membershipOrganizationId = platform.membershipOrganizationId;
-        const enabled =
-            STAMHOOFD.userMode === 'organization' ? new Set(await loadEnabledOrganizationIds()) : null;
+        const enabled = sources.organizationIds ? new Set(sources.organizationIds) : null;
 
         const levels: PaymentGroupLevels = {
             getLevel(organizationId) {

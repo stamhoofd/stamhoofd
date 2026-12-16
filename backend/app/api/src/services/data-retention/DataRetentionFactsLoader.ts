@@ -6,7 +6,6 @@ import {
     MemberResponsibilityRecord,
     Order,
     Registration,
-    RegistrationPeriod,
     User,
 } from '@stamhoofd/models';
 import { Database } from '@stamhoofd/node-database';
@@ -23,6 +22,7 @@ import type { ReviewTimeType } from '@stamhoofd/structures';
 import { BalanceItemStatus, DocumentStatus } from '@stamhoofd/structures';
 
 import { getOrderAnswerIds } from './DataRetentionOrderAnonymizer.js';
+import type { DataRetentionPeriods } from './DataRetentionPlannerSources.js';
 
 export type MemberRetentionFacts = {
     id: string;
@@ -150,7 +150,7 @@ export class DataRetentionFactsLoader {
     private readonly groupEndDates = new Map<string, Date | null>();
 
     private constructor(
-        private readonly periods: Map<string, { startDate: Date; endDate: Date }>,
+        private readonly periods: DataRetentionPeriods,
         private readonly reviewDates: boolean,
     ) {}
 
@@ -158,11 +158,7 @@ export class DataRetentionFactsLoader {
      * reviewDates: also load when members checked their data, for terms after last checked. Reads the answers of every
      * member, so only when such a term exists.
      */
-    static async create({ reviewDates = false }: { reviewDates?: boolean } = {}): Promise<DataRetentionFactsLoader> {
-        const periods = new Map<string, { startDate: Date; endDate: Date }>();
-        for (const period of await RegistrationPeriod.select('id', 'startDate', 'endDate').fetch()) {
-            periods.set(period.id, { startDate: period.startDate, endDate: period.endDate });
-        }
+    static create({ periods, reviewDates = false }: { periods: DataRetentionPeriods; reviewDates?: boolean }): DataRetentionFactsLoader {
         return new DataRetentionFactsLoader(periods, reviewDates);
     }
 

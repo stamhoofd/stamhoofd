@@ -30,6 +30,7 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { v4 as uuidv4 } from 'uuid';
 
 import { DataRetentionFactsLoader } from './DataRetentionFactsLoader.js';
+import { DataRetentionPlannerSources } from './DataRetentionPlannerSources.js';
 
 const longAgo = new Date('2018-08-31T00:00:00.000Z');
 const later = new Date('2019-06-30T00:00:00.000Z');
@@ -38,8 +39,13 @@ function addDays(date: Date, days: number) {
     return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
 }
 
+async function createLoader({ reviewDates = false }: { reviewDates?: boolean } = {}) {
+    const { periods } = await DataRetentionPlannerSources.load();
+    return DataRetentionFactsLoader.create({ periods, reviewDates });
+}
+
 async function loadMember(member: Member) {
-    const loader = await DataRetentionFactsLoader.create();
+    const loader = await createLoader();
     const [facts] = await loader.loadMembersByIds([member.id], new Date());
     return facts;
 }
@@ -91,7 +97,7 @@ describe('DataRetentionFactsLoader', () => {
             registration.recordAnswers.set('checked', checked);
             await registration.save();
 
-            const loader = await DataRetentionFactsLoader.create({ reviewDates: true });
+            const loader = await createLoader({ reviewDates: true });
             const [facts] = await loader.loadMembersByIds([member.id], new Date());
             expect(facts.reviewTimes).toEqual(new Map([['details', checkedAt]]));
             expect(facts.answerReviewDates).toEqual(new Map([['checked', checkedAt], ['changed', changedAt]]));
@@ -274,7 +280,7 @@ describe('DataRetentionFactsLoader', () => {
                 await new MemberFactory({ organization }).create(),
                 await new MemberFactory({ organization }).create(),
             ];
-            const loader = await DataRetentionFactsLoader.create();
+            const loader = await createLoader();
 
             const ids: string[] = [];
             let afterId: string | null = null;
@@ -314,7 +320,7 @@ describe('DataRetentionFactsLoader', () => {
             );
             await withBoth.save();
 
-            const loader = await DataRetentionFactsLoader.create();
+            const loader = await createLoader();
             const batch = await loader.loadOrderBatch(null, 100, organization.id);
             const eventDates = new Map(batch!.facts.map((f) => [f.id, f.eventDate]));
 
@@ -337,7 +343,7 @@ describe('DataRetentionFactsLoader', () => {
                 unitPrice: 10_00,
             }).create();
 
-            const loader = await DataRetentionFactsLoader.create();
+            const loader = await createLoader();
             const batch = await loader.loadOrderBatch(null, 100, organization.id);
 
             expect(batch!.facts).toEqual([
@@ -377,7 +383,7 @@ describe('DataRetentionFactsLoader', () => {
 
             await new UserFactory({ organization, apiUser: true }).create();
 
-            const loader = await DataRetentionFactsLoader.create();
+            const loader = await createLoader();
             const batch = await loader.loadAccountBatch(null, 100, organization.id);
             const byId = new Map(batch!.facts.map((facts) => [facts.id, facts]));
 
