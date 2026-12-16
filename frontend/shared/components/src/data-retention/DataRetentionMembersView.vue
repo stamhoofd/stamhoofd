@@ -5,6 +5,10 @@
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
+        <p v-if="showsDocumentsWarning" class="warning-box" data-testid="data-retention-documents-warning">
+            {{ $t('Documenten zoals fiscale attesten worden opnieuw opgebouwd uit de gegevens van het lid zolang hun sjabloon niet vergrendeld is. Wat sneller gewist wordt, verdwijnt dan ook uit die documenten. Vergrendel documentsjablonen nadat je de documenten verstuurd hebt.') }}
+        </p>
+
         <template v-if="canSetMembers">
             <STInputBox :title="$t('Anonimiseren na')" :error-fields="getDataRetentionErrorField(DataRetentionKey.Members)" :error-box="errors.errorBox">
                 <DataRetentionMonthsInput v-model="anonymizeMonths" data-testid="data-retention-anonymize" />
@@ -116,6 +120,8 @@ const runFresh = useFreshAction();
 const level = useDataRetentionLevel();
 const retentionContext = useDataRetentionContext();
 
+const DOCUMENTS_WARNING_BELOW_MONTHS = 24;
+
 const title = $t('Leden');
 const editor = new DataRetentionTermsEditor(props.settings);
 const saving = ref(false);
@@ -144,6 +150,14 @@ const memberFields = Object.values(DataRetentionMemberField).map(field => ({
 const recordCategories = computed(() => retentionContext.value.recordCategories
     .map(entry => ({ key: getDataRetentionRecordCategoryKey(entry.category.id), name: entry.category.name.toString() }))
     .filter(category => canSetDataRetentionTerm(category.key, level.value, STAMHOOFD.userMode, retentionContext.value)));
+
+/**
+ * Documents are rebuilt from the member until their template is locked. Below 2 years, data could be erased before the documents of a year are sent.
+ */
+const showsDocumentsWarning = computed(() => editor.hasOwnTermShorterThan([
+    ...(canSetMembers.value ? memberFields.map(f => f.key) : []),
+    ...recordCategories.value.map(c => c.key),
+], DOCUMENTS_WARNING_BELOW_MONTHS));
 
 const hasChanges = computed(() => editor.hasChanges);
 

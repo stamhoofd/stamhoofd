@@ -79,6 +79,18 @@ export class DataRetentionTermsEditor {
         });
     }
 
+    /**
+     * Whether one of the keys has its own term or a term after last checked shorter than the given months.
+     * A key that only follows its parent is not counted.
+     */
+    hasOwnTermShorterThan(keys: string[], months: number): boolean {
+        return keys.some((key) => {
+            const own = this.getOwnTerm(key);
+            const reviewed = this.getReviewedTerm(key);
+            return (own !== null && own < months) || (reviewed !== null && reviewed < months);
+        });
+    }
+
     get hasChanges() {
         return this.getChanges().length > 0;
     }

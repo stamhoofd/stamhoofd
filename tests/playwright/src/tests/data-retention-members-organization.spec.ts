@@ -130,6 +130,21 @@ test.describe('Data retention of members @data-retention', () => {
         expect(stored?.reviewedMonths).toBe(12);
     });
 
+    test('erasing a field sooner than 2 years warns about documents', async ({ page }) => {
+        const { organization, admin } = await createOrganizationWithAdmin();
+        await loginAs({ page, user: admin, fresh: true });
+        await openMembers(page, organization);
+
+        const warning = page.getByTestId('data-retention-documents-warning');
+        await eraseNationalRegisterNumberAfter(page, '2');
+        await expect(warning).toBeHidden();
+
+        const input = page.getByTestId('data-retention-row-' + nationalRegisterNumberKey).getByRole('textbox').first();
+        await input.fill('1');
+        await input.blur();
+        await expect(warning).toBeVisible();
+    });
+
     test('the plan opens in its own popup, like the terms', async ({ page }) => {
         const { organization, admin } = await createOrganizationWithAdmin();
         await loginAs({ page, user: admin, fresh: true });

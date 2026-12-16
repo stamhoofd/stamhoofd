@@ -45,6 +45,27 @@ describe('DataRetentionTermsEditor.hasShorterTerms', () => {
     });
 });
 
+describe('DataRetentionTermsEditor.hasOwnTermShorterThan', () => {
+    test('a key that only follows a short parent term does not count', () => {
+        const editor = createEditor({ [DataRetentionKey.Members]: 12 });
+        expect(editor.hasOwnTermShorterThan([nationalRegisterNumber], 24)).toBe(false);
+    });
+
+    test('a key with its own shorter term counts, including changes that are not saved', () => {
+        const editor = createEditor({ [DataRetentionKey.Members]: 60, [nationalRegisterNumber]: 24 });
+        expect(editor.hasOwnTermShorterThan([nationalRegisterNumber], 24)).toBe(false);
+
+        editor.setOwnTerm(nationalRegisterNumber, 12);
+        expect(editor.hasOwnTermShorterThan([nationalRegisterNumber], 24)).toBe(true);
+    });
+
+    test('a shorter term after last checked counts', () => {
+        const editor = createEditor({ [DataRetentionKey.Members]: 60, [nationalRegisterNumber]: 36 });
+        editor.setReviewedTerm(nationalRegisterNumber, 12);
+        expect(editor.hasOwnTermShorterThan([nationalRegisterNumber], 24)).toBe(true);
+    });
+});
+
 describe('DataRetentionTermsEditor term after last checked', () => {
     test('a change of only the term after last checked sends both terms', () => {
         const editor = createEditor({ [DataRetentionKey.Members]: 60, [nationalRegisterNumber]: 24 });
