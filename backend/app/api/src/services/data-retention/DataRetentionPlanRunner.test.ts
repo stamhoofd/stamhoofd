@@ -1090,6 +1090,32 @@ describe('DataRetentionPlanRunner', () => {
         expect(cancelled?.cancelReason).toBe(DataRetentionCancelReason.LaterStart);
     });
 
+    test('The size limit of payment groups counts per group, not for all groups of a batch together', async () => {
+        await setFlags(['data-retention', 'data-retention-payments']);
+        const organization = await new OrganizationFactory({}).create();
+        await setTerm(DataRetentionKey.Payments, 12, organization.id);
+        const old = new Date('2025-01-10T10:00:00.000Z');
+        const items: BalanceItem[] = [];
+        for (let i = 0; i < 3; i++) {
+            const item = await createBalanceItem(organization.id, old);
+            await createPaymentFor([item], old);
+            items.push(item);
+        }
+
+        const maxSize = DataRetentionPaymentGroupLoader.maxSize;
+        DataRetentionPaymentGroupLoader.maxSize = 2;
+        try {
+            await run(january);
+        }
+        finally {
+            DataRetentionPaymentGroupLoader.maxSize = maxSize;
+        }
+
+        const plan = await getOrganizationPlan(organization.id);
+        const planned = await getPaymentGroupItems(plan.id);
+        expect(planned.map(item => item.objectId).sort()).toEqual(items.map(item => item.id).sort());
+    });
+
     test('Without the payments flag, payment groups are only counted', async () => {
         await setFlags(['data-retention', 'data-retention-execute']);
         const organization = await new OrganizationFactory({}).create();

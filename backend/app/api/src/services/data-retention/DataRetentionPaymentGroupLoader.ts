@@ -42,8 +42,7 @@ export type LoadedPaymentGroup = PaymentGroupFacts & {
      */
     blocked: boolean;
     /**
-     * Loading stopped at MAX_PAYMENT_GROUP_SIZE before the group was complete. The limit counts every part the loader
-     * loaded, so a group can also stop because of the other groups of the same batch.
+     * Loading stopped at MAX_PAYMENT_GROUP_SIZE before the group was complete.
      */
     tooLarge: boolean;
 };
@@ -82,6 +81,10 @@ export class DataRetentionPaymentGroupLoader {
 
     private readonly parts = new Map<NodeKey, PaymentGroupPart>();
     private readonly parent = new Map<NodeKey, NodeKey>();
+    /**
+     * The number of parts found so far of each group, by its root.
+     */
+    private readonly sizes = new Map<NodeKey, number>();
     private readonly queued = new Set<NodeKey>();
     private readonly blocked = new Set<NodeKey>();
     private readonly tooLarge = new Set<NodeKey>();
@@ -123,6 +126,7 @@ export class DataRetentionPaymentGroupLoader {
         }
         this.queued.add(key);
         this.parent.set(key, key);
+        this.sizes.set(key, 1);
         const kind = key[0] as 'b' | 'p' | 'i';
         this.pending[kind].add(key.substring(2));
     }
@@ -148,24 +152,27 @@ export class DataRetentionPaymentGroupLoader {
         const rootB = this.find(b);
         if (rootA !== rootB) {
             this.parent.set(rootA, rootB);
+            this.sizes.set(rootB, this.sizes.get(rootA)! + this.sizes.get(rootB)!);
+            this.sizes.delete(rootA);
         }
     }
 
     private async run() {
         while (this.pending.b.size > 0 || this.pending.p.size > 0 || this.pending.i.size > 0) {
-            if (this.parts.size >= DataRetentionPaymentGroupLoader.maxSize) {
-                // The parts that are still queued are not loaded: their groups stay incomplete
-                for (const kind of ['b', 'p', 'i'] as const) {
-                    for (const id of this.pending[kind]) {
-                        this.blocked.add(`${kind}:${id}`);
-                        this.tooLarge.add(`${kind}:${id}`);
-                    }
-                }
-                break;
-            }
-
             const pending = this.pending;
             this.pending = { b: new Set(), p: new Set(), i: new Set() };
+
+            // The queued parts of a group that has more parts than the limit are not loaded: it stays incomplete
+            for (const kind of ['b', 'p', 'i'] as const) {
+                for (const id of pending[kind]) {
+                    const key: NodeKey = `${kind}:${id}`;
+                    if (this.sizes.get(this.find(key))! > DataRetentionPaymentGroupLoader.maxSize) {
+                        pending[kind].delete(id);
+                        this.blocked.add(key);
+                        this.tooLarge.add(key);
+                    }
+                }
+            }
 
             const balanceItemIds = await this.loadBalanceItems([...pending.b]);
             const paymentIds = await this.loadPayments([...pending.p]);
