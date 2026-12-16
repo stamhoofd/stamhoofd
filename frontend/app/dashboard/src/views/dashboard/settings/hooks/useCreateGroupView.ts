@@ -39,6 +39,8 @@ export function useCreateGroupView(saveHandler?: (patch: AutoEncoderPatchType<Or
             period: period,
             groupId: group.id,
             isNew: true,
+            // The other editor saves the group later, and does not save terms
+            hideDataRetention: !!saveHandler,
             saveHandler: (saveHandler
                 ? async (patch: AutoEncoderPatchType<OrganizationRegistrationPeriod>) => {
                     await saveHandler(patch);

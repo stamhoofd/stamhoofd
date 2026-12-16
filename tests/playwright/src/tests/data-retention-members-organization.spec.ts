@@ -9,7 +9,7 @@ import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { Organization, User } from '@stamhoofd/models';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { DataRetentionPolicy, Group, GroupFactory, Organization as OrganizationModel, OrganizationFactory, OrganizationRegistrationPeriodFactory, Platform, RegistrationPeriod, UserFactory } from '@stamhoofd/models';
-import { appToUri, DataRetentionKey, DataRetentionMemberField, getDataRetentionMemberFieldKey, getDataRetentionRecordCategoryKey, GroupCategory, GroupCategorySettings, Permissions, RecordCategory, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
+import { appToUri, DataRetentionKey, DataRetentionMemberField, getDataRetentionMemberFieldKey, getDataRetentionRecordCategoryKey, GroupCategory, GroupCategorySettings, GroupType, Permissions, RecordCategory, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { WorkerData } from '../helpers/index.js';
@@ -233,5 +233,46 @@ test.describe('Data retention of members @data-retention', () => {
         const stored = await getStored(organization, key);
         expect(stored?.months).toBe(12);
         expect(stored?.reviewedMonths).toBe(12);
+    });
+
+    test('a record category of a waiting list edited within its group gets its term when the group is saved', async ({ page, pages }) => {
+        const { organization, admin } = await createOrganizationWithAdmin();
+        const period = (await RegistrationPeriod.getByID(organization.periodId))!;
+        const organizationPeriod = await new OrganizationRegistrationPeriodFactory({ organization, period }).create();
+        const waitingList = await new GroupFactory({ organization, period, type: GroupType.WaitingList, name: new TranslatedString('Wachtlijst Kapoenen') }).create();
+        const category = RecordCategory.create({ name: new TranslatedString('Wachtlijstvragen') });
+        waitingList.settings.recordCategories = [category];
+        await waitingList.save();
+        const group = await new GroupFactory({ organization, period, name: new TranslatedString('Kapoenen'), waitingListId: waitingList.id }).create();
+
+        const groupCategory = GroupCategory.create({ settings: GroupCategorySettings.create({ name: 'Takken' }), groupIds: [group.id] });
+        organizationPeriod.settings.categories.push(groupCategory);
+        organizationPeriod.settings.rootCategory?.categoryIds.push(groupCategory.id);
+        await organizationPeriod.save();
+
+        await loginAs({ page, user: admin, fresh: true });
+        await pages.groupOverview({ group: (await Group.getByID(group.id))!, organization }).goto();
+        await page.getByRole('heading', { name: 'Algemeen' }).click();
+
+        await page.locator('.group-edit-view label', { hasText: 'Wachtlijst Kapoenen' }).locator('button.edit').click();
+        const waitingListView = page.locator('.group-edit-view').last();
+        await waitingListView.getByText('Wachtlijstvragen').click();
+        const section = page.getByTestId('record-category-retention');
+        await section.getByTestId('record-category-retention-enabled').click();
+        const input = section.getByTestId('record-category-retention-months').getByRole('textbox');
+        await input.fill('1');
+        await input.blur();
+        await page.getByTestId('save-view').last().getByTestId('save-button').click();
+        await expect(section).toBeHidden();
+
+        // Saving the waiting list stores nothing yet: it is only saved with its group
+        await waitingListView.getByRole('button', { name: 'Opslaan' }).click();
+        await expect(page.locator('.group-edit-view')).toHaveCount(1);
+        const key = getDataRetentionRecordCategoryKey(category.id);
+        expect(await getStored(organization, key)).toBeNull();
+
+        await page.locator('.group-edit-view').getByRole('button', { name: 'Opslaan' }).click();
+        await expect(page.locator('.group-edit-view')).toBeHidden();
+        expect((await getStored(organization, key))?.months).toBe(12);
     });
 });

@@ -91,6 +91,34 @@ export class DataRetentionTermsEditor {
         });
     }
 
+    /**
+     * A copy with the same changes, e.g. for a waiting list edited within its group: its changes only reach the group
+     * with mergeInto, when the waiting list is saved.
+     */
+    copy(): DataRetentionTermsEditor {
+        const copy = new DataRetentionTermsEditor(this.settings);
+        for (const [key, months] of this.changes) {
+            copy.changes.set(key, months);
+        }
+        return copy;
+    }
+
+    mergeInto(target: DataRetentionTermsEditor) {
+        for (const [key, months] of this.changes) {
+            target.changes.set(key, months);
+        }
+    }
+
+    /**
+     * Whether a term differs from the other editor, e.g. the copy taken when a waiting list was opened.
+     */
+    differsFrom(other: DataRetentionTermsEditor): boolean {
+        const keys = new Set([...this.changes.keys(), ...other.changes.keys()]);
+        const lookup = this.lookup;
+        const otherLookup = other.lookup;
+        return [...keys].some(key => lookup(key) !== otherLookup(key));
+    }
+
     get hasChanges() {
         return this.getChanges().length > 0;
     }

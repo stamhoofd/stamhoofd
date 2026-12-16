@@ -66,6 +66,37 @@ describe('DataRetentionTermsEditor.hasOwnTermShorterThan', () => {
     });
 });
 
+describe('DataRetentionTermsEditor copy for a waiting list within its group', () => {
+    test('changes in the copy only reach the original when merged', () => {
+        const group = createEditor({ [DataRetentionKey.Members]: 60 });
+        group.setOwnTerm(nationalRegisterNumber, 24);
+
+        const waitingList = group.copy();
+        const opened = group.copy();
+        expect(waitingList.getOwnTerm(nationalRegisterNumber)).toBe(24);
+        expect(waitingList.differsFrom(opened)).toBe(false);
+
+        waitingList.setOwnTerm(nationalRegisterNumber, 12);
+        waitingList.setReviewedTerm(nationalRegisterNumber, 6);
+        expect(waitingList.differsFrom(opened)).toBe(true);
+        expect(group.getOwnTerm(nationalRegisterNumber)).toBe(24);
+
+        waitingList.mergeInto(group);
+        expect(group.getOwnTerm(nationalRegisterNumber)).toBe(12);
+        expect(group.getReviewedTerm(nationalRegisterNumber)).toBe(6);
+    });
+
+    test('setting a term back to what it was when opened is no change', () => {
+        const group = createEditor({ [DataRetentionKey.Members]: 60, [nationalRegisterNumber]: 24 });
+        const waitingList = group.copy();
+        const opened = group.copy();
+
+        waitingList.setOwnTerm(nationalRegisterNumber, 12);
+        waitingList.setOwnTerm(nationalRegisterNumber, 24);
+        expect(waitingList.differsFrom(opened)).toBe(false);
+    });
+});
+
 describe('DataRetentionTermsEditor term after last checked', () => {
     test('a change of only the term after last checked sends both terms', () => {
         const editor = createEditor({ [DataRetentionKey.Members]: 60, [nationalRegisterNumber]: 24 });

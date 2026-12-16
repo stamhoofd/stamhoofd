@@ -295,6 +295,8 @@ async function editGroup(group: Group) {
                 period: patchedPeriod.value,
                 groupId: group.id,
                 isNew: false,
+                // The bundle discount saves the group later, and does not save terms
+                hideDataRetention: true,
                 saveHandler: (patch: AutoEncoderPatchType<OrganizationRegistrationPeriod>) => {
                     addPeriodPatch(patch);
                 },

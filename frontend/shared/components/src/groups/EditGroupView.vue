@@ -759,6 +759,7 @@
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useGroupViewLoaders } from './groupViewLoaders';
+import type { DataRetentionTermsEditor } from '#data-retention/DataRetentionTermsEditor.ts';
 import { useGroupDataRetention } from '#data-retention/useGroupDataRetention.ts';
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
 import OrganizationAvatar from '#context/OrganizationAvatar.vue';
@@ -818,12 +819,22 @@ const props = withDefaults(
         showToasts?: boolean;
         organizationHint?: Organization | null;
         initialPatch?: AutoEncoderPatchType<OrganizationRegistrationPeriod> | null;
+        /**
+         * For a waiting list edited within its group: the terms of its record categories go to the group, which saves them.
+         */
+        dataRetentionParent?: DataRetentionTermsEditor | null;
+        /**
+         * When saveHandler does not save to the server, but to another editor that does not save terms.
+         */
+        hideDataRetention?: boolean;
     }>(),
     {
         showToasts: true,
         isMultiOrganization: false,
         organizationHint: null,
         initialPatch: null,
+        dataRetentionParent: null,
+        hideDataRetention: false,
     },
 );
 
@@ -886,7 +897,10 @@ const forceShowRequireGroupIds = ref(false);
 const forceShowPreventGroupIds = ref(false);
 const usedStock = computed(() => patchedGroup.value.settings.getUsedStock(patchedGroup.value) || 0);
 const auth = useAuth();
-const { editor: dataRetentionEditor, hasChanges: hasDataRetentionChanges, save: saveDataRetention } = useGroupDataRetention(() => props.isMultiOrganization);
+const { editor: dataRetentionEditor, hasChanges: hasDataRetentionChanges, save: saveDataRetention } = useGroupDataRetention(() => props.isMultiOrganization, {
+    parent: props.dataRetentionParent,
+    hidden: props.hideDataRetention,
+});
 
 const showRequireGroupIds = computed({
     get: () => forceShowRequireGroupIds.value || !!patchedGroup.value.settings.requireGroupIds.length,
@@ -1690,6 +1704,8 @@ async function addWaitingList() {
                 isNew: true,
                 showToasts: false,
                 organizationHint: externalOrganization.value,
+                dataRetentionParent: dataRetentionEditor.value,
+                hideDataRetention: !dataRetentionEditor.value,
                 saveHandler: (patch: AutoEncoderPatchType<OrganizationRegistrationPeriod>) => {
                     addDependingPatch(patch);
                     addGroupPatch({
@@ -1730,6 +1746,8 @@ async function editWaitingList(waitingList: Group) {
                 isNew: false,
                 showToasts: false,
                 organizationHint: externalOrganization.value,
+                dataRetentionParent: dataRetentionEditor.value,
+                hideDataRetention: !dataRetentionEditor.value,
                 saveHandler: (patch: AutoEncoderPatchType<OrganizationRegistrationPeriod>) => {
                     if (patch.groups.getDeletes().includes(waitingList.id)) {
                         addGroupPatch({

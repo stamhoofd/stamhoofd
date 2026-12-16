@@ -80,6 +80,8 @@ export function useGroupActions(saveHandler?: (patch: PatchableArrayAutoEncoder<
                 isNew: false,
                 // EditGroupView shows its own success toast, but only when we save to the API directly
                 showToasts: !saveHandler,
+                // The other editor saves the group later, and does not save terms
+                hideDataRetention: !!saveHandler,
                 saveHandler: async (patch: AutoEncoderPatchType<OrganizationRegistrationPeriod>) => {
                     patch.id = props.period.id;
                     const patches = [patch];

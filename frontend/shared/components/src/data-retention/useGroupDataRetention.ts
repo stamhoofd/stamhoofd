@@ -16,8 +16,15 @@ import { DataRetentionTermsEditor } from './DataRetentionTermsEditor';
  * Record categories of a group of an event of the platform belong to the platform, all others to the organization.
  * The editor is only available when the current level owns them and the administrator has full access to it:
  * otherwise the record category does not show the section.
+ *
+ * The terms can only be saved once the group and its record categories are saved. A group that is saved with another
+ * editor (e.g. a category) passes hidden: that editor does not save terms. A waiting list edited within its group
+ * passes the editor of the group as parent: its changes go to the group, which saves them after itself.
  */
-export function useGroupDataRetention(isPlatformEvent: () => boolean) {
+export function useGroupDataRetention(
+    isPlatformEvent: () => boolean,
+    { parent = null, hidden = false }: { parent?: DataRetentionTermsEditor | null; hidden?: boolean } = {},
+) {
     const platform = usePlatform();
     const organization = useOrganization();
     const auth = useAuth();
@@ -25,9 +32,13 @@ export function useGroupDataRetention(isPlatformEvent: () => boolean) {
     const owner = useRequestOwner();
     const runFresh = useFreshAction();
 
-    const editor = shallowRef<DataRetentionTermsEditor | null>(null);
+    const editor = shallowRef<DataRetentionTermsEditor | null>(hidden ? null : (parent?.copy() ?? null));
+    const opened = parent && !hidden ? parent.copy() : null;
 
     onMounted(async () => {
+        if (hidden || parent) {
+            return;
+        }
         const enabled = isDataRetentionEnabled({
             platformFeatureFlags: platform.value.config.featureFlags,
             organizationFeatureFlags: organization.value ? (organization.value.privateMeta?.featureFlags ?? []) : null,
@@ -49,6 +60,10 @@ export function useGroupDataRetention(isPlatformEvent: () => boolean) {
      * Asks to log in again only when a term changed.
      */
     async function save() {
+        if (parent) {
+            editor.value?.mergeInto(parent);
+            return;
+        }
         const changes = editor.value?.getChanges() ?? [];
         if (!changes.length) {
             return;
@@ -59,7 +74,12 @@ export function useGroupDataRetention(isPlatformEvent: () => boolean) {
 
     return {
         editor,
-        hasChanges: computed(() => editor.value?.hasChanges ?? false),
+        hasChanges: computed(() => {
+            if (!editor.value) {
+                return false;
+            }
+            return opened ? editor.value.differsFrom(opened) : editor.value.hasChanges;
+        }),
         save,
     };
 }
