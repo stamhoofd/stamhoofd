@@ -277,13 +277,13 @@
                     </p>
                 </STListItem>
 
-                <STListItem v-if="order.data.comments" :selectable="true" @click="editComments()">
+                <STListItem v-if="order.data.comments" :selectable="canEditData" @click="canEditData ? editComments() : null">
                     <h3 class="style-definition-label">
                         {{ $t('%Ve') }}
                     </h3>
 
                     <p class="style-definition-text pre-wrap" v-text="order.data.comments" />
-                    <template v-if="hasWrite" #right>
+                    <template v-if="canEditData" #right>
                         <span class="icon edit" />
                     </template>
                 </STListItem>
@@ -292,7 +292,7 @@
             <!-- Questions about the customer belong to the customer details: no separate title -->
             <RecordCategoryAnswersBox v-if="customerRecordCategory" :category="customerRecordCategory" :value="order.data" />
 
-            <div v-if="!order.data.comments && hasWrite" class="container">
+            <div v-if="!order.data.comments && canEditData" class="container">
                 <button class="button text" type="button" @click="editComments()">
                     <span class="icon edit" />
                     <span>{{ $t('%Ve') }}</span>
@@ -472,6 +472,9 @@ const hasWrite = computed(() => {
 
     return auth.canAccessWebshop(webshop.value, PermissionLevel.Write);
 });
+
+// The customer data and answers of an anonymized order can no longer be changed
+const canEditData = computed(() => hasWrite.value && !order.value.anonymizedAt);
 
 const hasSingleTickets = computed(() => {
     if (!webshop.value) {

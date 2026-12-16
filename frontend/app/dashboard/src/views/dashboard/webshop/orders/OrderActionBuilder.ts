@@ -291,6 +291,10 @@ export class OrderActionBuilder {
     }
 
     async editOrder(order: PrivateOrder, mode?: 'comments') {
+        if (order.anonymizedAt) {
+            Toast.error($t('Deze bestelling werd geanonimiseerd: de gegevens van de klant en de antwoorden kunnen niet meer gewijzigd worden.')).show();
+            return;
+        }
         const displayedComponent = await LoadComponent(() => import(/* webpackChunkName: "EditOrderView" */ './EditOrderView.vue'), {
             initialOrder: order,
             webshopManager: this.webshopManager,

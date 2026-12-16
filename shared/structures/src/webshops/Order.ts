@@ -590,6 +590,13 @@ export class PrivateOrder extends Order {
     })
     balanceItems: BalanceItemWithPrivatePayments[] = [];
 
+    /**
+     * Set when the data retention terms anonymized the order: the customer data and answers were erased and can no
+     * longer be changed. Only set by the server, never by a patch.
+     */
+    @field({ decoder: DateDecoder, nullable: true, ...NextVersion })
+    anonymizedAt: Date | null = null;
+
     get payments() {
         return this.balanceItems
             .flatMap((i) => i.payments.map((p) => p.payment))

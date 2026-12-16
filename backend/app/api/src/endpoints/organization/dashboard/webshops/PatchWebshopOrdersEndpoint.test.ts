@@ -135,7 +135,9 @@ describe('Endpoint.PatchWebshopOrders', () => {
 
         const withStatus: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
         withStatus.addPatch(PrivateOrder.patch({ id: orderId, status: OrderStatus.Completed }));
-        await send(withStatus);
+        const response = await send(withStatus);
         expect((await Order.getByID(orderId))!.status).toBe(OrderStatus.Completed);
+        // So the dashboard can show the order as read-only
+        expect(response.body[0].anonymizedAt).toBeInstanceOf(Date);
     });
 });
