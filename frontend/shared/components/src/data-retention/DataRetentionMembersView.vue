@@ -6,7 +6,7 @@
         <STErrorsDefault :error-box="errors.errorBox" />
 
         <p v-if="showsDocumentsWarning" class="warning-box" data-testid="data-retention-documents-warning">
-            {{ $t('Documenten zoals fiscale attesten worden opnieuw opgebouwd uit de gegevens van het lid zolang hun sjabloon niet vergrendeld is. Wat sneller gewist wordt, verdwijnt dan ook uit die documenten. Vergrendel documentsjablonen nadat je de documenten verstuurd hebt.') }}
+            {{ $t('Documenten zoals fiscale attesten worden opnieuw opgebouwd uit de gegevens van het lid zolang automatische wijzigingen aan staan. Wat sneller gewist wordt, verdwijnt dan ook uit die documenten. Kies minstens 2 jaar voor gegevens die op documenten staan, zoals het rijksregisternummer, de ouders en de geboortedatum.') }}
         </p>
 
         <template v-if="canSetMembers">
@@ -152,7 +152,8 @@ const recordCategories = computed(() => retentionContext.value.recordCategories
     .filter(category => canSetDataRetentionTerm(category.key, level.value, STAMHOOFD.userMode, retentionContext.value)));
 
 /**
- * Documents are rebuilt from the member until their template is locked. Below 2 years, data could be erased before the documents of a year are sent.
+ * Documents are rebuilt from the member while automatic changes are on: for fiscal certificates until 1 March of the next year.
+ * Below 2 years, data of a registration early in the year could be erased before that.
  */
 const showsDocumentsWarning = computed(() => editor.hasOwnTermShorterThan([
     ...(canSetMembers.value ? memberFields.map(f => f.key) : []),
