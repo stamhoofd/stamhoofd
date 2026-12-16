@@ -19,7 +19,9 @@ import { DataRetentionEmailPlanner } from '../services/data-retention/DataRetent
 import { DataRetentionMemberAnonymizer } from '../services/data-retention/DataRetentionMemberAnonymizer.js';
 import { DataRetentionMemberDeleter } from '../services/data-retention/DataRetentionMemberDeleter.js';
 import { DataRetentionOrderAnonymizer } from '../services/data-retention/DataRetentionOrderAnonymizer.js';
+import type { PaymentGroupIds } from '../services/data-retention/DataRetentionPaymentDeleter.js';
 import { DataRetentionPaymentDeleter } from '../services/data-retention/DataRetentionPaymentDeleter.js';
+import { DataRetentionPaymentGroupLoader } from '../services/data-retention/DataRetentionPaymentGroupLoader.js';
 import { DataRetentionRegistrationAnonymizer } from '../services/data-retention/DataRetentionRegistrationAnonymizer.js';
 import { DataRetentionRegistrationDeleter } from '../services/data-retention/DataRetentionRegistrationDeleter.js';
 import { DeletionLogService } from '../services/DeletionLogService.js';
@@ -69,7 +71,7 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
     const retentionDeletedDocumentIds: string[] = [];
     const retentionDeletedEmailIds: string[] = [];
     const retentionDeletedUserIds: string[] = [];
-    const retentionDeletedPaymentGroup = { invoiceIds: [] as string[], paymentIds: [] as string[], balanceItemIds: [] as string[] };
+    const retentionDeletedPaymentGroup: PaymentGroupIds = { invoiceIds: [], paymentIds: [], balanceItemIds: [] };
 
     for (const entry of await DeletionLogService.getAll()) {
         if (entry.deletedAt < keepAfter) {
@@ -350,13 +352,15 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
 }
 
 /**
- * The parts of every deleted payment group are deleted together, so a restored invoice is deleted before its balance items.
+ * The log only has the parts, so the restored parts are grouped again by their links. Each group is deleted
+ * separately: a group that fails does not keep the others, and a restore of a month does not become one transaction.
+ * The parts of a group are deleted together, so a restored invoice is deleted before its balance items.
  */
 async function replayPaymentGroups(
     options: { dryRun?: boolean },
-    ids: { invoiceIds: string[]; paymentIds: string[]; balanceItemIds: string[] },
+    ids: PaymentGroupIds,
 ) {
-    const restored = { invoiceIds: [] as string[], paymentIds: [] as string[], balanceItemIds: [] as string[] };
+    const restored: PaymentGroupIds = { invoiceIds: [], paymentIds: [], balanceItemIds: [] };
     for (let i = 0; i < ids.invoiceIds.length; i += 500) {
         const rows = await Invoice.select('id').where('id', ids.invoiceIds.slice(i, i + 500)).fetch();
         restored.invoiceIds.push(...rows.map((row) => row.id));
@@ -372,9 +376,38 @@ async function replayPaymentGroups(
     if (restored.invoiceIds.length + restored.paymentIds.length + restored.balanceItemIds.length === 0) {
         return;
     }
-    await replay(options, 'delete restored payments, balance items and invoices again (data retention)', () =>
-        DataRetentionPaymentDeleter.delete(restored),
-    );
+
+    const restoredIds = new Set([...restored.invoiceIds, ...restored.paymentIds, ...restored.balanceItemIds]);
+    const grouped = new Set<string>();
+    const onlyRestored = (parts: { id: string }[]) => parts.map((part) => part.id).filter((id) => restoredIds.has(id));
+    for (const group of await DataRetentionPaymentGroupLoader.load(restored)) {
+        if (group.tooLarge) {
+            // Not every part was loaded: deleted below together with what is left
+            continue;
+        }
+        const parts: PaymentGroupIds = {
+            invoiceIds: onlyRestored(group.invoices),
+            paymentIds: onlyRestored(group.payments),
+            balanceItemIds: onlyRestored(group.balanceItems),
+        };
+        for (const id of [...parts.invoiceIds, ...parts.paymentIds, ...parts.balanceItemIds]) {
+            grouped.add(id);
+        }
+        await replay(options, 'delete a restored payment group again (data retention)', () =>
+            DataRetentionPaymentDeleter.delete(parts),
+        );
+    }
+
+    const rest: PaymentGroupIds = {
+        invoiceIds: restored.invoiceIds.filter((id) => !grouped.has(id)),
+        paymentIds: restored.paymentIds.filter((id) => !grouped.has(id)),
+        balanceItemIds: restored.balanceItemIds.filter((id) => !grouped.has(id)),
+    };
+    if (rest.invoiceIds.length + rest.paymentIds.length + rest.balanceItemIds.length > 0) {
+        await replay(options, 'delete restored payments, balance items and invoices again (data retention)', () =>
+            DataRetentionPaymentDeleter.delete(rest),
+        );
+    }
 }
 
 async function replay(options: { dryRun?: boolean }, action: string, run: () => Promise<void>) {
