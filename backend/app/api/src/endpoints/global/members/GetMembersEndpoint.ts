@@ -129,10 +129,25 @@ export class GetMembersEndpoint extends Endpoint<Params, Query, Body, ResponseBo
         if (!filter) {
             return false;
         }
+        const id = unwrapFilterRecursively(filter, { id: FilterWrapperMarker });
         return (
-            unwrapFilterRecursively(filter, { id: FilterWrapperMarker }).match ||
+            (id.match && GetMembersEndpoint.isIdLookup(id.markerValue)) ||
             unwrapFilterRecursively(filter, { anonymizedAt: FilterWrapperMarker }).match
         );
+    }
+
+    /**
+     * Only specific ids: a filter like { id: { $neq: x } } would otherwise list every anonymized member.
+     */
+    private static isIdLookup(value: StamhoofdFilter | undefined): boolean {
+        if (typeof value === 'string') {
+            return true;
+        }
+        if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+            return false;
+        }
+        const keys = Object.keys(value);
+        return keys.length === 1 && (keys[0] === '$eq' || keys[0] === '$in');
     }
 
     static buildSearchFilter(search: string | null): StamhoofdFilter | null {

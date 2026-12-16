@@ -2215,6 +2215,18 @@ describe('Endpoint.GetMembersEndpoint', () => {
             expect(members).toIncludeSameMembers([expect.objectContaining({ id: anonymizedMember.id })]);
         });
 
+        test('A filter on id that does not ask for specific members keeps anonymized members hidden', async () => {
+            const { organization, token, group, member } = await setup();
+
+            const members = await fetchMembers(organization, token, {
+                $and: [
+                    { registrations: { $elemMatch: { groupId: group.id } } },
+                    { id: { $neq: 'other' } },
+                ],
+            });
+            expect(members).toIncludeSameMembers([expect.objectContaining({ id: member.id })]);
+        });
+
         test('Anonymized members can be listed by filtering on anonymizedAt', async () => {
             const { organization, token, group, anonymizedMember } = await setup();
 
