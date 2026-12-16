@@ -33,6 +33,7 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { TenantContext } from '../../../helpers/TenantContext.js';
+import { addDataRetentionPlannedItemParts } from '../../../services/data-retention/DataRetentionPlannedItemParts.js';
 import { DataRetentionPlanService } from '../../../services/data-retention/DataRetentionPlanService.js';
 import { SessionService } from '../../../services/SessionService.js';
 import { GetBalanceItemsEndpoint } from '../../organization/dashboard/balance-items/GetBalanceItemsEndpoint.js';
@@ -217,6 +218,7 @@ describe('Endpoint.DataRetentionPlan', () => {
         item.fields = DataRetentionPlannedFields.create({ balanceItemIds: [first.id, second.id] });
         item.objectCount = 2;
         await item.save();
+        await addDataRetentionPlannedItemParts(item);
 
         const request = Request.get({
             path: '/balance-items',
@@ -263,6 +265,7 @@ describe('Endpoint.DataRetentionPlan', () => {
         item.fields = DataRetentionPlannedFields.create({ paymentIds: [first.id, second.id] });
         item.objectCount = 2;
         await item.save();
+        await addDataRetentionPlannedItemParts(item);
 
         const request = Request.get({
             path: '/payments',

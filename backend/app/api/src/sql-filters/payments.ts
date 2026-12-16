@@ -424,7 +424,7 @@ export const paymentFilterCompilers: SQLFilterDefinitions = new Map([
     [
         'dataRetentionPlannedItems',
         createDataRetentionPlannedItemsFilter(DataRetentionObjectType.PaymentGroup, Payment.table, {
-            fieldsArray: 'paymentIds',
+            throughParts: true,
         }),
     ],
 ]);

@@ -16,6 +16,7 @@ import {
 
 import { TenantContext } from '../../helpers/TenantContext.js';
 import { DataRetentionAuditLogService } from './DataRetentionAuditLogService.js';
+import { addDataRetentionPlannedItemParts } from './DataRetentionPlannedItemParts.js';
 import { DataRetentionPlanEmail } from './DataRetentionPlanEmail.js';
 import type {
     DataRetentionDecision,
@@ -337,6 +338,7 @@ export class DataRetentionPlanRunner {
             item.termStart = decision.termStart ?? null;
             item.heldBy = decision.heldBy.length > 0 ? decision.heldBy : null;
             await item.save();
+            await addDataRetentionPlannedItemParts(item);
         }
 
         for (const plan of changedPlans) {

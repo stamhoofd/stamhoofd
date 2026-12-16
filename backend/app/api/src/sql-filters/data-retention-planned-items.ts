@@ -5,11 +5,11 @@ import {
     createColumnFilter,
     createExistsFilter,
     SQL,
-    SQLConcat,
-    SQLJsonContains,
     SQLValueType,
 } from '@stamhoofd/node-sql';
 import type { DataRetentionObjectType } from '@stamhoofd/structures';
+
+import { DATA_RETENTION_PLANNED_ITEM_PARTS_TABLE } from '../services/data-retention/DataRetentionPlannedItemParts.js';
 
 const table = DataRetentionPlannedItem.table;
 
@@ -45,26 +45,26 @@ export function createDataRetentionPlannedItemsFilter(
     objectType: DataRetentionObjectType,
     parentTable: string,
     {
-        fieldsArray,
+        throughParts = false,
     }: {
         /**
-         * For a planned item about several objects (a payment group): the array in fields that holds their ids.
-         * JSON columns are stored as { value, version }.
+         * For a planned item about several objects (a payment group): match the object through the parts of the item.
          */
-        fieldsArray?: 'balanceItemIds' | 'paymentIds';
+        throughParts?: boolean;
     } = {},
 ) {
     const query = SQL.select()
         .from(SQL.table(table))
         .where(SQL.column(table, 'objectType'), objectType);
-    if (fieldsArray) {
-        query.where(
-            new SQLJsonContains(
-                SQL.column(table, 'fields'),
-                new SQLConcat(SQL.scalar('"'), SQL.column(parentTable, 'id'), SQL.scalar('"')),
-                SQL.scalar('$.value.' + fieldsArray),
-            ),
-        );
+    if (throughParts) {
+        query
+            .join(
+                SQL.join(SQL.table(DATA_RETENTION_PLANNED_ITEM_PARTS_TABLE)).where(
+                    SQL.column(DATA_RETENTION_PLANNED_ITEM_PARTS_TABLE, 'plannedItemId'),
+                    SQL.column(table, 'id'),
+                ),
+            )
+            .where(SQL.column(DATA_RETENTION_PLANNED_ITEM_PARTS_TABLE, 'objectId'), SQL.column(parentTable, 'id'));
     } else {
         query.where(SQL.column(table, 'objectId'), SQL.column(parentTable, 'id'));
     }

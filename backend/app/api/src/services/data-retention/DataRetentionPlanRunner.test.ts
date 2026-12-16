@@ -62,6 +62,7 @@ import {
     DataRetentionPlanStatisticMetric,
 } from '@stamhoofd/structures';
 import type { RecordTextAnswer } from '@stamhoofd/structures';
+import { SQL } from '@stamhoofd/node-sql';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 
@@ -74,6 +75,7 @@ import { TenantContext } from '../../helpers/TenantContext.js';
 import { BalanceItemService } from '../BalanceItemService.js';
 import { DataRetentionAuditLogPlanner } from './DataRetentionAuditLogPlanner.js';
 import { DataRetentionPaymentGroupLoader } from './DataRetentionPaymentGroupLoader.js';
+import { DATA_RETENTION_PLANNED_ITEM_PARTS_TABLE } from './DataRetentionPlannedItemParts.js';
 import { DataRetentionPlanEmail } from './DataRetentionPlanEmail.js';
 import { DataRetentionPlanRunner } from './DataRetentionPlanRunner.js';
 import { DataRetentionPlanService } from './DataRetentionPlanService.js';
@@ -1123,7 +1125,7 @@ describe('DataRetentionPlanRunner', () => {
         const old = new Date('2025-01-10T10:00:00.000Z');
         const first = await createBalanceItem(organization.id, old);
         const second = await createBalanceItem(organization.id, old);
-        await createPaymentFor([first, second], old);
+        const payment = await createPaymentFor([first, second], old);
 
         const spy = vi.spyOn(DataRetentionPaymentGroupLoader, 'load');
         const dataRetentionRun = await DataRetentionRun.getOrCreate(TenantContext.currentOrRoot.tenantId);
@@ -1137,7 +1139,15 @@ describe('DataRetentionPlanRunner', () => {
 
         expect(seeded.filter(id => id === first.id || id === second.id)).toHaveLength(1);
         const plan = await getOrganizationPlan(organization.id);
-        expect(await getPaymentGroupItems(plan.id)).toHaveLength(1);
+        const [planned] = await getPaymentGroupItems(plan.id);
+        expect(planned).toBeDefined();
+
+        // The balance items and payments of the group, for the filters of their tables
+        const parts = await SQL.select(SQL.column('objectId'))
+            .from(DATA_RETENTION_PLANNED_ITEM_PARTS_TABLE)
+            .where('plannedItemId', planned.id)
+            .fetch();
+        expect(parts.map(row => row[DATA_RETENTION_PLANNED_ITEM_PARTS_TABLE].objectId).sort()).toEqual([first.id, second.id, payment.id].sort());
     });
 
     test('Without the payments flag, payment groups are only counted', async () => {
