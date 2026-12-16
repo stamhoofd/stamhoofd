@@ -12,8 +12,8 @@ import { DataRetentionMemberAnonymizer } from './DataRetentionMemberAnonymizer.j
 const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
- * Deletes a member completely when its term for full deletion passed, or when it never had a registration.
- * Registrations, memberships, responsibilities and documents go with it.
+ * Deletes a member that never had a registration, 6 months after it was created. Only when it has no platform
+ * membership or document: otherwise it is anonymized. Registrations that were never completed go with it.
  *
  * Balance items stay: they follow the term of payments. They keep what they were for, but lose the name of the member
  * and their memberId. Unlike MemberDeletionService, this never cancels or deletes open balance items.
@@ -29,7 +29,7 @@ export class DataRetentionMemberDeleter {
         await DeletionLogService.add('retention-deleted-member', member.id);
 
         // Clears the personal data in the rows that stay: balance items, email recipients, notifications and the logs about balance items
-        await DataRetentionMemberAnonymizer.anonymize(member.id);
+        await DataRetentionMemberAnonymizer.anonymize(member.id, { keepRegistrations: true });
 
         const registrations = await Registration.select().where('memberId', member.id).fetch();
         const updateGroups = new Set(registrations.map((registration) => registration.groupId));

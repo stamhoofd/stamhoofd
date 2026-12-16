@@ -269,6 +269,9 @@ describe('DataRetentionPlanRunner', () => {
         }).create();
 
         const anonymized = await createMember('Anoniem');
+        const [anonymizedRegistration] = await Registration.select()
+            .where('memberId', anonymized.id)
+            .fetch();
         const registersAgain = await createMember('Opnieuw');
         const held = await createMember('Bewaard');
         await new BalanceItemFactory({
@@ -313,7 +316,10 @@ describe('DataRetentionPlanRunner', () => {
 
         await run(february);
 
-        expect((await MemberModel.getByID(anonymized.id))!.anonymizedAt).not.toBeNull();
+        // The registration moved to its own anonymized member
+        expect(await MemberModel.getByID(anonymized.id)).toBeUndefined();
+        const movedTo = (await Registration.getByID(anonymizedRegistration.id))!.memberId;
+        expect((await MemberModel.getByID(movedTo))!.anonymizedAt).not.toBeNull();
         expect((await MemberModel.getByID(registersAgain.id))!.anonymizedAt).toBeNull();
         expect((await MemberModel.getByID(held.id))!.anonymizedAt).toBeNull();
 

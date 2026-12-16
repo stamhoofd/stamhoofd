@@ -2,8 +2,11 @@ import type { MemberWithUsers } from '@stamhoofd/models';
 import {
     AuditLog,
     BalanceItem,
+    Document,
     EmailRecipient,
     Member,
+    MemberPlatformMembership,
+    MemberResponsibilityRecord,
     MergedMember,
     Registration,
 } from '@stamhoofd/models';
@@ -22,7 +25,10 @@ import { MemberUserSyncer } from '../../helpers/MemberUserSyncer.js';
 import { AuditLogService } from '../AuditLogService.js';
 import { BalanceItemService } from '../BalanceItemService.js';
 import { DeletionLogService } from '../DeletionLogService.js';
+import { GroupService } from '../GroupService.js';
+import { RegistrationService } from '../RegistrationService.js';
 import { keepBirthYear, keepPostalCode } from './DataRetentionMemberFields.js';
+import { DataRetentionRegistrationAnonymizer } from './DataRetentionRegistrationAnonymizer.js';
 
 /**
  * Audit log replacements of these types never hold personal data of the member, so they keep their value.
@@ -50,15 +56,25 @@ function getAnonymousName() {
 }
 
 /**
- * Removes the personal data of a member, and keeps the row so registrations, memberships and balance items stay linked
- * and the numbers stay right. Only the postal code and the birth year are kept (and the tracking year, which is also only a year).
+ * Removes the personal data of a member. Only the postal code and the birth year are kept (and the tracking year, which
+ * is also only a year), so the numbers stay right.
+ *
+ * Each registration then gets its own anonymized member, so it still counts in its group, but no longer tells what else
+ * the same person was registered for. Documents go with their registration, platform memberships with a registration in
+ * the same period (or to their own anonymized member), and responsibilities are deleted. The member itself is deleted
+ * afterwards. A member without registrations stays one anonymized member. Registrations that were never completed are
+ * deleted.
+ *
  * Documents are not changed: they follow their own term.
  * Uploaded files are not deleted here: once nothing refers to them anymore, UploadedFileService deletes them.
  *
- * Can run again on a member that was (partly) anonymized: every step only clears what is still there.
+ * Can run again on a member that was (partly) anonymized: every step only clears or moves what is still there.
  */
 export class DataRetentionMemberAnonymizer {
-    static async anonymize(memberId: string): Promise<void> {
+    /**
+     * @param options.keepRegistrations leaves the registrations on the member, for DataRetentionMemberDeleter, which deletes them
+     */
+    static async anonymize(memberId: string, options: { keepRegistrations?: boolean } = {}): Promise<void> {
         const member = await Member.getByIdWithUsers(memberId);
         if (!member) {
             return;
@@ -67,8 +83,20 @@ export class DataRetentionMemberAnonymizer {
         // Logged first: a restored backup, or a failure halfway, anonymizes the member again the next night
         await DeletionLogService.add('anonymized-member', member.id);
 
-        const registrations = await Registration.select().where('memberId', member.id).fetch();
+        const registrations = await Registration.select()
+            .where('memberId', member.id)
+            .orderBy('createdAt')
+            .fetch();
         const mergedMembers = await MergedMember.select().where('mergedToId', member.id).fetch();
+
+        // A registration that was never completed counts in no group, so it is deleted instead of moved
+        const completed = registrations.filter((registration) => registration.registeredAt !== null);
+        const incomplete = registrations.filter((registration) => registration.registeredAt === null);
+
+        // An anonymized member with one registration is already on its own
+        const split =
+            !options.keepRegistrations &&
+            (completed.length > 1 || (completed.length === 1 && !member.anonymizedAt));
 
         // Saving would otherwise log every removed value
         await AuditLogService.disable(async () => {
@@ -91,6 +119,7 @@ export class DataRetentionMemberAnonymizer {
             // Before the balance items: their logs are found through the link with the member, which is then removed
             await this.anonymizeAuditLogs(member.id);
             await this.anonymizeBalanceItems(member.id);
+            await MemberResponsibilityRecord.delete().where('memberId', member.id);
 
             member.details = MemberDetails.create({
                 firstName: '',
@@ -101,7 +130,64 @@ export class DataRetentionMemberAnonymizer {
             });
             member.anonymizedAt = member.anonymizedAt ?? new Date();
             await member.save();
+
+            if (!options.keepRegistrations) {
+                for (const registration of incomplete) {
+                    // Frees the stock that the registration reserved
+                    await RegistrationService.deleteForDeletedMember(registration.id);
+                }
+            }
+
+            if (split) {
+                await this.splitPerRegistration(member, completed);
+            }
         });
+
+        if (!options.keepRegistrations) {
+            for (const groupId of new Set(incomplete.map((registration) => registration.groupId))) {
+                await GroupService.updateOccupancy(groupId);
+            }
+        }
+    }
+
+    private static async splitPerRegistration(member: Member, registrations: Registration[]) {
+        const anonymizedMembers: Member[] = [];
+        const byPeriod = new Map<string, Member>();
+
+        for (const registration of registrations) {
+            const anonymizedMember = await DataRetentionRegistrationAnonymizer.createAnonymizedMember(
+                member,
+                registration,
+            );
+            await DataRetentionRegistrationAnonymizer.moveRegistration(registration, anonymizedMember);
+            anonymizedMembers.push(anonymizedMember);
+            if (!byPeriod.has(registration.periodId)) {
+                byPeriod.set(registration.periodId, anonymizedMember);
+            }
+        }
+
+        // Documents without a registration of the member
+        await Document.update()
+            .set('memberId', anonymizedMembers[0].id)
+            .where('memberId', member.id)
+            .update();
+
+        const memberships = await MemberPlatformMembership.select().where('memberId', member.id).fetch();
+        for (const membership of memberships) {
+            let anonymizedMember = byPeriod.get(membership.periodId);
+            if (!anonymizedMember) {
+                anonymizedMember = await DataRetentionRegistrationAnonymizer.createAnonymizedMember(member, null);
+                byPeriod.set(membership.periodId, anonymizedMember);
+            }
+            membership.memberId = anonymizedMember.id;
+            await membership.save();
+        }
+
+        // Its logs would still tell which groups the registrations belonged to
+        await AuditLog.delete().where('objectId', member.id);
+
+        // Invitations are deleted by the database
+        await member.delete();
     }
 
     /**

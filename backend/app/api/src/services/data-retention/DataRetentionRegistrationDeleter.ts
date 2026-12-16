@@ -1,10 +1,10 @@
-import { Group, Member, Registration, RegistrationPeriod } from '@stamhoofd/models';
-import { SQL, SQLWhereSign } from '@stamhoofd/node-sql';
+import { Registration } from '@stamhoofd/models';
 
 import { AuditLogService } from '../AuditLogService.js';
 import { DeletionLogService } from '../DeletionLogService.js';
 import { GroupService } from '../GroupService.js';
 import { RegistrationService } from '../RegistrationService.js';
+import { rememberRegistrationEndDate } from './DataRetentionRegistrationAnonymizer.js';
 
 /**
  * Deletes a registration when its term passed, with its answers.
@@ -23,7 +23,7 @@ export class DataRetentionRegistrationDeleter {
         await DeletionLogService.add('retention-deleted-registration', registration.id);
 
         if (registration.registeredAt) {
-            await this.rememberEndDate(registration);
+            await rememberRegistrationEndDate(registration);
         }
 
         await AuditLogService.disable(async () => {
@@ -31,44 +31,4 @@ export class DataRetentionRegistrationDeleter {
         });
         await GroupService.updateOccupancy(registration.groupId);
     }
-
-    /**
-     * The terms of the member start at the end of its last registration. Without this, deleting old registrations
-     * would make them start sooner, or even make the member look like it never registered.
-     */
-    private static async rememberEndDate(registration: Registration) {
-        const endDate = await getRegistrationEndDate(registration);
-        if (!endDate) {
-            return;
-        }
-        await Member.update()
-            .set('lastDeletedRegistrationEndAt', endDate)
-            .where('id', registration.memberId)
-            .where(
-                SQL.where('lastDeletedRegistrationEndAt', null).or(
-                    'lastDeletedRegistrationEndAt',
-                    SQLWhereSign.Less,
-                    endDate,
-                ),
-            )
-            .update();
-    }
-}
-
-/**
- * Same end date as DataRetentionFactsLoader uses: the deactivation date when that is earlier, and else the end of
- * the registration, the group or the period.
- */
-async function getRegistrationEndDate(registration: Registration): Promise<Date | null> {
-    const endDate =
-        registration.endDate ??
-        (await Group.getByID(registration.groupId))?.settings.endDate ??
-        (await RegistrationPeriod.getByID(registration.periodId))?.endDate ??
-        null;
-    if (!endDate) {
-        return null;
-    }
-    return registration.deactivatedAt && registration.deactivatedAt < endDate
-        ? registration.deactivatedAt
-        : endDate;
 }

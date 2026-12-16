@@ -20,6 +20,7 @@ import { DataRetentionMemberAnonymizer } from '../services/data-retention/DataRe
 import { DataRetentionMemberDeleter } from '../services/data-retention/DataRetentionMemberDeleter.js';
 import { DataRetentionOrderAnonymizer } from '../services/data-retention/DataRetentionOrderAnonymizer.js';
 import { DataRetentionPaymentDeleter } from '../services/data-retention/DataRetentionPaymentDeleter.js';
+import { DataRetentionRegistrationAnonymizer } from '../services/data-retention/DataRetentionRegistrationAnonymizer.js';
 import { DataRetentionRegistrationDeleter } from '../services/data-retention/DataRetentionRegistrationDeleter.js';
 import { DeletionLogService } from '../services/DeletionLogService.js';
 import { MemberDeletionService } from '../services/MemberDeletionService.js';
@@ -63,6 +64,7 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
     const anonymizedMemberIds: string[] = [];
     const retentionDeletedMemberIds: string[] = [];
     const retentionDeletedRegistrationIds: string[] = [];
+    const anonymizedRegistrationIds: string[] = [];
     const anonymizedOrderIds: string[] = [];
     const retentionDeletedDocumentIds: string[] = [];
     const retentionDeletedEmailIds: string[] = [];
@@ -94,6 +96,11 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
 
         if (entry.type === 'retention-deleted-registration') {
             retentionDeletedRegistrationIds.push(entry.id);
+            continue;
+        }
+
+        if (entry.type === 'anonymized-registration') {
+            anonymizedRegistrationIds.push(entry.id);
             continue;
         }
 
@@ -263,6 +270,32 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
         for (const { id } of restored) {
             await replay(options, 'delete restored registration again (data retention)', () =>
                 DataRetentionRegistrationDeleter.delete(id),
+            );
+        }
+    }
+
+    // After the members: a restored member that is anonymized again already moves its registrations
+    for (let i = 0; i < anonymizedRegistrationIds.length; i += 500) {
+        const restored = await Registration.select('id', 'memberId')
+            .where('id', anonymizedRegistrationIds.slice(i, i + 500))
+            .fetch();
+        const activeMemberIds = new Set(
+            restored.length
+                ? (
+                      await Member.select('id')
+                          .where('id', [...new Set(restored.map((r) => r.memberId))])
+                          .where('anonymizedAt', null)
+                          .fetch()
+                  ).map((m) => m.id)
+                : [],
+        );
+
+        for (const { id, memberId } of restored) {
+            if (!activeMemberIds.has(memberId)) {
+                continue;
+            }
+            await replay(options, 'move restored registration to an anonymized member again', () =>
+                DataRetentionRegistrationAnonymizer.anonymize(id),
             );
         }
     }
