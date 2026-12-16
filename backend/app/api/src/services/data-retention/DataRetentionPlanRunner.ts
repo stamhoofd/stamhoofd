@@ -129,7 +129,10 @@ export class DataRetentionPlanRunner {
                 }
 
                 case DataRetentionRunPhase.Notify: {
-                    await this.notify(periodStart, now, executeEnabled);
+                    if (!(await this.notify(periodStart, now, executeEnabled, deadline))) {
+                        batches += 1;
+                        break;
+                    }
                     run.phase = null;
                     run.objectType = null;
                     run.cursor = null;
@@ -331,23 +334,29 @@ export class DataRetentionPlanRunner {
         }
     }
 
-    private static async notify(periodStart: Date, now: Date, executeEnabled: boolean) {
+    /**
+     * Records and announces the plans of the period. Returns false when the deadline passed before every plan was done:
+     * the next call continues, also with a plan that was recorded but not yet emailed.
+     */
+    private static async notify(periodStart: Date, now: Date, executeEnabled: boolean, deadline: Date): Promise<boolean> {
         const terms = await DataRetentionTerms.load();
         for (const plan of await this.getPeriodPlans(periodStart)) {
-            if (plan.recordedAt) {
-                continue;
+            if (Date.now() >= deadline.getTime()) {
+                return false;
             }
-            const hasItems = await DataRetentionPlannedItem.select('id').where('planId', plan.id).first(false);
-            if (!hasItems) {
-                continue;
+            if (!plan.recordedAt) {
+                const hasItems = await DataRetentionPlannedItem.select('id').where('planId', plan.id).first(false);
+                if (!hasItems) {
+                    continue;
+                }
+                plan.counts = await DataRetentionPlanService.countPlanned(plan.id);
+                plan.terms = terms.getPlanTerms(plan.organizationId);
+                plan.recordedAt = now;
+                await plan.save();
+                await DataRetentionAuditLogService.logPlanRecorded(plan);
             }
-            plan.counts = await DataRetentionPlanService.countPlanned(plan.id);
-            plan.terms = terms.getPlanTerms(plan.organizationId);
-            plan.recordedAt = now;
-            await plan.save();
-            await DataRetentionAuditLogService.logPlanRecorded(plan);
 
-            if (executeEnabled && isAnnouncedInTime(periodStart, now)) {
+            if (executeEnabled && !plan.announcedAt && isAnnouncedInTime(periodStart, now)) {
                 const previous = await DataRetentionPlan.select()
                     .where('tenantId', plan.tenantId)
                     .where('organizationId', plan.organizationId)
@@ -362,5 +371,6 @@ export class DataRetentionPlanRunner {
                 await plan.save();
             }
         }
+        return true;
     }
 }

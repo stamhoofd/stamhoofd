@@ -73,6 +73,7 @@ import { Settlement } from '@stamhoofd/models/models/Settlement.js';
 import { TenantContext } from '../../helpers/TenantContext.js';
 import { BalanceItemService } from '../BalanceItemService.js';
 import { DataRetentionPaymentGroupLoader } from './DataRetentionPaymentGroupLoader.js';
+import { DataRetentionPlanEmail } from './DataRetentionPlanEmail.js';
 import { DataRetentionPlanRunner } from './DataRetentionPlanRunner.js';
 import { DataRetentionPlanService } from './DataRetentionPlanService.js';
 
@@ -420,6 +421,30 @@ describe('DataRetentionPlanRunner', () => {
         await run(february);
         expect((await MemberModel.getByID(member.id))!.anonymizedAt).toBeNull();
         expect((await DataRetentionPlan.getByID(plan.id))!.closedAt).toEqual(february);
+    });
+
+    test('A plan whose email failed is emailed by the next call, and executed', async () => {
+        await setFlags(['data-retention', 'data-retention-execute']);
+        const member = await createMember('E-mail mislukt');
+
+        const spy = vi.spyOn(DataRetentionPlanEmail, 'send').mockRejectedValueOnce(new Error('Email failed'));
+        const dataRetentionRun = await DataRetentionRun.getOrCreate(TenantContext.currentOrRoot.tenantId);
+        await expect(DataRetentionPlanRunner.continueRun(dataRetentionRun, {
+            now: january,
+            deadline: new Date(Date.now() + 60_000),
+        })).rejects.toThrow('Email failed');
+        spy.mockRestore();
+
+        const plan = await getPlan(januaryPeriodStart);
+        expect(plan.recordedAt).not.toBeNull();
+        expect(plan.announcedAt).toBeNull();
+
+        await run(january);
+        expect((await DataRetentionPlan.getByID(plan.id))!.announcedAt).toEqual(january);
+
+        // Anonymized: its registration moved to its own anonymized member
+        await run(february);
+        expect(await MemberModel.getByID(member.id)).toBeUndefined();
     });
 
     test('Runs only once per period', async () => {
