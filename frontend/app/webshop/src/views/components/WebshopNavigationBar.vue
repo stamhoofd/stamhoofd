@@ -1,5 +1,5 @@
 <template>
-    <STNavigationBar :large="true" :left-logo="true" :disable-pop="disablePop">
+    <STNavigationBar :large="true" :left-logo="true" :disable-pop="disablePop" :left-hidden-overflow="!!webshop">
         <template #left>
             <OrganizationLogo :organization="organization" :webshop="webshop" />
         </template>
@@ -55,3 +55,9 @@ function switchAccount() {
     }).catch(reportCaughtException('browser.webshop.webshop_navigation_bar'));
 }
 </script>
+
+<style lang="scss" scoped>
+:deep(.st-navigation-bar .header .left) {
+    overflow: hidden;
+}
+</style>
