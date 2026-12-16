@@ -56,6 +56,7 @@ import { DeletionLogService } from '../DeletionLogService.js';
 import { GroupService } from '../GroupService.js';
 import { UploadedFileService } from '../UploadedFileService.js';
 import { DataRetentionMemberAnonymizer } from './DataRetentionMemberAnonymizer.js';
+import { DataRetentionRegistrationAnonymizer } from './DataRetentionRegistrationAnonymizer.js';
 
 /**
  * Put in every field that holds personal data: after anonymizing it may not appear anywhere.
@@ -543,6 +544,38 @@ describe('DataRetentionMemberAnonymizer', () => {
         expect(await Registration.getByID(incomplete.id)).toBeUndefined();
         expect((await getMemberOf(completed.id)).anonymizedAt).toBeInstanceOf(Date);
         expect(await Member.select().where('organizationId', organization.id).count()).toBe(1);
+    });
+
+    test('A split that fails halfway is finished by the next run', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const member = await new MemberFactory({ organization }).create();
+        const registrations: Registration[] = [];
+        for (let i = 0; i < 3; i++) {
+            const group = await new GroupFactory({ organization }).create();
+            registrations.push(await new RegistrationFactory({ member, group }).create());
+        }
+
+        const move = DataRetentionRegistrationAnonymizer.moveRegistration.bind(DataRetentionRegistrationAnonymizer);
+        let moves = 0;
+        const spy = vi.spyOn(DataRetentionRegistrationAnonymizer, 'moveRegistration').mockImplementation(async (...args) => {
+            moves++;
+            if (moves === 2) {
+                throw new Error('Failed halfway');
+            }
+            return await move(...args);
+        });
+        await expect(DataRetentionMemberAnonymizer.anonymize(member.id)).rejects.toThrow('Failed halfway');
+        spy.mockRestore();
+
+        // Not marked as anonymized, so the planner and the replay still pick it up
+        expect((await Member.getByID(member.id))!.anonymizedAt).toBeNull();
+
+        await DataRetentionMemberAnonymizer.anonymize(member.id);
+
+        expect(await Member.getByID(member.id)).toBeUndefined();
+        const anonymizedMembers = await Promise.all(registrations.map((r) => getMemberOf(r.id)));
+        expect(new Set(anonymizedMembers.map((m) => m.id)).size).toBe(3);
+        expect(anonymizedMembers.every((m) => m.anonymizedAt !== null)).toBe(true);
     });
 
     test('A member without registrations stays one anonymized member', async () => {

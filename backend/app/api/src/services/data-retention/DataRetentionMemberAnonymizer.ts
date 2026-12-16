@@ -128,7 +128,6 @@ export class DataRetentionMemberAnonymizer {
                 trackingYear: member.details.trackingYear,
                 address: keepPostalCode(member.details.address),
             });
-            member.anonymizedAt = member.anonymizedAt ?? new Date();
             await member.save();
 
             if (!options.keepRegistrations) {
@@ -139,8 +138,14 @@ export class DataRetentionMemberAnonymizer {
             }
 
             if (split) {
+                // Deletes the member at the end
                 await this.splitPerRegistration(member, completed);
+                return;
             }
+
+            // Last: the planner and the replay skip anonymized members, so a failure before this point is retried
+            member.anonymizedAt = member.anonymizedAt ?? new Date();
+            await member.save();
         });
 
         if (!options.keepRegistrations) {
