@@ -75,7 +75,6 @@ import { TenantContext } from '../../helpers/TenantContext.js';
 import { BalanceItemService } from '../BalanceItemService.js';
 import { DataRetentionAuditLogPlanner } from './DataRetentionAuditLogPlanner.js';
 import { DataRetentionPaymentGroupLoader } from './DataRetentionPaymentGroupLoader.js';
-import { DATA_RETENTION_PLANNED_ITEM_PARTS_TABLE } from './DataRetentionPlannedItemParts.js';
 import { DataRetentionPlanEmail } from './DataRetentionPlanEmail.js';
 import { DataRetentionPlanRunner } from './DataRetentionPlanRunner.js';
 import { DataRetentionPlanService } from './DataRetentionPlanService.js';
@@ -1144,10 +1143,10 @@ describe('DataRetentionPlanRunner', () => {
 
         // The balance items and payments of the group, for the filters of their tables
         const parts = await SQL.select(SQL.column('objectId'))
-            .from(DATA_RETENTION_PLANNED_ITEM_PARTS_TABLE)
+            .from(DataRetentionPlannedItem.partsTable)
             .where('plannedItemId', planned.id)
             .fetch();
-        expect(parts.map(row => row[DATA_RETENTION_PLANNED_ITEM_PARTS_TABLE].objectId).sort()).toEqual([first.id, second.id, payment.id].sort());
+        expect(parts.map(row => row[DataRetentionPlannedItem.partsTable].objectId).sort()).toEqual([first.id, second.id, payment.id].sort());
     });
 
     test('Without the payments flag, payment groups are only counted', async () => {

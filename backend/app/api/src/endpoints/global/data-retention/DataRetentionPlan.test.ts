@@ -218,7 +218,7 @@ describe('Endpoint.DataRetentionPlan', () => {
         item.fields = DataRetentionPlannedFields.create({ balanceItemIds: [first.id, second.id] });
         item.objectCount = 2;
         await item.save();
-        await addDataRetentionPlannedItemParts(item);
+        await addDataRetentionPlannedItemParts([item]);
 
         const request = Request.get({
             path: '/balance-items',
@@ -265,7 +265,7 @@ describe('Endpoint.DataRetentionPlan', () => {
         item.fields = DataRetentionPlannedFields.create({ paymentIds: [first.id, second.id] });
         item.objectCount = 2;
         await item.save();
-        await addDataRetentionPlannedItemParts(item);
+        await addDataRetentionPlannedItemParts([item]);
 
         const request = Request.get({
             path: '/payments',

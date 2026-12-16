@@ -9,9 +9,8 @@ import {
 } from '@stamhoofd/node-sql';
 import type { DataRetentionObjectType } from '@stamhoofd/structures';
 
-import { DATA_RETENTION_PLANNED_ITEM_PARTS_TABLE } from '../services/data-retention/DataRetentionPlannedItemParts.js';
-
 const table = DataRetentionPlannedItem.table;
+const partsTable = DataRetentionPlannedItem.partsTable;
 
 const plannedItemFilterCompilers: SQLFilterDefinitions = new Map([
     ...baseSQLFilterCompilers,
@@ -59,12 +58,12 @@ export function createDataRetentionPlannedItemsFilter(
     if (throughParts) {
         query
             .join(
-                SQL.join(SQL.table(DATA_RETENTION_PLANNED_ITEM_PARTS_TABLE)).where(
-                    SQL.column(DATA_RETENTION_PLANNED_ITEM_PARTS_TABLE, 'plannedItemId'),
+                SQL.join(SQL.table(partsTable)).where(
+                    SQL.column(partsTable, 'plannedItemId'),
                     SQL.column(table, 'id'),
                 ),
             )
-            .where(SQL.column(DATA_RETENTION_PLANNED_ITEM_PARTS_TABLE, 'objectId'), SQL.column(parentTable, 'id'));
+            .where(SQL.column(partsTable, 'objectId'), SQL.column(parentTable, 'id'));
     } else {
         query.where(SQL.column(table, 'objectId'), SQL.column(parentTable, 'id'));
     }

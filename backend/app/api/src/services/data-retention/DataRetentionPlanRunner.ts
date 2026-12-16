@@ -316,6 +316,7 @@ export class DataRetentionPlanRunner {
         }
 
         const changedPlans = new Set<DataRetentionPlan>();
+        const items: DataRetentionPlannedItem[] = [];
         for (const decision of decisions) {
             const plan = await this.getOrCreatePlan(plans, decision.organizationId, periodStart, executeAt);
 
@@ -338,8 +339,11 @@ export class DataRetentionPlanRunner {
             item.termStart = decision.termStart ?? null;
             item.heldBy = decision.heldBy.length > 0 ? decision.heldBy : null;
             await item.save();
-            await addDataRetentionPlannedItemParts(item);
+            items.push(item);
         }
+        // Not in one transaction with the items: when the parts are missing after a crash, the cursor of the run has not
+        // moved yet, so the batch is planned again and the delete above removes the items (and their parts) first.
+        await addDataRetentionPlannedItemParts(items);
 
         for (const plan of changedPlans) {
             // termNames is a Map: mark it as changed

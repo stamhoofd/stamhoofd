@@ -16,6 +16,13 @@ import { v4 as uuidv4 } from 'uuid';
 export class DataRetentionPlannedItem extends QueryableModel {
     static table = 'data_retention_planned_items';
 
+    /**
+     * One row (plannedItemId, objectId) per balance item and payment of a planned payment group. The tables of
+     * balance items and payments find what is in a plan through its index on objectId: searching the ids in the JSON
+     * of every planned group took seconds. The rows are deleted with their planned item (ON DELETE CASCADE).
+     */
+    static partsTable = 'data_retention_planned_item_parts';
+
     @column({
         primary: true,
         type: 'string',
