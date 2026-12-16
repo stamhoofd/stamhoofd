@@ -223,12 +223,21 @@ export class DataRetentionPlanService {
     }
 
     /**
+     * From executeAt, the cron executes the plan: a recalculation at the same time would cancel items that are being
+     * executed. In production the cron only starts an hour later (see crons/data-retention.ts), so a recalculation
+     * that started before executeAt is finished by then.
+     */
+    static isExecuting(plan: DataRetentionPlan, now = new Date()) {
+        return plan.executeAt <= now;
+    }
+
+    /**
      * Starts recalculating in the background, so a large plan does not run into the request timeout. Does nothing
-     * when the plan is already being recalculated.
+     * when the plan is already being recalculated, or is being executed.
      */
     static startRecalculate(plan: DataRetentionPlan) {
         const queue = this.getRecalculateQueue(plan.id);
-        if (QueueHandler.isRunning(queue)) {
+        if (QueueHandler.isRunning(queue) || this.isExecuting(plan)) {
             return;
         }
         QueueHandler.schedule(queue, async () => {
@@ -250,6 +259,9 @@ export class DataRetentionPlanService {
      * and stays cancelled. Never adds anything: what became due since, is in the next plan.
      */
     static async recalculate(plan: DataRetentionPlan, now = new Date()) {
+        if (this.isExecuting(plan, now)) {
+            return;
+        }
         let cursor: string | null = null;
         const planners = await createDataRetentionPlanners();
         while (true) {

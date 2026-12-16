@@ -1,3 +1,4 @@
+import { SimpleError } from '@stamhoofd/common-errors';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import type { DataRetentionPlanSummary } from '@stamhoofd/structures';
@@ -43,6 +44,14 @@ export class PostDataRetentionPlanRecalculateEndpoint extends Endpoint<
 
         const plan = await DataRetentionPlanService.getCurrentPlan(organizationId);
         if (plan) {
+            if (DataRetentionPlanService.isExecuting(plan)) {
+                throw new SimpleError({
+                    code: 'plan_executing',
+                    message: 'The plan is being executed and cannot be recalculated anymore',
+                    human: $t('Dit plan wordt nu uitgevoerd en kan niet meer herberekend worden.'),
+                    statusCode: 400,
+                });
+            }
             DataRetentionPlanService.startRecalculate(plan);
         }
         return new Response(await DataRetentionPlanService.getSummary(organizationId));

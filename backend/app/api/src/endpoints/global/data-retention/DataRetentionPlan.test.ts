@@ -103,6 +103,7 @@ async function addItem(
         item.cancelledAt = new Date();
     }
     await item.save();
+    return item;
 }
 
 describe('Endpoint.DataRetentionPlan', () => {
@@ -324,6 +325,29 @@ describe('Endpoint.DataRetentionPlan', () => {
         expect(QueueHandler.getSize('data-retention-plan/' + plan.id)).toBe(1);
 
         await QueueHandler.awaitAll();
+    });
+
+    test('A plan that is being executed cannot be recalculated', async () => {
+        const token = await initPlatformAdmin();
+        const period = getDataRetentionPeriod(new Date());
+        const plan = new DataRetentionPlan();
+        plan.tenantId = TenantContext.currentOrRoot.tenantId;
+        plan.periodStart = getDataRetentionPeriod(new Date(period.start.getTime() - 1)).start;
+        plan.executeAt = period.start;
+        plan.recordedAt = new Date();
+        await plan.save();
+        const member = await new MemberFactory({}).create();
+        const item = await addItem(plan.id, member.id);
+
+        await expect(call(recalculateEndpoint, 'POST', '/data-retention/plan/recalculate', token)).rejects.toThrow(
+            STExpect.simpleError({ code: 'plan_executing' }),
+        );
+        expect(QueueHandler.isRunning('data-retention-plan/' + plan.id)).toBe(false);
+
+        // The member is gone: a recalculation would cancel the item
+        await member.delete();
+        await DataRetentionPlanService.recalculate(plan);
+        expect((await DataRetentionPlannedItem.getByID(item.id))!.cancelledAt).toBeNull();
     });
 
     test('The status of a level without a plan is not recalculating', async () => {

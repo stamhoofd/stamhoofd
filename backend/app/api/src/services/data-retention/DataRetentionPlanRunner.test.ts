@@ -838,7 +838,7 @@ describe('DataRetentionPlanRunner', () => {
 
         // Linked to a member after the plan was recorded: not deleted anymore
         await MemberModel.users.link(member, [linkedLater]);
-        await DataRetentionPlanService.recalculate(plan);
+        await DataRetentionPlanService.recalculate(plan, january);
         expect((await getItem(plan.id, linkedLater.id))?.cancelReason).toBe(DataRetentionCancelReason.Held);
 
         await run(february);
