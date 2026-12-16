@@ -293,8 +293,9 @@ export class DataRetentionPlanService {
         items: DataRetentionPlannedItem[],
         executeAt: Date,
         now: Date,
-        { execute }: { execute: boolean },
-    ) {
+        options: { execute: false } | { execute: true; deadline: Date },
+    ): Promise<DataRetentionPlannedItem[]> {
+        const unfinished: DataRetentionPlannedItem[] = [];
         for (const planner of planners) {
             const own = items.filter((item) => planner.objectTypes.includes(item.objectType));
             if (own.length === 0) {
@@ -320,12 +321,15 @@ export class DataRetentionPlanService {
                     await item.save();
                     continue;
                 }
-                if (!execute) {
+                if (!options.execute) {
                     continue;
                 }
 
                 try {
-                    await planner.execute(item, result.fields);
+                    if ((await planner.execute(item, result.fields, options)) === 'unfinished') {
+                        unfinished.push(item);
+                        continue;
+                    }
                     item.executedAt = now;
                     await item.save();
                 } catch (e) {
@@ -343,5 +347,6 @@ export class DataRetentionPlanService {
                 }
             }
         }
+        return unfinished;
     }
 }

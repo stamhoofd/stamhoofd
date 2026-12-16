@@ -91,6 +91,7 @@ export class DataRetentionPlanRunner {
                     if (
                         await this.continueExecute(run, planners, {
                             now,
+                            deadline,
                             batchSize,
                             executeEnabled,
                         })
@@ -161,9 +162,10 @@ export class DataRetentionPlanRunner {
         planners: DataRetentionObjectPlanner[],
         {
             now,
+            deadline,
             batchSize,
             executeEnabled,
-        }: { now: Date; batchSize: number; executeEnabled: boolean },
+        }: { now: Date; deadline: Date; batchSize: number; executeEnabled: boolean },
     ): Promise<boolean> {
         const plans = await DataRetentionPlan.select()
             .where('tenantId', run.tenantId)
@@ -179,19 +181,29 @@ export class DataRetentionPlanRunner {
                 batchSize,
             );
             if (items.length > 0) {
+                const unfinished = new Set<string>();
                 for (const plan of announced) {
                     const own = items.filter((item) => item.planId === plan.id);
                     if (own.length > 0) {
-                        await DataRetentionPlanService.recheckItems(
+                        const result = await DataRetentionPlanService.recheckItems(
                             planners,
                             own,
                             plan.executeAt,
                             now,
-                            { execute: true },
+                            { execute: true, deadline },
                         );
+                        for (const item of result) {
+                            unfinished.add(item.id);
+                        }
                     }
                 }
-                run.cursor = items[items.length - 1].id;
+                // The next call starts again at the first item that is not finished
+                const firstUnfinished = items.findIndex((item) => unfinished.has(item.id));
+                run.cursor = firstUnfinished === -1
+                    ? items[items.length - 1].id
+                    : firstUnfinished === 0
+                        ? run.cursor
+                        : items[firstUnfinished - 1].id;
                 return true;
             }
         }

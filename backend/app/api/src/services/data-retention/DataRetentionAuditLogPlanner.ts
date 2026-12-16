@@ -186,13 +186,23 @@ export class DataRetentionAuditLogPlanner implements DataRetentionObjectPlanner 
         return decisions;
     }
 
-    async execute(item: DataRetentionPlannedItem, fields: PlannedFields | null) {
+    /**
+     * The first run can delete millions of lines, so this stops at the deadline and the next call continues.
+     * It only stops while lines are left: the recheck of the next call cancels an item without lines.
+     * objectCount stays the number of lines that was planned: counting what was deleted would have to be kept
+     * between calls, and only data retention deletes these lines.
+     */
+    async execute(
+        item: DataRetentionPlannedItem,
+        fields: PlannedFields | null,
+        { deadline }: { deadline: Date },
+    ): Promise<void | 'unfinished'> {
         const type = item.key ? parseDataRetentionAuditLogTypeKey(item.key) : null;
         if (!type || !fields?.before) {
             return;
         }
 
-        let deleted = 0;
+        let deletedBatch = false;
         while (true) {
             const rows = await SQL.select(SQL.column('id'))
                 .from(AuditLog.table)
@@ -202,15 +212,17 @@ export class DataRetentionAuditLogPlanner implements DataRetentionObjectPlanner 
                 .limit(DELETE_BATCH_SIZE)
                 .fetch();
             if (rows.length === 0) {
-                break;
+                return;
             }
-            const result = await AuditLog.delete().where(
+            if (deletedBatch && Date.now() >= deadline.getTime()) {
+                return 'unfinished';
+            }
+            await AuditLog.delete().where(
                 'id',
                 rows.map((row) => row[AuditLog.table].id as string),
             );
-            deleted += result.affectedRows;
+            deletedBatch = true;
         }
-        item.objectCount = deleted;
     }
 
     private async planLevel(organizationId: string | null, executeAt: Date): Promise<DataRetentionDecision[]> {

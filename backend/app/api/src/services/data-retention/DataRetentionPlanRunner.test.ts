@@ -72,6 +72,7 @@ import { Settlement } from '@stamhoofd/models/models/Settlement.js';
 
 import { TenantContext } from '../../helpers/TenantContext.js';
 import { BalanceItemService } from '../BalanceItemService.js';
+import { DataRetentionAuditLogPlanner } from './DataRetentionAuditLogPlanner.js';
 import { DataRetentionPaymentGroupLoader } from './DataRetentionPaymentGroupLoader.js';
 import { DataRetentionPlanEmail } from './DataRetentionPlanEmail.js';
 import { DataRetentionPlanRunner } from './DataRetentionPlanRunner.js';
@@ -880,6 +881,46 @@ describe('DataRetentionPlanRunner', () => {
 
         const executed = await DataRetentionPlan.getByID(plan.id);
         expect(executed!.executedCounts!.find(row => row.key === key)?.count).toBe(2);
+    });
+
+    test('Deleting audit logs stops at the deadline and the next call continues with the same item', async () => {
+        await setFlags(['data-retention', 'data-retention-execute']);
+        const organization = await new OrganizationFactory({}).create();
+        const old = new Date('2024-06-01T10:00:00.000Z');
+        // One more than a delete batch
+        const lines: AuditLog[] = [];
+        for (let i = 0; i < 1001; i++) {
+            lines.push(await createAuditLog(AuditLogType.GroupEdited, old, { organizationId: organization.id }));
+        }
+
+        await run(january);
+        const plan = await getOrganizationPlan(organization.id);
+        const item = await DataRetentionPlannedItem.select()
+            .where('planId', plan.id)
+            .where('objectType', DataRetentionObjectType.AuditLog)
+            .first(true);
+
+        // Every call deletes one batch before it notices the deadline passed
+        const execute = DataRetentionAuditLogPlanner.prototype.execute;
+        const spy = vi.spyOn(DataRetentionAuditLogPlanner.prototype, 'execute').mockImplementation(function (this: DataRetentionAuditLogPlanner, plannedItem, fields) {
+            return execute.call(this, plannedItem, fields, { deadline: new Date(0) });
+        });
+        const dataRetentionRun = await DataRetentionRun.getOrCreate(TenantContext.currentOrRoot.tenantId);
+        expect(await DataRetentionPlanRunner.continueRun(dataRetentionRun, {
+            now: february,
+            deadline: new Date(Date.now() + 60_000),
+            maxBatches: 1,
+        })).toBe(false);
+
+        expect(await AuditLog.select().where('organizationId', organization.id).where('type', AuditLogType.GroupEdited).count()).toBe(1);
+        expect((await DataRetentionPlannedItem.getByID(item.id))!.executedAt).toBeNull();
+
+        await run(february);
+        spy.mockRestore();
+
+        expect(await AuditLog.select().where('organizationId', organization.id).where('type', AuditLogType.GroupEdited).count()).toBe(0);
+        const key = getDataRetentionAuditLogTypeKey(AuditLogType.GroupEdited);
+        expect((await DataRetentionPlan.getByID(plan.id))!.executedCounts!.find(row => row.key === key)?.count).toBe(1001);
     });
 
     test('Planning an object again only replaces its own items, not items of another type with the same id', async () => {
