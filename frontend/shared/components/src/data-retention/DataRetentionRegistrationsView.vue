@@ -1,24 +1,20 @@
 <template>
     <SaveView :title="title" :loading="saving" :disabled="!hasChanges" data-testid="data-retention-registrations-view" @save="save">
         <h1>{{ title }}</h1>
-        <p>{{ $t('Na de termijn wordt een inschrijving verwijderd. Aanrekeningen en betalingen volgen hun eigen termijn. De termijn start op het einde van de inschrijvingsgroep of bij uitschrijving.') }}</p>
-
-        <p class="info-box">
-            {{ $t('Aanrekeningen en betalingen tonen nog voor welke groep iemand betaalde, ook na het verwijderen van de inschrijving. Kijk daarom ook de termijn van betalingen na.') }}
-        </p>
+        <p>{{ $t('Na de termijn wordt een inschrijving geanonimiseerd. De termijn start op het einde van de inschrijvingsgroep of bij uitschrijving. Aanrekeningen en betalingen volgen hun eigen termijn en tonen nog voor welke groep iemand betaalde. Kijk daarom ook de termijn van betalingen na.') }}</p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
         <hr>
         <h2>{{ $t('Alle inschrijvingen') }}</h2>
         <p>{{ $t('Deze termijn geldt voor elke inschrijving, tenzij je hieronder een kortere termijn kiest.') }}</p>
-        <STInputBox :title="$t('Verwijderen na')" :error-fields="getDataRetentionErrorField(DataRetentionKey.Registrations)" :error-box="errors.errorBox">
+        <STInputBox :title="$t('Anonimiseren na')" :error-fields="getDataRetentionErrorField(DataRetentionKey.Registrations)" :error-box="errors.errorBox">
             <DataRetentionMonthsInput v-model="baseMonths" data-testid="data-retention-registrations" />
         </STInputBox>
 
         <hr>
-        <h2>{{ $t('Sneller verwijderen') }}</h2>
-        <p>{{ $t('Vink aan wat sneller verwijderd moet worden dan alle inschrijvingen.') }}</p>
+        <h2>{{ $t('Sneller wissen') }}</h2>
+        <p>{{ $t('Vink aan wat sneller gewist moet worden dan alle inschrijvingen.') }}</p>
         <STList>
             <DataRetentionOverrideRow
                 v-for="row of kinds"
@@ -29,7 +25,7 @@
                 :keeps="row.keeps"
                 :parent-term="baseTerm"
                 :base-label="baseLabel"
-                :override-label="$t('Sneller verwijderen.')"
+                :override-label="row.overrideLabel"
                 :error-box="errors.errorBox"
                 @update:model-value="editor.setOwnTerm(row.key, $event)"
             />
@@ -38,7 +34,7 @@
         <template v-if="eventTypes.length">
             <hr>
             <h2>{{ $t('Per soort activiteit') }}</h2>
-            <p>{{ $t('Vink aan welke soorten activiteiten nog sneller verwijderd moeten worden.') }}</p>
+            <p>{{ $t('Vink aan welke soorten activiteiten nog sneller geanonimiseerd moeten worden.') }}</p>
             <STList>
                 <DataRetentionOverrideRow
                     v-for="type of eventTypes"
@@ -48,7 +44,7 @@
                     :name="type.name"
                     :parent-term="eventsTerm"
                     :base-label="eventTypeBaseLabel"
-                    :override-label="$t('Sneller verwijderen.')"
+                    :override-label="$t('Sneller anonimiseren.')"
                     :error-box="errors.errorBox"
                     @update:model-value="editor.setOwnTerm(type.key, $event)"
                 />
@@ -112,10 +108,11 @@ const eventTypeBaseLabel = computed(() => editor.getOwnTerm(DataRetentionKey.Eve
     ? baseLabel.value
     : $t('Zoals activiteiten ({term}).', { term: formatDataRetentionMonths(eventsTerm.value) }));
 
+// Invitations have no documents or counts to keep, so they are deleted instead of anonymized
 const kinds = computed(() => [
-    { key: DataRetentionKey.Events as string, keeps: null },
-    { key: DataRetentionKey.WaitingLists as string, keeps: null },
-    { key: DataRetentionKey.Invitations as string, keeps: $t('Vanaf de dag dat de uitnodiging aangemaakt werd.') },
+    { key: DataRetentionKey.Events as string, keeps: null, overrideLabel: $t('Sneller anonimiseren.') },
+    { key: DataRetentionKey.WaitingLists as string, keeps: null, overrideLabel: $t('Sneller anonimiseren.') },
+    { key: DataRetentionKey.Invitations as string, keeps: $t('Vanaf de dag dat de uitnodiging aangemaakt werd.'), overrideLabel: $t('Sneller verwijderen.') },
 ].map(row => ({ ...row, name: getDataRetentionTermName(row.key, retentionContext.value) })));
 
 /**

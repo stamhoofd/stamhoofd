@@ -50,7 +50,7 @@
                                 {{ $t('Inschrijvingen') }}
                             </h3>
                             <p class="style-description-small">
-                                {{ getSummary(DataRetentionKey.Registrations, term => $t('Verwijderen na {term}', { term }), count => count === 1 ? $t('1 soort sneller') : $t('{count} soorten sneller', { count })) }}
+                                {{ getSummary(DataRetentionKey.Registrations, term => $t('Anonimiseren na {term}', { term }), count => count === 1 ? $t('1 soort sneller') : $t('{count} soorten sneller', { count })) }}
                             </p>
                             <template #right>
                                 <span class="icon arrow-right-small gray" />
