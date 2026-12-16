@@ -1116,6 +1116,30 @@ describe('DataRetentionPlanRunner', () => {
         expect(planned.map(item => item.objectId).sort()).toEqual(items.map(item => item.id).sort());
     });
 
+    test('A payment group with parts in several batches is loaded once per call', async () => {
+        await setFlags(['data-retention', 'data-retention-payments']);
+        const organization = await new OrganizationFactory({}).create();
+        await setTerm(DataRetentionKey.Payments, 12, organization.id);
+        const old = new Date('2025-01-10T10:00:00.000Z');
+        const first = await createBalanceItem(organization.id, old);
+        const second = await createBalanceItem(organization.id, old);
+        await createPaymentFor([first, second], old);
+
+        const spy = vi.spyOn(DataRetentionPaymentGroupLoader, 'load');
+        const dataRetentionRun = await DataRetentionRun.getOrCreate(TenantContext.currentOrRoot.tenantId);
+        expect(await DataRetentionPlanRunner.continueRun(dataRetentionRun, {
+            now: january,
+            deadline: new Date(Date.now() + 60_000),
+            batchSize: 1,
+        })).toBe(true);
+        const seeded = spy.mock.calls.flatMap(([seeds]) => seeds.balanceItemIds ?? []);
+        spy.mockRestore();
+
+        expect(seeded.filter(id => id === first.id || id === second.id)).toHaveLength(1);
+        const plan = await getOrganizationPlan(organization.id);
+        expect(await getPaymentGroupItems(plan.id)).toHaveLength(1);
+    });
+
     test('Without the payments flag, payment groups are only counted', async () => {
         await setFlags(['data-retention', 'data-retention-execute']);
         const organization = await new OrganizationFactory({}).create();

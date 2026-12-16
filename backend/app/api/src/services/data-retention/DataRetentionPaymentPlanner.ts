@@ -210,6 +210,11 @@ type PaymentPlannerCursor = {
 export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
     readonly objectTypes = [DataRetentionObjectType.PaymentGroup];
 
+    /**
+     * The groups loaded in this call, by the id of each of their balance items and payments.
+     */
+    private readonly loadedGroups = new Map<string, LoadedPaymentGroup>();
+
     private constructor(
         private readonly levels: PaymentGroupLevels,
         /**
@@ -278,10 +283,7 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
         }
 
         const seedIds = new Set(seeds);
-        const groups = await DataRetentionPaymentGroupLoader.load(
-            state.source === 'balanceItems' ? { balanceItemIds: seeds } : { paymentIds: seeds },
-            (_kind, part) => isPaymentGroupPartDue(part, this.levels, executeAt),
-        );
+        const groups = await this.loadSeedGroups(seeds, state.source, executeAt);
 
         const decisions: DataRetentionDecision[] = [];
         const statistics = new PaymentStatistics();
@@ -366,6 +368,46 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
     /**
      * Balance items younger than the shortest possible term can't be due, nor can their group: they are skipped.
      */
+    /**
+     * A group with parts in several batches is loaded once per call. Only complete groups, and groups that are too
+     * large, are kept: a group that stopped at a part that is not due can look different from another seed.
+     */
+    private async loadSeedGroups(
+        seeds: string[],
+        source: PaymentPlannerCursor['source'],
+        executeAt: Date,
+    ): Promise<LoadedPaymentGroup[]> {
+        const groups = new Set<LoadedPaymentGroup>();
+        const missing: string[] = [];
+        for (const seed of seeds) {
+            const group = this.loadedGroups.get(seed);
+            if (group) {
+                groups.add(group);
+            }
+            else {
+                missing.push(seed);
+            }
+        }
+        if (missing.length === 0) {
+            return [...groups];
+        }
+
+        const loaded = await DataRetentionPaymentGroupLoader.load(
+            source === 'balanceItems' ? { balanceItemIds: missing } : { paymentIds: missing },
+            (_kind, part) => isPaymentGroupPartDue(part, this.levels, executeAt),
+        );
+        for (const group of loaded) {
+            groups.add(group);
+            if (group.blocked && !group.tooLarge) {
+                continue;
+            }
+            for (const part of [...group.balanceItems, ...group.payments]) {
+                this.loadedGroups.set(part.id, group);
+            }
+        }
+        return [...groups];
+    }
+
     private async loadBalanceItemSeeds(after: string, limit: number, executeAt: Date): Promise<string[]> {
         const rows = await BalanceItem.select('id')
             .where('id', SQLWhereSign.Greater, after)
