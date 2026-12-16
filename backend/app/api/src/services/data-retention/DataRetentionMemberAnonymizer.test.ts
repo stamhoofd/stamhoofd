@@ -53,6 +53,7 @@ import { FileStorageMocker } from '../../../tests/helpers/FileStorageMocker.js';
 import { deleteUnusedUploadedFiles } from '../../crons/delete-unused-uploaded-files.js';
 import { replayDeletionLog } from '../../crons/replay-deletion-log.js';
 import { DeletionLogService } from '../DeletionLogService.js';
+import { GroupService } from '../GroupService.js';
 import { UploadedFileService } from '../UploadedFileService.js';
 import { DataRetentionMemberAnonymizer } from './DataRetentionMemberAnonymizer.js';
 
@@ -509,6 +510,7 @@ describe('DataRetentionMemberAnonymizer', () => {
             expect(anonymizedMember.anonymizedAt).toBeInstanceOf(Date);
             expect(await Registration.select().where('memberId', anonymizedMember.id).count()).toBe(1);
             expect(await Registration.select().where('groupId', groups[index].id).count()).toBe(1);
+            expect((await GroupService.updateOccupancy(groups[index].id))!.settings.registeredMembers).toBe(1);
         }
 
         expect((await Document.getByID(registrationDocument.id))!.memberId).toBe(anonymizedMembers[1].id);

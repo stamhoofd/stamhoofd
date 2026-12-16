@@ -44,6 +44,7 @@ import { TestUtils } from '@stamhoofd/test-utils';
 import { Formatter } from '@stamhoofd/utility';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { DataRetentionMemberAnonymizer } from '../../../services/data-retention/DataRetentionMemberAnonymizer.js';
+import { DataRetentionRegistrationAnonymizer } from '../../../services/data-retention/DataRetentionRegistrationAnonymizer.js';
 import { DocumentRenderService } from '../../../services/DocumentRenderService.js';
 import { SessionService } from '../../../services/SessionService.js';
 import { PatchDocumentEndpoint } from '../../organization/dashboard/documents/PatchDocumentEndpoint.js';
@@ -250,6 +251,26 @@ describe('Endpoint.PatchOrganizationMembersEndpoint.documents', () => {
 
         const documents = await loadDocuments(registration);
         expect(documents.map((d) => d.id)).toEqual([before.id]);
+        expect(documents[0].status).toBe(before.status);
+        expect(JSON.stringify(documents[0].data)).toEqual(JSON.stringify(before.data));
+        expectDocumentPrices(documents, total);
+    });
+
+    test('the certificate of a registration that moved off an active member stays as it was', async () => {
+        const linda = parent('Linda', {
+            nationalRegisterNumber: '93042012345',
+            isMemberTaxDependent: true,
+        });
+        const { member, registration } = await createFamily([linda]);
+        const [before] = await loadDocuments(registration);
+
+        // Moves the registration and its documents to a new anonymized member, and unlinks its balance items
+        await DataRetentionRegistrationAnonymizer.anonymize(registration.id);
+        await template.buildAll();
+
+        const documents = await loadDocuments(registration);
+        expect(documents.map((d) => d.id)).toEqual([before.id]);
+        expect(documents[0].memberId).not.toBe(member.id);
         expect(documents[0].status).toBe(before.status);
         expect(JSON.stringify(documents[0].data)).toEqual(JSON.stringify(before.data));
         expectDocumentPrices(documents, total);
