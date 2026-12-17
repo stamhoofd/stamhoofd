@@ -9,6 +9,7 @@ export function useOrganizationsRelationFetcher() {
         fetcher,
         getName: organization => organization.name,
         getValue: organization => organization.id,
+        getImage: organization => organization.meta.squareLogo,
         sort: [{ key: 'name', order: SortItemDirection.ASC }],
     });
 }
