@@ -4,7 +4,8 @@ import STDetail from './STDetail.vue';
 
 test('wraps the full label separately from its optional decorative icon', async () => {
     const label = 'Eerste lijn\nTweede lijn';
-    const screen = render(STDetail, { props: { label } });
+    const props: InstanceType<typeof STDetail>['$props'] = { label };
+    const screen = render(STDetail, { props });
     const detail = screen.container.querySelector('.st-detail')!;
     expect(detail.childElementCount).toBe(1);
 
