@@ -1,7 +1,7 @@
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { SortItemDirection } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
-import { afterAll, afterEach, expect, test, vi } from 'vitest';
+import { afterAll, afterEach, expect, expectTypeOf, test, vi } from 'vitest';
 import { createApp, effectScope, reactive, ref } from 'vue';
 import { Column } from '#tables/classes/Column';
 import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
@@ -299,4 +299,17 @@ test('only reads list preferences once the flag is enabled', async () => {
     view.flags.pop();
     await flushPromises();
     expect(read).not.toHaveBeenCalled();
+});
+
+test('row-only comparators work for ungrouped columns', () => {
+    const settings = {
+        name: 'status',
+        getValue: (row: Row) => row.status,
+        compareObjects: (a: Row, b: Row) => a.status - b.status,
+    };
+    const column = new Column<Row, number>(settings);
+    expect(column.doCompare({ status: 1 }, { status: 2 })).toBe(-1);
+    type Settings = ConstructorParameters<typeof Column<Row, number>>[0];
+    const grouped = { ...settings, group: status.group! };
+    expectTypeOf(grouped).not.toExtend<Settings>();
 });

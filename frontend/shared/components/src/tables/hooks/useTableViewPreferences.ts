@@ -74,7 +74,7 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
         }
         return hasListRow ? preferences.value.mode : 'columns';
     });
-    const listColumns = computed(() => {
+    const listColumns = computed<readonly Column<T, any>[]>(() => {
         const ids = preferences.value?.listColumnIds;
         if (!ids) {
             return defaults;
