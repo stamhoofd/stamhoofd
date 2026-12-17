@@ -107,10 +107,13 @@ test.each([1200, 390])('keeps column layout and row actions at %ipx', async (wid
     expect(rows[0].querySelectorAll('.columns > div')).toHaveLength(mobile ? 1 : 2);
     expect(rows[0].querySelector('.prefix-column') !== null).toBe(mobile);
     expect(rows).toHaveLength(items.length);
+    const successBackground = 'rgb(214, 247, 226)';
+    table.style.setProperty('--color-success-background', successBackground);
     for (const [index, row] of rows.entries()) {
         const tag = row.querySelector(mobile ? '.prefix-column' : '.columns > div:nth-child(2)');
         expect(tag?.getAttribute('data-style')).toBe('success');
         expect(tag?.textContent).toBe(items[index].id);
+        expect(getComputedStyle(tag!.querySelector('span')!).backgroundColor).toBe(successBackground);
     }
     expect(rows[1].style.transform).toBe(mobile ? 'translateY(48px)' : 'translateY(50px)');
     rows[0].click();
