@@ -19,7 +19,7 @@ import STSheet from './STSheet.vue';
 const fields = ['Artikels', 'Opmerking', 'Status', 'Tijdstip', 'Methode', 'Betaalmethode', 'E-mailadres', 'Telefoon', 'Besteldatum', 'Totaal', 'Te betalen'];
 const columns = ['#', 'Naam', ...fields];
 const orders = ['Lotte Peeters', 'Jan De Smet', 'Familie Janssens-Verbruggen', 'Sofie Maes', 'Pieter Vermeulen', 'An Lambrechts', 'Tom Claes'].map((name, i): Record<string, string> => ({
-    '#': String(1047 - i),
+    '#': String([1047, 1046, 1045, 1043, 1044, 1042, 1041][i]),
     'Naam': name,
     'Artikels': ['2× Spaghetti · Volwassene\n1× Spaghetti · Kind\n2× Dessertbuffet', '1× Spaghetti · Vegetarisch', '4× Spaghetti · Volwassene\n3× Spaghetti · Kind\n1× Spaghetti · Vegetarisch\n+ 2 andere artikels'][i] ?? '2× Spaghetti · Volwassene',
     'Opmerking': i === 2 ? 'We komen met acht personen, graag één lange tafel.' : '',
@@ -69,8 +69,9 @@ const meta = {
             const grouped = computed(() => list.value && !!group.value);
             const search = ref('');
             const groups = computed(() => {
-                const { order } = current.value;
+                const { sort, order } = current.value;
                 const rows = orders.filter(row => row.Naam.toLowerCase().includes(search.value.toLowerCase()));
+                rows.sort((a, b) => b[sort].localeCompare(a[sort], 'nl', { numeric: true }));
                 if (order === '1') {
                     rows.reverse();
                 }

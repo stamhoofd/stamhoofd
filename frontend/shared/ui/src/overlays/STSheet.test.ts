@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
+import { setTestDevice } from '../../tests/environment.ts';
 import STSheet from './STSheet.vue';
 
 test('opens a modal and dismisses with Escape or the labelled button', async () => {
@@ -28,4 +29,71 @@ test('opens a modal and dismisses with Escape or the labelled button', async () 
     await trigger.click();
     await screen.getByRole('button', { name: 'Sluiten' }).click();
     expect(open.value).toBe(false);
+});
+
+test('anchors to the trigger and only dismisses outside the sheet', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(900, 1080);
+    const anchor = document.createElement('button');
+    anchor.style.cssText = 'position:fixed; right:40px; top:10px; height:24px';
+    document.body.append(anchor);
+    const open = ref(true);
+    try {
+        const screen = render(() => h(STSheet, {
+            'open': open.value,
+            'anchor': anchor,
+            'title': 'Keuze',
+            'closeLabel': 'Sluiten',
+            'onUpdate:open': (value: boolean) => {
+                open.value = value;
+            },
+        }, () => 'Inhoud'));
+        const dialog = screen.getByRole('dialog').element();
+        expect(dialog.getBoundingClientRect().right).toBeCloseTo(anchor.getBoundingClientRect().right);
+        anchor.style.right = '65px';
+        window.dispatchEvent(new Event('resize'));
+        expect(dialog.getBoundingClientRect().right).toBeCloseTo(anchor.getBoundingClientRect().right);
+        await screen.getByText('Inhoud').click();
+        expect(open.value).toBe(true);
+        dialog.dispatchEvent(new MouseEvent('click', { clientX: 1, clientY: 1 }));
+        expect(open.value).toBe(false);
+    }
+    finally {
+        anchor.remove();
+        await page.viewport(innerWidth, innerHeight);
+    }
+});
+
+test('fills the phone even in landscape with short content', async () => {
+    const { innerWidth, innerHeight } = window;
+    try {
+        await page.viewport(844, 390);
+        setTestDevice({ platform: 'iOS', phone: true });
+        const screen = render(STSheet, { props: { open: true, title: 'Keuze', closeLabel: 'Sluiten' } });
+        const dialog = screen.getByRole('dialog').element();
+        const rect = dialog.getBoundingClientRect();
+        expect(rect.width).toBe(844);
+        expect(rect.height).toBe(346);
+        expect(rect.bottom).toBe(390);
+        expect(getComputedStyle(dialog, '::backdrop').backgroundColor).toBe('rgba(0, 0, 0, 0.25)');
+    }
+    finally {
+        await page.viewport(innerWidth, innerHeight);
+    }
+});
+
+test('syncs native form dismissal and allows reopening', async () => {
+    const open = ref(true);
+    const screen = render(() => h(STSheet, {
+        'open': open.value,
+        'title': 'Keuze',
+        'closeLabel': 'Sluiten',
+        'onUpdate:open': (value: boolean) => {
+            open.value = value;
+        },
+    }, () => h('form', { method: 'dialog' }, h('button', 'Klaar'))));
+    await screen.getByRole('button', { name: 'Klaar' }).click();
+    await expect.poll(() => open.value).toBe(false);
+    open.value = true;
+    await expect.element(screen.getByRole('dialog')).toBeVisible();
 });

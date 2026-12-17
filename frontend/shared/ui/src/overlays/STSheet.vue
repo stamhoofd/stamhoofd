@@ -1,5 +1,5 @@
 <template>
-    <dialog ref="dialog" class="st-sheet" :aria-label="title" @cancel.prevent="open = false" @click.self="dismiss">
+    <dialog ref="dialog" class="st-sheet" :class="{ phone }" @close="syncClose" :aria-label="title" @cancel.prevent="open = false" @click.self="dismiss">
         <div class="content">
             <button type="button" class="button sheet-close" :class="phone ? 'text' : 'icon close'" :aria-label="closeLabel" @click="open = false">{{ phone ? closeLabel : null }}</button>
             <div class="heading"><STTitle>{{ title }}</STTitle></div>
@@ -50,6 +50,13 @@ watchPostEffect((cleanup) => {
         window.removeEventListener('scroll', position, true);
     });
 });
+
+function syncClose() {
+    // A native dialog form can close the sheet without going through v-model.
+    if (open.value && dialog.value && !dialog.value.open) {
+        open.value = false;
+    }
+}
 
 function dismiss(event: MouseEvent) {
     const rect = dialog.value!.getBoundingClientRect();
@@ -104,10 +111,11 @@ function dismiss(event: MouseEvent) {
         margin-left: auto;
     }
 
-    @media (max-width: 550px) {
+    &.phone {
         inset: auto 0 0;
         width: 100%;
-        max-height: calc(100dvh - 24px - env(safe-area-inset-top));
+        height: calc(100dvh - 44px - env(safe-area-inset-top));
+        max-height: none;
         border-radius: 16px 16px 0 0;
 
         &::backdrop {
