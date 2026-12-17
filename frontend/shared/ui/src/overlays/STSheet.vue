@@ -1,5 +1,5 @@
 <template>
-    <dialog ref="dialog" class="st-sheet" :class="{ phone }" :aria-label="title" @close="syncClose" @cancel.prevent="open = false" @pointerdown.capture="startedOutside = outside($event)" @click.self="dismiss">
+    <dialog ref="dialog" class="st-sheet" :class="{ phone }" :aria-label="title" @close="syncClose" @cancel.prevent="open = false" @pointerdown.capture="onPointerDown" @click.self="dismiss">
         <div class="content">
             <button type="button" class="button sheet-close" :class="phone ? 'text' : 'icon close'" :aria-label="closeLabel" @click="open = false">
                 {{ phone ? closeLabel : null }}
@@ -72,7 +72,11 @@ async function syncClose() {
     }
 }
 
-const startedOutside = false;
+let startedOutside = false;
+
+function onPointerDown(event: PointerEvent) {
+    startedOutside = outside(event);
+}
 
 function outside(event: MouseEvent) {
     const rect = dialog.value!.getBoundingClientRect();
