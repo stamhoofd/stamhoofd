@@ -41,3 +41,18 @@ test('wraps metadata onto another line when the tags do not fit together', () =>
     const [first, second] = container.querySelectorAll('.st-tag');
     expect(second!.getBoundingClientRect().top).toBeGreaterThanOrEqual(first!.getBoundingClientRect().bottom);
 });
+
+test('truncates a long title inside its own box and keeps the full value visible', () => {
+    const props = { title: 'Kookatelier voor kinderen en hun grootouders', suffix: 'Groep B', value: '€ 134,00' };
+    const { container } = render(STSummary, { props });
+    container.style.width = '240px';
+    const title = container.querySelector('.title')!;
+    const value = container.querySelector('.value')!;
+    expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
+    expect(getComputedStyle(title).textOverflow).toBe('ellipsis');
+    expect(title.getAttribute('title')).toBe(`${props.title} ${props.suffix}`);
+    expect(value.textContent).toBe(props.value);
+    expect(value.scrollWidth).toBeLessThanOrEqual(value.clientWidth);
+    expect(value.getBoundingClientRect().left).toBeGreaterThan(title.getBoundingClientRect().right);
+    expect(value.getBoundingClientRect().right).toBeCloseTo(container.getBoundingClientRect().right);
+});
