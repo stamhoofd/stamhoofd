@@ -27,6 +27,7 @@
         "@stamhoofd/structures": "workspace:*",
         "@stamhoofd/types": "workspace:*",
         "@stamhoofd/utility": "workspace:*",
+        "@stamhoofd/web-environment": "workspace:*",
         "vue": "3.5.47"
     },
     "devDependencies": {

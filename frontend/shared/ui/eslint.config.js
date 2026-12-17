@@ -1,8 +1,8 @@
 import stamhoofdEslint from 'eslint-plugin-stamhoofd';
 
-// Global properties and globals that apps install. Components use hooks instead, so they work and can be tested
-// without an app: useTranslate() from @stamhoofd/frontend-i18n and the hooks of @stamhoofd/web-environment.
-const globalsMessage = 'Do not use app globals in @stamhoofd/ui: use useTranslate() from @stamhoofd/frontend-i18n/I18nController or a hook from @stamhoofd/web-environment/WebEnvironment.';
+// Global properties and globals that apps install. Components use the hooks of @stamhoofd/web-environment instead,
+// so they work and can be tested without an app.
+const globalsMessage = 'Do not use app globals in @stamhoofd/ui: use useTranslate() from @stamhoofd/web-environment/Translate or a hook from @stamhoofd/web-environment/WebEnvironment.';
 
 // Vue's own instance properties are fine in templates
 const vueTemplateProperties = ['$slots', '$attrs', '$emit', '$event', '$props', '$refs'];

@@ -6,6 +6,7 @@ import { Country } from '@stamhoofd/types/Country';
 import { Language } from '@stamhoofd/types/Language';
 import type { Preview } from '@storybook/vue3-vite';
 import { setup } from '@storybook/vue3-vite';
+import { installTranslate } from '@stamhoofd/web-environment/Translate';
 import { installWebEnvironment } from '@stamhoofd/web-environment/WebEnvironment';
 import { ref } from 'vue';
 import type { Device, Platform } from '../tests/environment.ts';
@@ -40,6 +41,7 @@ const deviceKey = ref('');
 
 setup((app) => {
     installWebEnvironment(app, environment);
+    installTranslate(app, (key, replace) => I18nController.getI18n().$t(key, replace));
 });
 
 const preview: Preview = {

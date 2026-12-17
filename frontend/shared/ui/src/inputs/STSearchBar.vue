@@ -27,7 +27,7 @@
 </template>
 
 <script setup lang="ts">
-import { useTranslate } from '@stamhoofd/frontend-i18n/I18nController';
+import { useTranslate } from '@stamhoofd/web-environment/Translate';
 import { computed, useTemplateRef } from 'vue';
 
 const props = withDefaults(defineProps<{

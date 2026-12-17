@@ -23,8 +23,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
   approval in review before it is added to those lists.
 - **No app globals.** Components never use `$t`, `$isAndroid`, `$OS`, `STAMHOOFD` or other global properties
   that an app installs, because a component that relies on them cannot be used or tested without that app.
-  Use `useTranslate()` from `@stamhoofd/frontend-i18n/I18nController` and the hooks of
-  `@stamhoofd/web-environment` (`useIsAndroid()`, `useIsPhone()`...). Lint blocks `$`-prefixed globals and
+  Use the hooks of `@stamhoofd/web-environment`: `useTranslate()` and `useIsAndroid()`, `useIsPhone()`... Lint blocks `$`-prefixed globals and
   `STAMHOOFD`; the type checker blocks the other globals of `@stamhoofd/components`, because this package does not
   include its `vue.d.ts`. Keep the translate
   function named `$t` (`const $t = useTranslate()`) and call it in the script, so the translation tooling

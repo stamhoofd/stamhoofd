@@ -7,7 +7,7 @@
 </template>
 
 <script setup lang="ts">
-import { useTranslate } from '@stamhoofd/frontend-i18n/I18nController';
+import { useTranslate } from '@stamhoofd/web-environment/Translate';
 
 const $t = useTranslate();
 const label = $t('%2J');

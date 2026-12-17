@@ -1,6 +1,7 @@
 import type { CountryCode } from '@stamhoofd/types/Country';
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
+import { installTranslate } from '@stamhoofd/web-environment/Translate';
 import type { App } from 'vue';
 
 export class I18n {
@@ -15,7 +16,9 @@ export class I18n {
     messages: Map<string, string>;
 
     install(app: App) {
-        (app.config.globalProperties as any).$t = this.$t.bind(this);
+        const translate = this.$t.bind(this);
+        (app.config.globalProperties as any).$t = translate;
+        installTranslate(app, translate);
     }
 
     get debug() {

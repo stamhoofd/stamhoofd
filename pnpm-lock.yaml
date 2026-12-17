@@ -2452,6 +2452,9 @@ importers:
       '@stamhoofd/utility':
         specifier: workspace:*
         version: link:../../../shared/utility
+      '@stamhoofd/web-environment':
+        specifier: workspace:*
+        version: link:../web-environment
       vue:
         specifier: 3.5.47
         version: 3.5.47(typescript@6.0.3)
@@ -2830,9 +2833,6 @@ importers:
       '@stamhoofd/browser-navigation':
         specifier: workspace:*
         version: link:../../../packages/browser/navigation
-      '@stamhoofd/frontend-i18n':
-        specifier: workspace:*
-        version: link:../i18n
       '@stamhoofd/scss':
         specifier: workspace:*
         version: link:../scss
@@ -2849,6 +2849,9 @@ importers:
         specifier: 3.5.47
         version: 3.5.47(typescript@6.0.3)
     devDependencies:
+      '@stamhoofd/frontend-i18n':
+        specifier: workspace:*
+        version: link:../i18n
       '@stamhoofd/test-utils':
         specifier: workspace:*
         version: link:../../../shared/test-utils
