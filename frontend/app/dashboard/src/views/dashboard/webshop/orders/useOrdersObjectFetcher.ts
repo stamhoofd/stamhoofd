@@ -8,7 +8,7 @@ import { parsePhoneNumber } from 'libphonenumber-js/max';
 import { toRaw } from 'vue';
 import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import type { OrderSortItem } from '../ordersIndexedDBSorters';
-import { getOrderIndexKey, groupedOrderKey, OrderIndexedDBIndex, ordersIndexedDBSorters, splitIndexFilter } from '../ordersIndexedDBSorters';
+import { getOrderIndexKey, OrderIndexedDBIndex, ordersIndexedDBSorters, splitIndexFilter } from '../ordersIndexedDBSorters';
 import type { WebshopManager } from '../WebshopManager';
 import { OrderRequiredFilterHelper } from './OrderRequiredFilterHelper';
 
@@ -184,12 +184,14 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
 
             const { indexFilter } = splitIndexFilter(filter, OrderRequiredFilterHelper.getDefault(manager.preview.id));
 
+            let groupedCursor: IDBValidKey[] | null = null;
             if (indexFilter || grouped) {
                 // Find and sort the matching orders on their stored index values, so only the orders of this page get decoded
                 const ids = indexFilter ? (await manager.orders.getCandidateIds(indexFilter)).ids : null;
-                const sortedIds = grouped
+                const entries = grouped
                     ? await manager.orders.sortGroupedIds(ids, grouped, indexKeyToResumeAfter as IDBValidKey[] | null)
-                    : await manager.orders.sortIds(ids!, sortItem, indexKeyToResumeAfter);
+                    : null;
+                const sortedIds = entries ? entries.map(entry => entry[2]) : await manager.orders.sortIds(ids!, sortItem, indexKeyToResumeAfter);
 
                 await manager.streamOrdersWithPatchedTickets({
                     callback: (order) => {
@@ -200,6 +202,10 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     ids: sortedIds,
                     signal: options?.signal,
                 });
+                if (entries && results.length >= data.limit) {
+                    // Resume with the exact stored keys, even when the decoded order has different defaults.
+                    groupedCursor = entries.find(entry => entry[2] === results.at(-1)?.id) ?? null;
+                }
             } else {
                 await manager.streamOrdersWithPatchedTickets({
                     callback: (order) => {
@@ -246,9 +252,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
 
             if (next) {
                 resumeStates.set(next, {
-                    indexKeyToResumeAfter: grouped
-                        ? grouped.map(({ key }) => groupedOrderKey(key, getOrderIndexKey(lastItem, key) ?? undefined))
-                        : getSortIndexKey(lastItem, sortItem),
+                    indexKeyToResumeAfter: groupedCursor ?? getSortIndexKey(lastItem, sortItem),
                 });
             }
 

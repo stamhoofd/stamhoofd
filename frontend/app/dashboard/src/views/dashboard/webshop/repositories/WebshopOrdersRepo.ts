@@ -325,6 +325,8 @@ function setIndexValue(values: Map<string, IDBValidKey>, id: string, value: unkn
  */
 const maxIdsToSortWithoutIndexValues = 100;
 
+type GroupedEntry = [IDBValidKey, IDBValidKey, string];
+
 type SortEntry = { value: IDBValidKey; id: string };
 
 /**
@@ -347,7 +349,7 @@ export class OrdersStore {
     /**
      * The last candidate ids that sortIds sorted, so the next pages of the same sort only need to find where they start.
      */
-    private lastGrouped: { ids: Set<string> | null; sortKey: string; token: string; entries: IDBValidKey[][] } | null = null;
+    private lastGrouped: { ids: Set<string> | null; sortKey: string; token: string; entries: GroupedEntry[] } | null = null;
     private lastSorted: { ids: Set<string>; sortKey: string; token: string; entries: SortEntry[] } | null = null;
 
     constructor({ database }: { database: WebshopDatabase }) {
@@ -510,10 +512,7 @@ export class OrdersStore {
         if (this.lastSorted && this.lastSorted.ids === ids && this.lastSorted.sortKey === sortKey && this.lastSorted.token === token) {
             entries = this.lastSorted.entries;
         } else {
-            const isCached = this.indexValuesToken === token && this.indexValues.has(sortItem.key);
-            const values = (sortItem.key === 'id' || isCached || ids.size > maxIdsToSortWithoutIndexValues)
-                ? await this.getIndexValues(sortItem.key, token)
-                : await this.readStoredIndexValues(ids, sortItem.key);
+            const values = await this.getSortValues(sortItem.key, ids, token);
 
             entries = [];
             for (const id of ids) {
@@ -531,7 +530,17 @@ export class OrdersStore {
         return entries.slice(firstAfter(entries, compare, afterEntry)).map(e => e.id);
     }
 
-    async sortGroupedIds(ids: Set<string> | null, sort: OrderSortItem[], after: IDBValidKey[] | null): Promise<string[]> {
+    private async getSortValues(key: OrderIndexKey, ids: Set<string> | null, token: string) {
+        const isCached = this.indexValuesToken === token && this.indexValues.has(key);
+        return (key === 'id' || isCached || !ids || ids.size > maxIdsToSortWithoutIndexValues)
+            ? await this.getIndexValues(key, token)
+            : await this.readStoredIndexValues(ids, key);
+    }
+
+    async sortGroupedIds(ids: Set<string> | null, sort: OrderSortItem[], after: IDBValidKey[] | null): Promise<GroupedEntry[]> {
+        if (ids?.size === 0) {
+            return [];
+        }
         const token = await this.getChangeToken();
         const sortKey = JSON.stringify(sort);
         const compare = (a: IDBValidKey[], b: IDBValidKey[]) => {
@@ -544,13 +553,14 @@ export class OrdersStore {
             return 0;
         };
 
-        let entries: IDBValidKey[][];
+        let entries: GroupedEntry[];
         if (this.lastGrouped && this.lastGrouped.ids === ids && this.lastGrouped.sortKey === sortKey && this.lastGrouped.token === token) {
             entries = this.lastGrouped.entries;
         } else {
+            const groupValues = this.getSortValues(sort[0].key, ids, token);
             const [groups, rows, all] = await Promise.all([
-                this.getIndexValues(sort[0].key, token),
-                this.getIndexValues(sort[1].key, token),
+                groupValues,
+                sort[0].key === sort[1].key ? groupValues : this.getSortValues(sort[1].key, ids, token),
                 ids ?? this.getIndexValues('id', token),
             ]);
             entries = [];
@@ -561,7 +571,7 @@ export class OrdersStore {
             this.lastGrouped = { ids, sortKey, token, entries };
         }
 
-        return entries.slice(firstAfter(entries, compare, after)).map(entry => entry[2] as string);
+        return entries.slice(firstAfter(entries, compare, after));
     }
 
     /**
