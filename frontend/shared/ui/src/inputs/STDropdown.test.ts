@@ -1,3 +1,5 @@
+import '@stamhoofd/scss/components/icons.scss';
+import 'virtual:vite-svg-2-webfont.css';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h, nextTick, ref } from 'vue';
@@ -9,7 +11,7 @@ test('labels the select, emits the chosen value and supports disabling', async (
         props: { 'disabled': false, 'label': 'Sorteren', 'modelValue': 'Naam', 'onUpdate:modelValue': update },
         slots: { default: () => ['Datum', 'Naam'].map(label => h('option', label)) },
     });
-    const select = screen.getByRole('combobox', { name: 'Sorteren' });
+    const select = screen.getByRole('combobox', { name: 'Sorteren', exact: true });
     await expect.element(select).toHaveValue('Naam');
     await screen.rerender({ modelValue: 'Datum' });
     await expect.element(select).toHaveValue('Datum');

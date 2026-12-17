@@ -2,7 +2,7 @@
     <label class="st-dropdown">
         <span>{{ label }}</span>
         <span class="input-icon-container right icon arrow-down-small gray">
-            <select v-model="model" class="input" :disabled="disabled" @change="syncSelection">
+            <select v-model="model" class="input" :aria-label="label" :disabled="disabled" @change="syncSelection">
                 <slot />
             </select>
         </span>
