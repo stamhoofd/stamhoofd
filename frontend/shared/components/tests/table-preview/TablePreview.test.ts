@@ -1,0 +1,174 @@
+import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
+import { expect, test } from 'vitest';
+import { render } from 'vitest-browser-vue';
+import { page, userEvent } from 'vitest/browser';
+import 'virtual:vite-svg-2-webfont.css';
+import TestAppWithModalStackComponent from '../helpers/TestAppWithModalStackComponent.vue';
+import type { ComponentCustomProperties } from 'vue';
+import { nextTick, reactive } from 'vue';
+import { orders } from './orders';
+import type { PreviewOptions } from './orders';
+import TablePreview from './TablePreview.vue';
+
+async function capture(name: string) {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await document.fonts.ready;
+    await Promise.all(document.getAnimations().filter(animation => animation.effect?.getTiming().iterations === 1).map(animation => animation.finished.catch(() => undefined)));
+    expect(document.body.innerText).not.toMatch(/%[a-zA-Z0-9]+|undefined|NaN/);
+    await page.screenshot({ path: name + '-' + window.innerWidth + '.png' });
+}
+
+async function mount(width: number, props: PreviewOptions = {}) {
+    await page.viewport(width, 720);
+    const root = new ComponentWithProperties(NavigationController, {
+        root: new ComponentWithProperties(TablePreview, props),
+    });
+    render(TestAppWithModalStackComponent, {
+        props: { root },
+        global: {
+            config: {
+                globalProperties: {
+                    $t,
+                    STAMHOOFD,
+                    $isMobile: width < 600,
+                    $isPhone: width < 600,
+                } as ComponentCustomProperties,
+            },
+            directives: { autofocus: {}, tooltip: {}, longPress: {} },
+        },
+    });
+    await expect.element(page.getByTestId(props.original ? 'table-row' : 'display').first()).toBeVisible();
+    await document.fonts.ready;
+    await userEvent.hover(document.querySelector<HTMLElement>('.preview-table h1')!);
+}
+
+for (const width of [1280, 390]) {
+    test(`Bestellingen op ${width}px`, async () => {
+        await mount(width);
+        expect(document.querySelector('.due')?.textContent?.replaceAll('\u00a0', ' ')).toBe('Nog € 5,00');
+        expect(document.querySelector('.heading > strong')?.textContent?.replaceAll('\u00a0', ' ')).toBe('€ 46,00');
+        await capture('orders');
+        for (const font of ['Metropolis', 'st-icons']) {
+            expect((await document.fonts.load('14px ' + font)).length).toBeGreaterThan(0);
+        }
+        await page.getByTestId('display').click();
+        await expect.element(page.getByText('Groeperen op')).toBeVisible();
+        await capture('display');
+        const sheet = document.querySelector<HTMLElement>('.positionable-sheet main')!;
+        sheet.scrollTop = sheet.scrollHeight;
+        await capture('fields');
+        if (width > 600) {
+            sheet.scrollTop = 0;
+            await userEvent.click(sheet.querySelector<HTMLElement>('.segmented-control .item')!);
+            await capture('columns');
+        }
+    });
+
+    test(`Statusgroepen op ${width}px`, async () => {
+        await mount(width, { grouped: true });
+        await capture('groups');
+        const main = document.querySelector<HTMLElement>('.preview-table main')!;
+        main.scrollTop = main.scrollHeight;
+        await capture('groups-end');
+        main.scrollTop = 0;
+        const heading = document.querySelector<HTMLButtonElement>('.group-heading')!;
+        await userEvent.click(heading);
+        expect(heading.getAttribute('aria-expanded')).toBe('false');
+        await capture('collapsed');
+        await page.getByTestId('display').click();
+        await expect.element(page.getByText('Groeperen op')).toBeVisible();
+        await capture('display-grouped');
+    });
+
+    test(`Laden op ${width}px`, async () => {
+        await mount(width, { grouped: true, loading: true });
+        await capture('loading');
+    });
+
+    test(`Selectieacties op ${width}px`, async () => {
+        await mount(width);
+        await page.getByTestId('more-button').first().click();
+        await expect.element(page.getByText('Alles selecteren')).toBeVisible();
+        await capture('actions');
+        await page.getByText('Alles selecteren').click();
+        expect(document.querySelectorAll('.preview-row.selected')).toHaveLength(6);
+    });
+
+    test(`Selecteren op ${width}px`, async () => {
+        await mount(width);
+        const checks = document.querySelectorAll<HTMLElement>('.preview-row .checkbox');
+        if (width > 600) {
+            await userEvent.hover(checks[0]);
+            await capture('hover');
+        }
+        await userEvent.click(checks[0]);
+        await userEvent.click(checks[1]);
+        expect(document.querySelectorAll('.preview-row.selected')).toHaveLength(2);
+        await capture('selected');
+        await userEvent.click(checks[2], { button: 'right' });
+        await expect.element(page.getByTestId('context-menu-item-title').first()).toBeVisible();
+        await capture('context');
+    });
+}
+
+test('Huidige mobiele tabel', async () => {
+    await mount(390, { original: true });
+    await capture('original');
+});
+
+test('Automatische mobiele rij', async () => {
+    await mount(390, { automatic: true });
+    await capture('automatic');
+});
+
+test('Groeperen op methode zonder statusicoon', async () => {
+    await mount(1280, { neutral: true });
+    await capture('method');
+});
+
+test('Grote aantallen', async () => {
+    await mount(1280, { grouped: true, counts: [12483, 1382, 341, 8702, 4] });
+    await capture('counts');
+});
+
+test('Rijhoogte boven en in beeld, terugscrollen, venster aanpassen en einde', async () => {
+    const data = reactive(Array.from({ length: 24 }, (_, i) => ({ ...orders[i % orders.length], id: String(184 - i) })));
+    await mount(1280, { data });
+    const main = document.querySelector<HTMLElement>('.preview-table main')!;
+    const rows = main.querySelectorAll<HTMLElement>('.preview-row');
+    const anchor = rows[6];
+    const top = () => anchor.getBoundingClientRect().top;
+    main.scrollTop += top() - 52;
+    const start = top();
+    await capture('above-before');
+    data[2].note = 'Aanbellen aan de zijdeur. De bel aan de voordeur is stuk.';
+    await nextTick();
+    main.scrollTop += top() - start;
+    await capture('above-after');
+    expect(Math.abs(top() - start)).toBeLessThan(1);
+
+    await capture('return-before');
+    data[5].items = ['2 × Vegetarische lasagne', '1 × Tiramisu', '1 × Water'];
+    await nextTick();
+    main.scrollTop += top() - start - 30;
+    await capture('return-after');
+    expect(Math.abs(top() - start - 30)).toBeLessThan(1);
+
+    main.scrollTop += 30;
+    await capture('resize-before');
+    await page.viewport(390, 720);
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    main.scrollTop += top() - start;
+    await capture('resize-after');
+    expect(Math.abs(top() - start)).toBeLessThan(1);
+
+    await capture('inside-before');
+    data[7].note = 'Kan je de bestelling bij de buren afgeven als er niemand thuis is?';
+    await nextTick();
+    await capture('inside-after');
+    expect(Math.abs(top() - start)).toBeLessThan(1);
+
+    main.scrollTop = main.scrollHeight;
+    await capture('end');
+    expect(rows[23].getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight + 1);
+});
