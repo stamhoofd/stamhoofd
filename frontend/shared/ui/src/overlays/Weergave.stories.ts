@@ -62,6 +62,7 @@ type Example = { grouped: boolean; columnsOnly: boolean; columnsSelected: boolea
 
 const meta = {
     title: 'Overlays/Weergave',
+    argTypes: { grouped: { control: false }, columnsSelected: { control: false } },
     args: { grouped: false, columnsOnly: false, columnsSelected: false },
     render: (args: Example) => ({
         components: { STView, STSheet, STFilterButton, STSearchBar, STDropdown, STSegmentedControl, STList, STListItem, STCheckbox, STTitle, STListItemSummary, STListItemDetail, STTag, STGroupHeader },

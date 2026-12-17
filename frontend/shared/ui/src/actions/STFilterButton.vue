@@ -1,6 +1,6 @@
 <template>
     <button type="button" class="button text st-filter-button" :aria-label="caption">
-        <STIcon :name="icon" size="small" />
+        <STIcon :name="icon" size="medium" />
         <span class="hide-small">{{ caption }}</span>
         <span v-if="active" class="icon dot primary" data-testid="filter-active" />
     </button>
