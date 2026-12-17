@@ -134,3 +134,16 @@ After:
     </STView>
 </template>
 ```
+
+### Compact summaries
+
+- [STDetail](http://localhost:6006/?path=/docs/typography-stdetail--docs) replaces a small decorative icon
+  followed by loose secondary text. Pass translated text as `label` and the optional glyph as `icon`.
+  It wraps the text internally and preserves line breaks. Use `variant="warning"` to accent the icon only.
+- [STSummary](http://localhost:6006/?path=/docs/layout-stsummary--docs) replaces a custom heading and
+  right-aligned value inside a list item. Move secondary title text to `suffix`, context before the value
+  to `#right`, detail lines to the default slot and wrapping tags to `#footer`. Keep selection and actions
+  on the parent. Import both components directly from their group (`typography` and `layout`).
+- [Bestelrij](http://localhost:6006/?path=/story/layout-bestelrij--alle-gegevens) demonstrates the composition.
+  Toggle **gegevens** in Controls or open **Compact**. The examples use preformatted fictional strings.
+  When migrating, keep field selection, formatting and item counts in the caller. Omit empty slots.
