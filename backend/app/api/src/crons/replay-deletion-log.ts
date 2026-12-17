@@ -41,6 +41,11 @@ let lastRunDate: number | null = null;
  */
 const REPLAY_AFTER_HOURS = 12;
 
+/**
+ * Ids per query when looking up which logged objects came back.
+ */
+const CHUNK_SIZE = 500;
+
 function isWrittenByDataRetention(type: DeletionLogType) {
     return type !== 'member' && type !== 'organization';
 }
@@ -75,16 +80,8 @@ export async function replayDeletionLogCron() {
 export async function replayDeletionLog(now: Date, options: { dryRun?: boolean } = {}) {
     const keepAfter = new Date(now.getTime() - DeletionLogService.keepDays * 24 * 60 * 60 * 1000);
     const replayBefore = new Date(now.getTime() - REPLAY_AFTER_HOURS * 60 * 60 * 1000);
-    const memberIds: string[] = [];
-    const anonymizedMemberIds: string[] = [];
-    const retentionDeletedMemberIds: string[] = [];
-    const retentionDeletedRegistrationIds: string[] = [];
-    const anonymizedRegistrationIds: string[] = [];
-    const anonymizedOrderIds: string[] = [];
-    const retentionDeletedDocumentIds: string[] = [];
-    const retentionDeletedEmailIds: string[] = [];
-    const retentionDeletedUserIds: string[] = [];
-    const retentionDeletedPaymentGroup: PaymentGroupIds = { invoiceIds: [], paymentIds: [], balanceItemIds: [] };
+    const idsByType = new Map<DeletionLogType, string[]>();
+    const idsOf = (type: DeletionLogType) => idsByType.get(type) ?? [];
 
     for (const entry of await DeletionLogService.getAll()) {
         if (entry.deletedAt < keepAfter) {
@@ -98,63 +95,10 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
             continue;
         }
 
-        if (entry.type === 'member') {
-            memberIds.push(entry.id);
-            continue;
-        }
-
-        if (entry.type === 'retention-deleted-member') {
-            retentionDeletedMemberIds.push(entry.id);
-            continue;
-        }
-
-        if (entry.type === 'anonymized-member') {
-            anonymizedMemberIds.push(entry.id);
-            continue;
-        }
-
-        if (entry.type === 'retention-deleted-registration') {
-            retentionDeletedRegistrationIds.push(entry.id);
-            continue;
-        }
-
-        if (entry.type === 'anonymized-registration') {
-            anonymizedRegistrationIds.push(entry.id);
-            continue;
-        }
-
-        if (entry.type === 'anonymized-order') {
-            anonymizedOrderIds.push(entry.id);
-            continue;
-        }
-
-        if (entry.type === 'retention-deleted-document') {
-            retentionDeletedDocumentIds.push(entry.id);
-            continue;
-        }
-
-        if (entry.type === 'retention-deleted-email') {
-            retentionDeletedEmailIds.push(entry.id);
-            continue;
-        }
-
-        if (entry.type === 'retention-deleted-user') {
-            retentionDeletedUserIds.push(entry.id);
-            continue;
-        }
-
-        if (entry.type === 'retention-deleted-invoice') {
-            retentionDeletedPaymentGroup.invoiceIds.push(entry.id);
-            continue;
-        }
-
-        if (entry.type === 'retention-deleted-payment') {
-            retentionDeletedPaymentGroup.paymentIds.push(entry.id);
-            continue;
-        }
-
-        if (entry.type === 'retention-deleted-balance-item') {
-            retentionDeletedPaymentGroup.balanceItemIds.push(entry.id);
+        if (entry.type !== 'organization') {
+            const list = idsByType.get(entry.type) ?? [];
+            list.push(entry.id);
+            idsByType.set(entry.type, list);
             continue;
         }
 
@@ -185,9 +129,10 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
         }
     }
 
-    for (let i = 0; i < memberIds.length; i += 500) {
+    const memberIds = idsOf('member');
+    for (let i = 0; i < memberIds.length; i += CHUNK_SIZE) {
         const restored = await Member.select('id')
-            .where('id', memberIds.slice(i, i + 500))
+            .where('id', memberIds.slice(i, i + CHUNK_SIZE))
             .fetch();
 
         for (const { id } of restored) {
@@ -220,152 +165,98 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
         }
     }
 
-    for (let i = 0; i < retentionDeletedMemberIds.length; i += 500) {
-        const restored = await Member.select('id')
-            .where('id', retentionDeletedMemberIds.slice(i, i + 500))
-            .fetch();
-
-        for (const { id } of restored) {
-            if (options.dryRun) {
-                logger.emit({
-                    severityNumber: SeverityNumber.WARN,
-                    body: '[Dry run] Would delete restored member again (data retention)',
-                });
-                continue;
-            }
-
-            try {
-                logger.emit({
-                    severityNumber: SeverityNumber.WARN,
-                    body: 'Deleting restored member again (data retention)',
-                });
-                await DataRetentionMemberDeleter.delete(id);
-            } catch (e) {
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Failed to delete restored member (data retention)',
-                    attributes: { errorType: errorDiagnostics(e).errorType },
-                });
-            }
-        }
+    for (const { id } of await loadRestored(idsOf('retention-deleted-member'), (ids) =>
+        Member.select('id').where('id', ids).fetch(),
+    )) {
+        await replay(options, 'delete restored member again (data retention)', () =>
+            DataRetentionMemberDeleter.delete(id),
+        );
     }
 
-    for (let i = 0; i < anonymizedMemberIds.length; i += 500) {
-        const restored = await Member.select('id')
-            .where('id', anonymizedMemberIds.slice(i, i + 500))
-            .where('anonymizedAt', null)
-            .fetch();
-
-        for (const { id } of restored) {
-            if (options.dryRun) {
-                logger.emit({
-                    severityNumber: SeverityNumber.WARN,
-                    body: '[Dry run] Would anonymize restored member again',
-                });
-                continue;
-            }
-
-            try {
-                logger.emit({
-                    severityNumber: SeverityNumber.WARN,
-                    body: 'Anonymizing restored member again',
-                });
-                await DataRetentionMemberAnonymizer.anonymize(id);
-            } catch (e) {
-                logger.emit({
-                    severityNumber: SeverityNumber.ERROR,
-                    body: 'Failed to anonymize restored member',
-                    attributes: { errorType: errorDiagnostics(e).errorType },
-                });
-            }
-        }
+    for (const { id } of await loadRestored(idsOf('anonymized-member'), (ids) =>
+        Member.select('id').where('id', ids).where('anonymizedAt', null).fetch(),
+    )) {
+        await replay(options, 'anonymize restored member again', () =>
+            DataRetentionMemberAnonymizer.anonymize(id),
+        );
     }
 
-    for (let i = 0; i < retentionDeletedRegistrationIds.length; i += 500) {
-        const restored = await Registration.select('id')
-            .where('id', retentionDeletedRegistrationIds.slice(i, i + 500))
-            .fetch();
-
-        for (const { id } of restored) {
-            await replay(options, 'delete restored registration again (data retention)', () =>
-                DataRetentionRegistrationDeleter.delete(id),
-            );
-        }
+    for (const { id } of await loadRestored(idsOf('retention-deleted-registration'), (ids) =>
+        Registration.select('id').where('id', ids).fetch(),
+    )) {
+        await replay(options, 'delete restored registration again (data retention)', () =>
+            DataRetentionRegistrationDeleter.delete(id),
+        );
     }
 
     // After the members: a restored member that is anonymized again already moves its registrations
-    for (let i = 0; i < anonymizedRegistrationIds.length; i += 500) {
-        const restored = await Registration.select('id', 'memberId')
-            .where('id', anonymizedRegistrationIds.slice(i, i + 500))
-            .fetch();
-        const activeMemberIds = new Set(
-            restored.length
-                ? (
-                      await Member.select('id')
-                          .where('id', [...new Set(restored.map((r) => r.memberId))])
-                          .where('anonymizedAt', null)
-                          .fetch()
-                  ).map((m) => m.id)
-                : [],
+    const anonymizedRegistrations = await loadRestored(idsOf('anonymized-registration'), (ids) =>
+        Registration.select('id', 'memberId').where('id', ids).fetch(),
+    );
+    const activeMemberIds = new Set(
+        (
+            await loadRestored([...new Set(anonymizedRegistrations.map((r) => r.memberId))], (ids) =>
+                Member.select('id').where('id', ids).where('anonymizedAt', null).fetch(),
+            )
+        ).map((m) => m.id),
+    );
+    for (const { id, memberId } of anonymizedRegistrations) {
+        if (!activeMemberIds.has(memberId)) {
+            continue;
+        }
+        await replay(options, 'move restored registration to an anonymized member again', () =>
+            DataRetentionRegistrationAnonymizer.anonymize(id),
         );
-
-        for (const { id, memberId } of restored) {
-            if (!activeMemberIds.has(memberId)) {
-                continue;
-            }
-            await replay(options, 'move restored registration to an anonymized member again', () =>
-                DataRetentionRegistrationAnonymizer.anonymize(id),
-            );
-        }
     }
 
-    for (let i = 0; i < anonymizedOrderIds.length; i += 500) {
-        const restored = await Order.select('id')
-            .where('id', anonymizedOrderIds.slice(i, i + 500))
-            .where('anonymizedAt', null)
-            .fetch();
-
-        for (const { id } of restored) {
-            await replay(options, 'anonymize restored order again', () =>
-                DataRetentionOrderAnonymizer.anonymize(id),
-            );
-        }
+    for (const { id } of await loadRestored(idsOf('anonymized-order'), (ids) =>
+        Order.select('id').where('id', ids).where('anonymizedAt', null).fetch(),
+    )) {
+        await replay(options, 'anonymize restored order again', () =>
+            DataRetentionOrderAnonymizer.anonymize(id),
+        );
     }
 
-    for (let i = 0; i < retentionDeletedDocumentIds.length; i += 500) {
-        const restored = await Document.select('id')
-            .where('id', retentionDeletedDocumentIds.slice(i, i + 500))
-            .fetch();
-        for (const { id } of restored) {
-            await replay(options, 'delete restored document again (data retention)', () =>
-                DataRetentionDocumentPlanner.delete(id),
-            );
-        }
+    for (const { id } of await loadRestored(idsOf('retention-deleted-document'), (ids) =>
+        Document.select('id').where('id', ids).fetch(),
+    )) {
+        await replay(options, 'delete restored document again (data retention)', () =>
+            DataRetentionDocumentPlanner.delete(id),
+        );
     }
 
-    for (let i = 0; i < retentionDeletedEmailIds.length; i += 500) {
-        const restored = await Email.select('id')
-            .where('id', retentionDeletedEmailIds.slice(i, i + 500))
-            .fetch();
-        for (const { id } of restored) {
-            await replay(options, 'delete restored email again (data retention)', () =>
-                DataRetentionEmailPlanner.delete(id),
-            );
-        }
+    for (const { id } of await loadRestored(idsOf('retention-deleted-email'), (ids) =>
+        Email.select('id').where('id', ids).fetch(),
+    )) {
+        await replay(options, 'delete restored email again (data retention)', () =>
+            DataRetentionEmailPlanner.delete(id),
+        );
     }
 
-    for (let i = 0; i < retentionDeletedUserIds.length; i += 500) {
-        const restored = await User.select('id')
-            .where('id', retentionDeletedUserIds.slice(i, i + 500))
-            .fetch();
-        for (const { id } of restored) {
-            await replay(options, 'delete restored account again (data retention)', () =>
-                DataRetentionAccountPlanner.delete(id),
-            );
-        }
+    for (const { id } of await loadRestored(idsOf('retention-deleted-user'), (ids) =>
+        User.select('id').where('id', ids).fetch(),
+    )) {
+        await replay(options, 'delete restored account again (data retention)', () =>
+            DataRetentionAccountPlanner.delete(id),
+        );
     }
 
-    await replayPaymentGroups(options, retentionDeletedPaymentGroup);
+    await replayPaymentGroups(options, {
+        invoiceIds: idsOf('retention-deleted-invoice'),
+        paymentIds: idsOf('retention-deleted-payment'),
+        balanceItemIds: idsOf('retention-deleted-balance-item'),
+    });
+}
+
+/**
+ * The rows of these ids that are in the database again, loaded CHUNK_SIZE ids at a time.
+ */
+async function loadRestored<T>(ids: string[], load: (ids: string[]) => Promise<T[]>): Promise<T[]> {
+    const rows: T[] = [];
+    for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
+        rows.push(...(await load(ids.slice(i, i + CHUNK_SIZE))));
+    }
+    return rows;
 }
 
 /**
@@ -377,19 +268,15 @@ async function replayPaymentGroups(
     options: { dryRun?: boolean },
     ids: PaymentGroupIds,
 ) {
-    const restored: PaymentGroupIds = { invoiceIds: [], paymentIds: [], balanceItemIds: [] };
-    for (let i = 0; i < ids.invoiceIds.length; i += 500) {
-        const rows = await Invoice.select('id').where('id', ids.invoiceIds.slice(i, i + 500)).fetch();
-        restored.invoiceIds.push(...rows.map((row) => row.id));
-    }
-    for (let i = 0; i < ids.paymentIds.length; i += 500) {
-        const rows = await Payment.select('id').where('id', ids.paymentIds.slice(i, i + 500)).fetch();
-        restored.paymentIds.push(...rows.map((row) => row.id));
-    }
-    for (let i = 0; i < ids.balanceItemIds.length; i += 500) {
-        const rows = await BalanceItem.select('id').where('id', ids.balanceItemIds.slice(i, i + 500)).fetch();
-        restored.balanceItemIds.push(...rows.map((row) => row.id));
-    }
+    const restoredIdsOf = async (list: string[], load: (ids: string[]) => Promise<{ id: string }[]>) =>
+        (await loadRestored(list, load)).map((row) => row.id);
+    const restored: PaymentGroupIds = {
+        invoiceIds: await restoredIdsOf(ids.invoiceIds, (chunk) => Invoice.select('id').where('id', chunk).fetch()),
+        paymentIds: await restoredIdsOf(ids.paymentIds, (chunk) => Payment.select('id').where('id', chunk).fetch()),
+        balanceItemIds: await restoredIdsOf(ids.balanceItemIds, (chunk) =>
+            BalanceItem.select('id').where('id', chunk).fetch(),
+        ),
+    };
     if (restored.invoiceIds.length + restored.paymentIds.length + restored.balanceItemIds.length === 0) {
         return;
     }
