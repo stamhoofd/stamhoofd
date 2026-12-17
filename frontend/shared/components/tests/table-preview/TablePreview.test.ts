@@ -22,7 +22,7 @@ async function capture(name: string) {
 }
 
 async function mount(width: number, props: PreviewOptions = {}, ios = false) {
-    const height = props.spaghetti ? (width === 390 ? 780 : 1250) : 720;
+    const height = props.spaghetti || props.members ? (width === 390 ? 780 : 1250) : 720;
     if (height > 720) {
         // Keep the entire test viewport at native scale in the Chromium runner.
         await cdp().send('Emulation.setDeviceMetricsOverride', { width: 1280, height, deviceScaleFactor: 1, mobile: false });
@@ -457,8 +457,15 @@ for (const width of [390, 880, 1280]) {
                 await userEvent.click(rows[1]);
                 await userEvent.hover(rows[2]);
                 await capture('dinner-selection');
-                await userEvent.click(rows[3], { button: 'right' });
+                const hovered = getComputedStyle(rows[2]).backgroundColor;
+                expect(hovered).not.toBe(getComputedStyle(rows[4]).backgroundColor);
+                const bounds = rows[3].getBoundingClientRect();
+                // Open the menu at Sofie without moving the pointer away from the family.
+                rows[3].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 440, clientY: bounds.bottom - 5 }));
                 await expect.element(page.getByText('Bekijken')).toBeVisible();
+                expect(document.querySelectorAll('.preview-row.selected')).toHaveLength(2);
+                expect(getComputedStyle(rows[2]).backgroundColor).toBe(hovered);
+                expect(getComputedStyle(rows[3]).outlineStyle).toBe('solid');
                 await capture('dinner-context');
                 return;
             }
@@ -479,14 +486,17 @@ for (const width of [390, 880, 1280]) {
 }
 
 test('Spaghettiavond behoudt de zichtbare velden bij groeperen', async () => {
-    await mount(880, { spaghetti: true, data: dinnerOrders, grouped: true, visible: { status: false } });
+    await mount(880, { spaghetti: true, data: dinnerOrders, visible: { status: false } });
     await page.getByTestId('display').click();
     await expect.element(page.getByTestId('display-sheet')).toBeVisible();
-    await capture('dinner-grouped-sheet');
     const sheet = document.querySelector<HTMLElement>('[data-testid="display-sheet"]')!;
     const checked = () => Array.from(sheet.querySelectorAll<HTMLInputElement>('input[type=checkbox]'), input => input.checked);
     const before = checked();
     expect(before).toEqual([true, true, false, true, true, false, false, false, false, true, true]);
+    await userEvent.selectOptions(sheet.querySelector('select')!, 'Status');
+    expect(document.querySelector('.group-heading')).toBeNull();
+    expect(document.querySelector('[data-testid="display"] .dot')).toBeNull();
+    await capture('dinner-grouped-sheet');
     await userEvent.selectOptions(sheet.querySelector('select')!, 'Niet groeperen');
     expect(checked()).toEqual(before);
 });
@@ -502,4 +512,13 @@ test('Lang indrukken start mobiele selectie', async () => {
     const end = new TouchEvent('touchend', { changedTouches: [finger], bubbles: true, cancelable: true });
     row.dispatchEvent(end);
     expect(end.defaultPrevented).toBe(true);
+});
+
+test('Automatische ledenlijst op de smartphone', async () => {
+    await mount(390, { members: true, automatic: true });
+    await expect.element(page.getByText('142', { exact: true }).first()).toBeVisible();
+    expect(document.querySelector('.style-navigation-title')?.textContent).toContain('Leden');
+    const first = document.querySelectorAll('.automatic:first-of-type > div');
+    expect(Array.from(first).slice(0, 4).map(cell => cell.textContent?.replaceAll('\u00a0', ' '))).toEqual(['Lotte Peeters', 'Kapoenen', '8 jaar', '€ 0,00']);
+    await capture('members');
 });

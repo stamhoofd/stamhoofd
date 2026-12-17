@@ -6,15 +6,15 @@
             <SegmentedControl v-if="!mobile && !automatic" v-model="settings.layout" :items="['columns', 'list']" :labels="[$t('Kolommen'), $t('Lijst')]" />
             <div class="split-inputs">
                 <STInputBox :title="$t('Groeperen op')">
-                    <Dropdown v-model="settings.group" :disabled="layout === 'columns'">
+                    <Dropdown v-model="group" :disabled="layout === 'columns'">
                         <option value="">
                             {{ $t('Niet groeperen') }}
                         </option>
-                        <option value="status">
+                        <option v-if="!members" value="status">
                             {{ $t('Status') }}
                         </option>
                         <option value="place">
-                            {{ $t('Methode') }}
+                            {{ members ? $t('Afdeling') : $t('Methode') }}
                         </option>
                         <option v-if="spaghetti" value="time">
                             {{ $t('Tijdstip') }}
@@ -25,12 +25,12 @@
                     </Dropdown>
                 </STInputBox>
                 <STInputBox :title="$t('Volgorde groepen')">
-                    <Dropdown v-model="settings.reverse" :disabled="!settings.group || layout === 'columns'">
+                    <Dropdown v-model="settings.reverse" :disabled="!group || layout === 'columns'">
                         <option :value="false">
-                            {{ !settings.group ? '–' : settings.group !== 'status' ? $t('A tot Z') : $t('Nieuw eerst') }}
+                            {{ !group ? '–' : group !== 'status' ? $t('A tot Z') : $t('Nieuw eerst') }}
                         </option>
                         <option :value="true">
-                            {{ !settings.group ? '–' : settings.group !== 'status' ? $t('Z tot A') : $t('Geannuleerd eerst') }}
+                            {{ !group ? '–' : group !== 'status' ? $t('Z tot A') : $t('Geannuleerd eerst') }}
                         </option>
                     </Dropdown>
                 </STInputBox>
@@ -41,8 +41,8 @@
                         <option value="name">
                             {{ $t('Naam') }}
                         </option>
-                        <option v-if="!automatic" value="id">
-                            {{ spaghetti && layout === 'list' ? $t('Besteldatum') : $t('Bestelnummer') }}
+                        <option v-if="!automatic || members" value="id">
+                            {{ members ? $t('Lidnummer') : spaghetti && layout === 'list' ? $t('Besteldatum') : $t('Bestelnummer') }}
                         </option>
                         <option v-if="!automatic" value="amount">
                             {{ $t('Totaal') }}
@@ -52,17 +52,17 @@
                 <STInputBox :title="$t('Volgorde rijen')">
                     <Dropdown v-model="settings.ascending">
                         <option :value="false">
-                            {{ settings.sort === 'name' ? $t('Z tot A') : settings.sort === 'id' ? $t('Nieuwste eerst') : $t('Hoogste eerst') }}
+                            {{ settings.sort === 'name' ? $t('Z tot A') : settings.sort === 'id' && !members ? $t('Nieuwste eerst') : $t('Hoogste eerst') }}
                         </option>
                         <option :value="true">
-                            {{ settings.sort === 'name' ? $t('A tot Z') : settings.sort === 'id' ? $t('Oudste eerst') : $t('Laagste eerst') }}
+                            {{ settings.sort === 'name' ? $t('A tot Z') : settings.sort === 'id' && !members ? $t('Oudste eerst') : $t('Laagste eerst') }}
                         </option>
                     </Dropdown>
                 </STInputBox>
             </div>
             <h2>{{ $t('Zichtbare gegevens') }}</h2>
             <STList>
-                <STListItem v-for="field of automatic ? automaticFields : spaghetti && layout === 'list' ? listFields : fields" :key="field.key" element-name="label" :selectable="true">
+                <STListItem v-for="field of members ? memberFields : automatic ? automaticFields : spaghetti && layout === 'list' ? listFields : fields" :key="field.key" element-name="label" :selectable="true">
                     <template #left>
                         <Checkbox v-model="visibility[field.key]" />
                     </template>
@@ -81,13 +81,17 @@ import STInputBox from '#inputs/STInputBox.vue';
 import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
-import { automaticFields, fields, listFields } from './orders';
+import { automaticFields, fields, listFields, memberFields } from './orders';
 import type { Settings } from './orders';
 
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 
-const props = defineProps<{ settings: Settings; automatic: boolean; spaghetti: boolean }>();
+const props = defineProps<{ settings: Settings; automatic: boolean; spaghetti: boolean; members: boolean }>();
+const group = ref(props.settings.group);
+onBeforeUnmount(() => {
+    props.settings.group = group.value;
+});
 const width = useDeviceWidth();
 const mobile = computed(() => width.value < 600);
 const layout = computed(() => mobile.value ? 'list' : props.automatic ? 'columns' : props.settings.layout);

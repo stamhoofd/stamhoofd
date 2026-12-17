@@ -2,8 +2,8 @@
     <ModernTableView
         class="preview-table"
         :actions="actions"
-        :class="{listing, spaghetti, 'hidden-sort': !sortVisible}"
-        :title="$t('Bestellingen')"
+        :class="{listing, spaghetti: spaghetti || members, members, 'hidden-sort': !sortVisible}"
+        :title="members ? $t('Leden') : $t('Bestellingen')"
         :column-configuration-id="configurationId"
         :table-object-fetcher="fetcher"
         :filter-builders="filters"
@@ -14,7 +14,7 @@
         @change.capture="readColumnSelection"
         @click.capture="readColumnSelection"
     >
-        <Teleport v-if="left && spaghetti" :to="left">
+        <Teleport v-if="left && (spaghetti || members)" :to="left">
             <BackButton><span class="hide-small">Spaghettiavond</span></BackButton>
         </Teleport>
         <Teleport v-if="toolbar && !original" :to="toolbar">
@@ -61,7 +61,7 @@ import { baseInMemoryFilterCompilers, compileToInMemoryFilter, createInMemoryFil
 import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import TableDefaultListRow from './TableDefaultListRow.vue';
 import OrderListRow from './OrderListRow.vue';
-import { automaticFields, fields, orders, paymentMethod, statuses as orderStatuses } from './orders';
+import { automaticFields, fields, memberFields, memberRows, orders, paymentMethod, statuses as orderStatuses } from './orders';
 import type { PreviewOptions, PreviewOrder, Settings, Visibility } from './orders';
 
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
@@ -73,7 +73,7 @@ import GroupHeading from './GroupHeading.vue';
 
 const props = defineProps<PreviewOptions>();
 const statuses = orderStatuses.map(status => props.automatic || props.original ? { ...status, name: OrderStatusHelper.getName(status.status) } : status);
-const fixtures = computed(() => (props.data ?? orders).map(order => ({
+const fixtures = computed(() => (props.members ? memberRows : props.data ?? orders).map(order => ({
     ...order,
     status: statuses.find(status => status.status === order.status.status)!,
 })));
@@ -87,14 +87,14 @@ const settings = reactive<Settings>({
     layout: 'list',
     group: props.neutral ? 'place' : props.grouped ? 'status' : '',
     reverse: props.reverse,
-    sort: props.automatic || props.original ? 'name' : 'id',
+    sort: !props.members && (props.automatic || props.original) ? 'name' : 'id',
     ascending: props.automatic || props.original,
     columns: { ...all },
     list: { ...all, payment: false, email: false, phone: false, date: false, ...props.visible },
 });
 const width = useDeviceWidth();
 const actions = computed(() => {
-    if (!props.spaghetti) {
+    if (!props.spaghetti && !props.members) {
         return [];
     }
     const items = [
@@ -129,7 +129,7 @@ const { presentPositionableSheet } = usePositionableSheet();
 async function display(event: MouseEvent) {
     await presentPositionableSheet(event, {
         components: [new ComponentWithProperties(NavigationController, {
-            root: AsyncComponent(() => import('./DisplaySheet.vue'), { settings, automatic: props.automatic, spaghetti: props.spaghetti }),
+            root: AsyncComponent(() => import('./DisplaySheet.vue'), { settings, automatic: props.automatic, spaghetti: props.spaghetti, members: props.members }),
         })],
     });
 }
@@ -213,13 +213,13 @@ const selecting = ref(false);
 const showChecks = computed(() => width.value >= 600 || selecting.value || Object.values(selected.value).some(Boolean));
 const filters: UIFilterBuilders = [
     new MultipleChoiceFilterBuilder({
-        name: $t('Status'),
-        options: statuses.map(s => new MultipleChoiceUIFilterOption(s.name, s.name)),
+        name: props.members ? $t('Afdeling') : $t('Status'),
+        options: (props.members ? [...new Set(memberRows.map(row => row.place))] : statuses.map(s => s.name)).map(name => new MultipleChoiceUIFilterOption(name, name)),
         wrapper: { status: { $in: FilterWrapperMarker } },
     }),
 ];
 filters.unshift(new GroupUIFilterBuilder({ builders: filters }));
-const availableFields = props.automatic || props.original ? automaticFields : fields;
+const availableFields = props.members ? memberFields : props.automatic || props.original ? automaticFields : fields;
 const values: Record<keyof Visibility, (order: PreviewOrder) => string> = {
     id: row => props.spaghetti ? row.id : '#' + row.id,
     due: row => row.due ? Formatter.price(row.due, { removeZeroDecimals: false }) : $t('Betaald'),
@@ -254,13 +254,16 @@ for (const [index, field] of availableFields.entries()) {
 }
 const automaticColumns = computed(() => columns.filter((_, index) => !index || settings.list[availableFields[index - 1].key]));
 
-const compilers = new Map([...baseInMemoryFilterCompilers, ['status', createInMemoryFilterCompiler('status.name')] as const]);
+const compilers = new Map([...baseInMemoryFilterCompilers, ['status', createInMemoryFilterCompiler(props.members ? 'place' : 'status.name')] as const]);
 function findOrders(search: string | null, filter: StamhoofdFilter | null) {
     const matches = filter ? compileToInMemoryFilter(filter, compilers) : () => true;
     const query = search?.toLowerCase() ?? '';
     return fixtures.value
         .filter(order => order.name.toLowerCase().includes(query) && matches(order))
         .sort((a, b) => {
+            if (props.members && settings.sort === 'id') {
+                return (Number(a.id) - Number(b.id)) * (settings.ascending ? 1 : -1);
+            }
             if (props.automatic || props.original) {
                 return settings.ascending ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
             }
@@ -280,6 +283,9 @@ const fetcher = useTableObjectFetcher<PreviewOrder>({
     fetchCount: async request => props.counts?.reduce((total, count) => total + count, 0) ?? findOrders(request.search, request.filter).length,
 });
 watch(() => fetcher.sort[0], (sort) => {
+    if (props.members && listing.value) {
+        return;
+    }
     if (sort && (sort.key === 'name' || sort.key === 'id' || sort.key === 'amount')) {
         settings.sort = sort.key;
         settings.ascending = sort.order === SortItemDirection.ASC;
@@ -490,6 +496,11 @@ watch([listing, selected, () => fetcher.objects.length], () => {
                 border-top-color: transparent;
             }
         }
+    }
+
+    &.members .rows.automatic-list:not(:has(.group-heading)) {
+        margin-top: 14px;
+        margin-right: 0;
     }
 
     .rows.automatic-list:has(.group-heading) {

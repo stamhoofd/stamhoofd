@@ -38,7 +38,7 @@ const collapsed = defineModel<boolean>({ default: false });
 
     @each $name, $color in (info: $color-primary-background, secundary: $color-secundary-background, tertiary: $color-tertiary-background, success: $color-success-background, error: $color-error-background) {
         &[data-color="#{$name}"] {
-            background: color-mix(in srgb, #{$color} 65%, #{$color-background-shade});
+            background: color-mix(in srgb, #{$color} var(--tint, 34%), #{$color-background-shade});
         }
     }
 

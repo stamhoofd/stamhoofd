@@ -65,6 +65,7 @@ export type Settings = {
 export type PreviewOptions = {
     original?: boolean;
     spaghetti?: boolean;
+    members?: boolean;
     visible?: Partial<Visibility>;
     automatic?: boolean;
     loading?: boolean;
@@ -111,3 +112,36 @@ export const dinnerOrders: PreviewOrder[] = Array.from({ length: 187 }, (_, inde
 export function paymentMethod(order: PreviewOrder) {
     return order.due ? $t('Ter plaatse') : 'Bancontact';
 }
+
+const members = [
+    ['Lotte Peeters', 'Kapoenen', 8, 0],
+    ['Jan De Smet', 'Welpen', 10, 45],
+    ['Sofie Maes', 'Welpen', 9, 0],
+    ['Pieter Vermeulen', 'Jongverkenners', 12, 0],
+    ['An Lambrechts', 'Jongverkenners', 13, 45],
+    ['Tom Claes', 'Verkenners', 15, 0],
+    ['Els Wouters', 'Verkenners', 16, 0],
+    ['Bram Goossens', 'Jin', 17, 0],
+    ['Nina Jacobs', 'Jin', 17, 0],
+] as const;
+
+export const memberFields = [
+    { key: 'place', title: $t('Afdeling') },
+    { key: 'time', title: $t('Leeftijd') },
+    { key: 'amount', title: $t('Saldo') },
+] as const;
+
+export const memberRows: PreviewOrder[] = Array.from({ length: 142 }, (_, index) => {
+    const [name, section, age, balance] = members[index % members.length];
+    return {
+        items: [],
+        due: 0,
+        status: statuses[0],
+        id: String(index + 1),
+        name: index < members.length ? name : 'Lid ' + (index + 1),
+        note: undefined,
+        amount: balance * 10_000,
+        place: section,
+        time: age + ' ' + $t('jaar'),
+    };
+});
