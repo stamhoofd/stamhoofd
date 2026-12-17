@@ -58,17 +58,19 @@ export class SimpleNumberUIFilter extends UIFilter<SimpleNumberFilterBuilder> {
 export class SimpleNumberFilterBuilder implements UIFilterBuilder<SimpleNumberUIFilter> {
     name = '';
     wrapper: WrapperFilter;
+    icon?: string;
 
     floatingPoint = false;
     type = NumberFilterFormat.Number;
     defaultValue = 0;
 
-    constructor(data: { name: string; type?: NumberFilterFormat; wrapper: WrapperFilter; defaultValue?: number }) {
+    constructor(data: { name: string; icon?: string; type?: NumberFilterFormat; wrapper: WrapperFilter; defaultValue?: number }) {
         if (data.defaultValue !== undefined) {
             this.defaultValue = data.defaultValue;
         }
         this.name = data.name;
         this.wrapper = data.wrapper;
+        this.icon = data.icon;
         if (data.type !== undefined) {
             this.type = data.type;
         }

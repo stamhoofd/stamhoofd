@@ -24,50 +24,54 @@ import { SimpleNumberFilterBuilder } from './SimpleNumberUIFilter';
 import { StringFilterBuilder } from './StringUIFilter';
 import type { UIFilter, UIFilterBuilder, UIFilterBuilders } from './UIFilter';
 
-export const getCustomerUIFilterBuilders: () => UIFilterBuilders = () => {
-    const builders: UIFilterBuilders = [
-        new StringFilterBuilder({
-            name: $t('%1JZ'),
-            key: 'name',
-        }),
-        new StringFilterBuilder({
-            name: $t('%1FK'),
-            key: 'email',
-        }),
-        new GroupUIFilterBuilder({
-            name: $t('%1Ja'),
-            builders: [
-                new StringFilterBuilder({
-                    name: $t('%1JI'),
-                    key: 'name',
-                }),
-                new StringFilterBuilder({
-                    name: $t('%1CK'),
-                    key: 'VATNumber',
-                }),
-                new StringFilterBuilder({
-                    name: $t('%wa'),
-                    key: 'companyNumber',
-                }),
-            ],
-            wrapper: {
-                company: FilterWrapperMarker,
-            },
-        }),
-    ];
-
-    builders.unshift(
-        new GroupUIFilterBuilder({
-            name: $t('%Ul'),
-            builders,
-            wrapper: {
-                customer: FilterWrapperMarker,
-            },
-        }),
-    );
-
-    return builders;
-};
+/**
+ * The relation filter on the customer of a payment or invoice.
+ */
+export function getCustomerUIFilterBuilder() {
+    return new GroupUIFilterBuilder({
+        name: $t('%Ul'),
+        icon: 'links',
+        builders: [
+            new StringFilterBuilder({
+                name: $t('%1JZ'),
+                icon: 'text-style',
+                key: 'name',
+            }),
+            new StringFilterBuilder({
+                name: $t('%1FK'),
+                icon: 'email',
+                key: 'email',
+            }),
+            new GroupUIFilterBuilder({
+                name: $t('%1Ja'),
+                icon: 'links',
+                builders: [
+                    new StringFilterBuilder({
+                        name: $t('%1JI'),
+                        icon: 'company',
+                        key: 'name',
+                    }),
+                    new StringFilterBuilder({
+                        name: $t('%1CK'),
+                        icon: 'company',
+                        key: 'VATNumber',
+                    }),
+                    new StringFilterBuilder({
+                        name: $t('%wa'),
+                        icon: 'company',
+                        key: 'companyNumber',
+                    }),
+                ],
+                wrapper: {
+                    company: FilterWrapperMarker,
+                },
+            }),
+        ],
+        wrapper: {
+            customer: FilterWrapperMarker,
+        },
+    });
+}
 
 /**
  * The registration, event and webshop relation filters of a balance item. Shared between the balance
@@ -84,6 +88,7 @@ export function useBalanceItemRelationFilterBuilders() {
         return [
             new RelationFilterBuilder({
                 name: $t('%14Z'),
+                icon: 'group',
                 type: GroupType.Membership,
                 key: 'groupId',
                 wrapper: registrationWrapper,
@@ -94,6 +99,7 @@ export function useBalanceItemRelationFilterBuilders() {
             }),
             new RelationFilterBuilder({
                 name: $t('%1IR'),
+                icon: 'event',
                 type: GroupType.EventRegistration,
                 key: 'groupId',
                 wrapper: registrationWrapper,
@@ -101,6 +107,7 @@ export function useBalanceItemRelationFilterBuilders() {
             }),
             new RelationFilterBuilder({
                 name: $t('%1AV'),
+                icon: 'basket',
                 key: 'webshopId',
                 wrapper: orderWrapper,
                 relationFetcher: webshopsRelationFetcher,
@@ -127,6 +134,7 @@ export const useBalanceItemsUIFilterBuilders: () => UIFilterBuilders = () => {
     const builders: UIFilterBuilders = [
         new MultipleChoiceFilterBuilder({
             name: $t('%1A'),
+            icon: 'flag',
             options: Object.values(BalanceItemStatus).filter(f => f !== BalanceItemStatus.Hidden).map((method) => {
                 return new MultipleChoiceUIFilterOption(getBalanceItemStatusName(method), method);
             }),
@@ -139,6 +147,7 @@ export const useBalanceItemsUIFilterBuilders: () => UIFilterBuilders = () => {
 
         new MultipleChoiceFilterBuilder({
             name: $t('%1LP'),
+            icon: 'label',
             options: getApplicableBalanceItemTypes(organization.value, platform.value).map((method) => {
                 return new MultipleChoiceUIFilterOption(Formatter.capitalizeFirstLetter(getBalanceItemTypeName(method)), method);
             }),
@@ -149,22 +158,23 @@ export const useBalanceItemsUIFilterBuilders: () => UIFilterBuilders = () => {
             },
         }),
 
-        ...getRelationFilterBuilders({ registrationWrapper, orderWrapper }),
-
         new NumberFilterBuilder({
             name: $t('%1IP'),
+            icon: 'card',
             type: NumberFilterFormat.Currency,
             key: 'priceWithVAT',
         }),
 
         new NumberFilterBuilder({
             name: $t('%76'),
+            icon: 'card',
             type: NumberFilterFormat.Currency,
             key: 'priceOpen',
         }),
 
         new DateFilterBuilder({
             name: $t('%1Jc'),
+            icon: 'calendar',
             key: 'createdAt',
         }),
     ];
@@ -174,6 +184,7 @@ export const useBalanceItemsUIFilterBuilders: () => UIFilterBuilders = () => {
         builders.push(
             new MultipleChoiceFilterBuilder({
                 name: getBalanceItemRelationTypeName(BalanceItemRelationType.MembershipType),
+                icon: 'membership',
                 options: platform.value.config.membershipTypes.map((membershipType) => {
                     return new MultipleChoiceUIFilterOption(membershipType.name, membershipType.id);
                 }),
@@ -186,38 +197,40 @@ export const useBalanceItemsUIFilterBuilders: () => UIFilterBuilders = () => {
         );
     }
 
-    builders.unshift(
-        new GroupUIFilterBuilder({
-            builders,
-        }),
-    );
-
-    return builders;
+    const root = new GroupUIFilterBuilder({
+        icon: 'category',
+        builderGroups: [
+            { builders },
+            { builders: getRelationFilterBuilders({ registrationWrapper, orderWrapper }) },
+        ],
+    });
+    return [root, ...root.builders];
 };
 
 export const getDiscountCodesUIFilterBuilders: () => UIFilterBuilders = () => {
     const builders: UIFilterBuilders = [
         new StringFilterBuilder({
             name: $t('%1MX'),
+            icon: 'gift',
             key: 'code',
         }),
         new StringFilterBuilder({
             name: $t('%1FK'),
+            icon: 'email',
             key: 'email',
         }),
         new NumberFilterBuilder({
             name: $t('%1e8'),
+            icon: 'stats',
             key: 'usageCount',
         }),
     ];
 
-    builders.unshift(
-        new GroupUIFilterBuilder({
-            builders,
-        }),
-    );
-
-    return builders;
+    const root = new GroupUIFilterBuilder({
+        icon: 'category',
+        builders,
+    });
+    return [root, ...root.builders];
 };
 
 export function useRegisterItemFilterBuilders() {
@@ -225,6 +238,7 @@ export function useRegisterItemFilterBuilders() {
         const all: UIFilterBuilders = [
             new NumberFilterBuilder({
                 name: $t('%9S'),
+                icon: 'history',
                 key: 'age',
                 wrapper: {
                     member: FilterWrapperMarker,
@@ -232,6 +246,7 @@ export function useRegisterItemFilterBuilders() {
             }),
             new DateFilterBuilder({
                 name: $t('%17w'),
+                icon: 'calendar',
                 key: 'birthDay',
                 wrapper: {
                     member: FilterWrapperMarker,
@@ -239,6 +254,7 @@ export function useRegisterItemFilterBuilders() {
             }),
             new MultipleChoiceFilterBuilder({
                 name: $t('%1d'),
+                icon: 'user',
                 options: [
                     new MultipleChoiceUIFilterOption($t('%XM'), Gender.Female),
                     new MultipleChoiceUIFilterOption($t('%XK'), Gender.Male),
@@ -258,6 +274,7 @@ export function useRegisterItemFilterBuilders() {
         all.push(
             new MultipleChoiceFilterBuilder({
                 name: $t('%62'),
+                icon: 'receipt',
                 options: [
                     ...group.settings.prices.map((price) => {
                         return new MultipleChoiceUIFilterOption(price.name.toString(), price.id);
@@ -279,6 +296,7 @@ export function useRegisterItemFilterBuilders() {
             all.push(
                 new MultipleChoiceFilterBuilder({
                     name: menu.name,
+                    icon: 'radio-list',
                     options: [
                         ...menu.options.map((option) => {
                             return new MultipleChoiceUIFilterOption(option.name, option.id);
@@ -302,17 +320,14 @@ export function useRegisterItemFilterBuilders() {
             );
         }
 
-        // Add record categories
-        all.push(...getFilterBuildersForRecordCategories(group.settings.recordCategories));
-
-        // Recursive: self referencing groups
-        all.unshift(
-            new GroupUIFilterBuilder({
-                builders: all,
-            }),
-        );
-
-        return all;
+        const root = new GroupUIFilterBuilder({
+            icon: 'category',
+            builderGroups: [
+                { builders: all },
+                { title: $t('%8i'), builders: getFilterBuildersForRecordCategories(group.settings.recordCategories) },
+            ],
+        });
+        return [root, ...root.builders];
     };
 }
 
@@ -322,22 +337,26 @@ export const getCachedOutstandingBalanceUIFilterBuilders: () => UIFilterBuilders
     const builders: UIFilterBuilders = [
         new NumberFilterBuilder({
             name: $t('%76'),
+            icon: 'card',
             type: NumberFilterFormat.Currency,
             key: 'amountOpen',
         }),
         new NumberFilterBuilder({
             name: $t('%c4'),
+            icon: 'card',
             type: NumberFilterFormat.Currency,
             key: 'amountPending',
         }),
         new NumberFilterBuilder({
             name: $t('%c4'),
+            icon: 'card',
             type: NumberFilterFormat.Currency,
             key: 'pricePending',
         }),
 
         new DateFilterBuilder({
             name: $t('%1cf'),
+            icon: 'calendar',
             key: 'nextDueAt',
             nullable: true,
         }),
@@ -356,35 +375,40 @@ export const getCachedOutstandingBalanceUIFilterBuilders: () => UIFilterBuilders
     }), */
     ];
 
-    builders.unshift(
-        new GroupUIFilterBuilder({
-            builders,
-        }),
-    );
-
-    return builders;
+    const root = new GroupUIFilterBuilder({
+        icon: 'category',
+        builders,
+    });
+    return [root, ...root.builders];
 };
 
 //
 // ORGANIZATIONS
 //
 
+/**
+ * The filters on a company, used inside a relation filter.
+ */
 export function getOrganizationCompanyFilterBuilders() {
     const all: UIFilterBuilder[] = [
         new StringFilterBuilder({
             name: $t('%1Os'),
+            icon: 'text-style',
             key: 'name',
         }),
         new StringFilterBuilder({
             name: $t('%wa'),
+            icon: 'company',
             key: 'companyNumber',
         }),
         new StringFilterBuilder({
             name: $t('%1CK'),
+            icon: 'company',
             key: 'VATNumber',
         }),
         new MultipleChoiceFilterBuilder({
             name: $t('%1CG'),
+            icon: 'company',
             options: [
                 new MultipleChoiceUIFilterOption($t('%1CH'), null),
             ],
@@ -395,14 +419,6 @@ export function getOrganizationCompanyFilterBuilders() {
             },
         }),
     ];
-
-    // Recursive: self referencing groups
-    all.unshift(
-        new GroupUIFilterBuilder({
-            builders: all,
-        }),
-    );
-
     return all;
 }
 
@@ -411,19 +427,17 @@ export function useEmailFilterBuilders() {
         const all: UIFilterBuilder[] = [
             new DateFilterBuilder({
                 name: $t('%1D9'),
+                icon: 'send',
                 key: 'sentAt',
             }),
 
         ];
 
-        // Recursive: self referencing groups
-        all.unshift(
-            new GroupUIFilterBuilder({
-                builders: all,
-            }),
-        );
-
-        return all;
+        const root = new GroupUIFilterBuilder({
+            icon: 'category',
+            builders: all,
+        });
+        return [root, ...root.builders];
     };
 }
 
@@ -432,69 +446,86 @@ export function useAdminEmailFilterBuilders() {
     const platform = usePlatform();
 
     return () => {
-        const all: UIFilterBuilder[] = [
-            new DateFilterBuilder({
-                name: $t('%1JJ'),
-                key: 'createdAt',
-            }),
-            new DateFilterBuilder({
-                name: $t('%1D9'),
-                key: 'sentAt',
-            }),
-            new NumberFilterBuilder({
-                name: $t('%1G2'),
-                key: 'emailRecipientsCount',
-            }),
-            new NumberFilterBuilder({
-                name: $t('%1G3'),
-                key: 'failedCount',
-            }),
-            new NumberFilterBuilder({
-                name: $t('%1G4'),
-                key: 'softFailedCount',
-            }),
-            new NumberFilterBuilder({
-                name: $t('%1G5'),
-                key: 'hardBouncesCount',
-            }),
-            new NumberFilterBuilder({
-                name: $t('%1G6'),
-                key: 'softBouncesCount',
-            }),
-            new NumberFilterBuilder({
-                name: $t('%1G7'),
-                key: 'spamComplaintsCount',
-            }),
-            new MultipleChoiceFilterBuilder({
-                name: $t('%1GA'),
-                options: [
-                    ...(organization.value ? (organization.value.privateMeta?.emails ?? []) : (platform.value.privateConfig?.emails ?? [])).map(e => new MultipleChoiceUIFilterOption(e.name || e.email, e.id)),
-                ],
-                wrapper: {
-                    senderId: {
-                        $in: FilterWrapperMarker,
-                    },
+        const root = new GroupUIFilterBuilder({
+            icon: 'category',
+            builderGroups: [
+                {
+                    builders: [
+                        new DateFilterBuilder({
+                            name: $t('%1JJ'),
+                            icon: 'calendar',
+                            key: 'createdAt',
+                        }),
+                        new DateFilterBuilder({
+                            name: $t('%1D9'),
+                            icon: 'send',
+                            key: 'sentAt',
+                        }),
+                        new MultipleChoiceFilterBuilder({
+                            name: $t('%1GA'),
+                            icon: 'email',
+                            options: [
+                                ...(organization.value ? (organization.value.privateMeta?.emails ?? []) : (platform.value.privateConfig?.emails ?? [])).map(e => new MultipleChoiceUIFilterOption(e.name || e.email, e.id)),
+                            ],
+                            wrapper: {
+                                senderId: {
+                                    $in: FilterWrapperMarker,
+                                },
+                            },
+                        }),
+                    ],
                 },
-            }),
-            new StringFilterBuilder({
-                name: $t('%aO'),
-                key: 'subject',
-            }),
-            new StringFilterBuilder({
-                name: $t('%1GB'),
-                key: 'text',
-            }),
-
-        ];
-
-        // Recursive: self referencing groups
-        all.unshift(
-            new GroupUIFilterBuilder({
-                builders: all,
-            }),
-        );
-
-        return all;
+                {
+                    builders: [
+                        new StringFilterBuilder({
+                            name: $t('%aO'),
+                            icon: 'text-style',
+                            key: 'subject',
+                        }),
+                        new StringFilterBuilder({
+                            name: $t('%1GB'),
+                            icon: 'text-style',
+                            key: 'text',
+                        }),
+                    ],
+                },
+                {
+                    builders: [
+                        new NumberFilterBuilder({
+                            name: $t('%1G2'),
+                            icon: 'email',
+                            key: 'emailRecipientsCount',
+                        }),
+                        new NumberFilterBuilder({
+                            name: $t('%1G3'),
+                            icon: 'warning',
+                            key: 'failedCount',
+                        }),
+                        new NumberFilterBuilder({
+                            name: $t('%1G4'),
+                            icon: 'warning',
+                            key: 'softFailedCount',
+                        }),
+                        new NumberFilterBuilder({
+                            name: $t('%1G5'),
+                            icon: 'warning',
+                            key: 'hardBouncesCount',
+                        }),
+                        new NumberFilterBuilder({
+                            name: $t('%1G6'),
+                            icon: 'warning',
+                            key: 'softBouncesCount',
+                        }),
+                        new NumberFilterBuilder({
+                            name: $t('%1G7'),
+                            icon: 'warning',
+                            key: 'spamComplaintsCount',
+                        }),
+                    ],
+                },
+            ],
+        });
+        return [root, ...root.builders];
     };
 }
 
@@ -503,6 +534,7 @@ export function getOrganizationUIFilterBuildersForTags(platform: Platform) {
 
     const tagFilter = new MultipleChoiceFilterBuilder({
         name: $t('%2C'),
+        icon: 'label',
         multipleChoiceConfiguration: {
             isSubjectPlural: true,
         },
@@ -516,13 +548,11 @@ export function getOrganizationUIFilterBuildersForTags(platform: Platform) {
 
     all.push(tagFilter);
 
-    all.unshift(
-        new GroupUIFilterBuilder({
-            builders: all,
-        }),
-    );
-
-    return all;
+    const root = new GroupUIFilterBuilder({
+        icon: 'category',
+        builders: all,
+    });
+    return [root, ...root.builders];
 }
 
 // Events
@@ -553,6 +583,7 @@ function getEventUIFilterBuilders({ platform, organizations, app, permissions, g
 
     const organizationFilter = new MultipleChoiceFilterBuilder({
         name: $t('%c7'),
+        icon: 'company',
         allowCreation: organizationOptions.length > 1,
         options: organizationOptions.map(x => new MultipleChoiceUIFilterOption(x.name, x.value)),
         wrapper: {
@@ -566,6 +597,7 @@ function getEventUIFilterBuilders({ platform, organizations, app, permissions, g
 
     const tagsFilter = new MultipleChoiceFilterBuilder({
         name: $t('%ae'),
+        icon: 'label',
         allowCreation: (isPlatform || app === 'admin' || app === 'dashboard') && platform.config.tags.length > 1,
         options: [
             new MultipleChoiceUIFilterOption($t('%c9'), null),
@@ -585,6 +617,7 @@ function getEventUIFilterBuilders({ platform, organizations, app, permissions, g
     if (isPlatform) {
         const defaultAgeGroupFilter = new MultipleChoiceFilterBuilder({
             name: $t('%wI'),
+            icon: 'group',
             allowCreation: platform.config.defaultAgeGroups.length > 0,
             options: [
                 new MultipleChoiceUIFilterOption($t('%cA'), null),
@@ -605,6 +638,7 @@ function getEventUIFilterBuilders({ platform, organizations, app, permissions, g
 
     const groupFilter = new RelationFilterBuilder({
         name: $t('%14Z'),
+        icon: 'group',
         type: GroupType.Membership,
         key: 'groupIds',
         allowCreation: true,
@@ -625,6 +659,7 @@ function getEventUIFilterBuilders({ platform, organizations, app, permissions, g
 
         const typeFilter = new MultipleChoiceFilterBuilder({
             name: $t('%1B'),
+            icon: 'event',
             allowCreation: eventTypes.length > 1,
             options: [
                 ...eventTypes.map(type => new MultipleChoiceUIFilterOption(type.name, type.id)),
@@ -641,6 +676,7 @@ function getEventUIFilterBuilders({ platform, organizations, app, permissions, g
 
     const ageFilter = new SimpleNumberFilterBuilder({
         name: $t('%9S'),
+        icon: 'history',
         wrapper: {
             $and: [
                 {
@@ -661,13 +697,11 @@ function getEventUIFilterBuilders({ platform, organizations, app, permissions, g
 
     all.push(ageFilter);
 
-    all.unshift(
-        new GroupUIFilterBuilder({
-            builders: all,
-        }),
-    );
-
-    return all;
+    const root = new GroupUIFilterBuilder({
+        icon: 'category',
+        builders: all,
+    });
+    return [root, ...root.builders];
 }
 
 // Events
@@ -771,6 +805,7 @@ export function getAuditLogUIFilterBuilders(context: AuditLogFilterContext) {
 
         return new MultipleChoiceFilterBuilder({
             name: getAuditLogTypeCategoryName(category, context),
+            icon: 'label',
             options: types.map(type => new MultipleChoiceUIFilterOption(getAuditLogTypeFilterName(type, context), type)),
             wrapper: {
                 type: {
@@ -783,32 +818,34 @@ export function getAuditLogUIFilterBuilders(context: AuditLogFilterContext) {
         });
     }).filter(builder => builder.multipleChoiceOptions.length > 0);
 
-    all.unshift(
-        new GroupUIFilterBuilder({
-            builders: all,
-            defaultMode: GroupUIFilterMode.Or,
-        }),
-    );
-
-    return all;
+    const root = new GroupUIFilterBuilder({
+        icon: 'category',
+        builders: all,
+        defaultMode: GroupUIFilterMode.Or,
+    });
+    return [root, ...root.builders];
 }
 
 export function getDocumentsUIFilterBuilders() {
     const builders: UIFilterBuilders = [
         new StringFilterBuilder({
             name: $t('%Kq'),
+            icon: 'ol',
             key: 'id',
         }),
         new NumberFilterBuilder({
             name: $t('%cH'),
+            icon: 'ol',
             key: 'number',
         }),
         new StringFilterBuilder({
             name: $t('%6o'),
+            icon: 'text-style',
             key: 'description',
         }),
         new MultipleChoiceFilterBuilder({
             name: $t('%17'),
+            icon: 'flag',
             options: Object.values(DocumentStatus).map((status) => {
                 return new MultipleChoiceUIFilterOption(
                     Formatter.capitalizeFirstLetter(DocumentStatusHelper.getName(status)),
@@ -822,9 +859,8 @@ export function getDocumentsUIFilterBuilders() {
             },
         }),
     ];
-    const groupFilter = new GroupUIFilterBuilder({ builders });
-
-    return [groupFilter, ...builders];
+    const root = new GroupUIFilterBuilder({ icon: 'category', builders });
+    return [root, ...root.builders];
 }
 
 /**
@@ -839,14 +875,17 @@ export function useEventNotificationBackendFilterBuilders() {
         const all: UIFilterBuilders = [
             new DateFilterBuilder({
                 name: $t('%1Of'),
+                icon: 'calendar',
                 key: 'startDate',
             }),
             new DateFilterBuilder({
                 name: $t('%1P8'),
+                icon: 'calendar',
                 key: 'endDate',
             }),
             new RelationFilterBuilder({
                 name: $t('%7Z'),
+                icon: 'date-range',
                 key: 'periodId',
                 relationFetcher: registrationPeriodsRelationFetcher,
                 viewProperties: {
@@ -855,6 +894,7 @@ export function useEventNotificationBackendFilterBuilders() {
             }),
             new MultipleChoiceFilterBuilder({
                 name: $t('%Ay'),
+                icon: 'event',
                 options: [
                     ...eventTypes.value.map((eventType) => {
                         return new MultipleChoiceUIFilterOption(eventType.name, eventType.id);
@@ -872,6 +912,7 @@ export function useEventNotificationBackendFilterBuilders() {
             }),
             new MultipleChoiceFilterBuilder({
                 name: $t('%1A'),
+                icon: 'flag',
                 options: [
                     ...Object.values(EventNotificationStatus).map((status) => {
                         return new MultipleChoiceUIFilterOption(
@@ -888,6 +929,7 @@ export function useEventNotificationBackendFilterBuilders() {
             }),
             new MultipleChoiceFilterBuilder({
                 name: $t('%3G'),
+                icon: 'company',
                 multipleChoiceConfiguration: {
                     isSubjectPlural: true,
                 },
@@ -904,6 +946,7 @@ export function useEventNotificationBackendFilterBuilders() {
             }),
             new StringFilterBuilder({
                 name: $t('%1O1'),
+                icon: 'link',
                 key: 'uri',
                 wrapper: {
                     organization: {
@@ -914,6 +957,7 @@ export function useEventNotificationBackendFilterBuilders() {
 
             new StringFilterBuilder({
                 name: $t('%CX'),
+                icon: 'text-style',
                 key: 'name',
                 wrapper: {
                     organization: {
@@ -923,14 +967,11 @@ export function useEventNotificationBackendFilterBuilders() {
             }),
         ];
 
-        // Recursive: self referencing groups
-        all.unshift(
-            new GroupUIFilterBuilder({
-                builders: all,
-            }),
-        );
-
-        return all;
+        const root = new GroupUIFilterBuilder({
+            icon: 'category',
+            builders: all,
+        });
+        return [root, ...root.builders];
     };
 }
 
@@ -944,14 +985,17 @@ export function useEventNotificationInMemoryFilterBuilders() {
         const all: UIFilterBuilders = [
             new DateFilterBuilder({
                 name: $t('%1Of'),
+                icon: 'calendar',
                 key: 'startDate',
             }),
             new DateFilterBuilder({
                 name: $t('%1P8'),
+                icon: 'calendar',
                 key: 'endDate',
             }),
             new MultipleChoiceFilterBuilder({
                 name: $t('%Ay'),
+                icon: 'event',
                 options: [
                     ...eventTypes.value.map((eventType) => {
                         return new MultipleChoiceUIFilterOption(eventType.name, eventType.id);
@@ -969,19 +1013,14 @@ export function useEventNotificationInMemoryFilterBuilders() {
             }),
         ];
 
-        if (type) {
-            // Also include complex filters
-            all.push(...getFilterBuildersForRecordCategories(type.recordCategories));
-        }
-
-        // Recursive: self referencing groups
-        all.unshift(
-            new GroupUIFilterBuilder({
-                builders: all,
-            }),
-        );
-
-        return all;
+        const root = new GroupUIFilterBuilder({
+            icon: 'category',
+            builderGroups: [
+                { builders: all },
+                { title: $t('%8i'), builders: type ? getFilterBuildersForRecordCategories(type.recordCategories) : [] },
+            ],
+        });
+        return [root, ...root.builders];
     };
 }
 
@@ -993,16 +1032,19 @@ export function useEmailRecipientsFilterBuilders() {
         const all: UIFilterBuilders = [
             new StringFilterBuilder({
                 name: $t('%1FK'),
+                icon: 'email',
                 key: 'email',
             }),
 
             new StringFilterBuilder({
                 name: $t('%1Os'),
+                icon: 'text-style',
                 key: 'name',
             }),
 
             new MultipleChoiceFilterBuilder({
                 name: $t('%1JM'),
+                icon: 'flag',
                 options: [
                     new MultipleChoiceUIFilterOption($t('%1G8'), 'failError'),
                     new MultipleChoiceUIFilterOption($t('%1F8'), 'hardBounce'),
@@ -1086,13 +1128,10 @@ export function useEmailRecipientsFilterBuilders() {
 
         ];
 
-        // Recursive: self referencing groups
-        all.unshift(
-            new GroupUIFilterBuilder({
-                builders: all,
-            }),
-        );
-
-        return all;
+        const root = new GroupUIFilterBuilder({
+            icon: 'category',
+            builders: all,
+        });
+        return [root, ...root.builders];
     };
 }

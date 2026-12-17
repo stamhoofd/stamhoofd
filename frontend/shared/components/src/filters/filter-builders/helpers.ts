@@ -5,13 +5,14 @@ import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterMode, MultipleChoice
 /**
  * Create a multiple choice filter builder with an option for true and false.
  */
-export function simpleBooleanFilterFactory({ name, description, optionNames, filterIfTrue, allowCreation }: { name: string; description?: string; optionNames: {
+export function simpleBooleanFilterFactory({ name, description, icon, optionNames, filterIfTrue, allowCreation }: { name: string; description?: string; icon?: string; optionNames: {
     true: string;
     false: string;
 }; filterIfTrue: StamhoofdFilter; allowCreation?: boolean; }) {
     return new MultipleChoiceFilterBuilder({
         name,
         description,
+        icon,
         allowCreation,
         options: [
             new MultipleChoiceUIFilterOption(optionNames.true, true),
@@ -52,10 +53,11 @@ export function simpleBooleanFilterFactory({ name, description, optionNames, fil
 /**
  * Create a multiple choice filter with simple logic (each option has a filter).
  */
-export function simpleMultipleChoiceFilterFactory<T extends StamhoofdCompareValue>({ name, description, options, allowCreation, filterMode = MultipleChoiceUIFilterMode.And }:
+export function simpleMultipleChoiceFilterFactory<T extends StamhoofdCompareValue>({ name, description, icon, options, allowCreation, filterMode = MultipleChoiceUIFilterMode.And }:
 {
     name: string;
     description?: string;
+    icon?: string;
     filterMode: MultipleChoiceUIFilterMode;
     options: { name: string; value: T; filter: StamhoofdFilter }[];
     allowCreation?: boolean;
@@ -65,6 +67,7 @@ export function simpleMultipleChoiceFilterFactory<T extends StamhoofdCompareValu
     return new MultipleChoiceFilterBuilder({
         name,
         description,
+        icon,
         allowCreation,
         multipleChoiceConfiguration: { mode: filterMode },
         options: options.map(o => new MultipleChoiceUIFilterOption(o.name, o.value)),

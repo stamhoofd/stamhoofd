@@ -6,7 +6,7 @@ import { simpleBooleanFilterFactory } from './helpers';
 import { useGetOrganizationUIFilterBuilders } from './organizations';
 
 export function useGetUserAccountUIFilterBuilders() {
-    const { getOrganizationUIFilterBuilders } = useGetOrganizationUIFilterBuilders({ onlyBaseFilters: true });
+    const { getOrganizationUIFilterBuilderGroups } = useGetOrganizationUIFilterBuilders({ onlyBaseFilters: true });
 
     const getUserAccountUIFilterBuilders = (): UIFilterBuilders => {
         const optionNames = {
@@ -17,22 +17,26 @@ export function useGetUserAccountUIFilterBuilders() {
         const builders: UIFilterBuilders = [
             new StringFilterBuilder({
                 name: $t('%1Os'),
+                icon: 'text-style',
                 key: 'name',
             }),
 
             new StringFilterBuilder({
                 name: $t('%1FK'),
+                icon: 'email',
                 key: 'email',
             }),
 
             simpleBooleanFilterFactory({
                 name: $t('%a9n'),
+                icon: 'user-admin-layer-1',
                 optionNames,
                 filterIfTrue: { hasOrganizationPermissions: true },
             }),
 
             simpleBooleanFilterFactory({
                 name: $t('%a9l'),
+                icon: 'user-admin-layer-1',
                 optionNames,
                 filterIfTrue: { hasPlatformPermissions: true },
             }),
@@ -42,6 +46,7 @@ export function useGetUserAccountUIFilterBuilders() {
             builders.push(
                 simpleBooleanFilterFactory({
                     name: $t('%aAB'),
+                    icon: 'user-admin-layer-1',
                     optionNames,
                     filterIfTrue: { hasPlatformResponsibilities: true },
                 }),
@@ -51,7 +56,8 @@ export function useGetUserAccountUIFilterBuilders() {
             builders.push(
                 new GroupUIFilterBuilder({
                     name: $t('%1PI'),
-                    builders: getOrganizationUIFilterBuilders().slice(1),
+                    icon: 'links',
+                    builderGroups: getOrganizationUIFilterBuilderGroups(),
                     wrapper: {
                         organization: {
                             $elemMatch: FilterWrapperMarker,
@@ -61,9 +67,8 @@ export function useGetUserAccountUIFilterBuilders() {
             );
         }
 
-        builders.unshift(new GroupUIFilterBuilder({ builders }));
-
-        return builders;
+        const root = new GroupUIFilterBuilder({ icon: 'category', builders });
+        return [root, ...root.builders];
     };
 
     return { getUserAccountUIFilterBuilders };

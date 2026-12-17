@@ -21,7 +21,8 @@ import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterMode, MultipleChoice
 import { NumberFilterBuilder } from '../NumberUIFilter';
 import { UINumberFilterMode } from '../UINumberFilterMode.ts';
 import { StringFilterBuilder } from '../StringUIFilter';
-import type { BaseUIFilterBuilder, UIFilter, UIFilterBuilder, UIFilterBuilders } from '../UIFilter';
+import type { UIFilter, UIFilterBuilder, UIFilterBuilders } from '../UIFilter';
+import type { UIFilterBuilderGroup } from '../UIFilterBuilderGroup';
 import { simpleBooleanFilterFactory, simpleMultipleChoiceFilterFactory } from './helpers';
 import { getFilterBuildersForRecordCategories } from './record-categories';
 import type { RegistrationFilterBuilderFactory } from './registrations';
@@ -32,7 +33,7 @@ export function useAdvancedMemberWithRegistrationsBlobUIFilterBuilders() {
     const $user = useUser();
 
     const { loading, getRegistrationFilters } = useAdvancedRegistrationsUIFilterBuilders();
-    const { loading: loadingMembershipFilters, filterBuilders: membershipFilters } = useAdvancedPlatformMembershipUIFilterBuilders();
+    const { loading: loadingMembershipFilters, builderGroups: membershipFilters } = useAdvancedPlatformMembershipUIFilterBuilders();
     const financialSupportSettings = useFinancialSupportSettings();
     const organization = useOrganization();
 
@@ -41,20 +42,16 @@ export function useAdvancedMemberWithRegistrationsBlobUIFilterBuilders() {
     return {
         loading: computed(() => loading.value || loadingMembershipFilters.value),
         filterBuilders: computed(() => {
-            const all = createMemberWithRegistrationsBlobFilterBuilders({ organization, $user, $platform, financialSupportSettings, auth, getRegistrationFilters, membershipFilters });
-
-            all.unshift(
-                new GroupUIFilterBuilder({
-                    builders: all,
-                }),
-            );
-
-            return all;
+            const root = new GroupUIFilterBuilder({
+                icon: 'category',
+                builderGroups: createMemberWithRegistrationsBlobFilterBuilderGroups({ organization, $user, $platform, financialSupportSettings, auth, getRegistrationFilters, membershipFilters }),
+            });
+            return [root, ...root.builders];
         }),
     };
 }
 
-export function createMemberWithRegistrationsBlobFilterBuilders({ organization, $user, $platform, financialSupportSettings, auth, getRegistrationFilters, membershipFilters }: { organization: Ref<Organization | null, Organization | null>; $platform: ReturnType<typeof usePlatform>; $user: ReturnType<typeof useUser>; financialSupportSettings: ReturnType<typeof useFinancialSupportSettings>; auth: ReturnType<typeof useAuth>; getRegistrationFilters: RegistrationFilterBuilderFactory; membershipFilters: ComputedRef<UIFilterBuilder<UIFilter>[]> }) {
+export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organization, $user, $platform, financialSupportSettings, auth, getRegistrationFilters, membershipFilters }: { organization: Ref<Organization | null, Organization | null>; $platform: ReturnType<typeof usePlatform>; $user: ReturnType<typeof useUser>; financialSupportSettings: ReturnType<typeof useFinancialSupportSettings>; auth: ReturnType<typeof useAuth>; getRegistrationFilters: RegistrationFilterBuilderFactory; membershipFilters: ComputedRef<UIFilterBuilderGroup[]> }): UIFilterBuilderGroup[] {
     const platform = $platform.value;
     const user = $user.value;
     const isPlatform = STAMHOOFD.userMode === 'platform';
@@ -78,14 +75,20 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
         organization: organization.value,
     });
 
-    const all = getMemberBaseFilters(
-        recordsConfiguration,
-    );
+    const quickFilters: UIFilterBuilders = [];
+    const personalData = getMemberBaseFilters(recordsConfiguration);
+    const contactData: UIFilterBuilders = [];
+    const address: UIFilterBuilders = [];
+    const payments: UIFilterBuilders = [];
+    const otherData: UIFilterBuilders = [];
+    const registrations: UIFilterBuilders = [];
+    const relations: UIFilterBuilders = [];
 
     if (user?.permissions?.forPlatform(platform, user?.email ?? null)) {
-        all.push(
+        quickFilters.push(
             new MultipleChoiceFilterBuilder({
                 name: $t('%7D'),
+                icon: 'user-admin-layer-1',
                 multipleChoiceConfiguration: {
                     isSubjectPlural: true,
                 },
@@ -110,9 +113,10 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
                 continue;
             }
 
-            all.push(
+            quickFilters.push(
                 new MultipleChoiceFilterBuilder({
                     name: responsibility.name,
+                    icon: 'user-admin-layer-1',
                     options: platform.config.defaultAgeGroups.filter(group => responsibility.defaultAgeGroupIds?.includes(group.id)).map((group) => {
                         return new MultipleChoiceUIFilterOption(group.name, group.id);
                     }),
@@ -135,9 +139,10 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
     }
 
     if (isPlatform) {
-        all.push(
+        quickFilters.push(
             new MultipleChoiceFilterBuilder({
                 name: $t('%7E'),
+                icon: 'membership',
                 options: [
                     new MultipleChoiceUIFilterOption($t('%1H0'), 'Active'),
                     new MultipleChoiceUIFilterOption($t('%1IH'), 'Trial'),
@@ -416,9 +421,10 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
             }),
         );
 
-        all.push(
+        quickFilters.push(
             new MultipleChoiceFilterBuilder({
                 name: $t('%7H'),
+                icon: 'membership',
                 options: platform.config.membershipTypes.map((type) => {
                     return new MultipleChoiceUIFilterOption(type.name, type.id);
                 }),
@@ -451,9 +457,10 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
         );
     }
 
-    all.push(
+    contactData.push(
         new StringFilterBuilder({
             name: $t('%7o'),
+            icon: 'text-style',
             key: 'name',
             wrapper: {
                 $or: [
@@ -468,37 +475,42 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
         }),
     );
 
-    all.push(
+    contactData.push(
         new StringFilterBuilder({
             name: $t('%wT'),
+            icon: 'email',
             key: 'email',
         }),
     );
 
-    all.push(
+    contactData.push(
         new StringFilterBuilder({
             name: $t('%7b'),
+            icon: 'email',
             key: 'parentEmail',
         }),
     );
 
-    all.push(
+    contactData.push(
         new StringFilterBuilder({
             name: $t('%7c'),
+            icon: 'smartphone',
             key: 'phone',
         }),
     );
 
-    all.push(
+    contactData.push(
         new StringFilterBuilder({
             name: $t('%7d'),
+            icon: 'smartphone',
             key: 'parentPhone',
         }),
     );
 
-    all.push(
+    address.push(
         new StringFilterBuilder({
             name: $t('%7p'),
+            icon: 'location',
             key: 'street',
             wrapper: {
                 $or: [
@@ -513,9 +525,10 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
         }),
     );
 
-    all.push(
+    address.push(
         new StringFilterBuilder({
             name: $t('%7q'),
+            icon: 'location',
             key: 'number',
             wrapper: {
                 $or: [
@@ -530,9 +543,10 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
         }),
     );
 
-    all.push(
+    address.push(
         new StringFilterBuilder({
             name: $t('%1PP'),
+            icon: 'location',
             key: 'city',
             wrapper: {
                 $or: [
@@ -547,9 +561,10 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
         }),
     );
 
-    all.push(
+    address.push(
         new StringFilterBuilder({
             name: $t('%c'),
+            icon: 'location',
             key: 'postalCode',
             wrapper: {
                 $or: [
@@ -565,8 +580,9 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
     );
 
     if (financialSupportSettings.enabled) {
-        all.push(simpleBooleanFilterFactory({
+        payments.push(simpleBooleanFilterFactory({
             name: financialSupportSettings.financialSupportSettings.value.title,
+            icon: 'card',
             optionNames: {
                 true: $t('%1H0'),
                 false: $t('%1Kt'),
@@ -585,8 +601,9 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
     }
 
     if (!recordsConfiguration || recordsConfiguration.dataPermission) {
-        all.push(simpleBooleanFilterFactory({
+        otherData.push(simpleBooleanFilterFactory({
             name: $t('%vY'),
+            icon: 'privacy',
             optionNames: {
                 true: $t('%1MV'),
                 false: $t('%1MW'),
@@ -597,19 +614,21 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
         }));
     }
 
-    all.push(new DateFilterBuilder({
+    otherData.push(new DateFilterBuilder({
         key: 'createdAt',
         name: $t('%1Jc'),
+        icon: 'calendar',
     }));
 
     const currentPeriodId = STAMHOOFD.userMode === 'platform' ? platform.period.id : organization.value?.period.period.id;
 
     if (currentPeriodId) {
-        all.push(
+        registrations.push(
             new GroupUIFilterBuilder({
                 name: $t('%c0'),
+                icon: 'links',
                 description: $t('%c1'),
-                builders: getRegistrationFilters({ periodId: currentPeriodId }).value,
+                builderGroups: getRegistrationFilters({ periodId: currentPeriodId }).value,
                 wrapper: {
                     registrations: {
                         $elemMatch: {
@@ -628,11 +647,12 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
 
     if (auth.hasFullAccess() || auth.hasAccessForSomeResourceOfType(PermissionsResourceType.OrganizationTags, PermissionLevel.Full)) {
         // If you have full access for an organization, or full access to an organization tag, you can filter on historical registrations
-        all.push(
+        registrations.push(
             new GroupUIFilterBuilder({
                 name: $t('%BU'),
+                icon: 'links',
                 description: $t('%8U'),
-                builders: getRegistrationFilters().value,
+                builderGroups: getRegistrationFilters().value,
                 wrapper: {
                     registrations: {
                         $elemMatch: FilterWrapperMarker,
@@ -642,11 +662,12 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
         );
 
         if (membershipFilters.value.length) {
-            all.push(
+            relations.push(
                 new GroupUIFilterBuilder({
                     name: $t('%BV'),
+                    icon: 'links',
                     description: $t('%BW'),
-                    builders: membershipFilters.value,
+                    builderGroups: membershipFilters.value,
                     wrapper: {
                         platformMemberships: {
                             $elemMatch: FilterWrapperMarker,
@@ -658,11 +679,12 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
     }
 
     if (user?.permissions?.forPlatform(platform, user?.email ?? null)) {
-        const responsibilitiesFilters: typeof all = [];
+        const responsibilitiesFilters: UIFilterBuilders = [];
 
         responsibilitiesFilters.push(
             new MultipleChoiceFilterBuilder({
                 name: $t('%H2'),
+                icon: 'user-admin-layer-1',
                 multipleChoiceConfiguration: {
                     isSubjectPlural: false,
                 },
@@ -685,6 +707,7 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
             responsibilitiesFilters.push(
                 new MultipleChoiceFilterBuilder({
                     name: responsibility.name,
+                    icon: 'user-admin-layer-1',
                     options: platform.config.defaultAgeGroups.filter(group => responsibility.defaultAgeGroupIds?.includes(group.id)).map((group) => {
                         return new MultipleChoiceUIFilterOption(group.name, group.id);
                     }),
@@ -703,6 +726,7 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
         responsibilitiesFilters.push(
             new DateFilterBuilder({
                 name: $t('%1Of'),
+                icon: 'calendar',
                 key: 'startDate',
             }),
         );
@@ -710,19 +734,15 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
         responsibilitiesFilters.push(
             new DateFilterBuilder({
                 name: $t('%1P8'),
+                icon: 'calendar',
                 key: 'endDate',
             }),
         );
 
-        responsibilitiesFilters.unshift(
-            new GroupUIFilterBuilder({
-                builders: responsibilitiesFilters,
-            }),
-        );
-
-        all.push(
+        relations.push(
             new GroupUIFilterBuilder({
                 name: $t('%c2'),
+                icon: 'links',
                 description: $t('%c3'),
                 builders: responsibilitiesFilters,
                 wrapper: {
@@ -739,9 +759,10 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
         && auth.hasAccessRight(AccessRight.MemberViewJudicialRecord);
 
     if (asksForJudicialRecord) {
-        all.push(
+        otherData.push(
             new MultipleChoiceFilterBuilder({
                 name: $t('%aEG'),
+                icon: 'judicial-check',
                 options: Object.values(JudicialRecordStatus).map((status) => {
                     return new MultipleChoiceUIFilterOption(JudicialRecordHelper.getStatusName(status), status);
                 }),
@@ -777,9 +798,10 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
             ),
         );
 
-        all.push(
+        payments.push(
             new NumberFilterBuilder({
                 name: $t('%76'),
+                icon: 'card',
                 key: 'memberCachedBalance.amountOpen',
                 type: NumberFilterFormat.Currency,
                 wrapper: {
@@ -802,8 +824,9 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
     }
 
     // accounts
-    all.push(simpleBooleanFilterFactory({
+    otherData.push(simpleBooleanFilterFactory({
         name: $t('%1MN'),
+        icon: 'key',
         description: $t('%1MO'),
         optionNames: {
             true: $t('%1MP'),
@@ -884,34 +907,46 @@ export function createMemberWithRegistrationsBlobFilterBuilders({ organization, 
     }
 
     // missing data
-    all.push(simpleMultipleChoiceFilterFactory({
+    otherData.push(simpleMultipleChoiceFilterFactory({
         name: $t('%17z'),
+        icon: 'warning',
         description: $t('%1MR'),
         filterMode: MultipleChoiceUIFilterMode.Or,
         options: missingDataOptions,
     }));
 
     if (recordCategoriesFilterBuilders.length > 0) {
-        const groupFilter = new GroupUIFilterBuilder({
-            name: $t('%8i'),
-            builders: recordCategoriesFilterBuilders,
-            wrapper: {
-                details: FilterWrapperMarker,
-            },
-        });
-        recordCategoriesFilterBuilders.unshift(groupFilter);
-        all.push(groupFilter);
+        relations.push(
+            new GroupUIFilterBuilder({
+                name: $t('%8i'),
+                icon: 'links',
+                builders: recordCategoriesFilterBuilders,
+                wrapper: {
+                    details: FilterWrapperMarker,
+                },
+            }),
+        );
     }
 
-    return all;
+    const builderGroups: UIFilterBuilderGroup[] = [
+        { builders: quickFilters },
+        { title: $t('%1aW'), builders: personalData },
+        { title: $t('%ZlW'), builders: contactData },
+        { title: $t('%Cn'), builders: address },
+        { title: $t('%1JH'), builders: payments },
+        { builders: otherData },
+        { title: $t('%1EI'), builders: registrations },
+        { title: $t('%HQ'), builders: relations },
+    ];
+    return builderGroups;
 }
 
-export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<boolean>; filterBuilders: ComputedRef<UIFilterBuilder<UIFilter<BaseUIFilterBuilder>>[]> } {
+export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<boolean>; builderGroups: ComputedRef<UIFilterBuilderGroup[]> } {
     const isPlatform = STAMHOOFD.userMode === 'platform';
     if (!isPlatform) {
         return {
             loading: ref(false),
-            filterBuilders: computed(() => []),
+            builderGroups: computed(() => []),
         };
     }
 
@@ -925,7 +960,7 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
 
     return {
         loading,
-        filterBuilders: computed(() => {
+        builderGroups: computed(() => {
             const platform = $platform.value;
             const user = $user.value;
             const hasPlatformPermissions = !!user?.permissions?.forPlatform(platform, user?.email ?? null);
@@ -934,6 +969,7 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
             all.push(
                 new StringFilterBuilder({
                     name: $t('%1CF'),
+                    icon: 'company',
                     key: 'organizationId',
                     allowCreation: false,
                     wrapper: FilterWrapperMarker,
@@ -944,6 +980,7 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
                 all.push(
                     new RelationFilterBuilder({
                         name: $t('%7Z'),
+                        icon: 'date-range',
                         key: 'periodId',
                         relationFetcher: registrationPeriodsRelationFetcher,
                         viewProperties: {
@@ -956,6 +993,7 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
             all.push(
                 new DateFilterBuilder({
                     name: $t('%1Of'),
+                    icon: 'calendar',
                     key: 'startDate',
                 }),
             );
@@ -963,6 +1001,7 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
             all.push(
                 new DateFilterBuilder({
                     name: $t('%1P8'),
+                    icon: 'calendar',
                     key: 'endDate',
                 }),
             );
@@ -971,6 +1010,7 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
                 all.push(
                     new NumberFilterBuilder({
                         name: $t('%1IP'),
+                        icon: 'card',
                         key: 'price',
                         type: NumberFilterFormat.Currency,
                     }),
@@ -979,6 +1019,7 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
                 all.push(
                     new NumberFilterBuilder({
                         name: $t('%1Nm'),
+                        icon: 'card',
                         key: 'priceWithoutDiscount',
                         type: NumberFilterFormat.Currency,
                     }),
@@ -988,6 +1029,7 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
             all.push(
                 new MultipleChoiceFilterBuilder({
                     name: $t('%BO'),
+                    icon: 'receipt',
                     options: [
                         new MultipleChoiceUIFilterOption($t('%BO'), true),
                         new MultipleChoiceUIFilterOption($t('%1OR'), false),
@@ -1017,6 +1059,7 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
             all.push(
                 new MultipleChoiceFilterBuilder({
                     name: $t('%1IH'),
+                    icon: 'trial',
                     options: [
                         new MultipleChoiceUIFilterOption($t('%by'), true),
                         new MultipleChoiceUIFilterOption($t('%bz'), false),
@@ -1055,6 +1098,7 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
             all.push(
                 new MultipleChoiceFilterBuilder({
                     name: $t('%Bb'),
+                    icon: 'lock',
                     description: $t('%Bc'),
                     options: [
                         new MultipleChoiceUIFilterOption($t('%Bb'), true),
@@ -1084,6 +1128,7 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
             all.push(
                 new MultipleChoiceFilterBuilder({
                     name: $t('%BP'),
+                    icon: 'receipt',
                     description: $t('%BQ'),
                     options: [
                         new MultipleChoiceUIFilterOption($t('%BR'), true),
@@ -1115,6 +1160,7 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
             all.push(
                 new MultipleChoiceFilterBuilder({
                     name: $t('%BT'),
+                    icon: 'membership',
                     options: platform.config.membershipTypes.map((membershipType) => {
                         return new MultipleChoiceUIFilterOption(membershipType.name, membershipType.id);
                     }),
@@ -1126,13 +1172,8 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
                 }),
             );
 
-            all.unshift(
-                new GroupUIFilterBuilder({
-                    builders: all,
-                }),
-            );
-
-            return all;
+            const builderGroups: UIFilterBuilderGroup[] = [{ builders: all }];
+            return builderGroups;
         }),
     };
 }
@@ -1147,10 +1188,12 @@ export const getMemberFilterBuildersForInheritedRecords: () => UIFilterBuilders 
         ...getMemberBaseFilters(),
         new GroupUIFilterBuilder({
             name: $t('%1EI'),
+            icon: 'links',
             allowCreation: false,
             builders: [
                 new StringFilterBuilder({
                     name: $t('%1ON'),
+                    icon: 'group',
                     key: 'id',
                     allowCreation: false,
                     wrapper: {
@@ -1166,6 +1209,7 @@ export const getMemberFilterBuildersForInheritedRecords: () => UIFilterBuilders 
         }),
         new MultipleChoiceFilterBuilder({
             name: $t('%17z'),
+            icon: 'warning',
             options: [
                 new MultipleChoiceUIFilterOption($t('%17w'), 'birthDay'),
                 new MultipleChoiceUIFilterOption($t('%Cn'), 'address'),
@@ -1185,13 +1229,11 @@ export const getMemberFilterBuildersForInheritedRecords: () => UIFilterBuilders 
         }),
     ];
 
-    builders.unshift(
-        new GroupUIFilterBuilder({
-            builders,
-        }),
-    );
-
-    return builders;
+    const root = new GroupUIFilterBuilder({
+        icon: 'category',
+        builders,
+    });
+    return [root, ...root.builders];
 };
 
 export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsConfiguration, options: { groupNameFilters?: boolean } = { groupNameFilters: true }) {
@@ -1200,14 +1242,17 @@ export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsCo
     const nameFilters: UIFilterBuilders = [
         new StringFilterBuilder({
             name: $t('%1MS'),
+            icon: 'text-style',
             key: 'name',
         }),
         new StringFilterBuilder({
             name: $t('%1MT'),
+            icon: 'text-style',
             key: 'firstName',
         }),
         new StringFilterBuilder({
             name: $t('%1MU'),
+            icon: 'text-style',
             key: 'lastName',
         }),
     ];
@@ -1215,6 +1260,7 @@ export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsCo
     if (options.groupNameFilters) {
         all.push(new GroupUIFilterBuilder({
             name: $t('%1Os'),
+            icon: 'text-style',
             builders: nameFilters,
         }));
     } else {
@@ -1224,11 +1270,13 @@ export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsCo
     if (!recordConfiguration || recordConfiguration.birthDay) {
         all.push(new DateFilterBuilder({
             name: $t('%17w'),
+            icon: 'calendar',
             key: 'birthDay',
         }));
 
         all.push(new NumberFilterBuilder({
             name: $t('%9S'),
+            icon: 'history',
             key: 'age',
             defaultMode: UINumberFilterMode.GreaterThanOrEqual,
         }));
@@ -1237,6 +1285,7 @@ export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsCo
     if (!recordConfiguration || recordConfiguration.gender) {
         all.push(new MultipleChoiceFilterBuilder({
             name: $t('%1d'),
+            icon: 'user',
             options: [
                 new MultipleChoiceUIFilterOption($t('%XM'), Gender.Female),
                 new MultipleChoiceUIFilterOption($t('%XK'), Gender.Male),
@@ -1252,6 +1301,7 @@ export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsCo
 
     all.push(new MultipleChoiceFilterBuilder({
         name: $t('%14T'),
+        icon: 'language',
         options: [
             new MultipleChoiceUIFilterOption($t('%Zni'), null),
             ...Object.values(Language).map(language => new MultipleChoiceUIFilterOption(LanguageHelper.getNativeName(language), language)),
@@ -1273,14 +1323,14 @@ export function useMemberWithRegistrationsBlobFilterBuilders() {
     const groupsRelationFetcher = useGroupsRelationFetcher();
 
     return (recordConfiguration: OrganizationRecordsConfiguration) => {
-        const all: UIFilterBuilders = getMemberBaseFilters(recordConfiguration);
-
-        all.push(new GroupUIFilterBuilder({
+        const registrationsRelation = new GroupUIFilterBuilder({
             name: $t('%1EI'),
+            icon: 'links',
             allowCreation: false,
             builders: [
                 new RelationFilterBuilder({
                     name: $t('%14Z'),
+                    icon: 'group',
                     type: GroupType.Membership,
                     key: 'groupId',
                     allowCreation: false,
@@ -1293,10 +1343,11 @@ export function useMemberWithRegistrationsBlobFilterBuilders() {
                     $elemMatch: FilterWrapperMarker,
                 },
             },
-        }));
+        });
 
-        all.push(new MultipleChoiceFilterBuilder({
+        const missingData = new MultipleChoiceFilterBuilder({
             name: $t('%17z'),
+            icon: 'warning',
             options: [
                 new MultipleChoiceUIFilterOption($t('%17w'), 'birthDay'),
                 new MultipleChoiceUIFilterOption($t('%Cn'), 'address'),
@@ -1313,19 +1364,19 @@ export function useMemberWithRegistrationsBlobFilterBuilders() {
                     },
                 },
             },
-        }));
+        });
 
-        // Add record categories
-        all.push(...getFilterBuildersForRecordCategories(recordConfiguration.recordCategories));
-
-        // Recursive: self referencing groups
-        all.unshift(
-            new GroupUIFilterBuilder({
-                builders: all,
-            }),
-        );
-
-        return all;
+        const root = new GroupUIFilterBuilder({
+            icon: 'category',
+            builderGroups: [
+                { title: $t('%1aW'), builders: getMemberBaseFilters(recordConfiguration) },
+                { builders: [missingData] },
+                // Relation filters come before the questionnaires: a questionnaire group has no wrapper and would otherwise read their filters first
+                { title: $t('%HQ'), builders: [registrationsRelation] },
+                { title: $t('%8i'), builders: getFilterBuildersForRecordCategories(recordConfiguration.recordCategories) },
+            ],
+        });
+        return [root, ...root.builders];
     };
 }
 

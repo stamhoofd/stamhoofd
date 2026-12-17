@@ -1,0 +1,240 @@
+import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
+import type { StamhoofdFilter } from '@stamhoofd/structures';
+import { DefaultAgeGroup, Group, GroupOptionMenu, GroupPrice, GroupSettings, MemberResponsibility, Organization, OrganizationRecordsConfiguration, OrganizationTag, Permissions, Platform, PlatformConfig, PlatformEventType, PlatformMembershipType, PrivateWebshop, RecordCategory, RecordSettings, RecordType, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { TestUtils } from '@stamhoofd/test-utils';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { describe, expect, test } from 'vitest';
+import { render } from 'vitest-browser-vue';
+import { defineComponent } from 'vue';
+import { getCartFilterBuilder } from './filter-builders/checkout';
+import { useDocumentTemplateUIFilterBuilders } from './filter-builders/document-templates';
+import { getInvoicesUIFilterBuilders } from './filter-builders/invoices';
+import { getMemberBaseFilters, getMemberFilterBuildersForInheritedRecords, useAdvancedMemberWithRegistrationsBlobUIFilterBuilders, useMemberWithRegistrationsBlobFilterBuilders } from './filter-builders/members';
+import { getFilterBuildersForOptionMenus } from './filter-builders/option-menus';
+import { getWebshopOrderUIFilterBuilders } from './filter-builders/orders';
+import { useGetOrganizationUIFilterBuilders } from './filter-builders/organizations';
+import { usePaymentsUIFilterBuilders } from './filter-builders/payments';
+import { useGetPlatformMembershipsUIFilterBuilders } from './filter-builders/platform-memberships';
+import { getFilterBuildersForRecordCategories } from './filter-builders/record-categories';
+import { useAdvancedRegistrationWithMemberUIFilterBuilders } from './filter-builders/registrations-with-member';
+import { useGetUserAccountUIFilterBuilders } from './filter-builders/user-accounts';
+import { useGetWebshopUIFilterBuilders } from './filter-builders/webshops';
+import { getAuditLogUIFilterBuilders, getCachedOutstandingBalanceUIFilterBuilders, getCustomerUIFilterBuilder, getDiscountCodesUIFilterBuilders, getDocumentsUIFilterBuilders, getOrganizationCompanyFilterBuilders, getOrganizationUIFilterBuildersForTags, useAdminEmailFilterBuilders, useBalanceItemsUIFilterBuilders, useEmailFilterBuilders, useEmailRecipientsFilterBuilders, useEventNotificationBackendFilterBuilders, useEventUIFilterBuilders, useRegisterItemFilterBuilders } from './filterBuilders';
+import { GroupUIFilter, GroupUIFilterBuilder } from './GroupUIFilter';
+import { StringUIFilter } from './StringUIFilter';
+import { UnknownUIFilter } from './UnknownUIFilter';
+import type { UIFilterBuilder } from './UIFilter';
+
+const iconNames = new Set(
+    Object.keys(import.meta.glob('../../../assets/images/icons/*.svg')).map(path => path.split('/').pop()!.replace('.svg', '')),
+);
+
+const recordCategories = [
+    RecordCategory.create({
+        name: TranslatedString.create('Medische fiche'),
+        records: Object.values(RecordType).map(type => RecordSettings.create({ name: TranslatedString.create(type), type })),
+        childCategories: [
+            RecordCategory.create({
+                name: TranslatedString.create('Allergieën'),
+                records: [RecordSettings.create({ name: TranslatedString.create('Allergisch'), type: RecordType.Checkbox })],
+            }),
+        ],
+    }),
+];
+
+function createPlatform() {
+    const defaultAgeGroup = DefaultAgeGroup.create({ names: ['Kapoenen'] });
+    return Platform.create({
+        config: PlatformConfig.create({
+            defaultAgeGroups: [defaultAgeGroup],
+            responsibilities: [
+                MemberResponsibility.create({ name: 'Groepsleiding', organizationBased: true, defaultAgeGroupIds: [defaultAgeGroup.id] }),
+            ],
+            membershipTypes: [PlatformMembershipType.create({ name: 'Lidmaatschap' })],
+            tags: [OrganizationTag.create({ name: 'Regio Gent' })],
+            eventTypes: [PlatformEventType.create({ name: 'Weekend' })],
+            recordsConfiguration: OrganizationRecordsConfiguration.create({ recordCategories }),
+        }),
+    });
+}
+
+function createGroup() {
+    return Group.create({
+        settings: GroupSettings.create({
+            name: TranslatedString.create('Kapoenen'),
+            prices: [GroupPrice.create({}), GroupPrice.create({})],
+            optionMenus: [GroupOptionMenu.create({ name: 'T-shirt' })],
+            recordCategories,
+        }),
+    });
+}
+
+function createContext(platform: Platform, organization: Organization | null) {
+    const context = new SessionContext(organization, platform);
+    context.user = UserWithMembers.create({
+        email: 'admin@example.com',
+        permissions: UserPermissions.create({
+            globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+        }),
+    });
+    return context;
+}
+
+/**
+ * Collects the builders of every table, like the tables create them.
+ */
+function getAllTableBuilders(organization: Organization | null): UIFilterBuilder[] {
+    const platform = createPlatform();
+    const webshop = PrivateWebshop.create({});
+    const builders: UIFilterBuilder[] = [
+        getCustomerUIFilterBuilder(),
+        ...getDiscountCodesUIFilterBuilders(),
+        ...getCachedOutstandingBalanceUIFilterBuilders(),
+        ...getOrganizationCompanyFilterBuilders(),
+        ...getOrganizationUIFilterBuildersForTags(platform),
+        ...getAuditLogUIFilterBuilders({ isPlatform: true, isOrganizationLog: false, platform, packages: { members: true, webshops: true } }),
+        ...getDocumentsUIFilterBuilders(),
+        ...getInvoicesUIFilterBuilders(),
+        ...getMemberBaseFilters(),
+        ...getMemberFilterBuildersForInheritedRecords(),
+        ...getFilterBuildersForRecordCategories(recordCategories),
+        ...getFilterBuildersForOptionMenus(createGroup().settings.optionMenus),
+        ...getWebshopOrderUIFilterBuilders(webshop),
+        getCartFilterBuilder(webshop),
+    ];
+
+    render(defineComponent({
+        setup() {
+            builders.push(
+                ...useAdvancedMemberWithRegistrationsBlobUIFilterBuilders().filterBuilders.value,
+                ...useMemberWithRegistrationsBlobFilterBuilders()(OrganizationRecordsConfiguration.create({ recordCategories })),
+                ...useAdvancedRegistrationWithMemberUIFilterBuilders({ multipleGroups: true, currentGroup: createGroup() }).filterBuilders.value,
+                ...useGetOrganizationUIFilterBuilders().getOrganizationUIFilterBuilders(),
+                ...usePaymentsUIFilterBuilders(),
+                ...useGetPlatformMembershipsUIFilterBuilders(organization).getPlatformMembershipsUIFilterBuilders(),
+                ...useGetUserAccountUIFilterBuilders().getUserAccountUIFilterBuilders(),
+                ...useGetWebshopUIFilterBuilders().getWebshopUIFilterBuilders(),
+                ...useEventUIFilterBuilders({ platform, organizations: organization ? [organization] : [], app: 'dashboard' }).value,
+                ...useBalanceItemsUIFilterBuilders(),
+                ...useDocumentTemplateUIFilterBuilders(),
+                ...useRegisterItemFilterBuilders()(createGroup()),
+                ...useEmailFilterBuilders()(),
+                ...useAdminEmailFilterBuilders()(),
+                ...useEventNotificationBackendFilterBuilders()(),
+                ...useEmailRecipientsFilterBuilders()(),
+            );
+            return () => null;
+        },
+    }), {
+        global: {
+            provide: {
+                $context: createContext(platform, organization),
+            },
+        },
+    });
+
+    return builders;
+}
+
+/**
+ * Every builder, including the builders inside groups and relation filters.
+ */
+function flatten(builders: UIFilterBuilder[], seen = new Set<UIFilterBuilder>()): UIFilterBuilder[] {
+    for (const builder of builders) {
+        if (seen.has(builder)) {
+            continue;
+        }
+        seen.add(builder);
+        if (builder instanceof GroupUIFilterBuilder) {
+            flatten(builder.builders, seen);
+        }
+    }
+    return [...seen];
+}
+
+describe('filter builders of tables', () => {
+    test.each(['platform', 'organization'] as const)('have an existing icon, and every group of filters has a filter you can add (userMode %s)', (userMode) => {
+        TestUtils.setEnvironment('userMode', userMode);
+        const organization = userMode === 'organization' ? Organization.create({ name: 'Scouts Gent' }) : null;
+        const builders = flatten(getAllTableBuilders(organization));
+
+        expect(builders.length).toBeGreaterThan(100);
+        expect(builders.filter(b => !b.icon || !iconNames.has(b.icon)).map(b => `${b.name}: ${b.icon}`)).toEqual([]);
+
+        // Groups that can't be created only read saved filters
+        const groupBuilders = builders.filter((b): b is GroupUIFilterBuilder => b instanceof GroupUIFilterBuilder && b.allowCreation !== false);
+        expect(groupBuilders.filter(b => b.creatableBuilderGroups.length === 0).map(b => b.name)).toEqual([]);
+    });
+});
+
+describe('GroupUIFilterBuilder', () => {
+    test('leaves out empty groups and lists the builders of all groups in order', () => {
+        const [first, second, third] = getDiscountCodesUIFilterBuilders().slice(1);
+        const builder = new GroupUIFilterBuilder({
+            builderGroups: [
+                { builders: [first, second] },
+                { title: 'Leeg', builders: [] },
+                { title: 'Geavanceerd', builders: [third] },
+            ],
+        });
+
+        expect(builder.builderGroups.map(group => group.title)).toEqual([undefined, 'Geavanceerd']);
+        expect(builder.builders).toEqual([first, second, third]);
+    });
+
+    test('lists only the groups with filters you can add', () => {
+        const [first, second, third] = getDiscountCodesUIFilterBuilders().slice(1);
+        const hidden = new GroupUIFilterBuilder({ name: 'Verborgen', allowCreation: false, builders: [third] });
+        const builder = new GroupUIFilterBuilder({
+            builderGroups: [
+                { builders: [first, second] },
+                { title: 'Geavanceerd', builders: [hidden] },
+            ],
+        });
+
+        expect(builder.creatableBuilderGroups).toEqual([{ title: undefined, builders: [first, second] }]);
+    });
+
+    test('reads nested and/or groups with the root builder of a table', () => {
+        const [root] = getDiscountCodesUIFilterBuilders();
+        const filter: StamhoofdFilter = {
+            $and: [
+                { code: { $contains: 'ZOMER' } },
+                {
+                    $or: [
+                        { email: { $contains: 'peeters' } },
+                        { usageCount: { $gt: 1 } },
+                    ],
+                },
+            ],
+        };
+
+        const uiFilter = root.fromFilter(filter) as GroupUIFilter;
+        expect(uiFilter.filters).toHaveLength(2);
+        expect(uiFilter.filters[0]).toBeInstanceOf(StringUIFilter);
+        expect(uiFilter.filters[1]).toBeInstanceOf(GroupUIFilter);
+        expect(uiFilter.build()).toEqual(filter);
+    });
+
+    test('reads nested and/or groups inside a relation filter', () => {
+        const relation = getCustomerUIFilterBuilder();
+        const filter: StamhoofdFilter = {
+            customer: {
+                $and: [
+                    { name: { $contains: 'Peeters' } },
+                    {
+                        $or: [
+                            { email: { $contains: 'peeters' } },
+                            { name: { $contains: 'Janssens' } },
+                        ],
+                    },
+                ],
+            },
+        };
+
+        const uiFilter = relation.fromFilter(filter);
+        expect(uiFilter).toBeInstanceOf(GroupUIFilter);
+        expect(uiFilter!.build()).toEqual(filter);
+        expect((uiFilter as GroupUIFilter).filters.some(f => f instanceof UnknownUIFilter)).toBe(false);
+    });
+});
