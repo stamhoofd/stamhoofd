@@ -110,10 +110,9 @@ const meta = {
                     rows.reverse();
                 }
                 const key = grouped.value ? group.value : '';
-                const names = Array.from(new Set(orders.map(row => row[key] ?? '')));
-                if (key && key !== 'Status') {
-                    names.sort();
-                }
+                const names = key === 'Status'
+                    ? Object.keys(statusStyles)
+                    : Array.from(new Set(rows.map(row => row[key] ?? ''))).sort();
                 if (groupOrder.value === '1') {
                     names.reverse();
                 }
@@ -203,6 +202,23 @@ export const ZonderEigenRij: Story = { args: { columnsOnly: true } };
 export const Smartphone: Story = {
     args: { grouped: true },
     globals: { viewport: { value: 'phone', isRotated: false } },
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        const first = within(canvas.getAllByRole('article')[0]!);
+        await expect(canvas.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent?.replace(/\s/g, ''))).toEqual(['Nieuw3', 'Inbehandeling2', 'Voltooid2']);
+        await expect(first.getByText('Afhalen')).toBeVisible();
+        for (const visible of [true, false]) {
+            await userEvent.click(canvas.getByRole('button', { name: 'Weergave' }));
+            const sheet = within(canvas.getByRole('dialog', { name: 'Weergave' }));
+            await expect(sheet.queryByRole('radiogroup')).toBeNull();
+            await expect(sheet.getAllByRole('checkbox')).toHaveLength(fields.length);
+            const method = sheet.getByRole('checkbox', { name: 'Methode' });
+            await expect(method).toHaveProperty('checked', visible);
+            await userEvent.click(method);
+            await userEvent.click(sheet.getByRole('button', { name: 'Sluiten' }));
+            await expect(first.queryByText('Afhalen') !== null).toBe(!visible);
+        }
+    },
 };
 
 export const EigenVoorkeuren: Story = {
