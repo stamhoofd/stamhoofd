@@ -181,14 +181,15 @@ test('ignores a pending read when the flag is turned off', async () => {
     expect(view.mode.value).toBe('list');
 });
 
-test('recovers from invalid JSON', async () => {
+test('invalid mode JSON preserves list visibility', async () => {
+    await Storage.keyValue.setItem(columnsKey, JSON.stringify([hidden.id]));
     await Storage.keyValue.setItem(modeKey, '{');
     const view = useTestTableView();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     view.flags.push(flag);
     await flushPromises();
     expect(view.mode.value).toBe('list');
-    expect(view.listColumns.value).toEqual([status]);
+    expect(view.listColumns.value).toEqual([hidden]);
     view.setMode('columns');
     expect(await Storage.keyValue.getItem(modeKey)).toBe(JSON.stringify('columns'));
 });
@@ -262,4 +263,15 @@ test('two instances changing different preferences preserve both choices', async
     await flushPromises();
     expect(reopened.mode.value).toBe('columns');
     expect(reopened.listColumns.value).toEqual([hidden]);
+});
+
+test('invalid visibility JSON preserves desktop mode', async () => {
+    await Storage.keyValue.setItem(modeKey, JSON.stringify('columns'));
+    await Storage.keyValue.setItem(columnsKey, '{');
+    const view = useTestTableView();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    view.flags.push(flag);
+    await flushPromises();
+    expect(view.mode.value).toBe('columns');
+    expect(view.listColumns.value).toEqual([status]);
 });

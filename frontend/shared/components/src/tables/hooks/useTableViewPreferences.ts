@@ -29,8 +29,12 @@ async function readPreference(key: string): Promise<unknown> {
     return json ? JSON.parse(json) : undefined;
 }
 
-/** Call before restoring column widths, order and visibility, with the original column definitions. */
+/**
+ * Call before restoring column widths, order and visibility, with the original column definitions.
+ * The table must keep the same slots for its lifetime. Vue setup slots are not reactive.
+ */
 export function useTableViewPreferences<T>(configurationId: string, columns: readonly Column<T, any>[], isMobile: Ref<boolean>, slots: TableSlots<T>) {
+    const hasListRow = !!slots['list-row'];
     const enabled = useFeatureFlagComputed('table-list-view');
     // Separate keys prevent another open table instance from overwriting unrelated choices.
     const keys = {
@@ -68,7 +72,7 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
         if (isMobile.value) {
             return 'list';
         }
-        return slots['list-row'] ? preferences.value.mode ?? 'list' : 'columns';
+        return hasListRow ? preferences.value.mode ?? 'list' : 'columns';
     });
     const listColumns = computed(() => {
         const ids = preferences.value?.listColumnIds;
@@ -89,7 +93,7 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
     }
 
     function setMode(value: TableViewMode) {
-        if (mode.value && !isMobile.value && slots['list-row']) {
+        if (mode.value && !isMobile.value && hasListRow) {
             preferences.value = { ...preferences.value, mode: value };
             void save(keys.mode, value);
         }
