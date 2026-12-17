@@ -17,6 +17,17 @@ import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
 import { useHideTabBar } from './useHideTabBar.ts';
 import { useResizeObserver } from '#hooks/useResizeObserver.ts';
 
+defineSlots<{
+    /** The buttons, with the primary button last. */
+    right?(): any;
+    /**
+     * Deprecated: do not put content next to the toolbar buttons in new views. It does not stay on the left: in full
+     * views it shows to the right of the buttons, in modals and on phones to the left.
+     * @deprecated
+     */
+    left?(): any;
+}>();
+
 useHideTabBar();
 const isPhone = useIsPhone();
 

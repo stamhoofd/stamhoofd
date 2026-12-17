@@ -19,10 +19,7 @@
             <slot />
         </main>
 
-        <STToolbar v-if="$slots['toolbar-left'] || $slots['toolbar-right']">
-            <template #left>
-                <slot name="toolbar-left" />
-            </template>
+        <STToolbar v-if="$slots['toolbar-right']">
             <template #right>
                 <slot name="toolbar-right" />
             </template>
@@ -61,7 +58,6 @@ defineSlots<{
     'navigation-right'?(): any;
     /** Sticky content below the navigation bar, shown once the view scrolls (e.g. a search bar). */
     'navigation-footer'?(): any;
-    'toolbar-left'?(): any;
     /** Primary actions at the bottom of the view. */
     'toolbar-right'?(): any;
 }>();
