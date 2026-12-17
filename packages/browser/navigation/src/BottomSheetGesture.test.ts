@@ -1,0 +1,435 @@
+import { describe, expect, test } from 'vitest';
+import type { BottomSheetGestureOptions, BottomSheetTouchStart } from './BottomSheetGesture.js';
+import { BottomSheetGesture, defaultBottomSheetGestureOptions } from './BottomSheetGesture.js';
+
+const { slop } = defaultBottomSheetGestureOptions;
+
+const sheet = { x: 100, y: 300, time: 0, scrollTop: 0, maxScrollTop: 0, sheetHeight: 400 };
+
+/** Moves the finger in steps of at most 6px (below the slop), one every 16ms, and returns the action of each step. */
+function drag(gesture: BottomSheetGesture, from: { y: number; time: number }, distance: number, stepTime = 16) {
+    const actions: string[] = [];
+    const steps = Math.ceil(Math.abs(distance) / 6);
+    let y = from.y;
+    let time = from.time;
+    for (let i = 1; i <= steps; i++) {
+        y = from.y + distance * i / steps;
+        time += stepTime;
+        actions.push(gesture.move({ x: 100, y, time }));
+    }
+    return { y, time, actions };
+}
+
+function begin(options: Partial<BottomSheetGestureOptions> = {}, touch: Partial<BottomSheetTouchStart> = {}) {
+    const gesture = new BottomSheetGesture(options);
+    gesture.start({ ...sheet, ...touch });
+    return gesture;
+}
+
+/** Runs the release animation at 60 frames per second and returns every visual position. */
+function animate(gesture: BottomSheetGesture, from: number) {
+    const positions: number[] = [];
+    let time = from;
+    while (gesture.frame(time += 16)) {
+        positions.push(gesture.offset - gesture.stretch);
+        if (positions.length > 1000) {
+            throw new Error('Animation does not stop');
+        }
+    }
+    positions.push(gesture.offset - gesture.stretch);
+    return { positions, time };
+}
+
+describe('BottomSheetGesture', () => {
+    test('a short tap does not drag', () => {
+        const gesture = begin();
+        expect(gesture.move({ x: 103, y: 304, time: 30 })).toBe('wait');
+        expect(gesture.offset).toBe(0);
+
+        expect(gesture.end({ x: 103, y: 304, time: 60 })).toEqual({ decision: 'settle', dragged: false, velocity: expect.any(Number) });
+        expect(gesture.isAnimating).toBe(false);
+        expect(gesture.frame(76)).toBe(false);
+    });
+
+    test('scrolls the content before the sheet moves', () => {
+        const gesture = begin({}, { scrollTop: 200, maxScrollTop: 600 });
+        const { actions, y, time } = drag(gesture, sheet, 150);
+
+        expect(actions[0]).toBe('wait');
+        expect(new Set(actions.slice(1))).toEqual(new Set(['scroll']));
+        expect(gesture.scrollTop).toBeCloseTo(200 - (150 - slop));
+        expect(gesture.offset).toBe(0);
+
+        expect(gesture.end({ x: 100, y, time: time + 16 })).toMatchObject({ decision: 'settle', dragged: false });
+        expect(gesture.isAnimating).toBe(false);
+    });
+
+    test('moves the sheet in the same movement once the content reaches the top', () => {
+        const gesture = begin({}, { scrollTop: 30, maxScrollTop: 600 });
+        const { actions } = drag(gesture, sheet, 80);
+
+        expect(actions.slice(1, 3)).toEqual(['scroll', 'scroll']);
+        expect(actions.at(-1)).toBe('drag');
+        expect(gesture.scrollTop).toBe(0);
+        expect(gesture.offset).toBeCloseTo(80 - slop - 30);
+    });
+
+    test('keeps the gesture after dragging the sheet back up into the content', () => {
+        const gesture = begin({}, { maxScrollTop: 600 });
+        const down = drag(gesture, sheet, 60);
+        const up = drag(gesture, down, -100);
+
+        expect(up.actions.every(action => action === 'drag')).toBe(true);
+        expect(gesture.offset).toBe(0);
+        expect(gesture.scrollTop).toBeCloseTo(100 - (60 - slop));
+        expect(gesture.end({ x: 100, y: up.y, time: up.time + 200 })).toMatchObject({ decision: 'settle', dragged: true });
+        expect(gesture.isAnimating).toBe(false);
+    });
+
+    test('closes when pulled past the distance threshold', () => {
+        const gesture = begin();
+        const { y, time } = drag(gesture, sheet, 120, 50);
+        expect(gesture.offset).toBeCloseTo(120 - slop);
+        expect(gesture.progress).toBeCloseTo((120 - slop) / 400);
+
+        const release = gesture.end({ x: 100, y, time: time + 16 });
+        expect(release.decision).toBe('close');
+        expect(release.velocity).toBeLessThan(defaultBottomSheetGestureOptions.closeVelocity);
+
+        const { positions } = animate(gesture, time + 16);
+        expect(positions.at(-1)).toBe(400);
+        expect(positions.every((position, i) => i === 0 || position >= positions[i - 1])).toBe(true);
+        expect(gesture.progress).toBe(1);
+    });
+
+    test('springs back below the distance threshold', () => {
+        const gesture = begin();
+        const { y, time } = drag(gesture, sheet, 80, 50);
+        expect(gesture.end({ x: 100, y, time: time + 16 })).toMatchObject({ decision: 'settle', dragged: true });
+
+        const { positions } = animate(gesture, time + 16);
+        expect(positions.at(-1)).toBe(0);
+        expect(gesture.isAnimating).toBe(false);
+    });
+
+    test('uses a custom distance threshold', () => {
+        const gesture = begin({ closeDistance: 0.5 });
+        const { y, time } = drag(gesture, sheet, 150, 50);
+        expect(gesture.end({ x: 100, y, time: time + 16 }).decision).toBe('settle');
+    });
+
+    test('closes on a fast downward flick below the distance threshold', () => {
+        const gesture = begin();
+        const { y, time } = drag(gesture, sheet, 50, 8);
+        const release = gesture.end({ x: 100, y, time: time + 8 });
+
+        expect(gesture.offset).toBeCloseTo(50 - slop);
+        expect(release.velocity).toBeGreaterThan(defaultBottomSheetGestureOptions.closeVelocity);
+        expect(release.decision).toBe('close');
+    });
+
+    test('settles on a fast upward flick past the distance threshold', () => {
+        const gesture = begin();
+        const down = drag(gesture, sheet, 200, 50);
+        const up = drag(gesture, down, -60, 8);
+        expect(gesture.offset).toBeCloseTo(200 - slop - 60);
+        expect(gesture.end({ x: 100, y: up.y, time: up.time + 8 }).decision).toBe('settle');
+    });
+
+    test('ignores the speed after the finger rests', () => {
+        const gesture = begin();
+        const { y, time } = drag(gesture, sheet, 50, 8);
+        const release = gesture.end({ x: 100, y, time: time + 300 });
+        expect(release.velocity).toBe(0);
+        expect(release.decision).toBe('settle');
+    });
+
+    test('does not close on a fast flick while the content scrolls', () => {
+        const gesture = begin({}, { scrollTop: 300, maxScrollTop: 600 });
+        const { y, time } = drag(gesture, sheet, 100, 8);
+        expect(gesture.end({ x: 100, y, time: time + 8 })).toMatchObject({ decision: 'settle', dragged: false });
+    });
+
+    test('springs back with an elastic overshoot', () => {
+        const gesture = begin();
+        const { y, time } = drag(gesture, sheet, 90, 50);
+        gesture.end({ x: 100, y, time: time + 200 });
+
+        let overshoot = 0;
+        let frames = 0;
+        for (let t = time + 216; gesture.frame(t); t += 16) {
+            expect(gesture.offset).toBeGreaterThanOrEqual(0);
+            overshoot = Math.max(overshoot, gesture.stretch);
+            frames++;
+        }
+        expect(overshoot).toBeGreaterThan(1);
+        expect(overshoot).toBeLessThan(defaultBottomSheetGestureOptions.maxStretch);
+        expect(frames).toBeLessThan(60);
+        expect(gesture.offset).toBe(0);
+        expect(gesture.stretch).toBe(0);
+    });
+
+    test('springs back without overshoot when critically damped', () => {
+        const gesture = begin({ spring: { stiffness: 300, dampingRatio: 1 } });
+        const { y, time } = drag(gesture, sheet, 90, 50);
+        gesture.end({ x: 100, y, time: time + 200 });
+        const { positions } = animate(gesture, time + 200);
+        expect(positions.every(position => position >= 0)).toBe(true);
+        expect(positions.at(-1)).toBe(0);
+    });
+
+    test('springs back with an overdamped curve', () => {
+        const gesture = begin({ spring: { stiffness: 300, dampingRatio: 1.5 } });
+        const { y, time } = drag(gesture, sheet, 90, 50);
+        gesture.end({ x: 100, y, time: time + 200 });
+        const { positions } = animate(gesture, time + 200);
+        expect(positions.every((position, i) => position >= 0 && (i === 0 || position <= positions[i - 1]))).toBe(true);
+        expect(positions.at(-1)).toBe(0);
+    });
+
+    test('resists pulling the sheet up past its top', () => {
+        const gesture = begin();
+        const stretches: number[] = [];
+        let from = { y: sheet.y, time: 0 };
+        for (let i = 0; i < 30; i++) {
+            from = drag(gesture, from, -10);
+            stretches.push(gesture.stretch);
+        }
+        expect(gesture.offset).toBe(0);
+        expect(stretches[0]).toBeLessThan(10);
+        expect(stretches.every((stretch, i) => i === 0 || stretch > stretches[i - 1])).toBe(true);
+        expect(stretches.at(-1)).toBeLessThan(defaultBottomSheetGestureOptions.maxStretch);
+        expect(stretches.at(-1)).toBeGreaterThan(defaultBottomSheetGestureOptions.maxStretch * 0.8);
+
+        expect(gesture.end({ x: 100, y: from.y, time: from.time + 16 }).decision).toBe('settle');
+        const { positions } = animate(gesture, from.time + 16);
+        expect(positions.at(-1)).toBe(0);
+    });
+
+    test('scrolls the content to its end before resisting', () => {
+        const gesture = begin({}, { scrollTop: 560, maxScrollTop: 600 });
+        const { actions } = drag(gesture, sheet, -100);
+        expect(actions.slice(1, 4)).toEqual(['scroll', 'scroll', 'scroll']);
+        expect(actions.at(-1)).toBe('drag');
+        expect(gesture.scrollTop).toBe(600);
+        expect(gesture.stretch).toBeGreaterThan(0);
+        expect(gesture.stretch).toBeLessThan(60);
+    });
+
+    test('leaves horizontal gestures to the browser', () => {
+        const gesture = begin();
+        expect(gesture.move({ x: 130, y: 310, time: 16 })).toBe('ignore');
+        expect(gesture.move({ x: 160, y: 380, time: 32 })).toBe('ignore');
+        expect(gesture.offset).toBe(0);
+        expect(gesture.end({ x: 160, y: 380, time: 48 })).toMatchObject({ decision: 'settle', dragged: false });
+    });
+
+    test('does not move the sheet further than its height', () => {
+        const gesture = begin();
+        drag(gesture, sheet, 900, 50);
+        expect(gesture.offset).toBe(400);
+        expect(gesture.progress).toBe(1);
+    });
+
+    test('catches the sheet during the release animation without a jump', () => {
+        const gesture = begin();
+        const { y, time } = drag(gesture, sheet, 90, 50);
+        gesture.end({ x: 100, y, time: time + 200 });
+        gesture.frame(time + 250);
+        const caught = gesture.offset;
+        expect(caught).toBeGreaterThan(0);
+        expect(caught).toBeLessThan(90);
+
+        gesture.start({ ...sheet, y: 500, time: time + 260 });
+        expect(gesture.isAnimating).toBe(false);
+        expect(gesture.offset).toBeLessThan(caught);
+        const held = gesture.offset;
+        expect(gesture.move({ x: 100, y: 502, time: time + 276 })).toBe('wait');
+        expect(gesture.offset).toBe(held);
+        expect(gesture.move({ x: 100, y: 530, time: time + 292 })).toBe('drag');
+        expect(gesture.offset).toBeCloseTo(held + 30 - slop);
+    });
+
+    test('catches the sheet during an overshoot without a jump', () => {
+        const gesture = begin();
+        const { y, time } = drag(gesture, sheet, 90, 50);
+        gesture.end({ x: 100, y, time: time + 200 });
+        let t = time + 200;
+        while (gesture.stretch < 1) {
+            gesture.frame(t += 4);
+        }
+        const stretch = gesture.stretch;
+        gesture.start({ ...sheet, y: 500, time: t });
+        drag(gesture, { y: 500, time: t }, -10);
+        expect(gesture.stretch).toBeGreaterThan(stretch);
+        expect(gesture.stretch).toBeLessThan(stretch + 10);
+    });
+
+    test('catches an overshoot without scrolling content that is not at its end', () => {
+        const gesture = begin({}, { maxScrollTop: 600 });
+        const { y, time } = drag(gesture, sheet, 90, 50);
+        gesture.end({ x: 100, y, time: time + 200 });
+        let t = time + 200;
+        while (gesture.stretch < 1) {
+            gesture.frame(t += 4);
+        }
+        gesture.start({ ...sheet, maxScrollTop: 600, y: 500, time: t });
+        expect(gesture.move({ x: 100, y: 500 + slop + 4, time: t + 16 })).toBe('drag');
+        expect(gesture.stretch).toBe(0);
+        expect(gesture.offset).toBeCloseTo(4);
+        expect(gesture.scrollTop).toBe(0);
+    });
+
+    test('ignores touches once the sheet closes', () => {
+        const gesture = begin();
+        const { y, time } = drag(gesture, sheet, 50, 8);
+        expect(gesture.end({ x: 100, y, time: time + 8 }).decision).toBe('close');
+        expect(gesture.isClosed).toBe(true);
+        gesture.frame(time + 24);
+        const offset = gesture.offset;
+
+        gesture.start({ ...sheet, time: time + 30 });
+        expect(gesture.isTouching).toBe(false);
+        expect(gesture.move({ x: 100, y: 300, time: time + 40 })).toBe('ignore');
+        expect(gesture.end({ x: 100, y: 300, time: time + 50 })).toEqual({ decision: 'settle', dragged: false, velocity: 0 });
+        expect(gesture.isAnimating).toBe(true);
+        expect(gesture.offset).toBe(offset);
+
+        const { positions } = animate(gesture, time + 50);
+        expect(positions.at(-1)).toBe(400);
+    });
+
+    test('does not share the default spring between instances', () => {
+        const gesture = new BottomSheetGesture();
+        gesture.options.spring.stiffness = 1;
+        expect(new BottomSheetGesture().options.spring.stiffness).toBe(defaultBottomSheetGestureOptions.spring.stiffness);
+        expect(defaultBottomSheetGestureOptions.spring.stiffness).toBe(300);
+    });
+
+    test('springs back after touchcancel', () => {
+        const gesture = begin();
+        const { time } = drag(gesture, sheet, 200, 50);
+        expect(gesture.cancel(time + 16)).toEqual({ decision: 'settle', dragged: true, velocity: 0 });
+        const { positions } = animate(gesture, time + 16);
+        expect(positions.at(-1)).toBe(0);
+    });
+
+    test('ignores samples without an active touch', () => {
+        const gesture = new BottomSheetGesture();
+        expect(gesture.move({ x: 0, y: 100, time: 0 })).toBe('ignore');
+        expect(gesture.end({ x: 0, y: 100, time: 0 })).toEqual({ decision: 'settle', dragged: false, velocity: 0 });
+        expect(gesture.cancel(0).decision).toBe('settle');
+        expect(gesture.frame(0)).toBe(false);
+    });
+
+    test('rejects invalid options and measurements', () => {
+        expect(() => new BottomSheetGesture({ closeDistance: 0 })).toThrow(RangeError);
+        expect(() => new BottomSheetGesture({ closeDistance: 1.5 })).toThrow(RangeError);
+        expect(() => new BottomSheetGesture({ closeVelocity: -1 })).toThrow(RangeError);
+        expect(() => new BottomSheetGesture({ spring: { stiffness: 0, dampingRatio: 1 } })).toThrow(RangeError);
+        expect(() => new BottomSheetGesture({ slop: -1 })).toThrow(RangeError);
+        expect(() => begin({}, { sheetHeight: 0 })).toThrow(RangeError);
+        expect(() => begin({}, { maxScrollTop: -1 })).toThrow(RangeError);
+        expect(() => begin({}, { scrollTop: NaN })).toThrow(RangeError);
+    });
+
+    test('checks every step of 2000 reproducible touch sequences', () => {
+        for (let seed = 1; seed <= 2000; seed++) {
+            expect(() => runSequence(seed)).not.toThrow();
+        }
+    });
+});
+
+function runSequence(seed: number) {
+    let state = seed;
+    function random(limit: number) {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return Math.floor(state / 2 ** 32 * limit);
+    }
+
+    const gesture = new BottomSheetGesture({
+        spring: { stiffness: 100 + random(500), dampingRatio: [0.3, 0.7, 1, 1.4][random(4)] },
+    });
+    const { maxStretch } = gesture.options;
+    let time = random(1000);
+    let sheetHeight = 0;
+    let maxScrollTop = 0;
+    let step = 0;
+
+    function check(label: string) {
+        const problems: string[] = [];
+        if (!(gesture.offset >= 0)) problems.push('negative offset');
+        if (!(gesture.offset <= sheetHeight)) problems.push('offset past the sheet height');
+        if (!(gesture.stretch >= 0 && gesture.stretch <= maxStretch)) problems.push('stretch out of bounds');
+        if (gesture.offset > 0 && gesture.stretch > 0) problems.push('offset and stretch');
+        if (!(gesture.scrollTop >= 0 && gesture.scrollTop <= maxScrollTop)) problems.push('scrollTop out of range');
+        if (!(gesture.progress >= 0 && gesture.progress <= 1)) problems.push('progress out of range');
+        if (problems.length) {
+            throw new Error(`seed ${seed}, step ${step} (${label}): ${problems.join(', ')} ${JSON.stringify({ offset: gesture.offset, stretch: gesture.stretch, scrollTop: gesture.scrollTop, sheetHeight, maxScrollTop })}`);
+        }
+    }
+
+    for (let touch = 0; touch < 3; touch++) {
+        const closed = gesture.isClosed;
+        if (!closed) {
+            sheetHeight = 100 + random(700);
+            maxScrollTop = random(3) === 0 ? 0 : random(1500);
+        }
+        let x = random(400);
+        let y = random(800);
+        gesture.start({ x, y, time, sheetHeight, maxScrollTop, scrollTop: random(maxScrollTop + 1) });
+        check('start');
+        if (closed && gesture.isTouching) {
+            throw new Error(`seed ${seed}, step ${step}: touch after close`);
+        }
+        // Catching the sheet may drop a stretch, or content scroll that conflicts with an offset, on the first move.
+        let allowance = gesture.stretch + (gesture.offset > 0 ? gesture.scrollTop : 0);
+
+        const moves = random(40);
+        for (let i = 0; i < moves; i++, step++) {
+            const before = { y, offset: gesture.offset, stretch: gesture.stretch, scrollTop: gesture.scrollTop };
+            time += 1 + random(40);
+            y += random(121) - 60;
+            x += random(3) === 0 ? random(41) - 20 : 0;
+            const action = gesture.move({ x, y, time });
+            if (!['wait', 'ignore', 'scroll', 'drag'].includes(action)) {
+                throw new Error(`seed ${seed}, step ${step}: action ${action}`);
+            }
+            check('move');
+            if (action === 'scroll' || action === 'drag') {
+                const change = Math.abs(gesture.offset - before.offset) + Math.abs(gesture.stretch - before.stretch) + Math.abs(gesture.scrollTop - before.scrollTop);
+                if (change > Math.abs(y - before.y) + allowance + 1e-6) {
+                    throw new Error(`seed ${seed}, step ${step}: moved ${change}px for ${Math.abs(y - before.y)}px of finger movement`);
+                }
+                allowance = 0;
+            }
+        }
+
+        time += random(200);
+        const release = random(10) === 0 ? gesture.cancel(time) : gesture.end({ x, y, time });
+        if (release.decision !== 'close' && release.decision !== 'settle') {
+            throw new Error(`seed ${seed}, step ${step}: decision ${String(release.decision)}`);
+        }
+        if (release.decision === 'close' && !release.dragged) {
+            throw new Error(`seed ${seed}, step ${step}: closed without a drag`);
+        }
+        check('release');
+
+        // Half of the animations are interrupted by the next touch.
+        const interrupt = random(2) === 0 ? random(30) : Infinity;
+        let frames = 0;
+        while (frames < interrupt && gesture.frame(time += 16)) {
+            check('frame');
+            if (++frames > 1000) {
+                throw new Error(`seed ${seed}, step ${step}: animation does not stop`);
+            }
+        }
+        if (!gesture.isAnimating) {
+            const target = gesture.isClosed ? sheetHeight : 0;
+            if (gesture.offset !== target || gesture.stretch !== 0) {
+                throw new Error(`seed ${seed}, step ${step}: rests at ${gesture.offset - gesture.stretch} instead of ${target}`);
+            }
+        }
+        check('animation');
+    }
+}
