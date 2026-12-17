@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import STDetail from '../typography/STDetail.vue';
-import STTag from '../typography/STTag.vue';
+import STDetail from '#typography/STDetail.vue';
+import STTag from '#typography/STTag.vue';
 import STSummary from './STSummary.vue';
 
 const meta = {

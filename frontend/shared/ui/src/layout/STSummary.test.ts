@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
-import STTag from '../typography/STTag.vue';
+import STTag from '#typography/STTag.vue';
 import STSummary from './STSummary.vue';
 
 test('omits empty metadata and values', () => {

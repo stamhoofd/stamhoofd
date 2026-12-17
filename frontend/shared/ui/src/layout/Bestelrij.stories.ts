@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { expect, within } from 'storybook/test';
-import STDetail from '../typography/STDetail.vue';
-import STTag from '../typography/STTag.vue';
+import STDetail from '#typography/STDetail.vue';
+import STTag from '#typography/STTag.vue';
 import STListItem from './STListItem.vue';
 import STSummary from './STSummary.vue';
 
@@ -80,20 +80,29 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+async function checkFirstRow(canvasElement: HTMLElement, compact: boolean) {
+    const row = within(within(canvasElement).getAllByRole('article')[0]!);
+    const example = examples[0];
+    await expect(row.getByText(example.name)).toBeVisible();
+    await expect(row.getByText(example.number)).toBeVisible();
+    await expect(row.getByText(example.warning)).toBeVisible();
+    await expect(row.getByText(example.total)).toBeVisible();
+    await expect(row.getByText(/2 andere artikels/)).toBeVisible();
+    await expect(row.getByText(example.time)).toBeVisible();
+    for (const label of [example.note, example.status.label, example.method, example.payment]) {
+        if (compact) {
+            await expect(row.queryByText(label)).not.toBeInTheDocument();
+        }
+        else {
+            await expect(row.getByText(label)).toBeVisible();
+        }
+    }
+}
+
 export const AlleGegevens: Story = {
-    play: async ({ canvasElement }) => {
-        const canvas = within(canvasElement);
-        await expect(canvas.getByText(examples[0].total)).toBeVisible();
-        await expect(canvas.getByText(examples[0].note)).toBeVisible();
-        await expect(canvas.getByText(examples[0].payment)).toBeVisible();
-    },
+    play: ({ canvasElement }) => checkFirstRow(canvasElement, false),
 };
 export const Compact: Story = {
     args: { gegevens: ['Nummer', 'Betaalstatus', 'Totaal', 'Artikels', 'Tijdstip'] },
-    play: async ({ canvasElement }) => {
-        const canvas = within(canvasElement);
-        await expect(canvas.getByText(examples[0].total)).toBeVisible();
-        await expect(canvas.queryByText(examples[0].note)).not.toBeInTheDocument();
-        await expect(canvas.queryByText(examples[0].payment)).not.toBeInTheDocument();
-    },
+    play: ({ canvasElement }) => checkFirstRow(canvasElement, true),
 };
