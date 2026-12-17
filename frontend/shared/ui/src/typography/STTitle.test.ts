@@ -1,3 +1,4 @@
+import '../../.storybook/preview.scss';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
@@ -21,6 +22,21 @@ test('renders the prefix before the heading and the suffix inside it', () => {
     expect(prefix.textContent?.trim()).toBe('Groep');
     expect(prefix.nextElementSibling?.tagName).toBe('H2');
     expect(screen.container.querySelector('h2 > .title-suffix')?.textContent).toBe('24');
+});
+
+test.each([1, 2, 3] as const)('leaves a visible gap before the suffix on level %i', (level) => {
+    const screen = render(STTitle, {
+        props: { level },
+        slots: {
+            default: () => h('span', 'Kapoenen'),
+            suffix: () => '24 leden',
+            ...(level === 2 ? { actions: () => h('button', 'Toevoegen') } : {}),
+        },
+    });
+
+    const title = screen.container.querySelector('span')!;
+    const suffix = screen.container.querySelector('.title-suffix')!;
+    expect(suffix.getBoundingClientRect().left).toBeGreaterThan(title.getBoundingClientRect().right);
 });
 
 test('puts actions next to the title', () => {
