@@ -59,29 +59,7 @@ export function useTabBarController(): Ref<TabBarControllerInstance> {
     return shallowRef(c);
 }
 
-export function useHideTabBar() {
-    const reference = {}; // new object reference
-    const injector = inject<any>('reactive_hide_tab_bar', null);
-
-    const register = () => {
-        const unwrapped = unref(injector);
-        if (unwrapped && unwrapped.register) {
-            unwrapped.register(reference);
-        }
-    };
-
-    const unregister = () => {
-        const unwrapped = unref(injector);
-        if (unwrapped && unwrapped.unregister) {
-            unwrapped.unregister(reference);
-        }
-    };
-
-    onMounted(register);
-    onActivated(register);
-    onDeactivated(unregister);
-    onBeforeUnmount(unregister);
-}
+export { useHideTabBar } from '@stamhoofd/ui/navigation/useHideTabBar.ts';
 
 </script>
 

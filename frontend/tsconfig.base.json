@@ -39,6 +39,9 @@
             "@stamhoofd/components/*": ["./shared/components/src/*"],
             "@stamhoofd/components/*.ts": ["./shared/components/src/*.ts"],
             "@stamhoofd/components/*.vue": ["./shared/components/src/*.vue"],
+            "@stamhoofd/ui/*": ["./shared/ui/src/*"],
+            "@stamhoofd/ui/*.ts": ["./shared/ui/src/*.ts"],
+            "@stamhoofd/ui/*.vue": ["./shared/ui/src/*.vue"],
             // SGV Frontend
             "@stamhoofd/sgv-frontend": ["./shared/sgv/src/index.ts"],
             "@stamhoofd/sgv-frontend/*": ["./shared/sgv/src/*"],

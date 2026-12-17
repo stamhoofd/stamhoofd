@@ -1,0 +1,68 @@
+<template>
+    <div class="st-view" :class="{ 'full-width': width === 'full' }">
+        <STNavigationBar :title="title" :disable-pop="disablePop" :disable-dismiss="disableDismiss">
+            <template v-if="$slots['navigation-left']" #left>
+                <slot name="navigation-left" />
+            </template>
+            <template v-if="$slots['navigation-right']" #right>
+                <slot name="navigation-right" />
+            </template>
+            <slot name="navigation-footer" />
+        </STNavigationBar>
+
+        <main :class="{ small: width === 'small' }">
+            <slot name="title">
+                <STTitle v-if="title && showTitle">
+                    {{ title }}
+                </STTitle>
+            </slot>
+            <slot />
+        </main>
+
+        <STToolbar v-if="$slots['toolbar-left'] || $slots['toolbar-right']">
+            <template #left>
+                <slot name="toolbar-left" />
+            </template>
+            <template #right>
+                <slot name="toolbar-right" />
+            </template>
+        </STToolbar>
+    </div>
+</template>
+
+<script setup lang="ts">
+import STNavigationBar from '../navigation/STNavigationBar.vue';
+import STToolbar from '../navigation/STToolbar.vue';
+import STTitle from '../typography/STTitle.vue';
+
+withDefaults(defineProps<{
+    /** Shown in the navigation bar (and the browser tab) and as the h1 of the view. */
+    title?: string;
+    /** Set to false when the view shows its own heading, or none at all. */
+    showTitle?: boolean;
+    /** small: a narrow column, e.g. for login forms. full: no centered column, e.g. for tables. */
+    width?: 'default' | 'small' | 'full';
+    disablePop?: boolean;
+    disableDismiss?: boolean;
+}>(), {
+    title: '',
+    showTitle: true,
+    width: 'default',
+    disablePop: false,
+    disableDismiss: false,
+});
+
+defineSlots<{
+    'default'(): any;
+    /** Replaces the default h1, e.g. to add a prefix or suffix with STTitle. */
+    'title'?(): any;
+    'navigation-left'?(): any;
+    /** Buttons in the navigation bar. Add the `navigation` class to buttons here. */
+    'navigation-right'?(): any;
+    /** Sticky content below the navigation bar, shown once the view scrolls (e.g. a search bar). */
+    'navigation-footer'?(): any;
+    'toolbar-left'?(): any;
+    /** Primary actions at the bottom of the view. */
+    'toolbar-right'?(): any;
+}>();
+</script>

@@ -1,6 +1,7 @@
 import { Request } from '@stamhoofd/common-networking';
 import { injectHooks, useCurrentComponent, useUrl } from '@stamhoofd/browser-navigation';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
+import { installWebEnvironment, isSmallViewport } from '@stamhoofd/web-environment/WebEnvironment';
 import { CountryHelper } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { App, ComponentPublicInstance } from 'vue';
@@ -113,19 +114,17 @@ export class VueGlobalHelper {
         (window as any)._importWithRetry = importWithRetry;
 
         app.config.globalProperties.$country = 'BE'; // todo
-        app.config.globalProperties.$isMobile = document.documentElement.clientWidth <= 550 || document.documentElement.clientHeight <= 400;
         app.config.globalProperties.$focusNext = () => {
             focusNextElement();
         };
 
-        app.config.globalProperties.$OS = options?.os ?? AppManager.shared.getOS();
-        app.config.globalProperties.$isNative = AppManager.shared.isNative;
-        app.config.globalProperties.$isPhone = AppManager.shared.isPhone;
-        app.config.globalProperties.$isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || ((navigator as any).msMaxTouchPoints > 0);
-
-        app.config.globalProperties.$isAndroid = app.config.globalProperties.$OS === 'android';
-        app.config.globalProperties.$isIOS = app.config.globalProperties.$OS === 'iOS';
-        app.config.globalProperties.$isMac = app.config.globalProperties.$OS === 'macOS';
+        installWebEnvironment(app, {
+            os: options?.os ?? AppManager.shared.getOS(),
+            isNative: AppManager.shared.isNative,
+            isPhone: AppManager.shared.isPhone,
+            isMobile: isSmallViewport(document.documentElement.clientWidth, document.documentElement.clientHeight),
+            isTouch: ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || ((navigator as any).msMaxTouchPoints > 0),
+        });
         app.config.globalProperties.$isStamhoofd = STAMHOOFD.platformName.toLocaleLowerCase() === 'stamhoofd';
         app.config.globalProperties.STAMHOOFD = STAMHOOFD;
         app.config.globalProperties.$domains = LocalizedDomains;

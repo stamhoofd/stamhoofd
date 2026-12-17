@@ -1,6 +1,2 @@
-import { getCurrentInstance } from 'vue';
-
-export function useIsIOS(): boolean {
-    const app = getCurrentInstance()!;
-    return app.appContext.config.globalProperties.$isIOS;
-}
+/** @deprecated Import from `@stamhoofd/web-environment/WebEnvironment` instead. */
+export { useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';

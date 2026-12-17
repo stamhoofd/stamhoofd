@@ -1,10 +1,6 @@
-<template>
-    <button v-if="$isIOS || $isAndroid" class="button icon navigation arrow-back" type="button" />
+<script lang="ts">
+/** @deprecated Import from `@stamhoofd/ui/navigation/BackButton.vue` instead. */
+import BackButton from '@stamhoofd/ui/navigation/BackButton.vue';
 
-    <button v-else class="button navigation" type="button">
-        <span class="icon arrow-back" />
-        <span>
-            <slot>{{ $t('%Vz') }}</slot>
-        </span>
-    </button>
-</template>
+export default BackButton;
+</script>

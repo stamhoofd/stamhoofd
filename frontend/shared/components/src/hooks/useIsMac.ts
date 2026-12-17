@@ -1,6 +1,2 @@
-import { getCurrentInstance } from 'vue';
-
-export function useIsMac(): boolean {
-    const app = getCurrentInstance()!;
-    return app.appContext.config.globalProperties.$isMac;
-}
+/** @deprecated Import from `@stamhoofd/web-environment/WebEnvironment` instead. */
+export { useIsMac } from '@stamhoofd/web-environment/WebEnvironment';

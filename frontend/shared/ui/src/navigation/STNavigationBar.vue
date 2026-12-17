@@ -1,0 +1,555 @@
+<template>
+    <header class="st-navigation-bar-container" :class="{collapsed: collaped, negative: !!($slots.default && isValidVnodes($slots.default())), scrolled, 'safe-area-only': safeAreaOnly}">
+        <div v-if="!hasLeft && !hasRight && !popup && !safeAreaOnly" class="st-navigation-bar-background" :class="{ scrolled, large }" :style="{height: heightPx}">
+            <div ref="inherited-header" class="inherited-header">
+                <InheritComponent name="tabbar-replacement" />
+            </div>
+        </div>
+        <div class="st-navigation-bar" :class="{ scrolled, large, 'show-title': showTitle, negative: !!($slots.default && isValidVnodes($slots.default())), 'safe-area-only': safeAreaOnly}">
+            <div v-if="!safeAreaOnly" ref="bar" class="header" :class="{ large, 'show-title': showTitle}" :style="{'grid-template-columns': templateColumns}">
+                <div v-if="hasLeft || hasRight" class="left">
+                    <BackButton v-if="canPop && !disablePop" data-testid="close-button" @click="pop()" />
+                    <button v-else-if="canDismiss && !disableDismiss && isAndroid" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
+                    <slot name="left" />
+                </div>
+
+                <slot v-if="hasMiddle" name="middle">
+                    <h1>
+                        {{ title }}
+                    </h1>
+                </slot>
+
+                <div v-if="hasLeft || hasRight" class="right">
+                    <slot name="right" />
+                    <button v-if="canDismiss && !disableDismiss && !isAndroid" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
+                </div>
+            </div>
+            <div v-if="$slots.default && isValidVnodes($slots.default())" ref="footer" class="footer" :class="{ scrolled }">
+                <slot />
+            </div>
+
+            <div v-if="isDevelopment && (ComponentWithProperties.debug || HistoryManager.debug)" class="debug-overlay">
+                {{ url.getUrl()?.url }} ({{ url.getUrl()?.matched !== url.getUrl()?.url ? url.getUrl()?.matched : '"' }}) {{ url.getQuery() }} @ {{ historyIndex }} (own: {{ component?.ownsHistoryIndex() }})  (focus: {{ focused }})
+            </div>
+        </div>
+    </header>
+</template>
+
+<script setup lang="ts">
+import { useIsAndroid } from '@stamhoofd/web-environment/WebEnvironment';
+import { ComponentWithProperties, HistoryManager, useCanDismiss, useCanPop, useCurrentComponent, useDismiss, useFocused, usePop, usePopup, useUrl } from '@stamhoofd/browser-navigation';
+import type { Ref } from 'vue';
+import { Comment, computed, Fragment, getCurrentInstance, inject, isVNode, onActivated, onDeactivated, onMounted, ref, useSlots, useTemplateRef, watch } from 'vue';
+
+import { useElementSize } from '#hooks/useElementSize.ts';
+import { useParentElement } from '#hooks/useParentElement.ts';
+import InheritComponent from '../containers/InheritComponent.vue';
+import BackButton from './BackButton.vue';
+
+const slots = useSlots();
+const popup = usePopup();
+const url = useUrl();
+const historyIndex = inject('navigation_historyIndex', null) as Ref<number | undefined> | null;
+const scrolled = ref(false);
+const component = useCurrentComponent();
+const focused = useFocused();
+
+const barElement = useTemplateRef('bar');
+const footerElement = useTemplateRef('footer');
+const inheritedHeaderElement = useTemplateRef('inherited-header');
+
+const props = withDefaults(defineProps<{
+    /** Also updates the navigation URL's title. Place the bar directly before the scrollable main element. */
+    title?: string;
+    addShadow?: boolean;
+    showTitle?: boolean;
+    large?: boolean;
+    disableDismiss?: boolean;
+    disablePop?: boolean;
+    leftLogo?: boolean;
+    /**
+     * No bar of its own: only covers the safe area at the top with a background once the view scrolls, e.g. for a bar
+     * of a surrounding container that is shown in the safe area of the view
+     */
+    safeAreaOnly?: boolean;
+}>(), {
+    addShadow: true,
+    showTitle: false,
+    large: false,
+    disableDismiss: false,
+    disablePop: false,
+    leftLogo: false,
+    safeAreaOnly: false,
+    title: '',
+});
+
+const scrollElement = ref<HTMLElement | null>(null);
+
+const canDismiss = useCanDismiss();
+const canPop = useCanPop();
+const dismiss = useDismiss();
+const pop = usePop();
+const isAndroid = useIsAndroid();
+const isDevelopment = import.meta.env.DEV;
+
+const hasLeft = computed(() => {
+    return (canPop.value && !props.disablePop) || (canDismiss.value && !props.disableDismiss && isAndroid) || (!!slots['left'] && isValidVnodes(slots['left']()));
+});
+
+const hasRight = computed(() => {
+    return ((canDismiss.value && !props.disableDismiss) && !isAndroid) || !!slots['right'];
+});
+
+const hasMiddle = computed(() => {
+    return !!slots['middle'] || props.title.length > 0;
+});
+
+const templateColumns = computed(() => {
+    if (hasMiddle.value && (hasLeft.value || hasRight.value)) {
+        if (isAndroid && (canPop.value && (!props.disablePop || hasLeft.value))) {
+            return 'auto 1fr auto';
+        }
+        return '1fr auto 1fr';
+    }
+
+    if (!hasMiddle.value) {
+        if (props.leftLogo) {
+            return '1fr auto';
+        }
+        return 'auto 1fr';
+    }
+
+    return '1fr';
+});
+
+// Height
+const { height } = useElementSize(barElement);
+const { height: footerHeight } = useElementSize(footerElement);
+const { height: inheritedHeaderHeight } = useElementSize(inheritedHeaderElement);
+
+const collaped = computed(() => {
+    return !hasLeft.value && !hasRight.value;
+});
+
+/**
+ * Does not include safe area
+ */
+const heightPx = computed(() => {
+    if (props.safeAreaOnly) {
+        return '0px';
+    }
+    if (collaped.value) {
+        return Math.max(50, inheritedHeaderHeight.value, footerHeight.value).toFixed(2) + 'px';
+    }
+    // don't include footer height, as that won't be visible if we did not scroll, so should not be included in padding of main
+    return (height.value).toFixed(2) + 'px';
+});
+const parentElement = useParentElement();
+
+watch([parentElement, heightPx], ([el, h]) => {
+    if (el) {
+        el?.style.setProperty('--st-navigation-bar-height', h);
+    }
+}, { immediate: true });
+
+// Helps detect empty nodes
+function isValidVnodes(vnodes: any) {
+    return vnodes.some((child: any) => {
+        if (!isVNode(child)) return false;
+        if (child.type === Comment) return false;
+        if (child.type === Fragment && !isValidVnodes(child.children)) return false;
+        return true;
+    })
+        ? true
+        : false;
+}
+
+function getScrollElement(element: HTMLElement | null = null): HTMLElement {
+    const instance = getCurrentInstance();
+    const el = instance?.proxy?.$el as HTMLElement;
+    return el?.nextElementSibling as HTMLElement;
+}
+
+function addListener() {
+    if (scrollElement.value) {
+        return;
+    }
+    scrollElement.value = getScrollElement();
+
+    if (!scrollElement.value) {
+        console.error('No scroll element found for STNavigationBar');
+        return;
+    }
+
+    if (scrollElement.value === document.documentElement) {
+        window.addEventListener('scroll', onScroll, { passive: true });
+    } else {
+        scrollElement.value.addEventListener('scroll', onScroll, { passive: true });
+    }
+}
+
+function onScroll() {
+    if (!scrollElement.value) {
+        return;
+    }
+    const scroll = scrollElement.value.scrollTop;
+    if (scroll > Math.max(25, footerHeight.value)) {
+        scrolled.value = true;
+    } else if (scroll < 20) {
+        scrolled.value = false;
+    }
+}
+
+onMounted(() => {
+    if (props.title) {
+        url.setTitle(props.title);
+    }
+
+    // fix for element not yet in dom
+    addListener();
+    onScroll();
+});
+
+onActivated(() => {
+    if (props.title) {
+        url.setTitle(props.title);
+    }
+
+    // fix for element not yet in dom
+    addListener();
+    onScroll();
+});
+
+onDeactivated(() => {
+    if (!scrollElement.value) {
+        return;
+    }
+    if (scrollElement.value === document.documentElement) {
+        window.removeEventListener('scroll', onScroll);
+    } else {
+        scrollElement.value.removeEventListener('scroll', onScroll);
+    }
+    scrollElement.value = null;
+});
+</script>
+
+<style lang="scss">
+@use "@stamhoofd/scss/base/variables.scss" as *;
+@use '@stamhoofd/scss/base/text-styles.scss';
+
+.st-navigation-bar-container {
+    position: relative;
+    --st-hr-margin: 0px;
+    overflow: visible;
+    z-index: 200;
+    height: 0;
+
+    & + main {
+        // This correction increases the top padding of the scroll area, which corrects 'scroll to' behaviour for overlays
+        --st-navigation-bar-correction: calc(var(--st-navigation-bar-height, 50px) + var(--current-view-safe-area-top, 0px));
+    }
+
+    &.has-sticky-sibling {
+        & + main {
+            // 1px overlap with sticky sibling
+            --st-navigation-bar-correction: calc(var(--st-navigation-bar-height, 50px) - 1px + var(--current-view-safe-area-top, 0px));
+        }
+    }
+
+    &.transparent {
+        > .st-navigation-bar {
+            background: transparent;
+        }
+    }
+
+    &+ main {
+        > h1:first-child, > *:first-child > h1:first-child {
+            transition: opacity 0.4s;
+        }
+    }
+
+    // The title moves into the bar while scrolling (except when there is no bar to show it)
+    &.scrolled:not(.safe-area-only) {
+        &+ main {
+            > h1:first-child, > *:first-child > h1:first-child {
+                opacity: 0;
+            }
+        }
+    }
+}
+
+.st-navigation-bar-background {
+    position: absolute;
+    display: grid;
+    padding: var(--st-safe-area-top, 0px) var(--navigation-bar-horizontal-padding, var(--st-horizontal-padding, 40px)) 0 var(--navigation-bar-horizontal-padding, var(--st-horizontal-padding, 40px));
+    box-sizing: border-box;
+    width: 100%;
+    height: 50px; // default value
+    opacity: 1;
+    transition: opacity 0.2s;
+    z-index: 201;
+    display: grid;
+
+    .inherited-header {
+        height: fit-content;
+    }
+
+    &.scrolled {
+        opacity: 0;
+        pointer-events: none;
+    }
+}
+
+.st-navigation-bar {
+    margin: 0;
+    padding: var(--st-safe-area-top, 0px) max(var(--navigation-bar-horizontal-padding, var(--st-horizontal-padding, 40px)), var(--st-safe-area-right, 0px)) 0 max(var(--navigation-bar-horizontal-padding, var(--st-horizontal-padding, 40px)), var(--st-safe-area-left, 0px));
+    word-break: normal;
+    background: transparent;
+    z-index: 200;
+    position: relative;
+    margin-top: -1px;
+    pointer-events: none; // Overwritten by children where required
+
+    @media (min-width: 550px) {
+        padding-top: max(var(--st-safe-area-top, 0px), 5px);
+    }
+
+    &.safe-area-only {
+        padding-top: var(--st-safe-area-top, 0px);
+    }
+
+    &.large {
+        // Force remove 5px top padding
+        padding: var(--st-safe-area-top, 0px) max(var(--navigation-bar-horizontal-padding, var(--st-horizontal-padding, 40px)), var(--st-safe-area-right, 0px)) 0 max(var(--navigation-bar-horizontal-padding, var(--st-horizontal-padding, 40px)), var(--st-safe-area-left, 0px));
+    }
+
+    .debug-overlay {
+        position: absolute;
+        left: 0;
+        top: 0;
+        font-size: 11px;;
+    }
+
+    &::before {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        bottom: 0;
+        content: '';
+        background: $color-current-background-shade;
+        border-bottom: $border-width-thin solid $color-border-shade;
+        transition: opacity 0.3s, transform 0.3s;
+        //transform: translateY(-50px);
+        z-index: -1;
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    body.native-android &, body.web-android & {
+        &::before {
+            //box-shadow: 0px 2px 5px $color-shadow;
+            border-bottom: none;
+            background: $color-current-background;
+        }
+    }
+
+    body.web-iOS &, body.native-iOS & {
+        &::before {
+            background: linear-gradient(
+                rgba(var(--rgb-current-background, 255), var(--rgb-current-background, 255), var(--rgb-current-background, 255), 1) 0%,
+                rgba(var(--rgb-current-background, 255), var(--rgb-current-background, 255), var(--rgb-current-background, 255), 0.95) calc(var(--st-safe-area-top, 0px) + var(--st-navigation-bar-height) * 0.8),
+                rgba(var(--rgb-current-background, 255), var(--rgb-current-background, 255), var(--rgb-current-background, 255), 0) 100%
+            );
+            border-bottom: none;
+            bottom: -50px;
+        }
+
+        // Disable pointer events on header (transparency)
+        > .header {
+            pointer-events: none;
+        }
+    }
+
+    body.web-iOS .st-navigation-bar-container.has-sticky-sibling &, body.native-iOS .st-navigation-bar-container.has-sticky-sibling {
+        &::before {
+            background: $color-current-background;
+            bottom: 0;
+        }
+
+        // Enable pointer events on header
+        > .header {
+            pointer-events: all;
+        }
+    }
+
+    //&.large::before {
+    //    box-shadow: 0px 2px 5px $color-shadow;
+    //    border-bottom-color: transparent;
+    //}
+
+    &.negative {
+        &::before {
+            body.web-iOS &, body.native-iOS & {
+                background: linear-gradient($color-current-background, rgba(var(--rgb-current-background, 255), var(--rgb-current-background, 255), var(--rgb-current-background, 255), 0.5) 100%);
+                backdrop-filter: blur(5px);
+                bottom: 0px;
+            }
+        }
+    }
+
+    &.scrolled {
+        &::before {
+            opacity: 1;
+            transform: translateY(0px);
+        }
+
+        > .header > h1 {
+            opacity: 1;
+            //transition: opacity 0.2s 0.2s; // Delay when expanding
+        }
+    }
+
+    .footer {
+        transition: opacity 0.3s, transform 0.3s;
+        opacity: 0;
+        pointer-events: none;
+
+        // Increase pointer-events area nicely to the sides using the negative margin trick
+        padding: 0 max(var(--navigation-bar-horizontal-padding, var(--st-horizontal-padding, 40px)), var(--st-safe-area-right, 0px)) 0 max(var(--navigation-bar-horizontal-padding, var(--st-horizontal-padding, 40px)), var(--st-safe-area-left, 0px));
+        margin: 0 calc(-1 * max(var(--navigation-bar-horizontal-padding, var(--st-horizontal-padding, 40px)), var(--st-safe-area-right, 0px))) 0 calc(-1 * max(var(--navigation-bar-horizontal-padding, var(--st-horizontal-padding, 40px)), var(--st-safe-area-left, 0px)));
+
+        &.scrolled {
+            opacity: 1;
+            transform: translateY(0px);
+            pointer-events: all;
+        }
+    }
+
+    > .header {
+        height: 50px;
+        pointer-events: all;
+
+        body.native-android &, body.web-android & {
+            height: 60px;
+        }
+
+        body.native-iOS &, body.web-iOS & {
+            height: 70px;
+        }
+
+        &.large {
+            height: 80px;
+            margin-bottom: 0px;
+
+            body.native-android &, body.web-android & {
+                height: 70px;
+            }
+        }
+
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+
+        > div {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+
+            &.left{
+                > * {
+                    pointer-events: all;
+                }
+
+                padding-right: 15px;
+
+                &:empty, &.empty {
+                    min-width: 0;
+                    + h1 {
+                        margin-left: -10px;
+                    }
+                    padding-right: 0px;;
+                }
+
+                display: flex;
+                flex-direction: row;
+
+                align-items: center;
+                justify-content: flex-start;
+
+                gap: 25px;
+
+                body.web-iOS &, body.native-iOS & {
+                    gap: 10px;
+                }
+
+                body.web-android &, body.native-android & {
+                    &:has(.icon.arrow-back) + h1 {
+                        text-align: left;
+                    }
+                }
+
+            }
+
+            &.right {
+                > * {
+                    pointer-events: all;
+                }
+
+                padding-left: 15px;
+                &:empty, &.empty {
+                    min-width: 0;
+                    padding-left: 0px;;
+                }
+
+                justify-content: flex-end;
+
+                display: flex;
+                flex-direction: row;
+
+                align-items: center;
+                justify-content: flex-end;
+                gap: 16px;
+
+                body.web-iOS &, body.native-iOS & {
+                    gap: 12px;
+                }
+            }
+        }
+
+        > h1 {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            opacity: 0;
+            transition: opacity 0.2s;
+            @extend %style-navigation-bar-title;
+
+            text-align: center;
+        }
+
+        &.show-title {
+            > h1 {
+                opacity: 1;
+            }
+        }
+    }
+
+    // Other helper styles (need to revalidate)
+    .input {
+        width: 220px;
+        display: inline-block;
+        flex-shrink: 10000000;
+
+        @media (max-width: 500px) {
+            width: 100%;
+            min-width: 150px;
+        }
+    }
+
+    select.input {
+        width: auto;
+    }
+}
+</style>

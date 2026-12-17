@@ -13,6 +13,7 @@ import type { ViteUserConfig } from 'vitest/config';
 import emptyLocalesPlugin from './emptyLocalesPlugin.ts';
 import { exceptionArtifacts } from './exceptionArtifacts.ts';
 import svgNamespacePlugin from './svgNamespacePlugin.ts';
+import { movedComponentPlugin } from './movedComponentPlugin.ts';
 import { getVendorChunkName } from './vendorChunkName.ts';
 
 // https://vitejs.dev/config/
@@ -122,6 +123,7 @@ export async function buildConfig(options: { name: FrontendApp.WebApp | Frontend
                 colors: loadedEnv?.ILLUSTRATIONS_COLORS,
             }),
             options.name === FrontendApp.Calculator ? emptyLocalesPlugin() : null,
+            movedComponentPlugin(),
             vue({
                 template: {
                     compilerOptions: {

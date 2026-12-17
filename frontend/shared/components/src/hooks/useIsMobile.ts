@@ -1,6 +1,2 @@
-import { getCurrentInstance } from 'vue';
-
-export function useIsMobile(): boolean {
-    const app = getCurrentInstance()!;
-    return app.appContext.config.globalProperties.$isMobile;
-}
+/** @deprecated Import from `@stamhoofd/web-environment/WebEnvironment` instead. */
+export { useIsMobile } from '@stamhoofd/web-environment/WebEnvironment';
