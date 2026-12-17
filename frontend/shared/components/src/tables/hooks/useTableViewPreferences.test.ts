@@ -285,3 +285,18 @@ test('loads both saved choices when the flag is already enabled at setup', async
     expect(view.mode.value).toBe('columns');
     expect(view.listColumns.value).toEqual([hidden]);
 });
+
+test('only reads list preferences once the flag is enabled', async () => {
+    const read = vi.spyOn(Storage.keyValue, 'getItem');
+    const view = useTestTableView();
+    await flushPromises();
+    expect(read).not.toHaveBeenCalled();
+    view.flags.push(flag);
+    await flushPromises();
+    expect(read).toHaveBeenCalledWith(modeKey);
+    expect(read).toHaveBeenCalledWith(columnsKey);
+    read.mockClear();
+    view.flags.pop();
+    await flushPromises();
+    expect(read).not.toHaveBeenCalled();
+});
