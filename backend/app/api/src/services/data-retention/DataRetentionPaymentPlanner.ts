@@ -321,19 +321,21 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
             invoiceIds: fields.flatMap((f) => f.invoiceIds),
         });
 
+        const groupsByPart = new Map<string, LoadedPaymentGroup>();
+        for (const group of groups) {
+            for (const part of [...group.balanceItems, ...group.payments, ...group.invoices]) {
+                groupsByPart.set(part.id, group);
+            }
+        }
+
         const decisions: DataRetentionDecision[] = [];
         for (const item of items) {
             if (!item.fields) {
                 continue;
             }
-            const planned = new Set([
-                ...item.fields.balanceItemIds,
-                ...item.fields.paymentIds,
-                ...item.fields.invoiceIds,
-            ]);
-            const group = groups.find((g) =>
-                [...g.balanceItems, ...g.payments, ...g.invoices].some((part) => planned.has(part.id)),
-            );
+            const group = [...item.fields.balanceItemIds, ...item.fields.paymentIds, ...item.fields.invoiceIds]
+                .map((id) => groupsByPart.get(id))
+                .find((g) => g !== undefined);
             if (!group) {
                 continue;
             }
