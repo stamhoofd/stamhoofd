@@ -57,9 +57,5 @@ defineExpose({ focus });
 <style lang="scss" scoped>
 .st-menu-field {
     padding: 8px 8px 4px;
-
-    > .input {
-        width: 100%;
-    }
 }
 </style>

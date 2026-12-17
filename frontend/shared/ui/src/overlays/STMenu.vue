@@ -5,9 +5,9 @@
             <span v-else-if="icon" class="header-icon">
                 <STIcon :name="icon" size="small" />
             </span>
-            <h1 :id="titleId" class="title">
+            <h2 :id="titleId" class="title">
                 {{ title }}
-            </h1>
+            </h2>
         </header>
 
         <div v-if="$slots.prefix" ref="prefix" class="prefix">
@@ -27,7 +27,7 @@
             >
                 <slot />
             </div>
-            <p v-if="itemCount === 0 && hasSearch" class="empty">
+            <p v-if="itemCount === 0 && hasSearch" class="empty" role="status">
                 {{ emptyText }}
             </p>
         </div>
@@ -43,7 +43,7 @@
 <script setup lang="ts">
 import { useCanPop, usePop } from '@stamhoofd/browser-navigation';
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { computed, nextTick, onMounted, ref, useId, useTemplateRef } from 'vue';
+import { computed, nextTick, onActivated, onMounted, ref, useId, useSlots, useTemplateRef } from 'vue';
 import STButton from '../actions/STButton.vue';
 import STIcon from '../typography/STIcon.vue';
 import type { MenuFieldRegistration, MenuItemRegistration } from './useMenu.ts';
@@ -185,9 +185,20 @@ provideMenu({
     refresh: keepSelectionValid,
 });
 
+const slots = useSlots();
+
+// Without a search or input field, the list takes the focus, so the keys work as soon as the view shows
+function focusListWithoutField() {
+    if (!slots.prefix) {
+        listElement.value?.focus({ preventScroll: true });
+    }
+}
+
 onMounted(() => {
     keepSelectionValid();
+    focusListWithoutField();
 });
+onActivated(focusListWithoutField);
 
 function isInField(target: EventTarget | null) {
     return !!field && target instanceof Node && !!prefixElement.value?.contains(target);

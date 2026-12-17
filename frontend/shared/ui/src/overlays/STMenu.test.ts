@@ -373,3 +373,41 @@ test('focuses the search field again when the view shows again', async () => {
     expect(focus.mock.contexts.at(-1)).toBe(screen.container.querySelector('input'));
     focus.mockRestore();
 });
+
+test('focuses the list when the menu has no search or input field, so the keys work right away', async () => {
+    const checked = ref('empty');
+    const onSubmit = vi.fn();
+    const { screen, focused } = await renderFocused(defineComponent({
+        setup: () => () => h(STMenu, { title: 'Naam', onSubmit }, () => [
+            h(STMenuItem, { label: 'Bevat', check: 'checkmark', checked: checked.value === 'contains', onClick: () => { checked.value = 'contains'; } }),
+            h(STMenuItem, { label: 'Is leeg', check: 'checkmark', checked: checked.value === 'empty', onClick: () => { checked.value = 'empty'; } }),
+        ]),
+    }));
+
+    expect(focused).toBe(screen.container.querySelector('[role=listbox]'));
+    expect(selectedLabel(screen.container)).toBe('Bevat');
+    await press('ArrowDown');
+    expect(selectedLabel(screen.container)).toBe('Is leeg');
+    await press('Enter');
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+});
+
+test('toggles a checkbox item with space while the list has the focus, and only clicks a checked checkmark item with space', async () => {
+    const clicks: string[] = [];
+    const onSubmit = vi.fn();
+    const { screen } = await renderFocused(defineComponent({
+        setup: () => () => h(STMenu, { title: 'Leeftijdsgroep', onSubmit }, () => [
+            h(STMenuItem, { label: 'Kapoenen', check: 'checkbox', checked: false, onClick: () => clicks.push('Kapoenen') }),
+            h(STMenuItem, { label: 'Groter dan', check: 'checkmark', checked: true, onClick: () => clicks.push('Groter dan') }),
+        ]),
+    }));
+
+    expect(document.activeElement).toBe(screen.container.querySelector('[role=listbox]'));
+    expect(await press(' ')).toBe(true);
+    expect(clicks).toEqual(['Kapoenen']);
+
+    await press('ArrowDown');
+    await press(' ');
+    expect(clicks).toEqual(['Kapoenen', 'Groter dan']);
+    expect(onSubmit).not.toHaveBeenCalled();
+});

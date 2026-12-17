@@ -16,7 +16,9 @@
         <span v-if="check === 'checkbox'" class="checkbox" inert>
             <STCheckbox :model-value="checked" :disabled="disabled" size="small" />
         </span>
-        <STIcon v-if="icon" class="item-icon" :name="icon" size="small" />
+        <span v-if="icon" class="item-icon">
+            <STIcon :name="icon" size="small" />
+        </span>
         <slot name="left" />
         <span class="label">
             <template v-for="(part, index) of labelParts" :key="index">
@@ -26,7 +28,9 @@
         </span>
         <span v-if="count !== undefined" class="count">{{ count }}</span>
         <STIcon v-if="check === 'checkmark' && checked" class="checkmark" name="success-line" size="small" variant="primary" />
-        <STIcon v-if="arrow" class="arrow" name="arrow-right-small" size="small" />
+        <span v-if="arrow" class="arrow">
+            <STIcon name="arrow-right-small" size="small" />
+        </span>
     </div>
 </template>
 
@@ -171,6 +175,8 @@ onBeforeUnmount(() => {
 
     > .item-icon,
     > .arrow {
+        display: flex;
+        flex: none;
         color: $color-gray-4;
     }
 
