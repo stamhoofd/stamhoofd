@@ -8,8 +8,8 @@ import { expect } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { Organization, User } from '@stamhoofd/models';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
-import { DataRetentionPolicy, Group, GroupFactory, Organization as OrganizationModel, OrganizationFactory, OrganizationRegistrationPeriodFactory, Platform, RegistrationPeriod, UserFactory } from '@stamhoofd/models';
-import { appToUri, DataRetentionKey, DataRetentionMemberField, getDataRetentionMemberFieldKey, getDataRetentionRecordCategoryKey, GroupCategory, GroupCategorySettings, GroupType, Permissions, RecordCategory, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
+import { DataRetentionPlan, DataRetentionPolicy, Group, GroupFactory, Organization as OrganizationModel, OrganizationFactory, OrganizationRegistrationPeriodFactory, Platform, RegistrationPeriod, ROOT_TENANT_ID, UserFactory } from '@stamhoofd/models';
+import { appToUri, DataRetentionKey, DataRetentionMemberField, DataRetentionPlanSummary, getDataRetentionMemberFieldKey, getDataRetentionPeriod, getDataRetentionRecordCategoryKey, GroupCategory, GroupCategorySettings, GroupType, Permissions, RecordCategory, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { WorkerData } from '../helpers/index.js';
@@ -78,6 +78,33 @@ async function eraseNationalRegisterNumberAfter(page: Page, years: string) {
     const input = row.getByRole('textbox').first();
     await input.fill(years);
     await input.blur();
+}
+
+async function createRecordedPlan(organization: Organization, { executing }: { executing: boolean }) {
+    const period = getDataRetentionPeriod(new Date());
+    const plan = new DataRetentionPlan();
+    plan.tenantId = ROOT_TENANT_ID;
+    plan.organizationId = organization.id;
+    if (executing) {
+        plan.periodStart = getDataRetentionPeriod(new Date(period.start.getTime() - 1)).start;
+        plan.executeAt = period.start;
+    }
+    else {
+        plan.periodStart = period.start;
+        plan.executeAt = period.end;
+    }
+    plan.recordedAt = new Date();
+    await plan.save();
+    return plan;
+}
+
+async function openPlan(page: Page, organization: Organization) {
+    await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}`);
+    await selectTab(page, 'settings');
+    await page.getByTestId('open-privacy-and-data').click();
+    await page.getByTestId('open-data-retention-settings').click();
+    await activePopup(page).getByTestId('data-retention-open-plan').click();
+    await expect(activePopup(page).getByTestId('data-retention-plan-view')).toBeVisible();
 }
 
 async function getStored(organization: Organization, key: string) {
@@ -182,6 +209,47 @@ test.describe('Data retention of members @data-retention', () => {
         await activePopup(page).getByTestId('close-button').click();
         await expect(page.getByTestId('data-retention-plan-view')).toBeHidden();
         await expect(activePopup(page).getByTestId('data-retention-open-plan')).toBeVisible();
+    });
+
+    test('a plan that is being executed shows why it cannot be recalculated', async ({ page }) => {
+        const { organization, admin } = await createOrganizationWithAdmin();
+        await createRecordedPlan(organization, { executing: true });
+        await loginAs({ page, user: admin, fresh: true });
+        await openPlan(page, organization);
+
+        const view = activePopup(page).getByTestId('data-retention-plan-view');
+        await view.getByTestId('data-retention-recalculate').click();
+        await expect(view).toContainText('Dit plan wordt nu uitgevoerd en kan niet meer herberekend worden.');
+    });
+
+    test('an error while checking the recalculation is shown, and goes away when checking works again', async ({ page }) => {
+        const { organization, admin } = await createOrganizationWithAdmin();
+        const plan = await createRecordedPlan(organization, { executing: false });
+        await loginAs({ page, user: admin, fresh: true });
+
+        // The first plan says it is recalculating, so the view checks the status
+        let overridden = false;
+        await page.route(/\/data-retention\/plan(\?.*)?$/, async (route) => {
+            if (overridden || route.request().method() !== 'GET') {
+                await route.continue();
+                return;
+            }
+            overridden = true;
+            const summary = DataRetentionPlanSummary.create({ executeAt: plan.executeAt, recordedAt: plan.recordedAt, recalculating: true });
+            await route.fulfill({ json: summary.encode({ version: Version }) });
+        });
+        await page.route('**/data-retention/plan/status**', route => route.fulfill({
+            status: 400,
+            json: { errors: [{ id: 'status-failed', code: 'status_failed', message: 'Status failed', human: 'Het controleren van de herberekening mislukte.' }] },
+        }));
+
+        await openPlan(page, organization);
+        const view = activePopup(page).getByTestId('data-retention-plan-view');
+        await expect(view).toContainText('Het controleren van de herberekening mislukte.', { timeout: 15_000 });
+
+        await page.unroute('**/data-retention/plan/status**');
+        await expect(view).not.toContainText('Het controleren van de herberekening mislukte.', { timeout: 15_000 });
+        await expect(view.getByTestId('data-retention-recalculate')).toBeEnabled();
     });
 
     test('a field cannot be kept longer than anonymizing', async ({ page }) => {

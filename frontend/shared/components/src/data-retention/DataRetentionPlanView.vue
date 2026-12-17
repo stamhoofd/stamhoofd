@@ -14,6 +14,7 @@
                         <p class="style-description">
                             {{ $t('Na het vastleggen kan het zijn dat sommige gegevens toch niet meer gewist worden, bijvoorbeeld door een verlengde termijn of een nieuwe inschrijving. Herbereken het overzicht om te zien wat nu nog gewist wordt. Gegevens die erbij komen, staan ten vroegste in het volgende plan.') }}
                         </p>
+                        <STErrorsDefault :error-box="errors.errorBox" />
                         <p class="style-button-bar">
                             <LoadingButton :loading="recalculating || plan.recalculating">
                                 <button class="button text" type="button" data-testid="data-retention-recalculate" @click="recalculate">
@@ -110,10 +111,11 @@ import { ComponentWithProperties, useShow } from '@stamhoofd/browser-navigation'
 import type { DataRetentionPlanCancelledCount, DataRetentionPlanCount, DataRetentionPlanHeldCount, DataRetentionPlanSummary, StamhoofdFilter } from '@stamhoofd/structures';
 import { DataRetentionAction, DataRetentionObjectType, getDataRetentionCancelReasonName, getDataRetentionHoldReasonName, getDataRetentionPlanCountName, parseDataRetentionAuditLogTypeKey } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, toRaw } from 'vue';
 
 import LoadingBoxTransition from '#containers/LoadingBoxTransition.vue';
 import { ErrorBox } from '#errors/ErrorBox.ts';
+import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import { useErrors } from '#errors/useErrors.ts';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import { useInterval } from '#hooks/useInterval.ts';
@@ -175,17 +177,28 @@ async function recalculate() {
     recalculating.value = false;
 }
 
-// The recalculation runs in the background on the server: only load the counts again when it is done
+// The recalculation runs in the background on the server: only load the counts again when it is done.
+// An error is shown, and checking goes on: after a short network problem, the counts are still loaded.
+let pollingError: ErrorBox | null = null;
 useInterval(async () => {
     if (!plan.value?.recalculating) {
         return;
     }
-    const status = await loadDataRetentionPlanStatus(context.value, owner);
-    if (status.recalculating) {
-        return;
+    try {
+        const status = await loadDataRetentionPlanStatus(context.value, owner);
+        if (pollingError && toRaw(errors.errorBox) === pollingError) {
+            errors.errorBox = null;
+        }
+        pollingError = null;
+        if (status.recalculating) {
+            return;
+        }
+        plan.value = await loadDataRetentionPlan(context.value, owner);
+        emit('updated', plan.value);
+    } catch (e) {
+        pollingError = new ErrorBox(e);
+        errors.errorBox = pollingError;
     }
-    plan.value = await loadDataRetentionPlan(context.value, owner);
-    emit('updated', plan.value);
 }, 5000);
 
 /**
