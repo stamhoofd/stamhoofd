@@ -1,8 +1,8 @@
 import { Address, File as StructFile, RichText } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { userEvent } from 'vitest/browser';
-import { nextTick } from 'vue';
-import { expect, test, vi } from 'vitest';
+import { h, nextTick } from 'vue';
+import { expect, expectTypeOf, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 
 import { FormatInputDirective } from '../directives/FormatInputDirective';
@@ -84,6 +84,18 @@ test('AgeInput constrains typed values and supports nullable empty input', async
     const nullable = renderInput(AgeInput, { modelValue: 10, nullable: true });
     await replaceValue(document.querySelector<HTMLInputElement>('.age-input input')!, '');
     expect(lastModelValue<number | null>(nullable)).toBeNull();
+});
+
+test('keeps the original Checkbox props available through the legacy import', () => {
+    type Props = InstanceType<typeof Checkbox>['$props'];
+    expectTypeOf<Pick<Props, 'name' | 'onlyLine' | 'disabled' | 'manual' | 'indeterminate' | 'dataTestid'>>().toEqualTypeOf<{
+        name?: string;
+        onlyLine?: boolean;
+        disabled?: boolean;
+        manual?: boolean;
+        indeterminate?: boolean;
+        dataTestid?: string;
+    }>();
 });
 
 test('Checkbox and Radio emit their selected values', async () => {
@@ -393,4 +405,47 @@ test('WYSIWYGTextInput initializes from RichText and tears down cleanly', async 
     });
     await result.unmount();
     expect(document.querySelector('.wysiwyg-text-input')).toBeNull();
+});
+
+test('legacy checkbox previews leave button focus intact and regular labels still toggle', async () => {
+    const menuAction = vi.fn();
+    const menuUpdate = vi.fn();
+    const rowAction = vi.fn();
+    const update = vi.fn();
+    const screen = render(() => h('div', [
+        h('button', { onClick: rowAction }, [
+            h(Checkbox, {
+                'modelValue': true,
+                'onUpdate:modelValue': update,
+                'onClick': (event: MouseEvent) => event.stopPropagation(),
+            }),
+        ]),
+        h('button', { onClick: menuAction }, [
+            h(Checkbox, { 'onlyLine': true, 'modelValue': true, 'onUpdate:modelValue': menuUpdate }),
+            'Volgende',
+        ]),
+    ]));
+    const [row, next] = screen.container.querySelectorAll('button');
+    row.focus();
+    await userEvent.keyboard('[Tab]');
+    expect(document.activeElement).toBe(next);
+    expect(screen.getByRole('checkbox').all()).toHaveLength(0);
+    await userEvent.click(row.querySelector('label')!);
+    expect(update).toHaveBeenCalledWith(false);
+    expect(rowAction).not.toHaveBeenCalled();
+
+    // Click through the decorative mark at its actual position.
+    await userEvent.click(next.querySelector('svg')!, { force: true });
+    expect(menuAction).toHaveBeenCalledTimes(1);
+    expect(menuUpdate).not.toHaveBeenCalled();
+});
+
+test('uses the legacy checkbox name only when no visible label is supplied', async () => {
+    const screen = render(() => h('div', [
+        h(Checkbox, { name: 'Selecteer lid' }),
+        h(Checkbox, { name: 'Selecteer lid' }, () => 'Mila'),
+    ]));
+    await nextTick();
+    expect(screen.getByRole('checkbox', { name: 'Selecteer lid' }).all()).toHaveLength(1);
+    expect(screen.getByRole('checkbox', { name: 'Mila' }).all()).toHaveLength(1);
 });

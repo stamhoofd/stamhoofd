@@ -61,8 +61,14 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `typography/STIcon.vue`                      | Standalone `span.icon` glyphs                                                                 |
 | `typography/STTag.vue`                       | Outlined alternative for suitable read-only `style-tag` uses                                  |
 | `typography/STTitle.vue`                     | `<h1>`, `<h2>`, `<aside class="style-title-prefix">`, `.title-suffix`, `h2.style-with-button` |
+| `inputs/STCheckbox.vue`                      | `Checkbox` remains a legacy wrapper in `@stamhoofd/components`                                |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                     |
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                      |
+
+Use `STCheckbox` beside a button when they perform different actions. The existing `Checkbox` wrapper keeps
+legacy row and menu buttons as the sole focus targets. A direct re-export would add nested focusable inputs,
+including decorative check marks. [STA-1776](https://linear.app/stamhoofd/issue/STA-1776/maak-zelfstandige-checkboxacties-in-bestaande-rijbuttons-bereikbaar)
+tracks separate keyboard access to the existing row actions.
 
 ## Migration
 
