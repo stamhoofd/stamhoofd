@@ -27,7 +27,7 @@ const meta = {
                     '',
                     '- `popover` (standaard): in het venster van een relatie of filtergroep, één voorwaarde per rij. Het woord staat ook voor **+ Filter**. Het venster tekent de rand en schaduw.',
                     '- `embedded`: in een pagina, zoals bij vragenlijsten. Zonder rand, de pills naast elkaar zoals onder de zoekbalk, de eerste links uitgelijnd. Op een smartphone op volle breedte onder elkaar, met het woord vooraan op dezelfde lijn.',
-                    '- `list`: de actieve filters op een smartphone. Brede pills onder elkaar zonder en/of. De titel en **Wissen** staan in de view eromheen (STTitle met een STButton).',
+                    '- `list`: de actieve filters op een smartphone. Brede pills onder elkaar zonder en/of: gebruik deze variant enkel als alle voorwaarden moeten kloppen (en). De titel en **Wissen** staan in de view eromheen (STTitle met een STButton).',
                     '',
                     '```vue',
                     '<STConditionList v-model:mode="mode" variant="embedded" :add-label="$t(\'Voorwaarde\')" @add="addCondition">',
@@ -146,6 +146,12 @@ export const PopoverEmpty: Story = {
 export const EmbeddedEmpty: Story = {
     name: 'Embedded · no conditions',
     render: listStory(none, { variant: 'embedded', addLabel: 'Voorwaarde' }),
+};
+
+export const PopoverPhone: Story = {
+    name: 'Popover on a phone · four conditions',
+    globals: phone,
+    render: listStory(four, { variant: 'popover', mode: 'or' }),
 };
 
 export const EmbeddedOne: Story = {

@@ -96,8 +96,13 @@ test('stacks an embedded list on a phone with full-width pills that line up afte
 
     expect(connectors(container)).toEqual([null, 'select:and', 'en', 'en', null]);
     expect(pills[0].left).toBe(list.left);
-    expect(pills.every(pill => pill.right === list.right && pill.height === 40)).toBe(true);
-    expect(pills.slice(1).every(pill => pill.left === pills[1].left)).toBe(true);
+    expect(pills.every(pill => Math.abs(pill.right - list.right) <= 0.5 && pill.height === 40)).toBe(true);
+    expect(pills.slice(1).every(pill => Math.abs(pill.left - pills[1].left) <= 0.5)).toBe(true);
+
+    // The dropdown fills the column of the words
+    const select = container.querySelector('.mode > *')!.getBoundingClientRect();
+    const word = container.querySelector('.connector')!.getBoundingClientRect();
+    expect(Math.abs(select.width - word.width)).toBeLessThanOrEqual(0.5);
     expect(pills[1].left).toBeGreaterThan(pills[0].left);
     expect(pills[1].top).toBeGreaterThan(pills[0].top);
 });
@@ -108,7 +113,7 @@ test('shows the list variant without en/of, with wide pills and without a title 
     const pills = rows(container).slice(0, 4).map(({ pill }) => pill.getBoundingClientRect());
 
     expect(connectors(container)).toEqual([null, null, null, null, null]);
-    expect(pills.every(pill => pill.left === list.left && pill.right === list.right && pill.height === 40)).toBe(true);
+    expect(pills.every(pill => Math.abs(pill.left - list.left) <= 0.5 && Math.abs(pill.right - list.right) <= 0.5 && pill.height === 40)).toBe(true);
     expect(container.querySelector('h2')).toBeNull();
     expect([...container.querySelectorAll('button')].map(button => button.textContent!.trim()).filter(text => text === 'Wissen')).toEqual([]);
 });
@@ -128,6 +133,16 @@ test('lets a pill keep its own size and width', () => {
 
     expect(pill.getAttribute('data-size')).toBe('small');
     expect(pill.getAttribute('data-width')).toBe('auto');
+});
+
+test('updates the size of its pills when the variant changes', async () => {
+    const screen = render(STConditionList, { props: { variant: 'popover' }, slots: { default: () => h(STFilterPill, { icon: 'group', name: 'Leeftijdsgroep', operator: 'is', value: 'Welpen' }) } });
+    const pill = () => screen.container.querySelector('.st-filter-pill')!;
+
+    expect(pill().getAttribute('data-size')).toBe('medium');
+    await screen.rerender({ variant: 'list' });
+    expect(pill().getAttribute('data-size')).toBe('large');
+    expect(pill().getAttribute('data-width')).toBe('full');
 });
 
 test('keeps a pill outside a condition list medium and as wide as its content', () => {

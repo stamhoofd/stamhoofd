@@ -4,23 +4,24 @@
         :data-variant="variant"
         :data-layout="layout"
         :data-size="pillLayout.size"
+        :data-device="isMobile ? 'phone' : undefined"
         role="group"
         :aria-label="label ?? defaultLabel"
     >
-        <span v-for="row in rows()" :key="row.key" class="condition">
-            <span v-if="row.connector === 'select'" class="mode">
+        <div v-for="row in rows()" :key="row.key" class="condition">
+            <div v-if="row.connector === 'select'" class="mode">
                 <STDropdown v-model="mode" size="small" :width="layout === 'stacked' ? 'full' : 'default'" :label="modeLabel">
                     <option value="and">{{ andLabel }}</option>
                     <option value="or">{{ orLabel }}</option>
                 </STDropdown>
-            </span>
+            </div>
             <span v-else-if="row.connector === 'word'" class="connector">{{ modeWord }}</span>
 
             <component :is="row.condition" v-if="row.condition" />
             <STButton v-else variant="outline" icon="plus" @click="emit('add', $event)">
                 {{ addLabel ?? defaultAddLabel }}
             </STButton>
-        </span>
+        </div>
     </div>
 </template>
 
@@ -39,7 +40,8 @@ const props = withDefaults(defineProps<{
     /**
      * Popover: in the popover of a relation or filter group, one condition per row. The popover draws the surface.
      * Embedded: in a page, the conditions side by side, on a phone full width below each other.
-     * List: the active filters on a phone, full width below each other, without “en/of”. The view around it shows the title and “Wissen”.
+     * List: the active filters on a phone, full width below each other. It shows no “en/of”, so only use it for conditions that all have to match.
+     * The view around it shows the title and “Wissen”.
      */
     variant?: 'popover' | 'embedded' | 'list';
     /** Text of the add button, such as “Voorwaarde”. Defaults to “Filter”. */
@@ -52,7 +54,7 @@ const props = withDefaults(defineProps<{
     label: undefined,
 });
 
-/** Whether all conditions have to match (“en”) or one of them (“of”). The list variant always uses “en”. */
+/** Whether all conditions have to match (“en”) or one of them (“of”). The list variant does not show it: only use that variant with “en”. */
 const mode = defineModel<ConditionMode>('mode', { default: 'and' });
 
 const emit = defineEmits<{
@@ -111,7 +113,7 @@ function rows(): Row[] {
     const conditions = flatten(slots.default?.() ?? []);
 
     const rows: Row[] = conditions.map((condition, index) => ({
-        key: condition.key ?? index,
+        key: condition.key ?? `index-${index}`,
         condition,
         connector: props.variant === 'list' || index === 0 ? null : (index === 1 ? 'select' : 'word'),
     }));
@@ -127,10 +129,9 @@ function rows(): Row[] {
 
 // The sizes of the list itself. Pills and buttons bring their own sizes.
 .st-condition-list {
-    --st-condition-list-row-height: 28px;
     --st-condition-list-gap: 8px;
     --st-condition-list-inline-gap: 6px;
-    --st-condition-list-word-width: 64px;
+    --st-condition-list-word-width: 56px;
     --st-condition-list-word-font-size: 14px;
 
     display: flex;
@@ -140,9 +141,12 @@ function rows(): Row[] {
     min-width: 0;
 
     &[data-size='large'] {
-        --st-condition-list-row-height: 40px;
-        --st-condition-list-word-width: 76px;
         --st-condition-list-word-font-size: 15px;
+    }
+
+    // The dropdown uses 16 px text on phones, so iOS does not zoom in
+    &[data-device='phone'] {
+        --st-condition-list-word-width: 68px;
     }
 
     &[data-layout='inline'] {
@@ -169,36 +173,23 @@ $stacked: '.st-condition-list[data-layout="stacked"] > .condition';
     }
 }
 
-#{$stacked} {
-    gap: 0;
-
-    > .connector,
-    > .mode {
-        width: var(--st-condition-list-word-width);
-    }
+// The words share a column of a fixed width, so the pills after them line up
+#{$stacked} > .connector,
+#{$stacked} > .mode {
+    width: var(--st-condition-list-word-width);
 }
 
-.connector {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    box-sizing: border-box;
-    height: var(--st-condition-list-row-height);
-    color: $color-gray-1;
-    font-size: var(--st-condition-list-word-font-size);
-    font-weight: $font-weight-medium;
-}
-
+.connector,
 .mode {
     display: flex;
     flex: none;
     align-items: center;
-    box-sizing: border-box;
-    height: var(--st-condition-list-row-height);
+}
 
-    #{$stacked} > & {
-        padding-right: var(--st-condition-list-gap);
-    }
+.connector {
+    justify-content: center;
+    color: $color-gray-1;
+    font-size: var(--st-condition-list-word-font-size);
+    font-weight: $font-weight-medium;
 }
 </style>
