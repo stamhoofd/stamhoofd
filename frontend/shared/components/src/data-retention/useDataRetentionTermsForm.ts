@@ -13,12 +13,13 @@ import { saveDataRetentionTerms } from './dataRetentionRequests';
 import { getDataRetentionErrorBox, showDataRetentionSavedToast, useDataRetentionContext } from './useDataRetention';
 
 /**
- * Editing, validating and saving terms in a screen with a few terms of its own (documents, emails, accounts, audit logs).
- * getValidatedKeys returns the keys whose own term is shown, so an unchanged child is still checked against its parent.
+ * Editing, validating and saving the terms of one screen.
+ * getShownKeys returns the keys of the screen that can get their own term: those that have one are checked when saving,
+ * even when they did not change, because they can conflict with a shorter term of their parent.
  */
 export function useDataRetentionTermsForm(
     props: { settings: DataRetentionSettings; onSaved: (settings: DataRetentionSettings) => void },
-    getValidatedKeys: () => string[] = () => [],
+    getShownKeys: () => string[] = () => [],
 ) {
     const context = useContext();
     const owner = useRequestOwner();
@@ -50,7 +51,8 @@ export function useDataRetentionTermsForm(
 
         try {
             const changes = editor.getChanges();
-            editor.validate([...changes.map(c => c.key), ...getValidatedKeys()], retentionContext.value);
+            const ownTermKeys = getShownKeys().filter(key => editor.getOwnTerm(key) !== null);
+            editor.validate([...changes.map(c => c.key), ...ownTermKeys], retentionContext.value);
 
             const hasShorterTerms = editor.hasShorterTerms(retentionContext.value);
             const settings = await runFresh(() => saveDataRetentionTerms(context.value, owner, changes));

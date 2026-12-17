@@ -1,5 +1,4 @@
-import type { MemberDetails } from '@stamhoofd/structures';
-import { Address, DataRetentionMemberField, Gender } from '@stamhoofd/structures';
+import { Address, DataRetentionMemberField, Gender, MemberDetails } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
 /**
@@ -23,6 +22,20 @@ export function keepPostalCode(address: Address | null): Address | null {
         return null;
     }
     return Address.create({ postalCode: address.postalCode, country: address.country });
+}
+
+/**
+ * The details of an anonymized member: only the birth year, the postal code and the tracking year (also only a year)
+ * are kept, so the numbers stay right.
+ */
+export function getAnonymizedDetails(details: MemberDetails): MemberDetails {
+    return MemberDetails.create({
+        firstName: '',
+        lastName: '',
+        birthDay: keepBirthYear(details.birthDay),
+        trackingYear: details.trackingYear,
+        address: keepPostalCode(details.address),
+    });
 }
 
 /**

@@ -1,11 +1,11 @@
 import { AuditLog, BalanceItem, Document, Group, Member, Registration, RegistrationPeriod } from '@stamhoofd/models';
 import { SQL, SQLWhereSign } from '@stamhoofd/node-sql';
-import { AuditLogType, MemberDetails } from '@stamhoofd/structures';
+import { AuditLogType } from '@stamhoofd/structures';
 
 import { AuditLogService } from '../AuditLogService.js';
 import { DeletionLogService } from '../DeletionLogService.js';
 import { anonymizeAuditLogsOf } from './DataRetentionAuditLogAnonymizer.js';
-import { keepBirthYear, keepPostalCode } from './DataRetentionMemberFields.js';
+import { getAnonymizedDetails } from './DataRetentionMemberFields.js';
 
 /**
  * Gives a registration its own anonymized member, so the registration still counts in the numbers of its group,
@@ -75,13 +75,7 @@ export class DataRetentionRegistrationAnonymizer {
         const member = new Member();
         member.tenantId = source.tenantId;
         member.organizationId = source.organizationId;
-        member.details = MemberDetails.create({
-            firstName: '',
-            lastName: '',
-            birthDay: keepBirthYear(source.details.birthDay),
-            trackingYear: source.details.trackingYear,
-            address: keepPostalCode(source.details.address),
-        });
+        member.details = getAnonymizedDetails(source.details);
         member.anonymizedAt = new Date();
         if (registration) {
             member.createdAt = registration.createdAt;

@@ -83,7 +83,7 @@ const groups = Object.values(AuditLogTypeGroup)
 
 const { editor, errors, saving, hasChanges, retentionContext, baseTerm, save, shouldNavigateAway } = useDataRetentionTermsForm(
     props,
-    () => groups.flatMap(group => group.types.map(row => row.key)).filter(key => editor.getOwnTerm(key) !== null),
+    () => groups.flatMap(group => group.types.map(row => row.key)),
 );
 
 const baseMonths = baseTerm(DataRetentionKey.AuditLogs);

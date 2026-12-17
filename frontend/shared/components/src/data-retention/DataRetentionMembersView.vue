@@ -77,7 +77,6 @@
 </template>
 
 <script lang="ts" setup>
-import { usePop } from '@stamhoofd/browser-navigation';
 import type { DataRetentionSettings } from '@stamhoofd/structures';
 import {
     canHaveReviewedDataRetentionTerm,
@@ -90,48 +89,35 @@ import {
     getDataRetentionMemberFieldName,
     getDataRetentionRecordCategoryKey,
 } from '@stamhoofd/structures';
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 
-import { useFreshAction } from '#auth/useFreshAction.ts';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
-import { useErrors } from '#errors/useErrors.ts';
-import { useRequestOwner } from '#hooks/networking/useRequestOwner';
-import { useContext } from '#hooks/useContext.ts';
 import STInputBox from '#inputs/STInputBox.vue';
 import STList from '#layout/STList.vue';
 import SaveView from '#navigation/SaveView.vue';
-import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import DataRetentionMonthsInput from './DataRetentionMonthsInput.vue';
 import DataRetentionOverrideRow from './DataRetentionOverrideRow.vue';
-import { DataRetentionTermsEditor } from './DataRetentionTermsEditor';
-import { saveDataRetentionTerms } from './dataRetentionRequests';
-import { getDataRetentionErrorBox, showDataRetentionSavedToast, getDataRetentionErrorField, useDataRetentionContext, useDataRetentionLevel } from './useDataRetention';
+import { getDataRetentionErrorField, useDataRetentionLevel } from './useDataRetention';
+import { useDataRetentionTermsForm } from './useDataRetentionTermsForm';
 
 const props = defineProps<{
     settings: DataRetentionSettings;
     onSaved: (settings: DataRetentionSettings) => void;
 }>();
 
-const context = useContext();
-const owner = useRequestOwner();
-const errors = useErrors();
-const pop = usePop();
-const runFresh = useFreshAction();
 const level = useDataRetentionLevel();
-const retentionContext = useDataRetentionContext();
 
 const DOCUMENTS_WARNING_BELOW_MONTHS = 24;
 
 const title = $t('Leden');
-const editor = new DataRetentionTermsEditor(props.settings);
-const saving = ref(false);
+const { editor, errors, saving, hasChanges, retentionContext, baseTerm, save, shouldNavigateAway } = useDataRetentionTermsForm(
+    props,
+    () => [...(canSetMembers.value ? memberFields.map(f => f.key) : []), ...recordCategories.value.map(c => c.key)],
+);
 
 const canSetMembers = computed(() => canSetDataRetentionTerm(DataRetentionKey.Members, level.value, STAMHOOFD.userMode, retentionContext.value));
 
-const anonymizeMonths = computed({
-    get: () => editor.getOwnTerm(DataRetentionKey.Members) ?? 60,
-    set: (months: number) => editor.setOwnTerm(DataRetentionKey.Members, months),
-});
+const anonymizeMonths = baseTerm(DataRetentionKey.Members);
 const anonymizeTerm = computed(() => editor.getTerm(DataRetentionKey.Members, retentionContext.value));
 
 const memberFields = Object.values(DataRetentionMemberField).map(field => ({
@@ -159,40 +145,6 @@ const showsDocumentsWarning = computed(() => editor.hasOwnTermShorterThan([
     ...(canSetMembers.value ? memberFields.map(f => f.key) : []),
     ...recordCategories.value.map(c => c.key),
 ], DOCUMENTS_WARNING_BELOW_MONTHS));
-
-const hasChanges = computed(() => editor.hasChanges);
-
-async function save() {
-    if (saving.value) {
-        return;
-    }
-    saving.value = true;
-    errors.errorBox = null;
-
-    try {
-        const changes = editor.getChanges();
-        // Children that are not changed can still conflict with a shorter term of members
-        const visibleKeys = [...(canSetMembers.value ? memberFields.map(f => f.key) : []), ...recordCategories.value.map(c => c.key)]
-            .filter(key => editor.getOwnTerm(key) !== null);
-        editor.validate([...changes.map(c => c.key), ...visibleKeys], retentionContext.value);
-
-        const hasShorterTerms = editor.hasShorterTerms(retentionContext.value);
-        const settings = await runFresh(() => saveDataRetentionTerms(context.value, owner, changes));
-        props.onSaved(settings);
-        showDataRetentionSavedToast(hasShorterTerms);
-        await pop({ force: true });
-    } catch (e) {
-        errors.errorBox = getDataRetentionErrorBox(e);
-    }
-    saving.value = false;
-}
-
-async function shouldNavigateAway() {
-    if (!hasChanges.value) {
-        return true;
-    }
-    return await CenteredMessage.confirm($t('%A0'), $t('%4X'));
-}
 
 defineExpose({
     shouldNavigateAway,

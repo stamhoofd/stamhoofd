@@ -15,7 +15,6 @@ import { SQL, SQLJsonContains } from '@stamhoofd/node-sql';
 import {
     BalanceItemRelation,
     BalanceItemRelationType,
-    MemberDetails,
     TranslatedString,
 } from '@stamhoofd/structures';
 
@@ -27,7 +26,7 @@ import { GroupService } from '../GroupService.js';
 import { RegistrationService } from '../RegistrationService.js';
 import { anonymizeAuditLogsOf, getAnonymousName } from './DataRetentionAuditLogAnonymizer.js';
 import { anonymizeEmailRecipients } from './DataRetentionEmailRecipients.js';
-import { keepBirthYear, keepPostalCode } from './DataRetentionMemberFields.js';
+import { getAnonymizedDetails } from './DataRetentionMemberFields.js';
 import { DataRetentionRegistrationAnonymizer } from './DataRetentionRegistrationAnonymizer.js';
 
 /**
@@ -99,13 +98,7 @@ export class DataRetentionMemberAnonymizer {
             await this.anonymizeBalanceItems(member.id, member.details.name);
             await MemberResponsibilityRecord.delete().where('memberId', member.id);
 
-            member.details = MemberDetails.create({
-                firstName: '',
-                lastName: '',
-                birthDay: keepBirthYear(member.details.birthDay),
-                trackingYear: member.details.trackingYear,
-                address: keepPostalCode(member.details.address),
-            });
+            member.details = getAnonymizedDetails(member.details);
             await member.save();
 
             if (!options.beforeDelete) {
