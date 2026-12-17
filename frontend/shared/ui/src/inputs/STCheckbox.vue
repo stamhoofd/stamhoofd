@@ -56,11 +56,16 @@ onMounted(() => {
         return;
     }
     const updateLabel = () => {
-        hasLabelText.value = !!outer.textContent?.trim();
+        hasLabelText.value = !!outer.textContent?.trim() && !!outer.innerText.trim();
     };
     updateLabel();
     observer = new MutationObserver(updateLabel);
-    observer.observe(outer, { childList: true, characterData: true, subtree: true });
+    observer.observe(outer, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+        attributeFilter: ['class', 'style', 'hidden'],
+    });
 });
 
 onBeforeUnmount(() => observer?.disconnect());

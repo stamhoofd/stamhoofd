@@ -181,3 +181,16 @@ test('keeps a name when the mounted slot renders no text', async () => {
     text.value = '';
     await expect.element(screen.getByRole('checkbox', { name: 'Selecteer' })).toBeInTheDocument();
 });
+
+test('falls back to a name when the slot label is hidden', async () => {
+    const visible = ref(false);
+    const screen = render(() => h(STCheckbox, {}, () => h('span', {
+        style: { display: visible.value ? '' : 'none' },
+    }, 'Naam')));
+    await nextTick();
+    expect(screen.getByRole('checkbox', { name: 'Selecteer' }).query()).not.toBeNull();
+    visible.value = true;
+    await expect.element(screen.getByRole('checkbox', { name: 'Naam' })).toBeInTheDocument();
+    visible.value = false;
+    await expect.element(screen.getByRole('checkbox', { name: 'Selecteer' })).toBeInTheDocument();
+});
