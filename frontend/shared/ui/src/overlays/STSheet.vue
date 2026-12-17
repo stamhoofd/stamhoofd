@@ -33,16 +33,22 @@ watchPostEffect((cleanup) => {
         sheet?.close();
         return;
     }
+    if (!sheet.open) {
+        sheet.showModal();
+    }
+    if (phone) {
+        return;
+    }
     const anchor = props.anchor;
-    function position() {
+    function position(event?: Event) {
+        if (event?.target instanceof Node && sheet?.contains(event.target)) {
+            return;
+        }
         const rect = anchor?.getBoundingClientRect();
         sheet?.style.setProperty('--anchor-top', rect ? rect.bottom + 6 + 'px' : '16px');
         sheet?.style.setProperty('--anchor-right', rect ? window.innerWidth - rect.right + 'px' : '16px');
     }
     position();
-    if (!sheet.open) {
-        sheet.showModal();
-    }
     window.addEventListener('resize', position);
     window.addEventListener('scroll', position, true);
     cleanup(() => {

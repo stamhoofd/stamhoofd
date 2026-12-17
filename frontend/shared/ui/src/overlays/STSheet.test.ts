@@ -112,3 +112,41 @@ test('syncs native form dismissal and allows reopening', async () => {
     open.value = true;
     await expect.element(screen.getByRole('dialog')).toBeVisible();
 });
+
+test('keeps a tall sheet in the viewport and scrolls to the last control', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(900, 600);
+    const anchor = document.createElement('button');
+    anchor.style.cssText = 'position:fixed; right:40px; bottom:20px';
+    document.body.append(anchor);
+    try {
+        const open = ref(false);
+        const reached = ref(false);
+        const screen = render(() => h(STSheet, {
+            open: open.value,
+            anchor,
+            title: 'Keuze',
+            closeLabel: 'Sluiten',
+        }, () => [
+            h('div', { style: 'height: 900px' }),
+            h('button', { onClick: () => { reached.value = true; } }, 'Laatste optie'),
+        ]));
+        open.value = true;
+        const sheet = screen.getByRole('dialog');
+        await expect.element(sheet).toBeVisible();
+        const dialog = sheet.element();
+        const rect = dialog.getBoundingClientRect();
+        expect(rect.top).toBeCloseTo(12);
+        expect(rect.bottom).toBeCloseTo(588);
+        const last = screen.getByRole('button', { name: 'Laatste optie' });
+        expect(last.element().getBoundingClientRect().top).toBeGreaterThan(rect.bottom);
+        dialog.scrollTop = dialog.scrollHeight;
+        expect(last.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(rect.bottom);
+        await last.click();
+        expect(reached.value).toBe(true);
+    }
+    finally {
+        anchor.remove();
+        await page.viewport(innerWidth, innerHeight);
+    }
+});
