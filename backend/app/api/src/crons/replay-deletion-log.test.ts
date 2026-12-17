@@ -81,4 +81,18 @@ describe('replayDeletionLog', () => {
         expect(await BalanceItem.getByID(group.balanceItem.id)).toBeUndefined();
         expect(await Payment.getByID(group.payment.id)).toBeUndefined();
     });
+
+    test('Deleting a payment group logs each of its parts first', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const items = await Promise.all(
+            Array.from({ length: 25 }, () => new BalanceItemFactory({ organizationId: organization.id, amount: 1, unitPrice: 10_00 }).create()),
+        );
+
+        await DataRetentionPaymentDeleter.delete({ balanceItemIds: items.map((item) => item.id), paymentIds: [], invoiceIds: [] });
+
+        const logged = (await DeletionLogService.getAll())
+            .filter((entry) => entry.type === 'retention-deleted-balance-item')
+            .map((entry) => entry.id);
+        expect(logged.sort()).toEqual(items.map((item) => item.id).sort());
+    });
 });
