@@ -63,6 +63,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `typography/STTitle.vue`                     | `<h1>`, `<h2>`, `<aside class="style-title-prefix">`, `.title-suffix`, `h2.style-with-button` |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                     |
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                      |
+| `overlays/STBottomSheet.vue`                 | new: the surface of a bottom sheet on phones                                                  |
 
 ## Migration
 
