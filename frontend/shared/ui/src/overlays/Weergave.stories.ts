@@ -4,6 +4,7 @@ import { expect, userEvent, within } from 'storybook/test';
 import { computed, reactive, ref } from 'vue';
 import STFilterButton from '#actions/STFilterButton.vue';
 import STCheckbox from '#inputs/STCheckbox.vue';
+import STCheckboxListItem from '#inputs/STCheckboxListItem.vue';
 import STDropdown from '#inputs/STDropdown.vue';
 import STSearchBar from '#inputs/STSearchBar.vue';
 import STSegmentedControl from '#inputs/STSegmentedControl.vue';
@@ -81,7 +82,7 @@ const meta = {
     argTypes: { grouped: { control: false }, columnsSelected: { control: false } },
     args: { grouped: false, columnsOnly: false, columnsSelected: false },
     render: (args: Example) => ({
-        components: { STView, STSheet, STFilterButton, STSearchBar, WeergaveDropdown, STSegmentedControl, STList, STListItem, STCheckbox, STTitle, STListItemSummary, STListItemDetail, STTag, STGroupHeader },
+        components: { STView, STSheet, STFilterButton, STSearchBar, WeergaveDropdown, STSegmentedControl, STList, STListItem, STCheckbox, STCheckboxListItem, STTitle, STListItemSummary, STListItemDetail, STTag, STGroupHeader },
         setup() {
             const phone = useIsPhone();
             const anchor = ref<HTMLElement>();
@@ -181,10 +182,9 @@ const meta = {
                     <div style="font-size: 18px; font-weight: 600; margin: 18px -20px 6px; padding: 18px 20px 0; border-top: 1px solid var(--color-border, #ccc)">
                         <STTitle :level="2">{{ list ? 'Zichtbare gegevens' : 'Kolommen' }}</STTitle>
                     </div>
-                    <STList style="--st-list-padding: 0px">
-                        <STListItem v-for="field in list ? fields : columns" :key="field">
-                            <STCheckbox v-model="current.visible[field]" :disabled="!list && visibleColumns.length === 1 && current.visible[field]">{{ field }}</STCheckbox>
-                        </STListItem>
+                    <STList style="--st-list-padding: 10px">
+                        <STCheckboxListItem v-for="field in list ? fields : columns" :key="field" v-model="current.visible[field]"
+                            :title="field" :disabled="!list && visibleColumns.length === 1 && current.visible[field]" />
                     </STList>
                 </STSheet>
             </STView>
