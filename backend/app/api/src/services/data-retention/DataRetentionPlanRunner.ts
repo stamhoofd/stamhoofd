@@ -18,7 +18,7 @@ import {
 
 import { TenantContext } from '../../helpers/TenantContext.js';
 import { DataRetentionAuditLogService } from './DataRetentionAuditLogService.js';
-import { addDataRetentionPlannedItemParts } from './DataRetentionPlannedItemParts.js';
+import { addDataRetentionPlannedItemParts, insertDataRetentionPlannedItems } from './DataRetentionPlannedItemParts.js';
 import { DataRetentionPlanEmail } from './DataRetentionPlanEmail.js';
 import type {
     DataRetentionDecision,
@@ -348,9 +348,9 @@ export class DataRetentionPlanRunner {
             item.startAt = decision.startAt;
             item.termStart = decision.termStart ?? null;
             item.heldBy = decision.heldBy.length > 0 ? decision.heldBy : null;
-            await item.save();
             items.push(item);
         }
+        await insertDataRetentionPlannedItems(items);
         // Not in one transaction with the items: when the parts are missing after a crash, the cursor of the run has not
         // moved yet, so the batch is planned again and the delete above removes the items (and their parts) first.
         await addDataRetentionPlannedItemParts(items);
