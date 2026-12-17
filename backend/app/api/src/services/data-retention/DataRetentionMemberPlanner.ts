@@ -480,6 +480,7 @@ export function selectMemberDecisionsToRecord(
  * Create one per call of the cron or per request: it caches groups and organizations.
  */
 export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
+    readonly name = 'Member';
     readonly objectTypes = [DataRetentionObjectType.Member, DataRetentionObjectType.Registration];
 
     private readonly groups = new Map<string, Group | null>();

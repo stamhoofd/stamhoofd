@@ -49,6 +49,7 @@ export function planInvitation(
 }
 
 export class DataRetentionInvitationPlanner implements DataRetentionObjectPlanner {
+    readonly name = 'RegistrationInvitation';
     readonly objectTypes = [DataRetentionObjectType.RegistrationInvitation];
 
     private constructor(

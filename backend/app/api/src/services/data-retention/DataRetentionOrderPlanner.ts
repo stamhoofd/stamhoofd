@@ -185,6 +185,7 @@ export function selectOrderDecisionsToRecord(
  * Plans orders. Create one per call of the cron or per request: it caches webshops.
  */
 export class DataRetentionOrderPlanner implements DataRetentionObjectPlanner {
+    readonly name = 'Order';
     readonly objectTypes = [DataRetentionObjectType.Order];
 
     private readonly webshops = new Map<string, DataRetentionWebshopEntry | null>();

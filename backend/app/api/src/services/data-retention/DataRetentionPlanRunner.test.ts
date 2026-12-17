@@ -10,6 +10,7 @@ import {
     DataRetentionPlannedItem,
     DataRetentionPolicy,
     DataRetentionRun,
+    DataRetentionRunPhase,
     Document,
     DocumentTemplateFactory,
     Email,
@@ -79,6 +80,7 @@ import { DataRetentionPaymentGroupLoader } from './DataRetentionPaymentGroupLoad
 import { DataRetentionPaymentPlanner } from './DataRetentionPaymentPlanner.js';
 import { DataRetentionPlanEmail } from './DataRetentionPlanEmail.js';
 import { DataRetentionPlanRunner } from './DataRetentionPlanRunner.js';
+import { createDataRetentionPlanners } from './DataRetentionPlanService.js';
 import { DataRetentionPlanService } from './DataRetentionPlanService.js';
 
 // 1 January 2027, 2 AM in Belgium: the plan runs on 1 February
@@ -823,6 +825,42 @@ describe('DataRetentionPlanRunner', () => {
         expect(await EmailRecipient.getByID(recent.recipient.id)).toBeDefined();
     });
 
+    test('Planner names are unique and keep the names that runs store', async () => {
+        const names = (await createDataRetentionPlanners()).map((planner) => planner.name);
+        expect(names).toEqual([
+            'Member',
+            'RegistrationInvitation',
+            'Order',
+            'Document',
+            'Email',
+            'User',
+            'PaymentGroup',
+            'AuditLog',
+        ]);
+    });
+
+    test('A run that stored an unknown planner plans everything again instead of skipping the other planners', async () => {
+        await setFlags(['data-retention', 'data-retention-execute']);
+        const organization = await new OrganizationFactory({}).create();
+        const email = new Email();
+        email.subject = 'Nieuwsbrief';
+        email.status = EmailStatus.Sent;
+        email.organizationId = organization.id;
+        email.sentAt = new Date('2024-06-01T10:00:00.000Z');
+        await email.save();
+
+        const dataRetentionRun = await DataRetentionRun.getOrCreate(TenantContext.currentOrRoot.tenantId);
+        dataRetentionRun.phase = DataRetentionRunPhase.Plan;
+        dataRetentionRun.periodStart = januaryPeriodStart;
+        dataRetentionRun.startedAt = january;
+        dataRetentionRun.objectType = 'Removed';
+        dataRetentionRun.cursor = 'cursor of the removed planner';
+        await dataRetentionRun.save();
+
+        await run(january);
+        expect((await getItems(email.id)).map((item) => item.objectType)).toEqual([DataRetentionObjectType.Email]);
+    });
+
     test('The objects of one batch are written to the deletion log in one file', async () => {
         await setFlags(['data-retention', 'data-retention-execute']);
         const organization = await new OrganizationFactory({}).create();
@@ -840,7 +878,10 @@ describe('DataRetentionPlanRunner', () => {
         await run(january);
         await run(february);
 
-        const logged = (await DeletionLogService.getAll()).filter((entry) => entry.type === 'retention-deleted-email');
+        const ids = new Set(emails.map((email) => email.id));
+        const logged = (await DeletionLogService.getAll()).filter(
+            (entry) => entry.type === 'retention-deleted-email' && ids.has(entry.id),
+        );
         expect(logged.map((entry) => entry.id).sort()).toEqual(emails.map((email) => email.id).sort());
         expect(new Set(logged.map((entry) => entry.key)).size).toBe(1);
     });

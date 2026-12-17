@@ -209,6 +209,7 @@ type PaymentPlannerCursor = {
 };
 
 export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
+    readonly name = 'PaymentGroup';
     readonly objectTypes = [DataRetentionObjectType.PaymentGroup];
 
     /**

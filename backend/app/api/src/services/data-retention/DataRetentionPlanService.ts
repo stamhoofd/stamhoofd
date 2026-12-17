@@ -55,13 +55,6 @@ export async function createDataRetentionPlanners(): Promise<DataRetentionObject
     ];
 }
 
-/**
- * The name of a planner in DataRetentionRun.objectType.
- */
-export function getDataRetentionPlannerName(planner: DataRetentionObjectPlanner): string {
-    return planner.objectTypes[0];
-}
-
 export class DataRetentionPlanService {
     /**
      * The plan that is shown and will run next: recorded, and not executed or closed yet.

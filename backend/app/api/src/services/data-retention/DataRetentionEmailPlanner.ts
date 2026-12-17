@@ -49,6 +49,7 @@ export function planEmail(facts: EmailRetentionFacts, lookup: DataRetentionTermL
 }
 
 export class DataRetentionEmailPlanner implements DataRetentionObjectPlanner {
+    readonly name = 'Email';
     readonly objectTypes = [DataRetentionObjectType.Email];
 
     private constructor(

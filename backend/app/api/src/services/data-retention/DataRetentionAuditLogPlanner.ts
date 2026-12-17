@@ -104,6 +104,7 @@ function getDueAt(startAt: Date, termMonths: number, due: boolean, executeAt: Da
  * with fields.before the date before which they are deleted.
  */
 export class DataRetentionAuditLogPlanner implements DataRetentionObjectPlanner {
+    readonly name = 'AuditLog';
     readonly objectTypes = [DataRetentionObjectType.AuditLog];
 
     private constructor(

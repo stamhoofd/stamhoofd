@@ -86,6 +86,7 @@ export function planAccount(
 }
 
 export class DataRetentionAccountPlanner implements DataRetentionObjectPlanner {
+    readonly name = 'User';
     readonly objectTypes = [DataRetentionObjectType.User];
 
     private constructor(

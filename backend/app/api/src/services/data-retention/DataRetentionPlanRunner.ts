@@ -28,7 +28,6 @@ import type {
 import {
     createDataRetentionPlanners,
     DataRetentionPlanService,
-    getDataRetentionPlannerName,
 } from './DataRetentionPlanService.js';
 import { DataRetentionTerms } from './DataRetentionTerms.js';
 
@@ -105,19 +104,26 @@ export class DataRetentionPlanRunner {
                         break;
                     }
                     run.phase = DataRetentionRunPhase.Plan;
-                    run.objectType = getDataRetentionPlannerName(planners[0]);
+                    run.objectType = planners[0].name;
                     run.cursor = null;
                     break;
                 }
 
                 case DataRetentionRunPhase.Plan: {
-                    const index = planners.findIndex(
-                        (planner) => getDataRetentionPlannerName(planner) === run.objectType,
-                    );
+                    const index = planners.findIndex((planner) => planner.name === run.objectType);
+                    if (index === -1) {
+                        // E.g. a planner that was renamed or removed: planning again replaces what was planned
+                        logger.emit({
+                            severityNumber: SeverityNumber.WARN,
+                            body: 'Unknown data retention planner in the run: planning starts again',
+                            attributes: { planner: run.objectType ?? '' },
+                        });
+                        run.objectType = planners[0].name;
+                        run.cursor = null;
+                        break;
+                    }
                     const planner = planners[index];
-                    const batch = planner
-                        ? await planner.planBatch(run.cursor, { executeAt, now, limit: batchSize })
-                        : null;
+                    const batch = await planner.planBatch(run.cursor, { executeAt, now, limit: batchSize });
                     if (batch) {
                         await this.recordDecisions(batch.decisions, planner.objectTypes, periodStart, executeAt);
                         await this.recordStatistics(batch.statistics ?? [], periodStart, executeAt);
@@ -125,8 +131,8 @@ export class DataRetentionPlanRunner {
                         batches += 1;
                         break;
                     }
-                    const next = planner ? planners[index + 1] : undefined;
-                    run.objectType = next ? getDataRetentionPlannerName(next) : null;
+                    const next = planners.at(index + 1);
+                    run.objectType = next?.name ?? null;
                     run.cursor = null;
                     if (!next) {
                         run.phase = DataRetentionRunPhase.Notify;

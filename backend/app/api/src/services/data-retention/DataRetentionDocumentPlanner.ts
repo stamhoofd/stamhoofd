@@ -71,6 +71,7 @@ export function planDocument(
 }
 
 export class DataRetentionDocumentPlanner implements DataRetentionObjectPlanner {
+    readonly name = 'Document';
     readonly objectTypes = [DataRetentionObjectType.Document];
 
     private readonly templates = new Map<string, { year: number | null; isFiscal: boolean } | null>();

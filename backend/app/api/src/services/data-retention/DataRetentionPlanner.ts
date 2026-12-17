@@ -86,9 +86,16 @@ export function isDecisionDue(decision: DataRetentionDecision, executeAt: Date):
 }
 
 /**
- * Plans one or more object types. To add a type of data to the plan, implement this and add it to dataRetentionPlanners.
+ * Plans one or more object types. To add a type of data to the plan, implement this and add it to
+ * createDataRetentionPlanners.
  */
 export interface DataRetentionObjectPlanner {
+    /**
+     * Stored in DataRetentionRun.objectType while the run plans with this planner, so a run continues with it on the
+     * next call. Unique, and never changed: a run that stored the old name would plan everything again.
+     */
+    readonly name: string;
+
     /**
      * The object types of the items this planner creates and executes.
      */
