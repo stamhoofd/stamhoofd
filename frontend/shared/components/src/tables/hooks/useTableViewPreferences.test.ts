@@ -329,3 +329,21 @@ test('grouping keeps a snapshot of the validated choice', async () => {
     expect(view.grouping.value?.direction).toBe(SortItemDirection.ASC);
     expect(Object.isFrozen(view.grouping.value)).toBe(true);
 });
+
+test('grouping accepts choices with prototype getters', async () => {
+    class Choice {
+        get column() {
+            return status;
+        }
+
+        get direction() {
+            return SortItemDirection.DESC;
+        }
+    }
+
+    const view = useTestTableView(true, 'test-a', true);
+    await flushPromises();
+    view.setGrouping(new Choice());
+    expect(view.grouping.value?.column).toBe(status);
+    expect(view.grouping.value?.direction).toBe(SortItemDirection.DESC);
+});

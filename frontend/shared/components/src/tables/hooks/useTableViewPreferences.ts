@@ -109,8 +109,16 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
     }
 
     function setGrouping(value: TableGrouping<T> | null) {
-        if (mode.value === 'list' && (!value || (value.column.group && columns.includes(value.column)))) {
-            selectedGroup.value = value ? Object.freeze({ ...value }) : null;
+        if (mode.value !== 'list') {
+            return;
+        }
+        if (!value) {
+            selectedGroup.value = null;
+            return;
+        }
+        const { column, direction } = value;
+        if (column.group && columns.includes(column)) {
+            selectedGroup.value = Object.freeze({ column, direction });
         }
     }
 
