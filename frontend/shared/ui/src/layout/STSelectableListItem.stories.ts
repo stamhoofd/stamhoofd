@@ -144,6 +144,7 @@ export const Interaction: Story = {
     args: { grouped: false },
     play: async ({ canvasElement }) => {
         const canvas = within(canvasElement);
+        const menus = within(canvasElement.ownerDocument.body);
         const boxes = canvas.getAllByRole('checkbox');
         await userEvent.click(boxes[1]!);
         await fireEvent.click(boxes[3]!, { shiftKey: true });
@@ -157,21 +158,22 @@ export const Interaction: Story = {
             } else {
                 await userEvent.click(row);
             }
-            await expect(canvas.getByRole('group', { name: 'Rijacties' })).toBeVisible();
+            await expect(menus.getByRole('group', { name: 'Rijacties' })).toBeVisible();
             await userEvent.keyboard('{Escape}');
-            await expect(canvas.queryByRole('group', { name: 'Rijacties' })).toBeNull();
+            await expect(menus.queryByRole('group', { name: 'Rijacties' })).toBeNull();
             await expect(boxes[0]!).not.toBeChecked();
             await expect(canvas.getAllByRole('checkbox', { checked: true })).toHaveLength(3);
         }
         const more = canvas.getByRole('button', { name: 'Meer acties' });
         for (const label of ['Alles selecteren', 'Alles deselecteren']) {
             await userEvent.click(more);
-            await userEvent.click(canvas.getByRole('button', { name: label }));
+            const actions = within(menus.getByRole('group', { name: 'Selectie' }));
+            await userEvent.click(actions.getByRole('button', { name: label }));
             await expect(canvas.queryAllByRole('checkbox', { checked: true })).toHaveLength(label === 'Alles selecteren' ? boxes.length : 0);
         }
         await userEvent.click(boxes[3]!);
         await fireEvent.click(row, { shiftKey: true });
-        await expect(canvas.queryByRole('group', { name: 'Rijacties' })).toBeNull();
+        await expect(menus.queryByRole('group', { name: 'Rijacties' })).toBeNull();
         await expect(canvas.getAllByRole('checkbox', { checked: true })).toEqual(boxes.slice(0, 4));
     },
 };
@@ -193,6 +195,7 @@ export const CollapsedRange: Story = {
 export const FilteredSelection: Story = {
     play: async ({ canvasElement }) => {
         const canvas = within(canvasElement);
+        const menus = within(canvasElement.ownerDocument.body);
         const search = canvas.getByRole('searchbox');
         const more = canvas.getByRole('button', { name: 'Meer acties' });
         await userEvent.click(canvas.getByRole('checkbox', { name: /Lotte/ }));
@@ -200,7 +203,8 @@ export const FilteredSelection: Story = {
             await userEvent.type(search, 'Jan');
             await expect(canvas.getAllByRole('checkbox')).toHaveLength(2);
             await userEvent.click(more);
-            await userEvent.click(canvas.getByRole('button', { name: label }));
+            const actions = within(menus.getByRole('group', { name: 'Selectie' }));
+            await userEvent.click(actions.getByRole('button', { name: label }));
             await userEvent.clear(search);
             await expect(canvas.getAllByRole('checkbox')).toHaveLength(rows.length);
             const checked = canvas.getAllByRole('checkbox', { checked: true });
