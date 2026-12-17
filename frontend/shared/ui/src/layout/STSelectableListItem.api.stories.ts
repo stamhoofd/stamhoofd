@@ -30,7 +30,7 @@ const meta = {
             setup: () => {
                 // Inline Docs examples can share a story ID with the primary example.
                 const selected = ref(args.selected);
-                watch(() => args.selected, value => {
+                watch(() => args.selected, (value) => {
                     selected.value = value;
                 });
                 function select(value: boolean) {
