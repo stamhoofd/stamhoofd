@@ -117,6 +117,7 @@ export class StringUIFilter extends UIFilter<StringFilterBuilder> {
                 return {
                     id: mode,
                     text: this.createCominationWord(mode),
+                    short: this.getShortCombinationWord(mode),
                     action: () => this.mode = mode,
                     isSelected: () => this.mode === mode,
                 };
@@ -153,6 +154,17 @@ export class StringUIFilter extends UIFilter<StringFilterBuilder> {
         ];
     }
 
+    getShortCombinationWord(mode: StringFilterMode): string {
+        switch (mode) {
+            case StringFilterMode.Contains: return $t('%bb');
+            case StringFilterMode.NotContains: return $t('%bc');
+            case StringFilterMode.Equals: return $t('%1G1');
+            case StringFilterMode.NotEquals: return $t('%bT');
+            case StringFilterMode.Empty: return $t('%bd');
+            case StringFilterMode.NotEmpty: return $t('%be');
+        }
+    }
+
     private createCominationWord(mode: StringFilterMode) {
         switch (mode) {
             case StringFilterMode.Contains: return $t('%bb');
@@ -173,8 +185,14 @@ export class StringFilterBuilder implements UIFilterBuilder<StringUIFilter> {
     wrapper?: WrapperFilter;
     allowCreation?: boolean;
 
-    constructor(data: { key: string; name: string; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; allowCreation?: boolean }) {
+    /**
+     * Operator of a new filter.
+     */
+    defaultMode: StringFilterMode;
+
+    constructor(data: { key: string; name: string; defaultMode?: StringFilterMode; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; allowCreation?: boolean }) {
         this.key = data.key;
+        this.defaultMode = data.defaultMode ?? StringFilterMode.Contains;
         this.wrapFilter = data.wrapFilter;
         this.unwrapFilter = data.unwrapFilter;
         this.wrapper = data.wrapper;
@@ -280,6 +298,7 @@ export class StringFilterBuilder implements UIFilterBuilder<StringUIFilter> {
         return new StringUIFilter({
             builder: this,
             value: '',
+            mode: this.defaultMode,
         }, options);
     }
 }
