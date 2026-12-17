@@ -80,6 +80,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `overlays/STMenuField.vue`                   | New: an input field above the options of an `STMenu`                                          |
 | `overlays/STMenuSection.vue`                 | New: a group of items in an `STMenu`, with an optional title                                  |
 | `overlays/STMenuItem.vue`                    | New: a 30 px row in an `STMenu`, based on the rows of `ContextMenuView`                       |
+| `inputs/STConditionList.vue`                 | New: the conditions of a relation or filter group, with en/of and an add button               |
 
 Use `STCheckbox` beside a button when they perform different actions. The existing `Checkbox` wrapper keeps
 legacy row and menu buttons as the sole focus targets. A direct re-export would add nested focusable inputs,
