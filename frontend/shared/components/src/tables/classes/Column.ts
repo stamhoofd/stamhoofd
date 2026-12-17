@@ -85,7 +85,7 @@ export class Column<T, ValueType> {
         const group = settings.group;
         if (group) {
             this.group = {
-                getKey: settings.getValue,
+                getKey: row => this.getValue(row),
                 getName: key => group.getName(key),
                 getFilter: key => group.getFilter(key),
                 getStyle: group.getStyle?.bind(group),

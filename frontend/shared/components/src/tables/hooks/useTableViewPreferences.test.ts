@@ -3,8 +3,8 @@ import { SortItemDirection } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
 import { afterAll, afterEach, expect, test, vi } from 'vitest';
 import { createApp, effectScope, reactive, ref } from 'vue';
-import { Column } from '../classes/Column';
-import { useTableViewPreferences } from './useTableViewPreferences';
+import { Column } from '#tables/classes/Column';
+import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 
 type Row = { status: number };
 
@@ -174,4 +174,50 @@ test('recovers from invalid JSON', async () => {
     expect(view.listColumns.value).toEqual([status]);
     view.setMode('columns');
     expect(await Storage.keyValue.getItem(keys[0])).toBe(JSON.stringify({ mode: 'columns' }));
+});
+
+test('group keys and row comparison use the same getter receiver', () => {
+    const column = new Column<Row, number>({
+        name: 'status',
+        getValue(this: { name: string }, row) {
+            return this.name === 'status' ? row.status : 0;
+        },
+        compare: (a, b) => a - b,
+        group: {
+            getName: String,
+            getFilter: key => ({ status: { $eq: key } }),
+        },
+    });
+    const first = { status: 1 };
+    const second = { status: 2 };
+    expect(column.group!.getKey(first)).toBe(1);
+    expect(column.doCompare(first, second)).toBe(-1);
+});
+
+test.each(['throw', 'reject'])('retains choices when storage fails with %s', async (failure) => {
+    const view = useTestTableView();
+    view.flags.push(flag);
+    await flushPromises();
+    const error = new Error('Storage unavailable');
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(Storage.keyValue, 'setItem').mockImplementation(() => {
+        if (failure === 'throw') {
+            throw error;
+        }
+        return Promise.reject(error);
+    });
+    view.setListColumns([hidden]);
+    view.setMode('columns');
+    await flushPromises();
+    expect(view.mode.value).toBe('columns');
+    expect(view.listColumns.value).toEqual([hidden]);
+    expect(logged).toHaveBeenCalledWith(error);
+});
+
+test('list visibility does not reorder the row layout', async () => {
+    const view = useTestTableView();
+    view.flags.push(flag);
+    await flushPromises();
+    view.setListColumns([hidden, status]);
+    expect(view.listColumns.value).toEqual([status, hidden]);
 });

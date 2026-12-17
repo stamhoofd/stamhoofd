@@ -4,7 +4,7 @@ import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import type { SortItemDirection } from '@stamhoofd/structures';
 import type { Ref, VNode } from 'vue';
 import { computed, shallowRef, watch } from 'vue';
-import type { Column } from '../classes/Column';
+import type { Column } from '#tables/classes/Column';
 
 export interface TableSlots<T> {
     'default'?: () => VNode[];
@@ -80,20 +80,25 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
     });
     const grouping = computed(() => mode.value === 'list' ? selectedGroup.value : null);
 
-    function save(change: Preferences) {
+    async function save(change: Preferences) {
         preferences.value = { ...preferences.value, ...change };
-        Storage.keyValue.setItem(key, JSON.stringify(preferences.value)).catch(report);
+        try {
+            await Storage.keyValue.setItem(key, JSON.stringify(preferences.value));
+        } catch (error) {
+            report(error);
+        }
     }
 
     function setMode(value: TableViewMode) {
         if (mode.value && !isMobile.value && slots['list-row']) {
-            save({ mode: value });
+            void save({ mode: value });
         }
     }
 
+    /** Only visibility is configurable. The row layout determines the order. */
     function setListColumns(value: readonly Column<T, any>[]) {
         if (mode.value === 'list') {
-            save({ listColumnIds: value.map(column => column.id) });
+            void save({ listColumnIds: value.map(column => column.id) });
         }
     }
 
