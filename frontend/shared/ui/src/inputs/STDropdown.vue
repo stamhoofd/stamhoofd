@@ -57,7 +57,6 @@ async function syncSelection(event: Event) {
         text-overflow: ellipsis;
         @media (max-width: 550px) {
             padding-inline: 8px 26px;
-            font-size: 15px;
         }
 
         &:disabled {

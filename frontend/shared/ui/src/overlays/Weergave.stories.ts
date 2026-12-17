@@ -204,7 +204,12 @@ export const EigenVoorkeuren: Story = {
         await userEvent.click(field('Status'));
         await mode('Kolommen');
         await expect(field('Status')).toBeChecked();
-        await userEvent.click(field('Methode'));
+        for (const name of ['Methode', '#', 'Naam', 'Tijdstip', 'Te betalen']) {
+            await userEvent.click(field(name));
+        }
+        await expect(field('Status')).toBeDisabled();
+        await userEvent.click(field('Naam'));
+        await expect(field('Status')).toBeEnabled();
         await close();
         await expect(canvas.getByRole('columnheader', { name: 'Status' })).toBeVisible();
         await expect(canvas.queryByRole('columnheader', { name: 'Methode' })).toBeNull();
