@@ -1,7 +1,7 @@
 import { Address, File as StructFile, RichText } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { userEvent } from 'vitest/browser';
-import { nextTick } from 'vue';
+import { h, nextTick } from 'vue';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 
@@ -393,4 +393,27 @@ test('WYSIWYGTextInput initializes from RichText and tears down cleanly', async 
     });
     await result.unmount();
     expect(document.querySelector('.wysiwyg-text-input')).toBeNull();
+});
+
+test('legacy checkbox previews leave button focus intact and regular labels still toggle', async () => {
+    const rowAction = vi.fn();
+    const update = vi.fn();
+    const screen = render(() => h('div', [
+        h('button', { onClick: rowAction }, [
+            h(Checkbox, {
+                'modelValue': true,
+                'onUpdate:modelValue': update,
+                'onClick': (event: MouseEvent) => event.stopPropagation(),
+            }),
+        ]),
+        h('button', [h(Checkbox, { onlyLine: true }), 'Volgende']),
+    ]));
+    const [row, next] = screen.container.querySelectorAll('button');
+    row.focus();
+    await userEvent.keyboard('[Tab]');
+    expect(document.activeElement).toBe(next);
+    expect(screen.getByRole('checkbox').all()).toHaveLength(0);
+    await userEvent.click(row.querySelector('label')!);
+    expect(update).toHaveBeenCalledWith(false);
+    expect(rowAction).not.toHaveBeenCalled();
 });

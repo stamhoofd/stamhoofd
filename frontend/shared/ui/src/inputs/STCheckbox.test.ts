@@ -67,16 +67,19 @@ test('keeps the accessible names of enclosing list labels', async () => {
     expect(screen.getByRole('checkbox', { name: 'E-mailadres' }).query()).not.toBeNull();
 });
 
-test('leaves keyboard interaction to the owning button for selection indicators', async () => {
+test('skips manual indicators and lets space toggle a standalone check mark', async () => {
     const screen = render(() => h('div', [
-        h('button', [h(STCheckbox, { onlyLine: true }), 'Sorteren']),
-        h(STCheckbox, { ariaLabel: 'Selecteer rij' }),
+        h('button', 'Sorteren'),
+        h(STCheckbox, { onlyLine: true, manual: true, ariaLabel: 'Volgt sortering' }),
+        h(STCheckbox, { onlyLine: true, ariaLabel: 'Selecteer rij' }),
     ]));
     const button = screen.container.querySelector('button')!;
     button.focus();
     await userEvent.keyboard('[Tab]');
-    expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'Selecteer rij' }).element());
-    expect(screen.getByRole('checkbox').all()).toHaveLength(1);
+    const input = screen.getByRole('checkbox', { name: 'Selecteer rij' }).element() as HTMLInputElement;
+    expect(document.activeElement).toBe(input);
+    await userEvent.keyboard('[Space]');
+    expect(input.checked).toBe(true);
 });
 
 test('keeps the fallback name inside an empty row label', async () => {
@@ -88,15 +91,19 @@ test('keeps the fallback name inside an empty row label', async () => {
 test('keeps a regular checkbox clickable without activating the row button', async () => {
     const rowAction = vi.fn();
     const update = vi.fn();
-    const screen = render(() => h('button', { onClick: rowAction }, [
+    const screen = render(() => h('div', [
+        h('button', { onClick: rowAction }, 'Bewerken'),
         h(STCheckbox, {
             'modelValue': true,
             'onUpdate:modelValue': update,
-            'onClick': (event: MouseEvent) => event.stopPropagation(),
+            'ariaLabel': 'Ingeschakeld',
         }),
     ]));
     const row = screen.container.querySelector('button')!;
     row.focus();
+    await userEvent.keyboard('[Space]');
+    expect(rowAction).toHaveBeenCalledTimes(1);
+    rowAction.mockClear();
     await userEvent.keyboard('[Tab]');
     expect(document.activeElement).toBe(screen.getByRole('checkbox').element());
     await userEvent.keyboard('[Space]');

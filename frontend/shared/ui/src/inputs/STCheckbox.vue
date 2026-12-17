@@ -148,13 +148,6 @@ function handleClick(e: MouseEvent) {
         }
     }
 
-    // Only decorative indicators defer keyboard activation to the row button.
-    button .checkbox.manual > input,
-    button .checkbox-line > input {
-        display: none;
-    }
-
-    button .checkbox-line,
     .checkbox-line.manual,
     .checkbox.manual {
         pointer-events: none;
