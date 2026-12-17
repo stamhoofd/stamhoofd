@@ -35,9 +35,18 @@ test('distinguishes loading from a zero count', async () => {
 });
 
 test('keeps the count inside a narrow grid cell with a long label', async () => {
-    const { container } = render(STGroupHeader, { props: { expanded: true, label: 'Een lange groepsnaam die nooit helemaal kan passen', count: '1.234.567' } });
+    const label = 'Een lange groepsnaam die nooit helemaal kan passen';
+    const { container } = render(STGroupHeader, { props: { expanded: true, icon: 'success', label, count: '1.234.567' } });
     container.style.display = 'grid';
     container.style.width = '240px';
+    await expect.element(container.querySelector('.icon.success')).toBeVisible();
+    const title = page.getByText(label);
+    await expect.element(title).toBeVisible();
+    const text = title.element();
+    expect(text.clientWidth).toBeGreaterThan(0);
+    expect(text.scrollWidth).toBeGreaterThan(text.clientWidth);
+    expect(getComputedStyle(text).textOverflow).toBe('ellipsis');
+
     const count = page.getByText('1.234.567');
     await expect.element(count).toBeVisible();
     const element = count.element();
