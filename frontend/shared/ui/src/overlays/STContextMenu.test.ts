@@ -1,3 +1,4 @@
+import STSelectableListItem from '#layout/STSelectableListItem.vue';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -245,6 +246,52 @@ test.each([true, false])('dismisses outside the menu without selecting with nati
     (action.element() as HTMLButtonElement).blur();
     await userEvent.keyboard('{Escape}');
     await expect.poll(() => panel.hidden).toBe(true);
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onSelect).not.toHaveBeenCalled();
+});
+
+test.each([true, false])('clears the retained row only when unmounting an open menu with native support %s', async (native) => {
+    if (!native) {
+        useFallback();
+    }
+    const mounted = ref(true);
+    const contextual = ref(false);
+    const menu = ref<InstanceType<typeof STContextMenu>>();
+    const onSelect = vi.fn();
+    const onClose = vi.fn(() => {
+        contextual.value = false;
+    });
+    const screen = render(() => h('div', [
+        h(STSelectableListItem, {
+            label: 'Acties',
+            selectionLabel: 'Selecteer Sofie',
+            selected: false,
+            contextual: contextual.value,
+            onClick: (event: MouseEvent) => {
+                contextual.value = true;
+                menu.value!.open(event);
+            },
+        }, () => 'Sofie'),
+        mounted.value && h(STContextMenu, {
+            ref: menu,
+            label: 'Rijacties',
+            actions: [{ id: 'view', label: 'Bekijken', icon: 'eye' }],
+            onClose,
+            onSelect,
+        }),
+    ]));
+    const row = screen.getByRole('article');
+    await screen.getByRole('button', { name: 'Acties' }).click();
+    await expect.element(row).toHaveClass('contextual');
+    await expect.element(page.getByRole('button', { name: 'Bekijken' })).toBeVisible();
+    mounted.value = false;
+    await nextTick();
+    expect(onClose).toHaveBeenCalledOnce();
+    await expect.element(row).not.toHaveClass('contextual');
+    mounted.value = true;
+    await nextTick();
+    mounted.value = false;
+    await nextTick();
     expect(onClose).toHaveBeenCalledOnce();
     expect(onSelect).not.toHaveBeenCalled();
 });

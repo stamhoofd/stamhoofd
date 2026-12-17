@@ -90,7 +90,7 @@ function cleanup() {
     document.removeEventListener('pointerdown', outside, true);
 }
 
-onBeforeUnmount(cleanup);
+onBeforeUnmount(dismiss);
 
 function onToggle(event: Event) {
     if ((event as ToggleEvent).newState === 'closed') {
