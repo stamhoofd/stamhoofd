@@ -6,7 +6,6 @@ import { SQL, SQLOrderBy, SQLWhereExists, SQLWhereSign } from '@stamhoofd/node-s
 import type { DataRetentionTermLookup } from '@stamhoofd/structures';
 import {
     addDataRetentionMonths,
-    buildDataRetentionContext,
     DataRetentionAction,
     DataRetentionCancelReason,
     DataRetentionKey,
@@ -29,7 +28,7 @@ import type {
     DataRetentionPlanBatch,
     DataRetentionStatistic,
 } from './DataRetentionPlanner.js';
-import { isDecisionDue } from './DataRetentionPlanner.js';
+import { emptyDataRetentionContext, isDecisionDue } from './DataRetentionPlanner.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -61,7 +60,7 @@ function getPaymentsTerm(lookup: DataRetentionTermLookup): number | null {
     return getDataRetentionTerm(
         DataRetentionKey.Payments,
         lookup,
-        buildDataRetentionContext({ platformCategories: [], organizationCategories: [], groups: [] }),
+        emptyDataRetentionContext,
     );
 }
 

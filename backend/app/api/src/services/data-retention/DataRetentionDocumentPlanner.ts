@@ -4,7 +4,6 @@ import { SQL, SQLOrderBy, SQLWhereSign } from '@stamhoofd/node-sql';
 import type { DataRetentionTermLookup } from '@stamhoofd/structures';
 import {
     addDataRetentionMonths,
-    buildDataRetentionContext,
     DataRetentionAction,
     DataRetentionKey,
     DataRetentionObjectType,
@@ -16,7 +15,7 @@ import { AuditLogService } from '../AuditLogService.js';
 import { DeletionLogService } from '../DeletionLogService.js';
 import type { DataRetentionPlannerSources } from './DataRetentionPlannerSources.js';
 import type { DataRetentionDecision, DataRetentionObjectPlanner } from './DataRetentionPlanner.js';
-import { isDecisionDue } from './DataRetentionPlanner.js';
+import { emptyDataRetentionContext, isDecisionDue } from './DataRetentionPlanner.js';
 import { DataRetentionTerms } from './DataRetentionTerms.js';
 
 export type DocumentRetentionFacts = Pick<Document, 'id' | 'organizationId' | 'createdAt'> & {
@@ -52,7 +51,7 @@ export function planDocument(
     const termMonths = getDataRetentionTerm(
         key,
         lookup,
-        buildDataRetentionContext({ platformCategories: [], organizationCategories: [], groups: [] }),
+        emptyDataRetentionContext,
     );
     const startAt = getDocumentTermStart(facts);
     return {

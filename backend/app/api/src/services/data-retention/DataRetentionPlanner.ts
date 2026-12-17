@@ -6,7 +6,17 @@ import type {
     DataRetentionPlannedFields,
     DataRetentionPlanStatisticMetric,
 } from '@stamhoofd/structures';
-import { DataRetentionCancelReason, DataRetentionTermStart } from '@stamhoofd/structures';
+import { buildDataRetentionContext, DataRetentionCancelReason, DataRetentionTermStart } from '@stamhoofd/structures';
+
+/**
+ * For terms that never depend on record categories, events or webshops, e.g. of payments, accounts or audit logs.
+ * The same in both user modes: without categories and events, nothing in it depends on the mode.
+ */
+export const emptyDataRetentionContext = buildDataRetentionContext({
+    platformCategories: [],
+    organizationCategories: [],
+    groups: [],
+});
 
 /**
  * What the current terms and data say about one action on one object, for one key.

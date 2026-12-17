@@ -15,7 +15,6 @@ import type { DataRetentionPlannedFields as PlannedFields, DataRetentionTermLook
 import {
     addDataRetentionMonths,
     AuditLogType,
-    buildDataRetentionContext,
     DATA_RETENTION_PLATFORM_OBJECT_ID,
     DataRetentionAction,
     DataRetentionObjectType,
@@ -29,6 +28,7 @@ import {
 import type { DataRetentionPlannerSources } from './DataRetentionPlannerSources.js';
 import type { DataRetentionDecision, DataRetentionObjectPlanner } from './DataRetentionPlanner.js';
 import { DataRetentionTerms } from './DataRetentionTerms.js';
+import { emptyDataRetentionContext } from './DataRetentionPlanner.js';
 
 const DELETE_BATCH_SIZE = 1000;
 
@@ -36,10 +36,9 @@ const DELETE_BATCH_SIZE = 1000;
  * Per type of audit log lines: the lines created before this date are due when the plan runs. Types without a term are left out.
  */
 export function getAuditLogCutoffs(lookup: DataRetentionTermLookup, executeAt: Date): Map<AuditLogType, Date> {
-    const context = buildDataRetentionContext({ platformCategories: [], organizationCategories: [], groups: [] });
     const cutoffs = new Map<AuditLogType, Date>();
     for (const type of Object.values(AuditLogType)) {
-        const termMonths = getDataRetentionAuditLogTerm(type, lookup, context);
+        const termMonths = getDataRetentionAuditLogTerm(type, lookup, emptyDataRetentionContext);
         if (termMonths !== null) {
             cutoffs.set(type, addDataRetentionMonths(executeAt, -termMonths));
         }
@@ -70,8 +69,7 @@ export function planAuditLogType(
     lookup: DataRetentionTermLookup,
     executeAt: Date,
 ): DataRetentionDecision {
-    const context = buildDataRetentionContext({ platformCategories: [], organizationCategories: [], groups: [] });
-    const termMonths = getDataRetentionAuditLogTerm(facts.type, lookup, context);
+    const termMonths = getDataRetentionAuditLogTerm(facts.type, lookup, emptyDataRetentionContext);
     const due = termMonths !== null && facts.count > 0 && facts.oldest !== null;
     const startAt = due ? facts.oldest! : executeAt;
     return {

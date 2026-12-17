@@ -3,7 +3,6 @@ import { Organization, Platform, User } from '@stamhoofd/models';
 import type { DataRetentionPlanCount, DataRetentionTermLookup } from '@stamhoofd/structures';
 import {
     appToUri,
-    buildDataRetentionContext,
     EmailTemplateType,
     formatDataRetentionMonths,
     combineDataRetentionAuditLogCounts,
@@ -20,6 +19,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { sendEmailTemplate } from '../../helpers/EmailBuilder.js';
 import { OrganizationAdminService } from '../OrganizationAdminService.js';
 import { toLookup } from './DataRetentionTerms.js';
+import { emptyDataRetentionContext } from './DataRetentionPlanner.js';
 
 /**
  * A count is unusual when it is at least this many times the count of the previous plan, and at least MINIMUM_INCREASE higher.
@@ -109,12 +109,6 @@ function getRowName(row: DataRetentionPlanCount, termNames: Map<string, string>)
     return getDataRetentionPlanCountName(row, termNames.get(row.key ?? '') ?? row.key ?? '');
 }
 
-const emptyContext = buildDataRetentionContext({
-    platformCategories: [],
-    organizationCategories: [],
-    groups: [],
-});
-
 /**
  * The term that applies to the key, also when it inherits a shorter term from its parent (e.g. activities from all registrations).
  * The plan does not store where record categories are, so a record category or record is only compared with its own term.
@@ -122,9 +116,9 @@ const emptyContext = buildDataRetentionContext({
 function getAppliedTerm(key: string, lookup: DataRetentionTermLookup): number | null {
     const auditLogType = parseDataRetentionAuditLogTypeKey(key);
     if (auditLogType) {
-        return getDataRetentionAuditLogTerm(auditLogType, lookup, emptyContext);
+        return getDataRetentionAuditLogTerm(auditLogType, lookup, emptyDataRetentionContext);
     }
-    return getDataRetentionTerm(key, lookup, emptyContext);
+    return getDataRetentionTerm(key, lookup, emptyDataRetentionContext);
 }
 
 /**
@@ -143,7 +137,7 @@ export function getDataRetentionPlanWarnings(
         for (const key of keys) {
             const oldTerm = getAppliedTerm(key, before);
             const newTerm = getAppliedTerm(key, after);
-            const name = plan.termNames.get(key) ?? getDataRetentionTermName(key, emptyContext);
+            const name = plan.termNames.get(key) ?? getDataRetentionTermName(key, emptyDataRetentionContext);
             if (newTerm !== null && (oldTerm === null || newTerm < oldTerm)) {
                 warnings.push(
                     $t('De termijn voor {name} werd verkort naar {term}.', {

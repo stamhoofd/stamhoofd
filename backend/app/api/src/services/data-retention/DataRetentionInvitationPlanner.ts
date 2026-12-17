@@ -4,7 +4,6 @@ import { SQL, SQLOrderBy, SQLWhereSign } from '@stamhoofd/node-sql';
 import type { DataRetentionTermLookup } from '@stamhoofd/structures';
 import {
     addDataRetentionMonths,
-    buildDataRetentionContext,
     DataRetentionAction,
     DataRetentionKey,
     DataRetentionObjectType,
@@ -13,7 +12,7 @@ import {
 
 import type { DataRetentionPlannerSources } from './DataRetentionPlannerSources.js';
 import type { DataRetentionDecision, DataRetentionObjectPlanner } from './DataRetentionPlanner.js';
-import { isDecisionDue } from './DataRetentionPlanner.js';
+import { emptyDataRetentionContext, isDecisionDue } from './DataRetentionPlanner.js';
 import { DataRetentionTerms } from './DataRetentionTerms.js';
 
 type InvitationFacts = Pick<RegistrationInvitation, 'id' | 'organizationId' | 'createdAt'>;
@@ -29,7 +28,7 @@ export function planInvitation(
     const termMonths = getDataRetentionTerm(
         DataRetentionKey.Invitations,
         lookup,
-        buildDataRetentionContext({ platformCategories: [], organizationCategories: [], groups: [] }),
+        emptyDataRetentionContext,
     );
     return {
         objectType: DataRetentionObjectType.RegistrationInvitation,

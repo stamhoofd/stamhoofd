@@ -3,7 +3,6 @@ import { AuditLog, User } from '@stamhoofd/models';
 import type { DataRetentionTermLookup } from '@stamhoofd/structures';
 import {
     addDataRetentionMonths,
-    buildDataRetentionContext,
     DATA_RETENTION_ACCOUNT_ACTIVITY_TRACKED_SINCE,
     DataRetentionAction,
     DataRetentionHoldReason,
@@ -19,7 +18,7 @@ import type { AccountRetentionFacts } from './DataRetentionFactsLoader.js';
 import { DataRetentionFactsLoader } from './DataRetentionFactsLoader.js';
 import type { DataRetentionPlannerSources } from './DataRetentionPlannerSources.js';
 import type { DataRetentionDecision, DataRetentionObjectPlanner } from './DataRetentionPlanner.js';
-import { isDecisionDue } from './DataRetentionPlanner.js';
+import { emptyDataRetentionContext, isDecisionDue } from './DataRetentionPlanner.js';
 import { DataRetentionTerms } from './DataRetentionTerms.js';
 
 /**
@@ -57,7 +56,7 @@ export function planAccount(
     const termMonths = getDataRetentionTerm(
         DataRetentionKey.Accounts,
         lookup,
-        buildDataRetentionContext({ platformCategories: [], organizationCategories: [], groups: [] }),
+        emptyDataRetentionContext,
     );
     const startAt = getAccountTermStart(facts);
     const heldBy: DataRetentionHoldReason[] = [];
