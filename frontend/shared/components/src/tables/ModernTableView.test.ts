@@ -22,7 +22,7 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-async function useTestTable(width: number, items: Item[], { routed = false, ios = false, extraColumns = [] as Column<Item, string>[], actions = [] as TableAction<Item>[], columnConfigurationId = crypto.randomUUID(), first = items[0] } = {}) {
+async function useTestTable(width: number, items: Item[], { routed = false, ios = false, withPrefix = true, extraColumns = [] as Column<Item, string>[], actions = [] as TableAction<Item>[], columnConfigurationId = crypto.randomUUID(), first = items[0] } = {}) {
     await page.viewport(width, 800);
     const deviceWidth = useDeviceWidth();
     await expect.poll(() => deviceWidth.value).toBe(width);
@@ -51,7 +51,7 @@ async function useTestTable(width: number, items: Item[], { routed = false, ios 
             actions,
             columnConfigurationId,
             allColumns: [name, prefix, ...extraColumns],
-            prefixColumn: prefix,
+            prefixColumn: withPrefix ? prefix : null,
             tableObjectFetcher,
             filterBuilders: [new StringFilterBuilder({ key: 'type', name: 'Type' })],
             defaultFilter,
@@ -270,11 +270,11 @@ test('opens the iOS row menu on long press and exposes the selected item in the 
     expect(onClick).not.toHaveBeenCalled();
 });
 
-test('stacks two mobile columns next to the prefix and accounts for their height', async () => {
-    const extraColumns = [new Column<Item, string>({ name: 'Detail', getValue: item => 'Detail ' + item.id })];
-    const { table } = await useTestTable(390, [{ id: 'A' }, { id: 'B' }], { extraColumns });
+test.each([true, false])('stacks two mobile columns with the correct height (prefix enabled: %s)', async (withPrefix) => {
+    const extraColumns = withPrefix ? [new Column<Item, string>({ name: 'Detail', getValue: item => 'Detail ' + item.id })] : [];
+    const { table } = await useTestTable(390, [{ id: 'A' }, { id: 'B' }], { withPrefix, extraColumns });
     const rows = table.querySelectorAll<HTMLElement>('.table-row');
-    expect(rows[0].querySelector('.prefix-column')?.textContent).toBe('A');
-    expect(Array.from(rows[0].querySelectorAll('.columns > div'), cell => cell.textContent)).toEqual(['Item A', 'Detail A']);
+    expect(rows[0].querySelector('.prefix-column')?.textContent).toBe(withPrefix ? 'A' : undefined);
+    expect(Array.from(rows[0].querySelectorAll('.columns > div'), cell => cell.textContent)).toEqual(['Item A', withPrefix ? 'Detail A' : 'A']);
     expect(rows[1].style.transform).toBe('translateY(68px)');
 });
