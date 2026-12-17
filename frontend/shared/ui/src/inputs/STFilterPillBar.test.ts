@@ -17,11 +17,19 @@ function renderBar(count: number, width: number, listeners: { onAdd?: (event: Mo
     ]));
 }
 
+function addButton(container: HTMLElement) {
+    return container.querySelector<HTMLElement>('button[aria-label="Filter toevoegen"]')!;
+}
+
+function clearButton(container: HTMLElement) {
+    return [...container.querySelectorAll<HTMLElement>('button')].find(button => button.textContent!.trim() === 'Wissen')!;
+}
+
 function parts(container: HTMLElement) {
     return {
         pills: [...container.querySelectorAll('.st-filter-pill')].map(pill => pill.getBoundingClientRect()),
-        add: container.querySelector('.add-button')!.getBoundingClientRect(),
-        clear: container.querySelector('.clear-button')!.getBoundingClientRect(),
+        add: addButton(container).getBoundingClientRect(),
+        clear: clearButton(container).getBoundingClientRect(),
         bar: container.querySelector('.st-filter-pill-bar')!.getBoundingClientRect(),
     };
 }
@@ -31,8 +39,8 @@ test('emits add and clear with the clicked button', () => {
     const onAdd = vi.fn((event: MouseEvent) => targets.push(event.currentTarget));
     const onClear = vi.fn((event: MouseEvent) => targets.push(event.currentTarget));
     const { container } = renderBar(1, 800, { onAdd, onClear });
-    const add = container.querySelector<HTMLElement>('.add-button')!;
-    const clear = container.querySelector<HTMLElement>('.clear-button')!;
+    const add = addButton(container);
+    const clear = clearButton(container);
 
     add.click();
     expect(onAdd).toHaveBeenCalledOnce();
@@ -64,7 +72,8 @@ test('wraps pills to the next line and keeps “Wissen” on the last line', () 
 
     expect(last.top).toBeGreaterThan(pills[0].top);
     expect(pills.every(pill => pill.right <= bar.right)).toBe(true);
-    expect(add.top).toBe(last.top);
-    expect(clear.top).toBe(last.top);
+    const center = (rect: DOMRect) => rect.top + rect.height / 2;
+    expect(center(add)).toBe(center(last));
+    expect(center(clear)).toBe(center(last));
     expect(clear.right).toBe(bar.right);
 });
