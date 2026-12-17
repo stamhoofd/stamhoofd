@@ -40,9 +40,13 @@ const model = defineModel<string>({ required: true });
         margin-bottom: 6px;
     }
 
-    select {
+    select.input {
         width: 100%;
         text-overflow: ellipsis;
+        @media (max-width: 550px) {
+            padding-inline: 8px 26px;
+            font-size: 15px;
+        }
 
         &:disabled {
             background: $color-background-shade;

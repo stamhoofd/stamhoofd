@@ -94,9 +94,9 @@ const meta = {
                 <template #title><STTitle>Bestellingen<template #suffix>187</template></STTitle></template>
                 <STSearchBar v-model="search" placeholder="Zoeken">
                     <div style="display: flex; align-items: center; gap: 12px">
-                    <STFilterButton />
-                    <STFilterButton label="Weergave" icon="sliders" :active="grouped" aria-haspopup="dialog"
-                        :aria-expanded="open" @click="anchor = $event.currentTarget; open = true" />
+                        <STFilterButton />
+                        <STFilterButton label="Weergave" icon="sliders" :active="grouped" aria-haspopup="dialog"
+                            :aria-expanded="open" @click="anchor = $event.currentTarget; open = true" />
                     </div>
                 </STSearchBar>
                 <template v-for="section in groups" :key="section.name">
@@ -121,7 +121,7 @@ const meta = {
                         </STListItem>
                     </STList>
                     <div v-else style="overflow: auto">
-                        <table style="width: 100%; text-align: left; border-spacing: 12px">
+                        <table style="width: 100%; text-align: left; border-collapse: separate; border-spacing: 12px 20px; font-size: 14px">
                             <thead><tr><th v-for="field in columns.filter(f => current.visible[f])" :key="field">{{ field }}</th></tr></thead>
                             <tbody><tr v-for="row in section.rows" :key="row['#']">
                                 <td v-for="field in columns.filter(f => current.visible[f])" :key="field">{{ row[field] }}</td>
