@@ -19,6 +19,11 @@ export interface BaseUIFilterBuilder {
      */
     allowCreation?: boolean;
 
+    /**
+     * Name of an icon from the icon set (frontend/shared/assets/images/icons), shown next to the filter name.
+     */
+    icon?: string;
+
     wrapper?: WrapperFilter;
     additionalUnwrappers?: WrapperFilter[];
 

@@ -6,17 +6,17 @@ import { useUser } from '#hooks/useUser.ts';
 import { FilterWrapperMarker, getGroupTypeName, GroupType } from '@stamhoofd/structures';
 import type { ComputedRef } from 'vue';
 import { computed, ref } from 'vue';
-import { GroupUIFilterBuilder } from '../GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from '../MultipleChoiceUIFilter';
 import { RelationFilterBuilder } from '../RelationUIFilter';
 import { StringFilterBuilder } from '../StringUIFilter';
 import type { UIFilterBuilder } from '../UIFilter';
+import type { UIFilterBuilderGroup } from '../UIFilterBuilderGroup';
 import { useEventGroupsRelationFetcher } from '../relation-fetchers/event-groups';
 import { useGroupsRelationFetcher } from '../relation-fetchers/groups';
 import { useOrganizationsRelationFetcher } from '../relation-fetchers/organizations';
 
 export type RegistrationFilterBuilderFactoryOptions = { periodId?: string };
-export type RegistrationFilterBuilderFactory = (options?: RegistrationFilterBuilderFactoryOptions) => ComputedRef<UIFilterBuilder[]>;
+export type RegistrationFilterBuilderFactory = (options?: RegistrationFilterBuilderFactoryOptions) => ComputedRef<UIFilterBuilderGroup[]>;
 
 export function useAdvancedRegistrationsUIFilterBuilders() {
     const $platform = usePlatform();
@@ -37,10 +37,12 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
         const user = $user.value;
         const hasPlatformPermissions = (STAMHOOFD.userMode === 'platform' || app === 'admin') && !!user?.permissions?.forPlatform(platform, user?.email ?? null);
 
-        const all: UIFilterBuilder[] = [];
+        const groupFilters: UIFilterBuilder[] = [];
+        const organizationFilters: UIFilterBuilder[] = [];
 
-        all.push(new RelationFilterBuilder({
+        organizationFilters.push(new RelationFilterBuilder({
             name: $t('%1PI'),
+            icon: 'company',
             key: 'organizationId',
             allowCreation: hasPlatformPermissions,
             wrapper: FilterWrapperMarker,
@@ -48,9 +50,10 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
         }));
 
         if (!periodId && (organization.value || STAMHOOFD.userMode === 'platform')) {
-            all.push(
+            organizationFilters.push(
                 new RelationFilterBuilder({
                     name: $t('%7Z'),
+                    icon: 'date-range',
                     key: 'periodId',
                     relationFetcher: registrationPeriodsRelationFetcher,
                     viewProperties: {
@@ -60,9 +63,10 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
             );
         }
 
-        all.push(
+        organizationFilters.push(
             new MultipleChoiceFilterBuilder({
                 name: $t('%3G'),
+                icon: 'company',
                 multipleChoiceConfiguration: {
                     isSubjectPlural: true,
                 },
@@ -80,9 +84,10 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
             }),
         );
 
-        all.push(
+        groupFilters.push(
             new MultipleChoiceFilterBuilder({
                 name: $t('%1LP'),
+                icon: 'label',
                 multipleChoiceConfiguration: {
                     isSubjectPlural: true,
                 },
@@ -102,9 +107,10 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
         );
 
         if (isPlatform && platform.config.defaultAgeGroups.length > 0) {
-            all.push(
+            groupFilters.push(
                 new MultipleChoiceFilterBuilder({
                     name: $t('%wI'),
+                    icon: 'group',
                     options: platform.config.defaultAgeGroups.map((group) => {
                         return new MultipleChoiceUIFilterOption(group.name, group.id);
                     }),
@@ -121,9 +127,10 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
 
         if (app === 'admin') {
             // do not allow filtering by async group relation if admin because not possible to distinguish between groups (organzation should be added for example)
-            all.push(
+            groupFilters.push(
                 new StringFilterBuilder({
                     name: $t('%7a'),
+                    icon: 'text-style',
                     key: 'name',
                     wrapper: {
                         group: FilterWrapperMarker,
@@ -131,8 +138,9 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
                 }),
             );
         } else {
-            all.push(new RelationFilterBuilder({
+            groupFilters.push(new RelationFilterBuilder({
                 name: $t('%14Z'),
+                icon: 'group',
                 type: GroupType.Membership,
                 key: 'groupId',
                 allowCreation: true,
@@ -140,8 +148,9 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
                 relationFetcher: groupsRelationFetcher({ periodId, type: GroupType.Membership }),
             }));
 
-            all.push(new RelationFilterBuilder({
+            groupFilters.push(new RelationFilterBuilder({
                 name: $t('%1IQ'),
+                icon: 'hourglass',
                 type: GroupType.WaitingList,
                 key: 'groupId',
                 allowCreation: true,
@@ -150,8 +159,9 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
             }));
         }
 
-        all.push(new RelationFilterBuilder({
+        groupFilters.push(new RelationFilterBuilder({
             name: $t('%1IR'),
+            icon: 'event',
             type: GroupType.EventRegistration,
             key: 'groupId',
             allowCreation: true,
@@ -159,13 +169,11 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
             relationFetcher: eventGroupsRelationFetcher({ periodId }),
         }));
 
-        all.unshift(
-            new GroupUIFilterBuilder({
-                builders: all,
-            }),
-        );
-
-        return all;
+        const builderGroups: UIFilterBuilderGroup[] = [
+            { builders: groupFilters },
+            { builders: organizationFilters },
+        ];
+        return builderGroups;
     });
 
     return {

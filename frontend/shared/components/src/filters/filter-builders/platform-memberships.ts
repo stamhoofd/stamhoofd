@@ -28,6 +28,7 @@ export function useGetPlatformMembershipsUIFilterBuilders(organization: Organiza
             builders.push(
                 new RelationFilterBuilder({
                     name: $t('%7Z'),
+                    icon: 'date-range',
                     key: 'periodId',
                     relationFetcher: registrationPeriodsRelationFetcher,
                     viewProperties: {
@@ -40,6 +41,7 @@ export function useGetPlatformMembershipsUIFilterBuilders(organization: Organiza
         if (platform.value.config.membershipTypes.length > 1) {
             builders.push(new MultipleChoiceFilterBuilder({
                 name: $t('%1LP'),
+                icon: 'membership',
                 options: platform.value.config.membershipTypes.map((membershipType) => {
                     return new MultipleChoiceUIFilterOption(membershipType.name, membershipType.id);
                 }),
@@ -54,27 +56,33 @@ export function useGetPlatformMembershipsUIFilterBuilders(organization: Organiza
         builders.push(...[
             new DateFilterBuilder({
                 name: $t('%1Of'),
+                icon: 'calendar',
                 key: 'startDate',
             }),
             new DateFilterBuilder({
                 name: $t('%1P8'),
+                icon: 'calendar',
                 key: 'endDate',
             }),
             new DateFilterBuilder({
                 name: $t('%1J7'),
+                icon: 'calendar',
                 key: 'expiredDate',
             }),
             new DateFilterBuilder({
                 name: $t('%1Jc'),
+                icon: 'calendar',
                 key: 'createdAt',
             }),
             new DateFilterBuilder({
                 name: $t('%1OU'),
+                icon: 'trial',
                 key: 'trialUntil',
             }),
             new NumberFilterBuilder({
                 key: 'freeAmount',
                 name: $t('%1Oo'),
+                icon: 'trial',
             }),
             // The API refuses a price filter without this right, because it would otherwise reveal a
             // price that is hidden from the results themselves
@@ -82,36 +90,45 @@ export function useGetPlatformMembershipsUIFilterBuilders(organization: Organiza
                 ? [new NumberFilterBuilder({
                         key: 'price',
                         name: $t('%1IP'),
+                        icon: 'card',
                         type: NumberFilterFormat.Currency,
                     })]
                 : []),
-            // member
+        ]);
+
+        const relations: UIFilterBuilders = [
             new GroupUIFilterBuilder({
                 name: $t('%1Oi'),
+                icon: 'links',
                 builders: getMemberBaseFilters(platform.value.config.recordsConfiguration, { groupNameFilters: false }),
                 wrapper: {
                     member: FilterWrapperMarker,
                 },
             }),
-        ]);
+        ];
 
         if (!organization) {
-            builders.push(new GroupUIFilterBuilder({
+            relations.push(new GroupUIFilterBuilder({
                 name: $t('%1Ok'),
+                icon: 'links',
                 description: $t('%1PD'),
-                builders: organizationFilterBuilders.getOrganizationUIFilterBuilders(),
+                builderGroups: organizationFilterBuilders.getOrganizationUIFilterBuilderGroups(),
                 wrapper: {
                     organization: FilterWrapperMarker,
                 },
             }));
         }
 
-        // Put a GroupUIFilterBuilder first so it can parse any filter structure,
-        // including the defaultFilter which uses $or for the status.
         // ModernTableView uses filterBuilders[0].fromFilter(defaultFilter) to restore state.
-        builders.unshift(new GroupUIFilterBuilder({ builders }));
-
-        return builders;
+        // The root group also reads the $or the defaultFilter uses for the status.
+        const root = new GroupUIFilterBuilder({
+            icon: 'category',
+            builderGroups: [
+                { builders },
+                { title: $t('%HQ'), builders: relations },
+            ],
+        });
+        return [root, ...root.builders];
     };
 
     return { getPlatformMembershipsUIFilterBuilders };

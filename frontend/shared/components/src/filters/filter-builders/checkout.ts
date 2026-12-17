@@ -12,15 +12,18 @@ import { getFilterBuildersForOptionMenus } from './option-menus';
 export function getCartFilterBuilder(webshop: Webshop) {
     return new GroupUIFilterBuilder({
         name: $t('%1DQ'),
+        icon: 'links',
         description: $t('%17R'),
         builders: [
             new NumberFilterBuilder({
                 name: $t('%17T'),
+                icon: 'basket',
                 type: NumberFilterFormat.Number,
                 key: 'amount',
             }),
             new MultipleChoiceFilterBuilder({
                 name: $t('%Sc'),
+                icon: 'basket',
                 options: webshop.products.map((product) => {
                     return new MultipleChoiceUIFilterOption(product.name, product.id);
                 }),
@@ -38,6 +41,7 @@ export function getCartFilterBuilder(webshop: Webshop) {
                 if (product.prices.length > 1) {
                     filters.push(new MultipleChoiceFilterBuilder({
                         name: $t('%61'),
+                        icon: 'receipt',
                         options: product.prices.map((price) => {
                             return new MultipleChoiceUIFilterOption(price.name, price.id);
                         }),
@@ -59,6 +63,7 @@ export function getCartFilterBuilder(webshop: Webshop) {
                     for (const customField of product.customFields) {
                         filters.push(new StringFilterBuilder({
                             name: customField.name,
+                            icon: 'text-style',
                             key: 'answer',
                             wrapper: {
                                 fieldAnswers: {
@@ -78,6 +83,7 @@ export function getCartFilterBuilder(webshop: Webshop) {
 
                 return new GroupUIFilterBuilder({
                     name: product.name,
+                    icon: 'links',
                     builders: filters,
                     wrapper: {
                         $and: [
@@ -103,14 +109,13 @@ export function getCartFilterBuilder(webshop: Webshop) {
 
 export function useCheckoutInMemoryFilterBuilders() {
     return (webshop: Webshop, categories: RecordCategory[]) => {
-        const all: UIFilterBuilders = [
-            getCartFilterBuilder(webshop),
-        ];
+        const all: UIFilterBuilders = [];
 
         if (webshop.meta.checkoutMethods.length > 1) {
             all.push(
                 new MultipleChoiceFilterBuilder({
                     name: $t('%1Mf'),
+                    icon: 'box',
                     options: webshop.meta.checkoutMethods.map((method) => {
                         return new MultipleChoiceUIFilterOption(method.typeName + ': ' + method.name, method.id);
                     }),
@@ -125,16 +130,15 @@ export function useCheckoutInMemoryFilterBuilders() {
             );
         }
 
-        // Also include complex filters
-        all.push(...getFilterBuildersForRecordCategories(categories));
-
-        // Recursive: self referencing groups
-        all.unshift(
-            new GroupUIFilterBuilder({
-                builders: all,
-            }),
-        );
-
-        return all;
+        const root = new GroupUIFilterBuilder({
+            icon: 'category',
+            builderGroups: [
+                { builders: all },
+                // Relation filters come before the questionnaires: a questionnaire group has no wrapper and would otherwise read their filters first
+                { title: $t('%HQ'), builders: [getCartFilterBuilder(webshop)] },
+                { title: $t('%8i'), builders: getFilterBuildersForRecordCategories(categories) },
+            ],
+        });
+        return [root, ...root.builders];
     };
 }

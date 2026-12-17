@@ -43,6 +43,7 @@ const filterBuilders = ((): UIFilterBuilders => {
     const all: UIFilterBuilders = [
         new MultipleChoiceFilterBuilder({
             name: $t('%1JM'),
+            icon: 'flag',
             options: Object.values(JudicialRecordReviewDecision).map((decision) => {
                 return new MultipleChoiceUIFilterOption(JudicialRecordHelper.getReviewDecisionName(decision), decision);
             }),
@@ -54,17 +55,18 @@ const filterBuilders = ((): UIFilterBuilders => {
         }),
         new DateFilterBuilder({
             name: $t('%aAT'),
+            icon: 'calendar',
             key: 'createdAt',
         }),
         new DateFilterBuilder({
             name: $t('%aEA'),
+            icon: 'calendar',
             key: 'reviewedAt',
         }),
     ];
 
-    all.unshift(new GroupUIFilterBuilder({ builders: all }));
-
-    return all;
+    const root = new GroupUIFilterBuilder({ icon: 'category', builders: all });
+    return [root, ...root.builders];
 })();
 
 function getDecisionStyle(decision: JudicialRecordReviewDecision | null): string {
