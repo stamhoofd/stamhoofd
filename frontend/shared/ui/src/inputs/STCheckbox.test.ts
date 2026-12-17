@@ -1,0 +1,56 @@
+import { expect, test, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-vue';
+import { h, nextTick, ref } from 'vue';
+import STCheckbox from './STCheckbox.vue';
+
+test('toggles with the visible label and space', async () => {
+    const selected = ref(false);
+    const screen = render(() => h(STCheckbox, {
+        'modelValue': selected.value,
+        'onUpdate:modelValue': (value: boolean) => {
+            selected.value = value;
+        },
+    }, () => 'Telefoonnummer'));
+
+    const input = screen.getByRole('checkbox', { name: 'Telefoonnummer' }).element() as HTMLInputElement;
+    await screen.getByTestId('checkbox').click();
+    expect(selected.value).toBe(true);
+    input.focus();
+    await userEvent.keyboard('[Space]');
+    expect(selected.value).toBe(false);
+    expect(input.checked).toBe(false);
+});
+
+test('restores a mixed selection when the parent refuses a change', async () => {
+    const update = vi.fn();
+    const screen = render(STCheckbox, {
+        props: { 'ariaLabel': 'Alle rijen', 'indeterminate': true, 'modelValue': false, 'onUpdate:modelValue': update },
+    });
+    const input = screen.getByRole('checkbox', { name: 'Alle rijen' }).element() as HTMLInputElement;
+    expect(input.indeterminate).toBe(true);
+    input.click();
+    await nextTick();
+    expect(update).toHaveBeenCalledWith(true);
+    expect(input.checked).toBe(false);
+    expect(input.indeterminate).toBe(true);
+});
+
+test.each([{ disabled: true }, { manual: true }])('prevents direct activation with %o', (props) => {
+    const screen = render(STCheckbox, { props });
+    const input = screen.getByRole('checkbox', { name: 'Selecteer' }).element() as HTMLInputElement;
+    input.click();
+    expect(input.checked).toBe(false);
+    expect(input.disabled || input.tabIndex === -1).toBe(true);
+});
+
+test('preserves line markup, custom test ids and modified clicks', () => {
+    const screen = render(STCheckbox, { props: { onlyLine: true, dataTestid: 'row' } });
+    const label = screen.getByTestId('row').element();
+    expect(label.matches('label.checkbox-line')).toBe(true);
+    const input = label.querySelector('input')!;
+    for (const modifier of ['shiftKey', 'metaKey', 'ctrlKey']) {
+        input.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, [modifier]: true }));
+        expect(input.checked).toBe(false);
+    }
+});

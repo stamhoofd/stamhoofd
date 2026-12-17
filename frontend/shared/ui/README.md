@@ -59,6 +59,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `navigation/STBackButton.vue`                | `BackButton`, moved from `@stamhoofd/components`                                              |
 | `containers/STInheritComponent.vue`          | `InheritComponent`, moved from `@stamhoofd/components`                                        |
 | `typography/STTitle.vue`                     | `<h1>`, `<h2>`, `<aside class="style-title-prefix">`, `.title-suffix`, `h2.style-with-button` |
+| `inputs/STCheckbox.vue`                      | `Checkbox`, moved from `@stamhoofd/components`                                                |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                     |
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                      |
 
