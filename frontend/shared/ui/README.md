@@ -10,7 +10,8 @@ cd frontend/shared/ui && pnpm storybook
 ```
 
 It opens on http://localhost:6006 and uses the static test environment, so it needs no running services.
-Use the Platform toolbar button to see the web, iOS and Android variants.
+Use the Platform toolbar button to switch between web, iOS and Android, and the Viewport button to switch between
+phone, tablet and desktop. Combine both for a device: iOS on a phone viewport behaves like an iPhone.
 
 ## Rules
 

@@ -7,10 +7,35 @@ import { Language } from '@stamhoofd/types/Language';
 import type { Preview } from '@storybook/vue3-vite';
 import { setup } from '@storybook/vue3-vite';
 import type { App } from 'vue';
-import type { Platform } from '../tests/globals.ts';
+import { ref } from 'vue';
+import type { Device, Platform } from '../tests/globals.ts';
 import { installGlobals } from '../tests/globals.ts';
 
+const viewports = {
+    phone: { name: 'Telefoon', styles: { width: '390px', height: '844px' }, type: 'mobile' },
+    tablet: { name: 'Tablet', styles: { width: '820px', height: '1180px' }, type: 'tablet' },
+    desktop: { name: 'Desktop', styles: { width: '1280px', height: '800px' }, type: 'desktop' },
+} as const;
+
+/** The viewport global is a key of `viewports`, or undefined for the full preview area. */
+function getDevice(platform: Platform, viewport: unknown): Device {
+    const value = typeof viewport === 'object' && viewport !== null ? (viewport as { value?: string; isRotated?: boolean }) : { value: viewport as string | undefined };
+    const preset = value.value ? viewports[value.value as keyof typeof viewports] : undefined;
+    if (!preset) {
+        return { platform, phone: false };
+    }
+    const width = parseInt(preset.styles.width);
+    const height = parseInt(preset.styles.height);
+    return {
+        platform,
+        phone: preset.type === 'mobile',
+        width: value.isRotated ? height : width,
+        height: value.isRotated ? width : height,
+    };
+}
+
 let currentApp: App | null = null;
+const deviceKey = ref('');
 
 setup((app) => {
     currentApp = app;
@@ -20,7 +45,7 @@ setup((app) => {
 const preview: Preview = {
     globalTypes: {
         platform: {
-            description: 'Platform styling (navigation bar, back buttons, toolbars)',
+            description: 'Platform styling (navigation bar, back buttons, toolbars). Combine with the viewport to switch between phone, tablet and desktop.',
             toolbar: {
                 title: 'Platform',
                 icon: 'mobile',
@@ -50,10 +75,18 @@ const preview: Preview = {
     ],
     decorators: [
         (story, context) => {
+            const device = getDevice(context.globals.platform as Platform, context.globals.viewport);
             if (currentApp) {
-                installGlobals(currentApp.config.globalProperties, context.globals.platform as Platform);
+                installGlobals(currentApp.config.globalProperties, device);
             }
-            return story();
+            // Global properties are not reactive, so remount the story when the device changes.
+            // Storybook keeps the mounted decorator when globals change, so the key has to be reactive.
+            deviceKey.value = JSON.stringify(device);
+            return {
+                components: { story },
+                setup: () => ({ deviceKey }),
+                template: '<story :key="deviceKey" />',
+            };
         },
     ],
     parameters: {
@@ -63,6 +96,9 @@ const preview: Preview = {
         },
         a11y: {
             test: 'todo',
+        },
+        viewport: {
+            options: viewports,
         },
     },
 };
