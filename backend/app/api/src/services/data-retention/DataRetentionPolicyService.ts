@@ -153,6 +153,20 @@ export class DataRetentionPolicyService {
         const settings = await this.getSettings(organization);
         const before = settings.getLookup();
 
+        const keys = new Set<string>();
+        for (const change of changes) {
+            // Otherwise only one of the values is saved, depending on which one is the same as before
+            if (keys.has(change.key)) {
+                throw new SimpleError({
+                    code: 'invalid_field',
+                    field: change.key,
+                    message: 'A term can only be changed once per request',
+                    human: $t('Deze termijn werd twee keer gewijzigd. Probeer opnieuw.'),
+                });
+            }
+            keys.add(change.key);
+        }
+
         const changed = new Map<string, DataRetentionTerm>();
         for (const change of changes) {
             if (!canSetDataRetentionTerm(change.key, level, STAMHOOFD.userMode, context)) {

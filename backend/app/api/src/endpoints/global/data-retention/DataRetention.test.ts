@@ -202,6 +202,19 @@ describe('Endpoint.DataRetention', () => {
             expect(await DataRetentionPolicy.select().count()).toBe(1);
         });
 
+        test('A term cannot be in one save twice', async () => {
+            const { organization, token, host } = await initOrganization();
+            await patch(host, token, [{ key: DataRetentionKey.Orders, months: 24 }]);
+
+            await expect(
+                patch(host, token, [
+                    { key: DataRetentionKey.Orders, months: 12 },
+                    { key: DataRetentionKey.Orders, months: 24 },
+                ]),
+            ).rejects.toThrow(STExpect.simpleError({ code: 'invalid_field' }));
+            expect((await getStored(organization.id, DataRetentionKey.Orders))?.months).toBe(24);
+        });
+
         test('An API key cannot change a term', async () => {
             const { organization, host } = await initOrganization();
             const apiUser = await new UserFactory({
