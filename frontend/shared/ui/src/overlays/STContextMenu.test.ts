@@ -123,10 +123,14 @@ test.each([true, false])('places a context menu near the viewport edge with nati
     }
 });
 
-test('keeps an empty menu hidden and dismisses it when actions disappear', async () => {
+test.each(['removed', 'replaced'])('keeps an empty menu hidden and dismisses it when actions are %s', async (change) => {
     const actions = ref<{ id: string; label: string; icon: string }[]>([]);
     const menu = ref<InstanceType<typeof STContextMenu>>();
     const contextual = ref(false);
+    const onSelect = vi.fn();
+    const onClose = vi.fn(() => {
+        contextual.value = false;
+    });
     const screen = render(() => h('div', [
         h('button', {
             onClick: (event: MouseEvent) => {
@@ -138,9 +142,8 @@ test('keeps an empty menu hidden and dismisses it when actions disappear', async
             ref: menu,
             label: 'Acties',
             actions: actions.value,
-            onClose: () => {
-                contextual.value = false;
-            },
+            onClose,
+            onSelect,
         }),
     ]));
     const trigger = screen.getByRole('button', { name: 'Meer' });
@@ -153,10 +156,12 @@ test('keeps an empty menu hidden and dismisses it when actions disappear', async
     await trigger.click();
     expect(panel.hidden).toBe(false);
     expect(contextual.value).toBe(true);
-    actions.value = [];
+    actions.value = change === 'removed' ? [] : [{ id: 'export', label: 'Exporteren', icon: 'download' }];
     await nextTick();
     expect(panel.hidden).toBe(true);
     expect(contextual.value).toBe(false);
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onSelect).not.toHaveBeenCalled();
     await expect.element(trigger).toHaveFocus();
 });
 
