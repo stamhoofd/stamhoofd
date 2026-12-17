@@ -49,7 +49,7 @@ const slots = defineSlots<{
 const label = useTemplateRef<HTMLLabelElement>('label');
 const hasLabelText = ref(!!slots.default);
 let observer: MutationObserver | undefined;
-let visibilityObserver: MutationObserver | undefined;
+let observingAncestors = false;
 
 function containsLabelText(node: Node): boolean {
     if (!node.textContent?.trim()) {
@@ -75,39 +75,39 @@ function updateLabel() {
     }
     hasLabelText.value = containsLabelText(outer);
 
-    // Inherited visibility can change without a mutation inside the label.
-    if (getComputedStyle(outer).visibility === 'visible') {
-        visibilityObserver?.disconnect();
-        visibilityObserver = undefined;
-    } else if (!visibilityObserver) {
-        visibilityObserver = new MutationObserver(updateLabel);
-        for (let parent = outer.parentElement; parent; parent = parent.parentElement) {
-            visibilityObserver.observe(parent, { attributeFilter: ['class', 'style', 'hidden'] });
-        }
+    // A parent class can hide only the text, even when the label stays visible.
+    const needsAncestors = !!outer.textContent?.trim();
+    if (!observer || needsAncestors !== observingAncestors) {
+        observingAncestors = needsAncestors;
+        observeLabel(outer);
     }
 }
 
-onMounted(() => {
-    const outer = getLabel();
-    if (!outer) {
-        return;
-    }
-    // A media query can hide the label text without changing the DOM.
-    window.addEventListener('resize', updateLabel);
-    updateLabel();
-    observer = new MutationObserver(updateLabel);
+function observeLabel(outer: HTMLElement) {
+    observer?.disconnect();
+    observer ??= new MutationObserver(updateLabel);
     observer.observe(outer, {
         childList: true,
         characterData: true,
         subtree: true,
         attributeFilter: ['class', 'style', 'hidden', 'aria-hidden'],
     });
+    if (observingAncestors) {
+        for (let parent = outer.parentElement; parent; parent = parent.parentElement) {
+            observer.observe(parent, { attributeFilter: ['class', 'style', 'hidden'] });
+        }
+    }
+}
+
+onMounted(() => {
+    // A media query can hide the label text without changing the DOM.
+    window.addEventListener('resize', updateLabel);
+    updateLabel();
 });
 
 onBeforeUnmount(() => {
     window.removeEventListener('resize', updateLabel);
     observer?.disconnect();
-    visibilityObserver?.disconnect();
 });
 
 async function handleChange(event: Event) {

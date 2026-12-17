@@ -249,3 +249,24 @@ test('keeps a fallback after opening a container with separately hidden text', a
     showText.value = true;
     await expect.element(screen.getByRole('checkbox', { name: 'Naam' })).toBeInTheDocument();
 });
+
+test('updates the accessible name when a parent switches to icon-only mode', async () => {
+    await import('@stamhoofd/scss/base/responsive-helpers.scss');
+    const { innerWidth, innerHeight } = window;
+    try {
+        await page.viewport(390, 844);
+        const compact = ref(false);
+        const screen = render(() => h('div', { class: { 'only-icon-smartphone': compact.value } }, [
+            h(STCheckbox, {}, () => h('span', 'Naam')),
+        ]));
+        await expect.element(screen.getByRole('checkbox', { name: 'Naam' })).toBeInTheDocument();
+        compact.value = true;
+        await expect.element(screen.getByText('Naam')).not.toBeVisible();
+        await expect.element(screen.getByRole('checkbox', { name: 'Selecteer' })).toBeInTheDocument();
+        compact.value = false;
+        await expect.element(screen.getByText('Naam')).toBeVisible();
+        await expect.element(screen.getByRole('checkbox', { name: 'Naam' })).toBeInTheDocument();
+    } finally {
+        await page.viewport(innerWidth, innerHeight);
+    }
+});
