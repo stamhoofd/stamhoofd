@@ -1,12 +1,13 @@
 import type { InfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import type { ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
+import type { FilterOptionVisual } from './FilterOptionVisual';
 
 export type RelationFilterOption<T extends string | number | Date | null | boolean> = {
     name: string;
     description?: string;
     value: T;
-};
+} & FilterOptionVisual;
 
 export type RelationFetcherSubFilterOption = { filter: StamhoofdFilter; name: string };
 

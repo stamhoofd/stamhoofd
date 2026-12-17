@@ -4,7 +4,6 @@ import { expect, userEvent, within } from 'storybook/test';
 import { computed, reactive, ref } from 'vue';
 import STFilterButton from '#actions/STFilterButton.vue';
 import STCheckbox from '#inputs/STCheckbox.vue';
-import STDropdown from '#inputs/STDropdown.vue';
 import STSearchBar from '#inputs/STSearchBar.vue';
 import STSegmentedControl from '#inputs/STSegmentedControl.vue';
 import STView from '#layout/STView.vue';
@@ -16,6 +15,7 @@ import STListItemDetail from '#typography/STListItemDetail.vue';
 import STTag from '#typography/STTag.vue';
 import STTitle from '#typography/STTitle.vue';
 import STSheet from './STSheet.vue';
+import WeergaveDropdown from './stories/WeergaveDropdown.vue';
 
 const fields = ['Artikels', 'Opmerking', 'Status', 'Tijdstip', 'Methode', 'Betaalmethode', 'E-mailadres', 'Telefoon', 'Besteldatum', 'Totaal', 'Te betalen'];
 const columns = ['#', 'Naam', ...fields];
@@ -66,13 +66,13 @@ const meta = {
     argTypes: { grouped: { control: false }, columnsSelected: { control: false } },
     args: { grouped: false, columnsOnly: false, columnsSelected: false },
     render: (args: Example) => ({
-        components: { STView, STSheet, STFilterButton, STSearchBar, STDropdown, STSegmentedControl, STList, STListItem, STCheckbox, STTitle, STListItemSummary, STListItemDetail, STTag, STGroupHeader },
+        components: { STView, STSheet, STFilterButton, STSearchBar, WeergaveDropdown, STSegmentedControl, STList, STListItem, STCheckbox, STTitle, STListItemSummary, STListItemDetail, STTag, STGroupHeader },
         setup() {
             const phone = useIsPhone();
             const anchor = ref<HTMLElement>();
             const open = ref(false);
             const mode = ref(args.columnsSelected ? 'Kolommen' : 'Lijst');
-            const list = computed(() => phone || (!args.columnsOnly && mode.value === 'Lijst'));
+            const list = computed(() => !args.columnsOnly && (phone || mode.value === 'Lijst'));
             const layouts = reactive({
                 list: preferences(['Artikels', 'Opmerking', 'Tijdstip', 'Methode', 'Totaal', 'Te betalen', ...args.grouped ? [] : ['Status']], 'Besteldatum'),
                 columns: preferences(['#', 'Naam', 'Status', 'Tijdstip', 'Methode', 'Te betalen'], '#'),
@@ -147,19 +147,19 @@ const meta = {
                 <STSheet v-model:open="open" :anchor="anchor" title="Weergave" close-label="Sluiten">
                     <STSegmentedControl v-if="!phone && !args.columnsOnly" v-model="mode" :items="['Kolommen', 'Lijst']" />
                     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px">
-                        <STDropdown :model-value="list ? group : ''" label="Groeperen op" :disabled="!list" @update:model-value="group = $event; groupOrder = '0'">
+                        <WeergaveDropdown :model-value="list ? group : ''" label="Groeperen op" :disabled="!list" @update:model-value="group = $event; groupOrder = '0'">
                             <option value="">Niet groeperen</option>
                             <option v-for="field in ['Status', 'Methode', 'Tijdstip', 'Betaalmethode']" :key="field">{{ field }}</option>
-                        </STDropdown>
-                        <STDropdown :model-value="grouped ? groupOrder : '0'" @update:model-value="groupOrder = $event" label="Volgorde groepen" :disabled="!grouped">
+                        </WeergaveDropdown>
+                        <WeergaveDropdown :model-value="grouped ? groupOrder : '0'" @update:model-value="groupOrder = $event" label="Volgorde groepen" :disabled="!grouped">
                             <option v-for="(label, i) in grouped ? directions[group] || ['A tot Z', 'Z tot A'] : ['–']" :key="label" :value="String(i)">{{ label }}</option>
-                        </STDropdown>
-                        <STDropdown v-model="current.sort" label="Sorteren op">
+                        </WeergaveDropdown>
+                        <WeergaveDropdown v-model="current.sort" label="Sorteren op">
                             <option>Besteldatum</option><option>#</option>
-                        </STDropdown>
-                        <STDropdown v-model="current.order" label="Volgorde rijen">
+                        </WeergaveDropdown>
+                        <WeergaveDropdown v-model="current.order" label="Volgorde rijen">
                             <option v-for="(label, i) in directions[current.sort]" :key="label" :value="String(i)">{{ label }}</option>
-                        </STDropdown>
+                        </WeergaveDropdown>
                     </div>
                     <div style="font-size: 18px; font-weight: 600; margin: 18px -20px 6px; padding: 18px 20px 0; border-top: 1px solid var(--color-border, #ccc)">
                         <STTitle :level="2">{{ list ? 'Zichtbare gegevens' : 'Kolommen' }}</STTitle>

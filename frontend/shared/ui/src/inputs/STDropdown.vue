@@ -1,67 +1,60 @@
 <template>
-    <label class="st-dropdown">
-        <span>{{ label }}</span>
-        <span class="input-icon-container right icon arrow-down-small gray">
-            <select v-model="model" class="input" :aria-label="label" :disabled="disabled" @change="syncSelection">
-                <slot />
-            </select>
-        </span>
-    </label>
+    <div class="input-icon-container right icon arrow-down-small gray" :data-size="size" :data-width="width">
+        <select v-model="mappedValue" class="input" :autocomplete="autocomplete" :name="name" :disabled="disabled" :aria-label="label" :data-testid="dataTestid" @blur="emit('blur', $event)" @focus="emit('focus', $event)">
+            <slot />
+        </select>
+    </div>
 </template>
 
 <script lang="ts" setup>
-import { nextTick } from 'vue';
+const model = defineModel<any>();
 
-defineProps<{
-    label: string;
+withDefaults(defineProps<{
+    autocomplete?: string;
+    name?: string;
     disabled?: boolean;
+    /** Accessible name for a dropdown without a visible label, such as in the right slot of a list item. */
+    label?: string;
+    /** small is 28 px high, for a choice between pills. medium is the height of other inputs. Phones keep a 16 px font so iOS does not zoom. */
+    size?: 'small' | 'medium';
+    /** full fills the width of the container, also in a flex row. default keeps the current width. */
+    width?: 'default' | 'full';
+    dataTestid?: string;
+}>(), {
+    autocomplete: undefined,
+    name: undefined,
+    disabled: false,
+    label: undefined,
+    size: 'medium',
+    width: 'default',
+    dataTestid: undefined,
+});
+
+const emit = defineEmits<{
+    (e: 'blur', event: Event): void;
+    (e: 'focus', event: Event): void;
 }>();
 
-defineSlots<{
-    /** Native option or optgroup elements with string values. */
-    default(): any;
-}>();
-
-const model = defineModel<string>({ required: true });
-
-async function syncSelection(event: Event) {
-    const select = event.currentTarget as HTMLSelectElement;
-    // The parent can reject a change after the browser has selected the option.
-    await nextTick();
-    if (select.value !== model.value) {
-        select.value = model.value;
-    }
-}
+const mappedValue = model;
 </script>
 
 <style lang="scss" scoped>
-@use '@stamhoofd/scss/base/variables' as *;
-
-.st-dropdown {
-    display: block;
-    min-width: 0;
-
-    > span {
-        display: block;
-    }
-
-    > span:first-child {
-        font-size: 14px;
-        font-weight: 600;
-        line-height: 20px;
-        margin-bottom: 6px;
-    }
-
-    select.input {
+.input-icon-container {
+    &[data-width='full'] {
         width: 100%;
-        text-overflow: ellipsis;
-        @media (max-width: 550px) {
-            padding-inline: 8px 26px;
+    }
+
+    // The height of .input in @stamhoofd/scss/components/inputs.scss uses --input-height
+    &[data-size='small'] {
+        --input-height: 28px;
+
+        &::before {
+            right: 6px;
         }
 
-        &:disabled {
-            background: $color-background-shade;
-            color: $color-gray-1;
+        > select {
+            padding: 0 26px 0 10px;
+            line-height: normal;
         }
     }
 }

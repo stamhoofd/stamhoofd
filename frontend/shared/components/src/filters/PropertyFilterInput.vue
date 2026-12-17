@@ -126,7 +126,7 @@ const props = withDefaults(defineProps<{
 const present = usePresent();
 const cachedRequiredFilter = shallowRef<StamhoofdFilter | null>(null);
 const cachedEnabledFilter = shallowRef<StamhoofdFilter | null>(null);
-const hasFilters = computed(() => props.builder instanceof GroupUIFilterBuilder && props.builder.builders.length > 1);
+const hasFilters = computed(() => props.builder instanceof GroupUIFilterBuilder && props.builder.builders.length > 0);
 const isDevelopment = STAMHOOFD.environment === 'development';
 const encodedJson = computed(() => model.value === null ? 'null' : JSON.stringify(model.value.encode({ version: Version }), null, 4));
 const enabledText = computed(() => model.value?.enabledWhen ? filterToString(model.value.enabledWhen, props.builder) : '');

@@ -17,20 +17,23 @@ const deletedFilter: StamhoofdFilter = { deletedAt: { $neq: null } };
  */
 export const notDeletedDocumentTemplatesFilter: StamhoofdFilter = { $not: deletedFilter };
 
-export function useDocumentTemplateUIFilterBuilders(): UIFilterBuilder<UIFilter>[] {
+export function useDocumentTemplateUIFilterBuilders(): [GroupUIFilterBuilder, ...UIFilterBuilder[]] {
     const app = useAppContext();
 
     const all: UIFilterBuilder<UIFilter>[] = [
         new StringFilterBuilder({
             name: $t('%1Os'),
+            icon: 'text-style',
             key: 'name',
         }),
         new NumberFilterBuilder({
             name: $t('%1Ic'),
+            icon: 'calendar',
             key: 'year',
         }),
         new MultipleChoiceFilterBuilder({
             name: $t('%1LP'),
+            icon: 'label',
             options: [
                 new MultipleChoiceUIFilterOption(
                     $t('%xX'),
@@ -49,10 +52,12 @@ export function useDocumentTemplateUIFilterBuilders(): UIFilterBuilder<UIFilter>
         }),
         new DateFilterBuilder({
             name: $t('%1JJ'),
+            icon: 'calendar',
             key: 'createdAt',
         }),
         new MultipleChoiceFilterBuilder({
             name: $t('%17'),
+            icon: 'flag',
             options: Object.values(DocumentStatus)
                 .filter(status => [DocumentStatus.Draft, DocumentStatus.Published].includes(status))
                 .map((status) => {
@@ -69,6 +74,7 @@ export function useDocumentTemplateUIFilterBuilders(): UIFilterBuilder<UIFilter>
         }),
         new MultipleChoiceFilterBuilder({
             name: $t('%ZbW'),
+            icon: 'sync',
             options: [
                 new MultipleChoiceUIFilterOption($t('%wo'), 1),
                 new MultipleChoiceUIFilterOption($t('%18s'), 0),
@@ -81,6 +87,7 @@ export function useDocumentTemplateUIFilterBuilders(): UIFilterBuilder<UIFilter>
         }),
         simpleBooleanFilterFactory({
             name: $t('%1FX'),
+            icon: 'trash',
             optionNames: {
                 true: $t('%wo'),
                 false: $t('%18s'),
@@ -93,6 +100,7 @@ export function useDocumentTemplateUIFilterBuilders(): UIFilterBuilder<UIFilter>
         all.push(
             new MultipleChoiceFilterBuilder({
                 name: $t('%Bb'),
+                icon: 'lock',
                 options: [
                     new MultipleChoiceUIFilterOption($t('%wo'), 1),
                     new MultipleChoiceUIFilterOption($t('%18s'), 0),
@@ -106,11 +114,9 @@ export function useDocumentTemplateUIFilterBuilders(): UIFilterBuilder<UIFilter>
         );
     }
 
-    all.unshift(
-        new GroupUIFilterBuilder({
-            builders: all,
-        }),
-    );
-
-    return all;
+    const root = new GroupUIFilterBuilder({
+        icon: 'category',
+        builders: all,
+    });
+    return [root, ...root.builders];
 }

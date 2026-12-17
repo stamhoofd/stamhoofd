@@ -64,8 +64,14 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `typography/STThumbnailStack.vue`            | New: the thumbnails of several values, slightly overlapping                                   |
 | `typography/STTitle.vue`                     | `<h1>`, `<h2>`, `<aside class="style-title-prefix">`, `.title-suffix`, `h2.style-with-button` |
 | `inputs/STCheckbox.vue`                      | `Checkbox` remains a legacy wrapper in `@stamhoofd/components`                                |
+| `inputs/STInput.vue`                         | `<input class="input">` for text; numbers use `inputmode`, `variant="borderless"` in menus    |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                     |
+| `inputs/STDropdown.vue`                      | `Dropdown`, moved from `@stamhoofd/components`                                                |
+| `inputs/STCheckboxListItem.vue`              | `STListItem` with an `STCheckbox`, title, description, content when checked and a footer      |
+| `inputs/STCheckboxListItemDropdown.vue`      | `STCheckboxListItem` with an `STDropdown` that moves below the text on phones                 |
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                      |
+| `actions/STButton.vue`                       | `.button` with `primary`, `secundary`, `destructive`, `secundary overlay`, `text` or `icon`   |
+| `feedback/STSpinner.vue`                     | `Spinner`, moved from `@stamhoofd/components`                                                 |
 | `overlays/STBottomSheet.vue`                 | new: the surface of a bottom sheet on phones                                                  |
 
 Use `STCheckbox` beside a button when they perform different actions. The existing `Checkbox` wrapper keeps
@@ -108,6 +114,10 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   metadata and statuses. Use it for `style-tag` only when the outlined design with a 14 px icon fits.
   The whole tag is 24 px high and at most 280 px wide (200 px for viewports up to 550 px).
   Overflowing text ends in an ellipsis. Keep filled, branded and discount tags when their appearance matters.
+- [Actions/STButton](http://localhost:6006/?path=/docs/actions-stbutton--docs) replaces `<button class="button ...">`
+  and `<a class="button ...">` with the classes in the table of its Docs tab. Replace `LoadingButton` around a
+  button with the `loading` prop: the spinner shows inside the button instead of over a faded button. Modifiers without a prop (`selected`, `danger`, `limit-space`...) stay on the
+  legacy markup until the component gets a variant for them.
 
 1. Make every common pattern available here. Components that moved keep a deprecated re-export in
    `@stamhoofd/components`, so existing imports and global registrations keep working.
@@ -186,6 +196,6 @@ Use `STListItemDetail` for one secondary text block, with or without a summary.
 ### Display preferences
 
 - `actions/STFilterButton.vue` accepts a translated `label` and an `icon`. Omit both for Filter.
-- `inputs/STDropdown.vue` pairs a translated label with native options. Bind a string with `v-model`.
+- `inputs/STDropdown.vue` uses `label` as its accessible name. The story also shows this label above the control.
 - `overlays/STSheet.vue` uses `v-model:open`, `title`, `closeLabel` and an optional trigger element as `anchor`. Use it for anchored settings with a full-height phone alternative. Use STBottomSheet for shorter, draggable surfaces.
 - In **Overlays/Weergave**, open Weergave beside Filter. Choose Status, change the order, switch between Kolommen and Lijst and compare the independent selections. Smartphone uses the phone viewport.

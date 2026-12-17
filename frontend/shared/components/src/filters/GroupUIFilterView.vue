@@ -22,7 +22,7 @@
                 </p>
 
                 <template #left>
-                    <span class="button icon filter gray" />
+                    <span class="button icon gray" :class="builder.icon ?? 'filter'" />
                 </template>
             </STListItem>
         </STList>
@@ -36,7 +36,7 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { computed } from 'vue';
 import STList from '../layout/STList.vue';
 import STListItem from '../layout/STListItem.vue';
-import { GroupUIFilter, GroupUIFilterBuilder } from './GroupUIFilter';
+import { GroupUIFilter } from './GroupUIFilter';
 import type { UIFilter, UIFilterBuilder } from './UIFilter';
 
 import GroupUIFilterList from './components/GroupUIFilterList.vue';
@@ -50,17 +50,7 @@ const canPop = useCanPop();
 
 const filters = computed(() => props.filter.filters);
 
-function filterBuilders(builders: UIFilterBuilder[]) {
-    return builders.filter(b => b.allowCreation === undefined || b.allowCreation === true);
-}
-
-const builders = computed(() => {
-    if (props.filter.builders.length > 1 && props.filter.builders[0] instanceof GroupUIFilterBuilder && !props.filter.builders[0].wrapper) {
-        // Remove first
-        return filterBuilders(props.filter.builders.slice(1));
-    }
-    return filterBuilders(props.filter.builders).filter(b => b !== props.filter.builder);
-});
+const builders = computed(() => props.filter.builder.creatableBuilderGroups.flatMap(group => group.builders));
 
 async function addFilter(builder: UIFilterBuilder) {
     const filter = builder.create();
