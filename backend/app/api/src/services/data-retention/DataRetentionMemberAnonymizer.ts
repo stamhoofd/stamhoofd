@@ -26,6 +26,7 @@ import { DeletionLogService } from '../DeletionLogService.js';
 import { GroupService } from '../GroupService.js';
 import { RegistrationService } from '../RegistrationService.js';
 import { anonymizeAuditLogsOf, getAnonymousName } from './DataRetentionAuditLogAnonymizer.js';
+import { anonymizeEmailRecipients } from './DataRetentionEmailRecipients.js';
 import { keepBirthYear, keepPostalCode } from './DataRetentionMemberFields.js';
 import { DataRetentionRegistrationAnonymizer } from './DataRetentionRegistrationAnonymizer.js';
 
@@ -181,14 +182,7 @@ export class DataRetentionMemberAnonymizer {
     }
 
     private static async anonymizeEmailRecipients(memberId: string) {
-        const recipients = await EmailRecipient.select().where('memberId', memberId).fetch();
-        for (const recipient of recipients) {
-            recipient.firstName = null;
-            recipient.lastName = null;
-            recipient.email = null;
-            recipient.replacements = [];
-            await recipient.save();
-        }
+        await anonymizeEmailRecipients(await EmailRecipient.select().where('memberId', memberId).fetch());
     }
 
     /**
