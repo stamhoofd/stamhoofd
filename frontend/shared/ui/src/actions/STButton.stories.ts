@@ -139,14 +139,14 @@ export const Filters: Story = {
     render: () => ({
         components: { STButton },
         template: `
-            <div style="display: flex; flex-direction: column; gap: 20px; max-width: 270px;">
+            <div style="display: flex; flex-direction: column; gap: 20px; max-width: 320px;">
                 <div style="display: flex; gap: 15px; align-items: center; justify-content: space-between;">
-                    <STButton variant="icon" icon="add" label="Filter toevoegen" />
+                    <STButton variant="icon" icon="plus" label="Filter toevoegen" />
                     <STButton variant="text">Wissen</STButton>
                 </div>
-                <div style="display: flex; gap: 15px; align-items: center;">
-                    <STButton variant="outline" icon="add">Filter</STButton>
-                    <STButton variant="outline" icon="add">Voorwaarde</STButton>
+                <div style="display: flex; gap: 15px; align-items: center; flex-wrap: wrap;">
+                    <STButton variant="outline" icon="plus">Filter</STButton>
+                    <STButton variant="outline" icon="plus">Voorwaarde</STButton>
                 </div>
                 <STButton variant="primary" width="full">Toepassen</STButton>
             </div>`,

@@ -101,9 +101,10 @@ function onClick(event: MouseEvent) {
     position: relative;
     --st-spinner-color: currentColor;
 
+    // Hidden instead of removed, so the button keeps its width
     > :not(.st-button-spinner),
     &.icon::before {
-        opacity: 0.2;
+        opacity: 0;
     }
 }
 
