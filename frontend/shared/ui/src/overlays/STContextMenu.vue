@@ -1,0 +1,132 @@
+<template>
+    <div
+        ref="menu"
+        class="st-context-menu"
+        popover="auto"
+        role="group"
+        :aria-label="label"
+        @beforetoggle="onToggle"
+        @keydown.down.prevent="move(1)"
+        @keydown.up.prevent="move(-1)"
+        @focusout="onFocusOut"
+    >
+        <template v-for="action in actions" :key="action.id">
+            <hr v-if="action.separator">
+            <button type="button" class="context-menu-item" :class="{ destructive: action.destructive }" @click="select(action.id)">
+                <STIcon :name="action.icon" size="medium" />
+                <span>{{ action.label }}</span>
+            </button>
+        </template>
+    </div>
+</template>
+
+<script setup lang="ts">
+import STIcon from '#typography/STIcon.vue';
+import { useTemplateRef } from 'vue';
+
+defineProps<{
+    /** Accessible name of the action group. */
+    label: string;
+    /** Translated actions with unique IDs. A separator starts a new group. */
+    actions: readonly { id: string; label: string; icon: string; destructive?: boolean; separator?: boolean }[];
+}>();
+
+const emit = defineEmits<{
+    select: [id: string];
+    close: [];
+}>();
+
+const menu = useTemplateRef('menu');
+
+function onToggle(event: Event) {
+    if ((event as ToggleEvent).newState === 'closed') {
+        emit('close');
+    }
+}
+
+function onFocusOut(event: FocusEvent) {
+    if (event.relatedTarget instanceof Node && !menu.value?.contains(event.relatedTarget)) {
+        menu.value?.hidePopover();
+    }
+}
+
+function move(step: number) {
+    const buttons = Array.from(menu.value!.querySelectorAll('button'));
+    const index = buttons.findIndex(button => button === document.activeElement);
+    buttons[(index + step + buttons.length) % buttons.length]?.focus();
+}
+
+function select(id: string) {
+    menu.value?.hidePopover();
+    emit('select', id);
+}
+
+/** Open below a trigger or at a context click, inside the viewport. */
+function open(event: MouseEvent) {
+    const panel = menu.value!;
+    const trigger = event.currentTarget as HTMLElement;
+    const rect = trigger.getBoundingClientRect();
+    const pointer = event.type === 'contextmenu' && (event.clientX !== 0 || event.clientY !== 0);
+    const x = pointer ? event.clientX : rect.right;
+    const y = pointer ? event.clientY : rect.bottom;
+    panel.showPopover();
+    const { width, height } = panel.getBoundingClientRect();
+    const left = pointer ? x : x - width;
+    const top = y + height + 12 <= window.innerHeight ? y + 4 : (pointer ? y : rect.top) - height - 4;
+    panel.style.left = Math.max(8, Math.min(left, window.innerWidth - width - 8)) + 'px';
+    panel.style.top = Math.max(8, top) + 'px';
+    panel.querySelector('button')?.focus({ preventScroll: true });
+}
+
+defineExpose({ open });
+</script>
+
+<style scoped lang="scss">
+@use '@stamhoofd/scss/base/variables' as *;
+@use '@stamhoofd/scss/base/text-styles' as *;
+
+.st-context-menu {
+    @extend %style-overlay-shadow;
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    box-sizing: border-box;
+    background: $color-background;
+    border: $border-width-thin solid $color-border;
+    padding: 8px 7px;
+    border-radius: $border-radius-modals;
+    width: 230px;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow: auto;
+
+    hr {
+        margin: 6px -7px;
+        border: none;
+        border-top: $border-width-thin solid $color-border;
+    }
+
+    .context-menu-item {
+        @extend %style-context-menu-item;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        box-sizing: border-box;
+        padding: 3px 8px;
+        min-height: 26px;
+        cursor: pointer;
+        color: $color-dark;
+        border-radius: $border-radius;
+        text-align: left;
+        overflow-wrap: anywhere;
+
+        &.destructive { color: $color-error; }
+        &:hover, &:focus-visible { background: $color-background-shade-darker; }
+
+        @media (max-width: 450px) {
+            min-height: 44px;
+        }
+    }
+}
+</style>

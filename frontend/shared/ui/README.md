@@ -179,3 +179,16 @@ Use `STListItemDetail` for one secondary text block, with or without a summary.
 - [Bestelrij](http://localhost:6006/?path=/story/layout-bestelrij--alle-gegevens) demonstrates the composition.
   Toggle **gegevens** in Controls or open **Compact** or **Alleen naam**. The examples use preformatted fictional strings.
   When migrating, keep field selection, formatting and item counts in the caller. Omit empty slots.
+
+### List selection and context actions
+
+Use [STSelectableListItem](http://localhost:6006/?path=/story/layout-stselectablelistitem--selected)
+for a list with separate selection and row actions. Place adjacent rows directly next to each other
+inside the same inset as STGroupHeader. Pass non-interactive content through the default slot.
+Bind `v-model:selected`, handle `range` in the parent and pass `contextual` until the menu closes.
+The row emits the original click and contextmenu events. Prevent the native menu when replacing it.
+
+Use `actions/STIconButton.vue` for a labelled icon-only action. Call `open(event)` on
+`overlays/STContextMenu.vue` from that button or a contextmenu listener. Supply an accessible
+label and actions with stable IDs, translated labels and icons. Handle `select` by ID.
+The examples show fictional orders. Row actions only dismiss the menu.
