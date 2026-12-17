@@ -31,7 +31,8 @@ const WeergaveDropdown = {
     `,
 };
 
-const fields = ['Artikels', 'Opmerking', 'Status', 'Tijdstip', 'Methode', 'Betaalmethode', 'E-mailadres', 'Telefoon', 'Besteldatum', 'Totaal', 'Te betalen'];
+const tagFields = ['Status', 'Tijdstip', 'Methode', 'Betaalmethode', 'E-mailadres', 'Telefoon', 'Besteldatum'];
+const fields = ['Artikels', 'Opmerking', ...tagFields, 'Totaal', 'Te betalen'];
 const columns = ['#', 'Naam', ...fields];
 const orders = ['Lotte Peeters', 'Jan De Smet', 'Familie Janssens-Verbruggen', 'Sofie Maes', 'Pieter Vermeulen', 'An Lambrechts', 'Tom Claes'].map((name, i): Record<string, string> => ({
     '#': String([1047, 1046, 1045, 1043, 1044, 1042, 1041][i]),
@@ -119,7 +120,7 @@ const meta = {
                     rows: rows.filter(row => !key || row[key] === name),
                 })).filter(section => section.rows.length);
             });
-            return { count, anchor, open, phone, args, mode, list, current, fields, columns, visibleColumns, directions, group, groupOrder, grouped, statusStyles, icons, search, groups };
+            return { count, anchor, open, phone, args, mode, list, current, fields, tagFields, columns, visibleColumns, directions, group, groupOrder, grouped, statusStyles, icons, search, groups };
         },
         template: `
             <STView title="Bestellingen" width="full" disable-pop disable-dismiss>
@@ -143,8 +144,8 @@ const meta = {
                                 </template>
                                 <STListItemDetail v-if="current.visible.Artikels" :label="row.Artikels" />
                                 <STListItemDetail v-if="current.visible.Opmerking && row.Opmerking" :label="row.Opmerking" />
-                                <template v-if="fields.slice(2, 9).some(field => current.visible[field])" #footer>
-                                    <template v-for="field in fields.slice(2, 9)" :key="field">
+                                <template v-if="tagFields.some(field => current.visible[field])" #footer>
+                                    <template v-for="field in tagFields" :key="field">
                                         <STTag v-if="current.visible[field]" v-bind="field === 'Status' ? statusStyles[row.Status] : { icon: icons[field] }" :label="row[field]" />
                                     </template>
                                 </template>
