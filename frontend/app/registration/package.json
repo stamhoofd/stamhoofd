@@ -31,6 +31,6 @@
     },
     "devDependencies": {
         "eslint-plugin-stamhoofd": "workspace:*",
-        "vite": "8.4.1"
+        "vite": "8.4.2"
     }
 }
