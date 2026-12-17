@@ -73,8 +73,7 @@ const meta = {
                 const label = labels[field];
                 if (label && args.gegevens.includes(field)) {
                     await expect(row.getByText(label)).toBeVisible();
-                }
-                else if (label) {
+                } else if (label) {
                     await expect(row.queryByText(label)).not.toBeInTheDocument();
                 }
             }
