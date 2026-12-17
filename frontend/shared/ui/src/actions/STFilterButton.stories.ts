@@ -26,5 +26,5 @@ export const Active: Story = {
 };
 
 export const Weergave: Story = {
-    args: { label: 'Weergave', icon: 'sliders', active: true },
+    args: { label: 'Weergave', icon: 'sliders', active: true, activeDescription: 'Groepering actief' },
 };

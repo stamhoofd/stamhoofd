@@ -128,8 +128,8 @@ const meta = {
                 <template #title><STTitle>Bestellingen<template #suffix>{{ count }}</template></STTitle></template>
                 <STSearchBar v-model="search" placeholder="Zoeken">
                     <div style="display: flex; align-items: center; gap: 12px">
-                        <STFilterButton />
-                        <STFilterButton label="Weergave" icon="sliders" :active="grouped" aria-haspopup="dialog"
+                        <STFilterButton aria-disabled="true" />
+                        <STFilterButton label="Weergave" icon="sliders" :active="grouped" active-description="Groepering actief" aria-haspopup="dialog"
                             :aria-expanded="open" @click="anchor = $event.currentTarget; open = true" />
                     </div>
                 </STSearchBar>

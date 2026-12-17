@@ -1,8 +1,8 @@
 <template>
-    <button type="button" class="button text st-filter-button" :aria-label="caption">
+    <button type="button" class="button text st-filter-button" :aria-label="caption" :aria-description="active ? activeDescription ?? $t('Filters actief') : undefined">
         <STIcon :name="icon" size="medium" />
         <span class="hide-small">{{ caption }}</span>
-        <span v-if="active" class="icon dot primary" data-testid="filter-active" />
+        <span v-if="active" class="icon dot primary" aria-hidden="true" data-testid="filter-active" />
     </button>
 </template>
 
@@ -18,10 +18,13 @@ const props = withDefaults(defineProps<{
     icon?: string;
     /** Shows a dot when a filter is applied. */
     active?: boolean;
+    /** Translated meaning of the dot for actions other than filtering. */
+    activeDescription?: string;
 }>(), {
     icon: 'filter',
     label: undefined,
     active: false,
+    activeDescription: undefined,
 });
 const caption = computed(() => props.label ?? $t('%2J'));
 </script>

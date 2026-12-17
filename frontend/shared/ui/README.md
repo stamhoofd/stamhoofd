@@ -195,7 +195,7 @@ Use `STListItemDetail` for one secondary text block, with or without a summary.
 
 ### Display preferences
 
-- `actions/STFilterButton.vue` accepts a translated `label` and an `icon`. Omit both for Filter.
+- `actions/STFilterButton.vue` accepts a translated `label` and an `icon`. Omit both for Filter. For other actions, describe the active dot with a translated `activeDescription`.
 - `inputs/STDropdown.vue` uses `label` as its accessible name. The story also shows this label above the control.
 - `overlays/STSheet.vue` uses `v-model:open`, `title`, `closeLabel` and an optional trigger element as `anchor`. Use it for anchored settings with a full-height phone alternative. Use STBottomSheet for shorter, draggable surfaces.
 - In **Overlays/Weergave**, open Weergave beside Filter. Choose Status, change the order, switch between Kolommen and Lijst and compare the independent selections. Smartphone uses the phone viewport.

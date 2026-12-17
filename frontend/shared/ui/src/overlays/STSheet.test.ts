@@ -60,6 +60,11 @@ test('anchors to the trigger and only dismisses outside the sheet', async () => 
         const dialog = screen.getByRole('dialog').element();
         expect(dialog.matches(':modal')).toBe(true);
         expect(dialog.getBoundingClientRect().right).toBeCloseTo(anchor.getBoundingClientRect().right);
+        anchor.style.right = 'auto';
+        anchor.style.left = '0';
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        expect(dialog.getBoundingClientRect().left).toBeCloseTo(12);
+        anchor.style.left = 'auto';
         anchor.style.right = '65px';
         anchor.style.top = '795px';
         await new Promise(resolve => requestAnimationFrame(resolve));
@@ -96,6 +101,10 @@ test('stops tracking a cleared anchor while the sheet stays open', async () => {
         const rect = dialog.getBoundingClientRect();
         expect(rect.right).toBeCloseTo(document.documentElement.clientWidth - 16);
         expect(rect.top).toBeCloseTo(16);
+        await page.viewport(390, 844);
+        const narrow = dialog.getBoundingClientRect();
+        expect(narrow.left).toBeCloseTo(12);
+        expect(narrow.right).toBeCloseTo(document.documentElement.clientWidth - 12);
     } finally {
         anchor.remove();
         await page.viewport(innerWidth, innerHeight);
@@ -141,9 +150,10 @@ test('syncs native form dismissal and allows reopening', async () => {
     await expect.element(screen.getByRole('dialog')).toBeVisible();
 });
 
-test('keeps a tall sheet in the viewport and scrolls to the last control', async () => {
+test.each([false, true])('keeps a tall sheet in the viewport and scrolls to the last control (phone: %s)', async (phone) => {
     const { innerWidth, innerHeight } = window;
-    await page.viewport(900, 600);
+    await page.viewport(phone ? 844 : 900, phone ? 390 : 600);
+    setTestDevice({ platform: phone ? 'iOS' : 'web', phone });
     const anchor = document.createElement('button');
     anchor.style.cssText = 'position:fixed; right:40px; bottom:20px';
     document.body.append(anchor);
@@ -164,8 +174,11 @@ test('keeps a tall sheet in the viewport and scrolls to the last control', async
         await expect.element(sheet).toBeVisible();
         const dialog = sheet.element();
         const rect = dialog.getBoundingClientRect();
-        expect(rect.top).toBeCloseTo(12);
-        expect(rect.bottom).toBeCloseTo(588);
+        expect(rect.top).toBeCloseTo(phone ? 44 : 12);
+        expect(rect.bottom).toBeCloseTo(phone ? 390 : 588);
+        if (phone) {
+            await expect.element(screen.getByText('Sluiten')).toBeVisible();
+        }
         const last = screen.getByRole('button', { name: 'Laatste optie' });
         expect(last.element().getBoundingClientRect().top).toBeGreaterThan(rect.bottom);
         dialog.scrollTop = dialog.scrollHeight;
