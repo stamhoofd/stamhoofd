@@ -43,7 +43,7 @@ export const Default: Story = {};
 export const Contextual: Story = { args: { contextual: true } };
 
 export const SingleRange: Story = {
-    play: async ({ canvasElement }) => {
+    play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
         const canvas = within(canvasElement);
         const box = canvas.getByRole('checkbox') as HTMLInputElement;
         const initial = box.checked;
