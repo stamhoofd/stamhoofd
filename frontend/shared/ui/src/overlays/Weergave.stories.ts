@@ -4,6 +4,7 @@ import { expect, userEvent, within } from 'storybook/test';
 import { computed, reactive, ref } from 'vue';
 import STFilterButton from '#actions/STFilterButton.vue';
 import STCheckbox from '#inputs/STCheckbox.vue';
+import STDropdown from '#inputs/STDropdown.vue';
 import STSearchBar from '#inputs/STSearchBar.vue';
 import STSegmentedControl from '#inputs/STSegmentedControl.vue';
 import STView from '#layout/STView.vue';
@@ -15,7 +16,20 @@ import STListItemDetail from '#typography/STListItemDetail.vue';
 import STTag from '#typography/STTag.vue';
 import STTitle from '#typography/STTitle.vue';
 import STSheet from './STSheet.vue';
-import WeergaveDropdown from './stories/WeergaveDropdown.vue';
+
+const WeergaveDropdown = {
+    components: { STDropdown },
+    inheritAttrs: false,
+    props: { label: { type: String, required: true } },
+    template: `
+        <div style="min-width: 0">
+            <span style="display: block; font-size: 14px; font-weight: 600; line-height: 20px; margin-bottom: 6px">{{ label }}</span>
+            <STDropdown v-bind="$attrs" :label="label" width="full">
+                <slot />
+            </STDropdown>
+        </div>
+    `,
+};
 
 const fields = ['Artikels', 'Opmerking', 'Status', 'Tijdstip', 'Methode', 'Betaalmethode', 'E-mailadres', 'Telefoon', 'Besteldatum', 'Totaal', 'Te betalen'];
 const columns = ['#', 'Naam', ...fields];
@@ -146,7 +160,7 @@ const meta = {
                 </template>
                 <STSheet v-model:open="open" :anchor="anchor" title="Weergave" close-label="Sluiten">
                     <STSegmentedControl v-if="!phone && !args.columnsOnly" v-model="mode" :items="['Kolommen', 'Lijst']" />
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px">
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px 6px">
                         <WeergaveDropdown :model-value="list ? group : ''" label="Groeperen op" :disabled="!list" @update:model-value="group = $event; groupOrder = '0'">
                             <option value="">Niet groeperen</option>
                             <option v-for="field in ['Status', 'Methode', 'Tijdstip', 'Betaalmethode']" :key="field">{{ field }}</option>
