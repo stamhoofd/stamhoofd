@@ -36,6 +36,10 @@ test('opens, navigates, selects and dismisses without selecting again', async ()
     const trigger = screen.getByRole('button', { name: 'Meer' });
     await trigger.click();
     await expect.element(screen.getByRole('button', { name: 'Alles' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowUp}');
+    await expect.element(screen.getByRole('button', { name: 'Niets' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
+    await expect.element(screen.getByRole('button', { name: 'Alles' })).toHaveFocus();
     await userEvent.keyboard('{ArrowDown}{Enter}');
     expect(onClose).toHaveBeenCalledOnce();
     await trigger.click();

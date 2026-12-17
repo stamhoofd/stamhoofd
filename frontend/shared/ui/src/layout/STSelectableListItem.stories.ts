@@ -214,3 +214,18 @@ export const FilteredSelection: Story = {
         }
     },
 };
+
+export const CollapsedSelection: Story = {
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        const menus = within(canvasElement.ownerDocument.body);
+        const header = canvas.getByRole('button', { name: /In behandeling/ });
+        await userEvent.click(header);
+        await expect(canvas.queryByRole('checkbox', { name: /Sofie/ })).toBeNull();
+        await userEvent.click(canvas.getByRole('button', { name: 'Meer acties' }));
+        const actions = within(menus.getByRole('group', { name: 'Selectie' }));
+        await userEvent.click(actions.getByRole('button', { name: 'Alles selecteren' }));
+        await userEvent.click(header);
+        await expect(canvas.getAllByRole('checkbox', { checked: true })).toHaveLength(rows.length);
+    },
+};
