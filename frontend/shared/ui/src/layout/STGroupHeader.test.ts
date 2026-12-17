@@ -39,7 +39,7 @@ test('keeps the count inside a narrow grid cell with a long label', async () => 
     const { container } = render(STGroupHeader, { props: { expanded: true, icon: 'success', label, count: '1.234.567' } });
     container.style.display = 'grid';
     container.style.width = '240px';
-    await expect.element(container.querySelector('.icon.success')).toBeVisible();
+    await expect.element(container.querySelector<HTMLElement>('.icon.success')).toBeVisible();
     const title = page.getByText(label);
     await expect.element(title).toBeVisible();
     const text = title.element();
