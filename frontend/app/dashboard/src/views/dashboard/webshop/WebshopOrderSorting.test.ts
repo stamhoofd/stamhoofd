@@ -93,7 +93,7 @@ describe('Local webshop order sorting', () => {
                 id: String(i),
                 webshopId: preview.id,
                 status,
-                number: i === 6 ? 2 : 1,
+                number: i === 5 ? 2 : 1,
             })));
 
             const flags = new Set<string>();
@@ -117,7 +117,6 @@ describe('Local webshop order sorting', () => {
                 expect(await read(legacy, excluded)).toEqual(['0', '2', '1', '5', '6', '3']);
             }
 
-
             await checkUngrouped();
             await expect(read(ascending)).rejects.toThrow('Too many sort items');
             flags.add('table-list-view');
@@ -125,13 +124,13 @@ describe('Local webshop order sorting', () => {
             const cursor = vi.spyOn(IDBIndex.prototype, 'openKeyCursor');
             try {
                 expect(await read(ascending, { number: { $eq: 99 } })).toEqual([]);
-                expect(await read(ascending, { number: { $eq: 2 } })).toEqual(['6']);
+                expect(await read(ascending, { number: { $eq: 2 } })).toEqual(['5']);
                 expect(cursor).not.toHaveBeenCalled();
             } finally {
                 cursor.mockRestore();
             }
-            expect(await read(ascending)).toEqual(['6', '5', '1', '3', '2', '4', '0']);
-            expect(await read([{ key: 'status', order: DESC }, { key: 'number', order: ASC }], excluded)).toEqual(['0', '2', '3', '1', '5', '6']);
+            expect(await read(ascending)).toEqual(['5', '6', '1', '3', '2', '4', '0']);
+            expect(await read([{ key: 'status', order: DESC }, { key: 'number', order: ASC }], excluded)).toEqual(['0', '2', '3', '1', '6', '5']);
             expect(await read([...legacy, { key: 'status', order: DESC }])).toEqual(['1', '5', '6', '3', '2', '4', '0']);
             await checkUngrouped();
             flags.clear();
