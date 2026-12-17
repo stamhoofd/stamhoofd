@@ -852,7 +852,9 @@ Use `stam test unit` and `stam test coverage` directly. Coverage runs serially a
 
 Test commands do not run a separate typecheck step. Use `stam check typecheck` to check types, including test files; `stam check all` includes that check. The automatic shared build still checks the production code it compiles.
 
-Frontend browser tests use port 53315 plus the worktree's instance offset. If a custom offset puts the port outside the TCP range, tests start at 53315. If another run is using that port, Vite tries the next available port.
+Frontend browser tests use port 53315 plus the worktree's instance offset. If a custom offset leaves fewer than 100 valid ports starting there, tests start at 53315. If another run is using that port, Vite tries the next available port.
+
+To check concurrent runs, run `STAMHOOFD_PORT_OFFSET=1200 stam test components` in two worktrees at the same time. While both browser servers are running, check that they listen on different ports (normally 54515 and 54516). Both runs should complete without a port conflict.
 
 Unit `--shard <index>/<total>` splits test files while preserving each package's worker limit. Run shards on separate machines or worktrees: shards in the same worktree share the test database. `--json-report <path>` requires a single package and resolves relative paths from that package.
 

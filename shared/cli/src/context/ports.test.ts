@@ -3,9 +3,9 @@ import type { CliContext } from './create-context.js';
 import { buildPorts } from './ports.js';
 
 describe('buildPorts', () => {
-    it('falls back to the base browser port when a custom offset exceeds the TCP range', () => {
+    it.each([12220, 13000])('keeps room for browser port retries with offset %i', (offset) => {
         const instance = context();
-        instance.instance.portOffset = 13000;
+        instance.instance.portOffset = offset;
         expect(buildPorts(instance).browserTest).toBe(53315);
     });
 
