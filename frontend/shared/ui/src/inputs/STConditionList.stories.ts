@@ -70,7 +70,7 @@ const long = [longQuestion, longValue, age];
 const none: Pill[] = [];
 
 // Stands in for the popover that presents the list in the app
-const popoverFrame = { width: 'fit-content', maxWidth: '560px', padding: '12px', border: '1px solid var(--color-border)', borderRadius: '12px' };
+const popoverFrame = { width: 'fit-content', maxWidth: '560px', padding: '12px', border: '1px solid rgba(0, 0, 0, 0.1)', borderRadius: '12px' };
 
 function listStory(pills: Pill[], options: { variant: 'popover' | 'embedded' | 'list'; addLabel?: string; mode?: ConditionMode }) {
     return () => ({

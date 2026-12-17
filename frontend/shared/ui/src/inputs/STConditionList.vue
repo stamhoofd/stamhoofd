@@ -9,11 +9,10 @@
     >
         <span v-for="row in rows()" :key="row.key" class="condition">
             <span v-if="row.connector === 'select'" class="mode">
-                <select v-model="mode" :aria-label="modeLabel">
+                <STDropdown v-model="mode" size="small" :width="layout === 'stacked' ? 'full' : 'default'" :label="modeLabel">
                     <option value="and">{{ andLabel }}</option>
                     <option value="or">{{ orLabel }}</option>
-                </select>
-                <STIcon class="mode-arrow" name="arrow-down-small" size="small" />
+                </STDropdown>
             </span>
             <span v-else-if="row.connector === 'word'" class="connector">{{ modeWord }}</span>
 
@@ -31,8 +30,8 @@ import { useIsMobile } from '@stamhoofd/web-environment/WebEnvironment';
 import type { VNode } from 'vue';
 import { Comment, computed, Fragment, provide, Text } from 'vue';
 import STButton from '../actions/STButton.vue';
-import STIcon from '../typography/STIcon.vue';
 import type { ConditionMode } from './ConditionList.ts';
+import STDropdown from './STDropdown.vue';
 import type { FilterPillLayout } from './FilterPill.ts';
 import { filterPillLayoutKey } from './FilterPill.ts';
 
@@ -131,7 +130,7 @@ function rows(): Row[] {
     --st-condition-list-row-height: 28px;
     --st-condition-list-gap: 8px;
     --st-condition-list-inline-gap: 6px;
-    --st-condition-list-word-width: 60px;
+    --st-condition-list-word-width: 64px;
     --st-condition-list-word-font-size: 14px;
 
     display: flex;
@@ -142,7 +141,7 @@ function rows(): Row[] {
 
     &[data-size='large'] {
         --st-condition-list-row-height: 40px;
-        --st-condition-list-word-width: 64px;
+        --st-condition-list-word-width: 76px;
         --st-condition-list-word-font-size: 15px;
     }
 
@@ -191,50 +190,15 @@ $stacked: '.st-condition-list[data-layout="stacked"] > .condition';
     font-weight: $font-weight-medium;
 }
 
-// Replaced by STDropdown once it has a small size
 .mode {
-    position: relative;
     display: flex;
     flex: none;
+    align-items: center;
     box-sizing: border-box;
     height: var(--st-condition-list-row-height);
 
     #{$stacked} > & {
-        padding-right: 8px;
-    }
-
-    select {
-        box-sizing: border-box;
-        width: 100%;
-        height: 100%;
-        margin: 0;
-        padding: 0 20px 0 8px;
-        border: 1px solid $color-border;
-        border-radius: 6px;
-        background: $color-background;
-        color: $color-dark;
-        font: inherit;
-        font-size: 14px;
-        font-weight: $font-weight-medium;
-        appearance: none;
-        cursor: pointer;
-
-        .st-condition-list[data-size='large'] & {
-            font-size: 16px;
-        }
-    }
-}
-
-.mode-arrow {
-    position: absolute;
-    top: 50%;
-    right: 4px;
-    color: $color-gray-1;
-    pointer-events: none;
-    transform: translateY(-50%);
-
-    #{$stacked} & {
-        right: 12px;
+        padding-right: var(--st-condition-list-gap);
     }
 }
 </style>
