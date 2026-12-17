@@ -18,10 +18,6 @@ export class GroupUIFilter extends UIFilter<GroupUIFilterBuilder> {
     filters: UIFilter[] = [];
     mode: GroupUIFilterMode = GroupUIFilterMode.And;
 
-    get builders() {
-        return this.builder.builders;
-    }
-
     doBuild(): StamhoofdFilter | null {
         if (!this.filters.length) {
             return null;

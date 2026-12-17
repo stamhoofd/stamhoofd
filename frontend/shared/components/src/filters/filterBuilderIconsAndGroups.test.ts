@@ -1,12 +1,12 @@
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { DefaultAgeGroup, Group, GroupOptionMenu, GroupPrice, GroupSettings, MemberResponsibility, Organization, OrganizationRecordsConfiguration, OrganizationTag, Permissions, Platform, PlatformConfig, PlatformEventType, PlatformMembershipType, PrivateWebshop, RecordCategory, RecordSettings, RecordType, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { DefaultAgeGroup, EventNotificationType, Group, GroupOptionMenu, GroupPrice, GroupSettings, MemberResponsibility, Organization, OrganizationRecordsConfiguration, OrganizationTag, Permissions, Platform, PlatformConfig, PlatformEventType, PlatformMembershipType, PrivateWebshop, RecordCategory, RecordSettings, RecordType, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { describe, expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { defineComponent } from 'vue';
-import { getCartFilterBuilder } from './filter-builders/checkout';
+import { getCartFilterBuilder, useCheckoutInMemoryFilterBuilders } from './filter-builders/checkout';
 import { useDocumentTemplateUIFilterBuilders } from './filter-builders/document-templates';
 import { getInvoicesUIFilterBuilders } from './filter-builders/invoices';
 import { getMemberBaseFilters, getMemberFilterBuildersForInheritedRecords, useAdvancedMemberWithRegistrationsBlobUIFilterBuilders, useMemberWithRegistrationsBlobFilterBuilders } from './filter-builders/members';
@@ -19,7 +19,7 @@ import { getFilterBuildersForRecordCategories } from './filter-builders/record-c
 import { useAdvancedRegistrationWithMemberUIFilterBuilders } from './filter-builders/registrations-with-member';
 import { useGetUserAccountUIFilterBuilders } from './filter-builders/user-accounts';
 import { useGetWebshopUIFilterBuilders } from './filter-builders/webshops';
-import { getAuditLogUIFilterBuilders, getCachedOutstandingBalanceUIFilterBuilders, getCustomerUIFilterBuilder, getDiscountCodesUIFilterBuilders, getDocumentsUIFilterBuilders, getOrganizationCompanyFilterBuilders, getOrganizationUIFilterBuildersForTags, useAdminEmailFilterBuilders, useBalanceItemsUIFilterBuilders, useEmailFilterBuilders, useEmailRecipientsFilterBuilders, useEventNotificationBackendFilterBuilders, useEventUIFilterBuilders, useRegisterItemFilterBuilders } from './filterBuilders';
+import { getAuditLogUIFilterBuilders, getCachedOutstandingBalanceUIFilterBuilders, getCustomerUIFilterBuilder, getDiscountCodesUIFilterBuilders, getDocumentsUIFilterBuilders, getOrganizationCompanyFilterBuilders, getOrganizationUIFilterBuildersForTags, useAdminEmailFilterBuilders, useBalanceItemsUIFilterBuilders, useEmailFilterBuilders, useEmailRecipientsFilterBuilders, useEventNotificationBackendFilterBuilders, useEventNotificationInMemoryFilterBuilders, useEventUIFilterBuilders, useRegisterItemFilterBuilders } from './filterBuilders';
 import { GroupUIFilter, GroupUIFilterBuilder } from './GroupUIFilter';
 import { NumberFilterBuilder } from './NumberUIFilter';
 import { StringUIFilter } from './StringUIFilter';
@@ -124,6 +124,8 @@ function getAllTableBuilders(organization: Organization | null): UIFilterBuilder
                 ...useAdminEmailFilterBuilders()(),
                 ...useEventNotificationBackendFilterBuilders()(),
                 ...useEmailRecipientsFilterBuilders()(),
+                ...useCheckoutInMemoryFilterBuilders()(webshop, recordCategories),
+                ...useEventNotificationInMemoryFilterBuilders()(EventNotificationType.create({ title: 'Kampmelding', recordCategories })),
             );
             return () => null;
         },
