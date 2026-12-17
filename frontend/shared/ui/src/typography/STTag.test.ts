@@ -14,19 +14,30 @@ test('keeps the full label and hides the decorative icon from assistive technolo
     expect(container.querySelector('[data-variant]')).toBeNull();
 });
 
-test('emphasizes only the icon when a variant is set', async () => {
+test.each([
+    ['primary', '--color-primary'],
+    ['secondary', '--color-secundary'],
+    ['tertiary', '--color-tertiary'],
+    ['success', '--color-success'],
+    ['error', '--color-error'],
+    ['warning', '--color-warning'],
+] as const)('uses the %s token only for the icon', async (variant, token) => {
     const props: InstanceType<typeof STTag>['$props'] = { icon: 'clock', label: 'In behandeling' };
     const screen = render(STTag, { props });
     const dark = 'rgb(35, 38, 51)';
+    const neutral = 'rgb(122, 123, 124)';
+    const accent = 'rgb(67, 45, 205)';
     screen.container.style.setProperty('--color-dark', dark);
+    screen.container.style.setProperty('--color-gray-1', neutral);
+    screen.container.style.setProperty(token, accent);
     const icon = screen.container.querySelector('.icon.clock')!;
     const text = screen.container.querySelector('.text')!;
-    const iconColor = getComputedStyle(icon).color;
+    expect(getComputedStyle(icon).color).toBe(neutral);
     expect(getComputedStyle(text).color).toBe(dark);
 
-    await screen.rerender({ ...props, variant: 'secondary' });
+    await screen.rerender({ ...props, variant });
 
-    expect(getComputedStyle(icon).color).not.toBe(iconColor);
+    expect(getComputedStyle(icon).color).toBe(accent);
     expect(getComputedStyle(text).color).toBe(dark);
 });
 
