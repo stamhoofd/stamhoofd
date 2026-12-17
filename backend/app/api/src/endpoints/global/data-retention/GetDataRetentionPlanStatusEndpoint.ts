@@ -32,7 +32,7 @@ export class GetDataRetentionPlanStatusEndpoint extends Endpoint<Params, Query, 
         const plan = await DataRetentionPlanService.getCurrentPlan(organization?.id ?? null);
         return new Response(
             DataRetentionPlanStatus.create({
-                recalculating: plan ? DataRetentionPlanService.isRecalculating(plan.id) : false,
+                recalculating: plan ? DataRetentionPlanService.isRecalculating(plan) : false,
             }),
         );
     }

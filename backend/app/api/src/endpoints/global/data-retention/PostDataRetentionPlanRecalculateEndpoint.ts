@@ -52,7 +52,7 @@ export class PostDataRetentionPlanRecalculateEndpoint extends Endpoint<
                     statusCode: 400,
                 });
             }
-            DataRetentionPlanService.startRecalculate(plan);
+            await DataRetentionPlanService.startRecalculate(plan);
         }
         return new Response(await DataRetentionPlanService.getSummary(organizationId));
     }

@@ -321,13 +321,49 @@ describe('Endpoint.DataRetentionPlan', () => {
         expect(after.recalculatedAt).not.toBeNull();
     });
 
-    test('Recalculating again while a recalculation is running does not queue another one', async () => {
+    test('Recalculating again while a recalculation is running does not start another one', async () => {
         const plan = await createPlan();
-        DataRetentionPlanService.startRecalculate(plan);
-        DataRetentionPlanService.startRecalculate(plan);
-        expect(QueueHandler.getSize('data-retention-plan/' + plan.id)).toBe(1);
+        const spy = vi.spyOn(DataRetentionPlanService, 'recalculate');
+        try {
+            await Promise.all([
+                DataRetentionPlanService.startRecalculate(plan),
+                DataRetentionPlanService.startRecalculate(plan),
+            ]);
+            await QueueHandler.awaitAll();
+            expect(spy).toHaveBeenCalledTimes(1);
+        }
+        finally {
+            spy.mockRestore();
+        }
+        expect((await DataRetentionPlan.getByID(plan.id))!.recalculationStartedAt).toBeNull();
+    });
 
-        await QueueHandler.awaitAll();
+    test('A recalculation started on another server is reported as running, until it is an hour old', async () => {
+        const token = await initPlatformAdmin();
+        const plan = await createPlan();
+        plan.recalculationStartedAt = new Date(Date.now() - 50 * 60 * 1000);
+        await plan.save();
+
+        expect((await call(statusEndpoint, 'GET', '/data-retention/plan/status', token)).recalculating).toBe(true);
+
+        // This server does not start a second one
+        const spy = vi.spyOn(DataRetentionPlanService, 'recalculate');
+        try {
+            await call(recalculateEndpoint, 'POST', '/data-retention/plan/recalculate', token);
+            await QueueHandler.awaitAll();
+            expect(spy).not.toHaveBeenCalled();
+
+            plan.recalculationStartedAt = new Date(Date.now() - 70 * 60 * 1000);
+            await plan.save();
+            expect((await call(statusEndpoint, 'GET', '/data-retention/plan/status', token)).recalculating).toBe(false);
+
+            await call(recalculateEndpoint, 'POST', '/data-retention/plan/recalculate', token);
+            await QueueHandler.awaitAll();
+            expect(spy).toHaveBeenCalledTimes(1);
+        }
+        finally {
+            spy.mockRestore();
+        }
     });
 
     test('A plan that is being executed cannot be recalculated', async () => {

@@ -58,6 +58,12 @@ export class DataRetentionPlan extends QueryableModel {
     recalculatedAt: Date | null = null;
 
     /**
+     * Set while a recalculation runs, on whichever server started it. Stored here so every server reports the same status.
+     */
+    @column({ type: 'datetime', nullable: true })
+    recalculationStartedAt: Date | null = null;
+
+    /**
      * When the plan stopped being the current plan: after execution, or when execution is not enabled yet.
      */
     @column({ type: 'datetime', nullable: true })

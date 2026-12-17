@@ -33,6 +33,11 @@ const logger = logs.getLogger('@stamhoofd/backend');
 const RECHECK_BATCH_SIZE = 200;
 
 /**
+ * A recalculation that started longer ago is not reported anymore: its server stopped before it could clear it.
+ */
+const RECALCULATION_TIMEOUT = 60 * 60 * 1000;
+
+/**
  * Every type of data in the plan. A new type of data adds its planner here.
  */
 export async function createDataRetentionPlanners(): Promise<DataRetentionObjectPlanner[]> {
@@ -90,7 +95,7 @@ export class DataRetentionPlanService {
             executeAt: plan.executeAt,
             recordedAt: plan.recordedAt,
             recalculatedAt: plan.recalculatedAt,
-            recalculating: this.isRecalculating(plan.id),
+            recalculating: this.isRecalculating(plan, now),
             planned: await this.addAuditLogCutoffs(plan.id, await this.countPlanned(plan.id)),
             cancelled: await this.countCancelled(plan.id),
             held: await this.countHeld(plan.id),
@@ -218,8 +223,9 @@ export class DataRetentionPlanService {
         return 'data-retention-plan/' + planId;
     }
 
-    static isRecalculating(planId: string) {
-        return QueueHandler.isRunning(this.getRecalculateQueue(planId));
+    static isRecalculating(plan: DataRetentionPlan, now = new Date()) {
+        return !!plan.recalculationStartedAt
+            && plan.recalculationStartedAt.getTime() > now.getTime() - RECALCULATION_TIMEOUT;
     }
 
     /**
@@ -233,15 +239,39 @@ export class DataRetentionPlanService {
 
     /**
      * Starts recalculating in the background, so a large plan does not run into the request timeout. Does nothing
-     * when the plan is already being recalculated, or is being executed.
+     * when the plan is already being recalculated, on any server, or is being executed.
      */
-    static startRecalculate(plan: DataRetentionPlan) {
-        const queue = this.getRecalculateQueue(plan.id);
-        if (QueueHandler.isRunning(queue) || this.isExecuting(plan)) {
+    static async startRecalculate(plan: DataRetentionPlan) {
+        if (this.isExecuting(plan)) {
             return;
         }
-        QueueHandler.schedule(queue, async () => {
-            await this.recalculate(plan);
+        const startedAt = new Date();
+        startedAt.setMilliseconds(0);
+
+        // Claims the recalculation in one statement, so two servers cannot both start one
+        const { changedRows } = await SQL.update(DataRetentionPlan.table)
+            .set('recalculationStartedAt', startedAt)
+            .where('id', plan.id)
+            .where(
+                SQL.where('recalculationStartedAt', null)
+                    .or('recalculationStartedAt', '<', new Date(startedAt.getTime() - RECALCULATION_TIMEOUT)),
+            )
+            .update();
+        if (changedRows === 0) {
+            return;
+        }
+
+        QueueHandler.schedule(this.getRecalculateQueue(plan.id), async () => {
+            try {
+                await this.recalculate(plan);
+            }
+            finally {
+                await SQL.update(DataRetentionPlan.table)
+                    .set('recalculationStartedAt', null)
+                    .where('id', plan.id)
+                    .where('recalculationStartedAt', startedAt)
+                    .update();
+            }
         }).catch((e: unknown) => {
             logger.emit({
                 severityNumber: SeverityNumber.ERROR,
