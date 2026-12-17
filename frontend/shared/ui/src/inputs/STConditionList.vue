@@ -11,8 +11,12 @@
         <div v-for="row in rows()" :key="row.key" class="condition">
             <div v-if="row.connector === 'select'" class="mode">
                 <STDropdown v-model="mode" size="small" :width="layout === 'stacked' ? 'full' : 'default'" :label="modeLabel">
-                    <option value="and">{{ andLabel }}</option>
-                    <option value="or">{{ orLabel }}</option>
+                    <option value="and">
+                        {{ andLabel }}
+                    </option>
+                    <option value="or">
+                        {{ orLabel }}
+                    </option>
                 </STDropdown>
             </div>
             <span v-else-if="row.connector === 'word'" class="connector">{{ modeWord }}</span>
