@@ -15,7 +15,7 @@
                     <Checkbox :model-value="isOptionSelected(option)" @update:model-value="setOptionSelected(option, $event)" />
                 </template>
                 <h3 class="style-title-list">
-                    {{ option.name }}
+                    <FilterOptionIcon :option="option" /> {{ option.name }}
                 </h3>
             </STListItem>
         </template>
@@ -32,6 +32,7 @@ import STErrorsDefault from '../errors/STErrorsDefault.vue';
 import Checkbox from '../inputs/Checkbox.vue';
 import STList from '../layout/STList.vue';
 import STListItem from '../layout/STListItem.vue';
+import FilterOptionIcon from './components/FilterOptionIcon.vue';
 import type { MultipleChoiceUIFilterEditor } from './MultipleChoiceUIFilterTypes';
 import type { MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilterTypes';
 

@@ -22,7 +22,7 @@
                         <Checkbox :model-value="isOptionSelected(option as RelationFilterOption<T>)" @update:model-value="setOptionSelected(option as RelationFilterOption<T>, $event)" />
                     </template>
                     <h3 class="style-title-list">
-                        {{ option.name }}
+                        <FilterOptionIcon :option="option" /> {{ option.name }}
                     </h3>
                     <p v-if="option.description" class="style-description-small">
                         {{ option.description }}
@@ -49,6 +49,7 @@ import { ErrorBox } from '../errors/ErrorBox';
 import { ContextMenu, ContextMenuItem } from '../overlays/ContextMenu';
 import type { RelationFetcherSubFilterOption, RelationFilterOption, RelationUIFilterViewProperties } from './RelationFilterTypes';
 import { getRelationFilterDisplayOptions } from './relationFilterOptions';
+import FilterOptionIcon from './components/FilterOptionIcon.vue';
 import { useAnimateHeightChange } from '@stamhoofd/browser-navigation';
 
 const props = withDefaults(defineProps<RelationUIFilterViewProperties<T, ObjectType>>(), {
