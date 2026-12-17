@@ -7,6 +7,7 @@ const meta = {
     title: 'Overlays/STSheet',
     component: STSheet,
     tags: ['autodocs'],
+    argTypes: { open: { control: false }, anchor: { control: false } },
     args: { title: 'Filter', closeLabel: 'Sluiten', open: false },
     parameters: { layout: 'padded' },
     render: args => ({

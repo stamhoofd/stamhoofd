@@ -6,6 +6,7 @@ const meta = {
     title: 'Inputs/STDropdown',
     component: STDropdown,
     tags: ['autodocs'],
+    argTypes: { modelValue: { control: false } },
     args: { label: 'Volgorde', modelValue: 'Nieuwste eerst' },
     render: args => ({
         components: { STDropdown },

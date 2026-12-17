@@ -88,11 +88,11 @@ const meta = {
                     rows: rows.filter(row => !key || row[key] === name),
                 })).filter(section => section.rows.length);
             });
-            return { anchor, open, phone, args, mode, list, current, fields, columns, directions, group, groupOrder, grouped, icons, search, groups };
+            return { count: orders.length, anchor, open, phone, args, mode, list, current, fields, columns, directions, group, groupOrder, grouped, icons, search, groups };
         },
         template: `
             <STView title="Bestellingen" width="full" disable-pop disable-dismiss>
-                <template #title><STTitle>Bestellingen<template #suffix>187</template></STTitle></template>
+                <template #title><STTitle>Bestellingen<template #suffix>{{ count }}</template></STTitle></template>
                 <STSearchBar v-model="search" placeholder="Zoeken">
                     <div style="display: flex; align-items: center; gap: 12px">
                         <STFilterButton />
