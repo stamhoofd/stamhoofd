@@ -126,21 +126,37 @@ test.each([true, false])('places a context menu near the viewport edge with nati
 test('keeps an empty menu hidden and dismisses it when actions disappear', async () => {
     const actions = ref<{ id: string; label: string; icon: string }[]>([]);
     const menu = ref<InstanceType<typeof STContextMenu>>();
+    const contextual = ref(false);
     const screen = render(() => h('div', [
-        h('button', { onClick: (event: MouseEvent) => menu.value!.open(event) }, 'Meer'),
-        h(STContextMenu, { ref: menu, label: 'Acties', actions: actions.value }),
+        h('button', {
+            onClick: (event: MouseEvent) => {
+                contextual.value = actions.value.length > 0;
+                menu.value!.open(event);
+            },
+        }, 'Meer'),
+        h(STContextMenu, {
+            ref: menu,
+            label: 'Acties',
+            actions: actions.value,
+            onClose: () => {
+                contextual.value = false;
+            },
+        }),
     ]));
     const trigger = screen.getByRole('button', { name: 'Meer' });
     const panel = getPanel();
     await trigger.click();
     expect(panel.hidden).toBe(true);
+    expect(contextual.value).toBe(false);
     actions.value.push({ id: 'view', label: 'Bekijken', icon: 'eye' });
     await nextTick();
     await trigger.click();
     expect(panel.hidden).toBe(false);
+    expect(contextual.value).toBe(true);
     actions.value = [];
     await nextTick();
     expect(panel.hidden).toBe(true);
+    expect(contextual.value).toBe(false);
     await expect.element(trigger).toHaveFocus();
 });
 

@@ -191,4 +191,6 @@ The row emits the original click and contextmenu events. Prevent the native menu
 Use `actions/STIconButton.vue` for a labelled icon-only action. Call `open(event)` on
 `overlays/STContextMenu.vue` from that button or a contextmenu listener. Supply an accessible
 label and actions with stable IDs, translated labels and icons. Handle `select` by ID.
+Set the row’s actions before calling `open(event)`. Only highlight rows with actions and clear
+the highlight on `close`. An empty menu stays hidden and emits no `close` event when opened.
 The examples show fictional orders. Row actions only dismiss the menu.
