@@ -236,3 +236,16 @@ test('updates the accessible name when a responsive label disappears and returns
         await page.viewport(innerWidth, innerHeight);
     }
 });
+
+test('keeps a fallback after opening a container with separately hidden text', async () => {
+    const open = ref(false);
+    const showText = ref(false);
+    const screen = render(() => h('div', { style: { visibility: open.value ? 'visible' : 'hidden' } }, [
+        h(STCheckbox, {}, () => h('span', { style: { visibility: showText.value ? 'visible' : 'hidden' } }, 'Naam')),
+    ]));
+    await nextTick();
+    open.value = true;
+    await expect.element(screen.getByRole('checkbox', { name: 'Selecteer' })).toBeInTheDocument();
+    showText.value = true;
+    await expect.element(screen.getByRole('checkbox', { name: 'Naam' })).toBeInTheDocument();
+});

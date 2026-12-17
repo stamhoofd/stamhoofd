@@ -49,26 +49,19 @@ const slots = defineSlots<{
 const label = useTemplateRef<HTMLLabelElement>('label');
 const hasLabelText = ref(!!slots.default);
 let observer: MutationObserver | undefined;
+let visibilityObserver: MutationObserver | undefined;
 
-function containsLabelText(element: HTMLElement) {
-    // A hidden container outside the label can open without changing the label itself.
-    // Only exclude text hidden within the label, regardless of the container's layout.
-    if (!element.textContent?.trim()) {
+function containsLabelText(node: Node): boolean {
+    if (!node.textContent?.trim()) {
         return false;
     }
-    const labelVisible = getComputedStyle(element).visibility === 'visible';
-
-    function hasText(node: Node): boolean {
-        if (node.nodeType === Node.TEXT_NODE) {
-            return !!node.textContent?.trim();
-        }
-        if (!(node instanceof Element) || !node.textContent?.trim() || node.getAttribute('aria-hidden') === 'true') {
-            return false;
-        }
-        const style = getComputedStyle(node);
-        return style.display !== 'none' && (!labelVisible || style.visibility === 'visible') && Array.from(node.childNodes).some(hasText);
+    if (node.nodeType === Node.TEXT_NODE) {
+        return !!node.parentElement && getComputedStyle(node.parentElement).visibility === 'visible';
     }
-    return hasText(element);
+    return node instanceof Element
+        && node.getAttribute('aria-hidden') !== 'true'
+        && getComputedStyle(node).display !== 'none'
+        && Array.from(node.childNodes).some(containsLabelText);
 }
 
 function getLabel() {
@@ -77,8 +70,20 @@ function getLabel() {
 
 function updateLabel() {
     const outer = getLabel();
-    if (outer) {
-        hasLabelText.value = containsLabelText(outer);
+    if (!outer) {
+        return;
+    }
+    hasLabelText.value = containsLabelText(outer);
+
+    // Inherited visibility can change without a mutation inside the label.
+    if (getComputedStyle(outer).visibility === 'visible') {
+        visibilityObserver?.disconnect();
+        visibilityObserver = undefined;
+    } else if (!visibilityObserver) {
+        visibilityObserver = new MutationObserver(updateLabel);
+        for (let parent = outer.parentElement; parent; parent = parent.parentElement) {
+            visibilityObserver.observe(parent, { attributeFilter: ['class', 'style', 'hidden'] });
+        }
     }
 }
 
@@ -102,6 +107,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
     window.removeEventListener('resize', updateLabel);
     observer?.disconnect();
+    visibilityObserver?.disconnect();
 });
 
 async function handleChange(event: Event) {
