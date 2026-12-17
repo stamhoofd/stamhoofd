@@ -15,6 +15,7 @@ test('labels the select, emits the chosen value and supports disabling', async (
     await expect.element(select).toHaveValue('Datum');
     await select.selectOptions('Naam');
     expect(update).toHaveBeenCalledWith('Naam');
+    await expect.element(select).toHaveValue('Datum');
     await screen.rerender({ disabled: true });
     await expect.element(select).toBeDisabled();
 });

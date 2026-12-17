@@ -2,7 +2,7 @@
     <div class="st-dropdown">
         <label :for="id">{{ label }}</label>
         <div class="input-icon-container right icon arrow-down-small gray">
-            <select :id="id" v-model="model" class="input" :disabled="disabled">
+            <select :id="id" v-model="model" class="input" :disabled="disabled" @change="syncSelection">
                 <slot />
             </select>
         </div>
@@ -10,7 +10,7 @@
 </template>
 
 <script lang="ts" setup>
-import { useId } from 'vue';
+import { nextTick, useId } from 'vue';
 
 defineProps<{
     label: string;
@@ -24,6 +24,15 @@ defineSlots<{
 
 const id = useId();
 const model = defineModel<string>({ required: true });
+
+async function syncSelection(event: Event) {
+    const select = event.currentTarget as HTMLSelectElement;
+    // The parent can reject a change after the browser has selected the option.
+    await nextTick();
+    if (select.value !== model.value) {
+        select.value = model.value;
+    }
+}
 </script>
 
 <style lang="scss" scoped>

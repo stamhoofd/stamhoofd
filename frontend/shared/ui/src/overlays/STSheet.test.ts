@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
@@ -60,14 +60,15 @@ test('anchors to the trigger and only dismisses outside the sheet', async () => 
         window.dispatchEvent(new Event('resize'));
         expect(dialog.getBoundingClientRect().right).toBeCloseTo(anchor.getBoundingClientRect().right);
         expect(dialog.getBoundingClientRect().top).toBeCloseTo(anchor.getBoundingClientRect().bottom + 6);
+        await userEvent.dragAndDrop(screen.getByText('Inhoud'), screen.getByRole('dialog'), { targetPosition: { x: -20, y: 10 } });
+        expect(open.value).toBe(true);
         await screen.getByText('Inhoud').click();
         expect(open.value).toBe(true);
         // The intended target is the backdrop outside the dialog box.
         await userEvent.click(dialog, { position: { x: -20, y: 10 } });
         expect(open.value).toBe(false);
         expect(document.activeElement).toBe(anchor);
-    }
-    finally {
+    } finally {
         anchor.remove();
         await page.viewport(innerWidth, innerHeight);
     }
@@ -91,8 +92,7 @@ test('fills the phone even in landscape with short content', async () => {
             content.style.removeProperty('--safe-' + side);
         }
         expect(getComputedStyle(dialog, '::backdrop').backgroundColor).toBe('rgba(0, 0, 0, 0.25)');
-    }
-    finally {
+    } finally {
         await page.viewport(innerWidth, innerHeight);
     }
 });
@@ -144,9 +144,20 @@ test('keeps a tall sheet in the viewport and scrolls to the last control', async
         expect(last.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(rect.bottom);
         await last.click();
         expect(reached.value).toBe(true);
-    }
-    finally {
+    } finally {
         anchor.remove();
         await page.viewport(innerWidth, innerHeight);
     }
+});
+
+test('restores the modal when the parent rejects a native form dismissal', async () => {
+    const update = vi.fn();
+    const screen = render(STSheet, {
+        props: { 'open': false, 'title': 'Keuze', 'closeLabel': 'Sluiten', 'onUpdate:open': update },
+        slots: { default: () => h('form', { method: 'dialog' }, h('button', 'Klaar')) },
+    });
+    await screen.rerender({ open: true });
+    await screen.getByRole('button', { name: 'Klaar' }).click();
+    await expect.poll(() => update.mock.calls).toEqual([[false]]);
+    await expect.element(screen.getByRole('dialog')).toBeVisible();
 });

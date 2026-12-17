@@ -1,8 +1,12 @@
 <template>
-    <dialog ref="dialog" class="st-sheet" :class="{ phone }" @close="syncClose" :aria-label="title" @cancel.prevent="open = false" @click.self="dismiss">
+    <dialog ref="dialog" class="st-sheet" :class="{ phone }" :aria-label="title" @close="syncClose" @cancel.prevent="open = false" @pointerdown.capture="startedOutside = outside($event)" @click.self="dismiss">
         <div class="content">
-            <button type="button" class="button sheet-close" :class="phone ? 'text' : 'icon close'" :aria-label="closeLabel" @click="open = false">{{ phone ? closeLabel : null }}</button>
-            <div class="heading"><STTitle>{{ title }}</STTitle></div>
+            <button type="button" class="button sheet-close" :class="phone ? 'text' : 'icon close'" :aria-label="closeLabel" @click="open = false">
+                {{ phone ? closeLabel : null }}
+            </button>
+            <div class="heading">
+                <STTitle>{{ title }}</STTitle>
+            </div>
             <slot />
         </div>
     </dialog>
@@ -10,7 +14,7 @@
 
 <script setup lang="ts">
 import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
-import { useTemplateRef, watchPostEffect } from 'vue';
+import { nextTick, useTemplateRef, watchPostEffect } from 'vue';
 import STTitle from '#typography/STTitle.vue';
 
 const props = defineProps<{
@@ -57,16 +61,26 @@ watchPostEffect((cleanup) => {
     });
 });
 
-function syncClose() {
+async function syncClose() {
     // A native dialog form can close the sheet without going through v-model.
     if (open.value && dialog.value && !dialog.value.open) {
         open.value = false;
+        await nextTick();
+        if (open.value && dialog.value && !dialog.value.open) {
+            dialog.value.showModal();
+        }
     }
 }
 
-function dismiss(event: MouseEvent) {
+const startedOutside = false;
+
+function outside(event: MouseEvent) {
     const rect = dialog.value!.getBoundingClientRect();
-    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
+    return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
+}
+
+function dismiss(event: MouseEvent) {
+    if (startedOutside && outside(event)) {
         open.value = false;
     }
 }
