@@ -3,6 +3,12 @@ import type { CliContext } from './create-context.js';
 import { buildPorts } from './ports.js';
 
 describe('buildPorts', () => {
+    it.each([12220, 13000])('keeps room for browser port retries with offset %i', (offset) => {
+        const instance = context();
+        instance.instance.portOffset = offset;
+        expect(buildPorts(instance).browserTest).toBe(53315);
+    });
+
     it('allocates distinct debugger ports in the instance port range', () => {
         const instance = context();
         instance.instance.portOffset = 1200;

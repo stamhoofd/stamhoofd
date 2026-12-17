@@ -389,7 +389,11 @@ export async function runUnitTests(
             if (verbose && options.jsonReport === undefined) args.push('--reporter=default');
             await runValidation(context, `Tests: ${pkg.name}`, args, {
                 cwd: path.join(context.rootDir, pkg.path),
-                env: { CI: options.ci ? 'true' : undefined, DB_PORT: dbPort },
+                env: {
+                    CI: options.ci ? 'true' : undefined,
+                    DB_PORT: dbPort,
+                    STAMHOOFD_BROWSER_TEST_PORT: String(buildPorts(context).browserTest),
+                },
                 tests: true,
             });
         }

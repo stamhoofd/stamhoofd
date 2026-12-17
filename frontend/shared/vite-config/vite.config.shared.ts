@@ -198,6 +198,11 @@ export async function buildConfig(options: { name: FrontendApp.WebApp | Frontend
             globals: true,
             setupFiles: ['vitest-browser-vue', resolve(frontendDir, './tests/vitest.setup.ts')],
             browser: {
+                // Worktrees can share an offset. Let Vite try the next port in that case.
+                api: {
+                    port: Number(process.env.STAMHOOFD_BROWSER_TEST_PORT) || 63315,
+                    strictPort: false,
+                },
                 provider: playwright({
                     actionTimeout: 5_000,
                 }),

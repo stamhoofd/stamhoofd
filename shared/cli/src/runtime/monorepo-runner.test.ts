@@ -39,6 +39,29 @@ describe('shared build orchestration', () => {
         vi.resetAllMocks();
     });
 
+    it.each([0, 1200, 5000])(
+        'assigns the browser test server an instance port for offset %i',
+        async (portOffset) => {
+            await runUnitTests(
+                { ...context, instance: { ...context.instance, portOffset } },
+                {
+                    packages: unitTestPackages.filter((pkg) => pkg.name === 'components'),
+                    skipBuild: true,
+                },
+            );
+
+            expect(run).toHaveBeenCalledWith(
+                'pnpm',
+                expect.any(Array),
+                expect.objectContaining({
+                    env: expect.objectContaining({
+                        STAMHOOFD_BROWSER_TEST_PORT: String(53315 + portOffset),
+                    }),
+                }),
+            );
+        },
+    );
+
     it('uses the canonical shared build command once', async () => {
         await buildShared(context);
 
