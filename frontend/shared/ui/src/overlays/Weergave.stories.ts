@@ -23,12 +23,12 @@ const WeergaveDropdown = {
     inheritAttrs: false,
     props: { label: { type: String, required: true } },
     template: `
-        <div style="min-width: 0">
+        <label style="min-width: 0">
             <span style="display: block; font-size: 14px; font-weight: 600; line-height: 20px; margin-bottom: 6px">{{ label }}</span>
             <STDropdown v-bind="$attrs" :label="label" width="full">
                 <slot />
             </STDropdown>
-        </div>
+        </label>
     `,
 };
 
@@ -99,6 +99,7 @@ const meta = {
             const groupOrder = ref('0');
             const grouped = computed(() => list.value && !!group.value);
             const search = ref('');
+            const selected = reactive<Record<string, boolean>>({});
             const matches = computed(() => orders.filter(row => row.Naam.toLowerCase().includes(search.value.toLowerCase())));
             const count = computed(() => matches.value.length);
             const groups = computed(() => {
@@ -121,7 +122,7 @@ const meta = {
                     rows: rows.filter(row => !key || row[key] === name),
                 })).filter(section => section.rows.length);
             });
-            return { count, anchor, open, phone, args, mode, list, current, fields, tagFields, columns, visibleColumns, directions, group, groupOrder, grouped, statusStyles, icons, search, groups };
+            return { count, anchor, open, phone, args, mode, list, current, fields, tagFields, columns, visibleColumns, directions, group, groupOrder, grouped, statusStyles, icons, search, selected, groups };
         },
         template: `
             <STView title="Bestellingen" width="full" disable-pop disable-dismiss>
@@ -138,7 +139,7 @@ const meta = {
                         v-bind="group === 'Status' ? statusStyles[section.name] : {}" />
                     <STList v-if="list">
                         <STListItem v-for="row in section.rows" :key="row['#']">
-                            <template v-if="!phone" #left><STCheckbox :aria-label="row.Naam" /></template>
+                            <template v-if="!phone" #left><STCheckbox v-model="selected[row['#']]" :aria-label="row.Naam" /></template>
                             <STListItemSummary :title="row.Naam" :suffix="'#' + row['#']" :value="current.visible.Totaal ? row.Totaal : ''">
                                 <template v-if="current.visible['Te betalen'] && row['Te betalen']" #right>
                                     <STListItemDetail icon="warning" variant="warning" :label="row['Te betalen']" />
@@ -217,6 +218,8 @@ export const EigenVoorkeuren: Story = {
         const rowOrder = () => canvas.getByRole('combobox', { name: 'Volgorde rijen' });
 
         await open();
+        await userEvent.click(canvas.getByText('Groeperen op'));
+        await expect(group()).toHaveFocus();
         await userEvent.selectOptions(group(), 'Status');
         await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Volgorde groepen' }), '1');
         await userEvent.selectOptions(rowOrder(), '1');
@@ -263,6 +266,7 @@ export const EigenVoorkeuren: Story = {
 
         const search = canvas.getByRole('searchbox', { name: 'Zoeken' });
         const title = canvas.getByRole('heading', { level: 1, name: /Bestellingen.*7/ });
+        await userEvent.click(field('An Lambrechts'));
         await userEvent.type(search, 'Tom');
         await expect(title).toHaveTextContent(/Bestellingen\s*1$/);
         await expect(canvas.getAllByRole('article')).toHaveLength(1);
@@ -271,5 +275,6 @@ export const EigenVoorkeuren: Story = {
         await expect(canvas.queryByRole('article')).toBeNull();
         await userEvent.clear(search);
         await expect(title).toHaveTextContent(/Bestellingen\s*7$/);
+        await expect(field('An Lambrechts')).toBeChecked();
     },
 };
