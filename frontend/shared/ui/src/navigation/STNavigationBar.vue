@@ -2,13 +2,13 @@
     <header class="st-navigation-bar-container" :class="{collapsed: collaped, negative: !!($slots.default && isValidVnodes($slots.default())), scrolled, 'safe-area-only': safeAreaOnly}">
         <div v-if="!hasLeft && !hasRight && !popup && !safeAreaOnly" class="st-navigation-bar-background" :class="{ scrolled, large }" :style="{height: heightPx}">
             <div ref="inherited-header" class="inherited-header">
-                <InheritComponent name="tabbar-replacement" />
+                <STInheritComponent name="tabbar-replacement" />
             </div>
         </div>
         <div class="st-navigation-bar" :class="{ scrolled, large, 'show-title': showTitle, negative: !!($slots.default && isValidVnodes($slots.default())), 'safe-area-only': safeAreaOnly}">
             <div v-if="!safeAreaOnly" ref="bar" class="header" :class="{ large, 'show-title': showTitle}" :style="{'grid-template-columns': templateColumns}">
                 <div v-if="hasLeft || hasRight" class="left">
-                    <BackButton v-if="canPop && !disablePop" data-testid="close-button" @click="pop()" />
+                    <STBackButton v-if="canPop && !disablePop" data-testid="close-button" @click="pop()" />
                     <button v-else-if="canDismiss && !disableDismiss && isAndroid" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
                     <slot name="left" />
                 </div>
@@ -43,8 +43,8 @@ import { Comment, computed, Fragment, getCurrentInstance, inject, isVNode, onAct
 
 import { useElementSize } from '#hooks/useElementSize.ts';
 import { useParentElement } from '#hooks/useParentElement.ts';
-import InheritComponent from '../containers/InheritComponent.vue';
-import BackButton from './BackButton.vue';
+import STInheritComponent from '../containers/STInheritComponent.vue';
+import STBackButton from './STBackButton.vue';
 
 const slots = useSlots();
 const popup = usePopup();

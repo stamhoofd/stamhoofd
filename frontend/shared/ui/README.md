@@ -3,6 +3,9 @@
 The Stamhoofd design system: presentational Vue components for building views. A view should consist
 (almost) only of these components, instead of HTML elements with style classes.
 
+Read [Building UI with the design system](../../../contributing/frontend/design-system.md) for when a component
+belongs here, the order to add components in, the process for new components, and the legacy patterns to avoid.
+
 Run the Storybook to browse the components:
 
 ```bash
@@ -28,21 +31,20 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
   include its `vue.d.ts`. Keep the translate
   function named `$t` (`const $t = useTranslate()`) and call it in the script, so the translation tooling
   still finds the keys: `const label = $t('%KC')`.
-- **`ST` prefix.** Every component starts with `ST` (`STView`, `STTitle`), like the existing ones, so names
-  never collide with HTML elements and are easy to recognise in templates.
+- **`ST` prefix.** Every component starts with `ST` (`STView`, `STTitle`), and `src/conventions.test.ts` enforces it.
+  New components in other packages never use the prefix, but some older components in `@stamhoofd/components`
+  still do until they move or are renamed.
 - **No barrel file.** Import each component from its own path:
   `import STView from '@stamhoofd/ui/layout/STView.vue'`.
-- **Same DOM as before.** A component renders the markup and classes that views used before, so the
+- **Same DOM as before.** A component that replaces existing markup renders the same markup and classes, so the
   styling in `@stamhoofd/scss` keeps working and migrating a view does not change how it looks.
-- **Typed API.** Use `defineProps`, `defineModel` and `defineSlots` with a short doc comment on every prop
-  and slot that is not obvious. Storybook shows them in the docs tab.
-- **Every component has a story** (`*.stories.ts` next to the component) with the common variants, and
-  a test (`*.test.ts`) for behaviour that is not only styling. `STNavigationBar` moved here without changes and gets
-  a test when someone next works on it. Use `setTestDevice()` from `tests/environment.ts` to test another platform.
-- **Accessible by default.** Use semantic elements, `aria-label` on icon-only buttons and keep the
-  accessibility panel in Storybook free of violations.
+- **Stories and tests.** Every component has a story (`*.stories.ts` next to the component) and a test
+  (`*.test.ts`) for behaviour that is not only styling. `STNavigationBar` moved here without changes and gets a test
+  when someone next works on it. Use `setTestDevice()` from `tests/environment.ts` to test another platform.
 - **Translations.** Default texts use existing translation keys. Props that are visible text accept already
   translated strings.
+- Follow the [best practices](../../../contributing/frontend/design-system.md#best-practices) for the API, styling
+  and accessibility of components.
 
 ## Components
 
@@ -52,6 +54,8 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `layout/STList.vue`, `layout/STListItem.vue` | moved from `@stamhoofd/components`                                                            |
 | `navigation/STNavigationBar.vue`             | moved from `@stamhoofd/components`                                                            |
 | `navigation/STToolbar.vue`                   | moved from `@stamhoofd/components`                                                            |
+| `navigation/STBackButton.vue`                | `BackButton`, moved from `@stamhoofd/components`                                              |
+| `containers/STInheritComponent.vue`          | `InheritComponent`, moved from `@stamhoofd/components`                                        |
 | `typography/STTitle.vue`                     | `<h1>`, `<h2>`, `<aside class="style-title-prefix">`, `.title-suffix`, `h2.style-with-button` |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                     |
 | `inputs/STFilterButton.vue`                  | the filter button next to a search field                                                      |

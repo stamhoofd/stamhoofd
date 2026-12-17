@@ -1,14 +1,14 @@
 # View building blocks (inline components and classes)
 
-> You should rarely write custom CSS. Consult other reference views in the code before writing custom css - you might be missing some existing classes, helpers or components.
+> Legacy: this page documents the classes and inline components that views used before the [design system (@stamhoofd/ui)](../../frontend/shared/ui/README.md). New UI uses its components, such as `STView`, `STTitle` and `STSearchBar`. Changes to existing views follow [Building UI](design-system.md#building-ui).
 
 Also check out [View API’s](view-apis.md)
-
-New views use the components of the [design system (@stamhoofd/ui)](../../frontend/shared/ui/README.md) where one exists, such as `STView`, `STTitle` and `STSearchBar`. Browse them in its Storybook.
 
 ---
 
 ## STView
+
+> New views use the `STView` component of `@stamhoofd/ui` instead of this markup.
 
 .st-view class is used for all views. It sets the most important styles for displaying the view like scrolling and padding. Views won’t work without this class.
 
@@ -80,6 +80,8 @@ The `#actions` slot is shown below the preview, only while the preview has its o
 
 ## STNavigationBar
 
+> `STNavigationBar` lives in `@stamhoofd/ui` (`@stamhoofd/ui/navigation/STNavigationBar.vue`). In new views, `STView` adds it for you.
+
 This is the bar at the top of all views. Normally every view has this bar. The navigation bar automatically adds a back and close button depending on how and where the view is displayed.
 
 **Disable pop or dismiss buttons**
@@ -109,6 +111,8 @@ You can add buttons in the #right slot. The `navigation` class should be added t
 ---
 
 ## STList and STListItem
+
+> `STList` and `STListItem` live in `@stamhoofd/ui` (`@stamhoofd/ui/layout/STList.vue`).
 
 _Please also read source at `frontend/shared/components/src/layout`_
 
