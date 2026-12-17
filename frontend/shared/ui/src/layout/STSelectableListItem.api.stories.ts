@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { useArgs } from 'storybook/preview-api';
+import { expect, fireEvent, waitFor, within } from 'storybook/test';
 import STListItemSummary from './STListItemSummary.vue';
 import STSelectableListItem from './STSelectableListItem.vue';
 
@@ -27,7 +28,7 @@ const meta = {
             components: { STSelectableListItem, STListItemSummary },
             setup: () => ({ args, updateArgs }),
             template: `
-                <STSelectableListItem v-bind="args" @update:selected="updateArgs({ selected: $event })">
+                <STSelectableListItem v-bind="args" @update:selected="updateArgs({ selected: $event })" @range="updateArgs({ selected: !args.selected })">
                     <STListItemSummary title="Lotte Peeters" suffix="#1047" value="€ 42,00" />
                 </STSelectableListItem>
             `,
@@ -40,3 +41,17 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 export const Contextual: Story = { args: { contextual: true } };
+
+export const SingleRange: Story = {
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        const box = canvas.getByRole('checkbox') as HTMLInputElement;
+        const initial = box.checked;
+        for (const checked of [!initial, initial]) {
+            await fireEvent.click(canvas.getByRole('checkbox'), { shiftKey: true });
+            await waitFor(async () => {
+                await expect((canvas.getByRole('checkbox') as HTMLInputElement).checked).toBe(checked);
+            }, { timeout: 5000 });
+        }
+    },
+};
