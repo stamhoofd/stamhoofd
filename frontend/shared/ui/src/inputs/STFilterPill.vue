@@ -1,0 +1,323 @@
+<template>
+    <span
+        class="st-filter-pill"
+        :data-size="size"
+        :data-width="width"
+        :data-readonly="readonly ? '' : undefined"
+    >
+        <component
+            :is="segmentTag"
+            v-if="name"
+            v-bind="segmentAttributes('name')"
+            class="segment name-segment"
+            @click="select('name', $event)"
+        >
+            <STIcon v-if="icon" class="pill-icon" :name="icon" />
+            <span class="text" :title="fullName">
+                <span v-if="namePrefix" class="muted">{{ namePrefix }} › </span>{{ name }}
+            </span>
+        </component>
+
+        <component
+            :is="segmentTag"
+            v-if="operator && !conditions"
+            v-bind="segmentAttributes('operator')"
+            class="segment operator-segment"
+            @click="select('operator', $event)"
+        >
+            <span class="text">{{ operator }}</span>
+        </component>
+
+        <component
+            :is="segmentTag"
+            v-if="value || conditions"
+            v-bind="segmentAttributes('value')"
+            class="segment value-segment"
+            @click="select('value', $event)"
+        >
+            <span v-if="!conditions && $slots['value-prefix']" class="value-prefix">
+                <slot name="value-prefix" />
+            </span>
+            <span class="text" :title="fullValue">
+                <template v-if="conditions">
+                    <span v-for="(token, index) in conditionTokens" :key="index" :class="{ muted: token.muted }">{{ token.text }}</span>
+                </template>
+                <template v-else>{{ value }}</template>
+            </span>
+        </component>
+
+        <button
+            v-if="!readonly"
+            type="button"
+            class="segment remove-segment"
+            :aria-label="removeLabel"
+            @click="emit('remove', $event)"
+        >
+            <STIcon class="pill-icon" name="close" />
+        </button>
+    </span>
+</template>
+
+<script lang="ts">
+/** One condition in the text of a relation or group pill. Name and value are dark, the operator is gray. */
+export type STFilterPillCondition = {
+    name: string;
+    operator?: string;
+    value?: string;
+};
+
+/** A part of the pill with its own click zone. A relation or group pill uses `value` for its conditions. */
+export type STFilterPillSegment = 'name' | 'operator' | 'value';
+</script>
+
+<script setup lang="ts">
+import { useTranslate } from '@stamhoofd/web-environment/Translate';
+import { computed } from 'vue';
+import STIcon from '../typography/STIcon.vue';
+
+const props = withDefaults(defineProps<{
+    /** Gray icon of the filter, before the name. */
+    icon?: string;
+    /** Name of the filter. Omit for a filter group, which shows only its conditions. */
+    name?: string;
+    /** Gray text before the name, such as the questionnaire of a question: “Medische fiche › Allergieën”. */
+    namePrefix?: string;
+    /** Short operator, such as “is” or “≥”. */
+    operator?: string;
+    /** Value text. With more than two values, pass a count such as “4 groepen”. */
+    value?: string;
+    /** Conditions of a relation or group pill, shown as one text instead of the operator and value. */
+    conditions?: STFilterPillCondition[];
+    /** Gray word between the conditions, such as “en” or “of”. */
+    connector?: string;
+    /** The part whose popover is open. It stays light gray while open. */
+    open?: STFilterPillSegment | null;
+    /** Small (24 px, read-only lists), medium (28 px, the default, below a search bar) or large (40 px, on a phone). */
+    size?: 'small' | 'medium' | 'large';
+    /** Auto (as wide as the content) or full (the width of the parent, the value fills the space). */
+    width?: 'auto' | 'full';
+    /** Shows the pill as text only: no click zones and no remove button. */
+    readonly?: boolean;
+}>(), {
+    icon: undefined,
+    name: undefined,
+    namePrefix: undefined,
+    operator: undefined,
+    value: undefined,
+    conditions: undefined,
+    connector: undefined,
+    open: null,
+    size: 'medium',
+    width: 'auto',
+    readonly: false,
+});
+
+const emit = defineEmits<{
+    /** A part of the pill was clicked. Open its popover below the clicked element (`event.currentTarget`). */
+    click: [segment: STFilterPillSegment, event: MouseEvent];
+    /** The remove button was clicked. */
+    remove: [event: MouseEvent];
+}>();
+
+defineSlots<{
+    /** Icons or thumbnails of the values, before the value text. Icons inherit the size of the pill and sit 2 px apart. */
+    'value-prefix'?(): any;
+}>();
+
+const $t = useTranslate();
+const removeLabel = $t('Filter verwijderen');
+
+const segmentTag = computed(() => props.readonly ? 'span' : 'button');
+
+function segmentAttributes(segment: STFilterPillSegment) {
+    if (props.readonly) {
+        return {};
+    }
+    return {
+        'type': 'button',
+        'aria-expanded': props.open === segment,
+    };
+}
+
+function select(segment: STFilterPillSegment, event: MouseEvent) {
+    if (props.readonly) {
+        return;
+    }
+    emit('click', segment, event);
+}
+
+const fullName = computed(() => props.namePrefix ? `${props.namePrefix} › ${props.name}` : props.name);
+
+const conditionTokens = computed(() => {
+    const tokens: { text: string; muted: boolean }[] = [];
+    for (const condition of props.conditions ?? []) {
+        if (tokens.length && props.connector) {
+            tokens.push({ text: ` ${props.connector}`, muted: true });
+        }
+        tokens.push({ text: (tokens.length ? ' ' : '') + condition.name, muted: false });
+        if (condition.operator) {
+            tokens.push({ text: ` ${condition.operator}`, muted: true });
+        }
+        if (condition.value) {
+            tokens.push({ text: ` ${condition.value}`, muted: false });
+        }
+    }
+    return tokens;
+});
+
+const fullValue = computed(() => props.conditions ? conditionTokens.value.map(token => token.text).join('') : props.value);
+</script>
+
+<style lang="scss" scoped>
+@use '@stamhoofd/scss/base/variables' as *;
+
+.st-filter-pill {
+    --pill-height: 28px;
+    --pill-padding: 8px;
+    --pill-icon-size: 16px;
+
+    display: inline-flex;
+    box-sizing: border-box;
+    align-items: stretch;
+    max-width: 100%;
+    height: var(--pill-height);
+    border: 1px solid $color-border;
+    border-radius: 6px;
+    overflow: hidden;
+    background: $color-background;
+    color: $color-dark;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 18px;
+    vertical-align: middle;
+
+    &[data-size='small'] {
+        --pill-height: 24px;
+        --pill-padding: 7px;
+        --pill-icon-size: 14px;
+        border-radius: 5px;
+        font-size: 13px;
+        line-height: 16px;
+    }
+
+    &[data-size='large'] {
+        --pill-height: 40px;
+        --pill-padding: 12px;
+        --pill-icon-size: 18px;
+        border-radius: 8px;
+        font-size: 15px;
+        line-height: 20px;
+    }
+
+    &[data-width='full'] {
+        display: flex;
+        width: 100%;
+    }
+}
+
+.segment {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    min-width: 0;
+    margin: 0;
+    padding: 0 var(--pill-padding);
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+
+    & + .segment {
+        border-left: 1px solid $color-border;
+    }
+}
+
+button.segment {
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+
+    &:hover,
+    &[aria-expanded='true'] {
+        background: $color-background-shade;
+    }
+
+    &:active {
+        background: $color-background-shade-darker;
+    }
+
+    &:focus-visible {
+        outline: none;
+        box-shadow: inset 0 0 0 2px $color-primary;
+    }
+}
+
+// The name gives up its space first, then the value
+.name-segment {
+    flex-shrink: 4;
+
+    > .text {
+        max-width: 240px;
+    }
+}
+
+.value-segment {
+    flex-shrink: 1;
+
+    > .text {
+        max-width: 320px;
+    }
+}
+
+.operator-segment {
+    color: $color-gray-4;
+}
+
+.text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.muted {
+    color: $color-gray-1;
+}
+
+.pill-icon {
+    --st-icon-size: var(--pill-icon-size);
+    color: $color-gray-1;
+}
+
+.value-prefix {
+    --st-icon-size: var(--pill-icon-size);
+    display: inline-flex;
+    color: $color-gray-1;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+}
+
+.remove-segment {
+    justify-content: center;
+    width: var(--pill-height);
+    padding: 0;
+}
+
+.st-filter-pill[data-width='full'] {
+    .value-segment {
+        flex-grow: 1;
+
+        > .text {
+            max-width: none;
+        }
+    }
+
+    .name-segment > .text {
+        max-width: none;
+    }
+}
+</style>

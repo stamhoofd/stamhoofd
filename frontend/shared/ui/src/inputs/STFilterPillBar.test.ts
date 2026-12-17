@@ -1,0 +1,68 @@
+import '@stamhoofd/scss/components/icons.scss';
+import 'virtual:vite-svg-2-webfont.css';
+import { expect, test, vi } from 'vitest';
+import { render } from 'vitest-browser-vue';
+import { h } from 'vue';
+import STFilterPill from './STFilterPill.vue';
+import STFilterPillBar from './STFilterPillBar.vue';
+
+function renderBar(count: number, width: number, listeners: { onAdd?: () => void; onClear?: () => void } = {}) {
+    return render(() => h('div', { style: `width: ${width}px` }, [
+        h(STFilterPillBar, listeners, () => Array.from({ length: count }, (_, index) => h(STFilterPill, {
+            icon: 'group',
+            name: `Leeftijdsgroep ${index + 1}`,
+            operator: 'is',
+            value: 'Welpen',
+        }))),
+    ]));
+}
+
+function parts(container: HTMLElement) {
+    return {
+        pills: [...container.querySelectorAll('.st-filter-pill')].map(pill => pill.getBoundingClientRect()),
+        add: container.querySelector('.add-button')!.getBoundingClientRect(),
+        clear: container.querySelector('.clear-button')!.getBoundingClientRect(),
+        bar: container.querySelector('.st-filter-pill-bar')!.getBoundingClientRect(),
+    };
+}
+
+test('emits add and clear with the clicked button', () => {
+    const onAdd = vi.fn();
+    const onClear = vi.fn();
+    const { container } = renderBar(1, 800, { onAdd, onClear });
+    const add = container.querySelector<HTMLElement>('.add-button')!;
+    const clear = container.querySelector<HTMLElement>('.clear-button')!;
+
+    add.click();
+    expect(onAdd).toHaveBeenCalledOnce();
+    expect(onClear).not.toHaveBeenCalled();
+
+    clear.click();
+    expect(onClear).toHaveBeenCalledOnce();
+    expect(add.getAttribute('aria-label')).toBeTruthy();
+    expect(clear.textContent!.trim()).toBe('Wissen');
+});
+
+test('puts the add button after the last pill and “Wissen” at the end of the line, vertically centered', () => {
+    const { container } = renderBar(2, 900);
+    const { pills, add, clear, bar } = parts(container);
+    const center = (rect: DOMRect) => rect.top + rect.height / 2;
+
+    expect(pills[1].top).toBe(pills[0].top);
+    expect(add.left).toBe(pills[1].right + 6);
+    expect(clear.right).toBe(bar.right);
+    expect(center(add)).toBe(center(pills[1]));
+    expect(center(clear)).toBe(center(pills[1]));
+});
+
+test('wraps pills to the next line and keeps “Wissen” on the last line', () => {
+    const { container } = renderBar(5, 500);
+    const { pills, add, clear, bar } = parts(container);
+    const last = pills[pills.length - 1];
+
+    expect(last.top).toBeGreaterThan(pills[0].top);
+    expect(pills.every(pill => pill.right <= bar.right)).toBe(true);
+    expect(add.top).toBe(last.top);
+    expect(clear.top).toBe(last.top);
+    expect(clear.right).toBe(bar.right);
+});

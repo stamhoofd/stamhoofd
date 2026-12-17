@@ -1,0 +1,158 @@
+import '@stamhoofd/scss/components/icons.scss';
+import 'virtual:vite-svg-2-webfont.css';
+import { expect, test, vi } from 'vitest';
+import { render } from 'vitest-browser-vue';
+import { h } from 'vue';
+import STIcon from '../typography/STIcon.vue';
+import STFilterPill from './STFilterPill.vue';
+
+type PillProps = InstanceType<typeof STFilterPill>['$props'];
+
+const ageGroup: PillProps = { icon: 'group', name: 'Leeftijdsgroep', operator: 'is', value: 'Kapoenen, Welpen' };
+
+function segments(container: HTMLElement) {
+    return [...container.querySelectorAll<HTMLElement>('.segment')];
+}
+
+test('gives the name, operator, value and remove button their own click zone', async () => {
+    const targets: (EventTarget | null)[] = [];
+    const onClick = vi.fn((_segment: string, event: MouseEvent) => targets.push(event.currentTarget));
+    const onRemove = vi.fn();
+    const { container } = render(STFilterPill, { props: { ...ageGroup, onClick, onRemove } });
+    const [name, operator, value, remove] = segments(container);
+
+    expect(segments(container).map(segment => segment.tagName)).toEqual(['BUTTON', 'BUTTON', 'BUTTON', 'BUTTON']);
+    expect(segments(container).map(segment => segment.textContent!.trim())).toEqual(['Leeftijdsgroep', 'is', 'Kapoenen, Welpen', '']);
+
+    name.click();
+    operator.click();
+    value.click();
+    expect(onClick.mock.calls.map(call => call[0])).toEqual(['name', 'operator', 'value']);
+    expect(targets).toEqual([name, operator, value]);
+    expect(onRemove).not.toHaveBeenCalled();
+
+    remove.click();
+    expect(onRemove).toHaveBeenCalledOnce();
+    expect(onClick).toHaveBeenCalledTimes(3);
+});
+
+test('labels the remove button and hides the icons from assistive technology', () => {
+    const { container } = render(STFilterPill, { props: ageGroup });
+    const remove = container.querySelector('.remove-segment')!;
+
+    expect(remove.getAttribute('aria-label')).toBeTruthy();
+    expect([...container.querySelectorAll('.icon')].every(icon => icon.getAttribute('aria-hidden') === 'true')).toBe(true);
+});
+
+test('marks the open part as expanded and keeps it light gray', async () => {
+    const screen = render(STFilterPill, { props: ageGroup });
+    screen.container.style.setProperty('--color-background-shade', 'rgb(240, 240, 240)');
+    const [name, operator, value] = segments(screen.container);
+
+    expect([name, operator, value].map(segment => segment.getAttribute('aria-expanded'))).toEqual(['false', 'false', 'false']);
+
+    await screen.rerender({ ...ageGroup, open: 'operator' });
+
+    expect([name, operator, value].map(segment => segment.getAttribute('aria-expanded'))).toEqual(['false', 'true', 'false']);
+    expect(getComputedStyle(operator).backgroundColor).toBe('rgb(240, 240, 240)');
+    expect(getComputedStyle(value).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+});
+
+test('shows a read-only pill as text, without click zones or remove button', () => {
+    const onClick = vi.fn();
+    const { container } = render(STFilterPill, { props: { ...ageGroup, readonly: true, size: 'small', onClick } });
+
+    expect(container.querySelector('button')).toBeNull();
+    expect(container.querySelector('.remove-segment')).toBeNull();
+    expect(container.querySelector('[aria-expanded]')).toBeNull();
+
+    segments(container)[0].click();
+    expect(onClick).not.toHaveBeenCalled();
+});
+
+test('shows the conditions of a relation as one click zone with gray operators and connectors', () => {
+    const onClick = vi.fn();
+    const { container } = render(STFilterPill, { props: {
+        icon: 'links',
+        name: 'Heeft een inschrijving',
+        operator: 'is',
+        connector: 'en',
+        conditions: [{ name: 'werkjaar', operator: 'is', value: '2025-2026' }, { name: 'prijs', operator: '>', value: '€ 10,00' }],
+        onClick,
+    } });
+    const [name, conditions] = segments(container);
+
+    expect(segments(container)).toHaveLength(3);
+    expect(name.textContent!.trim()).toBe('Heeft een inschrijving');
+    expect(conditions.textContent).toBe('werkjaar is 2025-2026 en prijs > € 10,00');
+    expect(conditions.querySelector('.text')!.getAttribute('title')).toBe('werkjaar is 2025-2026 en prijs > € 10,00');
+    expect([...conditions.querySelectorAll('.muted')].map(token => token.textContent!.trim())).toEqual(['is', 'en', '>']);
+
+    conditions.click();
+    expect(onClick.mock.calls[0][0]).toBe('value');
+});
+
+test('shows a filter group without a name', () => {
+    const { container } = render(STFilterPill, { props: {
+        connector: 'of',
+        conditions: [{ name: 'Leeftijdsgroep', operator: 'is', value: 'Givers' }, { name: '(…)' }],
+    } });
+
+    expect(container.querySelector('.name-segment')).toBeNull();
+    expect(segments(container).map(segment => segment.textContent)).toEqual(['Leeftijdsgroep is Givers of (…)', '']);
+});
+
+test('shows the name prefix in gray and keeps the full name in the tooltip', () => {
+    const { container } = render(STFilterPill, { props: { icon: 'check-box', namePrefix: 'Medische fiche', name: 'Allergieën', operator: 'is', value: 'Aangevinkt' } });
+    const name = container.querySelector('.name-segment .text')!;
+
+    expect(name.textContent).toBe('Medische fiche › Allergieën');
+    expect(name.querySelector('.muted')!.textContent).toBe('Medische fiche › ');
+    expect(name.getAttribute('title')).toBe('Medische fiche › Allergieën');
+});
+
+test.each([['small', 24], ['medium', 28], ['large', 40]] as const)('is %s px high in size %s', (size, height) => {
+    const { container } = render(STFilterPill, { props: { ...ageGroup, size } });
+
+    expect(container.querySelector('.st-filter-pill')!.getBoundingClientRect().height).toBe(height);
+    expect(container.querySelector('.remove-segment')!.getBoundingClientRect().width).toBe(height);
+});
+
+test('gives value icons the size of the pill, 2 px apart', () => {
+    const { container } = render(STFilterPill, {
+        props: ageGroup,
+        slots: { 'value-prefix': () => [h(STIcon, { name: 'new' }), h(STIcon, { name: 'clock' })] },
+    });
+    const [first, second] = [...container.querySelectorAll('.value-prefix .icon')].map(icon => icon.getBoundingClientRect());
+
+    expect(first.width).toBe(16);
+    expect(second.left).toBe(first.right + 2);
+});
+
+test('truncates the name and value to fit a narrow parent', () => {
+    const { container } = render(() => h('div', { style: 'width: 240px' }, [
+        h(STFilterPill, { icon: 'warning', name: 'Ontbrekende gegevens van het lid', operator: 'is', value: 'Adres, Noodcontact, Huisarts' }),
+    ]));
+    const pill = container.querySelector('.st-filter-pill')!;
+    const name = pill.querySelector<HTMLElement>('.name-segment .text')!;
+    const value = pill.querySelector<HTMLElement>('.value-segment .text')!;
+
+    expect(pill.getBoundingClientRect().width).toBe(240);
+    expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+    expect(value.scrollWidth).toBeGreaterThan(value.clientWidth);
+    expect(getComputedStyle(name).textOverflow).toBe('ellipsis');
+    expect(pill.querySelector('.operator-segment')!.textContent).toBe('is');
+});
+
+test('fills the width of the parent and lets the value take the space at full width', () => {
+    const { container } = render(() => h('div', { style: 'width: 360px' }, [
+        h(STFilterPill, { icon: 'history', name: 'Leeftijd', operator: '≥', value: '7', size: 'large', width: 'full' }),
+    ]));
+    const pill = container.querySelector('.st-filter-pill')!.getBoundingClientRect();
+    const value = container.querySelector('.value-segment')!.getBoundingClientRect();
+    const remove = container.querySelector('.remove-segment')!.getBoundingClientRect();
+
+    expect(pill.width).toBe(360);
+    expect(remove.right).toBe(pill.right - 1);
+    expect(value.right).toBe(remove.left);
+});
