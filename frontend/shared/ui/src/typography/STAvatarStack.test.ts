@@ -23,6 +23,14 @@ test('sets the size of every avatar', () => {
     expect(rects(container).map(rect => rect.width)).toEqual([14, 14]);
 });
 
+test('uses its size over the size of an avatar, and medium by default', () => {
+    const small = renderStack([{ src: kapoenen, size: 'medium' }, { icon: 'clock', size: 'medium' }], 'small');
+    expect(rects(small.container).map(rect => rect.width)).toEqual([14, 14]);
+
+    const medium = renderStack([{ src: kapoenen }, { icon: 'clock' }]);
+    expect(rects(medium.container).map(rect => rect.width)).toEqual([16, 16]);
+});
+
 test('lets an image partly cover the image before it, with a ring in the background color', () => {
     const { container } = renderStack([{ src: kapoenen }, { src: welpen }], 'small');
     container.style.setProperty('--color-background', 'rgb(255, 255, 255)');
@@ -40,6 +48,22 @@ test('keeps icons apart without a ring', () => {
 
     expect(second.left).toBe(first.right + 2);
     expect(getComputedStyle(container.querySelectorAll('.st-avatar')[1]).boxShadow).toBe('none');
+});
+
+test('keeps an image apart from an icon before it, without a ring', () => {
+    const { container } = renderStack([{ icon: 'clock' }, { src: welpen }]);
+    const [first, second] = rects(container);
+
+    expect(second.left).toBe(first.right + 2);
+    expect(getComputedStyle(container.querySelectorAll('.st-avatar')[1]).boxShadow).toBe('none');
+});
+
+test('overlaps the images around a value without an icon or image', () => {
+    const { container } = renderStack([{ src: kapoenen }, {}, { src: welpen }]);
+    const [first, second] = rects(container);
+
+    expect(second.left).toBe(first.right - 1);
+    expect(getComputedStyle(container.querySelectorAll('.st-avatar')[1]).boxShadow).not.toBe('none');
 });
 
 test('skips values without an icon or image', () => {

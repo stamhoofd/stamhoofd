@@ -4,7 +4,7 @@ import { inject, provide } from 'vue';
 export type AvatarSize = 'small' | 'medium';
 
 type AvatarStackContext = {
-    size: Ref<AvatarSize | undefined>;
+    size: Readonly<Ref<AvatarSize | undefined>>;
 };
 
 const key: InjectionKey<AvatarStackContext> = Symbol('STAvatarStack');

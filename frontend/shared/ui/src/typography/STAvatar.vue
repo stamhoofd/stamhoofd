@@ -26,15 +26,15 @@ const props = defineProps<{
     icon?: string;
     /** Color of the icon. Omit for a gray icon. */
     variant?: 'primary' | 'secondary' | 'tertiary' | 'success' | 'error' | 'warning';
-    /** Small (14 px, in filter pills) or medium (16 px, in lists, the default). Inside STAvatarStack the stack sets the size. */
+    /** Small (14 px, in filter pills) or medium (16 px, in lists, the default). Inside an STAvatarStack with a size, the size of the stack applies. */
     size?: AvatarSize;
 }>();
 
 const stack = useAvatarStack();
-const resolvedSize = computed(() => props.size ?? stack?.size.value ?? 'medium');
+const resolvedSize = computed(() => stack?.size.value ?? props.size ?? 'medium');
 
 const failed = ref(false);
-watch(() => props.src, () => {
+watch(() => [props.src, props.srcset], () => {
     failed.value = false;
 });
 const showImage = computed(() => !!props.src && !failed.value);
@@ -83,14 +83,8 @@ const showImage = computed(() => !!props.src && !failed.value);
         --st-icon-size: 14px;
     }
 
-    // In a stack, icons stand next to each other and an image partly covers the image before it,
-    // with a ring in the background color between them.
-    &[data-stacked] + &[data-stacked] {
-        margin-left: 2px;
-    }
-
+    // In a stack, an image that partly covers the image before it gets a ring in the background color
     &[data-stacked][data-kind='image'] + &[data-stacked][data-kind='image'] {
-        margin-left: -1px;
         box-shadow: 0 0 0 1.5px $color-background;
     }
 }

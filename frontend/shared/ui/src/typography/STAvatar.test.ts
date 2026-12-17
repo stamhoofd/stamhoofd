@@ -90,6 +90,16 @@ test('falls back to the icon when the image fails to load, and tries a new image
     expect(screen.container.querySelector('img')?.getAttribute('src')).toBe(welpen);
 });
 
+test('tries the image again when only the srcset changes', async () => {
+    const screen = render(STAvatar, { props: { src: welpen, srcset: brokenImage + ' 2x', icon: 'group' } });
+
+    await expect.poll(() => screen.container.querySelector('.icon.group')).not.toBeNull();
+
+    await screen.rerender({ src: welpen, srcset: welpen + ' 2x', icon: 'group' });
+
+    expect(screen.container.querySelector('img')?.getAttribute('srcset')).toBe(welpen + ' 2x');
+});
+
 test('renders nothing when the image fails to load and there is no icon', async () => {
     const { container } = render(STAvatar, { props: { src: brokenImage } });
 
