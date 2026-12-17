@@ -1,7 +1,7 @@
 <template>
     <ModernTableView
         class="preview-table"
-        :class="{listing}"
+        :class="{listing, 'hidden-sort': !sortVisible}"
         :title="$t('Bestellingen')"
         :column-configuration-id="configurationId"
         :table-object-fetcher="fetcher"
@@ -26,7 +26,7 @@
             <template v-for="group of groups" :key="group.name">
                 <GroupHeading v-if="group.name" v-model="collapsed[group.name]" :name="group.name" :status-style="group.style" :count="loading ? null : group.count ?? group.rows.length" />
                 <template v-if="!collapsed[group.name]">
-                    <div v-for="order of group.rows" :key="order.id" class="preview-row" :class="{selected: selected[order.id]}" @click.shift.prevent.stop="selectRange(order)" @contextmenu.prevent="context($event, order)">
+                    <div v-for="order of group.rows" :key="order.id" :data-id="order.id" class="preview-row" :class="{selected: selected[order.id]}" @click.shift.prevent.stop="selectRange(order)" @contextmenu.prevent="context($event, order)">
                         <Checkbox :model-value="selected[order.id]" class="check" @update:model-value="select(order, $event)" />
                         <div v-if="loading" class="skeleton">
                             <span v-for="width of [160, 220, 100]" :key="width" class="placeholder-skeleton" :style="{width: width+'px'}" />
@@ -167,6 +167,7 @@ const columns = [
     ...availableFields.map(field => new Column<PreviewOrder, string>({
         id: field.key,
         name: field.title,
+        index: props.amountFirst && field.key === 'amount' ? 0 : 100,
         allowSorting: field.key === 'id' || field.key === 'amount',
         getValue: values[field.key],
         getStyleForObject: field.key === 'status' && !props.original ? row => row.status.color : undefined,
@@ -213,10 +214,12 @@ watch(() => fetcher.sort[0], (sort) => {
 }, { flush: 'sync' });
 
 // The existing table exposes sorting through its headers, not through a v-model.
-watch([() => settings.sort, () => settings.ascending, listing], ([key, ascending]) => {
+const sortVisible = computed(() => settings.sort === 'name' || settings.columns[settings.sort]);
+watch([() => settings.sort, () => settings.ascending, listing, sortVisible], ([key, ascending]) => {
     const current = fetcher.sort[0];
-    const index = columns.filter(column => column.enabled).findIndex(column => column.id === key);
-    const button = toolbar.value?.closest('main')?.querySelectorAll<HTMLButtonElement>('.table-head .columns > div > button:first-child')[index];
+    const title = columns.find(column => column.id === key)?.name;
+    const buttons = toolbar.value?.closest('main')?.querySelectorAll<HTMLButtonElement>('.table-head .columns > div > button:first-child');
+    const button = Array.from(buttons ?? []).find(element => element.textContent?.trim() === title);
     if (!button || !current) {
         fetcher.reset();
         return;
@@ -296,6 +299,10 @@ watch([listing, selected, () => fetcher.objects.length], () => {
 
 @use '@stamhoofd/scss/base/text-styles' as *;
 
+.preview-table.hidden-sort .sort-arrow {
+    visibility: hidden;
+}
+
 .preview-table.listing {
     .placeholder-skeleton {
         @extend %style-placeholder-skeleton;
@@ -346,7 +353,7 @@ watch([listing, selected, () => fetcher.objects.length], () => {
         border-radius: 8px;
         padding: 10px 8px;
 
-        &:hover {
+        &:hover:not(.open-context-menu, .selected) {
             background: $color-background-shade;
         }
 

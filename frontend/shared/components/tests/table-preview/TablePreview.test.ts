@@ -114,21 +114,37 @@ for (const width of [1280, 390]) {
         await userEvent.click(checks[0]);
         await userEvent.click(checks[1]);
         expect(document.querySelectorAll('.preview-row.selected')).toHaveLength(2);
+        const selected = document.querySelectorAll('.preview-row.selected');
+        expect(getComputedStyle(selected[0]).backgroundColor).toBe(getComputedStyle(selected[1]).backgroundColor);
         await capture('selected');
         await userEvent.click(checks[2], { button: 'right' });
         await expect.element(page.getByTestId('context-menu-item-title').first()).toBeVisible();
+        const active = getComputedStyle(document.querySelector('.preview-row.open-context-menu')!);
+        expect(active.backgroundColor).toBe(getComputedStyle(document.querySelector('.preview-row.selected')!).backgroundColor);
+        expect(active.outlineStyle).toBe('solid');
+        expect(active.outlineWidth).toBe('1px');
         await capture('context');
     });
+}
+
+function checkMobileRow(selector: string) {
+    const cells = document.querySelectorAll<HTMLElement>(selector);
+    expect(getComputedStyle(cells[0]).fontSize).toBe('16px');
+    expect(getComputedStyle(cells[1]).fontSize).toBe('14px');
+    expect(cells[2].getBoundingClientRect().top - cells[1].getBoundingClientRect().top).toBe(20);
+    expect(cells[7].getBoundingClientRect().height).toBeLessThanOrEqual(20);
 }
 
 test('Huidige mobiele tabel', async () => {
     await mount(390, { original: true });
     await capture('original');
+    checkMobileRow('.table-row .columns > div');
 });
 
 test('Automatische mobiele rij', async () => {
     await mount(390, { automatic: true });
     await capture('automatic');
+    checkMobileRow('.automatic > div');
     expect(document.querySelector('.automatic')?.textContent).toContain('Geannuleerd');
     await page.getByTestId('display').click();
     await expect.element(page.getByTestId('display-sheet')).toBeVisible();
@@ -243,11 +259,17 @@ test('Alles selecteren werkt op de filter inclusief ingeklapte rijen', async () 
     const button = document.querySelector<HTMLElement>('.group-heading')!;
     expect(document.querySelectorAll('.preview-row')).toHaveLength(2);
     await userEvent.click(button);
+    expect(document.querySelectorAll('.preview-row')).toHaveLength(0);
     await page.getByTestId('more-button').first().click();
     await page.getByText('Alles selecteren').click();
     await expect.element(page.getByText('Alles selecteren')).not.toBeInTheDocument();
     await userEvent.click(button);
     await expect.poll(() => document.querySelectorAll('.preview-row.selected').length).toBe(2);
+    await page.getByRole('searchbox').fill('zzzz');
+    await expect.element(page.getByRole('button', { name: $t('%x') })).toBeVisible();
+    await page.getByRole('button', { name: $t('%x') }).click();
+    await expect.poll(() => document.querySelectorAll('.preview-row').length).toBe(6);
+    expect(Array.from(document.querySelectorAll<HTMLElement>('.preview-row.selected'), row => row.dataset.id)).toEqual(['184', '183']);
 });
 
 test('Kolommen volgen de gekozen sorteervolgorde', async () => {
@@ -270,4 +292,23 @@ test('Kolommen volgen de gekozen sorteervolgorde', async () => {
     await expect.element(page.getByTestId('display-sheet')).toBeVisible();
     expect(document.querySelector('.segmented-control')).toBeNull();
     expect(document.querySelector<HTMLSelectElement>('[data-testid="display-sheet"] select')?.disabled).toBe(false);
+});
+
+test('Een verplaatste sorteerkolom verbergen en opnieuw tonen', async () => {
+    await mount(1280, { amountFirst: true });
+    await page.getByTestId('display').click();
+    await expect.element(page.getByTestId('display-sheet')).toBeVisible();
+    await userEvent.click(document.querySelector<HTMLElement>('.segmented-control .item')!);
+    const sheet = document.querySelector<HTMLElement>('[data-testid="display-sheet"]')!;
+    const total = sheet.querySelectorAll<HTMLElement>('.checkbox')[2];
+    await userEvent.click(total);
+    await userEvent.selectOptions(sheet.querySelectorAll('select')[2], 'Totaal');
+    await userEvent.selectOptions(sheet.querySelectorAll('select')[3], 'Laagste eerst');
+    await expect.poll(() => document.querySelector('.table-row .columns')?.textContent).toContain('Roos Willems');
+    expect(getComputedStyle(document.querySelector('.sort-arrow')!).visibility).toBe('hidden');
+    await userEvent.click(total);
+    const first = document.querySelector('.table-head .columns > div')!;
+    expect(first.textContent).toContain('Totaal');
+    expect(first.querySelector('.arrow-up-small')).toBeTruthy();
+    await expect.poll(() => document.querySelector('.table-row .columns')?.textContent).toContain('Roos Willems');
 });

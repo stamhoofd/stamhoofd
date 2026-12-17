@@ -24,6 +24,12 @@ defineProps<{ columns: Column<PreviewOrder, string>[]; order: PreviewOrder }>();
     line-height: 14px;
     padding: 5px 0;
 
+    > div {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
     > :first-child {
         color: $color-dark;
         font-size: 16px;
