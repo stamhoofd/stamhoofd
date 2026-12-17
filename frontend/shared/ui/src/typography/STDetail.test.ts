@@ -8,9 +8,19 @@ test('wraps the full label separately from its optional decorative icon', async 
     const detail = screen.container.querySelector('.st-detail')!;
     expect(detail.childElementCount).toBe(1);
 
+    const neutral = 'rgb(122, 123, 124)';
+    const warning = 'rgb(225, 135, 44)';
+    screen.container.style.setProperty('--color-gray-1', neutral);
+    screen.container.style.setProperty('--color-warning', warning);
+    await screen.rerender({ label, icon: 'warning' });
+    const textColor = getComputedStyle(detail.lastElementChild!).color;
+    expect(getComputedStyle(detail.firstElementChild!).color).toBe(neutral);
+    expect(textColor).not.toBe(warning);
+
     await screen.rerender({ label, icon: 'warning', variant: 'warning' });
     expect(detail.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
-    expect(detail.firstElementChild?.getAttribute('data-variant')).toBe('warning');
+    expect(getComputedStyle(detail.firstElementChild!).color).toBe(warning);
+    expect(getComputedStyle(detail.lastElementChild!).color).toBe(textColor);
     expect(detail.lastElementChild?.textContent).toBe(label);
 
     const text = detail.lastElementChild!.firstChild!;
