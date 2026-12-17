@@ -106,7 +106,7 @@ const meta = {
                     <template v-if="!args.grouped || expanded[group.index]">
                         <STSelectableListItem v-for="row in group.rows" :key="row.number"
                             :label="'Acties voor ' + row.name" :selection-label="'Selecteer ' + row.name"
-                            :selected="selected.has(row)" :contextual="context === row.number"
+                            :tooltip="row.name + ' ' + row.number" :selected="selected.has(row)" :contextual="context === row.number"
                             @update:selected="toggle(row)" @range="toggle(row, true)"
                             @click="$event.shiftKey ? toggle(row, true) : ($refs.rowMenu.open($event), context = row.number)"
                             @contextmenu.prevent="$refs.rowMenu.open($event); context = row.number">
@@ -167,6 +167,10 @@ export const Interaction: Story = {
             await userEvent.click(canvas.getByRole('button', { name: label }));
             await expect(canvas.queryAllByRole('checkbox', { checked: true })).toHaveLength(label === 'Alles selecteren' ? boxes.length : 0);
         }
+        await userEvent.click(boxes[3]!);
+        await fireEvent.click(row, { shiftKey: true });
+        await expect(canvas.queryByRole('group', { name: 'Rijacties' })).toBeNull();
+        await expect(canvas.getAllByRole('checkbox', { checked: true })).toEqual(boxes.slice(0, 4));
     },
 };
 

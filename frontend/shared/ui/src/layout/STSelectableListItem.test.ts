@@ -11,6 +11,7 @@ test('keeps selection, range, context and row activation separate', async () => 
     const screen = render(STSelectableListItem, {
         props: {
             'label': 'Acties',
+            'tooltip': 'Lotte #1047',
             'selectionLabel': 'Selecteer rij',
             'selected': false,
             'onUpdate:selected': change,
@@ -27,6 +28,7 @@ test('keeps selection, range, context and row activation separate', async () => 
     expect(change).toHaveBeenCalledExactlyOnceWith(true);
     expect(onClick).not.toHaveBeenCalled();
     const button = screen.getByRole('button', { name: 'Acties' });
+    await expect.element(button).toHaveAttribute('title', 'Lotte #1047');
     button.element().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
     expect(onContextmenu).toHaveBeenCalledOnce();
     expect(onClick).not.toHaveBeenCalled();

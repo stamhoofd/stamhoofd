@@ -9,7 +9,7 @@
         </div>
         <div class="content">
             <slot />
-            <button type="button" :aria-label="label" @click="$emit('click', $event)" />
+            <button type="button" :aria-label="label" :title="tooltip" @click="$emit('click', $event)" />
         </div>
     </article>
 </template>
@@ -20,6 +20,8 @@ import STCheckbox from '#inputs/STCheckbox.vue';
 defineProps<{
     /** Accessible name of the row action, independent of selection. */
     label: string;
+    /** Full text for truncated content beneath the row action. */
+    tooltip?: string;
     /** Accessible name of the checkbox. */
     selectionLabel: string;
     /** Highlight this row while its context menu is open. */
