@@ -12,7 +12,7 @@ const meta = {
         layout: 'padded',
         docs: {
             description: {
-                component: 'Vervangt `<input v-model="naam" class="input" type="text" :placeholder="...">` door `<STInput v-model="naam" :placeholder="..." />`. Zelfde markup en klassen, dus binnen een `STInputBox` blijven de foutranden van `.input-errors` werken. Voor getallen: `inputmode="numeric"` of `"decimal"`, zoals de bestaande getalvelden.',
+                component: 'Vervangt `<input v-model="naam" class="input" type="text" :placeholder="...">` door `<STInput v-model="naam" :placeholder="..." />`. Zelfde markup en klassen, dus binnen een `STInputBox` blijven de foutranden van `.input-errors` werken. Voor getallen: `inputmode="numeric"` of `"decimal"`, zoals de bestaande getalvelden. Andere attributen (`autocomplete`, `enterkeyhint`, `name`...) en native events (`blur`, `keydown`...) gaan naar de `<input>`.',
             },
         },
     },
@@ -32,11 +32,12 @@ export const Default: Story = {
 export const States: Story = {
     render: () => ({
         components: { STInput },
-        setup: () => ({ empty: ref(''), filled: ref('Lisa Peeters'), invalid: ref('lisa@') }),
+        setup: () => ({ empty: ref(''), filled: ref('Lisa Peeters'), long: ref('Lisa Marie Josephine Peeters-Vandenbroucke van der Velde'), invalid: ref('lisa@') }),
         template: `
             <div style="display: grid; gap: 12px; max-width: 315px">
                 <STInput v-model="empty" label="Leeg" placeholder="Voornaam" />
                 <STInput v-model="filled" label="Ingevuld" placeholder="Naam" />
+                <STInput v-model="long" label="Lange waarde" placeholder="Naam" />
                 <STInput label="Uitgeschakeld" placeholder="Uitgeschakeld" disabled />
                 <STInput model-value="Lisa Peeters" label="Uitgeschakeld en ingevuld" disabled />
                 <STInput v-model="invalid" label="E-mailadres" type="email" invalid />
@@ -49,7 +50,7 @@ export const Focus: Story = {
         components: { STInput },
         setup() {
             const input = useTemplateRef<InstanceType<typeof STInput>>('input');
-            onMounted(() => input.value?.focus());
+            onMounted(() => input.value?.focus({ preventScroll: true }));
             return { value: ref('') };
         },
         template: '<div style="max-width: 315px"><STInput ref="input" v-model="value" label="Naam" placeholder="Naam" /></div>',

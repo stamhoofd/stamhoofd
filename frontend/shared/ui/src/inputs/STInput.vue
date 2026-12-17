@@ -27,7 +27,7 @@ withDefaults(defineProps<{
     /** `borderless` for a field inside a surface that already draws the border, such as a menu. */
     variant?: 'default' | 'borderless';
     disabled?: boolean;
-    /** Shows the error border. The error message is shown by the parent. */
+    /** Shows the error border. The parent shows the error message. A borderless field has no border to color, so the surface around it shows the error. */
     invalid?: boolean;
 }>(), {
     label: undefined,
@@ -60,6 +60,7 @@ defineExpose({
     &:focus {
         border-color: transparent;
         outline: none;
+        box-shadow: none;
     }
 }
 </style>

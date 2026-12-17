@@ -2,6 +2,8 @@ import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
 import STInput from './STInput.vue';
+// After the component, so the global .input rules win every tie with its scoped styles
+import '@stamhoofd/scss/components/inputs.scss';
 
 function getInput(container: HTMLElement) {
     return container.querySelector('input')!;
@@ -85,6 +87,17 @@ test('the borderless variant draws no border, background or focus outline', () =
     expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
     expect(style.outlineStyle).toBe('none');
     expect(style.paddingLeft).toBe('0px');
+});
+
+test('the borderless variant also hides the error ring of a focused invalid field', () => {
+    const screen = render(STInput, { props: { variant: 'borderless', invalid: true } });
+    const input = getInput(screen.container);
+    input.focus();
+
+    const style = getComputedStyle(input);
+    expect(style.boxShadow).toBe('none');
+    expect(style.borderTopColor).toBe('rgba(0, 0, 0, 0)');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
 });
 
 test('exposes focus', async () => {
