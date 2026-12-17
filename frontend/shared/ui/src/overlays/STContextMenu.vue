@@ -128,8 +128,10 @@ function select(id: string) {
 /** Set the active row and its actions before calling open during the click or contextmenu event. */
 function open(event: MouseEvent) {
     const trigger = event.currentTarget as HTMLElement;
-    const target = event.target instanceof Element ? event.target.closest<HTMLElement>('button, input, a[href], [tabindex]') : null;
-    const opener = target && trigger.contains(target) ? target : trigger;
+    const target = event.target instanceof Element ? event.target.closest<HTMLElement>('button, input, label, a[href], [tabindex]') : null;
+    const control = target instanceof HTMLLabelElement ? target.control : target;
+    const fallback = trigger.tabIndex >= 0 ? trigger : trigger.querySelector<HTMLButtonElement>('button:enabled') ?? trigger;
+    const opener = control && trigger.contains(control) ? control : fallback;
     const rect = trigger.getBoundingClientRect();
     const pointer = event.type === 'contextmenu' && (event.clientX !== 0 || event.clientY !== 0);
     const x = pointer ? event.clientX : rect.right;

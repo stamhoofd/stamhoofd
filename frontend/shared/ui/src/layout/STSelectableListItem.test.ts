@@ -68,7 +68,7 @@ test.each(['ctrlKey', 'metaKey'])('toggles once with %s and keeps the row inacti
     expect(onRange).not.toHaveBeenCalled();
 });
 
-test('keeps the existing selection when right-clicking a different row', async () => {
+test.each(['button', 'padding', 'label'])('keeps selection and restores focus after right-clicking another row’s %s', async (area) => {
     const menu = ref<InstanceType<typeof STContextMenu>>();
     const names = ['Lotte', 'Jan', 'Sofie'];
     const selected = ref(new Set(names.slice(0, 2)));
@@ -88,8 +88,8 @@ test('keeps the existing selection when right-clicking a different row', async (
             'contextual': context.value === name,
             'onContextmenu': (event: MouseEvent) => {
                 event.preventDefault();
-                menu.value!.open(event);
                 context.value = name;
+                menu.value!.open(event);
             },
         }, () => name)),
         h(STContextMenu, {
@@ -102,12 +102,21 @@ test('keeps the existing selection when right-clicking a different row', async (
         }),
     ]));
 
-    await screen.getByRole('button', { name: 'Sofie' }).click({ button: 'right' });
+    const action = screen.getByRole('button', { name: 'Sofie' });
+    const row = screen.getByRole('article').nth(2);
+    if (area === 'button') {
+        await action.click({ button: 'right' });
+    } else {
+        await row.click({ button: 'right', position: { x: area === 'label' ? 7 : 2, y: 23 } });
+    }
     await expect.element(screen.getByRole('button', { name: 'Bekijken' })).toBeVisible();
     expect(context.value).toBe('Sofie');
+    expect([...screen.container.querySelectorAll('article.contextual')]).toEqual([row.element()]);
     expect([...selected.value]).toEqual(['Lotte', 'Jan']);
     await userEvent.keyboard('{Escape}');
     await expect.element(screen.getByRole('button', { name: 'Bekijken' })).not.toBeInTheDocument();
     expect(context.value).toBe('');
+    expect(screen.container.querySelector('article.contextual')).toBeNull();
+    await expect.element(area === 'label' ? screen.getByRole('checkbox', { name: 'Selecteer Sofie' }) : action).toHaveFocus();
     expect([...selected.value]).toEqual(['Lotte', 'Jan']);
 });
