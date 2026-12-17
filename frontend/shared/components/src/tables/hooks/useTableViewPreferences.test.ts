@@ -91,9 +91,15 @@ test('list choices survive remounts independently of legacy column settings and 
     expect(view.mode.value).toBe('list');
     expect(view.listColumns.value).toEqual([status]);
     view.setListColumns([hidden]);
-    view.setMode('columns');
+    await flushPromises();
     view.flags.pop();
     view.setListColumns([]);
+    await flushPromises();
+    expect(view.listColumns.value).toEqual([hidden]);
+    expect(await Storage.keyValue.getItem(columnsKey)).toBe(JSON.stringify([hidden.id]));
+    view.flags.push(flag);
+    view.setMode('columns');
+    view.flags.pop();
     view.setMode('list');
     const restored = useTestTableView();
     const other = useTestTableView(true, 'test-b');
