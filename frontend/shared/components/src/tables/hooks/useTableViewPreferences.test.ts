@@ -69,8 +69,10 @@ test.each([true, false])('desktop with list slot %s and forced mobile list', asy
     view.flags.pop();
     expect(view.mode.value).toBeNull();
     expect(view.grouping.value).toBeNull();
+    view.setGrouping(null);
     view.flags.push(flag);
     expect(view.mode.value).toBe('list');
+    expect(view.grouping.value).toEqual({ column: status, direction: SortItemDirection.ASC });
     view.mobile.value = false;
     expect(view.mode.value).toBe('columns');
     expect(view.grouping.value).toBeNull();
