@@ -17,14 +17,15 @@ test('renders a button that emits click', async () => {
 });
 
 test.each([
-    ['primary', 'button st-button primary'],
-    ['secondary', 'button st-button secundary'],
-    ['destructive', 'button st-button destructive'],
-    ['outline', 'button st-button secundary overlay'],
-    ['text', 'button st-button text'],
-] as const)('renders the %s variant with the legacy classes and styles', (variant, classes) => {
+    ['primary', 'medium', 'button st-button primary'],
+    ['secondary', 'medium', 'button st-button secundary'],
+    ['destructive', 'medium', 'button st-button destructive'],
+    ['outline', 'medium', 'button st-button secundary overlay'],
+    ['text', 'medium', 'button st-button text'],
+    ['text', 'small', 'button st-button text small'],
+] as const)('renders the %s %s variant with the legacy classes and styles', (variant, size, classes) => {
     const screen = render(() => h('div', [
-        h(STButton, { variant, icon: 'add' }, () => 'Filter'),
+        h(STButton, { variant, size, icon: 'add' }, () => 'Filter'),
         h('button', { class: classes.replace(' st-button', '') + ' legacy', type: 'button' }, [
             h('span', { class: 'icon add' }),
             h('span', 'Filter'),
@@ -38,7 +39,11 @@ test.each([
         expect(getComputedStyle(button).getPropertyValue(property), property).toBe(getComputedStyle(legacy).getPropertyValue(property));
     }
     const icon = button.querySelector('.icon.add')!;
-    expect(getComputedStyle(icon).marginRight).toBe(getComputedStyle(legacy.querySelector('.icon')!).marginRight);
+    const legacyIcon = legacy.querySelector('.icon')!;
+    for (const property of ['width', 'height', 'margin-right']) {
+        expect(getComputedStyle(icon).getPropertyValue(property), 'icon ' + property).toBe(getComputedStyle(legacyIcon).getPropertyValue(property));
+    }
+    expect(getComputedStyle(icon, '::before').fontSize).toBe(getComputedStyle(legacyIcon, '::before').fontSize);
 });
 
 test('renders an icon button with the icon class and an accessible name', () => {
@@ -84,6 +89,7 @@ test('keeps the focus and ignores clicks while loading', async () => {
     expect(document.activeElement).toBe(button);
     expect(button.getAttribute('aria-busy')).toBe('true');
     expect(button.querySelector('.spinner-container')).not.toBeNull();
+    expect(getComputedStyle(button.querySelector(':scope > span:not(.st-button-spinner)')!).opacity).toBe('0');
 });
 
 test('renders a link with an href', () => {
@@ -102,7 +108,16 @@ test('removes the href of a disabled link', () => {
 
     expect(link.hasAttribute('href')).toBe(false);
     expect(link.getAttribute('aria-disabled')).toBe('true');
+    expect(link.getAttribute('role')).toBe('link');
     expect(link.classList).toContain('disabled');
     link.click();
     expect(click).not.toHaveBeenCalled();
+});
+
+test('hides the glyph of an icon button while loading', () => {
+    const screen = render(STButton, { props: { variant: 'icon', icon: 'add', label: 'Toevoegen', loading: true } });
+    const button = screen.getByRole('button', { name: 'Toevoegen' }).element();
+
+    expect(getComputedStyle(button, '::before').opacity).toBe('0');
+    expect(button.querySelector('.spinner-container')).not.toBeNull();
 });

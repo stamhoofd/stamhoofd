@@ -12,7 +12,7 @@
 @use '@stamhoofd/scss/base/variables' as *;
 
 // Spans instead of divs, so the spinner can be placed inside a button
-.spinner-container > .spinner {
+.spinner-container > span.spinner {
     display: block;
     animation: spinner-spin 2s linear infinite;
     width: 24px;
@@ -54,7 +54,7 @@
     }
 
     &.gray {
-        .spinner > svg > circle {
+        span.spinner > svg > circle {
             stroke: $color-gray-1;
         }
     }
@@ -69,9 +69,5 @@
     0% { stroke-dasharray: 15 100; }
     50% { stroke-dasharray: 40 100; }
     100% { stroke-dasharray: 15 100; }
-}
-
-@keyframes spinner-end {
-    to { stroke-dasharray: 0 100; }
 }
 </style>

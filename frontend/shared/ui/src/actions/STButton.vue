@@ -7,12 +7,13 @@
         :href="href !== undefined && !disabled ? href : undefined"
         :disabled="href === undefined ? disabled : undefined"
         :aria-disabled="href !== undefined && disabled ? 'true' : undefined"
+        :role="href !== undefined && disabled ? 'link' : undefined"
         :aria-busy="loading ? 'true' : undefined"
         :aria-label="label || undefined"
         @click="onClick"
     >
         <template v-if="variant !== 'icon'">
-            <STIcon v-if="icon" :name="icon" />
+            <STIcon v-if="icon" :name="icon" :size="iconSize" />
             <span v-if="$slots.default"><slot /></span>
         </template>
         <span v-if="loading" class="st-button-spinner">
@@ -87,6 +88,17 @@ const classes = computed(() => [
     },
 ]);
 
+// The icon sizes that icons.scss gives a span.icon inside these buttons
+const iconSize = computed(() => {
+    if (props.variant === 'text' && props.size === 'small') {
+        return 'small';
+    }
+    if (props.variant === 'destructive') {
+        return 'large';
+    }
+    return 'medium';
+});
+
 function onClick(event: MouseEvent) {
     if (props.disabled || props.loading) {
         event.preventDefault();
@@ -101,7 +113,7 @@ function onClick(event: MouseEvent) {
     position: relative;
     --st-spinner-color: currentColor;
 
-    // Hidden instead of removed, so the button keeps its width
+    // Hidden instead of removed, so the text keeps its space
     > :not(.st-button-spinner),
     &.icon::before {
         opacity: 0;

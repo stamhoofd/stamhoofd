@@ -112,7 +112,7 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   Overflowing text ends in an ellipsis. Keep filled, branded and discount tags when their appearance matters.
 - [Actions/STButton](http://localhost:6006/?path=/docs/actions-stbutton--docs) replaces `<button class="button ...">`
   and `<a class="button ...">` with the classes in the table of its Docs tab. Replace `LoadingButton` around a
-  button with the `loading` prop. Modifiers without a prop (`selected`, `danger`, `limit-space`...) stay on the
+  button with the `loading` prop: the spinner shows inside the button instead of over a faded button. Modifiers without a prop (`selected`, `danger`, `limit-space`...) stay on the
   legacy markup until the component gets a variant for them.
 
 1. Make every common pattern available here. Components that moved keep a deprecated re-export in

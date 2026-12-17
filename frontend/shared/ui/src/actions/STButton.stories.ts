@@ -23,7 +23,7 @@ const meta = {
                     '| `text` | `button text` |',
                     '| `icon` | `button icon <name>` |',
                     '',
-                    '`size="small"` adds `small` (text and icon buttons only), `width="full"` adds `full`. While `loading`, the spinner replaces the `LoadingButton` wrapper: it is shown inside the button, so the button keeps its focus and layout.',
+                    '`size="small"` adds `small` (text and icon buttons only), `width="full"` adds `full`. While `loading`, the spinner replaces the `LoadingButton` wrapper: it is shown inside the button with the color of its text, instead of over a faded button, so the button keeps its focus and layout.',
                 ].join('\n'),
             },
         },
