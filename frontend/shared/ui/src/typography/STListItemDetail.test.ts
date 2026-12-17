@@ -1,12 +1,12 @@
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
-import STDetail from './STDetail.vue';
+import STListItemDetail from './STListItemDetail.vue';
 
 test('wraps the full label separately from its optional decorative icon', async () => {
     const label = 'Eerste lijn\nTweede lijn';
-    const props: InstanceType<typeof STDetail>['$props'] = { label };
-    const screen = render(STDetail, { props });
-    const detail = screen.container.querySelector('.st-detail')!;
+    const props: InstanceType<typeof STListItemDetail>['$props'] = { label };
+    const screen = render(STListItemDetail, { props });
+    const detail = screen.container.querySelector('.st-list-item-detail')!;
     expect(detail.querySelector('.detail-icon')).toBeNull();
 
     const neutral = 'rgb(122, 123, 124)';
@@ -36,9 +36,9 @@ test('wraps the full label separately from its optional decorative icon', async 
 
 test('wraps an unbroken label beside the icon in a narrow row', () => {
     const label = 'Ontmoetingscentrum'.repeat(4);
-    const { container } = render(STDetail, { props: { icon: 'location', label } });
+    const { container } = render(STListItemDetail, { props: { icon: 'location', label } });
     container.style.width = '120px';
-    const detail = container.querySelector('.st-detail')!;
+    const detail = container.querySelector('.st-list-item-detail')!;
     expect(detail.scrollWidth).toBeLessThanOrEqual(detail.clientWidth);
     expect(detail.getBoundingClientRect().height).toBeGreaterThan(parseFloat(getComputedStyle(detail).lineHeight));
 });

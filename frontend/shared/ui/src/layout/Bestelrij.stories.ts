@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { expect, within } from 'storybook/test';
-import STDetail from '#typography/STDetail.vue';
+import STListItemDetail from '#typography/STListItemDetail.vue';
 import STTag from '#typography/STTag.vue';
 import STListItem from './STListItem.vue';
-import STSummary from './STSummary.vue';
+import STListItemSummary from './STListItemSummary.vue';
 
 const examples = [
     {
@@ -11,7 +11,7 @@ const examples = [
         number: '#1047',
         total: '€ 46,00',
         warning: 'Nog € 5,00',
-        lines: '2× Spaghetti · Volwassene\n1× Spaghetti · Kind\n2× Dessertbuffet\n+ 2 andere artikels',
+        lines: '2x Spaghetti · Volwassene\n1x Spaghetti · Kind\n2x Dessertbuffet\n+ 2 andere artikels',
         note: 'Graag de saus apart verpakken. Mijn dochter komt de bestelling ophalen na de repetitie in de sporthal.',
         status: { icon: 'new', variant: 'primary', label: 'Nieuw' },
         time: 'za 14 dec, 18:00 – 18:30',
@@ -23,7 +23,7 @@ const examples = [
         number: '#1046',
         total: '€ 12,00',
         warning: 'Niet betaald',
-        lines: '1× Spaghetti · Vegetarisch',
+        lines: '1x Spaghetti · Vegetarisch',
         status: { icon: 'clock', variant: 'secondary', label: 'In behandeling' },
         time: 'za 14 dec, 19:30 – 20:00',
         method: 'Ter plaatse',
@@ -32,7 +32,7 @@ const examples = [
         name: 'Familie Janssens-Verbruggen',
         number: '#1045',
         total: '€ 134,00',
-        lines: '4× Spaghetti · Volwassene\n3× Spaghetti · Kind\n1× Spaghetti · Vegetarisch',
+        lines: '4x Spaghetti · Volwassene\n3x Spaghetti · Kind\n1x Spaghetti · Vegetarisch',
         note: 'We komen met acht personen, graag één lange tafel. Eén van de kinderen heeft een notenallergie.',
         status: { icon: 'success', variant: 'success', label: 'Voltooid' },
         time: 'za 14 dec, 18:00 – 18:30',
@@ -74,7 +74,7 @@ const meta = {
             const tags = count('Status', 'Tijdstip', 'Methode', 'Betaalmethode');
             const details = count('Artikels', 'Opmerking');
             await expect(article.querySelectorAll('.st-tag')).toHaveLength(tags);
-            await expect(article.querySelectorAll('.st-detail')).toHaveLength(details + count('Betaalstatus'));
+            await expect(article.querySelectorAll('.st-list-item-detail')).toHaveLength(details + count('Betaalstatus'));
             await expect(article.querySelector('.footer') !== null).toBe(tags > 0);
             for (const field of fields) {
                 const label = labels[field];
@@ -96,30 +96,30 @@ const meta = {
         await expect(within(rows[2]!).queryByText(/Niet betaald|Nog €/)).not.toBeInTheDocument();
     },
     render: args => ({
-        components: { STListItem, STSummary, STDetail, STTag },
+        components: { STListItem, STListItemSummary, STListItemDetail, STTag },
         setup: () => ({
             examples,
             visible: (field: Field) => args.gegevens.includes(field),
         }),
         template: `
             <STListItem v-for="row in examples" :key="row.number">
-                <STSummary
+                <STListItemSummary
                     :title="row.name"
                     :suffix="visible('Nummer') ? row.number : undefined"
                     :value="visible('Totaal') ? row.total : undefined"
                 >
                     <template v-if="visible('Betaalstatus') && row.warning" #right>
-                        <STDetail icon="warning" variant="warning" :label="row.warning" />
+                        <STListItemDetail icon="warning" variant="warning" :label="row.warning" />
                     </template>
-                    <STDetail v-if="visible('Artikels')" :label="row.lines" />
-                    <STDetail v-if="visible('Opmerking') && row.note" icon="feedback-line" :label="row.note" />
+                    <STListItemDetail v-if="visible('Artikels')" :label="row.lines" />
+                    <STListItemDetail v-if="visible('Opmerking') && row.note" icon="feedback-line" :label="row.note" />
                     <template v-if="visible('Status') || visible('Tijdstip') || visible('Methode') || (visible('Betaalmethode') && row.payment)" #footer>
                         <STTag v-if="visible('Status')" v-bind="row.status" />
                         <STTag v-if="visible('Tijdstip')" icon="date-time" :label="row.time" />
                         <STTag v-if="visible('Methode')" icon="location" :label="row.method" />
                         <STTag v-if="visible('Betaalmethode') && row.payment" icon="card" :label="row.payment" />
                     </template>
-                </STSummary>
+                </STListItemSummary>
             </STListItem>
         `,
     }),

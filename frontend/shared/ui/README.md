@@ -135,15 +135,20 @@ After:
 </template>
 ```
 
-### Compact summaries
+### List item content
 
-- [STDetail](http://localhost:6006/?path=/docs/typography-stdetail--docs) replaces a small decorative icon
+`STListItem` is the row. It provides spacing, a divider, optional side slots and interaction.
+Place `STListItemSummary` in its default slot to arrange the title, suffix, value, details and tags.
+Use `STListItemDetail` for one secondary text block, with or without a summary.
+
+- [STListItemDetail](http://localhost:6006/?path=/docs/typography-stlistitemdetail--docs) replaces a small decorative icon
   followed by loose secondary text. Pass translated text as `label` and the optional glyph as `icon`.
   It wraps the text internally and preserves line breaks. Use `variant="warning"` to accent the icon only.
-- [STSummary](http://localhost:6006/?path=/docs/layout-stsummary--docs) replaces a custom heading and
+- [STListItemSummary](http://localhost:6006/?path=/docs/layout-stlistitemsummary--docs) replaces a custom heading and
   right-aligned value inside a list item. Move secondary title text to `suffix`, context before the value
   to `#right`, detail lines to the default slot and wrapping tags to `#footer`. Keep selection and actions
-  on the parent. Import both components directly from their group (`typography` and `layout`).
+  on the parent. Import the components from `@stamhoofd/ui/layout/STListItemSummary.vue` and
+  `@stamhoofd/ui/typography/STListItemDetail.vue`.
 - [Bestelrij](http://localhost:6006/?path=/story/layout-bestelrij--alle-gegevens) demonstrates the composition.
-  Toggle **gegevens** in Controls or open **Compact**. The examples use preformatted fictional strings.
+  Toggle **gegevens** in Controls or open **Compact** or **Alleen naam**. The examples use preformatted fictional strings.
   When migrating, keep field selection, formatting and item counts in the caller. Omit empty slots.

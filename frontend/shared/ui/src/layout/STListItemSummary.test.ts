@@ -2,20 +2,25 @@ import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
 import STTag from '#typography/STTag.vue';
-import STSummary from './STSummary.vue';
+import STListItemSummary from './STListItemSummary.vue';
 
 test('omits empty metadata and values', () => {
-    const { container } = render(STSummary, { props: { title: 'Activiteit' } });
+    const { container } = render(STListItemSummary, { props: { title: 'Activiteit' } });
     expect(container.textContent).toBe('Activiteit');
     expect(container.querySelector('.footer, .value, .suffix')).toBeNull();
 });
 
 test('keeps context next to the value and metadata after the details', () => {
-    const { container } = render(STSummary, {
+    const { container } = render(STListItemSummary, {
         props: { title: 'Activiteit', suffix: '#12', value: '12/20' },
         slots: { right: () => h('span', { class: 'context' }, 'Open'), default: 'Zaterdag', footer: 'Gent' },
     });
     container.style.width = '360px';
+    const title = container.querySelector('.title strong')!;
+    const suffix = document.createRange();
+    suffix.selectNodeContents(container.querySelector('.suffix')!);
+    expect(suffix.getBoundingClientRect().left - title.getBoundingClientRect().right).toBeCloseTo(5);
+
     const context = container.querySelector('.context')!.getBoundingClientRect();
     const value = container.querySelector('.value')!.getBoundingClientRect();
     expect(context.top).toBeLessThan(value.bottom);
@@ -28,7 +33,7 @@ test('keeps context next to the value and metadata after the details', () => {
 });
 
 test('wraps metadata onto another line when the tags do not fit together', () => {
-    const { container } = render(STSummary, {
+    const { container } = render(STListItemSummary, {
         props: { title: 'Activiteit' },
         slots: {
             footer: () => [
@@ -44,7 +49,7 @@ test('wraps metadata onto another line when the tags do not fit together', () =>
 
 test('truncates a long title inside its own box and keeps the full value visible', () => {
     const props = { title: 'Kookatelier voor kinderen en hun grootouders', suffix: 'Groep B', value: '€ 134,00' };
-    const { container } = render(STSummary, { props });
+    const { container } = render(STListItemSummary, { props });
     container.style.width = '240px';
     const title = container.querySelector('.title')!;
     const value = container.querySelector('.value')!;

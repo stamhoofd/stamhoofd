@@ -1,19 +1,19 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import STDetail from './STDetail.vue';
+import STListItemDetail from './STListItemDetail.vue';
 
 const meta = {
-    title: 'Typography/STDetail',
-    component: STDetail,
+    title: 'Typography/STListItemDetail',
+    component: STListItemDetail,
     tags: ['autodocs'],
     args: { label: 'Hoofdingang\nVerdieping 2' },
     parameters: {
         docs: {
             description: {
-                component: 'Gebruik voor secundaire tekst die volledig leesbaar moet blijven. Vervang een los icoon met tekst door `<STDetail icon="feedback-line" label="Bel aan bij de zijdeur" />`. Voor een kort, afgekort label gebruik je STTag.',
+                component: 'Gebruik STListItemDetail voor secundaire tekst in STListItem of STListItemSummary. STListItem verzorgt de rij en interactie. De tekst blijft volledig leesbaar. Vervang een los icoon met tekst door `<STListItemDetail icon="feedback-line" label="Bel aan bij de zijdeur" />`. Voor een kort, afgekort label gebruik je STTag.',
             },
         },
     },
-} satisfies Meta<typeof STDetail>;
+} satisfies Meta<typeof STListItemDetail>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;

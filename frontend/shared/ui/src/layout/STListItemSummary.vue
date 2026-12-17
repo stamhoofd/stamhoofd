@@ -1,5 +1,5 @@
 <template>
-    <div class="st-summary">
+    <div class="st-list-item-summary">
         <div class="heading">
             <div class="title" :title="suffix ? `${title} ${suffix}` : title">
                 <strong>{{ title }}</strong>
@@ -37,7 +37,7 @@ defineSlots<{
 <style scoped lang="scss">
 @use '@stamhoofd/scss/base/variables' as *;
 
-.st-summary {
+.st-list-item-summary {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 5px;
@@ -68,7 +68,7 @@ defineSlots<{
 }
 
 .suffix {
-    padding-left: 8px;
+    padding-left: 5px;
     color: $color-gray-1;
     font-size: 13px;
     font-weight: 500;
