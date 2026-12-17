@@ -28,6 +28,13 @@ export class RelationUIFilter<T extends string | number | Date | null | boolean>
         Object.assign(this, data);
     }
 
+    clone(): RelationUIFilter<T> {
+        const c = super.clone() as RelationUIFilter<T>;
+        // The editor changes this array in place, so a clone needs its own
+        c.values = [...this.values];
+        return c;
+    }
+
     flatten() {
         if (this.values.length === 0) {
             return null;
