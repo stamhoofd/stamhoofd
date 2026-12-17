@@ -8,6 +8,8 @@ import type { TableSlots } from '#tables/hooks/useTableViewPreferences';
 import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 
 type Row = { status: number };
+type ListRowProps = Parameters<NonNullable<TableSlots<Row>['list-row']>>[0];
+expectTypeOf<ListRowProps>().toEqualTypeOf<{ row: Row; columns: readonly Column<Row, any>[] }>();
 
 const status = new Column<Row, number>({
     name: 'status',
@@ -89,6 +91,7 @@ test('list choices survive remounts independently of legacy column settings and 
     view.setListColumns([hidden]);
     view.setMode('columns');
     view.flags.pop();
+    view.setListColumns([]);
     view.setMode('list');
     const restored = useTestTableView();
     const other = useTestTableView(true, 'test-b');
@@ -313,17 +316,6 @@ test('row-only comparators work for ungrouped columns', () => {
     type Settings = ConstructorParameters<typeof Column<Row, number>>[0];
     const grouped = { ...settings, group: status.group! };
     expectTypeOf(grouped).not.toExtend<Settings>();
-});
-
-test('list rows receive the original row and readonly columns', () => {
-    const slot: NonNullable<TableSlots<Row>['list-row']> = ({ row, columns }) => {
-        expect(columns[0]).toBe(status);
-        expect(row.status).toBe(1);
-        return [];
-    };
-    slot({ row: { status: 1 }, columns: [status] });
-    type Props = Parameters<typeof slot>[0];
-    expectTypeOf<Props>().toEqualTypeOf<{ row: Row; columns: readonly Column<Row, any>[] }>();
 });
 
 test('grouping keeps a snapshot of the validated choice', async () => {
