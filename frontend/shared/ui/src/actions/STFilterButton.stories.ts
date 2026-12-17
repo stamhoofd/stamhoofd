@@ -24,3 +24,7 @@ export const Active: Story = {
         active: true,
     },
 };
+
+export const Weergave: Story = {
+    args: { label: 'Weergave', icon: 'sliders', active: true },
+};

@@ -1,7 +1,7 @@
 <template>
-    <button type="button" class="button text st-filter-button" :aria-label="label">
-        <span class="icon filter" />
-        <span class="hide-small">{{ label }}</span>
+    <button type="button" class="button text st-filter-button" :aria-label="caption">
+        <span class="icon" :class="icon" />
+        <span class="hide-small">{{ caption }}</span>
         <span v-if="active" class="icon dot primary" data-testid="filter-active" />
     </button>
 </template>
@@ -9,13 +9,19 @@
 <script setup lang="ts">
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
 
-const $t = useTranslate();
-const label = $t('%2J');
+import { computed } from 'vue';
 
-withDefaults(defineProps<{
+const $t = useTranslate();
+const props = withDefaults(defineProps<{
+    label?: string;
+    /** Glyph from the Stamhoofd icon set. */
+    icon?: string;
     /** Shows a dot when a filter is applied. */
     active?: boolean;
 }>(), {
+    icon: 'filter',
+    label: undefined,
     active: false,
 });
+const caption = computed(() => props.label ?? $t('%2J'));
 </script>
