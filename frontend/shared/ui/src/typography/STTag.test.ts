@@ -17,16 +17,17 @@ test('keeps the full label and hides the decorative icon from assistive technolo
 test('emphasizes only the icon when a variant is set', async () => {
     const props: InstanceType<typeof STTag>['$props'] = { icon: 'clock', label: 'In behandeling' };
     const screen = render(STTag, { props });
+    const dark = 'rgb(35, 38, 51)';
+    screen.container.style.setProperty('--color-dark', dark);
     const icon = screen.container.querySelector('.icon.clock')!;
     const text = screen.container.querySelector('.text')!;
     const iconColor = getComputedStyle(icon).color;
-    const textColor = getComputedStyle(text).color;
+    expect(getComputedStyle(text).color).toBe(dark);
 
     await screen.rerender({ ...props, variant: 'secondary' });
 
     expect(getComputedStyle(icon).color).not.toBe(iconColor);
-    expect(getComputedStyle(text).color).toBe(textColor);
-    expect(textColor).toMatch(/^rgb\(/);
+    expect(getComputedStyle(text).color).toBe(dark);
 });
 
 test.each([[1280, 280], [390, 200]])('truncates the text without shrinking the icon at %i px', async (width, cap) => {
