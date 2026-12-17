@@ -273,7 +273,9 @@ test.each([true, false])('opens with fresh row actions and respects focus moved 
     const menu = ref<InstanceType<typeof STContextMenu>>();
     const destination = ref<HTMLButtonElement>();
     const row = ref('');
-    const onClose = vi.fn();
+    const onClose = vi.fn(() => {
+        row.value = '';
+    });
     const screen = render(() => h('div', [
         h('button', { ref: destination }, 'Volgende'),
         ...['Lotte', 'Jan'].map(name => h('button', {
@@ -290,6 +292,17 @@ test.each([true, false])('opens with fresh row actions and respects focus moved 
             onSelect: () => destination.value!.focus(),
         }),
     ]));
+
+    await screen.getByRole('button', { name: 'Lotte' }).click();
+    await expect.element(page.getByRole('button', { name: 'Bekijk Lotte' })).toHaveFocus();
+    (screen.getByRole('button', { name: 'Jan' }).element() as HTMLButtonElement).click();
+    await nextTick();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(row.value).toBe('Jan');
+    await expect.element(page.getByRole('button', { name: 'Bekijk Jan' })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(row.value).toBe('');
 
     for (const name of ['Lotte', 'Jan']) {
         onClose.mockClear();

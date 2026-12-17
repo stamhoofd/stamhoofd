@@ -46,6 +46,7 @@ const native = typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototyp
 const menu = useTemplateRef<HTMLDivElement>('menu');
 
 let previousFocus: HTMLElement | null = null;
+let opening = false;
 
 function closeAndRestoreFocus() {
     const target = previousFocus;
@@ -56,6 +57,9 @@ function closeAndRestoreFocus() {
 }
 
 watch(() => props.actions.map(action => action.id), (ids, previous) => {
+    if (opening && ids.length > 0) {
+        return;
+    }
     if (menu.value && !menu.value.hidden && (ids.length !== previous.length || ids.some((id, index) => id !== previous[index]))) {
         closeAndRestoreFocus();
     }
@@ -129,7 +133,11 @@ function open(event: MouseEvent) {
     const x = pointer ? event.clientX : rect.right;
     const y = pointer ? event.clientY : rect.bottom;
     // A row can supply its own actions in the same click handler.
-    void nextTick(() => show(x, y, pointer ? y : rect.top, pointer));
+    opening = true;
+    void nextTick(() => {
+        opening = false;
+        show(x, y, pointer ? y : rect.top, pointer);
+    });
 }
 
 function show(x: number, y: number, above: number, pointer: boolean) {
