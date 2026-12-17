@@ -226,17 +226,23 @@ test.each([true, false])('dismisses outside the menu without selecting with nati
     await screen.getByText('Buiten het menu').click();
     expect(onClose).toHaveBeenCalledOnce();
     expect(panel.hidden).toBe(true);
-    onClose.mockClear();
-    await trigger.click();
     const next = screen.getByRole('button', { name: 'Volgende rij' });
-    (next.element() as HTMLButtonElement).focus();
-    await expect.element(next).toHaveFocus();
-    expect(onClose).toHaveBeenCalledOnce();
-    expect(panel.hidden).toBe(true);
+    const action = page.getByRole('button', { name: 'Bekijken' });
+    for (const blurFirst of [false, true]) {
+        onClose.mockClear();
+        await trigger.click();
+        if (blurFirst) {
+            (action.element() as HTMLButtonElement).blur();
+        }
+        (next.element() as HTMLButtonElement).focus();
+        await expect.element(next).toHaveFocus();
+        expect(onClose).toHaveBeenCalledOnce();
+        expect(panel.hidden).toBe(true);
+    }
 
     onClose.mockClear();
     await trigger.click();
-    (page.getByRole('button', { name: 'Bekijken' }).element() as HTMLButtonElement).blur();
+    (action.element() as HTMLButtonElement).blur();
     await userEvent.keyboard('{Escape}');
     await expect.poll(() => panel.hidden).toBe(true);
     expect(onClose).toHaveBeenCalledOnce();

@@ -12,7 +12,6 @@
             @mousedown.self.prevent
             @keydown.down.prevent="move(1)"
             @keydown.up.prevent="move(-1)"
-            @focusout="onFocusOut"
         >
             <template v-for="action in actions" :key="action.id">
                 <hr v-if="action.separator" @mousedown.prevent>
@@ -87,6 +86,7 @@ function cleanup() {
     window.removeEventListener('blur', close);
     window.removeEventListener('resize', closeAndRestoreFocus);
     document.removeEventListener('scroll', outside, true);
+    document.removeEventListener('focusin', outside, true);
     document.removeEventListener('pointerdown', outside, true);
 }
 
@@ -113,12 +113,6 @@ function close() {
         menu.value?.hidePopover();
     }
     dismiss();
-}
-
-function onFocusOut(event: FocusEvent) {
-    if (event.relatedTarget instanceof Node && !menu.value?.contains(event.relatedTarget)) {
-        close();
-    }
 }
 
 function move(step: number) {
@@ -170,6 +164,7 @@ function show(x: number, y: number, above: number, pointer: boolean, opener: HTM
     window.addEventListener('blur', close);
     window.addEventListener('resize', closeAndRestoreFocus);
     document.addEventListener('scroll', outside, true);
+    document.addEventListener('focusin', outside, true);
     panel.hidden = false;
     if (native) {
         panel.showPopover();
