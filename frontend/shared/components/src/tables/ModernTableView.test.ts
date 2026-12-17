@@ -1,6 +1,6 @@
 import LongPressDirective from '#directives/LongPress.ts';
 import PromiseView from '#containers/PromiseView.vue';
-import { type CountFilteredRequest, isEqualFilter, SortItemDirection } from '@stamhoofd/structures';
+import { type CountFilteredRequest, isEmptyFilter, isEqualFilter, SortItemDirection } from '@stamhoofd/structures';
 import { AsyncTableAction, type TableAction, type TableActionSelection } from './classes/TableAction';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
@@ -244,6 +244,7 @@ test('excludes nonmatching rows until the search and filter are cleared', async 
     expect(table.textContent).toContain('Item A');
     expect(tableObjectFetcher.totalFilteredCount).toBe(2);
     expect(search.value).toBe('');
+    expect(isEmptyFilter(tableObjectFetcher.baseFilter)).toBe(true);
 });
 
 test('opens the iOS row menu on long press and exposes the selected item in the toolbar', async () => {
