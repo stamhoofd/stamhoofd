@@ -15,6 +15,7 @@
             :aria-disabled="disabledItems.includes(item)"
             :tabindex="index === tabIndex ? 0 : -1"
             :title="icons && labels ? labels[index] : undefined"
+            @mousedown="disabledItems.includes(item) && $event.preventDefault()"
             @keydown="onKeydown($event, index)"
             @click="selectItem(index)"
         >

@@ -37,12 +37,13 @@ test('skips disabled values on click and when cycling with the keyboard', async 
     }));
     const disabled = screen.getByRole('radio', { name: 'Week' }).element() as HTMLElement;
     expect(disabled.getAttribute('aria-disabled')).toBe('true');
-    disabled.click();
-    expect(selection.value).toBe('Dag');
 
     const day = screen.getByRole('radio', { name: 'Dag' }).element() as HTMLElement;
     expect(day.tabIndex).toBe(0);
     day.focus();
+    await userEvent.click(disabled, { force: true });
+    expect(selection.value).toBe('Dag');
+    expect(document.activeElement).toBe(day);
     await userEvent.keyboard('{ArrowRight}');
     expect(selection.value).toBe('Maand');
     expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Maand' }).element());
