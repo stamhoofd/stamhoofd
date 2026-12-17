@@ -58,12 +58,17 @@ describe('Local webshop order sorting', () => {
         try {
             const first = PrivateOrder.create({ id: 'b', number: 2, webshopId: preview.id });
             const last = PrivateOrder.create({ id: 'a', number: 1, webshopId: preview.id });
-            first.data.checkoutMethod = WebshopOnSiteMethod.create({ address: Address.create({}) });
-            last.data.checkoutMethod = WebshopTakeoutMethod.create({ address: Address.create({}) });
-            first.data.paymentMethod = PaymentMethod.Bancontact;
-            last.data.paymentMethod = PaymentMethod.Transfer;
-            first.data.timeSlot = WebshopTimeSlot.create({ date: new Date(), startTime: 480 });
-            last.data.timeSlot = WebshopTimeSlot.create({ date: new Date(), startTime: 540 });
+            if (key === 'checkoutMethod') {
+                first.data.checkoutMethod = WebshopOnSiteMethod.create({ address: Address.create({}) });
+                last.data.checkoutMethod = WebshopTakeoutMethod.create({ address: Address.create({}) });
+            } else if (key === 'paymentMethod') {
+                first.data.paymentMethod = PaymentMethod.Bancontact;
+                last.data.paymentMethod = PaymentMethod.Transfer;
+            } else {
+                const date = new Date();
+                first.data.timeSlot = WebshopTimeSlot.create({ date, startTime: 480 });
+                last.data.timeSlot = WebshopTimeSlot.create({ date, startTime: 540 });
+            }
             await store.putAll([last, first]);
 
             const fetcher = useOrdersObjectFetcher(manager, {}, flag => flag === 'table-list-view');
