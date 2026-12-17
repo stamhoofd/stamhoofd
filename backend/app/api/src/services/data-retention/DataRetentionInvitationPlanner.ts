@@ -1,5 +1,5 @@
 import type { DataRetentionPlannedItem } from '@stamhoofd/models';
-import { RegistrationInvitation } from '@stamhoofd/models';
+import { AuditLog, RegistrationInvitation } from '@stamhoofd/models';
 import { SQL, SQLOrderBy, SQLWhereSign } from '@stamhoofd/node-sql';
 import type { DataRetentionTermLookup } from '@stamhoofd/structures';
 import {
@@ -10,6 +10,8 @@ import {
     getDataRetentionTerm,
 } from '@stamhoofd/structures';
 
+import { AuditLogService } from '../AuditLogService.js';
+import { DeletionLogService } from '../DeletionLogService.js';
 import type { DataRetentionPlannerSources } from './DataRetentionPlannerSources.js';
 import type { DataRetentionDecision, DataRetentionObjectPlanner } from './DataRetentionPlanner.js';
 import { emptyDataRetentionContext, isDecisionDue } from './DataRetentionPlanner.js';
@@ -97,8 +99,20 @@ export class DataRetentionInvitationPlanner implements DataRetentionObjectPlanne
         return this.planAll(invitations);
     }
 
+    /**
+     * Its audit logs name the member, so they go with it.
+     */
+    static async delete(invitationId: string) {
+        // Logged first: a restored backup deletes the invitation again
+        await DeletionLogService.add('retention-deleted-invitation', invitationId);
+        await AuditLogService.disable(async () => {
+            await RegistrationInvitation.delete().where('id', invitationId);
+            await AuditLog.delete().where('objectId', invitationId);
+        });
+    }
+
     async execute(item: DataRetentionPlannedItem) {
-        await RegistrationInvitation.delete().where('id', item.objectId);
+        await DataRetentionInvitationPlanner.delete(item.objectId);
     }
 
     private planAll(invitations: InvitationFacts[]) {

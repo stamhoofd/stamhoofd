@@ -4,7 +4,7 @@ import { Image } from '@stamhoofd/models';
 /**
  * retention-deleted-member: deleted by data retention, which keeps the balance items, so it is deleted again in the same way.
  * anonymized-registration: a registration moved to its own anonymized member by data retention, so it is moved again.
- * retention-deleted-registration, anonymized-order, retention-deleted-document, retention-deleted-email and retention-deleted-user: by data retention.
+ * retention-deleted-registration, retention-deleted-invitation, anonymized-order, retention-deleted-document, retention-deleted-email and retention-deleted-user: by data retention.
  * retention-deleted-invoice, retention-deleted-payment and retention-deleted-balance-item: the parts of a payment group deleted by data retention.
  */
 const DELETION_LOG_TYPES = [
@@ -12,6 +12,7 @@ const DELETION_LOG_TYPES = [
     'retention-deleted-member',
     'anonymized-member',
     'retention-deleted-registration',
+    'retention-deleted-invitation',
     'anonymized-registration',
     'anonymized-order',
     'retention-deleted-document',
@@ -28,7 +29,7 @@ export type DeletionLogEntry = { type: DeletionLogType; id: string; deletedAt: D
 const ADD_ALL_CONCURRENCY = 20;
 
 /**
- * Remembers which members, registrations, documents, emails, accounts, payments, balance items and invoices were deleted, and which members, orders and organizations were anonymized.
+ * Remembers which members, registrations, invitations, documents, emails, accounts, payments, balance items and invoices were deleted, and which members, orders and organizations were anonymized.
  *
  * The log is kept in the file storage and not in the database: when a database backup is restored,
  * the deleted data comes back, and the log is needed to delete it again.

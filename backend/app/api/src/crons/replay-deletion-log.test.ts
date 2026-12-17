@@ -1,8 +1,19 @@
-import { BalanceItem, BalanceItemFactory, BalanceItemPayment, OrganizationFactory, Payment } from '@stamhoofd/models';
+import {
+    BalanceItem,
+    BalanceItemFactory,
+    BalanceItemPayment,
+    GroupFactory,
+    MemberFactory,
+    OrganizationFactory,
+    Payment,
+    RegistrationInvitation,
+    RegistrationInvitationFactory,
+} from '@stamhoofd/models';
 import { PaymentMethod, PaymentStatus } from '@stamhoofd/structures';
 import { vi } from 'vitest';
 
 import { FileStorageMocker } from '../../tests/helpers/FileStorageMocker.js';
+import { DataRetentionInvitationPlanner } from '../services/data-retention/DataRetentionInvitationPlanner.js';
 import { DataRetentionPaymentDeleter } from '../services/data-retention/DataRetentionPaymentDeleter.js';
 import { DeletionLogService } from '../services/DeletionLogService.js';
 import { replayDeletionLog } from './replay-deletion-log.js';
@@ -94,5 +105,26 @@ describe('replayDeletionLog', () => {
             .filter((entry) => entry.type === 'retention-deleted-balance-item')
             .map((entry) => entry.id);
         expect(logged.sort()).toEqual(items.map((item) => item.id).sort());
+    });
+
+    test('An invitation deleted by data retention is deleted again when a backup brought it back', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const group = await new GroupFactory({ organization }).create();
+        const member = await new MemberFactory({ organization }).create();
+        const invitation = await new RegistrationInvitationFactory({ organization, group, member }).create();
+
+        await DataRetentionInvitationPlanner.delete(invitation.id);
+        expect(await RegistrationInvitation.getByID(invitation.id)).toBeUndefined();
+
+        // Restore the backup
+        const restored = new RegistrationInvitation();
+        restored.id = invitation.id;
+        restored.organizationId = organization.id;
+        restored.groupId = group.id;
+        restored.memberId = member.id;
+        await restored.save();
+
+        await replayDeletionLog(nextNight());
+        expect(await RegistrationInvitation.getByID(invitation.id)).toBeUndefined();
     });
 });

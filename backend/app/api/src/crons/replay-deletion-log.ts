@@ -10,12 +10,14 @@ import {
     Organization,
     Payment,
     Registration,
+    RegistrationInvitation,
     User,
 } from '@stamhoofd/models';
 import { AutomaticDeletionService } from '../services/AutomaticDeletionService.js';
 import { DataRetentionAccountPlanner } from '../services/data-retention/DataRetentionAccountPlanner.js';
 import { DataRetentionDocumentPlanner } from '../services/data-retention/DataRetentionDocumentPlanner.js';
 import { DataRetentionEmailPlanner } from '../services/data-retention/DataRetentionEmailPlanner.js';
+import { DataRetentionInvitationPlanner } from '../services/data-retention/DataRetentionInvitationPlanner.js';
 import { DataRetentionMemberAnonymizer } from '../services/data-retention/DataRetentionMemberAnonymizer.js';
 import { DataRetentionMemberDeleter } from '../services/data-retention/DataRetentionMemberDeleter.js';
 import { DataRetentionOrderAnonymizer } from '../services/data-retention/DataRetentionOrderAnonymizer.js';
@@ -74,7 +76,7 @@ export async function replayDeletionLogCron() {
 }
 
 /**
- * Deleted members, registrations, documents, emails, accounts, payments, balance items and invoices, and anonymized members, orders and organizations come back when a database backup is restored.
+ * Deleted members, registrations, invitations, documents, emails, accounts, payments, balance items and invoices, and anonymized members, orders and organizations come back when a database backup is restored.
  * This deletes them again. A dry run only logs what it would delete.
  */
 export async function replayDeletionLog(now: Date, options: { dryRun?: boolean } = {}) {
@@ -206,6 +208,14 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
         }
         await replay(options, 'move restored registration to an anonymized member again', () =>
             DataRetentionRegistrationAnonymizer.anonymize(id),
+        );
+    }
+
+    for (const { id } of await loadRestored(idsOf('retention-deleted-invitation'), (ids) =>
+        RegistrationInvitation.select('id').where('id', ids).fetch(),
+    )) {
+        await replay(options, 'delete restored invitation again (data retention)', () =>
+            DataRetentionInvitationPlanner.delete(id),
         );
     }
 
