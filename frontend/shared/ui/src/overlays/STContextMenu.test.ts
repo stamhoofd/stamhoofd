@@ -4,6 +4,14 @@ import { render } from 'vitest-browser-vue';
 import { h, nextTick, ref } from 'vue';
 import STContextMenu from './STContextMenu.vue';
 
+function configurePopover(panel: HTMLElement, native: boolean) {
+    if (!native) {
+        panel.removeAttribute('popover');
+        Object.defineProperty(panel, 'showPopover', { value: undefined });
+        Object.defineProperty(panel, 'hidePopover', { value: undefined });
+    }
+}
+
 test('opens, navigates, selects and dismisses without selecting again', async () => {
     const onSelect = vi.fn();
     const onClose = vi.fn();
@@ -52,11 +60,7 @@ test.each([true, false])('places a context menu near the viewport edge with nati
         }),
     ]));
     const panel = menu.value!.$el as HTMLElement;
-    if (!native) {
-        panel.removeAttribute('popover');
-        Object.defineProperty(panel, 'showPopover', { value: undefined });
-        Object.defineProperty(panel, 'hidePopover', { value: undefined });
-    }
+    configurePopover(panel, native);
     expect(panel.getBoundingClientRect().width).toBe(0);
     panel.style.maxHeight = '100px';
     const trigger = screen.getByRole('button', { name: 'Rij' }).element() as HTMLButtonElement;
@@ -146,4 +150,37 @@ test('keeps longer labels reachable when the menu grows near the bottom', async 
     expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
     panel.scrollTop = panel.scrollHeight;
     expect(panel.scrollTop).toBeGreaterThan(0);
+});
+
+test.each([true, false])('dismisses outside the menu without selecting with native support %s', async (native) => {
+    const menu = ref<InstanceType<typeof STContextMenu>>();
+    const onClose = vi.fn();
+    const onSelect = vi.fn();
+    const screen = render(() => h('div', [
+        h('span', 'Buiten het menu'),
+        h('button', 'Volgende rij'),
+        h('button', { onClick: (event: MouseEvent) => menu.value!.open(event) }, 'Meer'),
+        h(STContextMenu, {
+            ref: menu,
+            label: 'Acties',
+            actions: [{ id: 'view', label: 'Bekijken', icon: 'eye' }],
+            onClose,
+            onSelect,
+        }),
+    ]));
+    const panel = menu.value!.$el as HTMLElement;
+    configurePopover(panel, native);
+    const trigger = screen.getByRole('button', { name: 'Meer' });
+    await trigger.click();
+    await screen.getByText('Buiten het menu').click();
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(panel.hidden).toBe(true);
+    onClose.mockClear();
+    await trigger.click();
+    const next = screen.getByRole('button', { name: 'Volgende rij' });
+    (next.element() as HTMLButtonElement).focus();
+    await expect.element(next).toHaveFocus();
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(panel.hidden).toBe(true);
+    expect(onSelect).not.toHaveBeenCalled();
 });

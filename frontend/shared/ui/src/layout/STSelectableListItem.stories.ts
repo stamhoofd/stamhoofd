@@ -183,3 +183,24 @@ export const CollapsedRange: Story = {
         await expect(canvas.getByRole('checkbox', { name: /Pieter/ })).not.toBeChecked();
     },
 };
+
+export const FilteredSelection: Story = {
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        const search = canvas.getByRole('searchbox');
+        const more = canvas.getByRole('button', { name: 'Meer acties' });
+        await userEvent.click(canvas.getByRole('checkbox', { name: /Lotte/ }));
+        for (const label of ['Alles selecteren', 'Alles deselecteren']) {
+            await userEvent.type(search, 'Jan');
+            await expect(canvas.getAllByRole('checkbox')).toHaveLength(2);
+            await userEvent.click(more);
+            await userEvent.click(canvas.getByRole('button', { name: label }));
+            await userEvent.clear(search);
+            await expect(canvas.getAllByRole('checkbox')).toHaveLength(rows.length);
+            const checked = canvas.getAllByRole('checkbox', { checked: true });
+            await expect(checked.map(box => box.getAttribute('aria-label'))).toEqual(label === 'Alles selecteren'
+                ? ['Selecteer Lotte Peeters', 'Selecteer Jan De Smet', 'Selecteer Familie Janssens-Verbruggen']
+                : ['Selecteer Lotte Peeters']);
+        }
+    },
+};
