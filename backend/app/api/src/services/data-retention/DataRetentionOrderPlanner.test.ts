@@ -76,10 +76,17 @@ describe('planOrder', () => {
 
     test('An open balance holds anonymizing, but not erasing sooner', () => {
         const decisions = due(
-            planOrder(facts({ hasOpenBalance: true }), input({ [phoneKey]: 12, [categoryKey]: 12 })),
+            planOrder(
+                facts({ hasOpenBalance: true }),
+                input({ [phoneKey]: 12, [categoryKey]: 12 }),
+            ),
         );
         expect(decisions.map((d) => [d.action, d.key, d.heldBy])).toEqual([
-            [DataRetentionAction.Anonymize, DataRetentionKey.Orders, [DataRetentionHoldReason.OpenBalance]],
+            [
+                DataRetentionAction.Anonymize,
+                DataRetentionKey.Orders,
+                [DataRetentionHoldReason.OpenBalance],
+            ],
             [DataRetentionAction.EraseData, phoneKey, []],
             [DataRetentionAction.EraseData, categoryKey, []],
         ]);

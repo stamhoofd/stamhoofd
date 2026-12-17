@@ -19,10 +19,17 @@ import {
 
 import { TenantContext } from '../../helpers/TenantContext.js';
 import type { DataRetentionPlannerSources } from './DataRetentionPlannerSources.js';
-import type { LoadedPaymentGroup, PaymentGroupFacts, PaymentGroupPart } from './DataRetentionPaymentGroupLoader.js';
+import type {
+    LoadedPaymentGroup,
+    PaymentGroupFacts,
+    PaymentGroupPart,
+} from './DataRetentionPaymentGroupLoader.js';
 import { DataRetentionPaymentGroupLoader } from './DataRetentionPaymentGroupLoader.js';
 import type { DeletionLogBatch, DeletionLogRef } from '../DeletionLogService.js';
-import { DataRetentionPaymentDeleter, getPaymentGroupDeletionLogEntries } from './DataRetentionPaymentDeleter.js';
+import {
+    DataRetentionPaymentDeleter,
+    getPaymentGroupDeletionLogEntries,
+} from './DataRetentionPaymentDeleter.js';
 import type {
     DataRetentionDecision,
     DataRetentionObjectPlanner,
@@ -53,22 +60,23 @@ export type PaymentGroupLevels = {
  * The term of a group starts at the latest date of all its parts.
  */
 export function getPaymentGroupTermStart(facts: PaymentGroupFacts): Date {
-    const dates = [...facts.balanceItems, ...facts.payments, ...facts.invoices].flatMap((part) => part.dates);
+    const dates = [...facts.balanceItems, ...facts.payments, ...facts.invoices].flatMap(
+        (part) => part.dates,
+    );
     return new Date(Math.max(...dates.map((date) => date.getTime())));
 }
 
 function getPaymentsTerm(lookup: DataRetentionTermLookup): number | null {
-    return getDataRetentionTerm(
-        DataRetentionKey.Payments,
-        lookup,
-        emptyDataRetentionContext,
-    );
+    return getDataRetentionTerm(DataRetentionKey.Payments, lookup, emptyDataRetentionContext);
 }
 
 /**
  * The longest term of the levels: one level that keeps them forever keeps the group.
  */
-function getLongestTerm(levels: (string | null)[], getLookup: (level: string | null) => DataRetentionTermLookup) {
+function getLongestTerm(
+    levels: (string | null)[],
+    getLookup: (level: string | null) => DataRetentionTermLookup,
+) {
     let longest: number | null = 0;
     for (const level of new Set(levels)) {
         const term = getPaymentsTerm(getLookup(level));
@@ -83,8 +91,12 @@ function getLongestTerm(levels: (string | null)[], getLookup: (level: string | n
 /**
  * The anchor of the group: its smallest balance item id, or its smallest payment id without balance items.
  */
-export function getPaymentGroupObjectId(facts: Pick<PaymentGroupFacts, 'balanceItems' | 'payments'>): string | null {
-    const ids = (facts.balanceItems.length > 0 ? facts.balanceItems : facts.payments).map((part) => part.id).sort();
+export function getPaymentGroupObjectId(
+    facts: Pick<PaymentGroupFacts, 'balanceItems' | 'payments'>,
+): string | null {
+    const ids = (facts.balanceItems.length > 0 ? facts.balanceItems : facts.payments)
+        .map((part) => part.id)
+        .sort();
     return ids[0] ?? null;
 }
 
@@ -97,7 +109,10 @@ export function getPaymentGroupObjectId(facts: Pick<PaymentGroupFacts, 'balanceI
  * (an organization paying its memberships), the longest term applies. Returns null when the group is never planned:
  * what Stamhoofd itself charges or collects, and data of levels without data retention.
  */
-export function planPaymentGroup(facts: PaymentGroupFacts, levels: PaymentGroupLevels): DataRetentionDecision | null {
+export function planPaymentGroup(
+    facts: PaymentGroupFacts,
+    levels: PaymentGroupLevels,
+): DataRetentionDecision | null {
     const parts = [...facts.balanceItems, ...facts.payments, ...facts.invoices];
     const objectId = getPaymentGroupObjectId(facts);
     if (!objectId || facts.billsApplicationFee) {
@@ -108,7 +123,8 @@ export function planPaymentGroup(facts: PaymentGroupFacts, levels: PaymentGroupL
         parts.some(
             (part) =>
                 (part.organizationId !== null && levels.isStamhoofd(part.organizationId)) ||
-                (part.payingOrganizationId !== null && levels.isStamhoofd(part.payingOrganizationId)),
+                (part.payingOrganizationId !== null &&
+                    levels.isStamhoofd(part.payingOrganizationId)),
         )
     ) {
         return null;
@@ -157,7 +173,10 @@ export function planPaymentGroup(facts: PaymentGroupFacts, levels: PaymentGroupL
  * execution with the same term, which cancels the item with a later start (a more recent payment or balance item).
  * The next plan takes the larger group.
  */
-function getGrownGroupDecision(item: DataRetentionPlannedItem, executeAt: Date): DataRetentionDecision {
+function getGrownGroupDecision(
+    item: DataRetentionPlannedItem,
+    executeAt: Date,
+): DataRetentionDecision {
     return {
         objectType: DataRetentionObjectType.PaymentGroup,
         objectId: item.objectId,
@@ -177,7 +196,11 @@ function getGrownGroupDecision(item: DataRetentionPlannedItem, executeAt: Date):
  * Whether a part can be due by itself. The term of its group is at least the term of its own level and starts at
  * its latest date or later, so a part that is not due keeps its whole group.
  */
-export function isPaymentGroupPartDue(part: PaymentGroupPart, levels: PaymentGroupLevels, executeAt: Date): boolean {
+export function isPaymentGroupPartDue(
+    part: PaymentGroupPart,
+    levels: PaymentGroupLevels,
+    executeAt: Date,
+): boolean {
     if (part.organizationId !== null && levels.isStamhoofd(part.organizationId)) {
         return false;
     }
@@ -197,7 +220,10 @@ export function isPaymentGroupPartDue(part: PaymentGroupPart, levels: PaymentGro
  * Parts created after this date can't be due at executeAt, with any term the server accepts.
  */
 function getYoungestDueDate(executeAt: Date): Date {
-    return addDataRetentionMonths(executeAt, -(getDataRetentionMinimumMonths(DataRetentionKey.Payments) ?? 0));
+    return addDataRetentionMonths(
+        executeAt,
+        -(getDataRetentionMinimumMonths(DataRetentionKey.Payments) ?? 0),
+    );
 }
 
 type PaymentPlannerCursor = {
@@ -245,7 +271,10 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
             },
             isStamhoofd(organizationId) {
                 // In userMode organization, the membership organization is Stamhoofd itself
-                return STAMHOOFD.userMode === 'organization' && organizationId === membershipOrganizationId;
+                return (
+                    STAMHOOFD.userMode === 'organization' &&
+                    organizationId === membershipOrganizationId
+                );
             },
             getLookup(level) {
                 return terms.getLevelLookup(level);
@@ -267,14 +296,18 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
             ? (JSON.parse(cursor) as PaymentPlannerCursor)
             : { source: 'balanceItems', after: '' };
 
-        const seeds = state.source === 'balanceItems'
-            ? await this.loadBalanceItemSeeds(state.after, limit, executeAt)
-            : await this.loadOrphanPaymentSeeds(state.after, limit, executeAt);
+        const seeds =
+            state.source === 'balanceItems'
+                ? await this.loadBalanceItemSeeds(state.after, limit, executeAt)
+                : await this.loadOrphanPaymentSeeds(state.after, limit, executeAt);
 
         if (seeds.length === 0) {
             if (state.source === 'balanceItems') {
                 return this.planBatch(
-                    JSON.stringify({ source: 'payments', after: '' } satisfies PaymentPlannerCursor),
+                    JSON.stringify({
+                        source: 'payments',
+                        after: '',
+                    } satisfies PaymentPlannerCursor),
                     options,
                 );
             }
@@ -296,26 +329,43 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
             }
             const decision = planPaymentGroup(group, this.levels);
             // A group that spans several batches is planned once: in the batch of its anchor
-            if (!decision || !seedIds.has(decision.objectId) || !isDecisionDue(decision, executeAt)) {
+            if (
+                !decision ||
+                !seedIds.has(decision.objectId) ||
+                !isDecisionDue(decision, executeAt)
+            ) {
                 continue;
             }
             if (this.countOnly) {
                 const size = decision.objectCount ?? 1;
-                statistics.add(decision.organizationId, DataRetentionPlanStatisticMetric.Counted, size, size);
+                statistics.add(
+                    decision.organizationId,
+                    DataRetentionPlanStatisticMetric.Counted,
+                    size,
+                    size,
+                );
                 continue;
             }
             decisions.push(decision);
         }
 
         return {
-            cursor: JSON.stringify({ ...state, after: seeds[seeds.length - 1] } satisfies PaymentPlannerCursor),
+            cursor: JSON.stringify({
+                ...state,
+                after: seeds[seeds.length - 1],
+            } satisfies PaymentPlannerCursor),
             decisions,
             statistics: statistics.list(),
         };
     }
 
-    async evaluate(items: DataRetentionPlannedItem[], { executeAt }: { executeAt: Date; now: Date }) {
-        const fields = items.map((item) => item.fields).filter((f): f is DataRetentionPlannedFields => f !== null);
+    async evaluate(
+        items: DataRetentionPlannedItem[],
+        { executeAt }: { executeAt: Date; now: Date },
+    ) {
+        const fields = items
+            .map((item) => item.fields)
+            .filter((f): f is DataRetentionPlannedFields => f !== null);
         const groups = await DataRetentionPaymentGroupLoader.load({
             balanceItemIds: fields.flatMap((f) => f.balanceItemIds),
             paymentIds: fields.flatMap((f) => f.paymentIds),
@@ -334,7 +384,11 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
             if (!item.fields) {
                 continue;
             }
-            const group = [...item.fields.balanceItemIds, ...item.fields.paymentIds, ...item.fields.invoiceIds]
+            const group = [
+                ...item.fields.balanceItemIds,
+                ...item.fields.paymentIds,
+                ...item.fields.invoiceIds,
+            ]
                 .map((id) => groupsByPart.get(id))
                 .find((g) => g !== undefined);
             if (!group) {
@@ -357,7 +411,10 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
         return decisions;
     }
 
-    getDeletionLogEntries(item: DataRetentionPlannedItem, fields: DataRetentionPlannedFields | null): DeletionLogRef[] {
+    getDeletionLogEntries(
+        item: DataRetentionPlannedItem,
+        fields: DataRetentionPlannedFields | null,
+    ): DeletionLogRef[] {
         const parts = fields ?? item.fields;
         return parts ? getPaymentGroupDeletionLogEntries(parts) : [];
     }
@@ -400,8 +457,7 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
             const group = this.loadedGroups.get(seed);
             if (group) {
                 groups.add(group);
-            }
-            else {
+            } else {
                 missing.push(seed);
             }
         }
@@ -428,7 +484,11 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
     /**
      * Balance items younger than the shortest possible term can't be due, nor can their group: they are skipped.
      */
-    private async loadBalanceItemSeeds(after: string, limit: number, executeAt: Date): Promise<string[]> {
+    private async loadBalanceItemSeeds(
+        after: string,
+        limit: number,
+        executeAt: Date,
+    ): Promise<string[]> {
         const rows = await BalanceItem.select('id')
             .where('id', SQLWhereSign.Greater, after)
             .where('createdAt', SQLWhereSign.LessEqual, getYoungestDueDate(executeAt))
@@ -441,7 +501,11 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
     /**
      * Payments that are not linked to a balance item (anymore), e.g. after the balance item was deleted.
      */
-    private async loadOrphanPaymentSeeds(after: string, limit: number, executeAt: Date): Promise<string[]> {
+    private async loadOrphanPaymentSeeds(
+        after: string,
+        limit: number,
+        executeAt: Date,
+    ): Promise<string[]> {
         const rows = await Payment.select('id')
             .where('id', SQLWhereSign.Greater, after)
             .where('createdAt', SQLWhereSign.LessEqual, getYoungestDueDate(executeAt))
@@ -449,7 +513,10 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
                 new SQLWhereExists(
                     SQL.select()
                         .from(SQL.table(BalanceItemPayment.table))
-                        .where(SQL.column(BalanceItemPayment.table, 'paymentId'), SQL.column(Payment.table, 'id')),
+                        .where(
+                            SQL.column(BalanceItemPayment.table, 'paymentId'),
+                            SQL.column(Payment.table, 'id'),
+                        ),
                 ).inverted(),
             )
             .orderBy(new SQLOrderBy({ column: SQL.column('id'), direction: 'ASC' }))
@@ -463,7 +530,12 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
      * yet, or one that was not loaded because the group is too large. Groups that are never planned (e.g. what
      * Stamhoofd charges) are not counted.
      */
-    private countKept(group: LoadedPaymentGroup, seedIds: Set<string>, executeAt: Date, statistics: PaymentStatistics) {
+    private countKept(
+        group: LoadedPaymentGroup,
+        seedIds: Set<string>,
+        executeAt: Date,
+        statistics: PaymentStatistics,
+    ) {
         if (!group.tooLarge && !planPaymentGroup(group, this.levels)) {
             return;
         }
@@ -518,9 +590,15 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
             text:
                 'Zonder de feature flag data-retention-payments worden betalingen en aanrekeningen enkel geteld. ' +
                 'Met de flag zouden in dit plan verwijderd worden:\n\n' +
-                '- Betalingen en aanrekeningen: ' + objects + '\n' +
-                '- Plannen (verenigingen of het platform): ' + organizations + '\n' +
-                '- Grootste geheel: ' + maxSize + '\n\n' +
+                '- Betalingen en aanrekeningen: ' +
+                objects +
+                '\n' +
+                '- Plannen (verenigingen of het platform): ' +
+                organizations +
+                '\n' +
+                '- Grootste geheel: ' +
+                maxSize +
+                '\n\n' +
                 'De aantallen per plan staan in data_retention_plans.statistics (metric Counted).',
         });
     }
@@ -532,11 +610,22 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
 class PaymentStatistics {
     private readonly rows = new Map<string, DataRetentionStatistic>();
 
-    add(organizationId: string | null, metric: DataRetentionPlanStatisticMetric, count: number, size: number) {
+    add(
+        organizationId: string | null,
+        metric: DataRetentionPlanStatisticMetric,
+        count: number,
+        size: number,
+    ) {
         const key = `${organizationId ?? ''}:${metric}`;
         let row = this.rows.get(key);
         if (!row) {
-            row = { organizationId, objectType: DataRetentionObjectType.PaymentGroup, metric, count: 0, maxSize: 0 };
+            row = {
+                organizationId,
+                objectType: DataRetentionObjectType.PaymentGroup,
+                metric,
+                count: 0,
+                maxSize: 0,
+            };
             this.rows.set(key, row);
         }
         row.count += count;

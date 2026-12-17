@@ -88,13 +88,20 @@ export function createDataRetentionPlannedItemsFilter(
                 SQL.join(SQL.table(plansTable))
                     .where(SQL.column(plansTable, 'id'), SQL.column(table, 'planId'))
                     .where(SQL.column(plansTable, 'tenantId'), TenantContext.currentOrRoot.tenantId)
-                    .where(new SQLWhereOr(levels.map(
-                        (organizationId) => new SQLWhereEqual(
-                            SQL.column(plansTable, 'organizationId'),
-                            SQLWhereSign.Equal,
-                            organizationId === null ? new SQLNull() : new SQLScalar(organizationId),
+                    .where(
+                        new SQLWhereOr(
+                            levels.map(
+                                (organizationId) =>
+                                    new SQLWhereEqual(
+                                        SQL.column(plansTable, 'organizationId'),
+                                        SQLWhereSign.Equal,
+                                        organizationId === null
+                                            ? new SQLNull()
+                                            : new SQLScalar(organizationId),
+                                    ),
+                            ),
                         ),
-                    ))),
+                    ),
             )
             .where(SQL.column(table, 'objectType'), objectType);
         if (throughParts) {

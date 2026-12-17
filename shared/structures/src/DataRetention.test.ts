@@ -304,7 +304,8 @@ describe('DataRetention', () => {
         test('A term after last checked needs an own term that is at least as long', () => {
             const key = getDataRetentionMemberFieldKey(DataRetentionMemberField.Phone);
             const reviewed = getDataRetentionReviewedLookupKey(key);
-            const fields = (terms: Record<string, number | null>) => validate([key], terms).map(e => e.field);
+            const fields = (terms: Record<string, number | null>) =>
+                validate([key], terms).map((e) => e.field);
 
             expect(fields({ [key]: 24, [reviewed]: 12 })).toEqual([]);
             expect(fields({ [key]: 24, [reviewed]: 24 })).toEqual([]);
@@ -316,12 +317,29 @@ describe('DataRetention', () => {
 
         test('Only data that can be checked has a term after last checked', () => {
             const category = getDataRetentionRecordCategoryKey('group-category');
-            expect(validate([category], { [category]: 24, [getDataRetentionReviewedLookupKey(category)]: 12 })).toEqual([]);
+            expect(
+                validate([category], {
+                    [category]: 24,
+                    [getDataRetentionReviewedLookupKey(category)]: 12,
+                }),
+            ).toEqual([]);
 
-            const financialSupport = getDataRetentionMemberFieldKey(DataRetentionMemberField.FinancialSupport);
-            expect(validate([financialSupport], { [financialSupport]: 24, [getDataRetentionReviewedLookupKey(financialSupport)]: 12 }).map(e => e.field)).toEqual([financialSupport]);
+            const financialSupport = getDataRetentionMemberFieldKey(
+                DataRetentionMemberField.FinancialSupport,
+            );
+            expect(
+                validate([financialSupport], {
+                    [financialSupport]: 24,
+                    [getDataRetentionReviewedLookupKey(financialSupport)]: 12,
+                }).map((e) => e.field),
+            ).toEqual([financialSupport]);
 
-            expect(validate([DataRetentionKey.Members], { [DataRetentionKey.Members]: 60, [getDataRetentionReviewedLookupKey(DataRetentionKey.Members)]: 12 }).map(e => e.field)).toEqual([DataRetentionKey.Members]);
+            expect(
+                validate([DataRetentionKey.Members], {
+                    [DataRetentionKey.Members]: 60,
+                    [getDataRetentionReviewedLookupKey(DataRetentionKey.Members)]: 12,
+                }).map((e) => e.field),
+            ).toEqual([DataRetentionKey.Members]);
         });
 
         test('Payments and fiscal documents have a minimum', () => {
@@ -354,10 +372,22 @@ describe('DataRetention', () => {
                 [DataRetentionKey.Invitations]: 1,
             };
             const keys = Object.keys(terms);
-            expect(validate(keys, terms).map(e => e.field).sort()).toEqual(
-                [DataRetentionKey.Members, DataRetentionKey.Registrations, DataRetentionKey.Events, DataRetentionKey.WaitingLists, eventType].sort(),
+            expect(
+                validate(keys, terms)
+                    .map((e) => e.field)
+                    .sort(),
+            ).toEqual(
+                [
+                    DataRetentionKey.Members,
+                    DataRetentionKey.Registrations,
+                    DataRetentionKey.Events,
+                    DataRetentionKey.WaitingLists,
+                    eventType,
+                ].sort(),
             );
-            expect(validate([DataRetentionKey.Members], { [DataRetentionKey.Members]: 12 })).toEqual([]);
+            expect(
+                validate([DataRetentionKey.Members], { [DataRetentionKey.Members]: 12 }),
+            ).toEqual([]);
 
             TestUtils.setEnvironment('userMode', 'organization');
             expect(validate(keys, terms)).toEqual([]);
@@ -373,12 +403,22 @@ describe('DataRetention', () => {
 
             const fixed = getDataRetentionAuditLogTypeKey(AuditLogType.DataRetentionPolicyChanged);
             expect(getDataRetentionOwner(fixed, 'platform', context)).toBeNull();
-            expect(getDataRetentionOwner('auditLogs.type.DoesNotExist', 'platform', context)).toBeNull();
             expect(
-                getDataRetentionAuditLogTerm(AuditLogType.DataRetentionPolicyChanged, lookupOf({ auditLogs: 12 }), context),
+                getDataRetentionOwner('auditLogs.type.DoesNotExist', 'platform', context),
+            ).toBeNull();
+            expect(
+                getDataRetentionAuditLogTerm(
+                    AuditLogType.DataRetentionPolicyChanged,
+                    lookupOf({ auditLogs: 12 }),
+                    context,
+                ),
             ).toBe(DATA_RETENTION_FIXED_AUDIT_LOG_MONTHS);
             expect(
-                getDataRetentionAuditLogTerm(AuditLogType.MemberEdited, lookupOf({ auditLogs: 12, [key]: 36 }), context),
+                getDataRetentionAuditLogTerm(
+                    AuditLogType.MemberEdited,
+                    lookupOf({ auditLogs: 12, [key]: 36 }),
+                    context,
+                ),
             ).toBe(36);
         });
 
@@ -405,7 +445,9 @@ describe('DataRetention', () => {
                 organizationCategories: [],
                 groups: [],
                 eventTypes: [{ id: 'camp', name: 'Kamp' }],
-                webshops: [{ id: 'webshop', name: 'Spaghettiavond', recordCategories: [webshopCategory] }],
+                webshops: [
+                    { id: 'webshop', name: 'Spaghettiavond', recordCategories: [webshopCategory] },
+                ],
             });
         }
 
@@ -415,7 +457,11 @@ describe('DataRetention', () => {
             expect(getDataRetentionParentKey(key, context)).toBe(DataRetentionKey.Events);
             expect(getDataRetentionTerm(key, lookupOf({}), context)).toBe(60);
             expect(
-                getDataRetentionTerm(key, lookupOf({ [DataRetentionKey.Registrations]: 24 }), context),
+                getDataRetentionTerm(
+                    key,
+                    lookupOf({ [DataRetentionKey.Registrations]: 24 }),
+                    context,
+                ),
             ).toBe(24);
             expect(getDataRetentionTerm(key, lookupOf({ [key]: 12 }), context)).toBe(12);
             expect(getDataRetentionTermName(key, context)).toBe('Kamp');
@@ -423,7 +469,9 @@ describe('DataRetention', () => {
 
         test('Unknown types of events and webshop categories are not keys', () => {
             const context = buildOrderContext();
-            expect(getDataRetentionOwner(getDataRetentionEventTypeKey('other'), 'platform', context)).toBeNull();
+            expect(
+                getDataRetentionOwner(getDataRetentionEventTypeKey('other'), 'platform', context),
+            ).toBeNull();
             expect(
                 getDataRetentionOwner(
                     getDataRetentionOrderRecordCategoryKey('other-webshop', 'webshop-category'),
@@ -436,9 +484,9 @@ describe('DataRetention', () => {
 
         test('Within a platform, the platform sets event types and organizations set orders', () => {
             const context = buildOrderContext();
-            expect(getDataRetentionOwner(getDataRetentionEventTypeKey('camp'), 'platform', context)).toBe(
-                DataRetentionOwner.Platform,
-            );
+            expect(
+                getDataRetentionOwner(getDataRetentionEventTypeKey('camp'), 'platform', context),
+            ).toBe(DataRetentionOwner.Platform);
             for (const key of [
                 getDataRetentionOrderFieldKey(DataRetentionOrderField.Phone),
                 getDataRetentionOrderRecordCategoryKey('webshop', 'webshop-category'),

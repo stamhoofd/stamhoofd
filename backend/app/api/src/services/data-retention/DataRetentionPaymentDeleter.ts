@@ -18,7 +18,9 @@ export function getPaymentGroupDeletionLogEntries(ids: PaymentGroupIds): Deletio
     return [
         ...ids.invoiceIds.map((id) => ({ type: 'retention-deleted-invoice', id }) as const),
         ...ids.paymentIds.map((id) => ({ type: 'retention-deleted-payment', id }) as const),
-        ...ids.balanceItemIds.map((id) => ({ type: 'retention-deleted-balance-item', id }) as const),
+        ...ids.balanceItemIds.map(
+            (id) => ({ type: 'retention-deleted-balance-item', id }) as const,
+        ),
     ];
 }
 
@@ -43,7 +45,10 @@ export class DataRetentionPaymentDeleter {
      */
     static async delete(
         ids: PaymentGroupIds,
-        { onlyIfUnchanged = false, log: batch }: { onlyIfUnchanged?: boolean; log?: DeletionLogBatch } = {},
+        {
+            onlyIfUnchanged = false,
+            log: batch,
+        }: { onlyIfUnchanged?: boolean; log?: DeletionLogBatch } = {},
     ): Promise<boolean> {
         const entries = getPaymentGroupDeletionLogEntries(ids);
         if (onlyIfUnchanged && !(await this.isUnchanged(ids))) {
@@ -54,31 +59,36 @@ export class DataRetentionPaymentDeleter {
 
         const log = await DeletionLogService.addToBatch(entries, batch);
 
-        const balanceItems = await BalanceItemService.runLocked(ids.balanceItemIds, async (items) => {
-            // Paying and reallocating take the same locks, so the group can't change until it is deleted
-            if (onlyIfUnchanged && !(await this.isUnchanged(ids))) {
-                return null;
-            }
-            await AuditLogService.disable(async () => {
-                const invoices =
-                    ids.invoiceIds.length > 0 ? await Invoice.select().where('id', ids.invoiceIds).fetch() : [];
-                for (const invoice of invoices) {
-                    await InvoiceCounter.rememberDeletedNumber(invoice);
-                    await InvoiceService.delete(invoice);
+        const balanceItems = await BalanceItemService.runLocked(
+            ids.balanceItemIds,
+            async (items) => {
+                // Paying and reallocating take the same locks, so the group can't change until it is deleted
+                if (onlyIfUnchanged && !(await this.isUnchanged(ids))) {
+                    return null;
                 }
-                if (ids.paymentIds.length > 0) {
-                    await Payment.delete().where('id', ids.paymentIds);
-                }
-                if (ids.balanceItemIds.length > 0) {
-                    await BalanceItem.delete().where('id', ids.balanceItemIds);
-                }
-                const objectIds = [...ids.balanceItemIds, ...ids.paymentIds, ...ids.invoiceIds];
-                if (objectIds.length > 0) {
-                    await AuditLog.delete().where('objectId', objectIds);
-                }
-            });
-            return items;
-        });
+                await AuditLogService.disable(async () => {
+                    const invoices =
+                        ids.invoiceIds.length > 0
+                            ? await Invoice.select().where('id', ids.invoiceIds).fetch()
+                            : [];
+                    for (const invoice of invoices) {
+                        await InvoiceCounter.rememberDeletedNumber(invoice);
+                        await InvoiceService.delete(invoice);
+                    }
+                    if (ids.paymentIds.length > 0) {
+                        await Payment.delete().where('id', ids.paymentIds);
+                    }
+                    if (ids.balanceItemIds.length > 0) {
+                        await BalanceItem.delete().where('id', ids.balanceItemIds);
+                    }
+                    const objectIds = [...ids.balanceItemIds, ...ids.paymentIds, ...ids.invoiceIds];
+                    if (objectIds.length > 0) {
+                        await AuditLog.delete().where('objectId', objectIds);
+                    }
+                });
+                return items;
+            },
+        );
         if (!balanceItems) {
             // Otherwise the replay of the deletion log would delete the parts the next night
             await log.remove(entries);
@@ -99,7 +109,9 @@ export class DataRetentionPaymentDeleter {
         return groups.every(
             (group) =>
                 !group.tooLarge &&
-                [...group.balanceItems, ...group.payments, ...group.invoices].every((part) => planned.has(part.id)),
+                [...group.balanceItems, ...group.payments, ...group.invoices].every((part) =>
+                    planned.has(part.id),
+                ),
         );
     }
 }

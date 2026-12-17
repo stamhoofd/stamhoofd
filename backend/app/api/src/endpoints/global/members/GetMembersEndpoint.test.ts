@@ -2199,7 +2199,10 @@ describe('Endpoint.GetMembersEndpoint', () => {
                     authorization: 'Bearer ' + token.accessToken,
                 },
             });
-            const countResponse = await testServer.test(new GetMembersCountEndpoint(), countRequest);
+            const countResponse = await testServer.test(
+                new GetMembersCountEndpoint(),
+                countRequest,
+            );
             expect(countResponse.body.count).toBe(1);
         });
 
@@ -2212,7 +2215,9 @@ describe('Endpoint.GetMembersEndpoint', () => {
                     { id: { $in: [anonymizedMember.id] } },
                 ],
             });
-            expect(members).toIncludeSameMembers([expect.objectContaining({ id: anonymizedMember.id })]);
+            expect(members).toIncludeSameMembers([
+                expect.objectContaining({ id: anonymizedMember.id }),
+            ]);
         });
 
         test('A filter on id that does not ask for specific members keeps anonymized members hidden', async () => {
@@ -2234,7 +2239,9 @@ describe('Endpoint.GetMembersEndpoint', () => {
                 registrations: { $elemMatch: { groupId: group.id } },
                 anonymizedAt: { $neq: null },
             });
-            expect(members).toIncludeSameMembers([expect.objectContaining({ id: anonymizedMember.id })]);
+            expect(members).toIncludeSameMembers([
+                expect.objectContaining({ id: anonymizedMember.id }),
+            ]);
         });
     });
 

@@ -202,8 +202,9 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
     );
     const activeMemberIds = new Set(
         (
-            await loadRestored([...new Set(anonymizedRegistrations.map((r) => r.memberId))], (ids) =>
-                Member.select('id').where('id', ids).where('anonymizedAt', null).fetch(),
+            await loadRestored(
+                [...new Set(anonymizedRegistrations.map((r) => r.memberId))],
+                (ids) => Member.select('id').where('id', ids).where('anonymizedAt', null).fetch(),
             )
         ).map((m) => m.id),
     );
@@ -281,26 +282,37 @@ async function loadRestored<T>(ids: string[], load: (ids: string[]) => Promise<T
  * A group that has a part that is not in the log (e.g. a payment linked since the restore) is kept, as data retention
  * itself would.
  */
-async function replayPaymentGroups(
-    options: { dryRun?: boolean },
-    ids: PaymentGroupIds,
-) {
-    const restoredIdsOf = async (list: string[], load: (ids: string[]) => Promise<{ id: string }[]>) =>
-        (await loadRestored(list, load)).map((row) => row.id);
+async function replayPaymentGroups(options: { dryRun?: boolean }, ids: PaymentGroupIds) {
+    const restoredIdsOf = async (
+        list: string[],
+        load: (ids: string[]) => Promise<{ id: string }[]>,
+    ) => (await loadRestored(list, load)).map((row) => row.id);
     const restored: PaymentGroupIds = {
-        invoiceIds: await restoredIdsOf(ids.invoiceIds, (chunk) => Invoice.select('id').where('id', chunk).fetch()),
-        paymentIds: await restoredIdsOf(ids.paymentIds, (chunk) => Payment.select('id').where('id', chunk).fetch()),
+        invoiceIds: await restoredIdsOf(ids.invoiceIds, (chunk) =>
+            Invoice.select('id').where('id', chunk).fetch(),
+        ),
+        paymentIds: await restoredIdsOf(ids.paymentIds, (chunk) =>
+            Payment.select('id').where('id', chunk).fetch(),
+        ),
         balanceItemIds: await restoredIdsOf(ids.balanceItemIds, (chunk) =>
             BalanceItem.select('id').where('id', chunk).fetch(),
         ),
     };
-    if (restored.invoiceIds.length + restored.paymentIds.length + restored.balanceItemIds.length === 0) {
+    if (
+        restored.invoiceIds.length + restored.paymentIds.length + restored.balanceItemIds.length ===
+        0
+    ) {
         return;
     }
 
-    const restoredIds = new Set([...restored.invoiceIds, ...restored.paymentIds, ...restored.balanceItemIds]);
+    const restoredIds = new Set([
+        ...restored.invoiceIds,
+        ...restored.paymentIds,
+        ...restored.balanceItemIds,
+    ]);
     const grouped = new Set<string>();
-    const onlyRestored = (parts: { id: string }[]) => parts.map((part) => part.id).filter((id) => restoredIds.has(id));
+    const onlyRestored = (parts: { id: string }[]) =>
+        parts.map((part) => part.id).filter((id) => restoredIds.has(id));
     for (const group of await DataRetentionPaymentGroupLoader.load(restored)) {
         if (group.tooLarge) {
             // Not every part was loaded: deleted below together with what is left
@@ -325,8 +337,10 @@ async function replayPaymentGroups(
         balanceItemIds: restored.balanceItemIds.filter((id) => !grouped.has(id)),
     };
     if (rest.invoiceIds.length + rest.paymentIds.length + rest.balanceItemIds.length > 0) {
-        await replay(options, 'delete restored payments, balance items and invoices again (data retention)', () =>
-            DataRetentionPaymentDeleter.delete(rest),
+        await replay(
+            options,
+            'delete restored payments, balance items and invoices again (data retention)',
+            () => DataRetentionPaymentDeleter.delete(rest),
         );
     }
 }

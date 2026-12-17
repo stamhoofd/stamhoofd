@@ -56,7 +56,10 @@ export type OrderPlanInput = {
  * also within a platform: organizations set the terms of their orders.
  * Does not check whether the data is still there: see DataRetentionOrderPlanner.
  */
-export function planOrder(facts: OrderRetentionFacts, input: OrderPlanInput): DataRetentionDecision[] {
+export function planOrder(
+    facts: OrderRetentionFacts,
+    input: OrderPlanInput,
+): DataRetentionDecision[] {
     if (facts.anonymizedAt) {
         // Anonymizing already erased everything
         return [];
@@ -69,7 +72,9 @@ export function planOrder(facts: OrderRetentionFacts, input: OrderPlanInput): Da
         organizationId: facts.organizationId,
         // The order date, or the pickup moment or event when that is later
         startAt:
-            facts.eventDate && facts.eventDate > facts.createdAt ? facts.eventDate : facts.createdAt,
+            facts.eventDate && facts.eventDate > facts.createdAt
+                ? facts.eventDate
+                : facts.createdAt,
     };
 
     const decide = (
@@ -81,7 +86,9 @@ export function planOrder(facts: OrderRetentionFacts, input: OrderPlanInput): Da
     ) => {
         const startAt = decision.startAt ?? base.startAt;
         const dueAt =
-            decision.termMonths === null ? null : addDataRetentionMonths(startAt, decision.termMonths);
+            decision.termMonths === null
+                ? null
+                : addDataRetentionMonths(startAt, decision.termMonths);
         const due = dueAt !== null && dueAt <= input.executeAt;
         decisions.push({ ...base, ...decision, startAt, dueAt, heldBy: due ? getHolds() : [] });
     };
@@ -157,7 +164,10 @@ export function planOrder(facts: OrderRetentionFacts, input: OrderPlanInput): Da
     return decisions;
 }
 
-function forEachCategory(categories: RecordCategory[], callback: (category: RecordCategory) => void) {
+function forEachCategory(
+    categories: RecordCategory[],
+    callback: (category: RecordCategory) => void,
+) {
     for (const category of categories) {
         callback(category);
         forEachCategory(category.childCategories, callback);
@@ -237,7 +247,9 @@ export class DataRetentionOrderPlanner implements DataRetentionObjectPlanner {
     }
 
     getDeletionLogEntries(item: DataRetentionPlannedItem): DeletionLogRef[] {
-        return item.action === DataRetentionAction.Anonymize ? [{ type: 'anonymized-order', id: item.objectId }] : [];
+        return item.action === DataRetentionAction.Anonymize
+            ? [{ type: 'anonymized-order', id: item.objectId }]
+            : [];
     }
 
     async execute(
@@ -292,7 +304,9 @@ export class DataRetentionOrderPlanner implements DataRetentionObjectPlanner {
         if (missing.length === 0) {
             return;
         }
-        const webshops = await Webshop.select('id', 'meta', 'products').where('id', missing).fetch();
+        const webshops = await Webshop.select('id', 'meta', 'products')
+            .where('id', missing)
+            .fetch();
         for (const id of missing) {
             const webshop = webshops.find((w) => w.id === id);
             this.webshops.set(id, webshop ? getDataRetentionWebshopEntry(webshop) : null);
@@ -302,7 +316,10 @@ export class DataRetentionOrderPlanner implements DataRetentionObjectPlanner {
     /**
      * Leaves out due erasing of data that is not there (anymore), so the plan only counts orders that have the data.
      */
-    private async removeMissingData(byOrder: Map<string, DataRetentionDecision[]>, executeAt: Date) {
+    private async removeMissingData(
+        byOrder: Map<string, DataRetentionDecision[]>,
+        executeAt: Date,
+    ) {
         const toCheck = [...byOrder.values()]
             .flat()
             .filter(

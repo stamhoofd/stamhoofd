@@ -85,8 +85,16 @@ describe('DataRetentionFactsLoader', () => {
             const changedAt = new Date('2025-04-01T10:00:00.000Z');
 
             member.details.reviewTimes.markReviewed('details', checkedAt);
-            const checked = RecordTextAnswer.create({ settings: RecordSettings.create({ id: 'checked' }), value: 'a', reviewedAt: checkedAt });
-            const changed = RecordTextAnswer.create({ settings: RecordSettings.create({ id: 'changed' }), value: 'b', reviewedAt: null });
+            const checked = RecordTextAnswer.create({
+                settings: RecordSettings.create({ id: 'checked' }),
+                value: 'a',
+                reviewedAt: checkedAt,
+            });
+            const changed = RecordTextAnswer.create({
+                settings: RecordSettings.create({ id: 'changed' }),
+                value: 'b',
+                reviewedAt: null,
+            });
             changed.date = changedAt;
             member.details.recordAnswers.set('checked', checked);
             member.details.recordAnswers.set('changed', changed);
@@ -100,8 +108,15 @@ describe('DataRetentionFactsLoader', () => {
             const loader = await createLoader({ reviewDates: true });
             const [facts] = await loader.loadMembersByIds([member.id], new Date());
             expect(facts.reviewTimes).toEqual(new Map([['details', checkedAt]]));
-            expect(facts.answerReviewDates).toEqual(new Map([['checked', checkedAt], ['changed', changedAt]]));
-            expect(facts.registrations.map(r => r.answerReviewDates)).toEqual([new Map([['checked', checkedAt]])]);
+            expect(facts.answerReviewDates).toEqual(
+                new Map([
+                    ['checked', checkedAt],
+                    ['changed', changedAt],
+                ]),
+            );
+            expect(facts.registrations.map((r) => r.answerReviewDates)).toEqual([
+                new Map([['checked', checkedAt]]),
+            ]);
 
             const withoutDates = await loadMember(member);
             expect(withoutDates.reviewTimes).toEqual(new Map());
@@ -161,7 +176,9 @@ describe('DataRetentionFactsLoader', () => {
             await registration.save();
 
             const facts = await loadMember(member);
-            expect(facts.registrations.map((r) => r.endDate)).toEqual([addDays(period.startDate, 90)]);
+            expect(facts.registrations.map((r) => r.endDate)).toEqual([
+                addDays(period.startDate, 90),
+            ]);
         });
 
         test('A registration that was deactivated earlier ends at the deactivation', async () => {

@@ -124,13 +124,20 @@ async function createMember(name: string, registrationEnd = lastRegistrationEnd)
 /**
  * In userMode platform, registrations are only anonymized once their working year is locked: pass locked false to test that.
  */
-async function register(member: Member, endDate: Date, { locked = true }: { locked?: boolean } = {}) {
+async function register(
+    member: Member,
+    endDate: Date,
+    { locked = true }: { locked?: boolean } = {},
+) {
     const group = await new GroupFactory({ organization: organizations.get(member.id)! }).create();
     const registration = await new RegistrationFactory({ member, group }).create();
     registration.registeredAt = endDate;
     registration.endDate = endDate;
     await registration.save();
-    await RegistrationPeriodModel.update().set('locked', locked).where('id', registration.periodId).update();
+    await RegistrationPeriodModel.update()
+        .set('locked', locked)
+        .where('id', registration.periodId)
+        .update();
     return registration;
 }
 
@@ -179,7 +186,10 @@ async function getOrganizationPlan(organizationId: string, periodStart = january
 async function createAuditLog(
     type: AuditLogType,
     createdAt: Date,
-    { organizationId = null, objectId = null }: { organizationId?: string | null; objectId?: string | null } = {},
+    {
+        organizationId = null,
+        objectId = null,
+    }: { organizationId?: string | null; objectId?: string | null } = {},
 ) {
     const log = new AuditLog();
     log.type = type;
@@ -196,7 +206,10 @@ async function createAuditLog(
 async function createPaymentFor(
     balanceItems: BalanceItem[],
     date: Date,
-    { organizationId = balanceItems[0].organizationId, invoiceId = null }: { organizationId?: string; invoiceId?: string | null } = {},
+    {
+        organizationId = balanceItems[0].organizationId,
+        invoiceId = null,
+    }: { organizationId?: string; invoiceId?: string | null } = {},
 ) {
     const payment = new Payment();
     payment.organizationId = organizationId;
@@ -240,7 +253,11 @@ async function createInvoiceFor(balanceItems: BalanceItem[], number: string, dat
     return invoice;
 }
 
-async function createBalanceItem(organizationId: string, createdAt: Date, extra: { memberId?: string; payingOrganizationId?: string } = {}) {
+async function createBalanceItem(
+    organizationId: string,
+    createdAt: Date,
+    extra: { memberId?: string; payingOrganizationId?: string } = {},
+) {
     return await new BalanceItemFactory({
         organizationId,
         amount: 1,
@@ -278,14 +295,22 @@ describe('DataRetentionPlanRunner', () => {
         await setFlags(['data-retention', 'data-retention-execute']);
         const member = await createMember('Werkjaar');
         const [registration] = await Registration.select().where('memberId', member.id).fetch();
-        await RegistrationPeriodModel.update().set('locked', false).where('id', registration.periodId).update();
+        await RegistrationPeriodModel.update()
+            .set('locked', false)
+            .where('id', registration.periodId)
+            .update();
 
         await run(january);
         const plan = await getPlan(januaryPeriodStart);
-        expect((await getItem(plan.id, member.id))?.heldBy).toEqual([DataRetentionHoldReason.PeriodNotLocked]);
+        expect((await getItem(plan.id, member.id))?.heldBy).toEqual([
+            DataRetentionHoldReason.PeriodNotLocked,
+        ]);
 
         // Locking the working year lets the next plan anonymize the member
-        await RegistrationPeriodModel.update().set('locked', true).where('id', registration.periodId).update();
+        await RegistrationPeriodModel.update()
+            .set('locked', true)
+            .where('id', registration.periodId)
+            .update();
         await run(february);
         expect((await MemberModel.getByID(member.id))!.anonymizedAt).toBeNull();
         const februaryPlan = await getPlan(new Date('2027-01-31T23:00:00.000Z'));
@@ -433,23 +458,30 @@ describe('DataRetentionPlanRunner', () => {
         await setFlags(['data-retention', 'data-retention-execute']);
         const member = await createMember('E-mail mislukt');
         const organization = await new OrganizationFactory({}).create();
-        await createAuditLog(AuditLogType.GroupEdited, new Date('2024-06-01T10:00:00.000Z'), { organizationId: organization.id });
+        await createAuditLog(AuditLogType.GroupEdited, new Date('2024-06-01T10:00:00.000Z'), {
+            organizationId: organization.id,
+        });
 
         const send = DataRetentionPlanEmail.send.bind(DataRetentionPlanEmail);
-        const spy = vi.spyOn(DataRetentionPlanEmail, 'send').mockImplementation(async (plan, previous) => {
-            if (plan.organizationId === null) {
-                throw new Error('Email failed');
-            }
-            await send(plan, previous);
-        });
-        const dataRetentionRun = await DataRetentionRun.getOrCreate(TenantContext.currentOrRoot.tenantId);
+        const spy = vi
+            .spyOn(DataRetentionPlanEmail, 'send')
+            .mockImplementation(async (plan, previous) => {
+                if (plan.organizationId === null) {
+                    throw new Error('Email failed');
+                }
+                await send(plan, previous);
+            });
+        const dataRetentionRun = await DataRetentionRun.getOrCreate(
+            TenantContext.currentOrRoot.tenantId,
+        );
         try {
-            expect(await DataRetentionPlanRunner.continueRun(dataRetentionRun, {
-                now: january,
-                deadline: new Date(Date.now() + 60_000),
-            })).toBe(false);
-        }
-        finally {
+            expect(
+                await DataRetentionPlanRunner.continueRun(dataRetentionRun, {
+                    now: january,
+                    deadline: new Date(Date.now() + 60_000),
+                }),
+            ).toBe(false);
+        } finally {
             spy.mockRestore();
         }
 
@@ -574,10 +606,14 @@ describe('DataRetentionPlanRunner', () => {
         expect(updated.lastDeletedRegistrationEndAt).toEqual(registrationEnd);
 
         // Without registrations left, the member is not deleted as a member that never registered
-        expect(await DataRetentionPlannedItem.select().where('objectId', member.id).count()).toBe(0);
+        expect(await DataRetentionPlannedItem.select().where('objectId', member.id).count()).toBe(
+            0,
+        );
         await run(new Date('2027-03-01T01:00:00.000Z'));
         expect(await MemberModel.getByID(member.id)).toBeDefined();
-        expect(await DataRetentionPlannedItem.select().where('objectId', member.id).count()).toBe(0);
+        expect(await DataRetentionPlannedItem.select().where('objectId', member.id).count()).toBe(
+            0,
+        );
     });
 
     test('Orders are in the plan of their organization: anonymized after their term, held with an open balance, and fields are erased sooner', async () => {
@@ -620,7 +656,9 @@ describe('DataRetentionPlanRunner', () => {
         expect(
             heldItems.find((item) => item.action === DataRetentionAction.Anonymize)?.heldBy,
         ).toEqual([DataRetentionHoldReason.OpenBalance]);
-        expect(heldItems.find((item) => item.action === DataRetentionAction.EraseData)?.heldBy).toBeNull();
+        expect(
+            heldItems.find((item) => item.action === DataRetentionAction.EraseData)?.heldBy,
+        ).toBeNull();
         const erase = await getItem(plan.id, recent.id);
         expect(erase?.action).toBe(DataRetentionAction.EraseData);
         expect(erase?.fields?.orderField).toBe(DataRetentionOrderField.EmailAddress);
@@ -639,9 +677,18 @@ describe('DataRetentionPlanRunner', () => {
         await setFlags(['data-retention', 'data-retention-execute']);
         const kept = RecordSettings.create({ id: 'kept-question', type: RecordType.Text });
         const deleted = RecordSettings.create({ id: 'deleted-question', type: RecordType.Text });
-        const deletedOnRegistration = RecordSettings.create({ id: 'deleted-registration-question', type: RecordType.Text });
-        const deletedOnOrder = RecordSettings.create({ id: 'deleted-order-question', type: RecordType.Text });
-        const keptOnOrder = RecordSettings.create({ id: 'kept-order-question', type: RecordType.Text });
+        const deletedOnRegistration = RecordSettings.create({
+            id: 'deleted-registration-question',
+            type: RecordType.Text,
+        });
+        const deletedOnOrder = RecordSettings.create({
+            id: 'deleted-order-question',
+            type: RecordType.Text,
+        });
+        const keptOnOrder = RecordSettings.create({
+            id: 'kept-order-question',
+            type: RecordType.Text,
+        });
 
         // Organization A still asks its question, organization B deleted its question
         const organizationA = await new OrganizationFactory({}).create();
@@ -669,7 +716,9 @@ describe('DataRetentionPlanRunner', () => {
         await registration.save();
 
         const webshop = await new WebshopFactory({ organizationId: organizationB.id }).create();
-        webshop.meta.recordCategories = [RecordCategory.create({ id: 'webshop-category', records: [keptOnOrder] })];
+        webshop.meta.recordCategories = [
+            RecordCategory.create({ id: 'webshop-category', records: [keptOnOrder] }),
+        ];
         await webshop.save();
         const order = await new OrderFactory({ webshop }).create();
         order.data.recordAnswers = new Map([
@@ -681,9 +730,9 @@ describe('DataRetentionPlanRunner', () => {
         await run(january);
         const plan = await getPlan(januaryPeriodStart);
         const memberItems = await getItems(member.id);
-        expect(memberItems.map((item) => [item.planId, item.action, item.fields?.recordIds])).toEqual([
-            [plan.id, DataRetentionAction.EraseDeletedAnswers, [deleted.id]],
-        ]);
+        expect(
+            memberItems.map((item) => [item.planId, item.action, item.fields?.recordIds]),
+        ).toEqual([[plan.id, DataRetentionAction.EraseDeletedAnswers, [deleted.id]]]);
         expect((await getItems(registration.id)).map((item) => item.fields?.recordIds)).toEqual([
             [deletedOnRegistration.id],
         ]);
@@ -760,7 +809,12 @@ describe('DataRetentionPlanRunner', () => {
         await setTerm(DataRetentionKey.OtherDocuments, 12, organization.id);
 
         const createTemplate = async (year: number, type: string) =>
-            await new DocumentTemplateFactory({ groups: [], organizationId: organization.id, year, type }).create();
+            await new DocumentTemplateFactory({
+                groups: [],
+                organizationId: organization.id,
+                year,
+                type,
+            }).create();
         const createDocument = async (templateId: string) => {
             const document = new Document();
             document.organizationId = organization.id;
@@ -781,8 +835,12 @@ describe('DataRetentionPlanRunner', () => {
         });
 
         await run(january);
-        expect((await getItems(oldFiscal.id)).map(item => item.key)).toEqual([DataRetentionKey.FiscalDocuments]);
-        expect((await getItems(other.id)).map(item => item.key)).toEqual([DataRetentionKey.OtherDocuments]);
+        expect((await getItems(oldFiscal.id)).map((item) => item.key)).toEqual([
+            DataRetentionKey.FiscalDocuments,
+        ]);
+        expect((await getItems(other.id)).map((item) => item.key)).toEqual([
+            DataRetentionKey.OtherDocuments,
+        ]);
         expect(await getItems(recentFiscal.id)).toEqual([]);
         expect((await getItems(oldFiscal.id))[0].organizationId).toBe(organization.id);
 
@@ -815,7 +873,9 @@ describe('DataRetentionPlanRunner', () => {
         const recent = await createEmail(new Date('2026-06-01T10:00:00.000Z'));
 
         await run(january);
-        expect((await getItems(old.email.id)).map(item => item.objectType)).toEqual([DataRetentionObjectType.Email]);
+        expect((await getItems(old.email.id)).map((item) => item.objectType)).toEqual([
+            DataRetentionObjectType.Email,
+        ]);
         expect(await getItems(recent.email.id)).toEqual([]);
 
         await run(february);
@@ -849,7 +909,9 @@ describe('DataRetentionPlanRunner', () => {
         email.sentAt = new Date('2024-06-01T10:00:00.000Z');
         await email.save();
 
-        const dataRetentionRun = await DataRetentionRun.getOrCreate(TenantContext.currentOrRoot.tenantId);
+        const dataRetentionRun = await DataRetentionRun.getOrCreate(
+            TenantContext.currentOrRoot.tenantId,
+        );
         dataRetentionRun.phase = DataRetentionRunPhase.Plan;
         dataRetentionRun.periodStart = januaryPeriodStart;
         dataRetentionRun.startedAt = january;
@@ -858,7 +920,9 @@ describe('DataRetentionPlanRunner', () => {
         await dataRetentionRun.save();
 
         await run(january);
-        expect((await getItems(email.id)).map((item) => item.objectType)).toEqual([DataRetentionObjectType.Email]);
+        expect((await getItems(email.id)).map((item) => item.objectType)).toEqual([
+            DataRetentionObjectType.Email,
+        ]);
     });
 
     test('Executing items of a plan clears its stored counts, so the summary counts them again', async () => {
@@ -877,7 +941,9 @@ describe('DataRetentionPlanRunner', () => {
             [DataRetentionObjectType.Email, 1],
         ]);
 
-        const dataRetentionRun = await DataRetentionRun.getOrCreate(TenantContext.currentOrRoot.tenantId);
+        const dataRetentionRun = await DataRetentionRun.getOrCreate(
+            TenantContext.currentOrRoot.tenantId,
+        );
         await DataRetentionPlanRunner.continueRun(dataRetentionRun, {
             now: february,
             deadline: new Date(Date.now() + 60_000),
@@ -908,7 +974,9 @@ describe('DataRetentionPlanRunner', () => {
         const logged = (await DeletionLogService.getAll()).filter(
             (entry) => entry.type === 'retention-deleted-email' && ids.has(entry.id),
         );
-        expect(logged.map((entry) => entry.id).sort()).toEqual(emails.map((email) => email.id).sort());
+        expect(logged.map((entry) => entry.id).sort()).toEqual(
+            emails.map((email) => email.id).sort(),
+        );
         expect(new Set(logged.map((entry) => entry.key)).size).toBe(1);
     });
 
@@ -917,7 +985,9 @@ describe('DataRetentionPlanRunner', () => {
         const organization = await new OrganizationFactory({}).create();
         const longAgo = new Date('2023-06-01T10:00:00.000Z');
 
-        const createAccount = async (options: ConstructorParameters<typeof UserFactory>[0] = {}) => {
+        const createAccount = async (
+            options: ConstructorParameters<typeof UserFactory>[0] = {},
+        ) => {
             const user = await new UserFactory(options).create();
             user.lastActiveAt = longAgo;
             await user.save();
@@ -944,7 +1014,9 @@ describe('DataRetentionPlanRunner', () => {
         // Linked to a member after the plan was recorded: not deleted anymore
         await MemberModel.users.link(member, [linkedLater]);
         await DataRetentionPlanService.recalculate(plan, january);
-        expect((await getItem(plan.id, linkedLater.id))?.cancelReason).toBe(DataRetentionCancelReason.Held);
+        expect((await getItem(plan.id, linkedLater.id))?.cancelReason).toBe(
+            DataRetentionCancelReason.Held,
+        );
 
         await run(february);
         expect(await User.getByID(unused.id)).toBeUndefined();
@@ -956,7 +1028,11 @@ describe('DataRetentionPlanRunner', () => {
     test('Audit logs are planned per type with the number of lines, and only lines older than the term of their type are deleted', async () => {
         await setFlags(['data-retention', 'data-retention-execute']);
         const organization = await new OrganizationFactory({}).create();
-        await setTerm(getDataRetentionAuditLogTypeKey(AuditLogType.MemberSecurityCodeUsed), 60, organization.id);
+        await setTerm(
+            getDataRetentionAuditLogTypeKey(AuditLogType.MemberSecurityCodeUsed),
+            60,
+            organization.id,
+        );
 
         const old = new Date('2024-06-01T10:00:00.000Z');
         const level = { organizationId: organization.id };
@@ -964,7 +1040,11 @@ describe('DataRetentionPlanRunner', () => {
             await createAuditLog(AuditLogType.GroupEdited, old, level),
             await createAuditLog(AuditLogType.GroupEdited, old, level),
         ];
-        const recent = await createAuditLog(AuditLogType.GroupEdited, new Date('2026-06-01T10:00:00.000Z'), level);
+        const recent = await createAuditLog(
+            AuditLogType.GroupEdited,
+            new Date('2026-06-01T10:00:00.000Z'),
+            level,
+        );
         const longer = await createAuditLog(AuditLogType.MemberSecurityCodeUsed, old, level);
         const fixed = await createAuditLog(AuditLogType.DataRetentionPolicyChanged, old, level);
 
@@ -972,8 +1052,14 @@ describe('DataRetentionPlanRunner', () => {
         const plan = await getOrganizationPlan(organization.id);
         const summary = await DataRetentionPlanService.getSummary(organization.id);
         const key = getDataRetentionAuditLogTypeKey(AuditLogType.GroupEdited);
-        expect(summary.planned.filter(row => row.objectType === DataRetentionObjectType.AuditLog)).toEqual([
-            expect.objectContaining({ key, count: 2, before: new Date('2025-01-31T23:00:00.000Z') }),
+        expect(
+            summary.planned.filter((row) => row.objectType === DataRetentionObjectType.AuditLog),
+        ).toEqual([
+            expect.objectContaining({
+                key,
+                count: 2,
+                before: new Date('2025-01-31T23:00:00.000Z'),
+            }),
         ]);
 
         await run(february);
@@ -985,7 +1071,7 @@ describe('DataRetentionPlanRunner', () => {
         expect(await AuditLog.getByID(fixed.id)).toBeDefined();
 
         const executed = await DataRetentionPlan.getByID(plan.id);
-        expect(executed!.executedCounts!.find(row => row.key === key)?.count).toBe(2);
+        expect(executed!.executedCounts!.find((row) => row.key === key)?.count).toBe(2);
     });
 
     test('Deleting audit logs stops at the deadline and the next call continues with the same item', async () => {
@@ -995,7 +1081,11 @@ describe('DataRetentionPlanRunner', () => {
         // One more than a delete batch
         const lines: AuditLog[] = [];
         for (let i = 0; i < 1001; i++) {
-            lines.push(await createAuditLog(AuditLogType.GroupEdited, old, { organizationId: organization.id }));
+            lines.push(
+                await createAuditLog(AuditLogType.GroupEdited, old, {
+                    organizationId: organization.id,
+                }),
+            );
         }
 
         await run(january);
@@ -1007,31 +1097,53 @@ describe('DataRetentionPlanRunner', () => {
 
         // Every call deletes one batch before it notices the deadline passed
         const execute = DataRetentionAuditLogPlanner.prototype.execute;
-        const spy = vi.spyOn(DataRetentionAuditLogPlanner.prototype, 'execute').mockImplementation(function (this: DataRetentionAuditLogPlanner, plannedItem, fields) {
-            return execute.call(this, plannedItem, fields, { deadline: new Date(0) });
-        });
-        const dataRetentionRun = await DataRetentionRun.getOrCreate(TenantContext.currentOrRoot.tenantId);
-        expect(await DataRetentionPlanRunner.continueRun(dataRetentionRun, {
-            now: february,
-            deadline: new Date(Date.now() + 60_000),
-            maxBatches: 1,
-        })).toBe(false);
+        const spy = vi
+            .spyOn(DataRetentionAuditLogPlanner.prototype, 'execute')
+            .mockImplementation(function (this: DataRetentionAuditLogPlanner, plannedItem, fields) {
+                return execute.call(this, plannedItem, fields, { deadline: new Date(0) });
+            });
+        const dataRetentionRun = await DataRetentionRun.getOrCreate(
+            TenantContext.currentOrRoot.tenantId,
+        );
+        expect(
+            await DataRetentionPlanRunner.continueRun(dataRetentionRun, {
+                now: february,
+                deadline: new Date(Date.now() + 60_000),
+                maxBatches: 1,
+            }),
+        ).toBe(false);
 
-        expect(await AuditLog.select().where('organizationId', organization.id).where('type', AuditLogType.GroupEdited).count()).toBe(1);
+        expect(
+            await AuditLog.select()
+                .where('organizationId', organization.id)
+                .where('type', AuditLogType.GroupEdited)
+                .count(),
+        ).toBe(1);
         expect((await DataRetentionPlannedItem.getByID(item.id))!.executedAt).toBeNull();
 
         await run(february);
         spy.mockRestore();
 
-        expect(await AuditLog.select().where('organizationId', organization.id).where('type', AuditLogType.GroupEdited).count()).toBe(0);
+        expect(
+            await AuditLog.select()
+                .where('organizationId', organization.id)
+                .where('type', AuditLogType.GroupEdited)
+                .count(),
+        ).toBe(0);
         const key = getDataRetentionAuditLogTypeKey(AuditLogType.GroupEdited);
-        expect((await DataRetentionPlan.getByID(plan.id))!.executedCounts!.find(row => row.key === key)?.count).toBe(1001);
+        expect(
+            (await DataRetentionPlan.getByID(plan.id))!.executedCounts!.find(
+                (row) => row.key === key,
+            )?.count,
+        ).toBe(1001);
     });
 
     test('Planning an object again only replaces its own items, not items of another type with the same id', async () => {
         await setFlags(['data-retention']);
         const organization = await new OrganizationFactory({}).create();
-        await createAuditLog(AuditLogType.GroupEdited, new Date('2024-06-01T10:00:00.000Z'), { organizationId: organization.id });
+        await createAuditLog(AuditLogType.GroupEdited, new Date('2024-06-01T10:00:00.000Z'), {
+            organizationId: organization.id,
+        });
 
         // The audit log is planned with the organization as objectId
         const plan = new DataRetentionPlan();
@@ -1066,11 +1178,19 @@ describe('DataRetentionPlanRunner', () => {
 
         const old = new Date('2025-01-10T10:00:00.000Z');
         const recent = new Date('2026-11-10T10:00:00.000Z');
-        const settings = OrganizationInvoiceSettings.create({ resetMonth: null, prefixYear: false, fixedPrefix: 'F' });
+        const settings = OrganizationInvoiceSettings.create({
+            resetMonth: null,
+            prefixYear: false,
+            fixedPrefix: 'F',
+        });
 
         // Paid and invoiced: deleted with its invoice, the payout line stays
         const paidItem = await createBalanceItem(organization.id, old, { memberId: member.id });
-        const invoice = await createInvoiceFor([paidItem], InvoiceCounter.formatNumber(settings, 7, old), old);
+        const invoice = await createInvoiceFor(
+            [paidItem],
+            InvoiceCounter.formatNumber(settings, 7, old),
+            old,
+        );
         const payment = await createPaymentFor([paidItem], old, { invoiceId: invoice.id });
         const settlement = new Settlement();
         settlement.provider = PaymentProvider.Mollie;
@@ -1104,21 +1224,30 @@ describe('DataRetentionPlanRunner', () => {
         const growsPayment = await createPaymentFor([growsItem], old);
 
         await CachedBalance.updateForMembers(organization.id, [member.id]);
-        expect((await CachedBalance.getForObjects([member.id], organization.id))[0].amountOpen).toBe(10_00);
+        expect(
+            (await CachedBalance.getForObjects([member.id], organization.id))[0].amountOpen,
+        ).toBe(10_00);
 
         await run(january);
         const plan = await getOrganizationPlan(organization.id);
         const items = await getPaymentGroupItems(plan.id);
-        expect(items.map(item => item.objectId).sort()).toEqual([growsItem.id, openItem.id, paidItem.id].sort());
-        const paidGroup = items.find(item => item.objectId === paidItem.id)!;
+        expect(items.map((item) => item.objectId).sort()).toEqual(
+            [growsItem.id, openItem.id, paidItem.id].sort(),
+        );
+        const paidGroup = items.find((item) => item.objectId === paidItem.id)!;
         expect(paidGroup.objectCount).toBe(2);
         expect(paidGroup.fields?.invoiceIds).toEqual([invoice.id]);
 
         const summary = await DataRetentionPlanService.getSummary(organization.id);
-        expect(summary.planned.find(row => row.objectType === DataRetentionObjectType.PaymentGroup)?.count).toBe(5);
+        expect(
+            summary.planned.find((row) => row.objectType === DataRetentionObjectType.PaymentGroup)
+                ?.count,
+        ).toBe(5);
 
         // keptOld is due by itself, but stays with keptRecent: the plan keeps that number for the developers
-        const keptChained = plan.statistics?.find(row => row.metric === DataRetentionPlanStatisticMetric.KeptChained);
+        const keptChained = plan.statistics?.find(
+            (row) => row.metric === DataRetentionPlanStatisticMetric.KeptChained,
+        );
         expect(keptChained?.count).toBe(1);
         expect(keptChained?.maxSize).toBe(3);
 
@@ -1148,12 +1277,24 @@ describe('DataRetentionPlanRunner', () => {
         expect(await Payment.getByID(keptPayment.id)).toBeDefined();
         expect(await BalanceItem.getByID(growsItem.id)).toBeDefined();
         expect(await Payment.getByID(growsPayment.id)).toBeDefined();
-        expect((await DataRetentionPlan.getByID(plan.id))!.executedCounts!.find(row => row.objectType === DataRetentionObjectType.PaymentGroup)?.count).toBe(3);
+        expect(
+            (await DataRetentionPlan.getByID(plan.id))!.executedCounts!.find(
+                (row) => row.objectType === DataRetentionObjectType.PaymentGroup,
+            )?.count,
+        ).toBe(3);
 
-        expect((await CachedBalance.getForObjects([member.id], organization.id))[0]?.amountOpen ?? 0).toBe(0);
+        expect(
+            (await CachedBalance.getForObjects([member.id], organization.id))[0]?.amountOpen ?? 0,
+        ).toBe(0);
 
         // The numbering continues after the last deleted invoice, also without any invoice left
-        expect((await InvoiceNumberCounter.select().where('organizationId', organization.id).first(true)).number).toBe(invoice.number);
+        expect(
+            (
+                await InvoiceNumberCounter.select()
+                    .where('organizationId', organization.id)
+                    .first(true)
+            ).number,
+        ).toBe(invoice.number);
         const next = new Invoice();
         next.organizationId = organization.id;
         await InvoiceCounter.assignNextNumber(next, settings);
@@ -1175,15 +1316,16 @@ describe('DataRetentionPlanRunner', () => {
         // The balance item is paid between checking the plan again and deleting the group
         let payment: Payment | null = null;
         const evaluate = DataRetentionPaymentPlanner.prototype.evaluate;
-        const spy = vi.spyOn(DataRetentionPaymentPlanner.prototype, 'evaluate').mockImplementation(async function (this: DataRetentionPaymentPlanner, ...args) {
-            const decisions = await evaluate.apply(this, args);
-            payment ??= await createPaymentFor([item], new Date());
-            return decisions;
-        });
+        const spy = vi
+            .spyOn(DataRetentionPaymentPlanner.prototype, 'evaluate')
+            .mockImplementation(async function (this: DataRetentionPaymentPlanner, ...args) {
+                const decisions = await evaluate.apply(this, args);
+                payment ??= await createPaymentFor([item], new Date());
+                return decisions;
+            });
         try {
             await run(february);
-        }
-        finally {
+        } finally {
             spy.mockRestore();
         }
         await BalanceItemService.flushAll();
@@ -1192,7 +1334,9 @@ describe('DataRetentionPlanRunner', () => {
         expect(await Payment.getByID(payment!.id)).toBeDefined();
         expect(await BalanceItemPayment.select().where('paymentId', payment!.id).count()).toBe(1);
         const executedCounts = (await DataRetentionPlan.getByID(plan.id))!.executedCounts!;
-        expect(executedCounts.find(row => row.objectType === DataRetentionObjectType.PaymentGroup)).toBeUndefined();
+        expect(
+            executedCounts.find((row) => row.objectType === DataRetentionObjectType.PaymentGroup),
+        ).toBeUndefined();
     });
 
     test('A planned payment group that grew past the size limit is cancelled because of a more recent part', async () => {
@@ -1208,7 +1352,10 @@ describe('DataRetentionPlanRunner', () => {
         const [planned] = await getPaymentGroupItems(plan.id);
         expect(planned.objectId).toBe(item.id);
 
-        const newItem = await createBalanceItem(organization.id, new Date('2026-12-20T10:00:00.000Z'));
+        const newItem = await createBalanceItem(
+            organization.id,
+            new Date('2026-12-20T10:00:00.000Z'),
+        );
         const link = new BalanceItemPayment();
         link.organizationId = organization.id;
         link.balanceItemId = newItem.id;
@@ -1221,8 +1368,7 @@ describe('DataRetentionPlanRunner', () => {
         DataRetentionPaymentGroupLoader.maxSize = 2;
         try {
             await DataRetentionPlanService.recalculate(plan, new Date('2027-01-10T10:00:00.000Z'));
-        }
-        finally {
+        } finally {
             DataRetentionPaymentGroupLoader.maxSize = maxSize;
         }
 
@@ -1246,14 +1392,15 @@ describe('DataRetentionPlanRunner', () => {
         DataRetentionPaymentGroupLoader.maxSize = 2;
         try {
             await run(january);
-        }
-        finally {
+        } finally {
             DataRetentionPaymentGroupLoader.maxSize = maxSize;
         }
 
         const plan = await getOrganizationPlan(organization.id);
         const planned = await getPaymentGroupItems(plan.id);
-        expect(planned.map(item => item.objectId).sort()).toEqual(items.map(item => item.id).sort());
+        expect(planned.map((item) => item.objectId).sort()).toEqual(
+            items.map((item) => item.id).sort(),
+        );
     });
 
     test('A payment group with parts in several batches is loaded once per call', async () => {
@@ -1266,16 +1413,20 @@ describe('DataRetentionPlanRunner', () => {
         const payment = await createPaymentFor([first, second], old);
 
         const spy = vi.spyOn(DataRetentionPaymentGroupLoader, 'load');
-        const dataRetentionRun = await DataRetentionRun.getOrCreate(TenantContext.currentOrRoot.tenantId);
-        expect(await DataRetentionPlanRunner.continueRun(dataRetentionRun, {
-            now: january,
-            deadline: new Date(Date.now() + 60_000),
-            batchSize: 1,
-        })).toBe(true);
+        const dataRetentionRun = await DataRetentionRun.getOrCreate(
+            TenantContext.currentOrRoot.tenantId,
+        );
+        expect(
+            await DataRetentionPlanRunner.continueRun(dataRetentionRun, {
+                now: january,
+                deadline: new Date(Date.now() + 60_000),
+                batchSize: 1,
+            }),
+        ).toBe(true);
         const seeded = spy.mock.calls.flatMap(([seeds]) => seeds.balanceItemIds ?? []);
         spy.mockRestore();
 
-        expect(seeded.filter(id => id === first.id || id === second.id)).toHaveLength(1);
+        expect(seeded.filter((id) => id === first.id || id === second.id)).toHaveLength(1);
         const plan = await getOrganizationPlan(organization.id);
         const [planned] = await getPaymentGroupItems(plan.id);
         expect(planned).toBeDefined();
@@ -1285,7 +1436,9 @@ describe('DataRetentionPlanRunner', () => {
             .from(DataRetentionPlannedItem.partsTable)
             .where('plannedItemId', planned.id)
             .fetch();
-        expect(parts.map(row => row[DataRetentionPlannedItem.partsTable].objectId).sort()).toEqual([first.id, second.id, payment.id].sort());
+        expect(
+            parts.map((row) => row[DataRetentionPlannedItem.partsTable].objectId).sort(),
+        ).toEqual([first.id, second.id, payment.id].sort());
     });
 
     test('Without the payments flag, payment groups are only counted', async () => {
@@ -1297,19 +1450,32 @@ describe('DataRetentionPlanRunner', () => {
         const sentBefore = await EmailMocker.transactional.getSucceededCount();
         await run(january);
 
-        expect(await DataRetentionPlannedItem.select().where('objectType', DataRetentionObjectType.PaymentGroup).fetch()).toEqual([]);
+        expect(
+            await DataRetentionPlannedItem.select()
+                .where('objectType', DataRetentionObjectType.PaymentGroup)
+                .fetch(),
+        ).toEqual([]);
         const emails = (await EmailMocker.transactional.getSucceededEmails()).slice(sentBefore);
-        const report = emails.find(e => e.subject === 'Telling bewaartermijnen van betalingen');
+        const report = emails.find((e) => e.subject === 'Telling bewaartermijnen van betalingen');
         expect(report?.text).toContain('Betalingen en aanrekeningen: 1');
 
         // The plan only has statistics: it is not recorded, so nobody sees it and nothing is logged
         const plan = await getOrganizationPlan(organization.id);
         expect(plan.recordedAt).toBeNull();
         expect(plan.statistics).toEqual([
-            expect.objectContaining({ metric: DataRetentionPlanStatisticMetric.Counted, count: 1, maxSize: 1 }),
+            expect.objectContaining({
+                metric: DataRetentionPlanStatisticMetric.Counted,
+                count: 1,
+                maxSize: 1,
+            }),
         ]);
         expect((await DataRetentionPlanService.getSummary(organization.id)).id).toBeNull();
-        expect(await AuditLog.select().where('type', AuditLogType.DataRetentionPlanRecorded).where('objectId', plan.id).first(false)).toBeNull();
+        expect(
+            await AuditLog.select()
+                .where('type', AuditLogType.DataRetentionPlanRecorded)
+                .where('objectId', plan.id)
+                .first(false),
+        ).toBeNull();
 
         await run(february);
         expect(await BalanceItem.getByID(item.id)).toBeDefined();
@@ -1327,12 +1493,16 @@ describe('DataRetentionPlanRunner', () => {
         try {
             await setTerm(DataRetentionKey.Payments, 12, null);
             const old = new Date('2025-01-10T10:00:00.000Z');
-            const item = await createBalanceItem(membershipOrganization.id, old, { payingOrganizationId: organization.id });
+            const item = await createBalanceItem(membershipOrganization.id, old, {
+                payingOrganizationId: organization.id,
+            });
             await createPaymentFor([item], old);
 
             // The organization keeps its payments for 10 years
             await run(january);
-            expect(await DataRetentionPlannedItem.select().where('objectId', item.id).fetch()).toEqual([]);
+            expect(
+                await DataRetentionPlannedItem.select().where('objectId', item.id).fetch(),
+            ).toEqual([]);
 
             await DataRetentionRun.delete();
             await DataRetentionPlan.delete();
@@ -1340,10 +1510,9 @@ describe('DataRetentionPlanRunner', () => {
             await run(january);
             const plan = await getPlan(januaryPeriodStart);
             const planned = await getPaymentGroupItems(plan.id);
-            expect(planned.map(p => p.objectId)).toEqual([item.id]);
+            expect(planned.map((p) => p.objectId)).toEqual([item.id]);
             expect(planned[0].organizationId).toBeNull();
-        }
-        finally {
+        } finally {
             platform.membershipOrganizationId = previousMembershipOrganizationId;
             await platform.save();
         }
@@ -1383,16 +1552,19 @@ describe('DataRetentionPlanRunner', () => {
             await setTerm(DataRetentionKey.Payments, 12, organization.id);
             await setTerm(DataRetentionKey.Payments, 12, stamhoofd.id);
             const old = new Date('2025-01-10T10:00:00.000Z');
-            const fee = await createBalanceItem(stamhoofd.id, old, { payingOrganizationId: organization.id });
+            const fee = await createBalanceItem(stamhoofd.id, old, {
+                payingOrganizationId: organization.id,
+            });
             await createPaymentFor([fee], old);
             const own = await createBalanceItem(organization.id, old);
 
             await run(january);
-            expect(await DataRetentionPlannedItem.select().where('objectId', fee.id).fetch()).toEqual([]);
+            expect(
+                await DataRetentionPlannedItem.select().where('objectId', fee.id).fetch(),
+            ).toEqual([]);
             const plan = await getOrganizationPlan(organization.id);
-            expect((await getPaymentGroupItems(plan.id)).map(p => p.objectId)).toContain(own.id);
-        }
-        finally {
+            expect((await getPaymentGroupItems(plan.id)).map((p) => p.objectId)).toContain(own.id);
+        } finally {
             platform.membershipOrganizationId = previousMembershipOrganizationId;
             await platform.save();
         }

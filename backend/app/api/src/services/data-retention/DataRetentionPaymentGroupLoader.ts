@@ -100,7 +100,10 @@ export class DataRetentionPaymentGroupLoader {
      * @param expand whether to follow the links of a part. A part that is not expanded blocks its group, e.g. a
      * part that is not due by itself: then the whole group can't be due either, and loading the rest is not needed.
      */
-    constructor(private readonly expand: (kind: 'b' | 'p' | 'i', part: PaymentGroupPart) => boolean = () => true) {}
+    constructor(
+        private readonly expand: (kind: 'b' | 'p' | 'i', part: PaymentGroupPart) => boolean = () =>
+            true,
+    ) {}
 
     static async load(
         seeds: { balanceItemIds?: string[]; paymentIds?: string[]; invoiceIds?: string[] },
@@ -220,7 +223,9 @@ export class DataRetentionPaymentGroupLoader {
                     expand.push(id);
                 }
             }
-            const fees = await ApplicationFee.select('id', 'balanceItemId').where('balanceItemId', chunk).fetch();
+            const fees = await ApplicationFee.select('id', 'balanceItemId')
+                .where('balanceItemId', chunk)
+                .fetch();
             for (const fee of fees) {
                 if (fee.balanceItemId) {
                     this.feeBalanceItemIds.add(fee.balanceItemId);
@@ -324,7 +329,9 @@ export class DataRetentionPaymentGroupLoader {
             for (const line of invoiced) {
                 this.link(`i:${line.invoiceId}`, `b:${line.balanceItemId}`);
             }
-            const payments = await Payment.select('id', 'invoiceId').where('invoiceId', chunk).fetch();
+            const payments = await Payment.select('id', 'invoiceId')
+                .where('invoiceId', chunk)
+                .fetch();
             for (const payment of payments) {
                 this.link(`i:${payment.invoiceId!}`, `p:${payment.id}`);
             }
@@ -337,7 +344,14 @@ export class DataRetentionPaymentGroupLoader {
             const root = this.find(key);
             let group = groups.get(root);
             if (!group) {
-                group = { balanceItems: [], payments: [], invoices: [], billsApplicationFee: false, blocked: false, tooLarge: false };
+                group = {
+                    balanceItems: [],
+                    payments: [],
+                    invoices: [],
+                    billsApplicationFee: false,
+                    blocked: false,
+                    tooLarge: false,
+                };
                 groups.set(root, group);
             }
             return group;
@@ -372,7 +386,10 @@ export class DataRetentionPaymentGroupLoader {
             }
         }
         return [...groups.values()].filter(
-            (group) => group.balanceItems.length > 0 || group.payments.length > 0 || group.invoices.length > 0,
+            (group) =>
+                group.balanceItems.length > 0 ||
+                group.payments.length > 0 ||
+                group.invoices.length > 0,
         );
     }
 }

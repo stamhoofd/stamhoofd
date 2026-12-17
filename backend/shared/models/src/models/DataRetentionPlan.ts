@@ -97,7 +97,11 @@ export class DataRetentionPlan extends QueryableModel {
     /**
      * Like currentCounts, for the cancelled items.
      */
-    @column({ type: 'json', decoder: new ArrayDecoder(DataRetentionPlanCancelledCount), nullable: true })
+    @column({
+        type: 'json',
+        decoder: new ArrayDecoder(DataRetentionPlanCancelledCount),
+        nullable: true,
+    })
     cancelledCounts: DataRetentionPlanCancelledCount[] | null = null;
 
     /**

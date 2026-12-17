@@ -13,7 +13,12 @@ import {
     WebauthnChallenge,
     WebauthnCredential,
 } from '@stamhoofd/models';
-import { EmailTemplateType, ReceivableBalanceType, Replacement, User as UserStruct } from '@stamhoofd/structures';
+import {
+    EmailTemplateType,
+    ReceivableBalanceType,
+    Replacement,
+    User as UserStruct,
+} from '@stamhoofd/structures';
 import { UserAccount, UserAccountMember } from '@stamhoofd/structures/users/UserAccount.js';
 import { Formatter } from '@stamhoofd/utility';
 
@@ -34,17 +39,19 @@ export class UserAccountService {
      * login methods or balances, which can be about other organizations.
      */
     static getLimitedStructures(users: User[]): UserAccount[] {
-        return users.map((user) => UserAccount.create({
-            user: UserStruct.create({
-                id: user.id,
-                firstName: user.firstName,
-                lastName: user.lastName,
-                email: user.email,
-                organizationId: user.organizationId,
-                lastActiveAt: user.lastActiveAt,
+        return users.map((user) =>
+            UserAccount.create({
+                user: UserStruct.create({
+                    id: user.id,
+                    firstName: user.firstName,
+                    lastName: user.lastName,
+                    email: user.email,
+                    organizationId: user.organizationId,
+                    lastActiveAt: user.lastActiveAt,
+                }),
+                createdAt: user.createdAt,
             }),
-            createdAt: user.createdAt,
-        }));
+        );
     }
 
     static async getStructures(users: User[]): Promise<UserAccount[]> {

@@ -1,4 +1,8 @@
-import type { OrganizationRecordsConfiguration, RecordCategory, ReviewTimeType } from '@stamhoofd/structures';
+import type {
+    OrganizationRecordsConfiguration,
+    RecordCategory,
+    ReviewTimeType,
+} from '@stamhoofd/structures';
 import { DataRetentionMemberField } from '@stamhoofd/structures';
 
 /**

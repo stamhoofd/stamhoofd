@@ -6,7 +6,11 @@ import type {
     DataRetentionPlannedFields,
     DataRetentionPlanStatisticMetric,
 } from '@stamhoofd/structures';
-import { buildDataRetentionContext, DataRetentionCancelReason, DataRetentionTermStart } from '@stamhoofd/structures';
+import {
+    buildDataRetentionContext,
+    DataRetentionCancelReason,
+    DataRetentionTermStart,
+} from '@stamhoofd/structures';
 
 import type { DeletionLogBatch, DeletionLogRef } from '../DeletionLogService.js';
 
@@ -189,7 +193,11 @@ export function recheckPlannedItem(
     const fields = item.fields.clone();
     if (fields.balanceItemIds.length > 0 || fields.paymentIds.length > 0) {
         // Payment groups are only deleted as a whole: a part that was not planned means the group changed
-        const planned = new Set([...fields.balanceItemIds, ...fields.paymentIds, ...fields.invoiceIds]);
+        const planned = new Set([
+            ...fields.balanceItemIds,
+            ...fields.paymentIds,
+            ...fields.invoiceIds,
+        ]);
         const parts = current.fields ?? fields;
         if (
             [...parts.balanceItemIds, ...parts.paymentIds, ...parts.invoiceIds].some(

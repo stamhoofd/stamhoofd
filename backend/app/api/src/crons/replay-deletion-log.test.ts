@@ -34,7 +34,11 @@ function nextNight() {
  * A balance item with its payment, that data retention deleted and a restored backup brought back.
  */
 async function createRestoredGroup(organizationId: string) {
-    const balanceItem = await new BalanceItemFactory({ organizationId, amount: 1, unitPrice: 10_00 }).create();
+    const balanceItem = await new BalanceItemFactory({
+        organizationId,
+        amount: 1,
+        unitPrice: 10_00,
+    }).create();
     const payment = new Payment();
     payment.organizationId = organizationId;
     payment.method = PaymentMethod.Transfer;
@@ -68,12 +72,14 @@ describe('replayDeletionLog', () => {
         const other = await createRestoredGroup(organization.id);
 
         const deleteGroup = DataRetentionPaymentDeleter.delete.bind(DataRetentionPaymentDeleter);
-        const spy = vi.spyOn(DataRetentionPaymentDeleter, 'delete').mockImplementation(async (ids) => {
-            if (ids.balanceItemIds.includes(failing.balanceItem.id)) {
-                throw new Error('Failed');
-            }
-            return await deleteGroup(ids);
-        });
+        const spy = vi
+            .spyOn(DataRetentionPaymentDeleter, 'delete')
+            .mockImplementation(async (ids) => {
+                if (ids.balanceItemIds.includes(failing.balanceItem.id)) {
+                    throw new Error('Failed');
+                }
+                return await deleteGroup(ids);
+            });
         await replayDeletionLog(nextNight());
         spy.mockRestore();
 
@@ -98,7 +104,11 @@ describe('replayDeletionLog', () => {
 
     test('A payment group that is not deleted because a payment was linked meanwhile is not deleted by the next replay', async () => {
         const organization = await new OrganizationFactory({}).create();
-        const balanceItem = await new BalanceItemFactory({ organizationId: organization.id, amount: 1, unitPrice: 10_00 }).create();
+        const balanceItem = await new BalanceItemFactory({
+            organizationId: organization.id,
+            amount: 1,
+            unitPrice: 10_00,
+        }).create();
         let laterPayment: Payment | null = null;
 
         // The payment arrives after the first check, while the parts are written to the deletion log
@@ -161,7 +171,11 @@ describe('replayDeletionLog', () => {
         const member = await new MemberFactory({ organization }).create();
         // Completed after it was planned
         const registration = await new RegistrationFactory({ member, group }).create();
-        const invitation = await new RegistrationInvitationFactory({ organization, group, member }).create();
+        const invitation = await new RegistrationInvitationFactory({
+            organization,
+            group,
+            member,
+        }).create();
 
         const log = await DeletionLogService.addBatch([
             { type: 'retention-deleted-registration', id: registration.id },
@@ -188,7 +202,9 @@ describe('replayDeletionLog', () => {
         expect(await DeletionLogService.getAll()).toHaveLength(2);
 
         const deleteSpy = vi.spyOn(DeletionLogService, 'deleteObject');
-        await replayDeletionLog(new Date(Date.now() + (DeletionLogService.keepDays + 1) * 24 * 60 * 60 * 1000));
+        await replayDeletionLog(
+            new Date(Date.now() + (DeletionLogService.keepDays + 1) * 24 * 60 * 60 * 1000),
+        );
         expect(deleteSpy).toHaveBeenCalledTimes(1);
         deleteSpy.mockRestore();
 
@@ -198,10 +214,20 @@ describe('replayDeletionLog', () => {
     test('Deleting a payment group logs each of its parts first', async () => {
         const organization = await new OrganizationFactory({}).create();
         const items = await Promise.all(
-            Array.from({ length: 25 }, () => new BalanceItemFactory({ organizationId: organization.id, amount: 1, unitPrice: 10_00 }).create()),
+            Array.from({ length: 25 }, () =>
+                new BalanceItemFactory({
+                    organizationId: organization.id,
+                    amount: 1,
+                    unitPrice: 10_00,
+                }).create(),
+            ),
         );
 
-        await DataRetentionPaymentDeleter.delete({ balanceItemIds: items.map((item) => item.id), paymentIds: [], invoiceIds: [] });
+        await DataRetentionPaymentDeleter.delete({
+            balanceItemIds: items.map((item) => item.id),
+            paymentIds: [],
+            invoiceIds: [],
+        });
 
         const logged = (await DeletionLogService.getAll())
             .filter((entry) => entry.type === 'retention-deleted-balance-item')
@@ -213,7 +239,11 @@ describe('replayDeletionLog', () => {
         const organization = await new OrganizationFactory({}).create();
         const group = await new GroupFactory({ organization }).create();
         const member = await new MemberFactory({ organization }).create();
-        const invitation = await new RegistrationInvitationFactory({ organization, group, member }).create();
+        const invitation = await new RegistrationInvitationFactory({
+            organization,
+            group,
+            member,
+        }).create();
 
         await DataRetentionInvitationPlanner.delete(invitation.id);
         expect(await RegistrationInvitation.getByID(invitation.id)).toBeUndefined();

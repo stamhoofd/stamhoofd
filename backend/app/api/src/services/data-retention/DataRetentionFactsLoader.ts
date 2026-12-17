@@ -94,7 +94,14 @@ const MEMBER_COLUMNS = [
     'lastDeletedRegistrationEndAt',
 ] as const;
 
-const ORDER_COLUMNS = ['id', 'organizationId', 'webshopId', 'createdAt', 'anonymizedAt', 'data'] as const;
+const ORDER_COLUMNS = [
+    'id',
+    'organizationId',
+    'webshopId',
+    'createdAt',
+    'anonymizedAt',
+    'data',
+] as const;
 
 export type OrderRetentionFacts = {
     id: string;
@@ -158,7 +165,13 @@ export class DataRetentionFactsLoader {
      * reviewDates: also load when members checked their data, for terms after last checked. Reads the answers of every
      * member, so only when such a term exists.
      */
-    static create({ periods, reviewDates = false }: { periods: DataRetentionPeriods; reviewDates?: boolean }): DataRetentionFactsLoader {
+    static create({
+        periods,
+        reviewDates = false,
+    }: {
+        periods: DataRetentionPeriods;
+        reviewDates?: boolean;
+    }): DataRetentionFactsLoader {
         return new DataRetentionFactsLoader(periods, reviewDates);
     }
 
@@ -243,7 +256,12 @@ export class DataRetentionFactsLoader {
             .fetch();
         await this.loadGroupEndDates(registrations.map((r) => r.groupId));
 
-        const memberAnswerIds = await loadAnswerIds('members', 'details', '$.value.recordAnswers', memberIds);
+        const memberAnswerIds = await loadAnswerIds(
+            'members',
+            'details',
+            '$.value.recordAnswers',
+            memberIds,
+        );
         for (const [memberId, answerIds] of memberAnswerIds) {
             facts.get(memberId)!.answerIds = answerIds;
         }
@@ -259,7 +277,12 @@ export class DataRetentionFactsLoader {
             for (const [memberId, reviewTimes] of await loadReviewTimes(memberIds)) {
                 facts.get(memberId)!.reviewTimes = reviewTimes;
             }
-            for (const [memberId, dates] of await loadAnswerReviewDates('members', 'details', '$.value.recordAnswers', memberIds)) {
+            for (const [memberId, dates] of await loadAnswerReviewDates(
+                'members',
+                'details',
+                '$.value.recordAnswers',
+                memberIds,
+            )) {
                 facts.get(memberId)!.answerReviewDates = dates;
             }
             registrationReviewDates = await loadAnswerReviewDates(
@@ -387,7 +410,9 @@ export class DataRetentionFactsLoader {
             return [];
         }
         return await this.loadOrderFacts(
-            await Order.select(...ORDER_COLUMNS).where('id', orderIds).fetch(),
+            await Order.select(...ORDER_COLUMNS)
+                .where('id', orderIds)
+                .fetch(),
         );
     }
 
@@ -430,7 +455,11 @@ export class DataRetentionFactsLoader {
         limit: number,
         organizationId?: string | string[],
     ): Promise<{ lastId: string; facts: AccountRetentionFacts[] } | null> {
-        const query = User.select(...ACCOUNT_COLUMNS).where('id', SQLWhereSign.Greater, afterId ?? '');
+        const query = User.select(...ACCOUNT_COLUMNS).where(
+            'id',
+            SQLWhereSign.Greater,
+            afterId ?? '',
+        );
         if (organizationId) {
             query.where('organizationId', organizationId);
         }
@@ -450,7 +479,9 @@ export class DataRetentionFactsLoader {
             return [];
         }
         return await this.loadAccountFacts(
-            await User.select(...ACCOUNT_COLUMNS).where('id', userIds).fetch(),
+            await User.select(...ACCOUNT_COLUMNS)
+                .where('id', userIds)
+                .fetch(),
         );
     }
 
@@ -487,7 +518,12 @@ export class DataRetentionFactsLoader {
      * the period is ignored. A registration never ends before it was registered, and ends earlier when it was deactivated.
      */
     private getRegistrationEndDate(
-        registration: { endDate: Date | null; deactivatedAt: Date | null; groupId: string; periodId: string },
+        registration: {
+            endDate: Date | null;
+            deactivatedAt: Date | null;
+            groupId: string;
+            periodId: string;
+        },
         registeredAt: Date,
     ): Date | null {
         const period = this.periods.get(registration.periodId);
@@ -581,7 +617,9 @@ async function loadAnswerIds(
 /**
  * MemberDetails.reviewTimes per member, without decoding the details.
  */
-async function loadReviewTimes(memberIds: string[]): Promise<Map<string, Map<ReviewTimeType, Date>>> {
+async function loadReviewTimes(
+    memberIds: string[],
+): Promise<Map<string, Map<ReviewTimeType, Date>>> {
     const result = new Map<string, Map<ReviewTimeType, Date>>();
     if (memberIds.length === 0) {
         return result;
@@ -597,7 +635,13 @@ async function loadReviewTimes(memberIds: string[]): Promise<Map<string, Map<Rev
         }
         const times = new Map<ReviewTimeType, Date>();
         for (const time of value as unknown[]) {
-            if (time && typeof time === 'object' && 'name' in time && 'reviewedAt' in time && typeof time.name === 'string') {
+            if (
+                time &&
+                typeof time === 'object' &&
+                'name' in time &&
+                'reviewedAt' in time &&
+                typeof time.name === 'string'
+            ) {
                 const date = toDate(time.reviewedAt);
                 if (date) {
                     times.set(time.name as ReviewTimeType, date);
@@ -624,7 +668,7 @@ async function loadAnswerReviewDates(
         return result;
     }
     // Paths and the column name are constants of this file, the ids are parameters
-    const answerPath = "CONCAT(?, JSON_QUOTE(`answers`.`recordId`), ?)";
+    const answerPath = 'CONCAT(?, JSON_QUOTE(`answers`.`recordId`), ?)';
     const [rows] = await Database.select(
         `SELECT \`t\`.\`id\`, \`answers\`.\`recordId\`, ` +
             `JSON_EXTRACT(\`t\`.\`${column}\`, ${answerPath}) AS \`reviewedAt\`, ` +
@@ -635,7 +679,8 @@ async function loadAnswerReviewDates(
         [path + '.', '.reviewedAt', path + '.', '.date', path, ids],
     );
     for (const row of rows) {
-        const date = toDate(parseJsonValue(row[''].reviewedAt)) ?? toDate(parseJsonValue(row[''].date));
+        const date =
+            toDate(parseJsonValue(row[''].reviewedAt)) ?? toDate(parseJsonValue(row[''].date));
         if (!date) {
             continue;
         }

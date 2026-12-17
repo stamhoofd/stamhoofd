@@ -296,11 +296,16 @@ describe('Endpoint.PatchBalanceItemsEndpoint', () => {
                 AutoEncoderPatchType<BalanceItemWithPayments>
             >();
             body.addPatch(
-                BalanceItemWithPayments.patch({ id: balanceItem.id, status: BalanceItemStatus.Canceled }),
+                BalanceItemWithPayments.patch({
+                    id: balanceItem.id,
+                    status: BalanceItemStatus.Canceled,
+                }),
             );
             await patchBalanceItems({ body, organization, user: admin });
 
-            expect((await BalanceItem.getByID(balanceItem.id))?.status).toBe(BalanceItemStatus.Canceled);
+            expect((await BalanceItem.getByID(balanceItem.id))?.status).toBe(
+                BalanceItemStatus.Canceled,
+            );
         });
     });
 

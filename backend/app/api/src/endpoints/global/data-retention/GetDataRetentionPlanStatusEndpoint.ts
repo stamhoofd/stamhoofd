@@ -13,7 +13,12 @@ type ResponseBody = DataRetentionPlanStatus;
 /**
  * Whether the current plan is being recalculated. Polled while it runs, so it does not count the items of the plan.
  */
-export class GetDataRetentionPlanStatusEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
+export class GetDataRetentionPlanStatusEndpoint extends Endpoint<
+    Params,
+    Query,
+    Body,
+    ResponseBody
+> {
     protected doesMatch(request: Request): [true, Params] | [false] {
         if (request.method !== 'GET') {
             return [false];

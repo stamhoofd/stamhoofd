@@ -26,7 +26,11 @@ export class DataRetentionPlannerSources {
 
     static async load(): Promise<DataRetentionPlannerSources> {
         const periods: DataRetentionPeriods = new Map();
-        for (const period of await RegistrationPeriod.select('id', 'startDate', 'endDate').fetch()) {
+        for (const period of await RegistrationPeriod.select(
+            'id',
+            'startDate',
+            'endDate',
+        ).fetch()) {
             periods.set(period.id, { startDate: period.startDate, endDate: period.endDate });
         }
         return new DataRetentionPlannerSources(

@@ -1,4 +1,12 @@
-import { AuditLog, BalanceItem, Document, Group, Member, Registration, RegistrationPeriod } from '@stamhoofd/models';
+import {
+    AuditLog,
+    BalanceItem,
+    Document,
+    Group,
+    Member,
+    Registration,
+    RegistrationPeriod,
+} from '@stamhoofd/models';
 import { SQL, SQLWhereSign } from '@stamhoofd/node-sql';
 import { AuditLogType } from '@stamhoofd/structures';
 
@@ -17,7 +25,10 @@ export class DataRetentionRegistrationAnonymizer {
      * Used when the term of the registration passed: the member itself can still be active.
      * The answers of the registration are erased, and its documents go with it.
      */
-    static async anonymize(registrationId: string, { log }: { log?: DeletionLogBatch } = {}): Promise<void> {
+    static async anonymize(
+        registrationId: string,
+        { log }: { log?: DeletionLogBatch } = {},
+    ): Promise<void> {
         const entry = { type: 'anonymized-registration', id: registrationId } as const;
         const registration = await Registration.getByID(registrationId);
         if (!registration) {
@@ -54,7 +65,11 @@ export class DataRetentionRegistrationAnonymizer {
      * registered there. They go with the registration, without the name. A second registration of the member for the
      * same group can not be told apart, so its lines move too.
      */
-    private static async moveAuditLogs(member: Member, registration: Registration, anonymizedMember: Member) {
+    private static async moveAuditLogs(
+        member: Member,
+        registration: Registration,
+        anonymizedMember: Member,
+    ) {
         const logs = await AuditLog.select()
             .where('objectId', member.id)
             .where('type', [AuditLogType.MemberRegistered, AuditLogType.MemberUnregistered])
@@ -65,7 +80,10 @@ export class DataRetentionRegistrationAnonymizer {
         }
         await AuditLog.update()
             .set('objectId', anonymizedMember.id)
-            .where('id', moved.map((log) => log.id))
+            .where(
+                'id',
+                moved.map((log) => log.id),
+            )
             .update();
         await anonymizeAuditLogsOf([anonymizedMember.id]);
     }
@@ -74,7 +92,10 @@ export class DataRetentionRegistrationAnonymizer {
      * A member with only the birth year and the postal code of the source, so the age and the region still count in the
      * numbers.
      */
-    static async createAnonymizedMember(source: Member, registration: Registration | null): Promise<Member> {
+    static async createAnonymizedMember(
+        source: Member,
+        registration: Registration | null,
+    ): Promise<Member> {
         const member = new Member();
         member.tenantId = source.tenantId;
         member.organizationId = source.organizationId;

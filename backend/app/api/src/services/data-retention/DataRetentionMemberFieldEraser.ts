@@ -1,6 +1,10 @@
 import { AuditLog, Member, Registration } from '@stamhoofd/models';
 import type { DataRetentionMemberField } from '@stamhoofd/structures';
-import { AuditLogPatchItem, AuditLogPatchItemType, AuditLogReplacement } from '@stamhoofd/structures';
+import {
+    AuditLogPatchItem,
+    AuditLogPatchItemType,
+    AuditLogReplacement,
+} from '@stamhoofd/structures';
 
 import { MemberUserSyncer } from '../../helpers/MemberUserSyncer.js';
 import { AuditLogService } from '../AuditLogService.js';
@@ -49,7 +53,11 @@ export class DataRetentionMemberFieldEraser {
             await member.save();
         });
 
-        await this.eraseFromAuditLogs(member.id, fields.flatMap(getMemberFieldAuditLogKeys), recordNames);
+        await this.eraseFromAuditLogs(
+            member.id,
+            fields.flatMap(getMemberFieldAuditLogKeys),
+            recordNames,
+        );
 
         // Accounts that were linked through an erased email address lose access, unless they have a password
         await MemberUserSyncer.onChangeMember(member);
@@ -60,7 +68,11 @@ export class DataRetentionMemberFieldEraser {
      * list also holds the item (e.g. the name of a parent), so it is replaced by the field. The key of an answer only
      * holds the name of the question, which is kept.
      */
-    private static async eraseFromAuditLogs(memberId: string, fieldKeys: string[], recordNames: string[]) {
+    private static async eraseFromAuditLogs(
+        memberId: string,
+        fieldKeys: string[],
+        recordNames: string[],
+    ) {
         const answerKeys = recordNames.map((name) => 'details.recordAnswers.' + name);
         if (fieldKeys.length === 0 && answerKeys.length === 0) {
             return;

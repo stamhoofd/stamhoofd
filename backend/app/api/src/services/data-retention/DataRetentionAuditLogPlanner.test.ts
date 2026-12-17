@@ -24,17 +24,28 @@ describe('getAuditLogCutoffs', () => {
             executeAt,
         );
         expect(cutoffs.get(AuditLogType.GroupEdited)).toEqual(new Date('2025-01-31T23:00:00.000Z'));
-        expect(cutoffs.get(AuditLogType.MemberSecurityCodeUsed)).toEqual(new Date('2022-01-31T23:00:00.000Z'));
-        expect(cutoffs.get(AuditLogType.MemberEdited)).toEqual(new Date('2026-01-31T23:00:00.000Z'));
+        expect(cutoffs.get(AuditLogType.MemberSecurityCodeUsed)).toEqual(
+            new Date('2022-01-31T23:00:00.000Z'),
+        );
+        expect(cutoffs.get(AuditLogType.MemberEdited)).toEqual(
+            new Date('2026-01-31T23:00:00.000Z'),
+        );
     });
 
     test('Logs about the retention terms are kept 5 years, whatever the terms are', () => {
         const cutoffs = getAuditLogCutoffs(
-            lookup({ auditLogs: 1, [getDataRetentionAuditLogTypeKey(AuditLogType.DataRetentionPolicyChanged)]: 1 }),
+            lookup({
+                auditLogs: 1,
+                [getDataRetentionAuditLogTypeKey(AuditLogType.DataRetentionPolicyChanged)]: 1,
+            }),
             executeAt,
         );
-        expect(cutoffs.get(AuditLogType.DataRetentionPolicyChanged)).toEqual(new Date('2022-01-31T23:00:00.000Z'));
-        expect(cutoffs.get(AuditLogType.DataRetentionPlanExecuted)).toEqual(new Date('2022-01-31T23:00:00.000Z'));
+        expect(cutoffs.get(AuditLogType.DataRetentionPolicyChanged)).toEqual(
+            new Date('2022-01-31T23:00:00.000Z'),
+        );
+        expect(cutoffs.get(AuditLogType.DataRetentionPlanExecuted)).toEqual(
+            new Date('2022-01-31T23:00:00.000Z'),
+        );
     });
 });
 
@@ -59,14 +70,29 @@ describe('planAuditLogType', () => {
 
     test('Without lines anymore, a planned item is cancelled with the reason of the change', () => {
         const planned = planAuditLogType(
-            { organizationId: 'organization', type: AuditLogType.MemberEdited, count: 2, oldest: new Date('2024-05-01T10:00:00.000Z') },
+            {
+                organizationId: 'organization',
+                type: AuditLogType.MemberEdited,
+                count: 2,
+                oldest: new Date('2024-05-01T10:00:00.000Z'),
+            },
             lookup(),
             executeAt,
         );
-        const item = { termMonths: planned.termMonths, startAt: planned.startAt, fields: planned.fields, termStart: null };
+        const item = {
+            termMonths: planned.termMonths,
+            startAt: planned.startAt,
+            fields: planned.fields,
+            termStart: null,
+        };
 
         const extended = planAuditLogType(
-            { organizationId: 'organization', type: AuditLogType.MemberEdited, count: 0, oldest: null },
+            {
+                organizationId: 'organization',
+                type: AuditLogType.MemberEdited,
+                count: 0,
+                oldest: null,
+            },
             lookup({ [getDataRetentionAuditLogTypeKey(AuditLogType.MemberEdited)]: 60 }),
             executeAt,
         );

@@ -175,7 +175,9 @@ async function createFilledMember(organization: Organization) {
     // Bounce and error messages repeat the address
     recipient.hardBounceError = `550 5.1.1 <${MARK}@example.com>: Recipient address rejected`;
     recipient.failErrorMessage = `Could not send to ${MARK}@example.com`;
-    recipient.failError = new SimpleErrors(new SimpleError({ code: 'email_failed', message: `Could not send to ${MARK}@example.com` }));
+    recipient.failError = new SimpleErrors(
+        new SimpleError({ code: 'email_failed', message: `Could not send to ${MARK}@example.com` }),
+    );
     await recipient.save();
 
     const balanceItem = await new BalanceItemFactory({
@@ -260,7 +262,16 @@ async function createFilledMember(organization: Organization) {
     document.data.fieldAnswers = answers(fileAnswer(files.document));
     await document.save();
 
-    return { member, registration, ownAccount, parentAccount, files, balanceItem, document, recipient };
+    return {
+        member,
+        registration,
+        ownAccount,
+        parentAccount,
+        files,
+        balanceItem,
+        document,
+        recipient,
+    };
 }
 
 /**
@@ -294,7 +305,12 @@ async function getStoredRows({
     rows.push(...(await SQL.select().from('notifications').fetch()));
     // By organization: a split deletes the member, which removes the link of its recipients
     if (organizationId) {
-        rows.push(...(await SQL.select().from('email_recipients').where('organizationId', organizationId).fetch()));
+        rows.push(
+            ...(await SQL.select()
+                .from('email_recipients')
+                .where('organizationId', organizationId)
+                .fetch()),
+        );
     }
     return JSON.stringify(rows);
 }
@@ -351,7 +367,12 @@ describe('DataRetentionMemberAnonymizer', () => {
     test('No personal data of the member remains in any row that held it', async () => {
         const organization = await new OrganizationFactory({}).create();
         const { member, registration, balanceItem } = await createFilledMember(organization);
-        const ids = { memberIds: [member.id], registrationIds: [registration.id], balanceItemIds: [balanceItem.id], organizationId: organization.id };
+        const ids = {
+            memberIds: [member.id],
+            registrationIds: [registration.id],
+            balanceItemIds: [balanceItem.id],
+            organizationId: organization.id,
+        };
         expect(await getStoredRows(ids)).toContain(MARK);
 
         await DataRetentionMemberAnonymizer.anonymize(member.id);
@@ -405,7 +426,11 @@ describe('DataRetentionMemberAnonymizer', () => {
         restoredRegistration.memberId = member.id;
         restoredRegistration.recordAnswers = backupAnswers;
         await restoredRegistration.save();
-        const ids = { memberIds: [member.id], registrationIds: [registration.id], balanceItemIds: [balanceItem.id] };
+        const ids = {
+            memberIds: [member.id],
+            registrationIds: [registration.id],
+            balanceItemIds: [balanceItem.id],
+        };
         expect(await getStoredRows(ids)).toContain(MARK);
 
         // Data retention entries are replayed from the next night
@@ -414,7 +439,9 @@ describe('DataRetentionMemberAnonymizer', () => {
         expect(await Member.getByID(member.id)).toBeUndefined();
         const anonymizedMember = await getMemberOf(registration.id);
         expect(anonymizedMember.anonymizedAt).toBeInstanceOf(Date);
-        expect(await getStoredRows({ ...ids, memberIds: [member.id, anonymizedMember.id] })).not.toContain(MARK);
+        expect(
+            await getStoredRows({ ...ids, memberIds: [member.id, anonymizedMember.id] }),
+        ).not.toContain(MARK);
     });
 
     test('The bookkeeping and the registrations stay the same', async () => {
@@ -444,7 +471,11 @@ describe('DataRetentionMemberAnonymizer', () => {
             'Geanonimiseerd lid',
         );
         expect(reloaded.name).toBe('Geanonimiseerd lid bij Kapoenen');
-        expect(JSON.stringify(await SQL.select().from('balance_items').where('id', balanceItem.id).fetch())).not.toContain(member.id);
+        expect(
+            JSON.stringify(
+                await SQL.select().from('balance_items').where('id', balanceItem.id).fetch(),
+            ),
+        ).not.toContain(member.id);
     });
 
     test('Uploaded files are deleted by the nightly cleanup, except the ones a document of the member still uses', async () => {
@@ -480,7 +511,11 @@ describe('DataRetentionMemberAnonymizer', () => {
 
         await DataRetentionMemberAnonymizer.anonymize(member.id);
         const anonymizedMember = await getMemberOf(registration.id);
-        const ids = { memberIds: [anonymizedMember.id], registrationIds: [registration.id], balanceItemIds: [balanceItem.id] };
+        const ids = {
+            memberIds: [anonymizedMember.id],
+            registrationIds: [registration.id],
+            balanceItemIds: [balanceItem.id],
+        };
         const first = await getStoredRows(ids);
 
         await DataRetentionMemberAnonymizer.anonymize(anonymizedMember.id);
@@ -516,7 +551,10 @@ describe('DataRetentionMemberAnonymizer', () => {
         const looseDocument = await createDocument(member, null);
         const membershipWithRegistration = await createMembership(member, periods[1]);
         const membershipWithoutRegistration = await createMembership(member, periods[3]);
-        await new MemberResponsibilityRecordFactory({ member, organizationId: organization.id }).create();
+        await new MemberResponsibilityRecordFactory({
+            member,
+            organizationId: organization.id,
+        }).create();
 
         await DataRetentionMemberAnonymizer.anonymize(member.id);
 
@@ -525,18 +563,26 @@ describe('DataRetentionMemberAnonymizer', () => {
         expect(new Set(anonymizedMembers.map((m) => m.id)).size).toBe(4);
         for (const [index, anonymizedMember] of anonymizedMembers.entries()) {
             expect(anonymizedMember.anonymizedAt).toBeInstanceOf(Date);
-            expect(await Registration.select().where('memberId', anonymizedMember.id).count()).toBe(1);
+            expect(await Registration.select().where('memberId', anonymizedMember.id).count()).toBe(
+                1,
+            );
             expect(await Registration.select().where('groupId', groups[index].id).count()).toBe(1);
-            expect((await GroupService.updateOccupancy(groups[index].id))!.settings.registeredMembers).toBe(1);
+            expect(
+                (await GroupService.updateOccupancy(groups[index].id))!.settings.registeredMembers,
+            ).toBe(1);
         }
 
-        expect((await Document.getByID(registrationDocument.id))!.memberId).toBe(anonymizedMembers[1].id);
-        // The first registration by creation date: these were created in the same second
-        expect(anonymizedMembers.map((m) => m.id)).toContain((await Document.getByID(looseDocument.id))!.memberId);
-
-        expect((await MemberPlatformMembership.getByID(membershipWithRegistration.id))!.memberId).toBe(
-            anonymizedMembers[2].id,
+        expect((await Document.getByID(registrationDocument.id))!.memberId).toBe(
+            anonymizedMembers[1].id,
         );
+        // The first registration by creation date: these were created in the same second
+        expect(anonymizedMembers.map((m) => m.id)).toContain(
+            (await Document.getByID(looseDocument.id))!.memberId,
+        );
+
+        expect(
+            (await MemberPlatformMembership.getByID(membershipWithRegistration.id))!.memberId,
+        ).toBe(anonymizedMembers[2].id);
         const ownMember = (await Member.getByID(
             (await MemberPlatformMembership.getByID(membershipWithoutRegistration.id))!.memberId,
         ))!;
@@ -544,7 +590,9 @@ describe('DataRetentionMemberAnonymizer', () => {
         expect(anonymizedMembers.map((m) => m.id)).not.toContain(ownMember.id);
         expect(await Registration.select().where('memberId', ownMember.id).count()).toBe(0);
 
-        expect(await MemberResponsibilityRecord.select().where('memberId', member.id).count()).toBe(0);
+        expect(await MemberResponsibilityRecord.select().where('memberId', member.id).count()).toBe(
+            0,
+        );
     });
 
     test('A registration that was never completed is deleted instead of getting its own anonymized member', async () => {
@@ -571,16 +619,22 @@ describe('DataRetentionMemberAnonymizer', () => {
             registrations.push(await new RegistrationFactory({ member, group }).create());
         }
 
-        const move = DataRetentionRegistrationAnonymizer.moveRegistration.bind(DataRetentionRegistrationAnonymizer);
+        const move = DataRetentionRegistrationAnonymizer.moveRegistration.bind(
+            DataRetentionRegistrationAnonymizer,
+        );
         let moves = 0;
-        const spy = vi.spyOn(DataRetentionRegistrationAnonymizer, 'moveRegistration').mockImplementation(async (...args) => {
-            moves++;
-            if (moves === 2) {
-                throw new Error('Failed halfway');
-            }
-            return await move(...args);
-        });
-        await expect(DataRetentionMemberAnonymizer.anonymize(member.id)).rejects.toThrow('Failed halfway');
+        const spy = vi
+            .spyOn(DataRetentionRegistrationAnonymizer, 'moveRegistration')
+            .mockImplementation(async (...args) => {
+                moves++;
+                if (moves === 2) {
+                    throw new Error('Failed halfway');
+                }
+                return await move(...args);
+            });
+        await expect(DataRetentionMemberAnonymizer.anonymize(member.id)).rejects.toThrow(
+            'Failed halfway',
+        );
         spy.mockRestore();
 
         // Not marked as anonymized, so the planner and the replay still pick it up
@@ -600,13 +654,18 @@ describe('DataRetentionMemberAnonymizer', () => {
         const member = await new MemberFactory({ organization }).create();
         const document = await createDocument(member, null);
         const membership = await createMembership(member, period);
-        await new MemberResponsibilityRecordFactory({ member, organizationId: organization.id }).create();
+        await new MemberResponsibilityRecordFactory({
+            member,
+            organizationId: organization.id,
+        }).create();
 
         await DataRetentionMemberAnonymizer.anonymize(member.id);
 
         expect((await Member.getByID(member.id))!.anonymizedAt).toBeInstanceOf(Date);
         expect((await Document.getByID(document.id))!.memberId).toBe(member.id);
         expect((await MemberPlatformMembership.getByID(membership.id))!.memberId).toBe(member.id);
-        expect(await MemberResponsibilityRecord.select().where('memberId', member.id).count()).toBe(0);
+        expect(await MemberResponsibilityRecord.select().where('memberId', member.id).count()).toBe(
+            0,
+        );
     });
 });

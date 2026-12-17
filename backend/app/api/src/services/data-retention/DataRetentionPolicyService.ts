@@ -217,7 +217,13 @@ export class DataRetentionPolicyService {
             const name = getDataRetentionTermName(change.key, context);
             const monthsBefore = getOwnDataRetentionTerm(change.key, before);
             if (monthsBefore !== change.months) {
-                await DataRetentionAuditLogService.logPolicyChanged(user, model, name, monthsBefore, change.months);
+                await DataRetentionAuditLogService.logPolicyChanged(
+                    user,
+                    model,
+                    name,
+                    monthsBefore,
+                    change.months,
+                );
             }
             const reviewedBefore = getReviewedDataRetentionTerm(change.key, before);
             if (reviewedBefore !== change.reviewedMonths) {
@@ -240,7 +246,11 @@ export class DataRetentionPolicyService {
             .where('organizationId', organizationId)
             .fetch();
         return rows.map((row) =>
-            DataRetentionTerm.create({ key: row.key, months: row.months, reviewedMonths: row.reviewedMonths }),
+            DataRetentionTerm.create({
+                key: row.key,
+                months: row.months,
+                reviewedMonths: row.reviewedMonths,
+            }),
         );
     }
 }

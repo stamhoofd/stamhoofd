@@ -72,7 +72,9 @@ export class DataRetentionTerms {
             ...this.platformTerms,
             ...[...this.organizationTerms.values()]
                 .flat()
-                .filter((term) => RECORD_KEY_PREFIXES.some((prefix) => term.key.startsWith(prefix))),
+                .filter((term) =>
+                    RECORD_KEY_PREFIXES.some((prefix) => term.key.startsWith(prefix)),
+                ),
         ];
     }
 
@@ -103,13 +105,14 @@ export class DataRetentionTerms {
         }
         let lookup = this.recordLookups.get(ownerOrganizationId);
         if (!lookup) {
-            const ownTerms = (this.organizationTerms.get(ownerOrganizationId) ?? []).filter((term) =>
-                RECORD_KEY_PREFIXES.some((prefix) => term.key.startsWith(prefix)),
+            const ownTerms = (this.organizationTerms.get(ownerOrganizationId) ?? []).filter(
+                (term) => RECORD_KEY_PREFIXES.some((prefix) => term.key.startsWith(prefix)),
             );
             // The terms of the platform come last, so they win for the ids of its own record categories
-            lookup = ownTerms.length === 0
-                ? this.getPlatformLookup()
-                : toLookup([...ownTerms, ...this.platformTerms]);
+            lookup =
+                ownTerms.length === 0
+                    ? this.getPlatformLookup()
+                    : toLookup([...ownTerms, ...this.platformTerms]);
             this.recordLookups.set(ownerOrganizationId, lookup);
         }
         return lookup;

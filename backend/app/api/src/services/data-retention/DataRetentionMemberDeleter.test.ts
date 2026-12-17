@@ -187,6 +187,8 @@ describe('DataRetentionRegistrationDeleter', () => {
         await DataRetentionRegistrationDeleter.delete(registration.id);
 
         expect(await Registration.getByID(registration.id)).toBeDefined();
-        expect((await DeletionLogService.getAll()).map((entry) => entry.id)).not.toContain(registration.id);
+        expect((await DeletionLogService.getAll()).map((entry) => entry.id)).not.toContain(
+            registration.id,
+        );
     });
 });

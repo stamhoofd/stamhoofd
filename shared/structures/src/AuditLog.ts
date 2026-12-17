@@ -835,9 +835,13 @@ function getAuditLogTypeTitleTemplate(type: AuditLogType): string {
             return $t('%aA5');
 
         case AuditLogType.DataRetentionPolicyChanged:
-            return $t('{{u}} wijzigde de bewaartermijn van {{term}} van ‘{{before}}’ naar ‘{{after}}’');
+            return $t(
+                '{{u}} wijzigde de bewaartermijn van {{term}} van ‘{{before}}’ naar ‘{{after}}’',
+            );
         case AuditLogType.DataRetentionPlanRecorded:
-            return $t('Plan van de bewaartermijnen vastgelegd, uit te voeren vanaf {{date}}: {{counts}}');
+            return $t(
+                'Plan van de bewaartermijnen vastgelegd, uit te voeren vanaf {{date}}: {{counts}}',
+            );
         case AuditLogType.DataRetentionPlanExecuted:
             return $t('Plan van de bewaartermijnen uitgevoerd: {{counts}}');
 

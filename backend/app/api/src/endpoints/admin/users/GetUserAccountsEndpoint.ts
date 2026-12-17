@@ -41,9 +41,19 @@ const sorters = userAccountSorters;
 /**
  * Administrators of an organization only see what the data retention plan shows of an account, and can only filter on that.
  */
-const organizationFilterKeys = ['id', 'name', 'firstName', 'lastName', 'email', 'lastActiveAt', 'dataRetentionPlannedItems'];
+const organizationFilterKeys = [
+    'id',
+    'name',
+    'firstName',
+    'lastName',
+    'email',
+    'lastActiveAt',
+    'dataRetentionPlannedItems',
+];
 const organizationFilterCompilers: SQLFilterDefinitions = new Map(
-    [...userAccountFilterCompilers].filter(([key]) => key.startsWith('$') || organizationFilterKeys.includes(key)),
+    [...userAccountFilterCompilers].filter(
+        ([key]) => key.startsWith('$') || organizationFilterKeys.includes(key),
+    ),
 );
 
 export class GetUserAccountsEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
@@ -75,10 +85,12 @@ export class GetUserAccountsEndpoint extends Endpoint<Params, Query, Body, Respo
             throw Context.auth.error();
         }
         const platform = await Platform.getSharedStruct();
-        if (!isDataRetentionEnabled({
-            platformFeatureFlags: platform.config.featureFlags,
-            organizationFeatureFlags: organization.privateMeta.featureFlags,
-        })) {
+        if (
+            !isDataRetentionEnabled({
+                platformFeatureFlags: platform.config.featureFlags,
+                organizationFeatureFlags: organization.privateMeta.featureFlags,
+            })
+        ) {
             throw Context.auth.error();
         }
         const plan = await DataRetentionPlanService.getCurrentPlan(organization.id);

@@ -48,7 +48,8 @@ export class DataRetentionPlanEmail {
             ? await OrganizationAdminService.getAdminRecipients(organization)
             : OrganizationAdminService.adminsToRecipients(
                   (await User.getPlatformAdmins({ verified: true })).filter(
-                      (user) => !!user.permissions?.forPlatform(platform, user.email)?.hasFullAccess(),
+                      (user) =>
+                          !!user.permissions?.forPlatform(platform, user.email)?.hasFullAccess(),
                   ),
               );
         if (recipients.length === 0) {
@@ -137,7 +138,8 @@ export function getDataRetentionPlanWarnings(
         for (const key of keys) {
             const oldTerm = getAppliedTerm(key, before);
             const newTerm = getAppliedTerm(key, after);
-            const name = plan.termNames.get(key) ?? getDataRetentionTermName(key, emptyDataRetentionContext);
+            const name =
+                plan.termNames.get(key) ?? getDataRetentionTermName(key, emptyDataRetentionContext);
             if (newTerm !== null && (oldTerm === null || newTerm < oldTerm)) {
                 warnings.push(
                     $t('De termijn voor {name} werd verkort naar {term}.', {

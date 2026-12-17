@@ -29,7 +29,9 @@ describe('DataRetentionOrderAnonymizer', () => {
     test('Earlier values of an erased field or answer in the audit log are erased too', async () => {
         const organization = await new OrganizationFactory({}).create();
         const webshop = await new WebshopFactory({ organizationId: organization.id }).create();
-        const order = await AuditLogService.disable(async () => await new OrderFactory({ webshop }).create());
+        const order = await AuditLogService.disable(
+            async () => await new OrderFactory({ webshop }).create(),
+        );
 
         // Logged with the values: the first change and the change after it
         for (const phone of ['+32 470 11 11 11', '+32 470 22 22 22']) {

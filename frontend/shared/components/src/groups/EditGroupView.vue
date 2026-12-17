@@ -1516,8 +1516,7 @@ async function save() {
         // After the group: a new record category only exists once the group is saved
         try {
             await saveDataRetention();
-        }
-        catch (e) {
+        } catch (e) {
             console.error(e);
             Toast.error($t('De groep is opgeslagen, maar de bewaartermijn van een vragenlijst niet. Pas die opnieuw aan bij de vragenlijst.')).show();
         }

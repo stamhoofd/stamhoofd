@@ -1,4 +1,9 @@
-import { DeleteObjectCommand, GetObjectCommand, ListObjectsCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import {
+    DeleteObjectCommand,
+    GetObjectCommand,
+    ListObjectsCommand,
+    PutObjectCommand,
+} from '@aws-sdk/client-s3';
 import { Image } from '@stamhoofd/models';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -170,7 +175,10 @@ export class DeletionLogService {
     /**
      * The batch of the caller, which must hold the entries, or else a new batch with only these entries.
      */
-    static async addToBatch(refs: DeletionLogRef[], batch?: DeletionLogBatch): Promise<DeletionLogBatch> {
+    static async addToBatch(
+        refs: DeletionLogRef[],
+        batch?: DeletionLogBatch,
+    ): Promise<DeletionLogBatch> {
         if (!batch) {
             return await this.addBatch(refs);
         }
@@ -262,7 +270,9 @@ export class DeletionLogService {
                 Key: key,
             }),
         );
-        const body = JSON.parse((await response.Body?.transformToString()) ?? '{}') as { entries?: unknown };
+        const body = JSON.parse((await response.Body?.transformToString()) ?? '{}') as {
+            entries?: unknown;
+        };
         if (!Array.isArray(body.entries)) {
             return [];
         }
@@ -295,6 +305,8 @@ export class DeletionLogService {
         if (!this.isAvailable) {
             return;
         }
-        await forEachConcurrently([...new Set(entries.map((entry) => entry.key))], (key) => this.deleteObject(key));
+        await forEachConcurrently([...new Set(entries.map((entry) => entry.key))], (key) =>
+            this.deleteObject(key),
+        );
     }
 }

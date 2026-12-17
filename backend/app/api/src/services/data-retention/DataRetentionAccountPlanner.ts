@@ -25,7 +25,9 @@ import { DataRetentionTerms } from './DataRetentionTerms.js';
 /**
  * The last sign in. Without one since DATA_RETENTION_ACCOUNT_ACTIVITY_TRACKED_SINCE, that date (or the creation date when it is later).
  */
-export function getAccountTermStart(facts: Pick<AccountRetentionFacts, 'lastActiveAt' | 'createdAt'>): Date {
+export function getAccountTermStart(
+    facts: Pick<AccountRetentionFacts, 'lastActiveAt' | 'createdAt'>,
+): Date {
     if (facts.lastActiveAt) {
         return facts.lastActiveAt;
     }
@@ -38,7 +40,9 @@ export function getAccountTermStart(facts: Pick<AccountRetentionFacts, 'lastActi
  * Within a platform, accounts are shared between organizations and in the plan of the platform.
  * In userMode organization, in the plan of their organization. Null when the account is in no plan.
  */
-export function getAccountPlanLevel(facts: Pick<AccountRetentionFacts, 'organizationId'>): { organizationId: string | null } | null {
+export function getAccountPlanLevel(
+    facts: Pick<AccountRetentionFacts, 'organizationId'>,
+): { organizationId: string | null } | null {
     if (STAMHOOFD.userMode === 'platform') {
         return { organizationId: null };
     }
@@ -150,7 +154,11 @@ export class DataRetentionAccountPlanner implements DataRetentionObjectPlanner {
         return [{ type: 'retention-deleted-user', id: item.objectId }];
     }
 
-    async execute(item: DataRetentionPlannedItem, _fields: unknown, { log }: { log: DeletionLogBatch }) {
+    async execute(
+        item: DataRetentionPlannedItem,
+        _fields: unknown,
+        { log }: { log: DeletionLogBatch },
+    ) {
         await DataRetentionAccountPlanner.delete(item.objectId, { log });
     }
 

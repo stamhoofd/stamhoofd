@@ -26,15 +26,19 @@ describe('DataRetentionAuditLogService', () => {
             expect(log.organizationId).toBe(organization.id);
             expect(log.replacements.get('u')?.value).toContain(user.email);
         }
-        expect(logs.map((log) => [
-            log.replacements.get('term')?.value,
-            log.replacements.get('before')?.value,
-            log.replacements.get('after')?.value,
-        ])).toEqual(expect.arrayContaining([
-            ['Leden', '5 jaar', '2 jaar'],
-            ['Leden', '2 jaar', 'Nooit'],
-            ['Leden', 'Nooit', '18 maanden'],
-        ]));
+        expect(
+            logs.map((log) => [
+                log.replacements.get('term')?.value,
+                log.replacements.get('before')?.value,
+                log.replacements.get('after')?.value,
+            ]),
+        ).toEqual(
+            expect.arrayContaining([
+                ['Leden', '5 jaar', '2 jaar'],
+                ['Leden', '2 jaar', 'Nooit'],
+                ['Leden', 'Nooit', '18 maanden'],
+            ]),
+        );
     });
 
     test('Changes of terms are kept for a fixed period', () => {

@@ -1,6 +1,11 @@
 import { AuditLog, EmailRecipient, Order } from '@stamhoofd/models';
 import type { Customer, OrderData } from '@stamhoofd/structures';
-import { AuditLogPatchItem, AuditLogPatchItemType, DataRetentionOrderField, Gender } from '@stamhoofd/structures';
+import {
+    AuditLogPatchItem,
+    AuditLogPatchItemType,
+    DataRetentionOrderField,
+    Gender,
+} from '@stamhoofd/structures';
 
 import { AuditLogService } from '../AuditLogService.js';
 import type { DeletionLogBatch } from '../DeletionLogService.js';
@@ -22,7 +27,10 @@ export function anonymizeOrderData(data: OrderData) {
 }
 
 function getCustomers(data: OrderData): Customer[] {
-    return [data.customer, ...data.cart.items.flatMap((item) => (item.customer ? [item.customer] : []))];
+    return [
+        data.customer,
+        ...data.cart.items.flatMap((item) => (item.customer ? [item.customer] : [])),
+    ];
 }
 
 export function hasOrderFieldData(data: OrderData, orderField: DataRetentionOrderField): boolean {
@@ -94,7 +102,10 @@ export function eraseOrderData(
 }
 
 export class DataRetentionOrderAnonymizer {
-    static async anonymize(orderId: string, { log }: { log?: DeletionLogBatch } = {}): Promise<void> {
+    static async anonymize(
+        orderId: string,
+        { log }: { log?: DeletionLogBatch } = {},
+    ): Promise<void> {
         const order = await Order.getByID(orderId);
         if (!order || order.anonymizedAt) {
             return;
@@ -111,7 +122,9 @@ export class DataRetentionOrderAnonymizer {
             order.anonymizedAt = new Date();
             await order.save();
 
-            await anonymizeEmailRecipients(await EmailRecipient.select().where('objectId', order.id).fetch());
+            await anonymizeEmailRecipients(
+                await EmailRecipient.select().where('objectId', order.id).fetch(),
+            );
         });
 
         await anonymizeAuditLogsOf([order.id]);
@@ -147,7 +160,10 @@ export class DataRetentionOrderAnonymizer {
 
 function getOrderAnswerNames(data: OrderData, recordIds: string[]): string[] {
     const names = new Set<string>();
-    for (const answers of [data.recordAnswers, ...data.cart.items.map((item) => item.recordAnswers)]) {
+    for (const answers of [
+        data.recordAnswers,
+        ...data.cart.items.map((item) => item.recordAnswers),
+    ]) {
         for (const id of recordIds) {
             const name = answers.get(id)?.settings.name.toString();
             if (name) {
@@ -185,7 +201,8 @@ async function eraseFromAuditLogs(orderId: string, paths: string[]) {
     if (paths.length === 0) {
         return;
     }
-    const matches = (key: string) => paths.some((path) => ('.' + key + '.').includes('.' + path + '.'));
+    const matches = (key: string) =>
+        paths.some((path) => ('.' + key + '.').includes('.' + path + '.'));
 
     for (const log of await AuditLog.select().where('objectId', orderId).fetch()) {
         let changed = false;

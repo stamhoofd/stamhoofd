@@ -1,4 +1,9 @@
-import { DeleteObjectCommand, GetObjectCommand, ListObjectsCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import {
+    DeleteObjectCommand,
+    GetObjectCommand,
+    ListObjectsCommand,
+    PutObjectCommand,
+} from '@aws-sdk/client-s3';
 import { Image } from '@stamhoofd/models';
 import { File } from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';
@@ -34,7 +39,9 @@ export class FileStorageMocker {
                     if (body === undefined) {
                         return Promise.reject(new Error('NoSuchKey'));
                     }
-                    return Promise.resolve({ Body: { transformToString: () => Promise.resolve(body) } });
+                    return Promise.resolve({
+                        Body: { transformToString: () => Promise.resolve(body) },
+                    });
                 }
                 if (command instanceof DeleteObjectCommand) {
                     this.objects.delete(command.input.Key!);

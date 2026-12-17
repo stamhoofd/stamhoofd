@@ -1,5 +1,12 @@
 import type { DataRetentionPlannedItem } from '@stamhoofd/models';
-import { Event, Group, Member, Organization, Registration, RegistrationPeriod } from '@stamhoofd/models';
+import {
+    Event,
+    Group,
+    Member,
+    Organization,
+    Registration,
+    RegistrationPeriod,
+} from '@stamhoofd/models';
 import type {
     DataRetentionContext,
     DataRetentionTermLookup,
@@ -150,8 +157,13 @@ export function planMember(
         }
         const reviewedStartAt = getReviewedStart();
         const usualDueAt =
-            decision.termMonths === null ? null : addDataRetentionMonths(decision.startAt, decision.termMonths);
-        if (usualDueAt !== null && usualDueAt <= addDataRetentionMonths(reviewedStartAt, reviewedMonths)) {
+            decision.termMonths === null
+                ? null
+                : addDataRetentionMonths(decision.startAt, decision.termMonths);
+        if (
+            usualDueAt !== null &&
+            usualDueAt <= addDataRetentionMonths(reviewedStartAt, reviewedMonths)
+        ) {
             return { ...decision, reviewedStartAt };
         }
         return {
@@ -167,7 +179,9 @@ export function planMember(
     const keepsMember = facts.memberships.length > 0 || facts.hasDocument;
     const unregistered = {
         ...base,
-        action: keepsMember ? DataRetentionAction.Anonymize : DataRetentionAction.DeleteUnregistered,
+        action: keepsMember
+            ? DataRetentionAction.Anonymize
+            : DataRetentionAction.DeleteUnregistered,
         key: null,
         keyName: null,
         fields: null,
@@ -213,12 +227,19 @@ export function planMember(
     };
     for (const registration of facts.registrations) {
         planRegistration(registration, registration.endDate, DataRetentionAction.Anonymize, () =>
-            input.isPeriodLocked(registration.periodId) ? [] : [DataRetentionHoldReason.PeriodNotLocked],
+            input.isPeriodLocked(registration.periodId)
+                ? []
+                : [DataRetentionHoldReason.PeriodNotLocked],
         );
     }
     for (const registration of facts.incompleteRegistrations) {
         // Counts in no group, so it never changes the statistics
-        planRegistration(registration, registration.createdAt, DataRetentionAction.Delete, () => []);
+        planRegistration(
+            registration,
+            registration.createdAt,
+            DataRetentionAction.Delete,
+            () => [],
+        );
     }
 
     decide(
@@ -233,7 +254,9 @@ export function planMember(
         },
         () => [
             ...getMemberHolds(facts, input.now),
-            ...(facts.registrations.some((registration) => !input.isPeriodLocked(registration.periodId))
+            ...(facts.registrations.some(
+                (registration) => !input.isPeriodLocked(registration.periodId),
+            )
                 ? [DataRetentionHoldReason.PeriodNotLocked]
                 : []),
         ],
@@ -249,7 +272,9 @@ export function planMember(
         const getReviewedStart = () =>
             'field' in data
                 ? getReviewedTermStart(
-                      getMemberFieldReviewTimeTypes(data.field).map((type) => facts.reviewTimes.get(type)),
+                      getMemberFieldReviewTimeTypes(data.field).map((type) =>
+                          facts.reviewTimes.get(type),
+                      ),
                       facts.createdAt,
                   )
                 : getReviewedTermStart(
@@ -257,25 +282,29 @@ export function planMember(
                       facts.createdAt,
                   );
         decide(
-            withReviewedTerm({
-                ...base,
-                action: DataRetentionAction.EraseData,
-                key,
-                keyName: getDataRetentionTermName(key, input.context),
-                fields: DataRetentionPlannedFields.create({
-                    field: 'field' in data ? data.field : null,
-                    recordIds,
-                }),
-                termMonths: getDataRetentionTerm(key, lookup, input.context),
-                startAt: getMemberDataTermStart({
-                    createdAt: facts.createdAt,
-                    registrations: termRegistrations,
-                    isAskedByGroup: (groupId) => {
-                        const config = input.getGroupRecordsConfiguration(groupId);
-                        return !!config && doesRecordsConfigurationAsk(config, data);
-                    },
-                }),
-            }, getReviewedDataRetentionTerm(key, lookup), getReviewedStart),
+            withReviewedTerm(
+                {
+                    ...base,
+                    action: DataRetentionAction.EraseData,
+                    key,
+                    keyName: getDataRetentionTermName(key, input.context),
+                    fields: DataRetentionPlannedFields.create({
+                        field: 'field' in data ? data.field : null,
+                        recordIds,
+                    }),
+                    termMonths: getDataRetentionTerm(key, lookup, input.context),
+                    startAt: getMemberDataTermStart({
+                        createdAt: facts.createdAt,
+                        registrations: termRegistrations,
+                        isAskedByGroup: (groupId) => {
+                            const config = input.getGroupRecordsConfiguration(groupId);
+                            return !!config && doesRecordsConfigurationAsk(config, data);
+                        },
+                    }),
+                },
+                getReviewedDataRetentionTerm(key, lookup),
+                getReviewedStart,
+            ),
             () => [],
         );
     };
@@ -317,7 +346,11 @@ export function planMember(
     };
     eraseDeletedAnswers(DataRetentionObjectType.Member, facts.id, facts.answerIds);
     for (const registration of [...facts.registrations, ...facts.incompleteRegistrations]) {
-        eraseDeletedAnswers(DataRetentionObjectType.Registration, registration.id, registration.answerIds);
+        eraseDeletedAnswers(
+            DataRetentionObjectType.Registration,
+            registration.id,
+            registration.answerIds,
+        );
     }
 
     for (const registration of facts.registrations) {
@@ -325,23 +358,26 @@ export function planMember(
             [input.getRegistrationRecordCategories(registration.groupId)],
             (key, _, recordIds, lookup) => {
                 decide(
-                    withReviewedTerm({
-                        objectType: DataRetentionObjectType.Registration,
-                        objectId: registration.id,
-                        organizationId: input.planOrganizationId,
-                        action: DataRetentionAction.EraseData,
-                        key,
-                        keyName: getDataRetentionTermName(key, input.context),
-                        fields: DataRetentionPlannedFields.create({ recordIds }),
-                        termMonths: getDataRetentionTerm(key, lookup, input.context),
-                        // The answers belong to this registration only
-                        startAt: registration.endDate,
-                    }, getReviewedDataRetentionTerm(key, lookup), () =>
-                        getReviewedTermStart(
-                            recordIds.map((id) => registration.answerReviewDates.get(id)),
-                            // Answers without a date were given when registering
-                            registration.registeredAt,
-                        ),
+                    withReviewedTerm(
+                        {
+                            objectType: DataRetentionObjectType.Registration,
+                            objectId: registration.id,
+                            organizationId: input.planOrganizationId,
+                            action: DataRetentionAction.EraseData,
+                            key,
+                            keyName: getDataRetentionTermName(key, input.context),
+                            fields: DataRetentionPlannedFields.create({ recordIds }),
+                            termMonths: getDataRetentionTerm(key, lookup, input.context),
+                            // The answers belong to this registration only
+                            startAt: registration.endDate,
+                        },
+                        getReviewedDataRetentionTerm(key, lookup),
+                        () =>
+                            getReviewedTermStart(
+                                recordIds.map((id) => registration.answerReviewDates.get(id)),
+                                // Answers without a date were given when registering
+                                registration.registeredAt,
+                            ),
                     ),
                     () => [],
                 );
@@ -448,7 +484,9 @@ export function selectMemberDecisionsToRecord(
             (decision.action === DataRetentionAction.Anonymize ||
                 decision.action === DataRetentionAction.Delete),
     );
-    const anonymizedRegistrationIds = new Set(registrationAnonymizations.map((decision) => decision.objectId));
+    const anonymizedRegistrationIds = new Set(
+        registrationAnonymizations.map((decision) => decision.objectId),
+    );
 
     const heldDeletion = due.find((decision) => isMemberDeletion(decision));
     const anonymize = due.find(
@@ -493,7 +531,10 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
      * Whether each working year is locked. Only loaded in userMode platform.
      */
     private readonly lockedPeriods = new Map<string, boolean>();
-    private readonly recordsConfigurations = new Map<string, OrganizationRecordsConfiguration | null>();
+    private readonly recordsConfigurations = new Map<
+        string,
+        OrganizationRecordsConfiguration | null
+    >();
 
     private constructor(
         private readonly loader: DataRetentionFactsLoader,
@@ -508,7 +549,10 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
 
     static create(sources: DataRetentionPlannerSources): DataRetentionMemberPlanner {
         return new DataRetentionMemberPlanner(
-            DataRetentionFactsLoader.create({ periods: sources.periods, reviewDates: sources.terms.hasReviewedTerms }),
+            DataRetentionFactsLoader.create({
+                periods: sources.periods,
+                reviewDates: sources.terms.hasReviewedTerms,
+            }),
             sources,
             sources.terms,
             sources.platform,
@@ -692,7 +736,10 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
             getRegistrationRecordCategories: (groupId) => {
                 const group = this.groups.get(groupId);
                 return group && group.deletedAt === null
-                    ? { categories: group.settings.recordCategories, lookup: getOwnerLookup(group.organizationId) }
+                    ? {
+                          categories: group.settings.recordCategories,
+                          lookup: getOwnerLookup(group.organizationId),
+                      }
                     : { categories: [], lookup };
             },
             getGroupRecordsConfiguration: (groupId) => this.getGroupRecordsConfiguration(groupId),
@@ -767,10 +814,14 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
 
         if (STAMHOOFD.userMode === 'platform') {
             const periodIds = [
-                ...new Set(factsList.flatMap((facts) => facts.registrations.map((r) => r.periodId))),
+                ...new Set(
+                    factsList.flatMap((facts) => facts.registrations.map((r) => r.periodId)),
+                ),
             ].filter((id) => !this.lockedPeriods.has(id));
             if (periodIds.length > 0) {
-                for (const period of await RegistrationPeriod.select('id', 'locked').where('id', periodIds).fetch()) {
+                for (const period of await RegistrationPeriod.select('id', 'locked')
+                    .where('id', periodIds)
+                    .fetch()) {
                     this.lockedPeriods.set(period.id, period.locked);
                 }
             }
@@ -778,9 +829,13 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
 
         const organizationIds = [
             ...new Set([
-                ...factsList.flatMap((facts) => (facts.organizationId ? [facts.organizationId] : [])),
+                ...factsList.flatMap((facts) =>
+                    facts.organizationId ? [facts.organizationId] : [],
+                ),
                 ...factsList.flatMap((facts) => facts.registrations.map((r) => r.organizationId)),
-                ...[...this.groups.values()].flatMap((group) => (group ? [group.organizationId] : [])),
+                ...[...this.groups.values()].flatMap((group) =>
+                    group ? [group.organizationId] : [],
+                ),
             ]),
         ].filter((id) => !this.organizations.has(id));
         if (organizationIds.length > 0) {

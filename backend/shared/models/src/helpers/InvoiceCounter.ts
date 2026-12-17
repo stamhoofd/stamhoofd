@@ -13,7 +13,10 @@ const logger = logs.getLogger('@stamhoofd/models');
  * Invoice dates are stored per second, so invoices of the same second are ordered by their number. The number of the
  * series is the last group of digits: within the same second, a year prefix is the same for both.
  */
-function isLaterNumber(a: { number: string; invoicedAt: Date }, b: { number: string; invoicedAt: Date }): boolean {
+function isLaterNumber(
+    a: { number: string; invoicedAt: Date },
+    b: { number: string; invoicedAt: Date },
+): boolean {
     if (a.invoicedAt.getTime() !== b.invoicedAt.getTime()) {
         return a.invoicedAt > b.invoicedAt;
     }

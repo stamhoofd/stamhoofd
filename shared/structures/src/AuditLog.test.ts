@@ -127,8 +127,8 @@ describe('AuditLog', () => {
 describe('getAuditLogTypeGroup', () => {
     test('Every type has a group, only Unknown is in Andere', () => {
         const other = Object.values(AuditLogType)
-            .filter(type => !FixedRetentionAuditLogTypes.includes(type))
-            .filter(type => getAuditLogTypeGroup(type) === AuditLogTypeGroup.Other);
+            .filter((type) => !FixedRetentionAuditLogTypes.includes(type))
+            .filter((type) => getAuditLogTypeGroup(type) === AuditLogTypeGroup.Other);
         expect(other).toEqual([AuditLogType.Unknown]);
         expect(Object.values(AuditLogTypeGroup)).toHaveLength(17);
     });

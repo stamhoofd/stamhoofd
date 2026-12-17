@@ -45,7 +45,11 @@ describe('recheckPlannedItem', () => {
 
     test('A longer term, or never, is a term that was extended', () => {
         expect(
-            recheckPlannedItem(item, decision({ termMonths: 72, dueAt: new Date('2028-01-01') }), executeAt),
+            recheckPlannedItem(
+                item,
+                decision({ termMonths: 72, dueAt: new Date('2028-01-01') }),
+                executeAt,
+            ),
         ).toEqual({ cancelReason: DataRetentionCancelReason.TermExtended });
         expect(
             recheckPlannedItem(item, decision({ termMonths: null, dueAt: null }), executeAt),
@@ -63,11 +67,19 @@ describe('recheckPlannedItem', () => {
     });
 
     test('A term after last checked that is no longer due was checked again', () => {
-        const reviewedItem = { ...item, termMonths: 24, startAt: new Date('2025-01-01T00:00:00.000Z'), termStart: DataRetentionTermStart.Reviewed };
+        const reviewedItem = {
+            ...item,
+            termMonths: 24,
+            startAt: new Date('2025-01-01T00:00:00.000Z'),
+            termStart: DataRetentionTermStart.Reviewed,
+        };
         expect(
             recheckPlannedItem(
                 reviewedItem,
-                decision({ reviewedStartAt: new Date('2026-06-01T00:00:00.000Z'), dueAt: new Date('2028-06-01') }),
+                decision({
+                    reviewedStartAt: new Date('2026-06-01T00:00:00.000Z'),
+                    dueAt: new Date('2028-06-01'),
+                }),
                 executeAt,
             ),
         ).toEqual({ cancelReason: DataRetentionCancelReason.Reviewed });
@@ -76,7 +88,11 @@ describe('recheckPlannedItem', () => {
         expect(
             recheckPlannedItem(
                 reviewedItem,
-                decision({ reviewedStartAt: reviewedItem.startAt, termMonths: 72, dueAt: new Date('2028-01-01') }),
+                decision({
+                    reviewedStartAt: reviewedItem.startAt,
+                    termMonths: 72,
+                    dueAt: new Date('2028-01-01'),
+                }),
                 executeAt,
             ),
         ).toEqual({ cancelReason: DataRetentionCancelReason.TermExtended });
@@ -120,7 +136,9 @@ describe('recheckPlannedItem', () => {
     });
 
     test('Audit logs: only the lines that are due in both plans are deleted', () => {
-        const planned = DataRetentionPlannedFields.create({ before: new Date('2025-02-01T00:00:00.000Z') });
+        const planned = DataRetentionPlannedFields.create({
+            before: new Date('2025-02-01T00:00:00.000Z'),
+        });
         const auditLogItem = { termMonths: 24, startAt, fields: planned, termStart: null };
         const earlier = new Date('2024-02-01T00:00:00.000Z');
 
@@ -133,10 +151,13 @@ describe('recheckPlannedItem', () => {
 
         const later = recheckPlannedItem(
             auditLogItem,
-            decision({ fields: DataRetentionPlannedFields.create({ before: new Date('2026-02-01T00:00:00.000Z') }) }),
+            decision({
+                fields: DataRetentionPlannedFields.create({
+                    before: new Date('2026-02-01T00:00:00.000Z'),
+                }),
+            }),
             executeAt,
         );
         expect('fields' in later && later.fields?.before).toEqual(planned.before);
     });
-
 });

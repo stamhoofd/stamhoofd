@@ -49,8 +49,11 @@ export class AnonymizedGuard {
         if (order.anonymizedAt && !isEmptyPatch(patch.data)) {
             throw new SimpleError({
                 code: 'order_anonymized',
-                message: 'The customer data of this order was anonymized and can no longer be changed',
-                human: $t('Deze bestelling werd geanonimiseerd: de gegevens van de klant en de antwoorden kunnen niet meer gewijzigd worden.'),
+                message:
+                    'The customer data of this order was anonymized and can no longer be changed',
+                human: $t(
+                    'Deze bestelling werd geanonimiseerd: de gegevens van de klant en de antwoorden kunnen niet meer gewijzigd worden.',
+                ),
                 field: 'data',
                 statusCode: 400,
             });

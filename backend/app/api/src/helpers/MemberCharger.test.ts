@@ -12,7 +12,10 @@ describe('MemberCharger', () => {
             chargingOrganizationId: organization.id,
             membersToCharge: [
                 MemberWithRegistrationsBlob.create({ id: member.id }),
-                MemberWithRegistrationsBlob.create({ id: anonymizedMember.id, anonymizedAt: new Date() }),
+                MemberWithRegistrationsBlob.create({
+                    id: anonymizedMember.id,
+                    anonymizedAt: new Date(),
+                }),
             ],
             price: 10_0000,
             name: 'Kamp',
@@ -24,7 +27,9 @@ describe('MemberCharger', () => {
             createdAt: null,
         });
 
-        const balanceItems = await BalanceItem.select().where('organizationId', organization.id).fetch();
-        expect(balanceItems.map(b => b.memberId)).toEqual([member.id]);
+        const balanceItems = await BalanceItem.select()
+            .where('organizationId', organization.id)
+            .fetch();
+        expect(balanceItems.map((b) => b.memberId)).toEqual([member.id]);
     });
 });

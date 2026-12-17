@@ -98,10 +98,18 @@ describe('Endpoint.PatchWebshopOrders', () => {
 
         const productPrice = ProductPrice.create({ name: 'Free', price: 0, stock: 100 });
         const product = Product.create({ name: 'Product', stock: 100, prices: [productPrice] });
-        const webshop = await new WebshopFactory({ organizationId: organization.id, products: [product] }).create();
+        const webshop = await new WebshopFactory({
+            organizationId: organization.id,
+            products: [product],
+        }).create();
 
         const send = async (patchArray: PatchableArrayAutoEncoder<PrivateOrder>) => {
-            const r = Request.buildJson('PATCH', `/webshop/${webshop.id}/orders`, organization.getApiHost(), patchArray);
+            const r = Request.buildJson(
+                'PATCH',
+                `/webshop/${webshop.id}/orders`,
+                organization.getApiHost(),
+                patchArray,
+            );
             r.headers.authorization = 'Bearer ' + token.accessToken;
             return await testServer.test(endpoint, r);
         };
@@ -113,8 +121,14 @@ describe('Endpoint.PatchWebshopOrders', () => {
                 webshopId: webshop.id,
                 data: OrderData.create({
                     paymentMethod: PaymentMethod.Unknown,
-                    cart: Cart.create({ items: [CartItem.create({ product, productPrice, amount: 1 })] }),
-                    customer: Customer.create({ firstName: 'John', lastName: 'Doe', email: 'john@example.com' }),
+                    cart: Cart.create({
+                        items: [CartItem.create({ product, productPrice, amount: 1 })],
+                    }),
+                    customer: Customer.create({
+                        firstName: 'John',
+                        lastName: 'Doe',
+                        email: 'john@example.com',
+                    }),
                 }),
             }),
         );
@@ -130,7 +144,9 @@ describe('Endpoint.PatchWebshopOrders', () => {
                 data: OrderData.patch({ customer: Customer.patch({ firstName: 'Jane' }) }),
             }),
         );
-        await expect(send(withCustomer)).rejects.toThrow(STExpect.simpleError({ code: 'order_anonymized' }));
+        await expect(send(withCustomer)).rejects.toThrow(
+            STExpect.simpleError({ code: 'order_anonymized' }),
+        );
         expect((await Order.getByID(orderId))!.data.customer.firstName).toBe('John');
 
         const withStatus: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();

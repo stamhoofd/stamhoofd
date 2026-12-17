@@ -249,11 +249,16 @@ export function getDataRetentionOrderFieldKey(orderField: DataRetentionOrderFiel
  * The answers to a record category of a webshop, also of the categories of its products.
  * The webshop is part of the key, so the screen can group the categories per webshop.
  */
-export function getDataRetentionOrderRecordCategoryKey(webshopId: string, categoryId: string): string {
+export function getDataRetentionOrderRecordCategoryKey(
+    webshopId: string,
+    categoryId: string,
+): string {
     return ORDER_WEBSHOP_PREFIX + webshopId + ORDER_RECORD_CATEGORY_INFIX + categoryId;
 }
 
-function parseOrderRecordCategoryKey(key: string): { webshopId: string; categoryId: string } | null {
+function parseOrderRecordCategoryKey(
+    key: string,
+): { webshopId: string; categoryId: string } | null {
     if (!key.startsWith(ORDER_WEBSHOP_PREFIX)) {
         return null;
     }
@@ -359,7 +364,9 @@ export function getDataRetentionWebshopEntry(webshop: {
         recordCategories: [
             ...webshop.meta.allRecordCategories,
             ...(webshop.products ?? []).flatMap((product) =>
-                product.customerSettings?.recordCategory ? [product.customerSettings.recordCategory] : [],
+                product.customerSettings?.recordCategory
+                    ? [product.customerSettings.recordCategory]
+                    : [],
             ),
         ],
     };
@@ -634,7 +641,10 @@ export function getDataRetentionReviewedLookupKey(key: string): string {
  * The term that starts when the data was last checked (reviewedAt), set on the key itself. It is not inherited by children.
  * Null when there is none.
  */
-export function getReviewedDataRetentionTerm(key: string, lookup: DataRetentionTermLookup): number | null {
+export function getReviewedDataRetentionTerm(
+    key: string,
+    lookup: DataRetentionTermLookup,
+): number | null {
     return lookup(getDataRetentionReviewedLookupKey(key)) ?? null;
 }
 
@@ -724,7 +734,9 @@ export function validateDataRetentionTerms(
     const errors = new SimpleErrors();
 
     for (const key of new Set(keys)) {
-        const error = validateDataRetentionTerm(key, lookup, context) ?? validateReviewedDataRetentionTerm(key, lookup);
+        const error =
+            validateDataRetentionTerm(key, lookup, context) ??
+            validateReviewedDataRetentionTerm(key, lookup);
         if (error) {
             errors.addError(error);
         }
@@ -799,7 +811,10 @@ function validateDataRetentionTerm(
 /**
  * The term after last checked is only an extra limit on the own term of the key: never longer, and not without it.
  */
-function validateReviewedDataRetentionTerm(key: string, lookup: DataRetentionTermLookup): SimpleError | null {
+function validateReviewedDataRetentionTerm(
+    key: string,
+    lookup: DataRetentionTermLookup,
+): SimpleError | null {
     const reviewed = getReviewedDataRetentionTerm(key, lookup);
     if (reviewed === null) {
         return null;
@@ -818,7 +833,9 @@ function validateReviewedDataRetentionTerm(key: string, lookup: DataRetentionTer
             code: 'invalid_field',
             field: key,
             message: 'A term after last checked needs a term after the last registration',
-            human: $t('Een termijn na laatst nagekeken kan enkel samen met een termijn na de laatste inschrijving.'),
+            human: $t(
+                'Een termijn na laatst nagekeken kan enkel samen met een termijn na de laatste inschrijving.',
+            ),
         });
     }
     if (!Number.isInteger(reviewed) || reviewed < 1 || reviewed > DATA_RETENTION_MAXIMUM_MONTHS) {
@@ -833,8 +850,11 @@ function validateReviewedDataRetentionTerm(key: string, lookup: DataRetentionTer
         return new SimpleError({
             code: 'invalid_field',
             field: key,
-            message: 'The term after last checked is longer than the term after the last registration',
-            human: $t('De termijn na laatst nagekeken mag niet langer zijn dan de termijn na de laatste inschrijving.'),
+            message:
+                'The term after last checked is longer than the term after the last registration',
+            human: $t(
+                'De termijn na laatst nagekeken mag niet langer zijn dan de termijn na de laatste inschrijving.',
+            ),
         });
     }
     return null;

@@ -349,7 +349,7 @@ describe('Endpoint.RegisterMembers', () => {
             expect(await Registration.select().where('memberId', member.id).count()).toBe(0);
         });
 
-                test('Should fail if demo limit reached', async () => {
+        test('Should fail if demo limit reached', async () => {
             TestUtils.setEnvironment('userMode', 'organization');
 
             const { member, group, groupPrice, organization, token, otherMembers } = await initData(
@@ -3188,8 +3188,13 @@ describe('Endpoint.RegisterMembers', () => {
         });
 
         test('A registration of an anonymized member cannot be moved', async () => {
-            const { organization, group: group1, groupPrice: groupPrice1, token, member } =
-                await initData();
+            const {
+                organization,
+                group: group1,
+                groupPrice: groupPrice1,
+                token,
+                member,
+            } = await initData();
             const registration = await new RegistrationFactory({
                 member,
                 group: group1,

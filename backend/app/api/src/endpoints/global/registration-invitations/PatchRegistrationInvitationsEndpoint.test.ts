@@ -139,7 +139,9 @@ describe('Endpoint.PatchRegistrationInvitationsEndpoint', () => {
             await expect(patchInvitations({ patch, organization, user })).rejects.toThrow(
                 STExpect.simpleError({ code: 'member_anonymized' }),
             );
-            expect(await RegistrationInvitation.select().where('memberId', member.id).count()).toBe(0);
+            expect(await RegistrationInvitation.select().where('memberId', member.id).count()).toBe(
+                0,
+            );
         });
 
         test('Should fail if no write access to group', async () => {

@@ -112,7 +112,10 @@ export function getMemberFieldAuditLogKeys(field: DataRetentionMemberField): str
 /**
  * Whether erasing this field would change anything, so the plan does not count members without this data.
  */
-export function hasMemberFieldData(details: MemberDetails, field: DataRetentionMemberField): boolean {
+export function hasMemberFieldData(
+    details: MemberDetails,
+    field: DataRetentionMemberField,
+): boolean {
     switch (field) {
         case DataRetentionMemberField.FinancialSupport:
             return details.requiresFinancialSupport !== null;

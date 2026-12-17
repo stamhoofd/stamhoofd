@@ -26,7 +26,10 @@ const EMAIL_COLUMNS = ['id', 'organizationId', 'sentAt', 'createdAt'] as const;
  * Emails are deleted after their term, counted from when they were sent (or created, for drafts). Nothing keeps them.
  * They are in the plan of their organization, or of the platform for emails of the platform.
  */
-export function planEmail(facts: EmailRetentionFacts, lookup: DataRetentionTermLookup): DataRetentionDecision {
+export function planEmail(
+    facts: EmailRetentionFacts,
+    lookup: DataRetentionTermLookup,
+): DataRetentionDecision {
     const termMonths = getDataRetentionTerm(
         DataRetentionKey.Emails,
         lookup,
@@ -70,7 +73,10 @@ export class DataRetentionEmailPlanner implements DataRetentionObjectPlanner {
      * Attachments are uploaded files: UploadedFileService deletes them when nothing refers to them anymore.
      */
     static async delete(emailId: string, { log }: { log?: DeletionLogBatch } = {}) {
-        await DeletionLogService.addToBatch([{ type: 'retention-deleted-email', id: emailId }], log);
+        await DeletionLogService.addToBatch(
+            [{ type: 'retention-deleted-email', id: emailId }],
+            log,
+        );
         await AuditLogService.disable(async () => {
             await Email.delete().where('id', emailId);
             await AuditLog.delete().where('objectId', emailId);
@@ -81,7 +87,11 @@ export class DataRetentionEmailPlanner implements DataRetentionObjectPlanner {
         cursor: string | null,
         { executeAt, limit }: { executeAt: Date; now: Date; limit: number },
     ) {
-        const query = Email.select(...EMAIL_COLUMNS).where('id', SQLWhereSign.Greater, cursor ?? '');
+        const query = Email.select(...EMAIL_COLUMNS).where(
+            'id',
+            SQLWhereSign.Greater,
+            cursor ?? '',
+        );
         if (this.organizationIds) {
             query.where('organizationId', this.organizationIds);
         }
@@ -94,7 +104,9 @@ export class DataRetentionEmailPlanner implements DataRetentionObjectPlanner {
         }
         return {
             cursor: emails[emails.length - 1].id,
-            decisions: this.planAll(emails).filter((decision) => isDecisionDue(decision, executeAt)),
+            decisions: this.planAll(emails).filter((decision) =>
+                isDecisionDue(decision, executeAt),
+            ),
         };
     }
 
@@ -112,11 +124,17 @@ export class DataRetentionEmailPlanner implements DataRetentionObjectPlanner {
         return [{ type: 'retention-deleted-email', id: item.objectId }];
     }
 
-    async execute(item: DataRetentionPlannedItem, _fields: unknown, { log }: { log: DeletionLogBatch }) {
+    async execute(
+        item: DataRetentionPlannedItem,
+        _fields: unknown,
+        { log }: { log: DeletionLogBatch },
+    ) {
         await DataRetentionEmailPlanner.delete(item.objectId, { log });
     }
 
     private planAll(emails: EmailRetentionFacts[]) {
-        return emails.map((email) => planEmail(email, this.terms.getLevelLookup(email.organizationId)));
+        return emails.map((email) =>
+            planEmail(email, this.terms.getLevelLookup(email.organizationId)),
+        );
     }
 }

@@ -106,16 +106,26 @@ describe('Endpoint.GetUserAccountsEndpoint', () => {
             }).create();
             const planned = await new UserFactory({ organization }).create();
             const notPlanned = await new UserFactory({ organization }).create();
-            const plannedElsewhere = await new UserFactory({ organization: otherOrganization }).create();
+            const plannedElsewhere = await new UserFactory({
+                organization: otherOrganization,
+            }).create();
 
             const inEarlierPlan = await new UserFactory({ organization }).create();
 
-            const addToPlan = async (organizationId: string, userId: string, { closed = false } = {}) => {
+            const addToPlan = async (
+                organizationId: string,
+                userId: string,
+                { closed = false } = {},
+            ) => {
                 const plan = new DataRetentionPlan();
                 plan.tenantId = TenantContext.currentOrRoot.tenantId;
                 plan.organizationId = organizationId;
-                plan.periodStart = new Date(closed ? '2026-11-30T23:00:00.000Z' : '2026-12-31T23:00:00.000Z');
-                plan.executeAt = new Date(closed ? '2026-12-31T23:00:00.000Z' : '2027-01-31T23:00:00.000Z');
+                plan.periodStart = new Date(
+                    closed ? '2026-11-30T23:00:00.000Z' : '2026-12-31T23:00:00.000Z',
+                );
+                plan.executeAt = new Date(
+                    closed ? '2026-12-31T23:00:00.000Z' : '2027-01-31T23:00:00.000Z',
+                );
                 plan.recordedAt = plan.periodStart;
                 plan.closedAt = closed ? plan.executeAt : null;
                 await plan.save();
@@ -133,7 +143,7 @@ describe('Endpoint.GetUserAccountsEndpoint', () => {
 
             const token = await SessionService.createSession(admin);
             const host = organization.getApiHost();
-            const ids = (await get({}, token, host)).results.map(a => a.id);
+            const ids = (await get({}, token, host)).results.map((a) => a.id);
             expect(ids).toEqual([planned.id]);
             expect(ids).not.toContain(notPlanned.id);
 
@@ -144,19 +154,27 @@ describe('Endpoint.GetUserAccountsEndpoint', () => {
                 ]),
             });
             await planned.save();
-            await new MemberFactory({ user: planned, firstName: 'Lotte', lastName: 'Peeters' }).create();
+            await new MemberFactory({
+                user: planned,
+                firstName: 'Lotte',
+                lastName: 'Peeters',
+            }).create();
             const [account] = (await get({}, token, host)).results;
             expect(account.user.email).toBe(planned.email);
             expect(account.user.permissions).toBeNull();
             expect(account.members).toEqual([]);
             expect(account.permissionOrganizations).toEqual([]);
-            await expect(get({ filter: { hasOrganizationPermissions: true } }, token, host)).rejects.toThrow();
+            await expect(
+                get({ filter: { hasOrganizationPermissions: true } }, token, host),
+            ).rejects.toThrow();
 
             const member = await new UserFactory({
                 organization,
                 permissions: Permissions.create({ level: PermissionLevel.Read }),
             }).create();
-            await expect(get({}, await SessionService.createSession(member), host)).rejects.toThrow(/permissions/i);
+            await expect(get({}, await SessionService.createSession(member), host)).rejects.toThrow(
+                /permissions/i,
+            );
 
             // Not without the feature flag
             organization.privateMeta.featureFlags = [];

@@ -41,13 +41,18 @@ describe('addDataRetentionMonths', () => {
 describe('combineDataRetentionAuditLogCounts', () => {
     test('Rows of types of audit logs become one row', () => {
         const row = (objectType: DataRetentionObjectType, key: string, count: number) =>
-            DataRetentionPlanCount.create({ objectType, action: DataRetentionAction.Delete, key, count });
+            DataRetentionPlanCount.create({
+                objectType,
+                action: DataRetentionAction.Delete,
+                key,
+                count,
+            });
         const combined = combineDataRetentionAuditLogCounts([
             row(DataRetentionObjectType.AuditLog, 'auditLogs.type.MemberEdited', 30),
             row(DataRetentionObjectType.Email, DataRetentionKey.Emails, 5),
             row(DataRetentionObjectType.AuditLog, 'auditLogs.type.GroupEdited', 12),
         ]);
-        expect(combined.map(r => [r.objectType, r.key, r.count])).toEqual([
+        expect(combined.map((r) => [r.objectType, r.key, r.count])).toEqual([
             [DataRetentionObjectType.Email, DataRetentionKey.Emails, 5],
             [DataRetentionObjectType.AuditLog, DataRetentionKey.AuditLogs, 42],
         ]);

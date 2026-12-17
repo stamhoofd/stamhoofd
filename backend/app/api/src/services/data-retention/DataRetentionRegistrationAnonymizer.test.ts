@@ -11,7 +11,17 @@ import {
     Registration,
     RegistrationFactory,
 } from '@stamhoofd/models';
-import { Address, AuditLogReplacement, AuditLogReplacementType, AuditLogType, MemberDetails, RecordAnswer, RecordSettings, RecordTextAnswer, RecordType } from '@stamhoofd/structures';
+import {
+    Address,
+    AuditLogReplacement,
+    AuditLogReplacementType,
+    AuditLogType,
+    MemberDetails,
+    RecordAnswer,
+    RecordSettings,
+    RecordTextAnswer,
+    RecordType,
+} from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 
 import { FileStorageMocker } from '../../../tests/helpers/FileStorageMocker.js';
@@ -28,7 +38,13 @@ async function createRegisteredMember() {
         firstName: 'Zorro',
         lastName: 'Retentie',
         birthDay: new Date('2010-05-05T12:00:00.000Z'),
-        address: Address.create({ street: 'Straat', number: '1', postalCode: '9000', city: 'Gent', country: Country.Belgium }),
+        address: Address.create({
+            street: 'Straat',
+            number: '1',
+            postalCode: '9000',
+            city: 'Gent',
+            country: Country.Belgium,
+        }),
     });
     await member.save();
 
@@ -74,7 +90,8 @@ describe('DataRetentionRegistrationAnonymizer', () => {
     });
 
     test('A registration of an active member moves to its own anonymized member, with its documents', async () => {
-        const { member, registration, otherRegistration, document, balanceItem, endDate } = await createRegisteredMember();
+        const { member, registration, otherRegistration, document, balanceItem, endDate } =
+            await createRegisteredMember();
 
         await DataRetentionRegistrationAnonymizer.anonymize(registration.id);
 
@@ -112,8 +129,22 @@ describe('DataRetentionRegistrationAnonymizer', () => {
             log.organizationId = member.organizationId;
             log.objectId = member.id;
             log.replacements = new Map([
-                ['m', AuditLogReplacement.create({ id: member.id, value: 'Zorro Retentie', type: AuditLogReplacementType.Member })],
-                ['g', AuditLogReplacement.create({ id: groupId, value: 'Kapoenen', type: AuditLogReplacementType.Group })],
+                [
+                    'm',
+                    AuditLogReplacement.create({
+                        id: member.id,
+                        value: 'Zorro Retentie',
+                        type: AuditLogReplacementType.Member,
+                    }),
+                ],
+                [
+                    'g',
+                    AuditLogReplacement.create({
+                        id: groupId,
+                        value: 'Kapoenen',
+                        type: AuditLogReplacementType.Group,
+                    }),
+                ],
             ]);
             await log.save();
             return log;
@@ -147,7 +178,9 @@ describe('DataRetentionRegistrationAnonymizer', () => {
 
         expect((await Registration.getByID(registration.id))!.memberId).toBe(anonymizedMemberId);
         // Not logged again, which would keep the entry in the log forever
-        expect((await DeletionLogService.getAll()).map(e => e.deletedAt)).toEqual(logged.map(e => e.deletedAt));
+        expect((await DeletionLogService.getAll()).map((e) => e.deletedAt)).toEqual(
+            logged.map((e) => e.deletedAt),
+        );
     });
 
     test('A registration that a restored backup brought back to the member is moved again', async () => {

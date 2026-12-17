@@ -30,7 +30,9 @@ export type DocumentRetentionFacts = Pick<Document, 'id' | 'organizationId' | 'c
 /**
  * The end of the year the document was made for, in Belgian time: the first moment of the next year.
  */
-export function getDocumentTermStart(facts: Pick<DocumentRetentionFacts, 'year' | 'createdAt'>): Date {
+export function getDocumentTermStart(
+    facts: Pick<DocumentRetentionFacts, 'year' | 'createdAt'>,
+): Date {
     if (!facts.year) {
         return facts.createdAt;
     }
@@ -49,11 +51,7 @@ export function planDocument(
     lookup: DataRetentionTermLookup,
 ): DataRetentionDecision {
     const key = facts.isFiscal ? DataRetentionKey.FiscalDocuments : DataRetentionKey.OtherDocuments;
-    const termMonths = getDataRetentionTerm(
-        key,
-        lookup,
-        emptyDataRetentionContext,
-    );
+    const termMonths = getDataRetentionTerm(key, lookup, emptyDataRetentionContext);
     const startAt = getDocumentTermStart(facts);
     return {
         objectType: DataRetentionObjectType.Document,
@@ -74,7 +72,10 @@ export class DataRetentionDocumentPlanner implements DataRetentionObjectPlanner 
     readonly name = 'Document';
     readonly objectTypes = [DataRetentionObjectType.Document];
 
-    private readonly templates = new Map<string, { year: number | null; isFiscal: boolean } | null>();
+    private readonly templates = new Map<
+        string,
+        { year: number | null; isFiscal: boolean } | null
+    >();
 
     private constructor(
         private readonly terms: DataRetentionTerms,
@@ -92,7 +93,10 @@ export class DataRetentionDocumentPlanner implements DataRetentionObjectPlanner 
      * Writes to the deletion log first, so the document is deleted again after a backup is restored.
      */
     static async delete(documentId: string, { log }: { log?: DeletionLogBatch } = {}) {
-        await DeletionLogService.addToBatch([{ type: 'retention-deleted-document', id: documentId }], log);
+        await DeletionLogService.addToBatch(
+            [{ type: 'retention-deleted-document', id: documentId }],
+            log,
+        );
         await AuditLogService.disable(async () => {
             await Document.delete().where('id', documentId);
             await AuditLog.delete().where('objectId', documentId);
@@ -140,7 +144,11 @@ export class DataRetentionDocumentPlanner implements DataRetentionObjectPlanner 
         return [{ type: 'retention-deleted-document', id: item.objectId }];
     }
 
-    async execute(item: DataRetentionPlannedItem, _fields: unknown, { log }: { log: DeletionLogBatch }) {
+    async execute(
+        item: DataRetentionPlannedItem,
+        _fields: unknown,
+        { log }: { log: DeletionLogBatch },
+    ) {
         await DataRetentionDocumentPlanner.delete(item.objectId, { log });
     }
 

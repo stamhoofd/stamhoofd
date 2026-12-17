@@ -7117,14 +7117,18 @@ describe('Endpoint.PatchOrganizationMembersEndpoint', () => {
             const { organization, token, member } = await init();
 
             const arr: Body = new PatchableArray();
-            arr.addPatch(MemberWithRegistrationsBlob.patch({
-                id: member.id,
-                details: MemberDetails.patch({ firstName: 'John' }),
-            }));
+            arr.addPatch(
+                MemberWithRegistrationsBlob.patch({
+                    id: member.id,
+                    details: MemberDetails.patch({ firstName: 'John' }),
+                }),
+            );
             await expect(send(arr, organization, token)).rejects.toThrow(
                 STExpect.simpleError({ code: 'member_anonymized' }),
             );
-            expect((await Member.getByID(member.id))!.details.firstName).toBe(member.details.firstName);
+            expect((await Member.getByID(member.id))!.details.firstName).toBe(
+                member.details.firstName,
+            );
         });
 
         test('They can still be deleted', async () => {
@@ -7146,4 +7150,3 @@ describe('Endpoint.PatchOrganizationMembersEndpoint', () => {
         });
     });
 });
-

@@ -43,7 +43,8 @@ export function planInvitation(
         fields: null,
         termMonths,
         startAt: invitation.createdAt,
-        dueAt: termMonths === null ? null : addDataRetentionMonths(invitation.createdAt, termMonths),
+        dueAt:
+            termMonths === null ? null : addDataRetentionMonths(invitation.createdAt, termMonths),
         heldBy: [],
     };
 }
@@ -106,7 +107,10 @@ export class DataRetentionInvitationPlanner implements DataRetentionObjectPlanne
      */
     static async delete(invitationId: string, { log }: { log?: DeletionLogBatch } = {}) {
         // Logged first: a restored backup deletes the invitation again
-        await DeletionLogService.addToBatch([{ type: 'retention-deleted-invitation', id: invitationId }], log);
+        await DeletionLogService.addToBatch(
+            [{ type: 'retention-deleted-invitation', id: invitationId }],
+            log,
+        );
         await AuditLogService.disable(async () => {
             await RegistrationInvitation.delete().where('id', invitationId);
             await AuditLog.delete().where('objectId', invitationId);
@@ -117,7 +121,11 @@ export class DataRetentionInvitationPlanner implements DataRetentionObjectPlanne
         return [{ type: 'retention-deleted-invitation', id: item.objectId }];
     }
 
-    async execute(item: DataRetentionPlannedItem, _fields: unknown, { log }: { log: DeletionLogBatch }) {
+    async execute(
+        item: DataRetentionPlannedItem,
+        _fields: unknown,
+        { log }: { log: DeletionLogBatch },
+    ) {
         await DataRetentionInvitationPlanner.delete(item.objectId, { log });
     }
 

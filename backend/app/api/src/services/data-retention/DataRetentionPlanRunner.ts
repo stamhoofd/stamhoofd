@@ -18,7 +18,10 @@ import {
 
 import { TenantContext } from '../../helpers/TenantContext.js';
 import { DataRetentionAuditLogService } from './DataRetentionAuditLogService.js';
-import { addDataRetentionPlannedItemParts, insertDataRetentionPlannedItems } from './DataRetentionPlannedItemParts.js';
+import {
+    addDataRetentionPlannedItemParts,
+    insertDataRetentionPlannedItems,
+} from './DataRetentionPlannedItemParts.js';
 import { DataRetentionPlanEmail } from './DataRetentionPlanEmail.js';
 import type {
     DataRetentionDecision,
@@ -43,7 +46,10 @@ const BATCH_SIZE = 100;
 const MAXIMUM_ANNOUNCEMENT_DELAY_DAYS = 7;
 
 function isAnnouncedInTime(periodStart: Date, now: Date): boolean {
-    return now <= Formatter.luxon(periodStart).plus({ days: MAXIMUM_ANNOUNCEMENT_DELAY_DAYS }).toJSDate();
+    return (
+        now <=
+        Formatter.luxon(periodStart).plus({ days: MAXIMUM_ANNOUNCEMENT_DELAY_DAYS }).toJSDate()
+    );
 }
 
 /**
@@ -123,9 +129,18 @@ export class DataRetentionPlanRunner {
                         break;
                     }
                     const planner = planners[index];
-                    const batch = await planner.planBatch(run.cursor, { executeAt, now, limit: batchSize });
+                    const batch = await planner.planBatch(run.cursor, {
+                        executeAt,
+                        now,
+                        limit: batchSize,
+                    });
                     if (batch) {
-                        await this.recordDecisions(batch.decisions, planner.objectTypes, periodStart, executeAt);
+                        await this.recordDecisions(
+                            batch.decisions,
+                            planner.objectTypes,
+                            periodStart,
+                            executeAt,
+                        );
                         await this.recordStatistics(batch.statistics ?? [], periodStart, executeAt);
                         run.cursor = batch.cursor;
                         batches += 1;
@@ -217,11 +232,12 @@ export class DataRetentionPlanRunner {
                 }
                 // The next call starts again at the first item that is not finished
                 const firstUnfinished = items.findIndex((item) => unfinished.has(item.id));
-                run.cursor = firstUnfinished === -1
-                    ? items[items.length - 1].id
-                    : firstUnfinished === 0
-                        ? run.cursor
-                        : items[firstUnfinished - 1].id;
+                run.cursor =
+                    firstUnfinished === -1
+                        ? items[items.length - 1].id
+                        : firstUnfinished === 0
+                          ? run.cursor
+                          : items[firstUnfinished - 1].id;
                 return true;
             }
         }
@@ -282,10 +298,17 @@ export class DataRetentionPlanRunner {
         );
         const changedPlans = new Set<DataRetentionPlan>();
         for (const statistic of statistics) {
-            const plan = await this.getOrCreatePlan(plans, statistic.organizationId, periodStart, executeAt);
+            const plan = await this.getOrCreatePlan(
+                plans,
+                statistic.organizationId,
+                periodStart,
+                executeAt,
+            );
             const list = plan.statistics ?? [];
             let row = list.find(
-                (existing) => existing.objectType === statistic.objectType && existing.metric === statistic.metric,
+                (existing) =>
+                    existing.objectType === statistic.objectType &&
+                    existing.metric === statistic.metric,
             );
             if (!row) {
                 row = DataRetentionPlanStatistic.create({
@@ -335,7 +358,12 @@ export class DataRetentionPlanRunner {
         const changedPlans = new Set<DataRetentionPlan>();
         const items: DataRetentionPlannedItem[] = [];
         for (const decision of decisions) {
-            const plan = await this.getOrCreatePlan(plans, decision.organizationId, periodStart, executeAt);
+            const plan = await this.getOrCreatePlan(
+                plans,
+                decision.organizationId,
+                periodStart,
+                executeAt,
+            );
 
             if (decision.key && decision.keyName && !plan.termNames.has(decision.key)) {
                 plan.termNames.set(decision.key, decision.keyName);
@@ -388,7 +416,9 @@ export class DataRetentionPlanRunner {
                 return 'deadline';
             }
             if (!plan.recordedAt) {
-                const hasItems = await DataRetentionPlannedItem.select('id').where('planId', plan.id).first(false);
+                const hasItems = await DataRetentionPlannedItem.select('id')
+                    .where('planId', plan.id)
+                    .first(false);
                 if (!hasItems) {
                     continue;
                 }
@@ -410,8 +440,7 @@ export class DataRetentionPlanRunner {
                     .first(false);
                 try {
                     await DataRetentionPlanEmail.send(plan, previous);
-                }
-                catch (e) {
+                } catch (e) {
                     failed = true;
                     void reportException({
                         error: e,

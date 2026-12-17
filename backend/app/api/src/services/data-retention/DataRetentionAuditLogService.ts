@@ -80,7 +80,10 @@ export class DataRetentionAuditLogService {
         log.organizationId = plan.organizationId;
         log.replacements = new Map([
             ...replacements,
-            ['counts', AuditLogReplacement.string(formatDataRetentionPlanCounts(counts, plan.termNames))],
+            [
+                'counts',
+                AuditLogReplacement.string(formatDataRetentionPlanCounts(counts, plan.termNames)),
+            ],
         ]);
         await log.save();
     }

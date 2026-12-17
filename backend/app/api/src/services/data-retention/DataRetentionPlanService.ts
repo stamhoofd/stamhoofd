@@ -111,7 +111,10 @@ export class DataRetentionPlanService {
      * does this when the counts were cleared (clearSummaryCounts).
      */
     static async countSummary(plan: DataRetentionPlan) {
-        plan.currentCounts = await this.addAuditLogCutoffs(plan.id, await this.countPlanned(plan.id));
+        plan.currentCounts = await this.addAuditLogCutoffs(
+            plan.id,
+            await this.countPlanned(plan.id),
+        );
         plan.cancelledCounts = await this.countCancelled(plan.id);
         plan.heldCounts = await this.countHeld(plan.id);
     }
@@ -217,7 +220,12 @@ export class DataRetentionPlanService {
     }
 
     private static async countHeld(planId: string) {
-        const items = await DataRetentionPlannedItem.select('id', 'objectType', 'heldBy', 'objectCount')
+        const items = await DataRetentionPlannedItem.select(
+            'id',
+            'objectType',
+            'heldBy',
+            'objectCount',
+        )
             .where('planId', planId)
             .whereNot('heldBy', null)
             .fetch();
@@ -245,8 +253,10 @@ export class DataRetentionPlanService {
     }
 
     static isRecalculating(plan: DataRetentionPlan, now = new Date()) {
-        return !!plan.recalculationStartedAt
-            && plan.recalculationStartedAt.getTime() > now.getTime() - RECALCULATION_TIMEOUT;
+        return (
+            !!plan.recalculationStartedAt &&
+            plan.recalculationStartedAt.getTime() > now.getTime() - RECALCULATION_TIMEOUT
+        );
     }
 
     /**
@@ -274,8 +284,11 @@ export class DataRetentionPlanService {
             .set('recalculationStartedAt', startedAt)
             .where('id', plan.id)
             .where(
-                SQL.where('recalculationStartedAt', null)
-                    .or('recalculationStartedAt', '<', new Date(startedAt.getTime() - RECALCULATION_TIMEOUT)),
+                SQL.where('recalculationStartedAt', null).or(
+                    'recalculationStartedAt',
+                    '<',
+                    new Date(startedAt.getTime() - RECALCULATION_TIMEOUT),
+                ),
             )
             .update();
         if (changedRows === 0) {
@@ -288,8 +301,7 @@ export class DataRetentionPlanService {
             handler: async () => {
                 try {
                     await this.recalculate(plan);
-                }
-                finally {
+                } finally {
                     await SQL.update(DataRetentionPlan.table)
                         .set('recalculationStartedAt', null)
                         .where('id', plan.id)
@@ -381,7 +393,10 @@ export class DataRetentionPlanService {
                 ]),
             );
 
-            const due: { item: DataRetentionPlannedItem; fields: DataRetentionPlannedFields | null }[] = [];
+            const due: {
+                item: DataRetentionPlannedItem;
+                fields: DataRetentionPlannedFields | null;
+            }[] = [];
             for (const item of own) {
                 const result = recheckPlannedItem(
                     item,
@@ -407,7 +422,10 @@ export class DataRetentionPlanService {
 
             for (const { item, fields } of due) {
                 try {
-                    const executed = await planner.execute(item, fields, { deadline: options.deadline, log });
+                    const executed = await planner.execute(item, fields, {
+                        deadline: options.deadline,
+                        log,
+                    });
                     if (executed === 'unfinished') {
                         unfinished.push(item);
                         continue;

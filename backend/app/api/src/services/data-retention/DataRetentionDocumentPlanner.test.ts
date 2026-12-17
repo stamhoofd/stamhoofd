@@ -36,13 +36,19 @@ describe('planDocument', () => {
         expect(fiscal.termMonths).toBe(120);
         expect(isDecisionDue(fiscal, executeAt)).toBe(true);
 
-        const other = planDocument(facts({ isFiscal: false, year: 2024 }), lookup({ [DataRetentionKey.OtherDocuments]: 12 }));
+        const other = planDocument(
+            facts({ isFiscal: false, year: 2024 }),
+            lookup({ [DataRetentionKey.OtherDocuments]: 12 }),
+        );
         expect(other.key).toBe(DataRetentionKey.OtherDocuments);
         expect(other.termMonths).toBe(12);
         expect(isDecisionDue(other, executeAt)).toBe(true);
 
         // A shorter term of other documents does not apply to fiscal certificates
-        const notDue = planDocument(facts({ year: 2024 }), lookup({ [DataRetentionKey.OtherDocuments]: 12 }));
+        const notDue = planDocument(
+            facts({ year: 2024 }),
+            lookup({ [DataRetentionKey.OtherDocuments]: 12 }),
+        );
         expect(isDecisionDue(notDue, executeAt)).toBe(false);
     });
 

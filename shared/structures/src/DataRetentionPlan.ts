@@ -10,7 +10,11 @@ import {
     StringDecoder,
 } from '@stamhoofd/common-encoding';
 
-import { DataRetentionKey, DataRetentionMemberField, DataRetentionOrderField } from './DataRetention.js';
+import {
+    DataRetentionKey,
+    DataRetentionMemberField,
+    DataRetentionOrderField,
+} from './DataRetention.js';
 
 /**
  * The kind of object a planned item is about.
@@ -337,7 +341,9 @@ export function getDataRetentionPlanCountName(
                             return $t('Inschrijvingen anonimiseren');
                         default:
                             // A type of event
-                            return $t('Inschrijvingen voor {name} anonimiseren', { name: termName });
+                            return $t('Inschrijvingen voor {name} anonimiseren', {
+                                name: termName,
+                            });
                     }
                 case DataRetentionAction.Delete:
                     return $t('Onvoltooide inschrijvingen verwijderen');
@@ -379,13 +385,15 @@ export function getDataRetentionPlanCountName(
 /**
  * Audit logs have one row per type. In an email or a line of the audit log, one row for all types is enough.
  */
-export function combineDataRetentionAuditLogCounts(counts: DataRetentionPlanCount[]): DataRetentionPlanCount[] {
-    const auditLogs = counts.filter(row => row.objectType === DataRetentionObjectType.AuditLog);
+export function combineDataRetentionAuditLogCounts(
+    counts: DataRetentionPlanCount[],
+): DataRetentionPlanCount[] {
+    const auditLogs = counts.filter((row) => row.objectType === DataRetentionObjectType.AuditLog);
     if (auditLogs.length === 0) {
         return counts;
     }
     return [
-        ...counts.filter(row => row.objectType !== DataRetentionObjectType.AuditLog),
+        ...counts.filter((row) => row.objectType !== DataRetentionObjectType.AuditLog),
         DataRetentionPlanCount.create({
             objectType: DataRetentionObjectType.AuditLog,
             action: DataRetentionAction.Delete,
@@ -399,10 +407,16 @@ export function getDataRetentionCancelReasonName(
     reason: DataRetentionCancelReason,
     objectType?: DataRetentionObjectType,
 ): string {
-    if (reason === DataRetentionCancelReason.LaterStart && objectType === DataRetentionObjectType.User) {
+    if (
+        reason === DataRetentionCancelReason.LaterStart &&
+        objectType === DataRetentionObjectType.User
+    ) {
         return $t('Intussen opnieuw aangemeld');
     }
-    if (reason === DataRetentionCancelReason.LaterStart && objectType === DataRetentionObjectType.PaymentGroup) {
+    if (
+        reason === DataRetentionCancelReason.LaterStart &&
+        objectType === DataRetentionObjectType.PaymentGroup
+    ) {
         return $t('Recentere betaling of aanrekening');
     }
     switch (reason) {

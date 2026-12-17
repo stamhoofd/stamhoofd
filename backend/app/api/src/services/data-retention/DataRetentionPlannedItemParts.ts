@@ -29,7 +29,10 @@ export async function insertDataRetentionPlannedItems(items: DataRetentionPlanne
 export async function addDataRetentionPlannedItemParts(items: DataRetentionPlannedItem[]) {
     const rows: [string, string][] = [];
     for (const item of items) {
-        const ids = new Set([...(item.fields?.balanceItemIds ?? []), ...(item.fields?.paymentIds ?? [])]);
+        const ids = new Set([
+            ...(item.fields?.balanceItemIds ?? []),
+            ...(item.fields?.paymentIds ?? []),
+        ]);
         for (const id of ids) {
             rows.push([item.id, id]);
         }

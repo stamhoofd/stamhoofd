@@ -62,9 +62,11 @@ async function call(
 ) {
     const request = Request.buildJson(method, `/v${Version}${path}`, host);
     request.headers.authorization = 'Bearer ' + token.accessToken;
-    return ((await testServer.test(endpoint, request)) as unknown as {
-        body: DataRetentionPlanSummary & DataRetentionPlanStatus;
-    }).body;
+    return (
+        (await testServer.test(endpoint, request)) as unknown as {
+            body: DataRetentionPlanSummary & DataRetentionPlanStatus;
+        }
+    ).body;
 }
 
 async function initPlatformAdmin() {
@@ -217,7 +219,9 @@ describe('Endpoint.DataRetentionPlan', () => {
                 return m;
             }),
         );
-        await addItem(platformPlan.id, heldMember.id, { heldBy: [DataRetentionHoldReason.OpenBalance] });
+        await addItem(platformPlan.id, heldMember.id, {
+            heldBy: [DataRetentionHoldReason.OpenBalance],
+        });
         await addItem(organizationPlan.id, member.id);
 
         const admin = await new UserFactory({
@@ -250,7 +254,11 @@ describe('Endpoint.DataRetentionPlan', () => {
         const organization = await new OrganizationFactory({}).create();
         const [first, second, other] = await Promise.all(
             [1, 2, 3].map(() =>
-                new BalanceItemFactory({ organizationId: organization.id, amount: 1, unitPrice: 10_00 }).create(),
+                new BalanceItemFactory({
+                    organizationId: organization.id,
+                    amount: 1,
+                    unitPrice: 10_00,
+                }).create(),
             ),
         );
 
@@ -272,7 +280,13 @@ describe('Endpoint.DataRetentionPlan', () => {
             query: new LimitedFilteredRequest({
                 filter: {
                     dataRetentionPlannedItems: {
-                        $elemMatch: { planId: plan.id, action: DataRetentionAction.Delete, key: 'payments', heldBy: null, cancelReason: null },
+                        $elemMatch: {
+                            planId: plan.id,
+                            action: DataRetentionAction.Delete,
+                            key: 'payments',
+                            heldBy: null,
+                            cancelReason: null,
+                        },
                     },
                 },
                 limit: 10,
@@ -319,7 +333,13 @@ describe('Endpoint.DataRetentionPlan', () => {
             query: new LimitedFilteredRequest({
                 filter: {
                     dataRetentionPlannedItems: {
-                        $elemMatch: { planId: plan.id, action: DataRetentionAction.Delete, key: 'payments', heldBy: null, cancelReason: null },
+                        $elemMatch: {
+                            planId: plan.id,
+                            action: DataRetentionAction.Delete,
+                            key: 'payments',
+                            heldBy: null,
+                            cancelReason: null,
+                        },
                     },
                 },
                 limit: 10,
@@ -336,7 +356,9 @@ describe('Endpoint.DataRetentionPlan', () => {
         const token = await initPlatformAdmin();
         const plan = await createPlan();
         const organization = await new OrganizationFactory({}).create();
-        const members = await Promise.all([1, 2].map(() => new MemberFactory({ organization }).create()));
+        const members = await Promise.all(
+            [1, 2].map(() => new MemberFactory({ organization }).create()),
+        );
         await addItem(plan.id, members[0].id);
 
         const countSummary = vi.spyOn(DataRetentionPlanService, 'countSummary');
@@ -351,8 +373,7 @@ describe('Endpoint.DataRetentionPlan', () => {
             const counted = await call(getEndpoint, 'GET', '/data-retention/plan', token);
             expect(countSummary).toHaveBeenCalledTimes(2);
             expect(counted.planned.map((row) => row.count)).toEqual([2]);
-        }
-        finally {
+        } finally {
             countSummary.mockRestore();
         }
     });
@@ -367,10 +388,12 @@ describe('Endpoint.DataRetentionPlan', () => {
             release = resolve;
         });
         const recalculate = DataRetentionPlanService.recalculate.bind(DataRetentionPlanService);
-        const spy = vi.spyOn(DataRetentionPlanService, 'recalculate').mockImplementation(async (plan, now) => {
-            await released;
-            await recalculate(plan, now);
-        });
+        const spy = vi
+            .spyOn(DataRetentionPlanService, 'recalculate')
+            .mockImplementation(async (plan, now) => {
+                await released;
+                await recalculate(plan, now);
+            });
 
         const summary = await call(
             recalculateEndpoint,
@@ -380,13 +403,17 @@ describe('Endpoint.DataRetentionPlan', () => {
         );
         expect(summary.recalculating).toBe(true);
         expect(summary.recalculatedAt).toBeNull();
-        expect((await call(statusEndpoint, 'GET', '/data-retention/plan/status', token)).recalculating).toBe(true);
+        expect(
+            (await call(statusEndpoint, 'GET', '/data-retention/plan/status', token)).recalculating,
+        ).toBe(true);
 
         release();
         await QueueHandler.awaitAll();
         spy.mockRestore();
 
-        expect((await call(statusEndpoint, 'GET', '/data-retention/plan/status', token)).recalculating).toBe(false);
+        expect(
+            (await call(statusEndpoint, 'GET', '/data-retention/plan/status', token)).recalculating,
+        ).toBe(false);
         const after = await call(getEndpoint, 'GET', '/data-retention/plan', token);
         expect(after.recalculating).toBe(false);
         expect(after.recalculatedAt).not.toBeNull();
@@ -402,8 +429,7 @@ describe('Endpoint.DataRetentionPlan', () => {
             ]);
             await QueueHandler.awaitAll();
             expect(spy).toHaveBeenCalledTimes(1);
-        }
-        finally {
+        } finally {
             spy.mockRestore();
         }
         expect((await DataRetentionPlan.getByID(plan.id))!.recalculationStartedAt).toBeNull();
@@ -415,7 +441,9 @@ describe('Endpoint.DataRetentionPlan', () => {
         plan.recalculationStartedAt = new Date(Date.now() - 50 * 60 * 1000);
         await plan.save();
 
-        expect((await call(statusEndpoint, 'GET', '/data-retention/plan/status', token)).recalculating).toBe(true);
+        expect(
+            (await call(statusEndpoint, 'GET', '/data-retention/plan/status', token)).recalculating,
+        ).toBe(true);
 
         // This server does not start a second one
         const spy = vi.spyOn(DataRetentionPlanService, 'recalculate');
@@ -426,13 +454,15 @@ describe('Endpoint.DataRetentionPlan', () => {
 
             plan.recalculationStartedAt = new Date(Date.now() - 70 * 60 * 1000);
             await plan.save();
-            expect((await call(statusEndpoint, 'GET', '/data-retention/plan/status', token)).recalculating).toBe(false);
+            expect(
+                (await call(statusEndpoint, 'GET', '/data-retention/plan/status', token))
+                    .recalculating,
+            ).toBe(false);
 
             await call(recalculateEndpoint, 'POST', '/data-retention/plan/recalculate', token);
             await QueueHandler.awaitAll();
             expect(spy).toHaveBeenCalledTimes(1);
-        }
-        finally {
+        } finally {
             spy.mockRestore();
         }
     });
@@ -449,10 +479,12 @@ describe('Endpoint.DataRetentionPlan', () => {
         const member = await new MemberFactory({}).create();
         const item = await addItem(plan.id, member.id);
 
-        await expect(call(recalculateEndpoint, 'POST', '/data-retention/plan/recalculate', token)).rejects.toThrow(
-            STExpect.simpleError({ code: 'plan_executing' }),
-        );
-        expect(QueueHandler.isRunning({ queue: 'data-retention-plan-recalculation', id: plan.id })).toBe(false);
+        await expect(
+            call(recalculateEndpoint, 'POST', '/data-retention/plan/recalculate', token),
+        ).rejects.toThrow(STExpect.simpleError({ code: 'plan_executing' }));
+        expect(
+            QueueHandler.isRunning({ queue: 'data-retention-plan-recalculation', id: plan.id }),
+        ).toBe(false);
 
         // The member is gone: a recalculation would cancel the item
         await member.delete();
@@ -476,9 +508,9 @@ describe('Endpoint.DataRetentionPlan', () => {
         await expect(call(getEndpoint, 'GET', '/data-retention/plan', token)).rejects.toThrow(
             STExpect.simpleError({ code: 'permission_denied' }),
         );
-        await expect(call(statusEndpoint, 'GET', '/data-retention/plan/status', token)).rejects.toThrow(
-            STExpect.simpleError({ code: 'permission_denied' }),
-        );
+        await expect(
+            call(statusEndpoint, 'GET', '/data-retention/plan/status', token),
+        ).rejects.toThrow(STExpect.simpleError({ code: 'permission_denied' }));
         await expect(
             call(recalculateEndpoint, 'POST', '/data-retention/plan/recalculate', token),
         ).rejects.toThrow(STExpect.simpleError({ code: 'permission_denied' }));

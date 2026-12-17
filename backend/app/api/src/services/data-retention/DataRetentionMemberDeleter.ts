@@ -27,7 +27,10 @@ export class DataRetentionMemberDeleter {
         }
 
         // Logged first: a restored backup, or a failure halfway, deletes the member again the next night
-        await DeletionLogService.addToBatch([{ type: 'retention-deleted-member', id: member.id }], log);
+        await DeletionLogService.addToBatch(
+            [{ type: 'retention-deleted-member', id: member.id }],
+            log,
+        );
 
         // Clears the personal data in the rows that stay: balance items, email recipients, notifications and the logs about balance items
         await DataRetentionMemberAnonymizer.anonymize(member.id, { beforeDelete: true });

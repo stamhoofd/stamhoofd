@@ -313,7 +313,9 @@ describe('Endpoint.DataRetention', () => {
             webshop.meta.recordCategories = [RecordCategory.create({ id: 'webshop-category' })];
             await webshop.save();
             const otherWebshop = await new WebshopFactory({}).create();
-            otherWebshop.meta.recordCategories = [RecordCategory.create({ id: 'other-webshop-category' })];
+            otherWebshop.meta.recordCategories = [
+                RecordCategory.create({ id: 'other-webshop-category' }),
+            ];
             await otherWebshop.save();
 
             const campKey = getDataRetentionEventTypeKey('camp');
@@ -325,11 +327,17 @@ describe('Endpoint.DataRetention', () => {
             await expect(
                 patch(host, token, [{ key: DataRetentionKey.Registrations, months: 24 }]),
             ).rejects.toThrow(
-                STExpect.simpleError({ code: 'invalid_field', field: DataRetentionKey.Registrations }),
+                STExpect.simpleError({
+                    code: 'invalid_field',
+                    field: DataRetentionKey.Registrations,
+                }),
             );
 
             const phoneKey = getDataRetentionOrderFieldKey(DataRetentionOrderField.Phone);
-            const webshopKey = getDataRetentionOrderRecordCategoryKey(webshop.id, 'webshop-category');
+            const webshopKey = getDataRetentionOrderRecordCategoryKey(
+                webshop.id,
+                'webshop-category',
+            );
             await patch(host, token, [
                 { key: DataRetentionKey.Orders, months: 24 },
                 { key: phoneKey, months: 12 },
@@ -337,13 +345,18 @@ describe('Endpoint.DataRetention', () => {
             ]);
             expect((await getStored(organization.id, webshopKey))?.months).toBe(12);
             await expect(
-                patch(platform.host, platform.token, [{ key: DataRetentionKey.Orders, months: 24 }]),
+                patch(platform.host, platform.token, [
+                    { key: DataRetentionKey.Orders, months: 24 },
+                ]),
             ).rejects.toThrow(
                 STExpect.simpleError({ code: 'invalid_field', field: DataRetentionKey.Orders }),
             );
 
             // Only questions of its own webshops, and only shorter than anonymizing orders
-            const otherKey = getDataRetentionOrderRecordCategoryKey(otherWebshop.id, 'other-webshop-category');
+            const otherKey = getDataRetentionOrderRecordCategoryKey(
+                otherWebshop.id,
+                'other-webshop-category',
+            );
             await expect(patch(host, token, [{ key: otherKey, months: 12 }])).rejects.toThrow(
                 STExpect.simpleError({ code: 'invalid_field', field: otherKey }),
             );
@@ -458,12 +471,16 @@ describe('Endpoint.DataRetention', () => {
 
             const settings = await patch(host, token, [{ key, months: 24, reviewedMonths: 12 }]);
             expect((await getStored(organization.id, key))?.reviewedMonths).toBe(12);
-            expect(settings.organizationTerms.find(t => t.key === key)?.reviewedMonths).toBe(12);
+            expect(settings.organizationTerms.find((t) => t.key === key)?.reviewedMonths).toBe(12);
 
             // A change of only the term after last checked is saved and logged
             await patch(host, token, [{ key, months: 24, reviewedMonths: null }]);
             expect((await getStored(organization.id, key))?.reviewedMonths).toBeNull();
-            const reviewedLogs = (await getLogs(organization.id)).filter(log => log.replacements.get('term')?.value === 'checked-category (na laatst nagekeken)');
+            const reviewedLogs = (await getLogs(organization.id)).filter(
+                (log) =>
+                    log.replacements.get('term')?.value ===
+                    'checked-category (na laatst nagekeken)',
+            );
             expect(reviewedLogs).toHaveLength(2);
         });
 

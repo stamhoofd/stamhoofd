@@ -62,7 +62,10 @@ export class DataRetentionMemberAnonymizer {
 
         if (!options.beforeDelete) {
             // Logged first: a restored backup, or a failure halfway, anonymizes the member again the next night
-            await DeletionLogService.addToBatch([{ type: 'anonymized-member', id: member.id }], options.log);
+            await DeletionLogService.addToBatch(
+                [{ type: 'anonymized-member', id: member.id }],
+                options.log,
+            );
         }
 
         const registrations = await Registration.select()
@@ -72,8 +75,12 @@ export class DataRetentionMemberAnonymizer {
         const mergedMembers = await MergedMember.select().where('mergedToId', member.id).fetch();
 
         // A registration that was never completed counts in no group, so it is deleted instead of moved
-        const completed = registrations.filter((registration) => registration.registeredAt !== null);
-        const incomplete = registrations.filter((registration) => registration.registeredAt === null);
+        const completed = registrations.filter(
+            (registration) => registration.registeredAt !== null,
+        );
+        const incomplete = registrations.filter(
+            (registration) => registration.registeredAt === null,
+        );
 
         // An anonymized member with one registration is already on its own
         const split =
@@ -136,11 +143,15 @@ export class DataRetentionMemberAnonymizer {
         const byPeriod = new Map<string, Member>();
 
         for (const registration of registrations) {
-            const anonymizedMember = await DataRetentionRegistrationAnonymizer.createAnonymizedMember(
-                member,
+            const anonymizedMember =
+                await DataRetentionRegistrationAnonymizer.createAnonymizedMember(
+                    member,
+                    registration,
+                );
+            await DataRetentionRegistrationAnonymizer.moveRegistration(
                 registration,
+                anonymizedMember,
             );
-            await DataRetentionRegistrationAnonymizer.moveRegistration(registration, anonymizedMember);
             anonymizedMembers.push(anonymizedMember);
             if (!byPeriod.has(registration.periodId)) {
                 byPeriod.set(registration.periodId, anonymizedMember);
@@ -153,11 +164,16 @@ export class DataRetentionMemberAnonymizer {
             .where('memberId', member.id)
             .update();
 
-        const memberships = await MemberPlatformMembership.select().where('memberId', member.id).fetch();
+        const memberships = await MemberPlatformMembership.select()
+            .where('memberId', member.id)
+            .fetch();
         for (const membership of memberships) {
             let anonymizedMember = byPeriod.get(membership.periodId);
             if (!anonymizedMember) {
-                anonymizedMember = await DataRetentionRegistrationAnonymizer.createAnonymizedMember(member, null);
+                anonymizedMember = await DataRetentionRegistrationAnonymizer.createAnonymizedMember(
+                    member,
+                    null,
+                );
                 byPeriod.set(membership.periodId, anonymizedMember);
             }
             membership.memberId = anonymizedMember.id;
@@ -183,7 +199,9 @@ export class DataRetentionMemberAnonymizer {
     }
 
     private static async anonymizeEmailRecipients(memberId: string) {
-        await anonymizeEmailRecipients(await EmailRecipient.select().where('memberId', memberId).fetch());
+        await anonymizeEmailRecipients(
+            await EmailRecipient.select().where('memberId', memberId).fetch(),
+        );
     }
 
     /**
@@ -198,7 +216,8 @@ export class DataRetentionMemberAnonymizer {
             // The name of a registration is '<member> bij <group>'
             if (memberName.trim()) {
                 item.name = item.name.replaceAll(memberName, getAnonymousName());
-                item.description = item.description?.replaceAll(memberName, getAnonymousName()) ?? null;
+                item.description =
+                    item.description?.replaceAll(memberName, getAnonymousName()) ?? null;
             }
             if (item.relations.has(BalanceItemRelationType.Member)) {
                 item.relations = new Map(item.relations);

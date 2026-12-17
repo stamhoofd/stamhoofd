@@ -78,7 +78,10 @@ function input(
             groups: [],
         }),
         memberRecordCategories: [],
-        getRegistrationRecordCategories: () => ({ categories: registrationRecordCategories, lookup }),
+        getRegistrationRecordCategories: () => ({
+            categories: registrationRecordCategories,
+            lookup,
+        }),
         getGroupRecordsConfiguration: () => OrganizationRecordsConfiguration.create({}),
         getRegistrationTermKey: () => DataRetentionKey.Registrations,
         isPeriodLocked: () => true,
@@ -117,19 +120,38 @@ describe('planMember', () => {
     });
 
     test.each([
-        ['a platform membership', { memberships: [{ organizationId: 'organization', periodId: 'period', endDate: new Date('2021-12-31'), isCharged: true }] }],
+        [
+            'a platform membership',
+            {
+                memberships: [
+                    {
+                        organizationId: 'organization',
+                        periodId: 'period',
+                        endDate: new Date('2021-12-31'),
+                        isCharged: true,
+                    },
+                ],
+            },
+        ],
         ['a document', { hasDocument: true }],
-    ])('Members without registrations, but with %s, are anonymized 6 months after they were created', (_, overrides) => {
-        const decisions = due(
-            planMember(
-                facts({ registrations: [], createdAt: new Date('2026-07-31T22:00:00.000Z'), ...overrides }),
-                input({}),
-            ),
-        );
-        expect(decisions.map((d) => [d.action, d.key, d.heldBy])).toEqual([
-            [DataRetentionAction.Anonymize, null, []],
-        ]);
-    });
+    ])(
+        'Members without registrations, but with %s, are anonymized 6 months after they were created',
+        (_, overrides) => {
+            const decisions = due(
+                planMember(
+                    facts({
+                        registrations: [],
+                        createdAt: new Date('2026-07-31T22:00:00.000Z'),
+                        ...overrides,
+                    }),
+                    input({}),
+                ),
+            );
+            expect(decisions.map((d) => [d.action, d.key, d.heldBy])).toEqual([
+                [DataRetentionAction.Anonymize, null, []],
+            ]);
+        },
+    );
 
     test('Members without registrations are deleted 6 months after they were created', () => {
         const decisions = due(
@@ -174,7 +196,9 @@ describe('planMember', () => {
                 { [DataRetentionKey.Members]: 60, [nationalRegisterNumberKey]: 24 },
                 {
                     getGroupRecordsConfiguration: (groupId) =>
-                        groupId === 'asks' ? askingGroup : OrganizationRecordsConfiguration.create({}),
+                        groupId === 'asks'
+                            ? askingGroup
+                            : OrganizationRecordsConfiguration.create({}),
                 },
             ),
         );
@@ -222,12 +246,16 @@ describe('Term after last checked', () => {
         [phoneKey]: 120,
         [getDataRetentionReviewedLookupKey(phoneKey)]: 24,
     };
-    const phoneDecision = (decisions: ReturnType<typeof planMember>) => decisions.find((d) => d.key === phoneKey)!;
+    const phoneDecision = (decisions: ReturnType<typeof planMember>) =>
+        decisions.find((d) => d.key === phoneKey)!;
 
     test('A field is erased when its step was not checked within the term', () => {
         const checkedAt = new Date('2024-06-01T00:00:00.000Z');
         const decision = phoneDecision(
-            planMember(facts({ reviewTimes: new Map([['details', checkedAt]]) }), input(phoneTerms)),
+            planMember(
+                facts({ reviewTimes: new Map([['details', checkedAt]]) }),
+                input(phoneTerms),
+            ),
         );
         expect(isDecisionDue(decision, executeAt)).toBe(true);
         expect(decision.termStart).toBe(DataRetentionTermStart.Reviewed);
@@ -238,7 +266,10 @@ describe('Term after last checked', () => {
     test('A recent check postpones erasing', () => {
         const checkedAt = new Date('2026-06-01T00:00:00.000Z');
         const decision = phoneDecision(
-            planMember(facts({ reviewTimes: new Map([['details', checkedAt]]) }), input(phoneTerms)),
+            planMember(
+                facts({ reviewTimes: new Map([['details', checkedAt]]) }),
+                input(phoneTerms),
+            ),
         );
         expect(isDecisionDue(decision, executeAt)).toBe(false);
         expect(decision.termStart).toBe(DataRetentionTermStart.Reviewed);
@@ -248,7 +279,9 @@ describe('Term after last checked', () => {
     test('Only the steps that show the field count', () => {
         const decision = phoneDecision(
             planMember(
-                facts({ reviewTimes: new Map([['parents', new Date('2026-06-01T00:00:00.000Z')]]) }),
+                facts({
+                    reviewTimes: new Map([['parents', new Date('2026-06-01T00:00:00.000Z')]]),
+                }),
                 input(phoneTerms),
             ),
         );
@@ -277,7 +310,9 @@ describe('Term after last checked', () => {
     test('The usual term applies when it passes first', () => {
         const decision = phoneDecision(
             planMember(
-                facts({ reviewTimes: new Map([['details', new Date('2026-06-01T00:00:00.000Z')]]) }),
+                facts({
+                    reviewTimes: new Map([['details', new Date('2026-06-01T00:00:00.000Z')]]),
+                }),
                 input({ ...phoneTerms, [phoneKey]: 60 }),
             ),
         );
@@ -292,44 +327,62 @@ describe('Term after last checked', () => {
             records: [RecordSettings.create({ id: 'record' })],
         });
         const key = getDataRetentionRecordCategoryKey('camp');
-        const plan = (answerReviewDates: Map<string, Date>, endDate = new Date('2026-08-31T22:00:00.000Z')) => planMember(
-            facts({
-                registrations: [{
-                    id: 'registration',
-                    groupId: 'group',
-                    organizationId: 'organization',
-                    periodId: 'period',
-                    registeredAt: new Date('2026-03-01T00:00:00.000Z'),
-                    endDate,
-                    answerIds: ['record'],
-                    answerReviewDates,
-                }],
-            }),
-            input(
-                { [DataRetentionKey.Members]: 120, [key]: 120, [getDataRetentionReviewedLookupKey(key)]: 12 },
-                {
-                    context: buildDataRetentionContext({
-                        platformCategories: [],
-                        organizationCategories: [],
-                        groups: [{ recordCategories: [category], isPlatformEvent: false }],
-                    }),
-                    registrationRecordCategories: [category],
-                },
-            ),
-        ).find((d) => d.objectType === DataRetentionObjectType.Registration && d.key === key)!;
+        const plan = (
+            answerReviewDates: Map<string, Date>,
+            endDate = new Date('2026-08-31T22:00:00.000Z'),
+        ) =>
+            planMember(
+                facts({
+                    registrations: [
+                        {
+                            id: 'registration',
+                            groupId: 'group',
+                            organizationId: 'organization',
+                            periodId: 'period',
+                            registeredAt: new Date('2026-03-01T00:00:00.000Z'),
+                            endDate,
+                            answerIds: ['record'],
+                            answerReviewDates,
+                        },
+                    ],
+                }),
+                input(
+                    {
+                        [DataRetentionKey.Members]: 120,
+                        [key]: 120,
+                        [getDataRetentionReviewedLookupKey(key)]: 12,
+                    },
+                    {
+                        context: buildDataRetentionContext({
+                            platformCategories: [],
+                            organizationCategories: [],
+                            groups: [{ recordCategories: [category], isPlatformEvent: false }],
+                        }),
+                        registrationRecordCategories: [category],
+                    },
+                ),
+            ).find((d) => d.objectType === DataRetentionObjectType.Registration && d.key === key)!;
 
         const old = plan(new Map([['record', new Date('2025-06-01T00:00:00.000Z')]]));
         expect(isDecisionDue(old, executeAt)).toBe(true);
         expect(old.termStart).toBe(DataRetentionTermStart.Reviewed);
 
-        expect(isDecisionDue(plan(new Map([['record', new Date('2026-06-01T00:00:00.000Z')]])), executeAt)).toBe(false);
+        expect(
+            isDecisionDue(
+                plan(new Map([['record', new Date('2026-06-01T00:00:00.000Z')]])),
+                executeAt,
+            ),
+        ).toBe(false);
         // Without a date the answers were given when registering
         const withoutDate = plan(new Map());
         expect(withoutDate.startAt).toEqual(new Date('2026-03-01T00:00:00.000Z'));
         expect(isDecisionDue(withoutDate, executeAt)).toBe(false);
 
         // A group that ends far in the future does not postpone the term after last checked
-        const farFuture = plan(new Map([['record', new Date('2025-06-01T00:00:00.000Z')]]), new Date('2035-08-31T22:00:00.000Z'));
+        const farFuture = plan(
+            new Map([['record', new Date('2025-06-01T00:00:00.000Z')]]),
+            new Date('2035-08-31T22:00:00.000Z'),
+        );
         expect(isDecisionDue(farFuture, executeAt)).toBe(true);
         expect(farFuture.termStart).toBe(DataRetentionTermStart.Reviewed);
     });
@@ -453,7 +506,10 @@ describe('Registrations', () => {
             ),
         );
         expect(
-            selectMemberDecisionsToRecord(decisions, executeAt).map((d) => [d.objectType, d.action]),
+            selectMemberDecisionsToRecord(decisions, executeAt).map((d) => [
+                d.objectType,
+                d.action,
+            ]),
         ).toEqual([
             [DataRetentionObjectType.Member, DataRetentionAction.Anonymize],
             [DataRetentionObjectType.Registration, DataRetentionAction.Anonymize],
@@ -467,7 +523,10 @@ describe('Registrations', () => {
             ),
         );
         expect(
-            selectMemberDecisionsToRecord(anonymized, executeAt).map((d) => [d.objectType, d.action]),
+            selectMemberDecisionsToRecord(anonymized, executeAt).map((d) => [
+                d.objectType,
+                d.action,
+            ]),
         ).toEqual([[DataRetentionObjectType.Member, DataRetentionAction.Anonymize]]);
     });
 
@@ -497,13 +556,23 @@ describe('selectMemberDecisionsToRecord', () => {
     });
 
     test('An uncharged membership holds anonymizing, also of a member without registrations', () => {
-        const uncharged = { organizationId: 'organization', periodId: 'period', endDate: new Date('2021-12-31'), isCharged: false };
+        const uncharged = {
+            organizationId: 'organization',
+            periodId: 'period',
+            endDate: new Date('2021-12-31'),
+            isCharged: false,
+        };
         for (const registrations of [undefined, []]) {
             const decisions = planMember(
                 facts({ memberships: [uncharged], ...(registrations ? { registrations } : {}) }),
                 input({ [DataRetentionKey.Members]: 24 }),
             );
-            expect(selectMemberDecisionsToRecord(decisions, executeAt).map((d) => [d.action, d.heldBy])).toEqual([
+            expect(
+                selectMemberDecisionsToRecord(decisions, executeAt).map((d) => [
+                    d.action,
+                    d.heldBy,
+                ]),
+            ).toEqual([
                 [DataRetentionAction.Anonymize, [DataRetentionHoldReason.UnchargedMembership]],
             ]);
         }
@@ -513,9 +582,9 @@ describe('selectMemberDecisionsToRecord', () => {
             facts({ memberships: [{ ...uncharged, isCharged: true }] }),
             input({ [DataRetentionKey.Members]: 24 }),
         );
-        expect(selectMemberDecisionsToRecord(charged, executeAt).map((d) => [d.action, d.heldBy])).toEqual([
-            [DataRetentionAction.Anonymize, []],
-        ]);
+        expect(
+            selectMemberDecisionsToRecord(charged, executeAt).map((d) => [d.action, d.heldBy]),
+        ).toEqual([[DataRetentionAction.Anonymize, []]]);
     });
 
     test('A registration in a working year that is not locked holds anonymizing it and its member, but not deleting an incomplete one', () => {
@@ -523,7 +592,13 @@ describe('selectMemberDecisionsToRecord', () => {
             planMember(
                 facts({
                     incompleteRegistrations: [
-                        { id: 'incomplete', groupId: 'group', organizationId: 'organization', createdAt: new Date('2020-01-01'), answerIds: [] },
+                        {
+                            id: 'incomplete',
+                            groupId: 'group',
+                            organizationId: 'organization',
+                            createdAt: new Date('2020-01-01'),
+                            answerIds: [],
+                        },
                     ],
                 }),
                 input(
@@ -533,16 +608,33 @@ describe('selectMemberDecisionsToRecord', () => {
             ),
         );
         expect(decisions.map((d) => [d.objectType, d.action, d.heldBy])).toEqual([
-            [DataRetentionObjectType.Registration, DataRetentionAction.Anonymize, [DataRetentionHoldReason.PeriodNotLocked]],
+            [
+                DataRetentionObjectType.Registration,
+                DataRetentionAction.Anonymize,
+                [DataRetentionHoldReason.PeriodNotLocked],
+            ],
             [DataRetentionObjectType.Registration, DataRetentionAction.Delete, []],
-            [DataRetentionObjectType.Member, DataRetentionAction.Anonymize, [DataRetentionHoldReason.PeriodNotLocked]],
+            [
+                DataRetentionObjectType.Member,
+                DataRetentionAction.Anonymize,
+                [DataRetentionHoldReason.PeriodNotLocked],
+            ],
         ]);
     });
 
     test('An uncharged membership does not hold anonymizing a registration', () => {
         const decisions = due(
             planMember(
-                facts({ memberships: [{ organizationId: 'organization', periodId: 'period', endDate: new Date('2021-12-31'), isCharged: false }] }),
+                facts({
+                    memberships: [
+                        {
+                            organizationId: 'organization',
+                            periodId: 'period',
+                            endDate: new Date('2021-12-31'),
+                            isCharged: false,
+                        },
+                    ],
+                }),
                 input({ [DataRetentionKey.Members]: 120, [DataRetentionKey.Registrations]: 24 }),
             ),
         );

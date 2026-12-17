@@ -1,7 +1,14 @@
-import { DATA_RETENTION_ACCOUNT_ACTIVITY_TRACKED_SINCE, DataRetentionHoldReason } from '@stamhoofd/structures';
+import {
+    DATA_RETENTION_ACCOUNT_ACTIVITY_TRACKED_SINCE,
+    DataRetentionHoldReason,
+} from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 
-import { getAccountPlanLevel, getAccountTermStart, planAccount } from './DataRetentionAccountPlanner.js';
+import {
+    getAccountPlanLevel,
+    getAccountTermStart,
+    planAccount,
+} from './DataRetentionAccountPlanner.js';
 import type { AccountRetentionFacts } from './DataRetentionFactsLoader.js';
 import { isDecisionDue } from './DataRetentionPlanner.js';
 
@@ -37,7 +44,11 @@ describe('planAccount', () => {
     test('Accounts with administrator permissions, a linked member or an open balance are kept', () => {
         expect(planAccount(facts(), null, lookup).heldBy).toEqual([]);
         expect(
-            planAccount(facts({ hasAdminPermissions: true, hasLinkedMember: true, hasOpenBalance: true }), null, lookup).heldBy,
+            planAccount(
+                facts({ hasAdminPermissions: true, hasLinkedMember: true, hasOpenBalance: true }),
+                null,
+                lookup,
+            ).heldBy,
         ).toEqual([
             DataRetentionHoldReason.AdminAccount,
             DataRetentionHoldReason.LinkedMember,
@@ -48,7 +59,14 @@ describe('planAccount', () => {
     test('Due 3 years after the start by default', () => {
         expect(isDecisionDue(planAccount(facts(), null, lookup), executeAt)).toBe(true);
         expect(
-            isDecisionDue(planAccount(facts({ lastActiveAt: new Date('2027-06-01T10:00:00.000Z') }), null, lookup), executeAt),
+            isDecisionDue(
+                planAccount(
+                    facts({ lastActiveAt: new Date('2027-06-01T10:00:00.000Z') }),
+                    null,
+                    lookup,
+                ),
+                executeAt,
+            ),
         ).toBe(false);
     });
 

@@ -27,7 +27,12 @@ describe('planEmail', () => {
 
     test('A draft starts when it was created', () => {
         const decision = planEmail(
-            { id: 'email', organizationId: null, sentAt: null, createdAt: new Date('2025-06-01T10:00:00.000Z') },
+            {
+                id: 'email',
+                organizationId: null,
+                sentAt: null,
+                createdAt: new Date('2025-06-01T10:00:00.000Z'),
+            },
             lookup({ [DataRetentionKey.Emails]: 24 }),
         );
         expect(decision.organizationId).toBeNull();

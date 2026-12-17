@@ -88,8 +88,7 @@ async function createRecordedPlan(organization: Organization, { executing }: { e
     if (executing) {
         plan.periodStart = getDataRetentionPeriod(new Date(period.start.getTime() - 1)).start;
         plan.executeAt = period.start;
-    }
-    else {
+    } else {
         plan.periodStart = period.start;
         plan.executeAt = period.end;
     }

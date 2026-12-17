@@ -13,12 +13,20 @@ export async function anonymizeEmailRecipients(recipients: EmailRecipient[]) {
         recipient.lastName = null;
         recipient.email = null;
         recipient.replacements = [];
-        recipient.failErrorMessage = recipient.failErrorMessage === null ? null : remove(recipient.failErrorMessage);
-        recipient.hardBounceError = recipient.hardBounceError === null ? null : remove(recipient.hardBounceError);
-        recipient.softBounceError = recipient.softBounceError === null ? null : remove(recipient.softBounceError);
-        recipient.spamComplaintError = recipient.spamComplaintError === null ? null : remove(recipient.spamComplaintError);
-        recipient.failError = recipient.failError ? removeFromErrors(recipient.failError, remove) : null;
-        recipient.previousFailError = recipient.previousFailError ? removeFromErrors(recipient.previousFailError, remove) : null;
+        recipient.failErrorMessage =
+            recipient.failErrorMessage === null ? null : remove(recipient.failErrorMessage);
+        recipient.hardBounceError =
+            recipient.hardBounceError === null ? null : remove(recipient.hardBounceError);
+        recipient.softBounceError =
+            recipient.softBounceError === null ? null : remove(recipient.softBounceError);
+        recipient.spamComplaintError =
+            recipient.spamComplaintError === null ? null : remove(recipient.spamComplaintError);
+        recipient.failError = recipient.failError
+            ? removeFromErrors(recipient.failError, remove)
+            : null;
+        recipient.previousFailError = recipient.previousFailError
+            ? removeFromErrors(recipient.previousFailError, remove)
+            : null;
         await recipient.save();
     }
 }

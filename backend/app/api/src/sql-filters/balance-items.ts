@@ -267,8 +267,12 @@ export const balanceItemFilterCompilers: SQLFilterDefinitions = new Map([
     ],
     [
         'dataRetentionPlannedItems',
-        createDataRetentionPlannedItemsFilter(DataRetentionObjectType.PaymentGroup, BalanceItem.table, {
-            throughParts: true,
-        }),
+        createDataRetentionPlannedItemsFilter(
+            DataRetentionObjectType.PaymentGroup,
+            BalanceItem.table,
+            {
+                throughParts: true,
+            },
+        ),
     ],
 ]);

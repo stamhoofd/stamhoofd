@@ -11,7 +11,10 @@ import {
     SQLWhereOr,
     SQLWhereSign,
 } from '@stamhoofd/node-sql';
-import type { DataRetentionPlannedFields as PlannedFields, DataRetentionTermLookup } from '@stamhoofd/structures';
+import type {
+    DataRetentionPlannedFields as PlannedFields,
+    DataRetentionTermLookup,
+} from '@stamhoofd/structures';
 import {
     addDataRetentionMonths,
     AuditLogType,
@@ -35,7 +38,10 @@ const DELETE_BATCH_SIZE = 1000;
 /**
  * Per type of audit log lines: the lines created before this date are due when the plan runs. Types without a term are left out.
  */
-export function getAuditLogCutoffs(lookup: DataRetentionTermLookup, executeAt: Date): Map<AuditLogType, Date> {
+export function getAuditLogCutoffs(
+    lookup: DataRetentionTermLookup,
+    executeAt: Date,
+): Map<AuditLogType, Date> {
     const cutoffs = new Map<AuditLogType, Date>();
     for (const type of Object.values(AuditLogType)) {
         const termMonths = getDataRetentionAuditLogTerm(type, lookup, emptyDataRetentionContext);
@@ -80,7 +86,9 @@ export function planAuditLogType(
         key: getDataRetentionAuditLogTypeKey(facts.type),
         keyName: getAuditLogTypeName(facts.type),
         fields: due
-            ? DataRetentionPlannedFields.create({ before: addDataRetentionMonths(executeAt, -termMonths!) })
+            ? DataRetentionPlannedFields.create({
+                  before: addDataRetentionMonths(executeAt, -termMonths!),
+              })
             : null,
         termMonths,
         startAt,
@@ -152,7 +160,10 @@ export class DataRetentionAuditLogPlanner implements DataRetentionObjectPlanner 
         return { cursor: organizations[organizations.length - 1].id, decisions };
     }
 
-    async evaluate(items: DataRetentionPlannedItem[], { executeAt }: { executeAt: Date; now: Date }) {
+    async evaluate(
+        items: DataRetentionPlannedItem[],
+        { executeAt }: { executeAt: Date; now: Date },
+    ) {
         const decisions: DataRetentionDecision[] = [];
         const levels = new Map<string | null, AuditLogType[]>();
         for (const item of items) {
@@ -167,12 +178,20 @@ export class DataRetentionAuditLogPlanner implements DataRetentionObjectPlanner 
 
         for (const [organizationId, types] of levels) {
             const lookup = this.terms.getLevelLookup(organizationId);
-            const counts = await this.countLines(organizationId, getAuditLogCutoffs(lookup, executeAt));
+            const counts = await this.countLines(
+                organizationId,
+                getAuditLogCutoffs(lookup, executeAt),
+            );
             for (const type of types) {
                 const found = counts.get(type);
                 decisions.push(
                     planAuditLogType(
-                        { organizationId, type, count: found?.count ?? 0, oldest: found?.oldest ?? null },
+                        {
+                            organizationId,
+                            type,
+                            count: found?.count ?? 0,
+                            oldest: found?.oldest ?? null,
+                        },
                         lookup,
                         executeAt,
                     ),
@@ -228,7 +247,10 @@ export class DataRetentionAuditLogPlanner implements DataRetentionObjectPlanner 
         }
     }
 
-    private async planLevel(organizationId: string | null, executeAt: Date): Promise<DataRetentionDecision[]> {
+    private async planLevel(
+        organizationId: string | null,
+        executeAt: Date,
+    ): Promise<DataRetentionDecision[]> {
         const lookup = this.terms.getLevelLookup(organizationId);
         const counts = await this.countLines(organizationId, getAuditLogCutoffs(lookup, executeAt));
         return [...counts.entries()].map(([type, { count, oldest }]) =>

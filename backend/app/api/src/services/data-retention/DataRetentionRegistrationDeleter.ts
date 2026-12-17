@@ -13,7 +13,10 @@ import { RegistrationService } from '../RegistrationService.js';
  * which tell what they were for.
  */
 export class DataRetentionRegistrationDeleter {
-    static async delete(registrationId: string, { log }: { log?: DeletionLogBatch } = {}): Promise<void> {
+    static async delete(
+        registrationId: string,
+        { log }: { log?: DeletionLogBatch } = {},
+    ): Promise<void> {
         const entry = { type: 'retention-deleted-registration', id: registrationId } as const;
         const registration = await Registration.getByID(registrationId);
         if (!registration) {

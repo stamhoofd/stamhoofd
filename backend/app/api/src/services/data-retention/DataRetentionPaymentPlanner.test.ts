@@ -19,7 +19,11 @@ const executeAt = new Date('2027-01-31T23:00:00.000Z');
 const old = new Date('2025-06-01T10:00:00.000Z');
 const recent = new Date('2026-12-01T10:00:00.000Z');
 
-function part(id: string, dates: Date[], overrides: Partial<PaymentGroupPart> = {}): PaymentGroupPart {
+function part(
+    id: string,
+    dates: Date[],
+    overrides: Partial<PaymentGroupPart> = {},
+): PaymentGroupPart {
     return { id, organizationId: 'organization', payingOrganizationId: null, dates, ...overrides };
 }
 
@@ -81,13 +85,28 @@ describe('planPaymentGroup', () => {
     });
 
     test('A payment without balance items is anchored on its own id', () => {
-        expect(getPaymentGroupObjectId({ balanceItems: [], payments: [part('p2', []), part('p1', [])] })).toBe('p1');
+        expect(
+            getPaymentGroupObjectId({
+                balanceItems: [],
+                payments: [part('p2', []), part('p1', [])],
+            }),
+        ).toBe('p1');
     });
 
     test('Between the platform and an organization, the longest term applies, in the plan of the platform', () => {
         const group = facts({
-            balanceItems: [part('b1', [old], { organizationId: 'membership', payingOrganizationId: 'organization' })],
-            payments: [part('p1', [old], { organizationId: 'membership', payingOrganizationId: 'organization' })],
+            balanceItems: [
+                part('b1', [old], {
+                    organizationId: 'membership',
+                    payingOrganizationId: 'organization',
+                }),
+            ],
+            payments: [
+                part('p1', [old], {
+                    organizationId: 'membership',
+                    payingOrganizationId: 'organization',
+                }),
+            ],
             invoices: [],
         });
 
@@ -107,7 +126,10 @@ describe('planPaymentGroup', () => {
     test('What Stamhoofd itself charges or collects is never planned', () => {
         const stamhoofd = levels({ organization: 12 }, { isStamhoofd: (id) => id === 'stamhoofd' });
         expect(
-            planPaymentGroup(facts({ payments: [part('p1', [old], { organizationId: 'stamhoofd' })] }), stamhoofd),
+            planPaymentGroup(
+                facts({ payments: [part('p1', [old], { organizationId: 'stamhoofd' })] }),
+                stamhoofd,
+            ),
         ).toBeNull();
         expect(
             planPaymentGroup(
@@ -119,10 +141,21 @@ describe('planPaymentGroup', () => {
     });
 
     test('A group with data of a level that is not planned, or of two organizations, is never planned', () => {
-        const notPlanned = levels({ organization: 12 }, { getLevel: (id) => (id === 'organization' ? id : undefined) });
-        expect(planPaymentGroup(facts({ invoices: [part('i1', [old], { organizationId: null })] }), notPlanned)).toBeNull();
+        const notPlanned = levels(
+            { organization: 12 },
+            { getLevel: (id) => (id === 'organization' ? id : undefined) },
+        );
         expect(
-            planPaymentGroup(facts({ invoices: [part('i1', [old], { organizationId: 'other' })] }), levels()),
+            planPaymentGroup(
+                facts({ invoices: [part('i1', [old], { organizationId: null })] }),
+                notPlanned,
+            ),
+        ).toBeNull();
+        expect(
+            planPaymentGroup(
+                facts({ invoices: [part('i1', [old], { organizationId: 'other' })] }),
+                levels(),
+            ),
         ).toBeNull();
     });
 });
@@ -131,16 +164,27 @@ describe('isPaymentGroupPartDue', () => {
     test('A part is only expanded when its own term passed', () => {
         expect(isPaymentGroupPartDue(part('b1', [old]), levels(), executeAt)).toBe(true);
         expect(isPaymentGroupPartDue(part('b1', [recent]), levels(), executeAt)).toBe(false);
-        expect(isPaymentGroupPartDue(part('b1', [old]), levels({ organization: null }), executeAt)).toBe(false);
         expect(
-            isPaymentGroupPartDue(part('b1', [old]), levels({}, { isStamhoofd: () => true }), executeAt),
+            isPaymentGroupPartDue(part('b1', [old]), levels({ organization: null }), executeAt),
+        ).toBe(false);
+        expect(
+            isPaymentGroupPartDue(
+                part('b1', [old]),
+                levels({}, { isStamhoofd: () => true }),
+                executeAt,
+            ),
         ).toBe(false);
     });
 });
 
 describe('recheckPlannedItem for payment groups', () => {
     const planned = planPaymentGroup(facts(), levels())!;
-    const item = { termMonths: planned.termMonths, startAt: planned.startAt, fields: planned.fields, termStart: null };
+    const item = {
+        termMonths: planned.termMonths,
+        startAt: planned.startAt,
+        fields: planned.fields,
+        termStart: null,
+    };
 
     test('Parts that are gone are left out', () => {
         const current = planPaymentGroup(facts({ payments: [] }), levels())!;
@@ -155,7 +199,10 @@ describe('recheckPlannedItem for payment groups', () => {
     });
 
     test('A group with a part that was not planned is not deleted', () => {
-        const current = planPaymentGroup(facts({ payments: [part('p1', [old]), part('p2', [old])] }), levels())!;
+        const current = planPaymentGroup(
+            facts({ payments: [part('p1', [old]), part('p2', [old])] }),
+            levels(),
+        )!;
         expect(recheckPlannedItem(item, current, executeAt)).toEqual({
             cancelReason: DataRetentionCancelReason.LaterStart,
         });
