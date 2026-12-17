@@ -13,5 +13,6 @@ test('keeps context next to the value and metadata after the details', () => {
         props: { title: 'Activiteit', suffix: '#12', value: '12/20' },
         slots: { right: 'Open', default: 'Zaterdag', footer: 'Gent' },
     });
+    expect(container.querySelector('.title')?.getAttribute('title')).toBe('Activiteit #12');
     expect(container.textContent?.replace(/\s/g, '')).toBe('Activiteit#12Open12/20ZaterdagGent');
 });

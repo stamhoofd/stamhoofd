@@ -1,7 +1,7 @@
 <template>
     <div class="st-summary">
         <div class="heading">
-            <div class="title" :title="title">
+            <div class="title" :title="suffix ? `${title} ${suffix}` : title">
                 <strong>{{ title }}</strong>
                 <span v-if="suffix" class="suffix">{{ suffix }}</span>
             </div>
@@ -47,7 +47,7 @@ defineSlots<{
 
 .heading {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 12px;
     color: $color-dark;
     font-size: 14px;

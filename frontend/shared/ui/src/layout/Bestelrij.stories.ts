@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import STDetail from '../typography/STDetail.vue';
 import STTag from '../typography/STTag.vue';
-import STList from './STList.vue';
 import STListItem from './STListItem.vue';
 import STSummary from './STSummary.vue';
 
@@ -48,33 +47,31 @@ const meta = {
     args: { gegevens: fields },
     argTypes: { gegevens: { control: 'check', options: fields } },
     render: args => ({
-        components: { STList, STListItem, STSummary, STDetail, STTag },
+        components: { STListItem, STSummary, STDetail, STTag },
         setup: () => ({
             examples,
             visible: (field: string) => args.gegevens.includes(field),
         }),
         template: `
-            <STList>
-                <STListItem v-for="row in examples" :key="row.number">
-                    <STSummary
-                        :title="row.name"
-                        :suffix="visible('Nummer') ? row.number : undefined"
-                        :value="visible('Totaal') ? row.total : undefined"
-                    >
-                        <template v-if="visible('Betaalstatus') && row.warning" #right>
-                            <STDetail icon="warning" variant="warning" :label="row.warning" />
-                        </template>
-                        <STDetail v-if="visible('Artikels')" :label="row.lines" />
-                        <STDetail v-if="visible('Opmerking') && row.note" icon="feedback-line" :label="row.note" />
-                        <template v-if="visible('Status') || visible('Tijdstip') || visible('Methode') || (visible('Betaalmethode') && row.payment)" #footer>
-                            <STTag v-if="visible('Status')" v-bind="row.status" />
-                            <STTag v-if="visible('Tijdstip')" icon="date-time" :label="row.time" />
-                            <STTag v-if="visible('Methode')" icon="location" :label="row.method" />
-                            <STTag v-if="visible('Betaalmethode') && row.payment" icon="card" :label="row.payment" />
-                        </template>
-                    </STSummary>
-                </STListItem>
-            </STList>
+            <STListItem v-for="row in examples" :key="row.number">
+                <STSummary
+                    :title="row.name"
+                    :suffix="visible('Nummer') ? row.number : undefined"
+                    :value="visible('Totaal') ? row.total : undefined"
+                >
+                    <template v-if="visible('Betaalstatus') && row.warning" #right>
+                        <STDetail icon="warning" variant="warning" :label="row.warning" />
+                    </template>
+                    <STDetail v-if="visible('Artikels')" :label="row.lines" />
+                    <STDetail v-if="visible('Opmerking') && row.note" icon="feedback-line" :label="row.note" />
+                    <template v-if="visible('Status') || visible('Tijdstip') || visible('Methode') || (visible('Betaalmethode') && row.payment)" #footer>
+                        <STTag v-if="visible('Status')" v-bind="row.status" />
+                        <STTag v-if="visible('Tijdstip')" icon="date-time" :label="row.time" />
+                        <STTag v-if="visible('Methode')" icon="location" :label="row.method" />
+                        <STTag v-if="visible('Betaalmethode') && row.payment" icon="card" :label="row.payment" />
+                    </template>
+                </STSummary>
+            </STListItem>
         `,
     }),
 } satisfies Meta<{ gegevens: string[] }>;
