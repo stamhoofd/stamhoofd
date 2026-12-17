@@ -26,9 +26,9 @@ Use the Platform toolbar button to see the web, iOS and Android variants.
   styling in `@stamhoofd/scss` keeps working and migrating a view does not change how it looks.
 - **Typed API.** Use `defineProps`, `defineModel` and `defineSlots` with a short doc comment on every prop
   and slot that is not obvious. Storybook shows them in the docs tab.
-- **Every new component has a story** (`*.stories.ts` next to the component) with the common variants, and
+- **Every component has a story** (`*.stories.ts` next to the component) with the common variants, and
   a test (`*.test.ts`) for behaviour that is not only styling. Components that moved here without changes
-  (`STNavigationBar`, `STToolbar`, `BackButton`) get them when someone next works on them.
+  (`STNavigationBar`, `STToolbar`, `BackButton`) get a test when someone next works on them.
 - **Accessible by default.** Use semantic elements, `aria-label` on icon-only buttons and keep the
   accessibility panel in Storybook free of violations.
 - **Translations.** Default texts use existing translation keys through `$t`. Props that are visible text
