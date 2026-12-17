@@ -1,6 +1,6 @@
 import PromiseView from '#containers/PromiseView.vue';
 import { SortItemDirection } from '@stamhoofd/structures';
-import type { TableAction } from './classes/TableAction';
+import type { TableAction, TableActionSelection } from './classes/TableAction';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
 import { StringFilterBuilder } from '#filters/StringUIFilter.ts';
@@ -62,13 +62,38 @@ async function useTestTable(width: number, items: Item[], { routed = false, colu
 
     const table = document.querySelector<HTMLElement>('.table-with-columns')!;
     await expect.poll(() => table.querySelector('.table-row')?.textContent).toContain('Item ' + first.id);
-    return { table, tableObjectFetcher, onClick, present, result };
+    function openActions(): { actions: TableAction<Item>[]; selection: TableActionSelection<Item> } {
+        document.querySelector<HTMLButtonElement>('[data-testid="more-button"]')!.click();
+        return present.mock.calls.at(-1)![0].components[0].properties;
+    }
+
+    function sortDescending() {
+        const { actions } = openActions();
+        const menu = actions.find(action => action.childMenu?.properties.setSort)?.childMenu;
+        expect(menu).toBeDefined();
+        menu!.properties.setSort(menu!.properties.sortBy, SortItemDirection.DESC);
+    }
+
+    return { table, tableObjectFetcher, onClick, present, result, openActions, sortDescending };
 }
 
 test.each([1200, 390])('keeps column layout and row actions at %ipx', async (width) => {
     const mobile = width < 600;
     const items = ['A', 'B', 'C'].map(id => ({ id }));
-    const { table, tableObjectFetcher, onClick, present } = await useTestTable(width, items);
+    const { table, tableObjectFetcher, onClick, present, openActions, sortDescending } = await useTestTable(width, items);
+
+    async function toggleAll(actionName: string) {
+        if (mobile) {
+            const { actions, selection } = openActions();
+            const action = actions.find(action => action.name === actionName);
+            expect(action).toBeDefined();
+            await action!.handle(selection);
+        } else {
+            table.querySelector<HTMLInputElement>('.table-head input')!.click();
+        }
+        await nextTick();
+    }
+
     expect(tableObjectFetcher.baseFilter).toEqual({ type: { $eq: 'test' } });
     const visibleRows = () => Array.from(table.querySelectorAll<HTMLElement>('.table-row')).filter(row => row.checkVisibility());
     const rows = visibleRows();
@@ -102,31 +127,35 @@ test.each([1200, 390])('keeps column layout and row actions at %ipx', async (wid
     const menu = present.mock.calls[0][0].components[0].properties;
     expect([...menu.selection.markedRows.keys()]).toEqual(['A', 'B']);
     menu.onDismiss();
-    table.querySelector<HTMLInputElement>('.table-head input')!.click();
-    await nextTick();
+    await toggleAll($t('%eH'));
     expect(rows.filter(row => row.querySelector('input:checked'))).toHaveLength(3);
     const excluded = rows[2].querySelector<HTMLInputElement>('input')!;
     excluded.click();
     await nextTick();
     rows[0].dispatchEvent(new MouseEvent('contextmenu'));
-    const inverted = present.mock.calls[1][0].components[0].properties;
+    const inverted = present.mock.calls.at(-1)![0].components[0].properties;
     expect(inverted.selection.markedRowsAreSelected).toBe(false);
     expect([...inverted.selection.markedRows.keys()]).toEqual(['C']);
     inverted.onDismiss();
     excluded.click();
     await nextTick();
 
-    table.querySelector('button')!.dispatchEvent(new MouseEvent('mouseup'));
+    await toggleAll($t('%126'));
+    expect(rows.filter(row => row.querySelector('input:checked'))).toHaveLength(0);
+    if (mobile) {
+        sortDescending();
+    } else {
+        table.querySelector('button')!.dispatchEvent(new MouseEvent('mouseup'));
+    }
     await nextTick();
     expect(tableObjectFetcher.sort).toEqual([{ key: 'Naam', order: 'DESC' }]);
 
-    table.querySelector<HTMLInputElement>('.table-head input')!.click();
     const search = document.querySelector<HTMLInputElement>('input[type=search]')!;
     search.value = 'C';
     search.dispatchEvent(new Event('input'));
     await expect.poll(() => visibleRows().map(row => row.querySelector('.columns span')?.textContent)).toEqual(['Item C']);
     visibleRows()[0].dispatchEvent(new MouseEvent('contextmenu'));
-    const selection = present.mock.calls[2][0].components[0].properties.selection;
+    const selection = present.mock.calls.at(-1)![0].components[0].properties.selection;
     expect([...selection.markedRows.keys()]).toEqual(['C']);
     expect(selection.filter.search).toBe('C');
 });
@@ -162,12 +191,8 @@ test('retains selection across recycled rows and opens details in sorted order',
 test('restores sorting set through the actions menu after reopening the table', async () => {
     const items = [{ id: 'A' }, { id: 'B' }];
     const columnConfigurationId = crypto.randomUUID();
-    const { present, result } = await useTestTable(1200, items, { columnConfigurationId });
-    document.querySelector<HTMLButtonElement>('[data-testid="more-button"]')!.click();
-    const actions: TableAction<Item>[] = present.mock.calls[0][0].components[0].properties.actions;
-    const menu = actions.find(action => action.childMenu?.properties.setSort)?.childMenu;
-    expect(menu).toBeDefined();
-    menu!.properties.setSort(menu!.properties.sortBy, SortItemDirection.DESC);
+    const { result, sortDescending } = await useTestTable(1200, items, { columnConfigurationId });
+    sortDescending();
     await result.unmount();
 
     const { tableObjectFetcher } = await useTestTable(1200, items, { columnConfigurationId, first: items[1] });
