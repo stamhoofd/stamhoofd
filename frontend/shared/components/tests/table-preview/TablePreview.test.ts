@@ -99,6 +99,7 @@ for (const width of [1280, 390]) {
         await mount(width);
         await page.getByTestId('more-button').first().click();
         await expect.element(page.getByText('Alles selecteren')).toBeVisible();
+        expect(document.querySelectorAll('.context-menu-item')).toHaveLength(2);
         await capture('actions');
         await page.getByText('Alles selecteren').click();
         await expect.poll(() => document.querySelectorAll('.preview-row.selected').length).toBe(6);
@@ -128,23 +129,28 @@ for (const width of [1280, 390]) {
 }
 
 function checkMobileRow(selector: string) {
-    const cells = document.querySelectorAll<HTMLElement>(selector);
+    const row = Array.from(document.querySelectorAll<HTMLElement>(selector)).find(element => element.textContent?.includes('Lotte Peeters'))!;
+    const cells = row.querySelectorAll<HTMLElement>(':scope > div');
     expect(getComputedStyle(cells[0]).fontSize).toBe('16px');
     expect(getComputedStyle(cells[1]).fontSize).toBe('14px');
     expect(cells[2].getBoundingClientRect().top - cells[1].getBoundingClientRect().top).toBe(20);
-    expect(cells[7].getBoundingClientRect().height).toBeLessThanOrEqual(20);
+    const method = cells[3];
+    expect(method.textContent).toContain('Kerkstraat');
+    expect(method.scrollWidth).toBeGreaterThan(method.clientWidth);
+    expect(getComputedStyle(method).textOverflow).toBe('ellipsis');
+    expect(method.getBoundingClientRect().height).toBeLessThanOrEqual(20);
 }
 
 test('Huidige mobiele tabel', async () => {
     await mount(390, { original: true });
     await capture('original');
-    checkMobileRow('.table-row .columns > div');
+    checkMobileRow('.table-row .columns');
 });
 
 test('Automatische mobiele rij', async () => {
     await mount(390, { automatic: true });
     await capture('automatic');
-    checkMobileRow('.automatic > div');
+    checkMobileRow('.automatic');
     expect(document.querySelector('.automatic')?.textContent).toContain('Geannuleerd');
     await page.getByTestId('display').click();
     await expect.element(page.getByTestId('display-sheet')).toBeVisible();
@@ -239,6 +245,8 @@ test('Shift-selectie loopt over de tussentitel en blijft zichtbaar in kolommen',
     const checks = document.querySelectorAll<HTMLElement>('.preview-row .checkbox');
     await userEvent.click(checks[0]);
     await userEvent.keyboard('{Shift>}');
+    await userEvent.click(checks[4]);
+    expect(document.querySelectorAll('.preview-row.selected')).toHaveLength(5);
     await userEvent.click(checks[2]);
     await userEvent.keyboard('{/Shift}');
     expect(document.querySelectorAll('.preview-row.selected')).toHaveLength(3);
@@ -311,4 +319,33 @@ test('Een verplaatste sorteerkolom verbergen en opnieuw tonen', async () => {
     expect(first.textContent).toContain('Totaal');
     expect(first.querySelector('.arrow-up-small')).toBeTruthy();
     await expect.poll(() => document.querySelector('.table-row .columns')?.textContent).toContain('Roos Willems');
+});
+
+test('Rechtsklik op het actiemenu toont dezelfde selectieacties', async () => {
+    await mount(1280);
+    await userEvent.click(document.querySelector<HTMLElement>('[data-testid="more-button"]')!, { button: 'right' });
+    await expect.element(page.getByText('Alles selecteren')).toBeVisible();
+    await expect.element(page.getByText('Alles deselecteren')).toBeVisible();
+    expect(document.querySelectorAll('.context-menu-item')).toHaveLength(2);
+});
+
+test('Kolomkeuze via de kop blijft behouden bij een tweede keuze in Weergave', async () => {
+    await mount(1280);
+    await page.getByTestId('display').click();
+    await expect.element(page.getByTestId('display-sheet')).toBeVisible();
+    await userEvent.click(document.querySelector<HTMLElement>('.segmented-control .item')!);
+    await page.getByTestId('close-button').first().click();
+    const header = document.querySelector<HTMLElement>('.table-head')!;
+    await userEvent.click(header, { button: 'right' });
+    await expect.element(page.getByTestId('context-menu-item').first()).toBeVisible();
+    const total = Array.from(document.querySelectorAll<HTMLElement>('.context-menu-item')).find(item => item.textContent?.trim() === 'Totaal')!;
+    await userEvent.click(total);
+    await expect.poll(() => header.textContent).not.toContain('Totaal');
+    await page.getByTestId('display').click();
+    await expect.element(page.getByTestId('display-sheet')).toBeVisible();
+    const checks = document.querySelectorAll<HTMLElement>('[data-testid="display-sheet"] .checkbox');
+    expect(checks[2].querySelector('input')?.checked).toBe(false);
+    await userEvent.click(checks[1]);
+    expect(header.textContent).not.toContain('Totaal');
+    expect(header.textContent).not.toContain('Betaalstatus');
 });

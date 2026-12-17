@@ -51,7 +51,7 @@ import ModernTableView from '#tables/ModernTableView.vue';
 import { Formatter } from '@stamhoofd/utility';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { baseInMemoryFilterCompilers, compileToInMemoryFilter, createInMemoryFilterCompiler, FilterWrapperMarker, OrderStatusHelper, SortItemDirection } from '@stamhoofd/structures';
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import TableDefaultListRow from './TableDefaultListRow.vue';
 import OrderListRow from './OrderListRow.vue';
 import { automaticFields, fields, orders, statuses } from './orders';
@@ -106,7 +106,7 @@ async function context(event: MouseEvent, order: PreviewOrder) {
     const menu = new ContextMenu([[
         new ContextMenuItem({
             name: selected.value[order.id] ? $t('Deselecteren') : $t('Selecteren'),
-            action: () => { selected.value[order.id] = !selected.value[order.id]; },
+            action: () => select(order, !selected.value[order.id]),
         }),
     ]]);
     await menu.show({ clickEvent: event });
@@ -116,11 +116,13 @@ function selectionMenu(event: MouseEvent) {
     if (props.original) {
         return;
     }
+    event.preventDefault();
     event.stopImmediatePropagation();
     const menu = new ContextMenu([[
         new ContextMenuItem({
             name: $t('Alles selecteren'),
             action: () => {
+                resetRange();
                 for (const order of matching.value) {
                     selected.value[order.id] = true;
                 }
@@ -128,18 +130,22 @@ function selectionMenu(event: MouseEvent) {
         }),
         new ContextMenuItem({
             name: $t('Alles deselecteren'),
-            action: () => { selected.value = {}; },
+            action: () => { resetRange(); selected.value = {}; },
         }),
     ]]);
     void menu.show({ button: event.currentTarget as HTMLElement, xPlacement: 'left' });
 }
 
 let more: HTMLElement | null = null;
-onBeforeUnmount(() => more?.removeEventListener('click', selectionMenu, true));
+onBeforeUnmount(() => {
+    more?.removeEventListener('click', selectionMenu, true);
+    more?.removeEventListener('contextmenu', selectionMenu, true);
+});
 const toolbar = ref<HTMLElement | null>(null);
 onMounted(() => {
     more = document.querySelector('.preview-table [data-testid="more-button"]');
     more?.addEventListener('click', selectionMenu, true);
+    more?.addEventListener('contextmenu', selectionMenu, true);
     toolbar.value = document.querySelector('.preview-table .input-with-buttons');
 });
 const selected = ref<Record<string, boolean>>({});
@@ -174,11 +180,11 @@ const columns = [
         minimumWidth: 130,
     })),
 ];
-watchEffect(() => {
-    for (const [index, field] of availableFields.entries()) {
-        reactive(columns[index + 1]).enabled = settings.columns[field.key];
-    }
-});
+for (const [index, field] of availableFields.entries()) {
+    const column = reactive(columns[index + 1]);
+    watch(() => column.enabled, enabled => settings.columns[field.key] = enabled, { flush: 'sync' });
+    watch(() => settings.columns[field.key], enabled => column.enabled = enabled, { flush: 'sync' });
+}
 const automaticColumns = computed(() => columns.filter((_, index) => !index || settings.list[availableFields[index - 1].key]));
 
 const compilers = new Map([...baseInMemoryFilterCompilers, ['status', createInMemoryFilterCompiler('status.name')] as const]);
@@ -243,9 +249,16 @@ const groups = computed(() => {
 });
 
 let lastId: string | undefined;
+let beforeRange: Record<string, boolean> | undefined;
+function resetRange() {
+    lastId = undefined;
+    beforeRange = undefined;
+}
+watch([matching, listing, collapsed], resetRange, { deep: true });
 function select(order: PreviewOrder, value: boolean) {
     selected.value[order.id] = value;
     lastId = order.id;
+    beforeRange = undefined;
 }
 
 function selectRange(order: PreviewOrder) {
@@ -256,6 +269,8 @@ function selectRange(order: PreviewOrder) {
         select(order, !selected.value[order.id]);
         return;
     }
+    beforeRange ??= { ...selected.value };
+    selected.value = { ...beforeRange };
     for (const row of rows.slice(Math.min(start, end), Math.max(start, end) + 1)) {
         selected.value[row.id] = selected.value[rows[start].id];
     }

@@ -17,7 +17,7 @@ export const statuses = [OrderStatus.Created, OrderStatus.Prepared, OrderStatus.
 }));
 
 export const orders = [
-    { name: 'Lotte Peeters', amount: 46_00_00, due: 5_00_00, items: ['2 × Spaghetti bolognaise', '1 × Vegetarische lasagne', '2 × Tiramisu', '1 × Fruitsap', '1 × Water'], note: 'Graag de saus apart verpakken. Mijn dochter komt de bestelling ophalen na de repetitie in de sporthal.', place: 'Afhalen in het ontmoetingscentrum De Zilveren Linden', time: 'Za 21 mrt · 18.00', status: statuses[0] },
+    { name: 'Lotte Peeters', amount: 46_00_00, due: 5_00_00, items: ['2 × Spaghetti bolognaise', '1 × Vegetarische lasagne', '2 × Tiramisu', '1 × Fruitsap', '1 × Water'], note: 'Graag de saus apart verpakken. Mijn dochter komt de bestelling ophalen na de repetitie in de sporthal.', place: 'Afhalen in het ontmoetingscentrum De Zilveren Linden aan de Kerkstraat', time: 'Za 21 mrt · 18.00', status: statuses[0] },
     { name: 'Sam Jacobs', amount: 24_00_00, due: 24_00_00, items: ['2 × Vegetarische lasagne'], time: 'Za 21 mrt · 18.30', place: 'Levering', status: statuses[0] },
     { name: 'Noor Vermeulen', amount: 18_00_00, due: 0, items: ['1 × Spaghetti bolognaise', '1 × Tiramisu'], time: 'Za 21 mrt · 19.00', place: 'Afhalen', status: statuses[1] },
     { name: 'Milan De Smet', amount: 36_00_00, due: 0, items: ['3 × Vegetarische lasagne'], note: 'Ik breng eigen potjes mee.', time: 'Za 21 mrt · 19.30', place: 'Afhalen', status: statuses[2] },
