@@ -36,9 +36,14 @@ export class DataRetentionPaymentDeleter {
             return false;
         }
 
-        await DeletionLogService.addAll('retention-deleted-invoice', ids.invoiceIds);
-        await DeletionLogService.addAll('retention-deleted-payment', ids.paymentIds);
-        await DeletionLogService.addAll('retention-deleted-balance-item', ids.balanceItemIds);
+        const logged = [
+            { type: 'retention-deleted-invoice', ids: ids.invoiceIds },
+            { type: 'retention-deleted-payment', ids: ids.paymentIds },
+            { type: 'retention-deleted-balance-item', ids: ids.balanceItemIds },
+        ] as const;
+        for (const { type, ids: list } of logged) {
+            await DeletionLogService.addAll(type, list);
+        }
 
         const balanceItems = await BalanceItemService.runLocked(ids.balanceItemIds, async (items) => {
             // Paying and reallocating take the same locks, so the group can't change until it is deleted
@@ -66,6 +71,10 @@ export class DataRetentionPaymentDeleter {
             return items;
         });
         if (!balanceItems) {
+            // Otherwise the replay of the deletion log would delete the parts the next night
+            for (const { type, ids: list } of logged) {
+                await DeletionLogService.removeAll(type, list);
+            }
             return false;
         }
 

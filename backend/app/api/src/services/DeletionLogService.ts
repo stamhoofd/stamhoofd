@@ -26,7 +26,7 @@ const DELETION_LOG_TYPES = [
 export type DeletionLogType = (typeof DELETION_LOG_TYPES)[number];
 export type DeletionLogEntry = { type: DeletionLogType; id: string; deletedAt: Date };
 
-const ADD_ALL_CONCURRENCY = 20;
+const REQUEST_CONCURRENCY = 20;
 
 /**
  * Remembers which members, registrations, invitations, documents, emails, accounts, payments, balance items and invoices were deleted, and which members, orders and organizations were anonymized.
@@ -86,12 +86,18 @@ export class DeletionLogService {
     }
 
     /**
-     * Writes several entries, ADD_ALL_CONCURRENCY at a time: a payment group can have thousands of parts, and one
+     * Writes several entries, REQUEST_CONCURRENCY at a time: a payment group can have thousands of parts, and one
      * request after another would take most of the time of deleting it.
      */
     static async addAll(type: DeletionLogType, ids: string[]) {
-        for (let i = 0; i < ids.length; i += ADD_ALL_CONCURRENCY) {
-            await Promise.all(ids.slice(i, i + ADD_ALL_CONCURRENCY).map((id) => this.add(type, id)));
+        for (let i = 0; i < ids.length; i += REQUEST_CONCURRENCY) {
+            await Promise.all(ids.slice(i, i + REQUEST_CONCURRENCY).map((id) => this.add(type, id)));
+        }
+    }
+
+    static async removeAll(type: DeletionLogType, ids: string[]) {
+        for (let i = 0; i < ids.length; i += REQUEST_CONCURRENCY) {
+            await Promise.all(ids.slice(i, i + REQUEST_CONCURRENCY).map((id) => this.remove({ type, id })));
         }
     }
 

@@ -93,6 +93,65 @@ describe('replayDeletionLog', () => {
         expect(await Payment.getByID(group.payment.id)).toBeUndefined();
     });
 
+    test('A payment group that is not deleted because a payment was linked meanwhile is not deleted by the next replay', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const balanceItem = await new BalanceItemFactory({ organizationId: organization.id, amount: 1, unitPrice: 10_00 }).create();
+        let laterPayment: Payment | null = null;
+
+        // The payment arrives after the first check, while the parts are written to the deletion log
+        const addAll = DeletionLogService.addAll.bind(DeletionLogService);
+        const spy = vi.spyOn(DeletionLogService, 'addAll').mockImplementation(async (type, ids) => {
+            if (!laterPayment) {
+                laterPayment = new Payment();
+                laterPayment.organizationId = organization.id;
+                laterPayment.method = PaymentMethod.Transfer;
+                laterPayment.status = PaymentStatus.Succeeded;
+                laterPayment.price = 10_00;
+                await laterPayment.save();
+                const link = new BalanceItemPayment();
+                link.organizationId = organization.id;
+                link.balanceItemId = balanceItem.id;
+                link.paymentId = laterPayment.id;
+                link.price = 10_00;
+                await link.save();
+            }
+            await addAll(type, ids);
+        });
+        const deleted = await DataRetentionPaymentDeleter.delete(
+            { balanceItemIds: [balanceItem.id], paymentIds: [], invoiceIds: [] },
+            { onlyIfUnchanged: true },
+        );
+        spy.mockRestore();
+        expect(deleted).toBe(false);
+
+        await replayDeletionLog(nextNight());
+        expect(await BalanceItem.getByID(balanceItem.id)).toBeDefined();
+        expect(await Payment.getByID(laterPayment!.id)).toBeDefined();
+    });
+
+    test('A restored payment group is not deleted again when a payment was linked to it since the restore', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const group = await createRestoredGroup(organization.id);
+
+        const laterPayment = new Payment();
+        laterPayment.organizationId = organization.id;
+        laterPayment.method = PaymentMethod.Transfer;
+        laterPayment.status = PaymentStatus.Succeeded;
+        laterPayment.price = 10_00;
+        await laterPayment.save();
+        const link = new BalanceItemPayment();
+        link.organizationId = organization.id;
+        link.balanceItemId = group.balanceItem.id;
+        link.paymentId = laterPayment.id;
+        link.price = 10_00;
+        await link.save();
+
+        await replayDeletionLog(nextNight());
+        expect(await BalanceItem.getByID(group.balanceItem.id)).toBeDefined();
+        expect(await Payment.getByID(group.payment.id)).toBeDefined();
+        expect(await Payment.getByID(laterPayment.id)).toBeDefined();
+    });
+
     test('Deleting a payment group logs each of its parts first', async () => {
         const organization = await new OrganizationFactory({}).create();
         const items = await Promise.all(

@@ -273,6 +273,8 @@ async function loadRestored<T>(ids: string[], load: (ids: string[]) => Promise<T
  * The log only has the parts, so the restored parts are grouped again by their links. Each group is deleted
  * separately: a group that fails does not keep the others, and a restore of a month does not become one transaction.
  * The parts of a group are deleted together, so a restored invoice is deleted before its balance items.
+ * A group that has a part that is not in the log (e.g. a payment linked since the restore) is kept, as data retention
+ * itself would.
  */
 async function replayPaymentGroups(
     options: { dryRun?: boolean },
@@ -308,7 +310,7 @@ async function replayPaymentGroups(
             grouped.add(id);
         }
         await replay(options, 'delete a restored payment group again (data retention)', () =>
-            DataRetentionPaymentDeleter.delete(parts),
+            DataRetentionPaymentDeleter.delete(parts, { onlyIfUnchanged: true }),
         );
     }
 
