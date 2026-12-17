@@ -61,7 +61,7 @@ overrides:
     cookie: '2.0.2'
     node-forge: '1.4.4'
     nodemailer: '10.6.6'
-    semver: '7.8.5'
+    semver: '7.8.6'
     sharp: '0.35.6'
     tar: '8.0.2'
     vue: '3.5.47'
