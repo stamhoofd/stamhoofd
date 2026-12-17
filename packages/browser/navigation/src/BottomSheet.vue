@@ -55,8 +55,8 @@ let closeAnimationDone: (() => void) | null = null;
 let touchId: number | null = null;
 let scroller: HTMLElement | null = null;
 let scrollerOverscroll = '';
+let scrollerOverflow: string | null = null;
 let ownsScroll = false;
-let lastScrollTop = 0;
 
 provide('reactive_navigation_dismiss', async (options?: PopOptions) => {
     return await dismiss(options);
@@ -85,9 +85,8 @@ function renderFrame(time: number) {
     frameRequest = null;
     const needsFrame = gesture.frame(time);
     offset.value = gesture.offset - gesture.stretch;
-    if (ownsScroll && scroller && gesture.scrollTop !== lastScrollTop) {
-        lastScrollTop = gesture.scrollTop;
-        scroller.scrollTop = lastScrollTop;
+    if (ownsScroll && scroller && gesture.isTouching && scroller.scrollTop !== gesture.scrollTop) {
+        scroller.scrollTop = gesture.scrollTop;
     }
 
     if (needsFrame) {
@@ -108,16 +107,12 @@ onMounted(() => {
     if (!animated) {
         return;
     }
-    requestAnimationFrame((time) => {
-        const element = getSurfaceElement();
-        if (closing.value) {
-            return;
+    frameRequest = requestAnimationFrame((time) => {
+        frameRequest = null;
+        const height = getSurfaceElement()?.offsetHeight ?? 0;
+        if (!closing.value && height > 0) {
+            gesture.open(time, height);
         }
-        if (!element || element.offsetHeight <= 0) {
-            offset.value = 0;
-            return;
-        }
-        gesture.open(time, element.offsetHeight);
         renderFrame(time);
     });
 });
@@ -168,7 +163,6 @@ function onTouchStart(event: TouchEvent) {
     });
     touchId = touch.identifier;
     ownsScroll = false;
-    lastScrollTop = scrollTop;
 
     if (scroller) {
         // Once native scrolling started, the browser no longer lets us cancel the touch. When the content reaches its
@@ -188,6 +182,11 @@ function onTouchMove(event: TouchEvent) {
         ownsScroll = true;
         if (event.cancelable) {
             event.preventDefault();
+        } else if (scroller && scrollerOverflow === null) {
+            // Native scrolling already started, so the browser would keep scrolling the content when the finger
+            // turns back. Lock it until the finger lifts: one style change when the sheet takes over.
+            scrollerOverflow = scroller.style.overflowY;
+            scroller.style.overflowY = 'hidden';
         }
         requestFrame();
     }
@@ -216,7 +215,11 @@ function cancelTouch() {
         touchId = null;
         if (scroller) {
             scroller.style.overscrollBehaviorY = scrollerOverscroll;
+            if (scrollerOverflow !== null) {
+                scroller.style.overflowY = scrollerOverflow;
+            }
         }
+        scrollerOverflow = null;
     }
 }
 
@@ -308,6 +311,12 @@ defineExpose({
 // height changes of the views inside it, as in a sheet on desktop.
 .bottom-sheet {
     z-index: 10000;
+
+    // The sheet animates its own close. A close without animation hides it at once instead of after the leave
+    // duration of the stack.
+    &.show-leave-active {
+        visibility: hidden;
+    }
 
     :deep(.navigation-controller) {
         transition:

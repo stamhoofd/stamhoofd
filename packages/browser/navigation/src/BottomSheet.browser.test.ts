@@ -6,6 +6,7 @@ import { bottomSheetSurfaceKey } from './BottomSheetSurface.js';
 import { ComponentWithProperties } from './ComponentWithProperties.js';
 import { HistoryManager } from './HistoryManager.js';
 import ModalStackComponent from './ModalStackComponent.vue';
+import { useDismiss } from './utils/navigationHooks.js';
 
 const phone = { width: 390, height: 700 };
 const headerHeight = 60;
@@ -46,8 +47,9 @@ const SheetView = defineComponent({
         allowClose: { type: Boolean, default: true },
     },
     setup(props, { expose }) {
+        const dismiss = useDismiss();
         expose({ shouldNavigateAway: () => props.allowClose });
-        return () => h('div', { 'data-testid': 'sheet-view' }, [
+        return () => h('div', { 'data-testid': 'sheet-view', 'onDismissWithoutAnimation': () => dismiss({ animated: false }) }, [
             h('div', { 'data-testid': 'header', 'style': { height: `${headerHeight}px` } }, 'Leeftijdsgroep'),
             h('div', { 'data-testid': 'scroller', 'style': { height: `${scrollerHeight}px`, overflowY: 'auto', overscrollBehavior: 'contain' } }, [
                 h('div', { style: { height: '1500px', background: 'linear-gradient(white, gray)' } }, 'Lange lijst'),
@@ -79,7 +81,9 @@ beforeEach(async () => {
     await page.viewport(phone.width, phone.height);
 });
 
-afterEach(() => {
+afterEach(async () => {
+    // Lifts a finger that a failed test left on the screen
+    await touch('touchEnd').catch(() => undefined);
     app?.unmount();
     host?.remove();
     app = null;
@@ -292,6 +296,29 @@ describe('BottomSheet', () => {
         expect(scroller.scrollTop).toBe(0);
     });
 
+    test('keeps the content at its top when the finger turns back after the sheet took over', async () => {
+        const stack = await mount();
+        await presentSheet(stack);
+        const scroller = query('scroller')!;
+        scroller.scrollTop = 120;
+        await nextFrame();
+        const start = pointIn('scroller', 50);
+
+        let y = await swipe(start, 200, 20);
+        expect(getOffset()).toBeGreaterThan(50);
+        for (let step = 1; step <= 4; step++) {
+            y -= 10;
+            await touch('touchMove', start.x, y);
+            await nextFrame();
+            expect(getOffset()).toBeGreaterThan(0);
+            expect(scroller.scrollTop).toBe(0);
+        }
+
+        await sleep(150);
+        await touch('touchEnd', start.x, y);
+        await waitForOffset(0);
+    });
+
     test('only scrolls the content when dragging up', async () => {
         const stack = await mount();
         await presentSheet(stack);
@@ -351,6 +378,34 @@ describe('BottomSheet', () => {
         query('backdrop')!.click();
         await sleep(400);
         expect(getOffset()).toBe(0);
+    });
+
+    test('hides at once when it closes without animation', async () => {
+        const stack = await mount();
+        await presentSheet(stack);
+
+        const sheet = query('bottom-sheet')!;
+        query('sheet-view')!.dispatchEvent(new CustomEvent('dismiss-without-animation', { bubbles: true }));
+
+        // Well before the 300ms leave duration of the stack
+        await expect.poll(() => getComputedStyle(sheet).visibility, { timeout: 150, interval: 10 }).toBe('hidden');
+        expect(getOffset()).toBe(0);
+        await waitUntilClosed();
+    });
+
+    test('presents views from inside the sheet above it', async () => {
+        const stack = await mount();
+        await presentSheet(stack);
+
+        await stack.present({ components: [new ComponentWithProperties(RootView)], modalDisplayStyle: 'cover' });
+        await nextTick();
+
+        const sheet = query('bottom-sheet')!;
+        const views = document.querySelectorAll('[data-testid="root-view"]');
+        expect(views).toHaveLength(2);
+        // The second view is shown in the stack after the sheet, so it lies on top of it
+        expect(sheet.compareDocumentPosition(views[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(views[1].closest('.popup')).not.toBeNull();
     });
 
     test('closes with the back button of the browser', async () => {

@@ -77,23 +77,32 @@ async function present(options: PushOptions) {
 
     const requestedStyle = options.modalDisplayStyle ?? component.modalDisplayStyle ?? 'cover';
     component.setDisplayStyle(requestedStyle);
-    const width = (stackComponent.value?.$el as HTMLElement).offsetWidth;
+    // Only measured for the styles that depend on it
+    let width: number | null = null;
+    const getWidth = () => width ??= (stackComponent.value?.$el as HTMLElement | undefined)?.offsetWidth ?? 0;
 
     // A bottom sheet is for phones. Wider screens, and apps without a surface for it, get a sheet.
-    if (requestedStyle === 'bottom-sheet' && width <= 800 && bottomSheetSurface) {
+    if (requestedStyle === 'bottom-sheet' && bottomSheetSurface && getWidth() <= 800) {
         showInStack(new ComponentWithProperties(BottomSheet, {
             root: wrapWithNavigationController(component), // Animates height changes of the views inside it
         }), component, options);
         return;
     }
-    const style = requestedStyle === 'bottom-sheet' ? 'sheet' : requestedStyle;
+
+    // Views pushed on the root navigation controller would open behind a bottom sheet, so present them above it
+    const aboveBottomSheet = stackComponent.value?.getFocusedComponent()?.component === BottomSheet;
+    let style = requestedStyle === 'bottom-sheet' ? 'sheet' : requestedStyle;
+    if (style === 'cover' && aboveBottomSheet) {
+        style = 'popup';
+    }
 
     if (
         (style === 'popup' || style === 'sheet' || style === 'side-view')
         && (
             options.forceModalDisplay === true
-            || width > 800
-            || (style === 'sheet' && width > 700)
+            || aboveBottomSheet
+            || getWidth() > 800
+            || (style === 'sheet' && getWidth() > 700)
         )
     ) {
         showInStack(new ComponentWithProperties(Popup, {
