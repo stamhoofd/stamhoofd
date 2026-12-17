@@ -6,6 +6,8 @@ import {
     MemberFactory,
     OrganizationFactory,
     Payment,
+    Registration,
+    RegistrationFactory,
     RegistrationInvitation,
     RegistrationInvitationFactory,
 } from '@stamhoofd/models';
@@ -15,6 +17,7 @@ import { vi } from 'vitest';
 import { FileStorageMocker } from '../../tests/helpers/FileStorageMocker.js';
 import { DataRetentionInvitationPlanner } from '../services/data-retention/DataRetentionInvitationPlanner.js';
 import { DataRetentionPaymentDeleter } from '../services/data-retention/DataRetentionPaymentDeleter.js';
+import { DataRetentionRegistrationDeleter } from '../services/data-retention/DataRetentionRegistrationDeleter.js';
 import { DeletionLogService } from '../services/DeletionLogService.js';
 import { replayDeletionLog } from './replay-deletion-log.js';
 
@@ -99,8 +102,8 @@ describe('replayDeletionLog', () => {
         let laterPayment: Payment | null = null;
 
         // The payment arrives after the first check, while the parts are written to the deletion log
-        const addAll = DeletionLogService.addAll.bind(DeletionLogService);
-        const spy = vi.spyOn(DeletionLogService, 'addAll').mockImplementation(async (type, ids) => {
+        const addBatch = DeletionLogService.addBatch.bind(DeletionLogService);
+        const spy = vi.spyOn(DeletionLogService, 'addBatch').mockImplementation(async (refs) => {
             if (!laterPayment) {
                 laterPayment = new Payment();
                 laterPayment.organizationId = organization.id;
@@ -115,7 +118,7 @@ describe('replayDeletionLog', () => {
                 link.price = 10_00;
                 await link.save();
             }
-            await addAll(type, ids);
+            return await addBatch(refs);
         });
         const deleted = await DataRetentionPaymentDeleter.delete(
             { balanceItemIds: [balanceItem.id], paymentIds: [], invoiceIds: [] },
@@ -150,6 +153,46 @@ describe('replayDeletionLog', () => {
         expect(await BalanceItem.getByID(group.balanceItem.id)).toBeDefined();
         expect(await Payment.getByID(group.payment.id)).toBeDefined();
         expect(await Payment.getByID(laterPayment.id)).toBeDefined();
+    });
+
+    test('An object that is not deleted after all is removed from its batch, and the other entries stay', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const group = await new GroupFactory({ organization }).create();
+        const member = await new MemberFactory({ organization }).create();
+        // Completed after it was planned
+        const registration = await new RegistrationFactory({ member, group }).create();
+        const invitation = await new RegistrationInvitationFactory({ organization, group, member }).create();
+
+        const log = await DeletionLogService.addBatch([
+            { type: 'retention-deleted-registration', id: registration.id },
+            { type: 'retention-deleted-invitation', id: invitation.id },
+        ]);
+        await DataRetentionRegistrationDeleter.delete(registration.id, { log });
+        await DataRetentionInvitationPlanner.delete(invitation.id, { log });
+
+        expect(await Registration.getByID(registration.id)).toBeDefined();
+        expect((await DeletionLogService.getAll()).map((entry) => [entry.type, entry.id])).toEqual([
+            ['retention-deleted-invitation', invitation.id],
+        ]);
+
+        await replayDeletionLog(nextNight());
+        expect(await Registration.getByID(registration.id)).toBeDefined();
+    });
+
+    test('A batch of the deletion log is removed as a whole once it is older than the backups', async () => {
+        const log = await DeletionLogService.addBatch([
+            { type: 'retention-deleted-email', id: 'a' },
+            { type: 'retention-deleted-email', id: 'b' },
+        ]);
+        expect(log.has({ type: 'retention-deleted-email', id: 'a' })).toBe(true);
+        expect(await DeletionLogService.getAll()).toHaveLength(2);
+
+        const deleteSpy = vi.spyOn(DeletionLogService, 'deleteObject');
+        await replayDeletionLog(new Date(Date.now() + (DeletionLogService.keepDays + 1) * 24 * 60 * 60 * 1000));
+        expect(deleteSpy).toHaveBeenCalledTimes(1);
+        deleteSpy.mockRestore();
+
+        expect(await DeletionLogService.getAll()).toEqual([]);
     });
 
     test('Deleting a payment group logs each of its parts first', async () => {

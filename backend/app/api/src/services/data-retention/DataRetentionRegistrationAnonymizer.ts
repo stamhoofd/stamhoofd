@@ -3,6 +3,7 @@ import { SQL, SQLWhereSign } from '@stamhoofd/node-sql';
 import { AuditLogType } from '@stamhoofd/structures';
 
 import { AuditLogService } from '../AuditLogService.js';
+import type { DeletionLogBatch } from '../DeletionLogService.js';
 import { DeletionLogService } from '../DeletionLogService.js';
 import { anonymizeAuditLogsOf } from './DataRetentionAuditLogAnonymizer.js';
 import { getAnonymizedDetails } from './DataRetentionMemberFields.js';
@@ -16,7 +17,8 @@ export class DataRetentionRegistrationAnonymizer {
      * Used when the term of the registration passed: the member itself can still be active.
      * The answers of the registration are erased, and its documents go with it.
      */
-    static async anonymize(registrationId: string): Promise<void> {
+    static async anonymize(registrationId: string, { log }: { log?: DeletionLogBatch } = {}): Promise<void> {
+        const entry = { type: 'anonymized-registration', id: registrationId } as const;
         const registration = await Registration.getByID(registrationId);
         if (!registration) {
             return;
@@ -27,13 +29,14 @@ export class DataRetentionRegistrationAnonymizer {
         }
 
         if (await this.isAlreadyOnItsOwn(registration, member)) {
+            // Not logged again when there is nothing to move, which would keep the entry in the log forever
+            await log?.remove([entry]);
             await AuditLogService.disable(() => this.eraseAnswers(registration));
             return;
         }
 
-        // Logged first: a restored backup, or a failure halfway, moves the registration again the next night.
-        // Not logged again when there is nothing to move, which would keep the entry in the log forever.
-        await DeletionLogService.add('anonymized-registration', registration.id);
+        // Logged first: a restored backup, or a failure halfway, moves the registration again the next night
+        await DeletionLogService.addToBatch([entry], log);
 
         await AuditLogService.disable(async () => {
             if (registration.registeredAt) {

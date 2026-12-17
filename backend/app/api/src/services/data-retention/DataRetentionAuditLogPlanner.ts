@@ -182,6 +182,13 @@ export class DataRetentionAuditLogPlanner implements DataRetentionObjectPlanner 
     }
 
     /**
+     * Not in the deletion log: lines that a restored backup brings back are in the next plan again.
+     */
+    getDeletionLogEntries() {
+        return [];
+    }
+
+    /**
      * The first run can delete millions of lines, so this stops at the deadline and the next call continues.
      * It only stops while lines are left: the recheck of the next call cancels an item without lines.
      * objectCount stays the number of lines that was planned: counting what was deleted would have to be kept

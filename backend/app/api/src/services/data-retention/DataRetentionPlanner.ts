@@ -8,6 +8,8 @@ import type {
 } from '@stamhoofd/structures';
 import { buildDataRetentionContext, DataRetentionCancelReason, DataRetentionTermStart } from '@stamhoofd/structures';
 
+import type { DeletionLogBatch, DeletionLogRef } from '../DeletionLogService.js';
+
 /**
  * For terms that never depend on record categories, events or webshops, e.g. of payments, accounts or audit logs.
  * The same in both user modes: without categories and events, nothing in it depends on the mode.
@@ -112,14 +114,26 @@ export interface DataRetentionObjectPlanner {
     ): Promise<DataRetentionDecision[]>;
 
     /**
+     * What executing the item writes to the deletion log, so a restored backup gets it deleted or anonymized again.
+     * Empty when it changes nothing that a backup brings back (e.g. erasing fields) or replaying is not needed.
+     */
+    getDeletionLogEntries(
+        item: DataRetentionPlannedItem,
+        fields: DataRetentionPlannedFields | null,
+    ): DeletionLogRef[];
+
+    /**
      * fields is what is still due of item.fields. Can lower item.objectCount to what was executed; the caller saves the item.
      * Returns 'unfinished' when it stopped at the deadline: the item stays open and the next call executes it again.
      * Returns a cancel reason when the data changed since it was checked again, and nothing was executed.
+     *
+     * log already holds the entries of getDeletionLogEntries. What is not deleted or anonymized after all must be
+     * removed from it.
      */
     execute(
         item: DataRetentionPlannedItem,
         fields: DataRetentionPlannedFields | null,
-        options: { deadline: Date },
+        options: { deadline: Date; log: DeletionLogBatch },
     ): Promise<void | 'unfinished' | { cancelReason: DataRetentionCancelReason }>;
 }
 

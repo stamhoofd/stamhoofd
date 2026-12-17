@@ -3,6 +3,7 @@ import type { Customer, OrderData } from '@stamhoofd/structures';
 import { AuditLogPatchItem, AuditLogPatchItemType, DataRetentionOrderField, Gender } from '@stamhoofd/structures';
 
 import { AuditLogService } from '../AuditLogService.js';
+import type { DeletionLogBatch } from '../DeletionLogService.js';
 import { DeletionLogService } from '../DeletionLogService.js';
 import { anonymizeAuditLogsOf } from './DataRetentionAuditLogAnonymizer.js';
 import { anonymizeEmailRecipients } from './DataRetentionEmailRecipients.js';
@@ -93,14 +94,14 @@ export function eraseOrderData(
 }
 
 export class DataRetentionOrderAnonymizer {
-    static async anonymize(orderId: string): Promise<void> {
+    static async anonymize(orderId: string, { log }: { log?: DeletionLogBatch } = {}): Promise<void> {
         const order = await Order.getByID(orderId);
         if (!order || order.anonymizedAt) {
             return;
         }
 
         // Logged first: a restored backup, or a failure halfway, anonymizes the order again the next night
-        await DeletionLogService.add('anonymized-order', order.id);
+        await DeletionLogService.addToBatch([{ type: 'anonymized-order', id: order.id }], log);
 
         await AuditLogService.disable(async () => {
             const data = order.data.clone();

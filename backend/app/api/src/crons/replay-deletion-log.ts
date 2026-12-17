@@ -82,14 +82,19 @@ export async function replayDeletionLogCron() {
 export async function replayDeletionLog(now: Date, options: { dryRun?: boolean } = {}) {
     const keepAfter = new Date(now.getTime() - DeletionLogService.keepDays * 24 * 60 * 60 * 1000);
     const replayBefore = new Date(now.getTime() - REPLAY_AFTER_HOURS * 60 * 60 * 1000);
-    const idsByType = new Map<DeletionLogType, string[]>();
-    const idsOf = (type: DeletionLogType) => idsByType.get(type) ?? [];
+    // An id can be in several batches of the log, e.g. when it was deleted again after a restore
+    const idsByType = new Map<DeletionLogType, Set<string>>();
+    const idsOf = (type: DeletionLogType) => [...(idsByType.get(type) ?? [])];
 
-    for (const entry of await DeletionLogService.getAll()) {
+    const entries = await DeletionLogService.getAll();
+    const expired = entries.filter((entry) => entry.deletedAt < keepAfter);
+    if (!options.dryRun) {
+        // All entries of a batch have the same date, so they expire together
+        await DeletionLogService.removeEntries(expired);
+    }
+
+    for (const entry of entries) {
         if (entry.deletedAt < keepAfter) {
-            if (!options.dryRun) {
-                await DeletionLogService.remove(entry);
-            }
             continue;
         }
 
@@ -98,9 +103,9 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
         }
 
         if (entry.type !== 'organization') {
-            const list = idsByType.get(entry.type) ?? [];
-            list.push(entry.id);
-            idsByType.set(entry.type, list);
+            const ids = idsByType.get(entry.type) ?? new Set();
+            ids.add(entry.id);
+            idsByType.set(entry.type, ids);
             continue;
         }
 

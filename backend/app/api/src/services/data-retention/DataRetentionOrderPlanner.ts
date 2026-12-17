@@ -25,6 +25,7 @@ import {
 
 import type { OrderRetentionFacts } from './DataRetentionFactsLoader.js';
 import { DataRetentionFactsLoader } from './DataRetentionFactsLoader.js';
+import type { DeletionLogBatch, DeletionLogRef } from '../DeletionLogService.js';
 import type { DataRetentionPlannerSources } from './DataRetentionPlannerSources.js';
 import {
     DataRetentionOrderAnonymizer,
@@ -234,9 +235,17 @@ export class DataRetentionOrderPlanner implements DataRetentionObjectPlanner {
         return [...(await this.evaluateOrders(facts, executeAt, now)).values()].flat();
     }
 
-    async execute(item: DataRetentionPlannedItem, fields: DataRetentionPlannedFields | null) {
+    getDeletionLogEntries(item: DataRetentionPlannedItem): DeletionLogRef[] {
+        return item.action === DataRetentionAction.Anonymize ? [{ type: 'anonymized-order', id: item.objectId }] : [];
+    }
+
+    async execute(
+        item: DataRetentionPlannedItem,
+        fields: DataRetentionPlannedFields | null,
+        { log }: { log: DeletionLogBatch },
+    ) {
         if (item.action === DataRetentionAction.Anonymize) {
-            await DataRetentionOrderAnonymizer.anonymize(item.objectId);
+            await DataRetentionOrderAnonymizer.anonymize(item.objectId, { log });
             return;
         }
         await DataRetentionOrderAnonymizer.eraseData(item.objectId, {

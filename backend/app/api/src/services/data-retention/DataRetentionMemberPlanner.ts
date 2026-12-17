@@ -30,6 +30,7 @@ import {
     OrganizationRecordsConfiguration,
 } from '@stamhoofd/structures';
 
+import type { DeletionLogBatch, DeletionLogRef, DeletionLogType } from '../DeletionLogService.js';
 import type { MemberRetentionFacts } from './DataRetentionFactsLoader.js';
 import { DataRetentionFactsLoader } from './DataRetentionFactsLoader.js';
 import { DataRetentionMemberAnonymizer } from './DataRetentionMemberAnonymizer.js';
@@ -555,14 +556,23 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
         return [...(await this.evaluateMembers(facts, executeAt, now)).values()].flat();
     }
 
-    async execute(item: DataRetentionPlannedItem, fields: DataRetentionPlannedFields | null) {
+    getDeletionLogEntries(item: DataRetentionPlannedItem): DeletionLogRef[] {
+        const type = getMemberDeletionLogType(item);
+        return type ? [{ type, id: item.objectId }] : [];
+    }
+
+    async execute(
+        item: DataRetentionPlannedItem,
+        fields: DataRetentionPlannedFields | null,
+        { log }: { log: DeletionLogBatch },
+    ) {
         if (item.objectType === DataRetentionObjectType.Registration) {
             if (item.action === DataRetentionAction.Anonymize) {
-                await DataRetentionRegistrationAnonymizer.anonymize(item.objectId);
+                await DataRetentionRegistrationAnonymizer.anonymize(item.objectId, { log });
                 return;
             }
             if (item.action === DataRetentionAction.Delete) {
-                await DataRetentionRegistrationDeleter.delete(item.objectId);
+                await DataRetentionRegistrationDeleter.delete(item.objectId, { log });
                 return;
             }
             await DataRetentionMemberFieldEraser.eraseRegistrationAnswers(
@@ -574,10 +584,10 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
 
         switch (item.action) {
             case DataRetentionAction.Anonymize:
-                await DataRetentionMemberAnonymizer.anonymize(item.objectId);
+                await DataRetentionMemberAnonymizer.anonymize(item.objectId, { log });
                 return;
             case DataRetentionAction.DeleteUnregistered:
-                await DataRetentionMemberDeleter.delete(item.objectId);
+                await DataRetentionMemberDeleter.delete(item.objectId, { log });
                 return;
             case DataRetentionAction.EraseData:
             case DataRetentionAction.EraseDeletedAnswers:
@@ -860,6 +870,30 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
                 decisions.filter((decision) => !missing.has(decision)),
             );
         }
+    }
+}
+
+/**
+ * Erasing fields and answers is not in the deletion log: only deleting and anonymizing.
+ */
+function getMemberDeletionLogType(item: DataRetentionPlannedItem): DeletionLogType | null {
+    if (item.objectType === DataRetentionObjectType.Registration) {
+        switch (item.action) {
+            case DataRetentionAction.Anonymize:
+                return 'anonymized-registration';
+            case DataRetentionAction.Delete:
+                return 'retention-deleted-registration';
+            default:
+                return null;
+        }
+    }
+    switch (item.action) {
+        case DataRetentionAction.Anonymize:
+            return 'anonymized-member';
+        case DataRetentionAction.DeleteUnregistered:
+            return 'retention-deleted-member';
+        default:
+            return null;
     }
 }
 

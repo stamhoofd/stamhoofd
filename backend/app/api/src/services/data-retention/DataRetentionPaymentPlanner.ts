@@ -21,7 +21,8 @@ import { TenantContext } from '../../helpers/TenantContext.js';
 import type { DataRetentionPlannerSources } from './DataRetentionPlannerSources.js';
 import type { LoadedPaymentGroup, PaymentGroupFacts, PaymentGroupPart } from './DataRetentionPaymentGroupLoader.js';
 import { DataRetentionPaymentGroupLoader } from './DataRetentionPaymentGroupLoader.js';
-import { DataRetentionPaymentDeleter } from './DataRetentionPaymentDeleter.js';
+import type { DeletionLogBatch, DeletionLogRef } from '../DeletionLogService.js';
+import { DataRetentionPaymentDeleter, getPaymentGroupDeletionLogEntries } from './DataRetentionPaymentDeleter.js';
 import type {
     DataRetentionDecision,
     DataRetentionObjectPlanner,
@@ -355,9 +356,15 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
         return decisions;
     }
 
+    getDeletionLogEntries(item: DataRetentionPlannedItem, fields: DataRetentionPlannedFields | null): DeletionLogRef[] {
+        const parts = fields ?? item.fields;
+        return parts ? getPaymentGroupDeletionLogEntries(parts) : [];
+    }
+
     async execute(
         item: DataRetentionPlannedItem,
         fields: DataRetentionPlannedFields | null,
+        { log }: { log: DeletionLogBatch },
     ): Promise<void | { cancelReason: DataRetentionCancelReason }> {
         const parts = fields ?? item.fields;
         if (!parts) {
@@ -369,7 +376,7 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
                 paymentIds: parts.paymentIds,
                 invoiceIds: parts.invoiceIds,
             },
-            { onlyIfUnchanged: true },
+            { onlyIfUnchanged: true, log },
         );
         if (!deleted) {
             // A part was added since the plan was checked again: as in recheckPlannedItem

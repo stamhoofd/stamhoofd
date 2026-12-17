@@ -1,6 +1,7 @@
 import { Registration } from '@stamhoofd/models';
 
 import { AuditLogService } from '../AuditLogService.js';
+import type { DeletionLogBatch } from '../DeletionLogService.js';
 import { DeletionLogService } from '../DeletionLogService.js';
 import { GroupService } from '../GroupService.js';
 import { RegistrationService } from '../RegistrationService.js';
@@ -12,15 +13,20 @@ import { RegistrationService } from '../RegistrationService.js';
  * which tell what they were for.
  */
 export class DataRetentionRegistrationDeleter {
-    static async delete(registrationId: string): Promise<void> {
+    static async delete(registrationId: string, { log }: { log?: DeletionLogBatch } = {}): Promise<void> {
+        const entry = { type: 'retention-deleted-registration', id: registrationId } as const;
         const registration = await Registration.getByID(registrationId);
+        if (!registration) {
+            return;
+        }
         // Completed since it was planned: it now counts in its group, and follows the term of registrations
-        if (!registration || registration.registeredAt) {
+        if (registration.registeredAt) {
+            await log?.remove([entry]);
             return;
         }
 
         // Logged first: a restored backup, or a failure halfway, deletes the registration again the next night
-        await DeletionLogService.add('retention-deleted-registration', registration.id);
+        await DeletionLogService.addToBatch([entry], log);
 
         await AuditLogService.disable(async () => {
             await RegistrationService.deleteForDeletedMember(registration.id);

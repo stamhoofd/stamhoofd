@@ -11,6 +11,7 @@ import {
 } from '@stamhoofd/structures';
 
 import { AuditLogService } from '../AuditLogService.js';
+import type { DeletionLogBatch, DeletionLogRef } from '../DeletionLogService.js';
 import { DeletionLogService } from '../DeletionLogService.js';
 import type { DataRetentionPlannerSources } from './DataRetentionPlannerSources.js';
 import type { DataRetentionDecision, DataRetentionObjectPlanner } from './DataRetentionPlanner.js';
@@ -67,8 +68,8 @@ export class DataRetentionEmailPlanner implements DataRetentionObjectPlanner {
      * Deletes the email with its recipients (ON DELETE CASCADE). Unsubscribes and bounces are stored per email address and stay.
      * Attachments are uploaded files: UploadedFileService deletes them when nothing refers to them anymore.
      */
-    static async delete(emailId: string) {
-        await DeletionLogService.add('retention-deleted-email', emailId);
+    static async delete(emailId: string, { log }: { log?: DeletionLogBatch } = {}) {
+        await DeletionLogService.addToBatch([{ type: 'retention-deleted-email', id: emailId }], log);
         await AuditLogService.disable(async () => {
             await Email.delete().where('id', emailId);
             await AuditLog.delete().where('objectId', emailId);
@@ -106,8 +107,12 @@ export class DataRetentionEmailPlanner implements DataRetentionObjectPlanner {
         return this.planAll(emails);
     }
 
-    async execute(item: DataRetentionPlannedItem) {
-        await DataRetentionEmailPlanner.delete(item.objectId);
+    getDeletionLogEntries(item: DataRetentionPlannedItem): DeletionLogRef[] {
+        return [{ type: 'retention-deleted-email', id: item.objectId }];
+    }
+
+    async execute(item: DataRetentionPlannedItem, _fields: unknown, { log }: { log: DeletionLogBatch }) {
+        await DataRetentionEmailPlanner.delete(item.objectId, { log });
     }
 
     private planAll(emails: EmailRetentionFacts[]) {

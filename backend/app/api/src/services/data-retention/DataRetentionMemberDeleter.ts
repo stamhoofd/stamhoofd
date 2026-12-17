@@ -4,6 +4,7 @@ import { AuditLog, Document, Member, Organization, Registration } from '@stamhoo
 
 import { SetupStepUpdater } from '../../helpers/SetupStepUpdater.js';
 import { AuditLogService } from '../AuditLogService.js';
+import type { DeletionLogBatch } from '../DeletionLogService.js';
 import { DeletionLogService } from '../DeletionLogService.js';
 import { GroupService } from '../GroupService.js';
 import { RegistrationService } from '../RegistrationService.js';
@@ -19,14 +20,14 @@ const logger = logs.getLogger('@stamhoofd/backend');
  * and their memberId. Unlike MemberDeletionService, this never cancels or deletes open balance items.
  */
 export class DataRetentionMemberDeleter {
-    static async delete(memberId: string): Promise<void> {
+    static async delete(memberId: string, { log }: { log?: DeletionLogBatch } = {}): Promise<void> {
         const member = await Member.getByID(memberId);
         if (!member) {
             return;
         }
 
         // Logged first: a restored backup, or a failure halfway, deletes the member again the next night
-        await DeletionLogService.add('retention-deleted-member', member.id);
+        await DeletionLogService.addToBatch([{ type: 'retention-deleted-member', id: member.id }], log);
 
         // Clears the personal data in the rows that stay: balance items, email recipients, notifications and the logs about balance items
         await DataRetentionMemberAnonymizer.anonymize(member.id, { beforeDelete: true });

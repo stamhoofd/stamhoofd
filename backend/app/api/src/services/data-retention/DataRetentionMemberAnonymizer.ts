@@ -21,6 +21,7 @@ import {
 import { MemberUserSyncer } from '../../helpers/MemberUserSyncer.js';
 import { AuditLogService } from '../AuditLogService.js';
 import { BalanceItemService } from '../BalanceItemService.js';
+import type { DeletionLogBatch } from '../DeletionLogService.js';
 import { DeletionLogService } from '../DeletionLogService.js';
 import { GroupService } from '../GroupService.js';
 import { RegistrationService } from '../RegistrationService.js';
@@ -48,8 +49,12 @@ export class DataRetentionMemberAnonymizer {
     /**
      * @param options.beforeDelete for DataRetentionMemberDeleter, which deletes the member and its registrations after
      * this, and logs that itself: leaves the registrations on the member and adds nothing to the deletion log
+     * @param options.log the batch of the deletion log that already holds the member
      */
-    static async anonymize(memberId: string, options: { beforeDelete?: boolean } = {}): Promise<void> {
+    static async anonymize(
+        memberId: string,
+        options: { beforeDelete?: boolean; log?: DeletionLogBatch } = {},
+    ): Promise<void> {
         const member = await Member.getByIdWithUsers(memberId);
         if (!member) {
             return;
@@ -57,7 +62,7 @@ export class DataRetentionMemberAnonymizer {
 
         if (!options.beforeDelete) {
             // Logged first: a restored backup, or a failure halfway, anonymizes the member again the next night
-            await DeletionLogService.add('anonymized-member', member.id);
+            await DeletionLogService.addToBatch([{ type: 'anonymized-member', id: member.id }], options.log);
         }
 
         const registrations = await Registration.select()

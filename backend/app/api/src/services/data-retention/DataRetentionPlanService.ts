@@ -3,7 +3,7 @@ import { errorDiagnostics } from '@stamhoofd/common-errors';
 import { DataRetentionPlan, DataRetentionPlannedItem, DataRetentionRun } from '@stamhoofd/models';
 import { SQL, SQLAlias, SQLSelectAs, SQLSum, SQLWhereSign } from '@stamhoofd/node-sql';
 import { QueueHandler } from '@stamhoofd/queues';
-import type { DataRetentionAction } from '@stamhoofd/structures';
+import type { DataRetentionAction, DataRetentionPlannedFields } from '@stamhoofd/structures';
 import {
     DataRetentionCancelReason,
     DataRetentionHoldReason,
@@ -16,6 +16,7 @@ import {
 } from '@stamhoofd/structures';
 
 import { TenantContext } from '../../helpers/TenantContext.js';
+import { DeletionLogService } from '../DeletionLogService.js';
 import { DataRetentionAccountPlanner } from './DataRetentionAccountPlanner.js';
 import { DataRetentionAuditLogPlanner } from './DataRetentionAuditLogPlanner.js';
 import { DataRetentionDocumentPlanner } from './DataRetentionDocumentPlanner.js';
@@ -353,6 +354,7 @@ export class DataRetentionPlanService {
                 ]),
             );
 
+            const due: { item: DataRetentionPlannedItem; fields: DataRetentionPlannedFields | null }[] = [];
             for (const item of own) {
                 const result = recheckPlannedItem(
                     item,
@@ -365,12 +367,20 @@ export class DataRetentionPlanService {
                     await item.save();
                     continue;
                 }
-                if (!options.execute) {
-                    continue;
-                }
+                due.push({ item, fields: result.fields });
+            }
+            if (!options.execute || due.length === 0) {
+                continue;
+            }
 
+            // One file in the deletion log for the whole batch, written before anything is executed
+            const log = await DeletionLogService.addBatch(
+                due.flatMap(({ item, fields }) => planner.getDeletionLogEntries(item, fields)),
+            );
+
+            for (const { item, fields } of due) {
                 try {
-                    const executed = await planner.execute(item, result.fields, options);
+                    const executed = await planner.execute(item, fields, { deadline: options.deadline, log });
                     if (executed === 'unfinished') {
                         unfinished.push(item);
                         continue;

@@ -73,6 +73,7 @@ import { Settlement } from '@stamhoofd/models/models/Settlement.js';
 
 import { TenantContext } from '../../helpers/TenantContext.js';
 import { BalanceItemService } from '../BalanceItemService.js';
+import { DeletionLogService } from '../DeletionLogService.js';
 import { DataRetentionAuditLogPlanner } from './DataRetentionAuditLogPlanner.js';
 import { DataRetentionPaymentGroupLoader } from './DataRetentionPaymentGroupLoader.js';
 import { DataRetentionPaymentPlanner } from './DataRetentionPaymentPlanner.js';
@@ -820,6 +821,28 @@ describe('DataRetentionPlanRunner', () => {
         expect(await EmailRecipient.getByID(old.recipient.id)).toBeUndefined();
         expect(await Email.getByID(recent.email.id)).toBeDefined();
         expect(await EmailRecipient.getByID(recent.recipient.id)).toBeDefined();
+    });
+
+    test('The objects of one batch are written to the deletion log in one file', async () => {
+        await setFlags(['data-retention', 'data-retention-execute']);
+        const organization = await new OrganizationFactory({}).create();
+        const emails: Email[] = [];
+        for (let i = 0; i < 3; i++) {
+            const email = new Email();
+            email.subject = 'Nieuwsbrief';
+            email.status = EmailStatus.Sent;
+            email.organizationId = organization.id;
+            email.sentAt = new Date('2024-06-01T10:00:00.000Z');
+            await email.save();
+            emails.push(email);
+        }
+
+        await run(january);
+        await run(february);
+
+        const logged = (await DeletionLogService.getAll()).filter((entry) => entry.type === 'retention-deleted-email');
+        expect(logged.map((entry) => entry.id).sort()).toEqual(emails.map((email) => email.id).sort());
+        expect(new Set(logged.map((entry) => entry.key)).size).toBe(1);
     });
 
     test('Accounts are deleted after their last sign in, never with administrator permissions or a linked member', async () => {

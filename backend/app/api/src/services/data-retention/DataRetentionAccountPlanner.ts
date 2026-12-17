@@ -12,6 +12,7 @@ import {
 } from '@stamhoofd/structures';
 
 import { AuditLogService } from '../AuditLogService.js';
+import type { DeletionLogBatch, DeletionLogRef } from '../DeletionLogService.js';
 import { DeletionLogService } from '../DeletionLogService.js';
 import { UserAccountService } from '../UserAccountService.js';
 import type { AccountRetentionFacts } from './DataRetentionFactsLoader.js';
@@ -107,8 +108,8 @@ export class DataRetentionAccountPlanner implements DataRetentionObjectPlanner {
     /**
      * Balance items, payments, orders and emails keep their data: their userId is set to null (ON DELETE SET NULL).
      */
-    static async delete(userId: string) {
-        await DeletionLogService.add('retention-deleted-user', userId);
+    static async delete(userId: string, { log }: { log?: DeletionLogBatch } = {}) {
+        await DeletionLogService.addToBatch([{ type: 'retention-deleted-user', id: userId }], log);
         const user = await User.getByID(userId);
         await AuditLogService.disable(async () => {
             if (user) {
@@ -144,8 +145,12 @@ export class DataRetentionAccountPlanner implements DataRetentionObjectPlanner {
         );
     }
 
-    async execute(item: DataRetentionPlannedItem) {
-        await DataRetentionAccountPlanner.delete(item.objectId);
+    getDeletionLogEntries(item: DataRetentionPlannedItem): DeletionLogRef[] {
+        return [{ type: 'retention-deleted-user', id: item.objectId }];
+    }
+
+    async execute(item: DataRetentionPlannedItem, _fields: unknown, { log }: { log: DeletionLogBatch }) {
+        await DataRetentionAccountPlanner.delete(item.objectId, { log });
     }
 
     private planAll(factsList: AccountRetentionFacts[]) {

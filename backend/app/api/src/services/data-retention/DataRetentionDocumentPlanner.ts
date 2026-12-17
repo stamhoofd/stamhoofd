@@ -12,6 +12,7 @@ import {
 import { Formatter } from '@stamhoofd/utility';
 
 import { AuditLogService } from '../AuditLogService.js';
+import type { DeletionLogBatch, DeletionLogRef } from '../DeletionLogService.js';
 import { DeletionLogService } from '../DeletionLogService.js';
 import type { DataRetentionPlannerSources } from './DataRetentionPlannerSources.js';
 import type { DataRetentionDecision, DataRetentionObjectPlanner } from './DataRetentionPlanner.js';
@@ -89,8 +90,8 @@ export class DataRetentionDocumentPlanner implements DataRetentionObjectPlanner 
     /**
      * Writes to the deletion log first, so the document is deleted again after a backup is restored.
      */
-    static async delete(documentId: string) {
-        await DeletionLogService.add('retention-deleted-document', documentId);
+    static async delete(documentId: string, { log }: { log?: DeletionLogBatch } = {}) {
+        await DeletionLogService.addToBatch([{ type: 'retention-deleted-document', id: documentId }], log);
         await AuditLogService.disable(async () => {
             await Document.delete().where('id', documentId);
             await AuditLog.delete().where('objectId', documentId);
@@ -134,8 +135,12 @@ export class DataRetentionDocumentPlanner implements DataRetentionObjectPlanner 
         return await this.planAll(documents);
     }
 
-    async execute(item: DataRetentionPlannedItem) {
-        await DataRetentionDocumentPlanner.delete(item.objectId);
+    getDeletionLogEntries(item: DataRetentionPlannedItem): DeletionLogRef[] {
+        return [{ type: 'retention-deleted-document', id: item.objectId }];
+    }
+
+    async execute(item: DataRetentionPlannedItem, _fields: unknown, { log }: { log: DeletionLogBatch }) {
+        await DataRetentionDocumentPlanner.delete(item.objectId, { log });
     }
 
     private async planAll(documents: Document[]) {

@@ -3,6 +3,7 @@ import { InvoiceCounter } from '@stamhoofd/models/helpers/InvoiceCounter.js';
 
 import { AuditLogService } from '../AuditLogService.js';
 import { BalanceItemService } from '../BalanceItemService.js';
+import type { DeletionLogBatch, DeletionLogRef } from '../DeletionLogService.js';
 import { DeletionLogService } from '../DeletionLogService.js';
 import { InvoiceService } from '../InvoiceService.js';
 import { DataRetentionPaymentGroupLoader } from './DataRetentionPaymentGroupLoader.js';
@@ -12,6 +13,14 @@ export type PaymentGroupIds = {
     paymentIds: string[];
     invoiceIds: string[];
 };
+
+export function getPaymentGroupDeletionLogEntries(ids: PaymentGroupIds): DeletionLogRef[] {
+    return [
+        ...ids.invoiceIds.map((id) => ({ type: 'retention-deleted-invoice', id }) as const),
+        ...ids.paymentIds.map((id) => ({ type: 'retention-deleted-payment', id }) as const),
+        ...ids.balanceItemIds.map((id) => ({ type: 'retention-deleted-balance-item', id }) as const),
+    ];
+}
 
 /**
  * Deletes payments, balance items and invoices that belong together, for data retention.
@@ -27,23 +36,23 @@ export class DataRetentionPaymentDeleter {
      * charges of Stamhoofd, which stay. The audit log lines of the parts go with them.
      *
      * With onlyIfUnchanged, the group is loaded again while its balance items are locked, and nothing is deleted when it
-     * has a part that is not in ids (e.g. a payment that arrived after the plan was checked again). Returns whether the
-     * group was deleted.
+     * has a part that is not in ids (e.g. a payment that arrived after the plan was checked again). Its parts are then
+     * removed from the deletion log again. Returns whether the group was deleted.
+     *
+     * @param options.log the batch of the deletion log that already holds the parts
      */
-    static async delete(ids: PaymentGroupIds, { onlyIfUnchanged = false }: { onlyIfUnchanged?: boolean } = {}): Promise<boolean> {
+    static async delete(
+        ids: PaymentGroupIds,
+        { onlyIfUnchanged = false, log: batch }: { onlyIfUnchanged?: boolean; log?: DeletionLogBatch } = {},
+    ): Promise<boolean> {
+        const entries = getPaymentGroupDeletionLogEntries(ids);
         if (onlyIfUnchanged && !(await this.isUnchanged(ids))) {
             // Checked before writing to the deletion log, and again in the lock below
+            await batch?.remove(entries);
             return false;
         }
 
-        const logged = [
-            { type: 'retention-deleted-invoice', ids: ids.invoiceIds },
-            { type: 'retention-deleted-payment', ids: ids.paymentIds },
-            { type: 'retention-deleted-balance-item', ids: ids.balanceItemIds },
-        ] as const;
-        for (const { type, ids: list } of logged) {
-            await DeletionLogService.addAll(type, list);
-        }
+        const log = await DeletionLogService.addToBatch(entries, batch);
 
         const balanceItems = await BalanceItemService.runLocked(ids.balanceItemIds, async (items) => {
             // Paying and reallocating take the same locks, so the group can't change until it is deleted
@@ -72,9 +81,7 @@ export class DataRetentionPaymentDeleter {
         });
         if (!balanceItems) {
             // Otherwise the replay of the deletion log would delete the parts the next night
-            for (const { type, ids: list } of logged) {
-                await DeletionLogService.removeAll(type, list);
-            }
+            await log.remove(entries);
             return false;
         }
 
