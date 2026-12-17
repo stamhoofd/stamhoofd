@@ -56,8 +56,10 @@ test('anchors to the trigger and only dismisses outside the sheet', async () => 
         expect(dialog.matches(':modal')).toBe(true);
         expect(dialog.getBoundingClientRect().right).toBeCloseTo(anchor.getBoundingClientRect().right);
         anchor.style.right = '65px';
+        anchor.style.top = '795px';
         window.dispatchEvent(new Event('resize'));
         expect(dialog.getBoundingClientRect().right).toBeCloseTo(anchor.getBoundingClientRect().right);
+        expect(dialog.getBoundingClientRect().top).toBeCloseTo(anchor.getBoundingClientRect().bottom + 6);
         await screen.getByText('Inhoud').click();
         expect(open.value).toBe(true);
         // The intended target is the backdrop outside the dialog box.
@@ -82,6 +84,12 @@ test('fills the phone even in landscape with short content', async () => {
         expect(rect.width).toBe(844);
         expect(rect.height).toBe(346);
         expect(rect.bottom).toBe(390);
+        const content = dialog.querySelector<HTMLElement>('.content')!;
+        for (const side of ['left', 'right']) {
+            content.style.setProperty('--safe-' + side, '48px');
+            expect(getComputedStyle(content).getPropertyValue('padding-' + side)).toBe('48px');
+            content.style.removeProperty('--safe-' + side);
+        }
         expect(getComputedStyle(dialog, '::backdrop').backgroundColor).toBe('rgba(0, 0, 0, 0.25)');
     }
     finally {

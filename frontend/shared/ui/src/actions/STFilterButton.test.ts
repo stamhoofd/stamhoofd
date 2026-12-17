@@ -18,3 +18,10 @@ test('keeps a custom action labelled when the text is hidden', async () => {
         await page.viewport(innerWidth, innerHeight);
     }
 });
+
+test('defaults to the translated Filter action without a dot', () => {
+    const screen = render(STFilterButton);
+    const button = screen.getByRole('button', { name: 'Filter' }).element();
+    expect(button.querySelector('.icon.filter')).toBeTruthy();
+    expect(button.querySelector('.dot')).toBeNull();
+});
