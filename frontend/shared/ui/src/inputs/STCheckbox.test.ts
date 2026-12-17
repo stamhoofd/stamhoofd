@@ -88,17 +88,20 @@ test('keeps the fallback name inside an empty row label', async () => {
 test('keeps a regular checkbox clickable without activating the row button', async () => {
     const rowAction = vi.fn();
     const update = vi.fn();
-    const screen = render(() => [h('button', { onClick: rowAction }, [
+    const screen = render(() => h('button', { onClick: rowAction }, [
         h(STCheckbox, {
             'modelValue': true,
             'onUpdate:modelValue': update,
             'onClick': (event: MouseEvent) => event.stopPropagation(),
         }),
-    ]), h('button', 'Volgende')]);
-    const [row, next] = screen.container.querySelectorAll('button');
+    ]));
+    const row = screen.container.querySelector('button')!;
     row.focus();
     await userEvent.keyboard('[Tab]');
-    expect(document.activeElement).toBe(next);
+    expect(document.activeElement).toBe(screen.getByRole('checkbox').element());
+    await userEvent.keyboard('[Space]');
+    expect(update).toHaveBeenCalledWith(false);
+    update.mockClear();
     await screen.getByTestId('checkbox').click();
     expect(update).toHaveBeenCalledWith(false);
     expect(rowAction).not.toHaveBeenCalled();
@@ -154,9 +157,20 @@ test('updates the accessible name and spacing when the label slot changes', asyn
     visible.value = false;
     await nextTick();
     expect(label.classList.contains('with-text')).toBe(false);
-    expect(screen.getByRole('checkbox', { name: 'Selecteer' }).query()).not.toBeNull();
+    await expect.element(screen.getByRole('checkbox', { name: 'Selecteer' })).toBeInTheDocument();
     visible.value = true;
     await nextTick();
     expect(label.classList.contains('with-text')).toBe(true);
-    expect(screen.getByRole('checkbox', { name: 'Telefoonnummer' }).query()).not.toBeNull();
+    await expect.element(screen.getByRole('checkbox', { name: 'Telefoonnummer' })).toBeInTheDocument();
+});
+
+test('keeps a name when the mounted slot renders no text', async () => {
+    const text = ref('');
+    const screen = render(() => h(STCheckbox, {}, () => h('span', text.value)));
+    await nextTick();
+    expect(screen.getByRole('checkbox', { name: 'Selecteer' }).query()).not.toBeNull();
+    text.value = 'Naam';
+    await expect.element(screen.getByRole('checkbox', { name: 'Naam' })).toBeInTheDocument();
+    text.value = '';
+    await expect.element(screen.getByRole('checkbox', { name: 'Selecteer' })).toBeInTheDocument();
 });

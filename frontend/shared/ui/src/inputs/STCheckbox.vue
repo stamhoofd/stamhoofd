@@ -8,7 +8,7 @@
                 :tabindex="manual ? -1 : undefined"
                 :indeterminate.prop="indeterminate"
                 :aria-disabled="manual || undefined"
-                :aria-label="ariaLabel || ($slots.default || hasOuterLabelText ? undefined : name || defaultLabel)"
+                :aria-label="ariaLabel || (hasLabelText ? undefined : name || defaultLabel)"
                 @change="handleChange"
             >
             <div>
@@ -59,23 +59,23 @@ const props = withDefaults(defineProps<{
     dataTestid: 'checkbox',
 });
 
-defineSlots<{
+const slots = defineSlots<{
     /** Visible label next to the check mark. */
     default?(): unknown;
 }>();
 
 // A list row can supply its label after mount. An empty selection column still needs a fallback.
 const label = useTemplateRef<HTMLLabelElement>('label');
-const hasOuterLabelText = ref(false);
+const hasLabelText = ref(!!slots.default);
 let observer: MutationObserver | undefined;
 
 onMounted(() => {
-    const outer = label.value?.parentElement?.closest('label');
+    const outer = label.value?.parentElement?.closest('label') ?? label.value;
     if (!outer) {
         return;
     }
     const updateLabel = () => {
-        hasOuterLabelText.value = !!outer.textContent?.trim();
+        hasLabelText.value = !!outer.textContent?.trim();
     };
     updateLabel();
     observer = new MutationObserver(updateLabel);
@@ -148,8 +148,8 @@ function handleClick(e: MouseEvent) {
         }
     }
 
-    // The row button owns keyboard focus. A regular label can still handle pointer clicks.
-    button .checkbox > input,
+    // Only decorative indicators defer keyboard activation to the row button.
+    button .checkbox.manual > input,
     button .checkbox-line > input {
         display: none;
     }
