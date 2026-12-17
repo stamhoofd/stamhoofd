@@ -2,8 +2,8 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import STToolbar from './STToolbar.vue';
 
 /**
- * In a full view the buttons follow the content, aligned left with the primary (last) button first, and the left slot
- * moves to the right. In modals, sheets and on phones the toolbar sticks to the bottom with the buttons on the right.
+ * In a full view the buttons follow the content, aligned left with the primary (last) button first. In modals, sheets
+ * and on phones the toolbar sticks to the bottom with the buttons on the right. The left slot is deprecated.
  */
 const meta = {
     title: 'Navigation/STToolbar',
@@ -30,7 +30,8 @@ export const Default: Story = {
     }),
 };
 
-export const WithLeft: Story = {
+/** Deprecated: new views do not put content next to the toolbar buttons. Shown here for the views that still do. */
+export const DeprecatedLeft: Story = {
     render: () => ({
         components: { STToolbar },
         template: `
@@ -47,9 +48,10 @@ export const WithLeft: Story = {
 
 /** Buttons that do not fit on one line wrap below each other. */
 export const Wrapped: Story = {
-    decorators: [
-        () => ({ template: '<div style="max-width: 360px; height: 100vh; display: grid;"><story /></div>' }),
-    ],
+    // A narrow browser window: the view takes its width from the window, so a narrow container does not work
+    globals: {
+        viewport: { value: '360-640', isRotated: false },
+    },
     render: () => ({
         components: { STToolbar },
         template: `
