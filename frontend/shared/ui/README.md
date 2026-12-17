@@ -66,6 +66,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `inputs/STCheckbox.vue`                      | `Checkbox` remains a legacy wrapper in `@stamhoofd/components`                                |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                     |
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                      |
+| `overlays/STBottomSheet.vue`                 | new: the surface of a bottom sheet on phones                                                  |
 
 Use `STCheckbox` beside a button when they perform different actions. The existing `Checkbox` wrapper keeps
 legacy row and menu buttons as the sole focus targets. A direct re-export would add nested focusable inputs,
