@@ -77,6 +77,7 @@ test.each([true, false])('places a context menu near the viewport edge with nati
     trigger.focus();
     const event = new MouseEvent('contextmenu', { cancelable: true, clientX: 26, clientY: window.innerHeight - 2 });
     trigger.dispatchEvent(event);
+    await nextTick();
     expect(event.defaultPrevented).toBe(true);
     const rect = panel.getBoundingClientRect();
     expect(rect.left).toBe(26);
@@ -89,6 +90,7 @@ test.each([true, false])('places a context menu near the viewport edge with nati
     expect(document.activeElement).toBe(trigger);
     expect(panel.getBoundingClientRect().width).toBe(0);
     trigger.dispatchEvent(event);
+    await nextTick();
     expect(panel.scrollTop).toBe(0);
     onClose.mockClear();
     await userEvent.keyboard('{Enter}');
@@ -97,18 +99,21 @@ test.each([true, false])('places a context menu near the viewport edge with nati
     expect(document.activeElement).toBe(trigger);
 
     trigger.dispatchEvent(event);
+    await nextTick();
     expect(panel.hidden).toBe(false);
     panel.dispatchEvent(new Event('scroll'));
     expect(panel.hidden).toBe(false);
     trigger.parentElement!.dispatchEvent(new Event('scroll'));
     expect(panel.hidden).toBe(true);
     trigger.dispatchEvent(event);
+    await nextTick();
     window.dispatchEvent(new Event('blur'));
     expect(panel.hidden).toBe(true);
 
     const { innerWidth, innerHeight } = window;
     try {
         trigger.dispatchEvent(new MouseEvent('contextmenu', { clientX: innerWidth - 10, clientY: 20 }));
+        await nextTick();
         expect(panel.hidden).toBe(false);
         expect(panel.getBoundingClientRect().right).toBeLessThanOrEqual(innerWidth - 8);
         await page.viewport(innerWidth - 100, innerHeight);
@@ -154,6 +159,7 @@ test('keeps longer labels reachable when the menu grows near the bottom', async 
         clientX: 20,
         clientY: window.innerHeight - 2,
     }));
+    await nextTick();
     label.value = 'Uitgebreide omschrijving '.repeat(20);
     await nextTick();
     const panel = getPanel();
@@ -242,4 +248,41 @@ test('places a fallback menu outside an offset containing block', async () => {
     expect(rect.right).toBeCloseTo(trigger.element().getBoundingClientRect().right);
     expect(rect.bottom).toBeLessThanOrEqual(window.innerHeight - 8);
     expect(panel.contains(document.elementFromPoint(rect.left + 10, rect.top + 10))).toBe(true);
+});
+
+test.each([true, false])('opens with fresh row actions and respects focus moved by selection with native support %s', async (native) => {
+    if (!native) {
+        useFallback();
+    }
+    const menu = ref<InstanceType<typeof STContextMenu>>();
+    const destination = ref<HTMLButtonElement>();
+    const row = ref('');
+    const onClose = vi.fn();
+    const screen = render(() => h('div', [
+        h('button', { ref: destination }, 'Volgende'),
+        ...['Lotte', 'Jan'].map(name => h('button', {
+            onClick: (event: MouseEvent) => {
+                row.value = name;
+                menu.value!.open(event);
+            },
+        }, name)),
+        h(STContextMenu, {
+            ref: menu,
+            label: 'Acties',
+            actions: row.value ? [{ id: row.value, label: 'Bekijk ' + row.value, icon: 'eye' }] : [],
+            onClose,
+            onSelect: () => destination.value!.focus(),
+        }),
+    ]));
+
+    for (const name of ['Lotte', 'Jan']) {
+        onClose.mockClear();
+        await screen.getByRole('button', { name }).click();
+        const action = page.getByRole('button', { name: 'Bekijk ' + name });
+        await expect.element(action).toHaveFocus();
+        await userEvent.keyboard('{Enter}');
+        expect(onClose).toHaveBeenCalledOnce();
+        expect(getPanel().hidden).toBe(true);
+        expect(document.activeElement).toBe(destination.value);
+    }
 });

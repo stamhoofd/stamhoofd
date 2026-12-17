@@ -27,7 +27,7 @@
 
 <script setup lang="ts">
 import STIcon from '#typography/STIcon.vue';
-import { onBeforeUnmount, useTemplateRef, watch } from 'vue';
+import { nextTick, onBeforeUnmount, useTemplateRef, watch } from 'vue';
 
 const props = defineProps<{
     /** Accessible name of the action group. */
@@ -123,16 +123,21 @@ function select(id: string) {
 
 /** Open below a trigger or at a context click, inside the viewport. */
 function open(event: MouseEvent) {
-    const panel = menu.value!;
-    const first = panel.querySelector('button');
-    if (!first) {
-        return;
-    }
     const trigger = event.currentTarget as HTMLElement;
     const rect = trigger.getBoundingClientRect();
     const pointer = event.type === 'contextmenu' && (event.clientX !== 0 || event.clientY !== 0);
     const x = pointer ? event.clientX : rect.right;
     const y = pointer ? event.clientY : rect.bottom;
+    // A row can supply its own actions in the same click handler.
+    void nextTick(() => show(x, y, pointer ? y : rect.top, pointer));
+}
+
+function show(x: number, y: number, above: number, pointer: boolean) {
+    const panel = menu.value;
+    const first = panel?.querySelector('button');
+    if (!panel || !first) {
+        return;
+    }
     if (panel.hidden) {
         previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
@@ -148,7 +153,7 @@ function open(event: MouseEvent) {
     panel.style.removeProperty('--menu-top');
     const { width, height } = panel.getBoundingClientRect();
     const left = pointer ? x : x - width;
-    const top = y + height + 12 <= window.innerHeight ? y + 4 : (pointer ? y : rect.top) - height - 4;
+    const top = y + height + 12 <= window.innerHeight ? y + 4 : above - height - 4;
     panel.style.left = Math.max(8, Math.min(left, window.innerWidth - width - 8)) + 'px';
     panel.style.setProperty('--menu-top', Math.max(8, top) + 'px');
     panel.scrollTop = 0;
