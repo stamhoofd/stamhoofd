@@ -17,8 +17,18 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 
 - **Presentational only.** Components get data through props and slots, and report changes through
   events and `v-model`. They never fetch data, read the session or import `@stamhoofd/structures`.
-  The package can only use its runtime `dependencies` (Vue, `@stamhoofd/browser-navigation`,
-  `@stamhoofd/scss` and SortableJS); lint enforces this.
+- **Isolated.** The package may only depend on the packages in `stamhoofd.approvedDependencies` and
+  `stamhoofd.approvedDevDependencies` of its `package.json`. Lint checks the imports
+  (`stamhoofd/approved-dependencies`) and a test checks the declared dependencies. A new dependency needs
+  approval in review before it is added to those lists.
+- **No app globals.** Components never use `$t`, `$isAndroid`, `$OS`, `STAMHOOFD` or other global properties
+  that an app installs, because a component that relies on them cannot be used or tested without that app.
+  Use `useTranslate()` from `@stamhoofd/frontend-i18n/I18nController` and the hooks of
+  `@stamhoofd/web-environment` (`useIsAndroid()`, `useIsPhone()`...). Lint blocks `$`-prefixed globals and
+  `STAMHOOFD`; the type checker blocks the other globals of `@stamhoofd/components`, because this package does not
+  include its `vue.d.ts`. Keep the translate
+  function named `$t` (`const $t = useTranslate()`) and call it in the script, so the translation tooling
+  still finds the keys: `const label = $t('%KC')`.
 - **`ST` prefix.** Every component starts with `ST` (`STView`, `STTitle`), like the existing ones, so names
   never collide with HTML elements and are easy to recognise in templates.
 - **No barrel file.** Import each component from its own path:
@@ -28,12 +38,12 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 - **Typed API.** Use `defineProps`, `defineModel` and `defineSlots` with a short doc comment on every prop
   and slot that is not obvious. Storybook shows them in the docs tab.
 - **Every component has a story** (`*.stories.ts` next to the component) with the common variants, and
-  a test (`*.test.ts`) for behaviour that is not only styling. Components that moved here without changes
-  (`STNavigationBar`, `STToolbar`, `BackButton`) get a test when someone next works on them.
+  a test (`*.test.ts`) for behaviour that is not only styling. `STNavigationBar` moved here without changes and gets
+  a test when someone next works on it. Use `setTestDevice()` from `tests/environment.ts` to test another platform.
 - **Accessible by default.** Use semantic elements, `aria-label` on icon-only buttons and keep the
   accessibility panel in Storybook free of violations.
-- **Translations.** Default texts use existing translation keys through `$t`. Props that are visible text
-  accept already translated strings.
+- **Translations.** Default texts use existing translation keys. Props that are visible text accept already
+  translated strings.
 
 ## Components
 

@@ -14,8 +14,8 @@
                     autocomplete="off"
                     :spellcheck="false"
                     autocapitalize="off"
-                    :placeholder="placeholder ?? $t('%KC')"
-                    :aria-label="placeholder ?? $t('%KC')"
+                    :placeholder="label"
+                    :aria-label="label"
                     data-testid="search-input"
                 >
             </form>
@@ -27,13 +27,17 @@
 </template>
 
 <script setup lang="ts">
-import { useTemplateRef } from 'vue';
+import { useTranslate } from '@stamhoofd/frontend-i18n/I18nController';
+import { computed, useTemplateRef } from 'vue';
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
     placeholder?: string;
 }>(), {
     placeholder: undefined,
 });
+
+const $t = useTranslate();
+const label = computed(() => props.placeholder ?? $t('%KC'));
 
 defineSlots<{
     /** Buttons to the right of the search field, e.g. an STFilterButton. */

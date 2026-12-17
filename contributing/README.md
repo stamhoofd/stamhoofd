@@ -34,6 +34,8 @@ Please check our [README.md](https://github.com/stamhoofd/stamhoofd)
 
 [Design system and Storybook (@stamhoofd/ui)](../frontend/shared/ui/README.md)
 
+[Device and platform hooks (@stamhoofd/web-environment)](../frontend/shared/web-environment/README.md)
+
 [View building blocks (inline components and classes)](frontend/building-blocks.md)
 
 [View API’s](frontend/view-apis.md)

@@ -1,0 +1,38 @@
+{
+    "name": "@stamhoofd/web-environment",
+    "version": "1.0.0",
+    "private": true,
+    "type": "module",
+    "sideEffects": false,
+    "exports": {
+        "./*": "./src/*.ts",
+        "./*.ts": "./src/*.ts"
+    },
+    "scripts": {
+        "lint": "eslint --quiet",
+        "test": "vitest run",
+        "typecheck": "vue-tsc --noEmit --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo"
+    },
+    "dependencies": {
+        "vue": "3.5.47"
+    },
+    "devDependencies": {
+        "@stamhoofd/types": "workspace:*",
+        "@stamhoofd/vite-config": "workspace:*",
+        "eslint-plugin-stamhoofd": "workspace:*",
+        "vite": "8.4.2",
+        "vitest": "4.1.12"
+    },
+    "stamhoofd": {
+        "approvedDependencies": [
+            "vue"
+        ],
+        "approvedDevDependencies": [
+            "@stamhoofd/types",
+            "@stamhoofd/vite-config",
+            "eslint-plugin-stamhoofd",
+            "vite",
+            "vitest"
+        ]
+    }
+}

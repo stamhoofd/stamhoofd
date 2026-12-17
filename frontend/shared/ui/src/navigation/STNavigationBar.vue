@@ -9,7 +9,7 @@
             <div v-if="!safeAreaOnly" ref="bar" class="header" :class="{ large, 'show-title': showTitle}" :style="{'grid-template-columns': templateColumns}">
                 <div v-if="hasLeft || hasRight" class="left">
                     <BackButton v-if="canPop && !disablePop" data-testid="close-button" @click="pop()" />
-                    <button v-else-if="canDismiss && !disableDismiss && ($isAndroid)" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
+                    <button v-else-if="canDismiss && !disableDismiss && isAndroid" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
                     <slot name="left" />
                 </div>
 
@@ -21,14 +21,14 @@
 
                 <div v-if="hasLeft || hasRight" class="right">
                     <slot name="right" />
-                    <button v-if="canDismiss && !disableDismiss && !$isAndroid" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
+                    <button v-if="canDismiss && !disableDismiss && !isAndroid" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
                 </div>
             </div>
             <div v-if="$slots.default && isValidVnodes($slots.default())" ref="footer" class="footer" :class="{ scrolled }">
                 <slot />
             </div>
 
-            <div v-if="STAMHOOFD.environment === 'development' && (ComponentWithProperties.debug || HistoryManager.debug)" class="debug-overlay">
+            <div v-if="isDevelopment && (ComponentWithProperties.debug || HistoryManager.debug)" class="debug-overlay">
                 {{ url.getUrl()?.url }} ({{ url.getUrl()?.matched !== url.getUrl()?.url ? url.getUrl()?.matched : '"' }}) {{ url.getQuery() }} @ {{ historyIndex }} (own: {{ component?.ownsHistoryIndex() }})  (focus: {{ focused }})
             </div>
         </div>
@@ -36,12 +36,12 @@
 </template>
 
 <script setup lang="ts">
+import { useIsAndroid } from '@stamhoofd/web-environment/WebEnvironment';
 import { ComponentWithProperties, HistoryManager, useCanDismiss, useCanPop, useCurrentComponent, useDismiss, useFocused, usePop, usePopup, useUrl } from '@stamhoofd/browser-navigation';
 import type { Ref } from 'vue';
 import { Comment, computed, Fragment, getCurrentInstance, inject, isVNode, onActivated, onDeactivated, onMounted, ref, useSlots, useTemplateRef, watch } from 'vue';
 
 import { useElementSize } from '#hooks/useElementSize.ts';
-import { useIsAndroid } from '#hooks/useIsAndroid.ts';
 import { useParentElement } from '#hooks/useParentElement.ts';
 import InheritComponent from '../containers/InheritComponent.vue';
 import BackButton from './BackButton.vue';
@@ -89,14 +89,15 @@ const canDismiss = useCanDismiss();
 const canPop = useCanPop();
 const dismiss = useDismiss();
 const pop = usePop();
-const $isAndroid = useIsAndroid();
+const isAndroid = useIsAndroid();
+const isDevelopment = import.meta.env.DEV;
 
 const hasLeft = computed(() => {
-    return (canPop.value && !props.disablePop) || (canDismiss.value && !props.disableDismiss && $isAndroid) || (!!slots['left'] && isValidVnodes(slots['left']()));
+    return (canPop.value && !props.disablePop) || (canDismiss.value && !props.disableDismiss && isAndroid) || (!!slots['left'] && isValidVnodes(slots['left']()));
 });
 
 const hasRight = computed(() => {
-    return ((canDismiss.value && !props.disableDismiss) && !$isAndroid) || !!slots['right'];
+    return ((canDismiss.value && !props.disableDismiss) && !isAndroid) || !!slots['right'];
 });
 
 const hasMiddle = computed(() => {
@@ -105,7 +106,7 @@ const hasMiddle = computed(() => {
 
 const templateColumns = computed(() => {
     if (hasMiddle.value && (hasLeft.value || hasRight.value)) {
-        if ($isAndroid && (canPop.value && (!props.disablePop || hasLeft.value))) {
+        if (isAndroid && (canPop.value && (!props.disablePop || hasLeft.value))) {
             return 'auto 1fr auto';
         }
         return '1fr auto 1fr';

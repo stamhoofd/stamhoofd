@@ -6,10 +6,10 @@ import { Country } from '@stamhoofd/types/Country';
 import { Language } from '@stamhoofd/types/Language';
 import type { Preview } from '@storybook/vue3-vite';
 import { setup } from '@storybook/vue3-vite';
-import type { App } from 'vue';
+import { installWebEnvironment } from '@stamhoofd/web-environment/WebEnvironment';
 import { ref } from 'vue';
-import type { Device, Platform } from '../tests/globals.ts';
-import { installGlobals } from '../tests/globals.ts';
+import type { Device, Platform } from '../tests/environment.ts';
+import { getWebEnvironment } from '../tests/environment.ts';
 
 const viewports = {
     phone: { name: 'Telefoon', styles: { width: '390px', height: '844px' }, type: 'mobile' },
@@ -34,12 +34,12 @@ function getDevice(platform: Platform, viewport: unknown): Device {
     };
 }
 
-let currentApp: App | null = null;
+// The decorator below updates this object for the chosen platform and viewport
+const environment = getWebEnvironment();
 const deviceKey = ref('');
 
 setup((app) => {
-    currentApp = app;
-    installGlobals(app.config.globalProperties);
+    installWebEnvironment(app, environment);
 });
 
 const preview: Preview = {
@@ -76,10 +76,11 @@ const preview: Preview = {
     decorators: [
         (story, context) => {
             const device = getDevice(context.globals.platform as Platform, context.globals.viewport);
-            if (currentApp) {
-                installGlobals(currentApp.config.globalProperties, device);
-            }
-            // Global properties are not reactive, so remount the story when the device changes.
+            Object.assign(environment, getWebEnvironment(device));
+            document.body.classList.remove('web-web', 'web-iOS', 'web-android');
+            document.body.classList.add('web-' + device.platform);
+
+            // The environment is not reactive, so remount the story when the device changes.
             // Storybook keeps the mounted decorator when globals change, so the key has to be reactive.
             deviceKey.value = JSON.stringify(device);
             return {

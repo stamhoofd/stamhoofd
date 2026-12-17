@@ -23,13 +23,14 @@
     },
     "dependencies": {
         "@stamhoofd/browser-navigation": "workspace:*",
+        "@stamhoofd/frontend-i18n": "workspace:*",
         "@stamhoofd/scss": "workspace:*",
+        "@stamhoofd/web-environment": "workspace:*",
         "sortablejs": "1.15.7",
         "sortablejs-vue3": "1.3.0",
         "vue": "3.5.47"
     },
     "devDependencies": {
-        "@stamhoofd/frontend-i18n": "workspace:*",
         "@stamhoofd/test-utils": "workspace:*",
         "@stamhoofd/types": "workspace:*",
         "@stamhoofd/vite-config": "workspace:*",
@@ -44,5 +45,32 @@
         "vite": "8.4.2",
         "vitest": "4.1.12",
         "vitest-browser-vue": "2.1.0"
+    },
+    "stamhoofd": {
+        "approvedDependencies": [
+            "@stamhoofd/browser-navigation",
+            "@stamhoofd/frontend-i18n",
+            "@stamhoofd/scss",
+            "@stamhoofd/web-environment",
+            "sortablejs",
+            "sortablejs-vue3",
+            "vue"
+        ],
+        "approvedDevDependencies": [
+            "@stamhoofd/test-utils",
+            "@stamhoofd/types",
+            "@stamhoofd/vite-config",
+            "@storybook/addon-a11y",
+            "@storybook/addon-docs",
+            "@storybook/vue3-vite",
+            "@types/sortablejs",
+            "@vitest/browser",
+            "@vue/test-utils",
+            "eslint-plugin-stamhoofd",
+            "storybook",
+            "vite",
+            "vitest",
+            "vitest-browser-vue"
+        ]
     }
 }

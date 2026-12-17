@@ -3,12 +3,13 @@
     "compilerOptions": {
         "types": ["node", "vitest/globals"]
     },
-    // Only the ambient files this package needs: frontend/vue.d.ts pulls in the globals of @stamhoofd/components.
+    // Only the ambient files this package needs: frontend/vue.d.ts declares the global properties ($t, $isAndroid...)
+    // that components in this package must not use. stamhoofd.d.ts is needed by the Vite config and
+    // @stamhoofd/frontend-i18n; lint keeps STAMHOOFD out of the components.
     "include": [
         "../../stamhoofd.d.ts",
         "../../vite.d.ts",
         "../../svg.d.ts",
-        "ui.d.ts",
         "*.ts",
         ".storybook/*.ts",
         "tests/*.ts",

@@ -16,6 +16,7 @@ import defaultRules from './configs/default.js';
 import frontend from './configs/frontend.js';
 import node from './configs/node.js';
 import typescript from './configs/typescript.js';
+import approvedDependencies from './rules/approved-dependencies.js';
 import asyncComponentWithProperties from './rules/async-component-with-properties.js';
 import asyncRouteComponents from './rules/async-route-components.js';
 import hrOnOwnLine from './rules/hr-on-own-line.js';
@@ -28,6 +29,7 @@ import standalonePackageImports from './rules/standalone-package-imports.js';
 import { eslintOwnership } from './ownership.js';
 
 const rules = {
+    'approved-dependencies': approvedDependencies,
     'async-component-with-properties': asyncComponentWithProperties,
     'async-route-components': asyncRouteComponents,
     'hr-on-own-line': hrOnOwnLine,
@@ -116,6 +118,8 @@ const baseRules = [
             'stamhoofd/no-package-self-import': 'error',
             // Libraries in /packages are standalone and published, so they can only depend on each other.
             'stamhoofd/standalone-package-imports': 'error',
+            // Packages with "stamhoofd.approvedDependencies" in their package.json may only import those packages.
+            'stamhoofd/approved-dependencies': 'error',
             'stamhoofd/no-direct-error-severity': 'error',
         },
     },

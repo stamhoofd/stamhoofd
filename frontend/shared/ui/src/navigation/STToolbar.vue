@@ -1,5 +1,5 @@
 <template>
-    <div class="st-toolbar sticky" :class="{ phone: $isPhone }">
+    <div class="st-toolbar sticky" :class="{ phone: isPhone }">
         <div :class="{ 'wrapped': wrapped, 'has-left': hasLeft }">
             <div ref="leftElement">
                 <slot name="left" />
@@ -13,10 +13,12 @@
 
 <script lang="ts" setup>
 import { onMounted, ref, useTemplateRef } from 'vue';
+import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
 import { useHideTabBar } from './useHideTabBar.ts';
 import { useResizeObserver } from '#hooks/useResizeObserver.ts';
 
 useHideTabBar();
+const isPhone = useIsPhone();
 
 const leftElement = useTemplateRef<HTMLElement>('leftElement');
 const rightElement = useTemplateRef<HTMLElement>('rightElement');

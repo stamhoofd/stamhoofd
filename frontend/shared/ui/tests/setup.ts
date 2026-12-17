@@ -1,7 +1,25 @@
+import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
+import { Country } from '@stamhoofd/types/Country';
+import { Language } from '@stamhoofd/types/Language';
+import { installWebEnvironment } from '@stamhoofd/web-environment/WebEnvironment';
 import { config } from '@vue/test-utils';
-import type { ComponentCustomProperties } from 'vue';
-import { installGlobals } from './globals.ts';
+import { afterEach, beforeAll } from 'vitest';
+import { setTestDevice, testEnvironment } from './environment.ts';
 
-const globalProperties: Partial<ComponentCustomProperties> = {};
-installGlobals(globalProperties);
-config.global.config.globalProperties = globalProperties as ComponentCustomProperties;
+config.global.plugins.push({
+    install: app => installWebEnvironment(app, testEnvironment),
+});
+
+beforeAll(async () => {
+    if (!I18nController.shared) {
+        await I18nController.loadDefault({
+            defaultCountry: Country.Belgium,
+            defaultLanguage: Language.Dutch,
+            country: Country.Belgium,
+        });
+    }
+});
+
+afterEach(() => {
+    setTestDevice({ platform: 'web', phone: false });
+});

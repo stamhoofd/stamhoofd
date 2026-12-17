@@ -36,3 +36,18 @@ test('hides the active dot when no filter is applied', () => {
     const screen = render(STFilterButton);
     expect(screen.getByTestId('filter-active').query()).toBeNull();
 });
+
+test('uses a translated default placeholder that the placeholder prop replaces', () => {
+    const screen = render(STSearchBar);
+    const input = screen.container.querySelector('input')!;
+    expect(input.placeholder).toBe('Zoeken');
+    expect(input.getAttribute('aria-label')).toBe('Zoeken');
+
+    const custom = render(STSearchBar, { props: { placeholder: 'Zoek een lid' } });
+    expect(custom.container.querySelector('input')!.placeholder).toBe('Zoek een lid');
+});
+
+test('labels the filter button, also when its text is hidden on small screens', () => {
+    const screen = render(STFilterButton);
+    expect(screen.container.querySelector('button')?.getAttribute('aria-label')).toBe('Filter');
+});

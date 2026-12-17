@@ -9,9 +9,10 @@ const config = await buildConfig({
     frontendDir: new URL('../..', import.meta.url).pathname,
 });
 
+// Only this package's own setup: the shared frontend setup loads @stamhoofd/components and the app services
 config.test = {
     ...config.test,
-    setupFiles: [...(config.test?.setupFiles ?? []), new URL('./tests/setup.ts', import.meta.url).pathname],
+    setupFiles: ['vitest-browser-vue', new URL('./tests/setup.ts', import.meta.url).pathname],
 };
 
 export default config;
