@@ -21,8 +21,9 @@
                     <template #left>
                         <Checkbox :model-value="isOptionSelected(option as RelationFilterOption<T>)" @update:model-value="setOptionSelected(option as RelationFilterOption<T>, $event)" />
                     </template>
-                    <h3 class="style-title-list">
-                        <FilterOptionIcon :option="option" /> {{ option.name }}
+                    <h3 class="style-title-list flex">
+                        <FilterOptionIcon :option="option" />
+                        {{ option.name }}
                     </h3>
                     <p v-if="option.description" class="style-description-small">
                         {{ option.description }}

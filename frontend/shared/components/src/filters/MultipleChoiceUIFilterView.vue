@@ -14,8 +14,9 @@
                 <template #left>
                     <Checkbox :model-value="isOptionSelected(option)" @update:model-value="setOptionSelected(option, $event)" />
                 </template>
-                <h3 class="style-title-list">
-                    <FilterOptionIcon :option="option" /> {{ option.name }}
+                <h3 class="style-title-list flex">
+                    <FilterOptionIcon :option="option" />
+                    {{ option.name }}
                 </h3>
             </STListItem>
         </template>
