@@ -249,6 +249,17 @@ export const EigenVoorkeuren: Story = {
         await expect(first.getByText('Afhalen')).toBeVisible();
         await expect(first.queryByText('Voltooid')).toBeNull();
 
+        const processingRows = () => canvas.getAllByRole('article').slice(2, 4).map(row => row.textContent?.match(/#\d+/)?.[0]);
+        await expect(processingRows()).toEqual(['#1044', '#1043']);
+        await open();
+        await userEvent.selectOptions(sort(), '#');
+        await mode('Kolommen');
+        await userEvent.selectOptions(sort(), 'Besteldatum');
+        await mode('Lijst');
+        await expect(sort()).toHaveValue('#');
+        await close();
+        await expect(processingRows()).toEqual(['#1043', '#1044']);
+
         const search = canvas.getByRole('searchbox', { name: 'Zoeken' });
         const title = canvas.getByRole('heading', { level: 1, name: /Bestellingen.*7/ });
         await userEvent.type(search, 'Tom');
