@@ -42,9 +42,8 @@ Steps for new UI:
 3. **The building block does not exist anywhere yet**: first open a separate design pull request that only proposes
    the new components. It contains their stories, and screenshots in the description (web and mobile, and every state
    that matters). Simon Backx (`SimonBackx` on GitHub) reviews every design pull request. Ask for feedback in the
-   `#design` Slack channel with the pull request and the screenshots. Agents ask the user to post it, or post it
-   themselves only after the user agrees. Build the feature with those components after the design pull request is
-   approved.
+   `#design` Slack channel with the pull request and the screenshots. Build the feature with those components after
+   the design pull request is approved.
 
 ## When a component belongs in `@stamhoofd/ui`
 
