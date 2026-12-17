@@ -212,7 +212,7 @@ export const ZonderEigenRij: Story = {
     },
 };
 export const Smartphone: Story = {
-    args: { grouped: true },
+    args: { grouped: true, columnsSelected: true },
     globals: { viewport: { value: 'phone', isRotated: false } },
     play: async ({ canvasElement }) => {
         const canvas = within(canvasElement);

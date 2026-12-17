@@ -237,4 +237,5 @@ test('restores the modal when the parent rejects a native form dismissal', async
     await screen.getByRole('button', { name: 'Klaar' }).click();
     await expect.poll(() => update.mock.calls).toEqual([[false]]);
     await expect.element(screen.getByRole('dialog')).toBeVisible();
+    expect(screen.getByRole('dialog').element().matches(':modal')).toBe(true);
 });
