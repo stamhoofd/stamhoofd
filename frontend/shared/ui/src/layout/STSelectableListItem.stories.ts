@@ -195,6 +195,25 @@ export const CollapsedRange: Story = {
     },
 };
 
+export const CollapsedAnchor: Story = {
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        const header = canvas.getByRole('button', { name: /Nieuw/ });
+        const checkbox = (name: RegExp) => canvas.getByRole('checkbox', { name });
+        await userEvent.click(checkbox(/Jan De Smet/));
+        await userEvent.click(header);
+        await expect(canvas.queryByRole('checkbox', { name: /Jan De Smet/ })).toBeNull();
+        await fireEvent.click(checkbox(/Sofie/), { shiftKey: true });
+        await userEvent.click(header);
+        const jan = checkbox(/Jan De Smet/);
+        const sofie = checkbox(/Sofie/);
+        await expect(canvas.getAllByRole('checkbox', { checked: true })).toEqual([jan, sofie]);
+        const an = checkbox(/An Lambrechts/);
+        await fireEvent.click(an, { shiftKey: true });
+        await expect(canvas.getAllByRole('checkbox', { checked: true })).toEqual([jan, sofie, checkbox(/Pieter/), an]);
+    },
+};
+
 export const FilteredSelection: Story = {
     play: async ({ canvasElement }) => {
         const canvas = within(canvasElement);
