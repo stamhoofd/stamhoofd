@@ -1,6 +1,7 @@
 import type { Decorator, Meta, StoryObj } from '@storybook/vue3-vite';
 import { ComponentWithProperties, ModalStackComponent, usePresent, useShow } from '@stamhoofd/browser-navigation';
 import { nextTick, onMounted, provide, ref, useTemplateRef } from 'vue';
+import STButton from '../actions/STButton.vue';
 import STFilterButton from '../actions/STFilterButton.vue';
 import STSearchBar from '../inputs/STSearchBar.vue';
 import STList from '../layout/STList.vue';
@@ -199,7 +200,7 @@ const SheetDetailView = {
 
 /** A view in the bottom sheet that pushes a second view, to see the sheet animate its height. */
 const SheetRootView = {
-    components: { STView, FilterContent },
+    components: { STView, STButton, FilterContent },
     setup: () => {
         const show = useShow();
         return {
@@ -211,13 +212,14 @@ const SheetRootView = {
         <STView title="Leeftijdsgroep" :hide-title="true">
             <FilterContent :groups="groups" />
             <div style="padding: 0 var(--st-horizontal-padding, 20px) 20px">
-                <button class="button secondary" type="button" @click="more">Alle groepen</button>
+                <STButton variant="secondary" @click="more">Alle groepen</STButton>
             </div>
         </STView>`,
 };
 
 /** The page behind the sheet, with a button that presents the sheet like the apps do. */
 const PresentingView = {
+    components: { STButton },
     setup: () => {
         const present = usePresent();
         return {
@@ -228,9 +230,9 @@ const PresentingView = {
         };
     },
     template: `
-        <button class="button primary" type="button" style="position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%)" @click="open">
-            Open de bottom sheet
-        </button>`,
+        <div style="position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%)">
+            <STButton variant="primary" @click="open">Open de bottom sheet</STButton>
+        </div>`,
 };
 
 /**
