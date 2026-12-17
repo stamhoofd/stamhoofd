@@ -9,14 +9,16 @@ test.each([true, false])('restores focus on Escape and button dismissal (conditi
     const open = ref(false);
     const screen = render(() => [
         h('button', { onClick: () => { open.value = true; } }, 'Open'),
-        conditional && !open.value ? null : h(STSheet, {
-            'open': open.value,
-            'title': 'Keuze',
-            'closeLabel': 'Sluiten',
-            'onUpdate:open': (value: boolean) => {
-                open.value = value;
-            },
-        }, () => 'Inhoud'),
+        conditional && !open.value
+            ? null
+            : h(STSheet, {
+                    'open': open.value,
+                    'title': 'Keuze',
+                    'closeLabel': 'Sluiten',
+                    'onUpdate:open': (value: boolean) => {
+                        open.value = value;
+                    },
+                }, () => 'Inhoud'),
     ]);
     const trigger = screen.getByRole('button', { name: 'Open' });
     await trigger.click();
@@ -43,6 +45,8 @@ test('anchors to the trigger and only dismisses outside the sheet', async () => 
         open.value = true;
     };
     try {
+        // Simulate a classic scrollbar even in browsers with overlay scrollbars.
+        vi.stubGlobal('innerWidth', document.documentElement.clientWidth + 16);
         const screen = render(() => h(STSheet, {
             'open': open.value,
             'anchor': anchor,
@@ -70,6 +74,7 @@ test('anchors to the trigger and only dismisses outside the sheet', async () => 
         expect(open.value).toBe(false);
         expect(document.activeElement).toBe(anchor);
     } finally {
+        vi.unstubAllGlobals();
         anchor.remove();
         await page.viewport(innerWidth, innerHeight);
     }

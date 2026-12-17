@@ -7,8 +7,10 @@ import STFilterButton from './STFilterButton.vue';
 test('keeps a custom action labelled when the text is hidden', async () => {
     const { innerWidth, innerHeight } = window;
     try {
-        await page.viewport(390, 844);
+        await page.viewport(900, 1080);
         const screen = render(STFilterButton, { props: { label: 'Weergave', icon: 'sliders', active: true } });
+        await expect.element(screen.getByText('Weergave')).toBeVisible();
+        await page.viewport(390, 844);
         await expect.element(screen.getByText('Weergave')).not.toBeVisible();
         const button = screen.getByRole('button', { name: 'Weergave' }).element();
         expect(button.querySelector('.sliders')).toBeTruthy();

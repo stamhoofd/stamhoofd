@@ -56,7 +56,7 @@ watchPostEffect((cleanup) => {
     let right: number;
     const position = () => {
         const rect = anchor.getBoundingClientRect();
-        const inset = window.innerWidth - rect.right;
+        const inset = document.documentElement.clientWidth - rect.right;
         if (top !== rect.bottom || right !== inset) {
             top = rect.bottom;
             right = inset;
@@ -108,11 +108,11 @@ function dismiss(event: MouseEvent) {
     --st-horizontal-padding: 20px;
     --sheet-top: max(12px, var(--anchor-top, 16px));
     position: fixed;
-    inset: var(--sheet-top) clamp(12px, var(--anchor-right, 16px), 100vw - 412px) auto auto;
+    inset: var(--sheet-top) clamp(12px, var(--anchor-right, 16px), 100% - 412px) auto auto;
     margin: 0;
     box-sizing: border-box;
     padding: 0;
-    width: min(400px, 100vw - 24px);
+    width: min(400px, 100% - 24px);
     max-width: none;
     max-height: calc(100dvh - 24px);
     // Shift only the part that would overflow, using the dialog's own height.
