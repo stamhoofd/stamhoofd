@@ -20,6 +20,7 @@ import {
     Permissions,
     SortItemDirection,
     UserMeta,
+    UserPermissions,
 } from '@stamhoofd/structures';
 import type { UserAccount } from '@stamhoofd/structures/users/UserAccount.js';
 import { TestUtils } from '@stamhoofd/test-utils';
@@ -135,6 +136,21 @@ describe('Endpoint.GetUserAccountsEndpoint', () => {
             const ids = (await get({}, token, host)).results.map(a => a.id);
             expect(ids).toEqual([planned.id]);
             expect(ids).not.toContain(notPlanned.id);
+
+            // Only what the plan shows: an account can get members and permissions before the plan runs
+            planned.permissions = UserPermissions.create({
+                organizationPermissions: new Map([
+                    [otherOrganization.id, Permissions.create({ level: PermissionLevel.Full })],
+                ]),
+            });
+            await planned.save();
+            await new MemberFactory({ user: planned, firstName: 'Lotte', lastName: 'Peeters' }).create();
+            const [account] = (await get({}, token, host)).results;
+            expect(account.user.email).toBe(planned.email);
+            expect(account.user.permissions).toBeNull();
+            expect(account.members).toEqual([]);
+            expect(account.permissionOrganizations).toEqual([]);
+            await expect(get({ filter: { hasOrganizationPermissions: true } }, token, host)).rejects.toThrow();
 
             const member = await new UserFactory({
                 organization,

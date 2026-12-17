@@ -2,6 +2,7 @@ import { reportStalledPagination } from '../../../helpers/getNextPageRequest.js'
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { SQLResultNamespacedRow } from '@stamhoofd/node-database';
+import type { SQLFilterDefinitions } from '@stamhoofd/node-sql';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { DataRetentionPlannedItem, Platform, User } from '@stamhoofd/models';
@@ -36,7 +37,14 @@ type Body = undefined;
 type ResponseBody = PaginatedResponse<UserAccount[], LimitedFilteredRequest>;
 
 const sorters = userAccountSorters;
-const filterCompilers = userAccountFilterCompilers;
+
+/**
+ * Administrators of an organization only see what the data retention plan shows of an account, and can only filter on that.
+ */
+const organizationFilterKeys = ['id', 'name', 'firstName', 'lastName', 'email', 'lastActiveAt', 'dataRetentionPlannedItems'];
+const organizationFilterCompilers: SQLFilterDefinitions = new Map(
+    [...userAccountFilterCompilers].filter(([key]) => key.startsWith('$') || organizationFilterKeys.includes(key)),
+);
 
 export class GetUserAccountsEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
     queryDecoder = LimitedFilteredRequest as Decoder<LimitedFilteredRequest>;
@@ -86,6 +94,7 @@ export class GetUserAccountsEndpoint extends Endpoint<Params, Query, Body, Respo
 
     static async buildQuery(q: CountFilteredRequest | LimitedFilteredRequest) {
         const scope = await GetUserAccountsEndpoint.getAccessScope();
+        const filterCompilers = scope ? organizationFilterCompilers : userAccountFilterCompilers;
 
         const query = SQL.select(SQL.wildcard('users'))
             .setMaxExecutionTime(15 * 1000)
@@ -154,6 +163,7 @@ export class GetUserAccountsEndpoint extends Endpoint<Params, Query, Body, Respo
         }
 
         const users = User.fromRows(data, 'users');
+        const limited = !Context.auth.hasPlatformFullAccess();
 
         let next: LimitedFilteredRequest | undefined;
 
@@ -176,7 +186,9 @@ export class GetUserAccountsEndpoint extends Endpoint<Params, Query, Body, Respo
         }
 
         return new PaginatedResponse<UserAccount[], LimitedFilteredRequest>({
-            results: await UserAccountService.getStructures(users),
+            results: limited
+                ? UserAccountService.getLimitedStructures(users)
+                : await UserAccountService.getStructures(users),
             next,
         });
     }

@@ -13,7 +13,7 @@ import {
     WebauthnChallenge,
     WebauthnCredential,
 } from '@stamhoofd/models';
-import { EmailTemplateType, ReceivableBalanceType, Replacement } from '@stamhoofd/structures';
+import { EmailTemplateType, ReceivableBalanceType, Replacement, User as UserStruct } from '@stamhoofd/structures';
 import { UserAccount, UserAccountMember } from '@stamhoofd/structures/users/UserAccount.js';
 import { Formatter } from '@stamhoofd/utility';
 
@@ -29,6 +29,24 @@ const logger = logs.getLogger('@stamhoofd/backend');
  * of an account, and the actions they can take on it.
  */
 export class UserAccountService {
+    /**
+     * What an administrator of an organization sees of the accounts in its data retention plan: no permissions, members,
+     * login methods or balances, which can be about other organizations.
+     */
+    static getLimitedStructures(users: User[]): UserAccount[] {
+        return users.map((user) => UserAccount.create({
+            user: UserStruct.create({
+                id: user.id,
+                firstName: user.firstName,
+                lastName: user.lastName,
+                email: user.email,
+                organizationId: user.organizationId,
+                lastActiveAt: user.lastActiveAt,
+            }),
+            createdAt: user.createdAt,
+        }));
+    }
+
     static async getStructures(users: User[]): Promise<UserAccount[]> {
         if (users.length === 0) {
             return [];
