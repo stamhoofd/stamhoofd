@@ -15,6 +15,9 @@
         "backend/eslint.config.js",
     ],
     "cacheDir": ".turbo/cache",
+    // Turborepo never evicts the local cache by default. The explicit cacheDir gives every worktree its own cache, so these limits apply per checkout.
+    "cacheMaxAge": "7d",
+    "cacheMaxSize": "10GB",
     "globalPassThroughEnv": ["STAM_DEV_*", "PNPM_CONFIG_LOGLEVEL", "CONSOLA_LEVEL"],
     "tasks": {
         "build": {
