@@ -28,7 +28,9 @@ interface Preferences {
 const pendingWrites = new Map<string, Promise<void>>();
 
 async function readPreference(key: string): Promise<unknown> {
-    await pendingWrites.get(key);
+    while (pendingWrites.has(key)) {
+        await pendingWrites.get(key);
+    }
     const json = await Storage.keyValue.getItem(key);
     return json ? JSON.parse(json) : undefined;
 }

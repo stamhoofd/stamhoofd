@@ -374,9 +374,9 @@ test('a slow first write cannot overwrite a later choice', async () => {
         await write(key, value);
     });
     view.setMode('columns');
-    view.setMode('list');
-    await flushPromises();
     const reopened = useTestTableView(true, 'test-a', true);
+    await flushPromises();
+    view.setMode('list');
     await flushPromises();
     expect(reopened.mode.value).toBeNull();
     release();
