@@ -1,6 +1,6 @@
 <template>
     <div>
-        <label ref="label" :class="{'checkbox': !onlyLine, 'checkbox-line': onlyLine, manual, 'with-text': hasDefaultSlot }" :data-testid="dataTestid" @click="handleClick">
+        <label ref="label" :class="{'checkbox': !onlyLine, 'checkbox-line': onlyLine, manual, 'with-text': !!$slots.default }" :data-testid="dataTestid" @click="handleClick">
             <input
                 type="checkbox"
                 :checked="model"
@@ -8,7 +8,7 @@
                 :tabindex="manual ? -1 : undefined"
                 :indeterminate.prop="indeterminate"
                 :aria-disabled="manual || undefined"
-                :aria-label="ariaLabel || (hasDefaultSlot || hasOuterLabelText ? undefined : name || defaultLabel)"
+                :aria-label="ariaLabel || ($slots.default || hasOuterLabelText ? undefined : name || defaultLabel)"
                 @change="handleChange"
             >
             <div>
@@ -31,7 +31,7 @@
 
 <script lang="ts" setup>
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 
 const $t = useTranslate();
 const defaultLabel = $t('%jc');
@@ -59,11 +59,10 @@ const props = withDefaults(defineProps<{
     dataTestid: 'checkbox',
 });
 
-const slots = defineSlots<{
+defineSlots<{
     /** Visible label next to the check mark. */
     default?(): unknown;
 }>();
-const hasDefaultSlot = computed(() => !!slots.default);
 
 // A list row can supply its label after mount. An empty selection column still needs a fallback.
 const label = useTemplateRef<HTMLLabelElement>('label');

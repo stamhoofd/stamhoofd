@@ -145,3 +145,18 @@ test('lets clicks on a disabled preview reach the row once', async () => {
     expect(rowAction).toHaveBeenCalledTimes(1);
     expect(update).not.toHaveBeenCalled();
 });
+
+test('updates the accessible name and spacing when the label slot changes', async () => {
+    const visible = ref(true);
+    const screen = render(() => h(STCheckbox, {}, visible.value ? { default: () => 'Telefoonnummer' } : {}));
+    const label = screen.getByTestId('checkbox').element();
+    expect(label.classList.contains('with-text')).toBe(true);
+    visible.value = false;
+    await nextTick();
+    expect(label.classList.contains('with-text')).toBe(false);
+    expect(screen.getByRole('checkbox', { name: 'Selecteer' }).query()).not.toBeNull();
+    visible.value = true;
+    await nextTick();
+    expect(label.classList.contains('with-text')).toBe(true);
+    expect(screen.getByRole('checkbox', { name: 'Telefoonnummer' }).query()).not.toBeNull();
+});
