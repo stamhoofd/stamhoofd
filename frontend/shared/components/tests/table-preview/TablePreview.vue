@@ -3,14 +3,15 @@
         class="preview-table"
         :class="{listing}"
         :title="$t('Bestellingen')"
-        column-configuration-id="preview-orders"
+        :column-configuration-id="configurationId"
         :table-object-fetcher="fetcher"
         :filter-builders="filters"
         :all-columns="columns"
         :default-sort-column="columns.find(column => column.id === settings.sort) ?? columns[0]"
-        :default-sort-direction="SortItemDirection.DESC"
+        :default-sort-direction="settings.ascending ? SortItemDirection.ASC : SortItemDirection.DESC"
         :default-filter="newOnly ? { status: { $in: [statuses[0].name] } } : null"
         @change.capture="readColumnSelection"
+        @click.capture="readColumnSelection"
     >
         <Teleport v-if="toolbar && !original" :to="toolbar">
             <div>
@@ -64,18 +65,20 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import GroupHeading from './GroupHeading.vue';
 
 const props = defineProps<PreviewOptions>();
+// Keep saved column widths and sort order local to each preview run.
+const configurationId = 'preview-orders-' + crypto.randomUUID();
 const all: Visibility = { id: true, due: true, amount: true, items: true, note: true, status: true, time: true, place: true };
 const settings = reactive<Settings>({
     layout: 'list',
     group: props.neutral ? 'place' : props.grouped ? 'status' : '',
     reverse: props.reverse,
-    sort: 'id',
-    ascending: false,
+    sort: props.automatic || props.original ? 'name' : 'id',
+    ascending: props.automatic || props.original,
     columns: { ...all },
     list: { ...all },
 });
 const width = useDeviceWidth();
-const listing = computed(() => !props.original && (width.value < 600 || settings.layout === 'list'));
+const listing = computed(() => !props.original && (width.value < 600 || (!props.automatic && settings.layout === 'list')));
 const collapsed = ref<Record<string, boolean>>(Object.fromEntries(statuses.map(status => [status.name, !!props.counts])));
 
 // Keep the first fully visible example anchored while the fixture changes above it.
@@ -95,7 +98,7 @@ const { presentPositionableSheet } = usePositionableSheet();
 async function display(event: MouseEvent) {
     await presentPositionableSheet(event, {
         components: [new ComponentWithProperties(NavigationController, {
-            root: AsyncComponent(() => import('./DisplaySheet.vue'), { settings, mobile: width.value < 600, automatic: props.automatic }),
+            root: AsyncComponent(() => import('./DisplaySheet.vue'), { settings, automatic: props.automatic }),
         })],
     });
 }
@@ -160,10 +163,11 @@ const values: Record<keyof Visibility, (order: PreviewOrder) => string> = {
     place: row => row.place,
 };
 const columns = [
-    new Column<PreviewOrder, string>({ name: $t('Naam'), getValue: row => row.name, grow: true, minimumWidth: 160 }),
+    new Column<PreviewOrder, string>({ id: 'name', name: $t('Naam'), getValue: row => row.name, grow: true, minimumWidth: 160 }),
     ...availableFields.map(field => new Column<PreviewOrder, string>({
         id: field.key,
         name: field.title,
+        allowSorting: field.key === 'id' || field.key === 'amount',
         getValue: values[field.key],
         getStyleForObject: field.key === 'status' && !props.original ? row => row.status.color : undefined,
         minimumWidth: 130,
@@ -182,7 +186,13 @@ function findOrders(search: string | null, filter: StamhoofdFilter | null) {
     const query = search?.toLowerCase() ?? '';
     return (props.data ?? orders)
         .filter(order => order.name.toLowerCase().includes(query) && matches(order))
-        .sort((a, b) => (Number(a[settings.sort]) - Number(b[settings.sort])) * (settings.ascending ? 1 : -1));
+        .sort((a, b) => {
+            if (props.automatic || props.original) {
+                return settings.ascending ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
+            }
+            const result = settings.sort === 'name' ? a.name.localeCompare(b.name) : Number(a[settings.sort]) - Number(b[settings.sort]);
+            return result * (settings.ascending ? 1 : -1) || Number(b.id) - Number(a.id);
+        });
 }
 const fetcher = useTableObjectFetcher<PreviewOrder>({
     fetch: async (request) => {
@@ -195,7 +205,27 @@ const fetcher = useTableObjectFetcher<PreviewOrder>({
     },
     fetchCount: async request => props.counts?.reduce((total, count) => total + count, 0) ?? findOrders(request.search, request.filter).length,
 });
-watch([() => settings.sort, () => settings.ascending], () => fetcher.reset());
+watch(() => fetcher.sort[0], (sort) => {
+    if (sort && (sort.key === 'name' || sort.key === 'id' || sort.key === 'amount')) {
+        settings.sort = sort.key;
+        settings.ascending = sort.order === SortItemDirection.ASC;
+    }
+}, { flush: 'sync' });
+
+// The existing table exposes sorting through its headers, not through a v-model.
+watch([() => settings.sort, () => settings.ascending, listing], ([key, ascending]) => {
+    const current = fetcher.sort[0];
+    const index = columns.filter(column => column.enabled).findIndex(column => column.id === key);
+    const button = toolbar.value?.closest('main')?.querySelectorAll<HTMLButtonElement>('.table-head .columns > div > button:first-child')[index];
+    if (!button || !current) {
+        fetcher.reset();
+        return;
+    }
+    const clicks = Number(key !== current.key) + Number(ascending !== (current.order === SortItemDirection.ASC));
+    for (let i = 0; i < clicks; i++) {
+        button.dispatchEvent(new MouseEvent('mouseup', { button: 0 }));
+    }
+}, { flush: 'post' });
 const matching = computed(() => findOrders(fetcher.searchQuery, fetcher.filter));
 const groups = computed(() => {
     const rows = matching.value;

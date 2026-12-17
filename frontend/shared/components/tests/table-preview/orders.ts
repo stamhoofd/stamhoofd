@@ -46,7 +46,7 @@ export type Settings = {
     layout: 'columns' | 'list';
     group: '' | 'status' | 'place';
     reverse: boolean;
-    sort: 'id' | 'amount';
+    sort: 'id' | 'amount' | 'name';
     ascending: boolean;
     columns: Visibility;
     list: Visibility;

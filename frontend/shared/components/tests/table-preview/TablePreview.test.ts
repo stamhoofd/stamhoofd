@@ -129,12 +129,18 @@ test('Huidige mobiele tabel', async () => {
 test('Automatische mobiele rij', async () => {
     await mount(390, { automatic: true });
     await capture('automatic');
+    expect(document.querySelector('.automatic')?.textContent).toContain('Geannuleerd');
     await page.getByTestId('display').click();
     await expect.element(page.getByTestId('display-sheet')).toBeVisible();
     await userEvent.click(document.querySelector<HTMLElement>('[data-testid="display-sheet"] .checkbox')!);
     await page.getByTestId('close-button').first().click();
     await expect.element(page.getByTestId('display')).toBeVisible();
-    expect(document.querySelector('.automatic')?.textContent).not.toContain('Nieuw');
+    expect(document.querySelector('.automatic')?.textContent).not.toContain('Geannuleerd');
+    await page.viewport(1280, 720);
+    await expect.element(page.getByTestId('table-head')).toBeVisible();
+    await page.getByTestId('display').click();
+    await expect.element(page.getByTestId('display-sheet')).toBeVisible();
+    expect(document.querySelector('.segmented-control')).toBeNull();
 });
 
 test('Groeperen op methode zonder statusicoon', async () => {
@@ -207,7 +213,9 @@ test('Rijhoogte boven en in beeld, terugscrollen, venster aanpassen en einde', a
 
     main.scrollTop = main.scrollHeight;
     await capture('end');
-    expect(rows[23].getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight + 1);
+    const trailingSpace = main.getBoundingClientRect().bottom - rows[23].getBoundingClientRect().bottom;
+    expect(trailingSpace).toBeGreaterThanOrEqual(-1);
+    expect(trailingSpace).toBeLessThanOrEqual(12);
 });
 
 test('Shift-selectie loopt over de tussentitel en blijft zichtbaar in kolommen', async () => {
@@ -222,6 +230,12 @@ test('Shift-selectie loopt over de tussentitel en blijft zichtbaar in kolommen',
     await expect.element(page.getByTestId('display-sheet')).toBeVisible();
     await userEvent.click(document.querySelector<HTMLElement>('.segmented-control .item')!);
     await expect.poll(() => document.querySelectorAll('.table-row input:checked').length).toBe(3);
+    await page.getByTestId('close-button').first().click();
+    await userEvent.click(document.querySelector<HTMLElement>('.table-row .columns')!);
+    await page.getByTestId('display').click();
+    await expect.element(page.getByTestId('display-sheet')).toBeVisible();
+    await userEvent.click(document.querySelectorAll<HTMLElement>('.segmented-control .item')[1]);
+    expect(document.querySelectorAll('.preview-row.selected')).toHaveLength(2);
 });
 
 test('Alles selecteren werkt op de filter inclusief ingeklapte rijen', async () => {
@@ -245,4 +259,15 @@ test('Kolommen volgen de gekozen sorteervolgorde', async () => {
     await userEvent.selectOptions(selects[3], 'Laagste eerst');
     await userEvent.click(document.querySelector<HTMLElement>('.segmented-control .item')!);
     await expect.poll(() => document.querySelector('.table-row .columns')?.textContent).toContain('Roos Willems');
+    const header = document.querySelectorAll<HTMLElement>('.table-head .columns > div')[3];
+    expect(header.querySelector('.arrow-up-small')).toBeTruthy();
+    await page.getByTestId('close-button').first().click();
+    await userEvent.click(header.querySelector('button')!);
+    await expect.poll(() => document.querySelector('.table-row .columns')?.textContent).toContain('Lotte Peeters');
+    expect(header.querySelector('.arrow-down-small')).toBeTruthy();
+    await page.viewport(390, 720);
+    await page.getByTestId('display').click();
+    await expect.element(page.getByTestId('display-sheet')).toBeVisible();
+    expect(document.querySelector('.segmented-control')).toBeNull();
+    expect(document.querySelector<HTMLSelectElement>('[data-testid="display-sheet"] select')?.disabled).toBe(false);
 });

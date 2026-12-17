@@ -3,10 +3,10 @@
         <STNavigationBar :title="$t('Weergave')" />
         <main data-testid="display-sheet">
             <h1>{{ $t('Weergave') }}</h1>
-            <SegmentedControl v-if="!mobile" v-model="settings.layout" :items="['columns', 'list']" :labels="[$t('Kolommen'), $t('Lijst')]" />
+            <SegmentedControl v-if="!mobile && !automatic" v-model="settings.layout" :items="['columns', 'list']" :labels="[$t('Kolommen'), $t('Lijst')]" />
             <div class="split-inputs">
                 <STInputBox :title="$t('Groeperen op')">
-                    <Dropdown v-model="settings.group" :disabled="settings.layout === 'columns'">
+                    <Dropdown v-model="settings.group" :disabled="layout === 'columns'">
                         <option value="">
                             {{ $t('Geen') }}
                         </option>
@@ -19,7 +19,7 @@
                     </Dropdown>
                 </STInputBox>
                 <STInputBox :title="$t('Volgorde groepen')">
-                    <Dropdown v-model="settings.reverse" :disabled="!settings.group || settings.layout === 'columns'">
+                    <Dropdown v-model="settings.reverse" :disabled="!settings.group || layout === 'columns'">
                         <option :value="false">
                             {{ settings.group === 'place' ? $t('A tot Z') : $t('Nieuw eerst') }}
                         </option>
@@ -32,10 +32,13 @@
             <div class="split-inputs">
                 <STInputBox :title="$t('Sorteren op')">
                     <Dropdown v-model="settings.sort">
-                        <option value="id">
+                        <option value="name">
+                            {{ $t('Naam') }}
+                        </option>
+                        <option v-if="!automatic" value="id">
                             {{ $t('Bestelnummer') }}
                         </option>
-                        <option value="amount">
+                        <option v-if="!automatic" value="amount">
                             {{ $t('Totaal') }}
                         </option>
                     </Dropdown>
@@ -43,10 +46,10 @@
                 <STInputBox :title="$t('Volgorde rijen')">
                     <Dropdown v-model="settings.ascending">
                         <option :value="false">
-                            {{ settings.sort === 'id' ? $t('Nieuwste eerst') : $t('Hoogste eerst') }}
+                            {{ settings.sort === 'name' ? $t('Z tot A') : settings.sort === 'id' ? $t('Nieuwste eerst') : $t('Hoogste eerst') }}
                         </option>
                         <option :value="true">
-                            {{ settings.sort === 'id' ? $t('Oudste eerst') : $t('Laagste eerst') }}
+                            {{ settings.sort === 'name' ? $t('A tot Z') : settings.sort === 'id' ? $t('Oudste eerst') : $t('Laagste eerst') }}
                         </option>
                     </Dropdown>
                 </STInputBox>
@@ -55,7 +58,7 @@
             <STList>
                 <STListItem v-for="field of automatic ? automaticFields : fields" :key="field.key" element-name="label" :selectable="true">
                     <template #left>
-                        <Checkbox v-model="settings[settings.layout][field.key]" />
+                        <Checkbox v-model="settings[layout][field.key]" />
                     </template>
                     {{ field.title }}
                 </STListItem>
@@ -75,5 +78,11 @@ import STNavigationBar from '#navigation/STNavigationBar.vue';
 import { automaticFields, fields } from './orders';
 import type { Settings } from './orders';
 
-defineProps<{ settings: Settings; mobile: boolean; automatic: boolean }>();
+import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
+import { computed } from 'vue';
+
+const props = defineProps<{ settings: Settings; automatic: boolean }>();
+const width = useDeviceWidth();
+const mobile = computed(() => width.value < 600);
+const layout = computed(() => mobile.value ? 'list' : props.automatic ? 'columns' : props.settings.layout);
 </script>
