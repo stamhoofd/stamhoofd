@@ -37,7 +37,10 @@ test('anchors to the trigger and only dismisses outside the sheet', async () => 
     const anchor = document.createElement('button');
     anchor.style.cssText = 'position:fixed; right:40px; top:10px; height:24px';
     document.body.append(anchor);
-    const open = ref(true);
+    const open = ref(false);
+    anchor.onclick = () => {
+        open.value = true;
+    };
     try {
         const screen = render(() => h(STSheet, {
             'open': open.value,
@@ -48,15 +51,19 @@ test('anchors to the trigger and only dismisses outside the sheet', async () => 
                 open.value = value;
             },
         }, () => 'Inhoud'));
+        await userEvent.click(anchor);
         const dialog = screen.getByRole('dialog').element();
+        expect(dialog.matches(':modal')).toBe(true);
         expect(dialog.getBoundingClientRect().right).toBeCloseTo(anchor.getBoundingClientRect().right);
         anchor.style.right = '65px';
         window.dispatchEvent(new Event('resize'));
         expect(dialog.getBoundingClientRect().right).toBeCloseTo(anchor.getBoundingClientRect().right);
         await screen.getByText('Inhoud').click();
         expect(open.value).toBe(true);
-        dialog.dispatchEvent(new MouseEvent('click', { clientX: 1, clientY: 1 }));
+        // The intended target is the backdrop outside the dialog box.
+        await userEvent.click(dialog, { position: { x: -20, y: 10 } });
         expect(open.value).toBe(false);
+        expect(document.activeElement).toBe(anchor);
     }
     finally {
         anchor.remove();

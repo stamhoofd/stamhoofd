@@ -64,6 +64,7 @@ const meta = {
                 columns: preferences(['#', 'Naam', 'Status', 'Tijdstip', 'Methode', 'Te betalen'], '#'),
             });
             const current = computed(() => list.value ? layouts.list : layouts.columns);
+            const visibleColumns = computed(() => columns.filter(field => layouts.columns.visible[field]));
             const group = ref(args.grouped ? 'Status' : '');
             const groupOrder = ref('0');
             const grouped = computed(() => list.value && !!group.value);
@@ -88,7 +89,7 @@ const meta = {
                     rows: rows.filter(row => !key || row[key] === name),
                 })).filter(section => section.rows.length);
             });
-            return { count: orders.length, anchor, open, phone, args, mode, list, current, fields, columns, directions, group, groupOrder, grouped, icons, search, groups };
+            return { count: orders.length, anchor, open, phone, args, mode, list, current, fields, columns, visibleColumns, directions, group, groupOrder, grouped, icons, search, groups };
         },
         template: `
             <STView title="Bestellingen" width="full" disable-pop disable-dismiss>
@@ -123,9 +124,9 @@ const meta = {
                     </STList>
                     <div v-else style="overflow: auto">
                         <table style="width: 100%; text-align: left; border-collapse: separate; border-spacing: 12px 20px; font-size: 14px">
-                            <thead><tr><th v-for="field in columns.filter(f => current.visible[f])" :key="field">{{ field }}</th></tr></thead>
+                            <thead><tr><th v-for="field in visibleColumns" :key="field">{{ field }}</th></tr></thead>
                             <tbody><tr v-for="row in section.rows" :key="row['#']">
-                                <td v-for="field in columns.filter(f => current.visible[f])" :key="field">{{ row[field] }}</td>
+                                <td v-for="field in visibleColumns" :key="field">{{ row[field] }}</td>
                             </tr></tbody>
                         </table>
                     </div>
@@ -152,7 +153,7 @@ const meta = {
                     </div>
                     <STList style="--st-list-padding: 0px">
                         <STListItem v-for="field in list ? fields : columns" :key="field">
-                            <STCheckbox v-model="current.visible[field]">{{ field }}</STCheckbox>
+                            <STCheckbox v-model="current.visible[field]" :disabled="!list && visibleColumns.length === 1 && current.visible[field]">{{ field }}</STCheckbox>
                         </STListItem>
                     </STList>
                 </STSheet>

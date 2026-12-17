@@ -1,6 +1,6 @@
 <template>
     <button type="button" class="button text st-filter-button" :aria-label="caption">
-        <span class="icon" :class="icon" />
+        <STIcon :name="icon" size="small" />
         <span class="hide-small">{{ caption }}</span>
         <span v-if="active" class="icon dot primary" data-testid="filter-active" />
     </button>
@@ -8,8 +8,8 @@
 
 <script setup lang="ts">
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-
 import { computed } from 'vue';
+import STIcon from '#typography/STIcon.vue';
 
 const $t = useTranslate();
 const props = withDefaults(defineProps<{
