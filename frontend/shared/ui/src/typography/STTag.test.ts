@@ -61,8 +61,7 @@ test.each([[1280, 280], [390, 200]])('truncates the text without shrinking the i
         expect(text.scrollWidth).toBeGreaterThan(text.clientWidth);
         expect(getComputedStyle(text).textOverflow).toBe('ellipsis');
         expect(getComputedStyle(text).overflow).toBe('hidden');
-    }
-    finally {
+    } finally {
         await page.viewport(innerWidth, innerHeight);
     }
 });
