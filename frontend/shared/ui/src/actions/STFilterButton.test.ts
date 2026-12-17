@@ -40,7 +40,8 @@ test('defaults to the translated Filter action and active description', async ()
 test('translates the active description unless the caller supplies one', async () => {
     const translate = vi.spyOn(I18nController.getI18n(), '$t').mockReturnValue('Active');
     try {
-        const screen = render(STFilterButton, { props: { label: 'View', active: true } });
+        const props: InstanceType<typeof STFilterButton>['$props'] = { label: 'View', active: true };
+        const screen = render(STFilterButton, { props });
         const button = screen.getByRole('button', { name: 'View' });
         await expect.element(button).toHaveAccessibleDescription('Active');
         await screen.rerender({ activeDescription: 'Grouped by status' });

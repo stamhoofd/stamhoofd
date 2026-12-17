@@ -2,7 +2,9 @@
     <dialog ref="dialog" class="st-sheet" :class="{ phone }" :aria-label="title" @close="syncClose" @cancel.prevent="open = false" @pointerdown.capture="onPointerDown" @click.self="dismiss">
         <div class="content">
             <div class="sheet-close">
-                <STButton v-if="phone" variant="text" @click="open = false">{{ closeLabel }}</STButton>
+                <STButton v-if="phone" variant="text" @click="open = false">
+                    {{ closeLabel }}
+                </STButton>
                 <STButton v-else variant="icon" icon="close" :label="closeLabel" @click="open = false" />
             </div>
             <div class="heading">

@@ -120,7 +120,8 @@ test('stops tracking a cleared anchor while the sheet stays open', async () => {
     anchor.style.cssText = 'position:fixed; right:80px; top:100px';
     document.body.append(anchor);
     try {
-        const screen = render(STSheet, { props: { open: true, anchor, title: 'Keuze', closeLabel: 'Sluiten' } });
+        const props: InstanceType<typeof STSheet>['$props'] = { open: true, anchor, title: 'Keuze', closeLabel: 'Sluiten' };
+        const screen = render(STSheet, { props });
         const dialog = screen.getByRole('dialog').element();
         expect(dialog.getBoundingClientRect().right).toBeCloseTo(anchor.getBoundingClientRect().right);
         await screen.rerender({ anchor: null });
@@ -204,9 +205,9 @@ test.each([false, true])('keeps a tall sheet in the viewport and scrolls to the 
         const rect = dialog.getBoundingClientRect();
         expect(rect.top).toBeCloseTo(phone ? 44 : 12);
         expect(rect.bottom).toBeCloseTo(phone ? 390 : 588);
-        if (phone) {
-            await expect.element(screen.getByText('Sluiten')).toBeVisible();
-        }
+        const close = screen.getByRole('button', { name: 'Sluiten' });
+        await expect.element(close).toBeVisible();
+        await expect.element(close).toHaveTextContent(phone ? 'Sluiten' : /^$/);
         const last = screen.getByRole('button', { name: 'Laatste optie' });
         expect(['auto', 'scroll']).toContain(getComputedStyle(dialog).overflowY);
         expect(last.element().getBoundingClientRect().top).toBeGreaterThan(rect.bottom);
