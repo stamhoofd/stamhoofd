@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { h, ref } from 'vue';
+import { h, nextTick, ref } from 'vue';
 import { setTestDevice } from '../../tests/environment.ts';
 import STSheet from './STSheet.vue';
 
@@ -51,6 +51,15 @@ test('follows parent dismissal and reopening without emitting another update', a
     expect(dialog.matches(':modal')).toBe(false);
     await expect.element(trigger).toHaveFocus();
     await trigger.click();
+    expect(dialog.matches(':modal')).toBe(true);
+    const queuedClose = new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
+    open.value = false;
+    await nextTick();
+    expect(dialog.matches(':modal')).toBe(false);
+    open.value = true;
+    await nextTick();
+    expect(dialog.matches(':modal')).toBe(true);
+    await queuedClose;
     expect(dialog.matches(':modal')).toBe(true);
     expect(update).not.toHaveBeenCalled();
 });

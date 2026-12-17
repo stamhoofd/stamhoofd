@@ -43,7 +43,7 @@ const orders = ['Lotte Peeters', 'Jan De Smet', 'Familie Janssens-Verbruggen', '
     'Status': i < 3 ? 'Nieuw' : i < 5 ? 'In behandeling' : 'Voltooid',
     'Tijdstip': i % 2 ? 'za 14 dec, 19:30 – 20:00' : 'za 14 dec, 18:00 – 18:30',
     'Methode': i % 2 ? 'Ter plaatse' : 'Afhalen',
-    'Betaalmethode': i % 2 ? 'Overschrijving' : 'Bancontact',
+    'Betaalmethode': i === 1 || i === 4 ? 'Overschrijving' : 'Bancontact',
     'E-mailadres': 'gast' + i + '@example.com',
     'Telefoon': '04•• •• •• 33',
     'Besteldatum': 'Vandaag, 19:0' + (7 - i),
@@ -128,7 +128,7 @@ const meta = {
                 <template #title><STTitle>Bestellingen<template #suffix>{{ count }}</template></STTitle></template>
                 <STSearchBar v-model="search" placeholder="Zoeken">
                     <div style="display: flex; align-items: center; gap: 12px">
-                        <STFilterButton aria-disabled="true" />
+                        <STFilterButton disabled />
                         <STFilterButton label="Weergave" icon="sliders" :active="grouped" active-description="Groepering actief" aria-haspopup="dialog"
                             :aria-expanded="open" @click="anchor = $event.currentTarget; open = true" />
                     </div>
@@ -238,6 +238,7 @@ export const EigenVoorkeuren: Story = {
     play: async ({ canvasElement }) => {
         const canvas = within(canvasElement);
         const trigger = canvas.getByRole('button', { name: 'Weergave' });
+        await expect(canvas.getByRole('button', { name: 'Filter' })).toBeDisabled();
         const open = () => userEvent.click(trigger);
         const close = () => userEvent.click(canvas.getByRole('button', { name: 'Sluiten' }));
         const field = (name: string) => canvas.getByRole('checkbox', { name });
@@ -335,6 +336,12 @@ export const EigenVoorkeuren: Story = {
         await userEvent.selectOptions(groupOrder(), 'Z tot A');
         await close();
         await expect(groupHeadings()).toEqual(['Terplaatse3', 'Afhalen4']);
+        await open();
+        await userEvent.selectOptions(group(), 'Betaalmethode');
+        await close();
+        await expect(groupHeadings()).toEqual(['Bancontact5', 'Overschrijving2']);
+        const payments = canvas.getAllByRole('article');
+        await expect(payments.slice(5).map(row => row.textContent?.match(/#\d+/)?.[0])).toEqual(['#1044', '#1046']);
         await open();
         await userEvent.selectOptions(group(), '');
         await expect(groupOrder()).toBeDisabled();
