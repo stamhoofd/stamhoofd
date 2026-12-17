@@ -80,6 +80,28 @@ test('anchors to the trigger and only dismisses outside the sheet', async () => 
     }
 });
 
+test('stops tracking a cleared anchor while the sheet stays open', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(900, 1080);
+    const anchor = document.createElement('button');
+    anchor.style.cssText = 'position:fixed; right:80px; top:100px';
+    document.body.append(anchor);
+    try {
+        const screen = render(STSheet, { props: { open: true, anchor, title: 'Keuze', closeLabel: 'Sluiten' } });
+        const dialog = screen.getByRole('dialog').element();
+        expect(dialog.getBoundingClientRect().right).toBeCloseTo(anchor.getBoundingClientRect().right);
+        await screen.rerender({ anchor: null });
+        anchor.style.right = '120px';
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const rect = dialog.getBoundingClientRect();
+        expect(rect.right).toBeCloseTo(document.documentElement.clientWidth - 16);
+        expect(rect.top).toBeCloseTo(16);
+    } finally {
+        anchor.remove();
+        await page.viewport(innerWidth, innerHeight);
+    }
+});
+
 test('fills the phone even in landscape with short content', async () => {
     const { innerWidth, innerHeight } = window;
     try {

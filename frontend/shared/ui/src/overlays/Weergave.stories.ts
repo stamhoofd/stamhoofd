@@ -198,7 +198,19 @@ type Story = StoryObj<Example>;
 export const Lijst: Story = {};
 export const Statusgroepen: Story = { args: { grouped: true } };
 export const Kolommen: Story = { args: { columnsSelected: true } };
-export const ZonderEigenRij: Story = { args: { columnsOnly: true } };
+export const ZonderEigenRij: Story = {
+    args: { columnsOnly: true },
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        await userEvent.click(canvas.getByRole('button', { name: 'Weergave' }));
+        const sheet = within(canvas.getByRole('dialog', { name: 'Weergave' }));
+        await expect(sheet.queryByRole('radiogroup')).toBeNull();
+        await expect(sheet.getByRole('combobox', { name: 'Groeperen op' })).toBeDisabled();
+        await expect(sheet.getByRole('combobox', { name: 'Volgorde groepen' })).toBeDisabled();
+        await userEvent.click(sheet.getByRole('button', { name: 'Sluiten' }));
+        await expect(canvas.getByRole('table')).toBeVisible();
+    },
+};
 export const Smartphone: Story = {
     args: { grouped: true },
     globals: { viewport: { value: 'phone', isRotated: false } },
@@ -230,6 +242,8 @@ export const EigenVoorkeuren: Story = {
         const field = (name: string) => canvas.getByRole('checkbox', { name });
         const mode = (name: string) => userEvent.click(canvas.getByRole('radio', { name }));
         const group = () => canvas.getByRole('combobox', { name: 'Groeperen op' });
+        const groupOrder = () => canvas.getByRole('combobox', { name: 'Volgorde groepen' });
+        const tableNames = () => canvas.getAllByRole('cell', { name: /Sofie Maes|Pieter Vermeulen/ }).map(cell => cell.textContent);
         const sort = () => canvas.getByRole('combobox', { name: 'Sorteren op' });
         const rowOrder = () => canvas.getByRole('combobox', { name: 'Volgorde rijen' });
 
@@ -237,7 +251,7 @@ export const EigenVoorkeuren: Story = {
         await userEvent.click(canvas.getByText('Groeperen op'));
         await expect(group()).toHaveFocus();
         await userEvent.selectOptions(group(), 'Status');
-        await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Volgorde groepen' }), '1');
+        await userEvent.selectOptions(groupOrder(), '1');
         await userEvent.selectOptions(rowOrder(), '1');
         await userEvent.click(field('Status'));
         await mode('Kolommen');
@@ -253,6 +267,7 @@ export const EigenVoorkeuren: Story = {
         await close();
         await expect(canvas.getByRole('columnheader', { name: 'Status' })).toBeVisible();
         await expect(canvas.queryByRole('columnheader', { name: 'Methode' })).toBeNull();
+        await expect(tableNames()).toEqual(['Pieter Vermeulen', 'Sofie Maes']);
 
         await open();
         await mode('Lijst');
@@ -275,6 +290,9 @@ export const EigenVoorkeuren: Story = {
         await userEvent.selectOptions(sort(), '#');
         await mode('Kolommen');
         await userEvent.selectOptions(sort(), 'Besteldatum');
+        await close();
+        await expect(tableNames()).toEqual(['Sofie Maes', 'Pieter Vermeulen']);
+        await open();
         await mode('Lijst');
         await expect(sort()).toHaveValue('#');
         await close();
@@ -292,5 +310,20 @@ export const EigenVoorkeuren: Story = {
         await userEvent.clear(search);
         await expect(title).toHaveTextContent(/Bestellingen\s*7$/);
         await expect(field('An Lambrechts')).toBeChecked();
+
+        await open();
+        await expect(groupOrder()).toHaveValue('1');
+        await userEvent.selectOptions(group(), 'Tijdstip');
+        await expect(groupOrder()).toHaveDisplayValue('Vroegste eerst');
+        await close();
+        const timeGroups = canvas.getAllByRole('heading', { level: 2 });
+        await expect(timeGroups).toHaveLength(2);
+        await expect(timeGroups[0]).toHaveTextContent('18:00 – 18:30');
+        await expect(timeGroups[1]).toHaveTextContent('19:30 – 20:00');
+        await open();
+        await userEvent.selectOptions(group(), '');
+        await expect(groupOrder()).toBeDisabled();
+        await close();
+        await expect(canvas.queryByRole('heading', { level: 2 })).toBeNull();
     },
 };
