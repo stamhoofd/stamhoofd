@@ -13,6 +13,25 @@ import { simpleMultipleChoiceFilterFactory } from './helpers';
 import { PaymentFilterBuilders } from './payments';
 import { getFilterBuildersForRecordCategories } from './record-categories';
 import { NumberFilterFormat } from '#filters/NumberFilterFormat.ts';
+import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant.ts';
+
+/**
+ * OrderStatusHelper.getColor returns the legacy style class names ('info', 'secundary'), which are named differently in STIcon.
+ */
+function getOrderStatusIconColor(status: OrderStatus): IconVariant {
+    const color = OrderStatusHelper.getColor(status);
+    switch (color) {
+        case 'info':
+            return 'primary';
+        case 'secundary':
+            return 'secondary';
+        case 'tertiary':
+        case 'success':
+        case 'error':
+            return color;
+    }
+    return 'error';
+}
 
 export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | WebshopPreview) {
     const builders: UIFilterBuilders = [
@@ -25,7 +44,10 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
             options: Object.values(OrderStatus)
                 .filter(s => s !== OrderStatus.Deleted)
                 .map((status) => {
-                    return new MultipleChoiceUIFilterOption(Formatter.capitalizeFirstLetter(OrderStatusHelper.getName(status)), status);
+                    return new MultipleChoiceUIFilterOption(Formatter.capitalizeFirstLetter(OrderStatusHelper.getName(status)), status, {
+                        icon: OrderStatusHelper.getIcon(status),
+                        color: getOrderStatusIconColor(status),
+                    });
                 }),
             wrapper: {
                 status: {

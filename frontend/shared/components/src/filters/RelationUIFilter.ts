@@ -37,10 +37,12 @@ export class RelationUIFilter<T extends string | number | Date | null | boolean>
     }
 
     doBuild(): StamhoofdFilter {
+        // Only the name and value are stored in the filter, not how the option is shown (description, icon or image)
         const items: StamhoofdMagicRelationFilter[] = this.values.map((value) => {
             const item: StamhoofdMagicRelationFilter = {
                 $: '$rel',
-                ...value,
+                name: value.name,
+                value: value.value,
             };
 
             return item;
