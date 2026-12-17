@@ -421,28 +421,6 @@ export class DataRetentionFactsLoader {
         });
     }
 
-    async loadOrganizationBatch(
-        afterId: string | null,
-        limit: number,
-        organizationIds?: string[],
-    ): Promise<{ lastId: string; organizationIds: string[] } | null> {
-        const query = SQL.select(SQL.column('id'))
-            .from('organizations')
-            .where('id', SQLWhereSign.Greater, afterId ?? '');
-        if (organizationIds) {
-            query.where('id', organizationIds);
-        }
-        const rows = await query
-            .orderBy(new SQLOrderBy({ column: SQL.column('id'), direction: 'ASC' }))
-            .limit(limit)
-            .fetch();
-        if (rows.length === 0) {
-            return null;
-        }
-        const ids = rows.map((row) => row.organizations.id as string);
-        return { lastId: ids[ids.length - 1], organizationIds: ids };
-    }
-
     /**
      * The next accounts after the given id, in id order. System and API users are left out.
      * Returns null when there are none left.

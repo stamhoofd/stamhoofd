@@ -9,7 +9,6 @@ import {
 import {
     doesRecordsConfigurationAsk,
     getMemberDataTermStart,
-    isUnregisteredMemberDue,
 } from './DataRetentionMemberTermStart.js';
 
 const createdAt = new Date('2015-01-01T00:00:00.000Z');
@@ -92,14 +91,5 @@ describe('DataRetentionMemberTermStart', () => {
                 false,
             );
         });
-    });
-
-    test('Members without registrations are due 6 months after they were created', () => {
-        const member = { createdAt: new Date('2026-01-15T10:00:00.000Z'), registrations: [] };
-        expect(isUnregisteredMemberDue(member, new Date('2026-07-14T10:00:00.000Z'))).toBe(false);
-        expect(isUnregisteredMemberDue(member, new Date('2026-07-15T10:00:00.000Z'))).toBe(true);
-        expect(
-            isUnregisteredMemberDue({ ...member, registrations: [{}] }, new Date('2030-01-01')),
-        ).toBe(false);
     });
 });

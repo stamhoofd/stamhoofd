@@ -1,9 +1,5 @@
 import type { OrganizationRecordsConfiguration, RecordCategory, ReviewTimeType } from '@stamhoofd/structures';
-import {
-    DATA_RETENTION_UNREGISTERED_MEMBER_MONTHS,
-    DataRetentionMemberField,
-} from '@stamhoofd/structures';
-import { Formatter } from '@stamhoofd/utility';
+import { DataRetentionMemberField } from '@stamhoofd/structures';
 
 /**
  * Data of a member with its own term: a built-in field, or the answers to a record category or a single record.
@@ -108,22 +104,4 @@ export function getReviewedTermStart(dates: (Date | undefined)[], fallback: Date
         return fallback;
     }
     return new Date(Math.max(...known.map((date) => date.getTime())));
-}
-
-/**
- * Members that never had a registration are deleted a fixed time after they were created. There is no setting for this.
- * Whether something else keeps the member (e.g. an open balance) is checked by the planner.
- */
-export function isUnregisteredMemberDue(
-    member: { createdAt: Date; registrations: unknown[] },
-    now: Date,
-): boolean {
-    if (member.registrations.length > 0) {
-        return false;
-    }
-    return (
-        Formatter.luxon(member.createdAt)
-            .plus({ months: DATA_RETENTION_UNREGISTERED_MEMBER_MONTHS })
-            .toJSDate() <= now
-    );
 }
