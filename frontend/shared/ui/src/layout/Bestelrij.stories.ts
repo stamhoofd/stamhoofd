@@ -40,13 +40,37 @@ const examples = [
     },
 ] as const;
 
-const fields = ['Nummer', 'Betaalstatus', 'Totaal', 'Artikels', 'Opmerking', 'Status', 'Tijdstip', 'Methode', 'Betaalmethode'];
+const first = examples[0];
+const fieldLabels = {
+    Nummer: first.number,
+    Betaalstatus: first.warning,
+    Totaal: first.total,
+    Artikels: /2 andere artikels/,
+    Opmerking: first.note,
+    Status: first.status.label,
+    Tijdstip: first.time,
+    Methode: first.method,
+    Betaalmethode: first.payment,
+};
+const fields = Object.keys(fieldLabels);
 
 const meta = {
     title: 'Layout/Bestelrij',
     parameters: { layout: 'fullscreen' },
     args: { gegevens: fields },
     argTypes: { gegevens: { control: 'check', options: fields } },
+    play: async ({ canvasElement, args }) => {
+        const row = within(within(canvasElement).getAllByRole('article')[0]!);
+        await expect(row.getByText(first.name)).toBeVisible();
+        for (const [field, label] of Object.entries(fieldLabels)) {
+            if (args.gegevens.includes(field)) {
+                await expect(row.getByText(label)).toBeVisible();
+            }
+            else {
+                await expect(row.queryByText(label)).not.toBeInTheDocument();
+            }
+        }
+    },
     render: args => ({
         components: { STListItem, STSummary, STDetail, STTag },
         setup: () => ({
@@ -80,29 +104,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-async function checkFirstRow(canvasElement: HTMLElement, compact: boolean) {
-    const row = within(within(canvasElement).getAllByRole('article')[0]!);
-    const example = examples[0];
-    await expect(row.getByText(example.name)).toBeVisible();
-    await expect(row.getByText(example.number)).toBeVisible();
-    await expect(row.getByText(example.warning)).toBeVisible();
-    await expect(row.getByText(example.total)).toBeVisible();
-    await expect(row.getByText(/2 andere artikels/)).toBeVisible();
-    await expect(row.getByText(example.time)).toBeVisible();
-    for (const label of [example.note, example.status.label, example.method, example.payment]) {
-        if (compact) {
-            await expect(row.queryByText(label)).not.toBeInTheDocument();
-        }
-        else {
-            await expect(row.getByText(label)).toBeVisible();
-        }
-    }
-}
-
-export const AlleGegevens: Story = {
-    play: ({ canvasElement }) => checkFirstRow(canvasElement, false),
-};
+export const AlleGegevens: Story = {};
 export const Compact: Story = {
     args: { gegevens: ['Nummer', 'Betaalstatus', 'Totaal', 'Artikels', 'Tijdstip'] },
-    play: ({ canvasElement }) => checkFirstRow(canvasElement, true),
 };

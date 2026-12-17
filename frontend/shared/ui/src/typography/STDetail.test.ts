@@ -22,3 +22,12 @@ test('wraps the full label separately from its optional decorative icon', async 
     range.setEnd(text, label.length);
     expect(range.getBoundingClientRect().top).toBeGreaterThan(firstLine);
 });
+
+test('wraps an unbroken label beside the icon in a narrow row', () => {
+    const label = 'Ontmoetingscentrum'.repeat(4);
+    const { container } = render(STDetail, { props: { icon: 'location', label } });
+    container.style.width = '120px';
+    const detail = container.querySelector('.st-detail')!;
+    expect(detail.scrollWidth).toBeLessThanOrEqual(detail.clientWidth);
+    expect(detail.getBoundingClientRect().height).toBeGreaterThan(parseFloat(getComputedStyle(detail).lineHeight));
+});
