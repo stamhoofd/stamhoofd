@@ -92,9 +92,14 @@ export class GetUserAccountsEndpoint extends Endpoint<Params, Query, Body, Respo
         );
     }
 
+    /**
+     * limited: the user only sees the accounts in the data retention plan of its organization, and only what the plan
+     * shows of them (UserAccountService.getLimitedStructures).
+     */
     static async buildQuery(q: CountFilteredRequest | LimitedFilteredRequest) {
         const scope = await GetUserAccountsEndpoint.getAccessScope();
-        const filterCompilers = scope ? organizationFilterCompilers : userAccountFilterCompilers;
+        const limited = scope !== null;
+        const filterCompilers = limited ? organizationFilterCompilers : userAccountFilterCompilers;
 
         const query = SQL.select(SQL.wildcard('users'))
             .setMaxExecutionTime(15 * 1000)
@@ -140,13 +145,13 @@ export class GetUserAccountsEndpoint extends Endpoint<Params, Query, Body, Respo
             query.limit(q.limit);
         }
 
-        return query;
+        return { query, limited };
     }
 
     static async buildData(
         requestQuery: LimitedFilteredRequest,
     ): Promise<PaginatedResponse<UserAccount[], LimitedFilteredRequest>> {
-        const query = await GetUserAccountsEndpoint.buildQuery(requestQuery);
+        const { query, limited } = await GetUserAccountsEndpoint.buildQuery(requestQuery);
         let data: SQLResultNamespacedRow[];
 
         try {
@@ -163,7 +168,6 @@ export class GetUserAccountsEndpoint extends Endpoint<Params, Query, Body, Respo
         }
 
         const users = User.fromRows(data, 'users');
-        const limited = !Context.auth.hasPlatformFullAccess();
 
         let next: LimitedFilteredRequest | undefined;
 

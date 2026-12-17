@@ -8,7 +8,10 @@ import {
     SQLScalar,
     SQLValueType,
 } from '@stamhoofd/node-sql';
+import { User } from '@stamhoofd/models';
+import { DataRetentionObjectType } from '@stamhoofd/structures';
 
+import { createDataRetentionPlannedItemsFilter } from './data-retention-planned-items.js';
 import { organizationFilterCompilers } from './organizations.js';
 
 const permissions = SQL.column('users', 'permissions');
@@ -20,16 +23,12 @@ const organizationJoin = SQL.leftJoin('organizations').where(
 );
 
 /**
- * Filters for the accounts overview of the administration portal.
+ * Filters for the accounts overview: of the administration portal, and of the accounts in the data retention plan of an
+ * organization, which GetUserAccountsEndpoint limits to a few of these.
  *
  * Kept apart from userFilterCompilers: those are also reachable through the member filters, where
  * filtering on the email address or permissions of a user would leak them.
  */
-import { User } from '@stamhoofd/models';
-import { DataRetentionObjectType } from '@stamhoofd/structures';
-
-import { createDataRetentionPlannedItemsFilter } from './data-retention-planned-items.js';
-
 export const userAccountFilterCompilers: SQLFilterDefinitions = new Map([
     ...baseSQLFilterCompilers,
     [
