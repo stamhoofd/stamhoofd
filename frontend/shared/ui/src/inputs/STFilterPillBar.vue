@@ -62,8 +62,10 @@ const clearLabel = $t('%fE');
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
 
-    &:hover {
-        background: $color-background-shade;
+    @media (hover: hover) {
+        &:hover {
+            background: $color-background-shade;
+        }
     }
 
     &:active {

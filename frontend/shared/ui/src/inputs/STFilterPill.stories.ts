@@ -4,7 +4,7 @@ import { givers, jins, kapoenen, welpen } from '../../tests/sampleImages.ts';
 import STIcon from '../typography/STIcon.vue';
 import STThumbnail from '../typography/STThumbnail.vue';
 import STThumbnailStack from '../typography/STThumbnailStack.vue';
-import type { STFilterPillSegment } from './STFilterPill.vue';
+import type { FilterPillSegment } from './FilterPill.ts';
 import STFilterPill from './STFilterPill.vue';
 
 const meta = {
@@ -69,9 +69,9 @@ export const Interactive: Story = {
     render: args => ({
         components: { STFilterPill, STThumbnail, STThumbnailStack },
         setup: () => {
-            const open = ref<STFilterPillSegment | null>(null);
+            const open = ref<FilterPillSegment | null>(null);
             const removed = ref(0);
-            return { args, kapoenen, welpen, open, removed, toggle: (segment: STFilterPillSegment) => {
+            return { args, kapoenen, welpen, open, removed, toggle: (segment: FilterPillSegment) => {
                 open.value = open.value === segment ? null : segment;
             } };
         },

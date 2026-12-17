@@ -8,7 +8,7 @@
     >
         <component
             :is="segmentTag"
-            v-if="name"
+            v-if="showName"
             v-bind="segmentAttributes('name')"
             class="segment name-segment"
             @click="select('name', $event)"
@@ -21,7 +21,7 @@
 
         <component
             :is="segmentTag"
-            v-if="operator && !conditions"
+            v-if="showOperator"
             v-bind="segmentAttributes('operator')"
             class="segment operator-segment"
             @click="select('operator', $event)"
@@ -31,7 +31,7 @@
 
         <component
             :is="segmentTag"
-            v-if="value || conditions"
+            v-if="showValue"
             v-bind="segmentAttributes('value')"
             class="segment value-segment"
             :data-conditions="conditions ? '' : undefined"
@@ -49,7 +49,7 @@
         </component>
 
         <button
-            v-if="!readonly"
+            v-if="showRemove"
             type="button"
             class="segment remove-segment"
             :aria-label="removeLabel"
@@ -60,22 +60,11 @@
     </span>
 </template>
 
-<script lang="ts">
-/** One condition in the text of a relation or group pill. Name and value are dark, the operator is gray. */
-export type STFilterPillCondition = {
-    name: string;
-    operator?: string;
-    value?: string;
-};
-
-/** A part of the pill with its own click zone. A relation or group pill uses `value` for its conditions. */
-export type STFilterPillSegment = 'name' | 'operator' | 'value';
-</script>
-
 <script setup lang="ts">
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
 import { computed } from 'vue';
 import STIcon from '../typography/STIcon.vue';
+import type { FilterPillCondition, FilterPillSegment } from './FilterPill.ts';
 
 const props = withDefaults(defineProps<{
     /** Gray icon of the filter, before the name. */
@@ -89,11 +78,11 @@ const props = withDefaults(defineProps<{
     /** Value text. With more than two values, pass a count such as “4 groepen”. */
     value?: string;
     /** Conditions of a relation or group pill, shown as one text instead of the operator and value. */
-    conditions?: STFilterPillCondition[];
+    conditions?: FilterPillCondition[];
     /** Gray word between the conditions, such as “en” or “of”. */
     connector?: string;
     /** The part whose popover is open. It stays light gray while open. */
-    open?: STFilterPillSegment | null;
+    open?: FilterPillSegment | null;
     /** Small (24 px, read-only lists), medium (28 px, the default, below a search bar) or large (40 px, on a phone). */
     size?: 'small' | 'medium' | 'large';
     /** Auto (as wide as the content) or full (the width of the parent, the value fills the space). */
@@ -116,7 +105,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
     /** A part of the pill was clicked. Open its popover below the clicked element (`event.currentTarget`). */
-    click: [segment: STFilterPillSegment, event: MouseEvent];
+    click: [segment: FilterPillSegment, event: MouseEvent];
     /** The remove button was clicked. */
     remove: [event: MouseEvent];
 }>();
@@ -127,11 +116,11 @@ defineSlots<{
 }>();
 
 const $t = useTranslate();
-const removeLabel = $t('Filter verwijderen');
+const removeLabel = computed(() => props.name ? $t('{filter} verwijderen', { filter: props.name }) : $t('Filter verwijderen'));
 
 const segmentTag = computed(() => props.readonly ? 'span' : 'button');
 
-function segmentAttributes(segment: STFilterPillSegment) {
+function segmentAttributes(segment: FilterPillSegment) {
     if (props.readonly) {
         return {};
     }
@@ -141,7 +130,7 @@ function segmentAttributes(segment: STFilterPillSegment) {
     };
 }
 
-function select(segment: STFilterPillSegment, event: MouseEvent) {
+function select(segment: FilterPillSegment, event: MouseEvent) {
     if (props.readonly) {
         return;
     }
@@ -150,18 +139,23 @@ function select(segment: STFilterPillSegment, event: MouseEvent) {
 
 // Name and value share the free space equally, so a short value stays complete while a long name is truncated.
 // At full width the value also takes the space that is left.
+const showName = computed(() => !!props.name);
+const showOperator = computed(() => !!props.operator && !props.conditions);
+const showValue = computed(() => !!props.value || !!props.conditions);
+const showRemove = computed(() => !props.readonly);
+
 const columns = computed(() => {
     const columns: string[] = [];
-    if (props.name) {
+    if (showName.value) {
         columns.push('minmax(0, max-content)');
     }
-    if (props.operator && !props.conditions) {
+    if (showOperator.value) {
         columns.push('max-content');
     }
-    if (props.value || props.conditions) {
+    if (showValue.value) {
         columns.push(props.width === 'full' ? 'minmax(0, auto)' : 'minmax(0, max-content)');
     }
-    if (!props.readonly) {
+    if (showRemove.value) {
         columns.push('var(--pill-height)');
     }
     return columns.join(' ');
@@ -214,7 +208,6 @@ const fullValue = computed(() => props.conditions ? conditionTokens.value.map(to
     &[data-size='small'] {
         --pill-height: 24px;
         --pill-padding: 7px;
-        --pill-icon-size: 14px;
         border-radius: 5px;
         font-size: 13px;
         line-height: 16px;
@@ -260,7 +253,13 @@ button.segment {
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
 
-    &:hover,
+    // Touch screens keep hover on the last tapped element, which would look like an open part
+    @media (hover: hover) {
+        &:hover {
+            background: $color-background-shade;
+        }
+    }
+
     &[aria-expanded='true'] {
         background: $color-background-shade;
     }

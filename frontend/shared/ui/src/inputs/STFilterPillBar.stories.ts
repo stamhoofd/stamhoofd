@@ -6,7 +6,7 @@ import type { IconVariant } from '../typography/IconVariant.ts';
 import STIcon from '../typography/STIcon.vue';
 import STThumbnail from '../typography/STThumbnail.vue';
 import STThumbnailStack from '../typography/STThumbnailStack.vue';
-import type { STFilterPillCondition } from './STFilterPill.vue';
+import type { FilterPillCondition } from './FilterPill.ts';
 import STFilterPill from './STFilterPill.vue';
 import STFilterPillBar from './STFilterPillBar.vue';
 import STSearchBar from './STSearchBar.vue';
@@ -44,7 +44,7 @@ type Pill = {
     name: string;
     operator?: string;
     value?: string;
-    conditions?: STFilterPillCondition[];
+    conditions?: FilterPillCondition[];
     images?: string[];
     valueIcons?: { name: string; variant: IconVariant }[];
 };

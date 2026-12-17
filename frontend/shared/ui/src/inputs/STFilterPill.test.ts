@@ -40,7 +40,7 @@ test('labels the remove button and hides the icons from assistive technology', (
     const { container } = render(STFilterPill, { props: ageGroup });
     const remove = container.querySelector('.remove-segment')!;
 
-    expect(remove.getAttribute('aria-label')).toBeTruthy();
+    expect(remove.getAttribute('aria-label')).toContain('Leeftijdsgroep');
     expect([...container.querySelectorAll('.icon')].every(icon => icon.getAttribute('aria-hidden') === 'true')).toBe(true);
 });
 
@@ -111,7 +111,7 @@ test('shows the name prefix in gray and keeps the full name in the tooltip', () 
     expect(name.getAttribute('title')).toBe('Medische fiche › Allergieën');
 });
 
-test.each([['small', 24], ['medium', 28], ['large', 40]] as const)('is %s px high in size %s', (size, height) => {
+test.each([['small', 24], ['medium', 28], ['large', 40]] as const)('size %s is %i px high', (size, height) => {
     const { container } = render(STFilterPill, { props: { ...ageGroup, size } });
 
     expect(container.querySelector('.st-filter-pill')!.getBoundingClientRect().height).toBe(height);

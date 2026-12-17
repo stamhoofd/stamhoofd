@@ -6,7 +6,7 @@ import { h } from 'vue';
 import STFilterPill from './STFilterPill.vue';
 import STFilterPillBar from './STFilterPillBar.vue';
 
-function renderBar(count: number, width: number, listeners: { onAdd?: () => void; onClear?: () => void } = {}) {
+function renderBar(count: number, width: number, listeners: { onAdd?: (event: MouseEvent) => void; onClear?: (event: MouseEvent) => void } = {}) {
     return render(() => h('div', { style: `width: ${width}px` }, [
         h(STFilterPillBar, listeners, () => Array.from({ length: count }, (_, index) => h(STFilterPill, {
             icon: 'group',
@@ -27,8 +27,9 @@ function parts(container: HTMLElement) {
 }
 
 test('emits add and clear with the clicked button', () => {
-    const onAdd = vi.fn();
-    const onClear = vi.fn();
+    const targets: (EventTarget | null)[] = [];
+    const onAdd = vi.fn((event: MouseEvent) => targets.push(event.currentTarget));
+    const onClear = vi.fn((event: MouseEvent) => targets.push(event.currentTarget));
     const { container } = renderBar(1, 800, { onAdd, onClear });
     const add = container.querySelector<HTMLElement>('.add-button')!;
     const clear = container.querySelector<HTMLElement>('.clear-button')!;
@@ -39,6 +40,7 @@ test('emits add and clear with the clicked button', () => {
 
     clear.click();
     expect(onClear).toHaveBeenCalledOnce();
+    expect(targets).toEqual([add, clear]);
     expect(add.getAttribute('aria-label')).toBeTruthy();
     expect(clear.textContent!.trim()).toBe('Wissen');
 });
