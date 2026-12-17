@@ -24,7 +24,7 @@ const examples = [
         total: '€ 12,00',
         warning: 'Niet betaald',
         lines: '1× Spaghetti · Vegetarisch',
-        status: { icon: 'clock', variant: 'warning', label: 'In behandeling' },
+        status: { icon: 'clock', variant: 'secondary', label: 'In behandeling' },
         time: 'za 14 dec, 19:30 – 20:00',
         method: 'Ter plaatse',
     },
@@ -83,6 +83,14 @@ const meta = {
                 } else if (label) {
                     await expect(row.queryByText(label)).not.toBeInTheDocument();
                 }
+            }
+        }
+        if (args.gegevens.includes('Status')) {
+            await expect(rows[1]!.querySelector('.clock')).toHaveAttribute('data-variant', 'secondary');
+        }
+        if (args.gegevens.includes('Betaalstatus')) {
+            for (const article of rows.slice(0, 2)) {
+                await expect(article.querySelector('.warning')).toHaveAttribute('data-variant', 'warning');
             }
         }
         await expect(within(rows[2]!).queryByText(/Niet betaald|Nog €/)).not.toBeInTheDocument();
