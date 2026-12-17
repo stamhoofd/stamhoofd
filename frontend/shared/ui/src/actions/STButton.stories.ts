@@ -1,0 +1,154 @@
+import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import STButton from './STButton.vue';
+
+const variants = ['primary', 'secondary', 'destructive', 'outline', 'text'] as const;
+
+const meta = {
+    title: 'Actions/STButton',
+    component: STButton,
+    tags: ['autodocs'],
+    parameters: {
+        layout: 'padded',
+        docs: {
+            description: {
+                component: [
+                    'Renders the existing `.button` markup and classes of `@stamhoofd/scss`, so it looks the same as the buttons in existing views.',
+                    '',
+                    '| Variant | Classes |',
+                    '| --- | --- |',
+                    '| `primary` | `button primary` |',
+                    '| `secondary` | `button secundary` |',
+                    '| `destructive` | `button destructive` |',
+                    '| `outline` | `button secundary overlay` |',
+                    '| `text` | `button text` |',
+                    '| `icon` | `button icon <name>` |',
+                    '',
+                    '`size="small"` adds `small` (text and icon buttons only), `width="full"` adds `full`. While `loading`, the spinner replaces the `LoadingButton` wrapper: it is shown inside the button, so the button keeps its focus and layout.',
+                ].join('\n'),
+            },
+        },
+    },
+    args: {
+        variant: 'primary',
+        size: 'medium',
+        width: 'auto',
+        icon: 'add',
+        disabled: false,
+        loading: false,
+    },
+    argTypes: {
+        variant: { control: 'select', options: [...variants, 'icon'] },
+        size: { control: 'inline-radio', options: ['small', 'medium'] },
+        width: { control: 'inline-radio', options: ['auto', 'full'] },
+    },
+    render: args => ({
+        components: { STButton },
+        setup: () => ({ args }),
+        template: '<STButton v-bind="args" label="Toevoegen">Toevoegen</STButton>',
+    }),
+} satisfies Meta<typeof STButton>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {};
+
+/** Every variant, with and without an icon, enabled, disabled and loading. */
+const overview = {
+    components: { STButton },
+    setup: () => ({ variants }),
+    template: `
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 20px; align-items: center;">
+            <template v-for="variant of variants" :key="variant">
+                <div style="grid-column: 1 / -1; font-weight: 600;">{{ variant }}</div>
+                <div><STButton :variant="variant">Opslaan</STButton></div>
+                <div><STButton :variant="variant" icon="add">Filter</STButton></div>
+                <div><STButton :variant="variant" disabled>Opslaan</STButton></div>
+                <div><STButton :variant="variant" loading>Opslaan</STButton></div>
+            </template>
+            <div style="grid-column: 1 / -1; font-weight: 600;">icon</div>
+            <div><STButton variant="icon" icon="add" label="Filter toevoegen" /></div>
+            <div><STButton variant="icon" icon="trash" label="Verwijderen" /></div>
+            <div><STButton variant="icon" icon="add" label="Filter toevoegen" disabled /></div>
+            <div><STButton variant="icon" icon="add" label="Filter toevoegen" loading /></div>
+        </div>`,
+};
+
+export const Variants: Story = {
+    globals: { viewport: { value: 'desktop', isRotated: false } },
+    render: () => overview,
+};
+
+export const VariantsOnPhone: Story = {
+    name: 'Variants on phone',
+    globals: { viewport: { value: 'phone', isRotated: false } },
+    render: () => overview,
+};
+
+/** Only text and icon buttons have a small size. */
+export const Sizes: Story = {
+    render: () => ({
+        components: { STButton },
+        template: `
+            <div style="display: flex; gap: 30px; align-items: center; flex-wrap: wrap;">
+                <STButton variant="text" icon="add">Medium</STButton>
+                <STButton variant="text" size="small" icon="add">Small</STButton>
+                <STButton variant="icon" icon="add" label="Medium" />
+                <STButton variant="icon" size="small" icon="add" label="Small" />
+            </div>`,
+    }),
+};
+
+export const FullWidth: Story = {
+    render: () => ({
+        components: { STButton },
+        template: `
+            <div style="display: flex; flex-direction: column; gap: 15px; max-width: 270px;">
+                <STButton variant="primary" width="full">Toepassen</STButton>
+                <STButton variant="secondary" width="full">Annuleren</STButton>
+                <STButton variant="destructive" width="full">Verwijderen</STButton>
+            </div>`,
+    }),
+};
+
+export const Link: Story = {
+    render: () => ({
+        components: { STButton },
+        template: `
+            <div style="display: flex; gap: 20px; align-items: center; flex-wrap: wrap;">
+                <STButton variant="primary" href="https://www.stamhoofd.be" target="_blank">Website</STButton>
+                <STButton variant="text" icon="external" href="https://www.stamhoofd.be" target="_blank">Documentatie</STButton>
+                <STButton variant="text" href="https://www.stamhoofd.be" disabled>Uitgeschakeld</STButton>
+            </div>`,
+    }),
+};
+
+export const LongText: Story = {
+    render: () => ({
+        components: { STButton },
+        template: `
+            <div style="display: flex; flex-direction: column; gap: 15px; max-width: 200px;">
+                <STButton variant="primary" icon="add">Een heel lange tekst die niet past</STButton>
+                <STButton variant="text" icon="add">Een heel lange tekst die niet past</STButton>
+            </div>`,
+    }),
+};
+
+/** The buttons of the filter components: add a filter or condition, clear, and apply. */
+export const Filters: Story = {
+    render: () => ({
+        components: { STButton },
+        template: `
+            <div style="display: flex; flex-direction: column; gap: 20px; max-width: 270px;">
+                <div style="display: flex; gap: 15px; align-items: center; justify-content: space-between;">
+                    <STButton variant="icon" icon="add" label="Filter toevoegen" />
+                    <STButton variant="text">Wissen</STButton>
+                </div>
+                <div style="display: flex; gap: 15px; align-items: center;">
+                    <STButton variant="outline" icon="add">Filter</STButton>
+                    <STButton variant="outline" icon="add">Voorwaarde</STButton>
+                </div>
+                <STButton variant="primary" width="full">Toepassen</STButton>
+            </div>`,
+    }),
+};
