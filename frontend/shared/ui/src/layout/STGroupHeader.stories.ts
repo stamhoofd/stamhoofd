@@ -1,6 +1,6 @@
+import STTag from '#typography/STTag.vue';
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
-import STTag from '../typography/STTag.vue';
 import STGroupHeader from './STGroupHeader.vue';
 
 const meta = {

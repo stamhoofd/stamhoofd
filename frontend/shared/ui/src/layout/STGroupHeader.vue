@@ -18,7 +18,7 @@
 </template>
 
 <script setup lang="ts">
-import STIcon from '../typography/STIcon.vue';
+import STIcon from '#typography/STIcon.vue';
 
 defineProps<{
     /** Translated group name. */

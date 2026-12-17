@@ -34,9 +34,16 @@ test('distinguishes loading from a zero count', async () => {
     expect(screen.container.textContent).toContain('0');
 });
 
-test('keeps the count inside a narrow grid cell with a long label', () => {
+test('keeps the count inside a narrow grid cell with a long label', async () => {
     const { container } = render(STGroupHeader, { props: { expanded: true, label: 'Een lange groepsnaam die nooit helemaal kan passen', count: '1.234.567' } });
     container.style.display = 'grid';
     container.style.width = '240px';
+    const count = page.getByText('1.234.567');
+    await expect.element(count).toBeVisible();
+    const element = count.element();
+    const header = page.getByRole('button').element().getBoundingClientRect();
+    expect(element.getBoundingClientRect().left).toBeGreaterThanOrEqual(header.left);
+    expect(element.getBoundingClientRect().right).toBeLessThanOrEqual(header.right);
+    expect(element.scrollWidth).toBe(element.clientWidth);
     expect(container.scrollWidth).toBe(240);
 });
