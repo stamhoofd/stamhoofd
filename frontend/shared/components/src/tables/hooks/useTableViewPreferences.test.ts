@@ -221,3 +221,12 @@ test('list visibility does not reorder the row layout', async () => {
     view.setListColumns([hidden, status]);
     expect(view.listColumns.value).toEqual([status, hidden]);
 });
+
+test('desktop without a list slot ignores list mode without saving it', async () => {
+    const view = useTestTableView(false);
+    view.flags.push(flag);
+    await flushPromises();
+    view.setMode('list');
+    expect(view.mode.value).toBe('columns');
+    expect(await Storage.keyValue.getItem(keys[0])).toBeNull();
+});
