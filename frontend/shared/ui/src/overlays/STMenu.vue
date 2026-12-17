@@ -1,9 +1,7 @@
 <template>
     <div class="st-menu" @keydown="onKeydown">
         <header v-if="title" class="header" :data-plain="!showBack && !icon ? '' : undefined">
-            <button v-if="showBack" type="button" class="back" :aria-label="backLabel" @click="pop()">
-                <STIcon name="arrow-back" size="small" />
-            </button>
+            <STButton v-if="showBack" variant="icon" icon="arrow-back" size="small" :label="backLabel" @click="pop()" />
             <span v-else-if="icon" class="header-icon">
                 <STIcon :name="icon" size="small" />
             </span>
@@ -35,9 +33,9 @@
         </div>
 
         <div v-if="submitLabel" class="footer">
-            <button type="button" class="button primary full" @click="emit('submit')">
+            <STButton variant="primary" width="full" @click="emit('submit')">
                 {{ submitLabel }}
-            </button>
+            </STButton>
         </div>
     </div>
 </template>
@@ -46,6 +44,7 @@
 import { useCanPop, usePop } from '@stamhoofd/browser-navigation';
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
 import { computed, nextTick, onMounted, ref, useId, useTemplateRef } from 'vue';
+import STButton from '../actions/STButton.vue';
 import STIcon from '../typography/STIcon.vue';
 import type { MenuFieldRegistration, MenuItemRegistration } from './useMenu.ts';
 import { provideMenu } from './useMenu.ts';
@@ -295,7 +294,6 @@ function onKeydown(event: KeyboardEvent) {
             padding-left: 14px;
         }
 
-        > .back,
         > .header-icon {
             display: flex;
             flex: none;
@@ -303,20 +301,7 @@ function onKeydown(event: KeyboardEvent) {
             justify-content: center;
             width: 24px;
             height: 24px;
-            padding: 0;
-            border: 0;
-            border-radius: 6px;
-            background: none;
             color: $color-dark;
-        }
-
-        > .back {
-            cursor: pointer;
-            touch-action: manipulation;
-
-            &:hover {
-                background: $color-background-shade-darker;
-            }
         }
 
         > .title {
