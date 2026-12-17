@@ -50,13 +50,33 @@ const label = useTemplateRef<HTMLLabelElement>('label');
 const hasLabelText = ref(!!slots.default);
 let observer: MutationObserver | undefined;
 
+function containsLabelText(element: HTMLElement) {
+    if (!element.textContent?.trim()) {
+        return false;
+    }
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+        const node = walker.currentNode;
+        const parent = node.parentElement;
+        if (!parent || !node.textContent?.trim() || parent.closest('[aria-hidden="true"]')) {
+            continue;
+        }
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        if (range.getClientRects().length && getComputedStyle(parent).visibility === 'visible') {
+            return true;
+        }
+    }
+    return false;
+}
+
 onMounted(() => {
     const outer = label.value?.parentElement?.closest('label') ?? label.value;
     if (!outer) {
         return;
     }
     const updateLabel = () => {
-        hasLabelText.value = !!outer.textContent?.trim() && !!outer.innerText.trim();
+        hasLabelText.value = containsLabelText(outer);
     };
     updateLabel();
     observer = new MutationObserver(updateLabel);
@@ -64,7 +84,7 @@ onMounted(() => {
         childList: true,
         characterData: true,
         subtree: true,
-        attributeFilter: ['class', 'style', 'hidden'],
+        attributeFilter: ['class', 'style', 'hidden', 'aria-hidden'],
     });
 });
 

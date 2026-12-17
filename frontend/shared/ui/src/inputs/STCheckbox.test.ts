@@ -194,3 +194,16 @@ test('falls back to a name when the slot label is hidden', async () => {
     visible.value = false;
     await expect.element(screen.getByRole('checkbox', { name: 'Selecteer' })).toBeInTheDocument();
 });
+
+test('ignores decorative text when the slot is hidden from assistive technology', async () => {
+    const hidden = ref(true);
+    const screen = render(() => h(STCheckbox, {}, () => h('span', {
+        'aria-hidden': hidden.value,
+    }, [h('span', 'Naam')])));
+    await nextTick();
+    expect(screen.getByRole('checkbox', { name: 'Selecteer' }).query()).not.toBeNull();
+    hidden.value = false;
+    await expect.element(screen.getByRole('checkbox', { name: 'Naam' })).toBeInTheDocument();
+    hidden.value = true;
+    await expect.element(screen.getByRole('checkbox', { name: 'Selecteer' })).toBeInTheDocument();
+});

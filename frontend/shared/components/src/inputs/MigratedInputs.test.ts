@@ -408,6 +408,8 @@ test('WYSIWYGTextInput initializes from RichText and tears down cleanly', async 
 });
 
 test('legacy checkbox previews leave button focus intact and regular labels still toggle', async () => {
+    const menuAction = vi.fn();
+    const menuUpdate = vi.fn();
     const rowAction = vi.fn();
     const update = vi.fn();
     const screen = render(() => h('div', [
@@ -418,7 +420,10 @@ test('legacy checkbox previews leave button focus intact and regular labels stil
                 'onClick': (event: MouseEvent) => event.stopPropagation(),
             }),
         ]),
-        h('button', [h(Checkbox, { onlyLine: true }), 'Volgende']),
+        h('button', { onClick: menuAction }, [
+            h(Checkbox, { 'onlyLine': true, 'modelValue': true, 'onUpdate:modelValue': menuUpdate }),
+            'Volgende',
+        ]),
     ]));
     const [row, next] = screen.container.querySelectorAll('button');
     row.focus();
@@ -428,4 +433,9 @@ test('legacy checkbox previews leave button focus intact and regular labels stil
     await userEvent.click(row.querySelector('label')!);
     expect(update).toHaveBeenCalledWith(false);
     expect(rowAction).not.toHaveBeenCalled();
+
+    // Click through the decorative mark at its actual position.
+    await userEvent.click(next.querySelector('svg')!, { force: true });
+    expect(menuAction).toHaveBeenCalledTimes(1);
+    expect(menuUpdate).not.toHaveBeenCalled();
 });
