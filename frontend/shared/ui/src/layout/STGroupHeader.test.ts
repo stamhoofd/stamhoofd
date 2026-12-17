@@ -1,3 +1,4 @@
+import '@stamhoofd/scss/base/dark-modus.scss';
 import '@stamhoofd/scss/base/fonts.scss';
 import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
@@ -109,11 +110,28 @@ test.each([[390, 30], [550, 30], [551, 42], [768, 42], [1280, 42]])('aligns the 
     }
 });
 
-test.each([undefined, 'primary', 'secondary', 'tertiary', 'success', 'error'] as const)('uses the translucent theme overlay for a loading count on %s', (variant) => {
-    const { container } = render(STGroupHeader, { props: { label: 'Afhalen', count: null, variant } });
-    const skeleton = container.querySelector('[aria-busy]')!;
-    for (const overlay of ['rgba(0, 0, 0, 0.1)', 'rgba(255, 255, 255, 0.05)']) {
-        container.style.setProperty('--color-overlay-shadow', overlay);
-        expect(getComputedStyle(skeleton).backgroundColor).toBe(overlay);
+test.each([
+    ['light', 'rgba(0, 0, 0, 0.1)'],
+    ['dark', 'rgba(255, 255, 255, 0.05)'],
+])('tints loading counts on every group background in the %s theme', async (theme, overlay) => {
+    const original = document.body.className;
+    try {
+        document.body.classList.remove('light', 'dark');
+        document.body.classList.add(theme);
+        const props: InstanceType<typeof STGroupHeader>['$props'] = { label: 'Afhalen', count: null };
+        const screen = render(STGroupHeader, { props });
+        const header = page.getByRole('heading').element();
+        const skeleton = header.querySelector('[aria-busy]')!;
+        const backgrounds = new Set<string>();
+        for (const variant of [undefined, 'primary', 'secondary', 'tertiary', 'success', 'error'] as const) {
+            await screen.rerender({ ...props, variant });
+            const background = getComputedStyle(header).backgroundColor;
+            expect(background).not.toBe('rgba(0, 0, 0, 0)');
+            expect(backgrounds.has(background)).toBe(false);
+            backgrounds.add(background);
+            expect(getComputedStyle(skeleton).backgroundColor).toBe(overlay);
+        }
+    } finally {
+        document.body.className = original;
     }
 });
