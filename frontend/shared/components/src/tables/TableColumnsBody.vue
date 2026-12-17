@@ -19,7 +19,6 @@
                             />
                         </button>
                         <span v-if="index < columns.length - 1" class="drag-handle-container"><span class="drag-handle" @mousedown="(event) => handleDragStart(event, column)" @touchstart="(event) => handleDragStart(event, column)" /></span>
-                        <button v-else-if="canCollapse" v-tooltip="$t(`%je`)" type="button" class="button light-gray icon collapse-left" @click="collapse" />
                     </div>
                 </div>
             </div>
@@ -214,7 +213,6 @@ function handleDragStart(event: MouseEvent | TouchEvent, column: Column<any, any
 const horizontalPadding = ref(40);
 const tableElement = ref(null) as Ref<HTMLElement | null>;
 const tableBody = ref(null) as Ref<HTMLElement | null>;
-const canCollapse = ref(false);
 
 const selectionColumnWidth = computed(() => {
     return showSelection.value ? (wrapColumns.value ? 40 : 50) : 0;
@@ -412,14 +410,7 @@ function onResize() {
     // Force padding update
     updatePadding();
 
-    /* if (canCollapse.value) {
-        // Keep existing width
-        updateCanCollapse();
-    }
-    else { */
-    // shrink or grow width
     updateColumnWidth();
-    // }
     updateVisibleRows();
 }
 
@@ -489,26 +480,14 @@ async function loadColumnConfiguration() {
 watch(columns, () => {
     updateVisibleRows();
 
-    if (canCollapse.value) {
-        // Update width of new columns, without adjusting the width of any column
-        fixColumnWidths(columns.value);
-        updateCanCollapse();
-
-        if (!canCollapse.value) {
-            // Redistribute
-            updateColumnWidth();
-        }
-    } else {
-        updateColumnWidth();
-    }
+    updateColumnWidth();
     saveColumnConfiguration();
 });
 
 function saveColumnConfiguration() {
     const configuration = ColumnConfiguration.create({
-        // We also need to saveh  te prefix column
+        // Include the prefix column even when it is rendered separately on mobile.
         columns: [...columns.value, ...(showPrefix.value ? [props.prefixColumn!] : [])].map(c => EnabledColumnConfiguration.create({ id: c.id, width: c.width ?? 0 })),
-        canCollapse: canCollapse.value,
         sortColumnId: sortBy.value.id,
         sortDirection: sortDirection.value,
     });
@@ -807,30 +786,6 @@ function updateColumnWidth(afterColumn: Column<any, any> | null = null, strategy
             }
         }
     }
-
-    updateCanCollapse();
-}
-
-function updateCanCollapse() {
-    /* updatePaddingIfNeeded();
-
-    if (wrapColumns.value) {
-        return;
-    }
-    if (!tableElement.value) {
-        return;
-    }
-    const n = canCollapse.value;
-    canCollapse.value = Math.floor(totalWidth.value) > Math.floor(tableElement.value.clientWidth);
-
-    if (n !== canCollapse.value) {
-        saveColumnConfiguration();
-    } */
-}
-
-function collapse() {
-    updateColumnWidth(null, 'grow');
-    saveColumnConfiguration();
 }
 
 const totalRenderWidth = computed(() => {
