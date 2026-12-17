@@ -1,4 +1,4 @@
-import STIconButton from '#actions/STIconButton.vue';
+import STButton from '#actions/STButton.vue';
 import STSearchBar from '#inputs/STSearchBar.vue';
 import STContextMenu from '#overlays/STContextMenu.vue';
 import STListItemDetail from '#typography/STListItemDetail.vue';
@@ -42,7 +42,7 @@ const meta = {
     args: { grouped: true, initialSelection: false },
     argTypes: { initialSelection: { control: false } },
     render: args => ({
-        components: { STView, STTitle, STIconButton, STSearchBar, STGroupHeader, STSelectableListItem, STListItemSummary, STListItemDetail, STTag, STContextMenu },
+        components: { STView, STTitle, STButton, STSearchBar, STGroupHeader, STSelectableListItem, STListItemSummary, STListItemDetail, STTag, STContextMenu },
         setup() {
             const groups = [
                 { label: 'Nieuw', icon: 'new', variant: 'primary', rows: rows.slice(0, 3) },
@@ -95,7 +95,7 @@ const meta = {
         template: `
             <STView width="full" disable-pop disable-dismiss>
                 <template #navigation-right>
-                    <STIconButton icon="more" label="Meer acties" class="navigation" @click="$refs.selection.open($event)" />
+                    <STButton variant="icon" icon="more" label="Meer acties" class="navigation" @click="$refs.selection.open($event)" />
                 </template>
                 <template #title>
                     <STTitle>Bestellingen<template #suffix>{{ visible.length }}</template></STTitle>

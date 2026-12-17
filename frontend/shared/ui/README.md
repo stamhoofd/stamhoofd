@@ -201,7 +201,7 @@ inside the same inset as STGroupHeader. Pass non-interactive content through the
 Bind `v-model:selected`, handle `range` in the parent and pass `contextual` until the menu closes.
 The row emits the original click and contextmenu events. Prevent the native menu when replacing it.
 
-Use `actions/STIconButton.vue` for a labelled icon-only action. Call `open(event)` on
+Use `actions/STButton.vue` with `variant="icon"` for a labelled icon-only action. Call `open(event)` on
 `overlays/STContextMenu.vue` from that button or a contextmenu listener. Supply an accessible
 label and actions with stable IDs, translated labels and icons. Handle `select` by ID.
 Set the row’s actions before calling `open(event)`. Only highlight rows with actions and clear

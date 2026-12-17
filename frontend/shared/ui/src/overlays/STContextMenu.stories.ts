@@ -1,4 +1,4 @@
-import STIconButton from '#actions/STIconButton.vue';
+import STButton from '#actions/STButton.vue';
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import STContextMenu from './STContextMenu.vue';
 
@@ -14,10 +14,10 @@ const meta = {
         ],
     },
     render: args => ({
-        components: { STIconButton, STContextMenu },
+        components: { STButton, STContextMenu },
         setup: () => ({ args }),
         template: `
-            <STIconButton icon="more" :label="args.label" @click="$refs.menu.open($event)" />
+            <STButton variant="icon" icon="more" :label="args.label" @click="$refs.menu.open($event)" />
             <STContextMenu ref="menu" v-bind="args" />
         `,
     }),
