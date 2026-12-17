@@ -122,8 +122,15 @@ describe('PropertyFilterPills', () => {
     });
 
     test('shows nothing when it is always asked and required', () => {
-        const container = renderPills(new PropertyFilter(null, {}));
+        for (const enabledWhen of [null, {}]) {
+            const container = renderPills(new PropertyFilter(enabledWhen, {}));
+            expect(container.querySelector('[data-testid="property-filter-pills"]')).toBeNull();
+        }
+    });
 
-        expect(container.querySelector('[data-testid="property-filter-pills"]')).toBeNull();
+    test('shows only “Optioneel” when an empty filter decides when it is asked', () => {
+        const container = renderPills(new PropertyFilter({}, null));
+
+        expect(line(container)).toEqual([$t('%14p')]);
     });
 });

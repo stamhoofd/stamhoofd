@@ -22,7 +22,7 @@
             <button class="button icon more small gray" type="button" @click="showCategoryMenu($event, c)" />
         </template>
 
-        <div v-if="c.filter && !c.filter.isAlwaysEnabledAndRequired" class="info-box small selectable with-icon" @click="editCategory(c)">
+        <div v-if="c.filter && !isAlwaysAskedAndRequired(c.filter)" class="info-box small selectable with-icon" @click="editCategory(c)">
             <PropertyFilterPills :filter="c.filter" :builder="filterBuilder" />
             <button type="button" class="button icon edit" />
         </div>
@@ -54,6 +54,7 @@ import { RecordCategory } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
 import { computed } from 'vue';
 import PropertyFilterPills from '../../filters/components/PropertyFilterPills.vue';
+import { isAlwaysAskedAndRequired } from '../../filters/UIFilterPillData';
 import STInputBox from '../../inputs/STInputBox.vue';
 import EmptyStateCard from '../../layout/EmptyStateCard.vue';
 import STList from '../../layout/STList.vue';

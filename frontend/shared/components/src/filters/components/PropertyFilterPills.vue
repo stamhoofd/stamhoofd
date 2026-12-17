@@ -1,5 +1,5 @@
 <template>
-    <STFilterPillBar v-if="enabledPills.length || requiredPills.length || optional || customized" readonly data-testid="property-filter-pills">
+    <STFilterPillBar v-if="!isAlwaysAskedAndRequired(filter) || customized" readonly data-testid="property-filter-pills">
         <template v-if="enabledPills.length">
             <STListItemDetail :label="enabledLabel" />
             <UIFilterPill v-for="(pill, index) in enabledPills" :key="'enabled-' + index" :pill="pill" size="small" readonly />
@@ -9,7 +9,7 @@
             <UIFilterPill v-for="(pill, index) in requiredPills" :key="'required-' + index" :pill="pill" size="small" readonly />
         </template>
         <STTag v-if="optional" icon="help" :label="optionalLabel" />
-        <STTag v-if="customized" icon="edit" variant="primary" :label="customizedLabel" />
+        <STTag v-if="customized" icon="edit" :label="customizedLabel" />
     </STFilterPillBar>
 </template>
 
@@ -22,7 +22,7 @@ import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
 import { computed } from 'vue';
 import type { UIFilterBuilder } from '../UIFilter';
-import { getUIFilterPills } from '../UIFilterPillData';
+import { getUIFilterPills, isAlwaysAskedAndRequired } from '../UIFilterPillData';
 import UIFilterPill from './UIFilterPill.vue';
 
 /**

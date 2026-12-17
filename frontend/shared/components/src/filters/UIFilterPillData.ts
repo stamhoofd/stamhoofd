@@ -1,4 +1,5 @@
-import type { StamhoofdFilter } from '@stamhoofd/structures';
+import type { PropertyFilter, StamhoofdFilter } from '@stamhoofd/structures';
+import { isEmptyFilter } from '@stamhoofd/structures';
 import type { FilterPillCondition } from '@stamhoofd/ui/inputs/FilterPill.ts';
 import type { FilterOptionVisual } from './FilterOptionVisual';
 import { GroupUIFilter, GroupUIFilterMode } from './GroupUIFilter';
@@ -39,6 +40,13 @@ export function getUIFilterPills(filter: StamhoofdFilter, builder: UIFilterBuild
         return flattened.filters.map(getUIFilterPill);
     }
     return [getUIFilterPill(flattened)];
+}
+
+/**
+ * Whether a question or questionnaire is always asked and always required: then it has no conditions to show.
+ */
+export function isAlwaysAskedAndRequired(filter: PropertyFilter) {
+    return (filter.enabledWhen === null || isEmptyFilter(filter.enabledWhen)) && filter.requiredWhen !== null && isEmptyFilter(filter.requiredWhen);
 }
 
 export function getUIFilterPill(filter: UIFilter): UIFilterPillData {

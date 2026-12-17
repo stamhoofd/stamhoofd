@@ -67,14 +67,13 @@ import { PatchMap } from '@stamhoofd/common-encoding';
 import { usePresent } from '@stamhoofd/browser-navigation';
 
 import PropertyFilterPills from '#filters/components/PropertyFilterPills.vue';
-import { propertyFilterToString } from '#filters/UIFilter.ts';
 import { useFinancialSupportSettings } from '#groups/hooks/useFinancialSupportSettings.ts';
 import { useEmitPatch } from '#hooks/useEmitPatch.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { MemberPropertyWithFilter, Organization, OrganizationRecordsConfiguration, PatchAnswers, RecordCategory } from '@stamhoofd/structures';
-import { BooleanStatus, MemberDetails, MemberWithRegistrationsBlob, PlatformFamily, PlatformMember, PropertyFilter } from '@stamhoofd/structures';
+import { BooleanStatus, isEqualFilter, MemberDetails, MemberWithRegistrationsBlob, PlatformFamily, PlatformMember, PropertyFilter } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
 import { getMemberFilterBuildersForInheritedRecords } from '../../filters/filter-builders/members';
 
@@ -265,7 +264,7 @@ function buildBooleanPropertyRefs(property: 'taxCertificates', title: string, de
 }
 
 function isCustomized(configuration: PropertyFilter, parentConfiguration: PropertyFilter | null) {
-    return !!parentConfiguration && propertyFilterToString(parentConfiguration, filterBuilder) !== propertyFilterToString(configuration, filterBuilder);
+    return !!parentConfiguration && (!isEqualFilter(parentConfiguration.enabledWhen, configuration.enabledWhen) || !isEqualFilter(parentConfiguration.requiredWhen, configuration.requiredWhen));
 }
 
 function getFilterConfiguration(property: MemberPropertyWithFilter): PropertyFilter | null {

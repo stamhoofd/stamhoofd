@@ -7,6 +7,8 @@
         :value="pill.value"
         :conditions="pill.conditions"
         :connector="pill.connector"
+        :size="size"
+        :readonly="readonly"
     >
         <template v-if="pill.visuals.length" #value-prefix>
             <STThumbnailStack v-if="pill.visuals.every(visual => visual.image)" size="small">
@@ -26,9 +28,14 @@ import type { UIFilterPillData } from '../UIFilterPillData';
 import FilterOptionIcon from './FilterOptionIcon.vue';
 
 /**
- * An STFilterPill for one filter. Other props (size, readonly, open) and the click and remove events go to the STFilterPill.
+ * An STFilterPill for one filter. Other attributes (open) and the click and remove events go to the STFilterPill.
  */
-defineProps<{
+withDefaults(defineProps<{
     pill: UIFilterPillData;
-}>();
+    size?: 'small' | 'medium' | 'large';
+    readonly?: boolean;
+}>(), {
+    size: 'medium',
+    readonly: false,
+});
 </script>
