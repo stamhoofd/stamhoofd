@@ -108,7 +108,7 @@ const meta = {
                     <template v-if="!args.grouped || expanded[group.index]">
                         <STSelectableListItem v-for="row in group.rows" :key="row.number"
                             :label="'Acties voor ' + row.name" :selection-label="'Selecteer ' + row.name"
-                            :tooltip="row.name + ' ' + row.number" :selected="selected.has(row)" :contextual="context === row.number"
+                            :tooltip="row.name + ' ' + row.number + ' · ' + row.method" :selected="selected.has(row)" :contextual="context === row.number"
                             @update:selected="toggle(row)" @range="toggle(row, true)"
                             @click="$event.shiftKey ? toggle(row, true) : ($refs.rowMenu.open($event), context = row.number)"
                             @contextmenu.prevent="$refs.rowMenu.open($event); context = row.number">
@@ -145,6 +145,8 @@ export const Interaction: Story = {
     play: async ({ canvasElement }) => {
         const canvas = within(canvasElement);
         const menus = within(canvasElement.ownerDocument.body);
+        const delivery = canvas.getByRole('button', { name: /Acties voor Sofie/ });
+        await expect(delivery).toHaveAttribute('title', 'Sofie Maes #1044 · Levering · Kerkstraat 12, 9000 Gent');
         const boxes = canvas.getAllByRole('checkbox');
         await userEvent.click(boxes[1]!);
         await fireEvent.click(boxes[3]!, { shiftKey: true });
