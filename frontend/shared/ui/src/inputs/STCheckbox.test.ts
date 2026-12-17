@@ -75,3 +75,9 @@ test('leaves keyboard interaction to the owning button for selection indicators'
     expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'Selecteer rij' }).element());
     expect(screen.getByRole('checkbox').all()).toHaveLength(1);
 });
+
+test('keeps the fallback name inside an empty row label', async () => {
+    const screen = render(() => h('label', [h(STCheckbox)]));
+    await nextTick();
+    expect(screen.getByRole('checkbox', { name: 'Selecteer' }).query()).not.toBeNull();
+});

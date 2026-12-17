@@ -7,7 +7,7 @@
                 :disabled="disabled"
                 :tabindex="manual ? -1 : undefined"
                 :indeterminate.prop="indeterminate"
-                :aria-label="ariaLabel || (hasDefaultSlot || hasOuterLabel ? undefined : name || defaultLabel)"
+                :aria-label="ariaLabel || (hasDefaultSlot || hasOuterLabelText ? undefined : name || defaultLabel)"
                 @change="handleChange"
             >
             <div>
@@ -63,7 +63,7 @@ const slots = defineSlots<{
     default?(): unknown;
 }>();
 const label = useTemplateRef<HTMLLabelElement>('label');
-const hasOuterLabel = computed(() => !!label.value?.parentElement?.closest('label'));
+const hasOuterLabelText = computed(() => !!label.value?.parentElement?.closest('label')?.textContent?.trim());
 const hasDefaultSlot = computed(() => !!slots.default);
 
 async function handleChange(event: Event) {
