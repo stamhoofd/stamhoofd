@@ -3,6 +3,8 @@ import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { page, userEvent } from 'vitest/browser';
 import 'virtual:vite-svg-2-webfont.css';
+import STErrorsDefault from '#errors/STErrorsDefault.vue';
+import STNavigationBar from '#navigation/STNavigationBar.vue';
 import TestAppWithModalStackComponent from '../helpers/TestAppWithModalStackComponent.vue';
 import type { ComponentCustomProperties } from 'vue';
 import { nextTick, reactive } from 'vue';
@@ -26,6 +28,7 @@ async function mount(width: number, props: PreviewOptions = {}) {
     render(TestAppWithModalStackComponent, {
         props: { root },
         global: {
+            components: { STErrorsDefault, STNavigationBar },
             config: {
                 globalProperties: {
                     $t,
@@ -54,13 +57,19 @@ for (const width of [1280, 390]) {
         await page.getByTestId('display').click();
         await expect.element(page.getByText('Groeperen op')).toBeVisible();
         await capture('display');
-        const sheet = document.querySelector<HTMLElement>('.positionable-sheet main')!;
+        const sheet = document.querySelector<HTMLElement>('[data-testid="display-sheet"]')!;
         sheet.scrollTop = sheet.scrollHeight;
         await capture('fields');
         if (width > 600) {
             sheet.scrollTop = 0;
             await userEvent.click(sheet.querySelector<HTMLElement>('.segmented-control .item')!);
             await capture('columns');
+            const heads = () => document.querySelectorAll('.table-head .columns > div').length;
+            expect(heads()).toBe(9);
+            await userEvent.click(sheet.querySelector<HTMLElement>('.checkbox')!);
+            expect(heads()).toBe(8);
+            await userEvent.click(sheet.querySelectorAll<HTMLElement>('.segmented-control .item')[1]);
+            expect(document.querySelector('.heading')?.textContent).toContain('#184');
         }
     });
 
@@ -91,7 +100,7 @@ for (const width of [1280, 390]) {
         await expect.element(page.getByText('Alles selecteren')).toBeVisible();
         await capture('actions');
         await page.getByText('Alles selecteren').click();
-        expect(document.querySelectorAll('.preview-row.selected')).toHaveLength(6);
+        await expect.poll(() => document.querySelectorAll('.preview-row.selected').length).toBe(6);
     });
 
     test(`Selecteren op ${width}px`, async () => {
@@ -119,6 +128,12 @@ test('Huidige mobiele tabel', async () => {
 test('Automatische mobiele rij', async () => {
     await mount(390, { automatic: true });
     await capture('automatic');
+    await page.getByTestId('display').click();
+    await expect.element(page.getByTestId('display-sheet')).toBeVisible();
+    await userEvent.click(document.querySelector<HTMLElement>('[data-testid="display-sheet"] .checkbox')!);
+    await page.getByTestId('close-button').first().click();
+    await expect.element(page.getByTestId('display')).toBeVisible();
+    expect(document.querySelector('.automatic')?.textContent).not.toContain('Nieuw');
 });
 
 test('Groeperen op methode zonder statusicoon', async () => {
@@ -128,7 +143,15 @@ test('Groeperen op methode zonder statusicoon', async () => {
 
 test('Grote aantallen', async () => {
     await mount(1280, { grouped: true, counts: [12483, 1382, 341, 8702, 4] });
+    await expect.element(page.getByText('22.912')).toBeVisible();
     await capture('counts');
+});
+
+test('Omgekeerde groepen houden hun eigen aantal', async () => {
+    await mount(1280, { grouped: true, reverse: true, counts: [12483, 1382, 341, 8702, 4] });
+    const first = document.querySelector('.group-heading')!;
+    expect(first.textContent).toContain('Geannuleerd');
+    expect(first.querySelector('.count')?.textContent).toBe('4');
 });
 
 test('Rijhoogte boven en in beeld, terugscrollen, venster aanpassen en einde', async () => {
@@ -140,31 +163,44 @@ test('Rijhoogte boven en in beeld, terugscrollen, venster aanpassen en einde', a
     const top = () => anchor.getBoundingClientRect().top;
     main.scrollTop += top() - 52;
     const start = top();
+    expect(start).toBeGreaterThan(0);
+    expect(start).toBeLessThan(60);
+    const before = rows[2].offsetHeight;
     await capture('above-before');
     data[2].note = 'Aanbellen aan de zijdeur. De bel aan de voordeur is stuk.';
     await nextTick();
-    main.scrollTop += top() - start;
-    await capture('above-after');
+    await nextTick();
+    expect(rows[2].offsetHeight).toBeGreaterThan(before);
     expect(Math.abs(top() - start)).toBeLessThan(1);
+    await capture('above-after');
 
     await capture('return-before');
+    const estimated = rows[5].offsetHeight;
     data[5].items = ['2 × Vegetarische lasagne', '1 × Tiramisu', '1 × Water'];
     await nextTick();
-    main.scrollTop += top() - start - 30;
+    await nextTick();
+    expect(rows[5].offsetHeight).toBeGreaterThan(estimated);
+    expect(Math.abs(top() - start)).toBeLessThan(1);
+    main.scrollTop -= 30;
     await capture('return-after');
     expect(Math.abs(top() - start - 30)).toBeLessThan(1);
 
     main.scrollTop += 30;
     await capture('resize-before');
+    const wide = anchor.offsetHeight;
     await page.viewport(390, 720);
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(anchor.offsetHeight).toBeGreaterThan(wide);
+    // Stage the narrow frame at the same order. No production resize algorithm runs here.
     main.scrollTop += top() - start;
     await capture('resize-after');
-    expect(Math.abs(top() - start)).toBeLessThan(1);
 
     await capture('inside-before');
+    const inside = rows[7].offsetHeight;
     data[7].note = 'Kan je de bestelling bij de buren afgeven als er niemand thuis is?';
     await nextTick();
+    await nextTick();
+    expect(rows[7].offsetHeight).toBeGreaterThan(inside);
     await capture('inside-after');
     expect(Math.abs(top() - start)).toBeLessThan(1);
 

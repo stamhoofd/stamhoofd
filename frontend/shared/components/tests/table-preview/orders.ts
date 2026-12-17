@@ -38,6 +38,8 @@ export const fields = [
     { key: 'place', title: $t('Methode') },
 ] as const;
 
+export const automaticFields = fields.filter(field => ['status', 'time', 'place'].includes(field.key));
+
 export type Visibility = Record<typeof fields[number]['key'], boolean>;
 
 export type Settings = {
@@ -55,6 +57,7 @@ export type PreviewOptions = {
     automatic?: boolean;
     loading?: boolean;
     grouped?: boolean;
+    reverse?: boolean;
     neutral?: boolean;
     counts?: number[];
     data?: PreviewOrder[];

@@ -1,7 +1,7 @@
 <template>
     <div class="st-view">
         <STNavigationBar :title="$t('Weergave')" />
-        <main>
+        <main data-testid="display-sheet">
             <h1>{{ $t('Weergave') }}</h1>
             <SegmentedControl v-if="!mobile" v-model="settings.layout" :items="['columns', 'list']" :labels="[$t('Kolommen'), $t('Lijst')]" />
             <div class="split-inputs">
@@ -35,7 +35,7 @@
             </div>
             <h2>{{ $t('Zichtbare gegevens') }}</h2>
             <STList>
-                <STListItem v-for="field of fields" :key="field.key" element-name="label" :selectable="true">
+                <STListItem v-for="field of automatic ? automaticFields : fields" :key="field.key" element-name="label" :selectable="true">
                     <template #left>
                         <Checkbox v-model="settings[settings.layout][field.key]" />
                     </template>
@@ -54,8 +54,8 @@ import STInputBox from '#inputs/STInputBox.vue';
 import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
-import { fields } from './orders';
+import { automaticFields, fields } from './orders';
 import type { Settings } from './orders';
 
-defineProps<{ settings: Settings, mobile: boolean }>();
+defineProps<{ settings: Settings, mobile: boolean, automatic: boolean }>();
 </script>

@@ -27,7 +27,7 @@
                         <div v-if="loading" class="skeleton">
                             <span v-for="width of [160, 220, 100]" :key="width" class="placeholder-skeleton" :style="{width: width+'px'}" />
                         </div>
-                        <TableDefaultListRow v-else-if="automatic" :columns="columns" :order="order" />
+                        <TableDefaultListRow v-else-if="automatic" :columns="automaticColumns" :order="order" />
                         <OrderListRow v-else :order="order" :show="settings.list" />
                     </div>
                 </template>
@@ -44,18 +44,19 @@ import Checkbox from '#inputs/Checkbox.vue';
 import { Column } from '#tables/classes/Column.ts';
 import { useTableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
 import ModernTableView from '#tables/ModernTableView.vue';
+import { Formatter } from '@stamhoofd/utility';
 import { FilterWrapperMarker, OrderStatusHelper } from '@stamhoofd/structures';
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue';
 import TableDefaultListRow from './TableDefaultListRow.vue';
 import OrderListRow from './OrderListRow.vue';
-import { orders, statuses } from './orders';
+import { automaticFields, fields, orders, statuses } from './orders';
 import type { PreviewOptions, PreviewOrder, Settings, Visibility } from './orders';
 
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
-import DisplaySheet from './DisplaySheet.vue';
+import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import GroupHeading from './GroupHeading.vue';
 
 const props = defineProps<PreviewOptions>();
@@ -63,7 +64,7 @@ const all: Visibility = { id: true, due: true, amount: true, items: true, note: 
 const settings = reactive<Settings>({
     layout: 'list',
     group: props.neutral ? 'place' : props.grouped ? 'status' : '',
-    reverse: false,
+    reverse: props.reverse,
     sort: 'id',
     ascending: false,
     columns: { ...all },
@@ -71,12 +72,26 @@ const settings = reactive<Settings>({
 });
 const width = useDeviceWidth();
 const listing = computed(() => !props.original && (width.value < 600 || settings.layout === 'list'));
-const collapsed = ref<Record<string, boolean>>({});
+const collapsed = ref<Record<string, boolean>>(Object.fromEntries(statuses.map(status => [status.name, !!props.counts])));
+
+// Keep the first fully visible example anchored while the fixture changes above it.
+watch(() => props.data, async () => {
+    const main = toolbar.value?.closest('main');
+    if (!main?.scrollTop) {
+        return;
+    }
+    const anchor = Array.from(main.querySelectorAll('.preview-row')).find(row => row.getBoundingClientRect().top >= main.getBoundingClientRect().top);
+    if (anchor) {
+        const y = anchor.getBoundingClientRect().top;
+        await nextTick();
+        main.scrollTop += anchor.getBoundingClientRect().top - y;
+    }
+}, { deep: true });
 const { presentPositionableSheet } = usePositionableSheet();
 async function display(event: MouseEvent) {
     await presentPositionableSheet(event, {
         components: [new ComponentWithProperties(NavigationController, {
-            root: new ComponentWithProperties(DisplaySheet, { settings, mobile: width.value < 600 }),
+            root: AsyncComponent(() => import('./DisplaySheet.vue'), { settings, mobile: width.value < 600, automatic: props.automatic }),
         })],
     });
 }
@@ -129,17 +144,45 @@ const filters: UIFilterBuilders = [
     }),
 ];
 filters.unshift(new GroupUIFilterBuilder({ builders: filters }));
+const availableFields = props.automatic || props.original ? automaticFields : fields;
+const values: Record<keyof Visibility, (order: PreviewOrder) => string> = {
+    id: row => '#' + row.id,
+    due: row => row.due ? Formatter.price(row.due, { removeZeroDecimals: false }) : $t('Betaald'),
+    amount: row => Formatter.price(row.amount, { removeZeroDecimals: false }),
+    items: row => row.items.join(', '),
+    note: row => row.note ?? '',
+    status: row => props.original || props.automatic ? OrderStatusHelper.getName(row.status.status) : row.status.name,
+    time: row => row.time,
+    place: row => row.place,
+};
 const columns = [
-    new Column<PreviewOrder, string>({ name: $t('Naam'), getValue: row => row.name, grow: true }),
-    new Column<PreviewOrder, string>({ name: $t('Status'), getValue: row => OrderStatusHelper.getName(row.status.status) }),
-    new Column<PreviewOrder, string>({ name: $t('Tijdstip'), getValue: row => row.time }),
-    new Column<PreviewOrder, string>({ name: $t('Methode'), getValue: row => row.place }),
+    new Column<PreviewOrder, string>({ name: $t('Naam'), getValue: row => row.name, grow: true, minimumWidth: 160 }),
+    ...availableFields.map(field => new Column<PreviewOrder, string>({
+        id: field.key,
+        name: field.title,
+        getValue: values[field.key],
+        minimumWidth: 130,
+    })),
 ];
+watchEffect(() => {
+    for (const [index, field] of availableFields.entries()) {
+        reactive(columns[index + 1]).enabled = settings.columns[field.key];
+    }
+});
+const automaticColumns = computed(() => columns.filter((_, index) => !index || settings.list[availableFields[index - 1].key]));
+
 function findOrders(search = '') {
     return (props.data ?? orders).filter(order => order.name.toLowerCase().includes(search.toLowerCase()));
 }
 const fetcher = useTableObjectFetcher<PreviewOrder>({
-    fetch: async request => ({ results: findOrders(request.search ?? '') }),
+    fetch: async (request) => {
+        const rows = findOrders(request.search ?? '');
+        if (!props.counts || !rows.length) {
+            return { results: rows };
+        }
+        // The large, collapsed groups only need the first page in the underlying table.
+        return { results: Array.from({ length: request.limit }, (_, index) => ({ ...rows[index % rows.length], id: String(index) })) };
+    },
     fetchCount: async request => props.counts?.reduce((total, count) => total + count, 0) ?? findOrders(request.search ?? '').length,
 });
 const groups = computed(() => {
@@ -149,7 +192,7 @@ const groups = computed(() => {
     return (settings.reverse ? names.reverse() : names).map(name => ({
         name,
         style: statuses.find(status => status.name === name),
-        count: props.counts?.[names.indexOf(name)],
+        count: key === 'status' ? props.counts?.[statuses.findIndex(status => status.name === name)] : undefined,
         rows: rows.filter(order => !key || (key === 'status' ? order.status.name : order.place) === name),
     })).filter(group => group.rows.length);
 });
@@ -185,8 +228,13 @@ const groups = computed(() => {
         border-top-right-radius: 0;
     }
 
+    // ModernTableView measures its column widths even when the preview opens as a list.
     .table-with-columns {
-        display: none;
+        position: absolute;
+        inset: 0;
+        height: 0;
+        overflow: hidden;
+        visibility: hidden;
     }
 
     > main > .container {
