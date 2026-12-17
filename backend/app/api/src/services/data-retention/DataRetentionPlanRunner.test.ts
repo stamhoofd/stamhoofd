@@ -426,21 +426,34 @@ describe('DataRetentionPlanRunner', () => {
         expect((await DataRetentionPlan.getByID(plan.id))!.closedAt).toEqual(february);
     });
 
-    test('A plan whose email failed is emailed by the next call, and executed', async () => {
+    test('A plan whose email failed is emailed by the next call, and executed, without holding the other plans', async () => {
         await setFlags(['data-retention', 'data-retention-execute']);
         const member = await createMember('E-mail mislukt');
+        const organization = await new OrganizationFactory({}).create();
+        await createAuditLog(AuditLogType.GroupEdited, new Date('2024-06-01T10:00:00.000Z'), { organizationId: organization.id });
 
-        const spy = vi.spyOn(DataRetentionPlanEmail, 'send').mockRejectedValueOnce(new Error('Email failed'));
+        const send = DataRetentionPlanEmail.send.bind(DataRetentionPlanEmail);
+        const spy = vi.spyOn(DataRetentionPlanEmail, 'send').mockImplementation(async (plan, previous) => {
+            if (plan.organizationId === null) {
+                throw new Error('Email failed');
+            }
+            await send(plan, previous);
+        });
         const dataRetentionRun = await DataRetentionRun.getOrCreate(TenantContext.currentOrRoot.tenantId);
-        await expect(DataRetentionPlanRunner.continueRun(dataRetentionRun, {
-            now: january,
-            deadline: new Date(Date.now() + 60_000),
-        })).rejects.toThrow('Email failed');
-        spy.mockRestore();
+        try {
+            expect(await DataRetentionPlanRunner.continueRun(dataRetentionRun, {
+                now: january,
+                deadline: new Date(Date.now() + 60_000),
+            })).toBe(false);
+        }
+        finally {
+            spy.mockRestore();
+        }
 
         const plan = await getPlan(januaryPeriodStart);
         expect(plan.recordedAt).not.toBeNull();
         expect(plan.announcedAt).toBeNull();
+        expect((await getOrganizationPlan(organization.id)).announcedAt).toEqual(january);
 
         await run(january);
         expect((await DataRetentionPlan.getByID(plan.id))!.announcedAt).toEqual(january);

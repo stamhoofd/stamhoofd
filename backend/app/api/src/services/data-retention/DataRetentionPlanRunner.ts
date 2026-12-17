@@ -1,3 +1,5 @@
+import { logs, SeverityNumber } from '@opentelemetry/api';
+import { errorDiagnostics } from '@stamhoofd/common-errors';
 import type { DataRetentionRun } from '@stamhoofd/models';
 import {
     DataRetentionPlan,
@@ -29,6 +31,8 @@ import {
     getDataRetentionPlannerName,
 } from './DataRetentionPlanService.js';
 import { DataRetentionTerms } from './DataRetentionTerms.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 const BATCH_SIZE = 100;
 
@@ -131,9 +135,15 @@ export class DataRetentionPlanRunner {
                 }
 
                 case DataRetentionRunPhase.Notify: {
-                    if (!(await this.notify(periodStart, now, executeEnabled, deadline))) {
+                    const result = await this.notify(periodStart, now, executeEnabled, deadline);
+                    if (result === 'deadline') {
                         batches += 1;
                         break;
+                    }
+                    if (result === 'failed') {
+                        // The next call emails the plans that failed again
+                        await run.save();
+                        return false;
                     }
                     run.phase = null;
                     run.objectType = null;
@@ -353,14 +363,22 @@ export class DataRetentionPlanRunner {
     }
 
     /**
-     * Records and announces the plans of the period. Returns false when the deadline passed before every plan was done:
-     * the next call continues, also with a plan that was recorded but not yet emailed.
+     * Records and announces the plans of the period. Returns 'deadline' when the deadline passed before every plan was
+     * done, and 'failed' when the email of a plan failed: the other plans are still announced, and the next call
+     * continues, also with a plan that was recorded but not yet emailed. A plan that can't be announced in time anymore
+     * is not emailed again, so a failing email never keeps the run from finishing.
      */
-    private static async notify(periodStart: Date, now: Date, executeEnabled: boolean, deadline: Date): Promise<boolean> {
+    private static async notify(
+        periodStart: Date,
+        now: Date,
+        executeEnabled: boolean,
+        deadline: Date,
+    ): Promise<'done' | 'deadline' | 'failed'> {
         const terms = await DataRetentionTerms.load();
+        let failed = false;
         for (const plan of await this.getPeriodPlans(periodStart)) {
             if (Date.now() >= deadline.getTime()) {
-                return false;
+                return 'deadline';
             }
             if (!plan.recordedAt) {
                 const hasItems = await DataRetentionPlannedItem.select('id').where('planId', plan.id).first(false);
@@ -382,13 +400,24 @@ export class DataRetentionPlanRunner {
                     .whereNot('recordedAt', null)
                     .orderBy('periodStart', 'DESC')
                     .first(false);
-                await DataRetentionPlanEmail.send(plan, previous);
+                try {
+                    await DataRetentionPlanEmail.send(plan, previous);
+                }
+                catch (e) {
+                    failed = true;
+                    logger.emit({
+                        severityNumber: SeverityNumber.ERROR,
+                        body: 'Failed to email a data retention plan',
+                        attributes: { planId: plan.id, errorType: errorDiagnostics(e).errorType },
+                    });
+                    continue;
+                }
 
                 // Only after the email: a plan whose email failed is never executed
                 plan.announcedAt = now;
                 await plan.save();
             }
         }
-        return true;
+        return failed ? 'failed' : 'done';
     }
 }
