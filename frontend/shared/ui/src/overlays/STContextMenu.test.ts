@@ -123,3 +123,27 @@ test('keeps an empty menu hidden and dismisses it when actions disappear', async
     expect(panel.hidden).toBe(true);
     await expect.element(trigger).toHaveFocus();
 });
+
+test('keeps longer labels reachable when the menu grows near the bottom', async () => {
+    const menu = ref<InstanceType<typeof STContextMenu>>();
+    const label = ref('Kort');
+    const screen = render(() => h('div', [
+        h('button', { onContextmenu: (event: MouseEvent) => menu.value!.open(event) }, 'Rij'),
+        h(STContextMenu, {
+            ref: menu,
+            label: 'Acties',
+            actions: [{ id: 'view', label: label.value, icon: 'eye' }],
+        }),
+    ]));
+    screen.getByRole('button', { name: 'Rij' }).element().dispatchEvent(new MouseEvent('contextmenu', {
+        clientX: 20,
+        clientY: window.innerHeight - 2,
+    }));
+    label.value = 'Uitgebreide omschrijving '.repeat(20);
+    await nextTick();
+    const panel = menu.value!.$el as HTMLElement;
+    expect(panel.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight - 8);
+    expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+    panel.scrollTop = panel.scrollHeight;
+    expect(panel.scrollTop).toBeGreaterThan(0);
+});

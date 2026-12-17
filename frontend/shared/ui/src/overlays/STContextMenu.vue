@@ -138,11 +138,12 @@ function open(event: MouseEvent) {
     } else {
         document.addEventListener('pointerdown', outside, true);
     }
+    panel.style.removeProperty('--menu-top');
     const { width, height } = panel.getBoundingClientRect();
     const left = pointer ? x : x - width;
     const top = y + height + 12 <= window.innerHeight ? y + 4 : (pointer ? y : rect.top) - height - 4;
     panel.style.left = Math.max(8, Math.min(left, window.innerWidth - width - 8)) + 'px';
-    panel.style.top = Math.max(8, top) + 'px';
+    panel.style.setProperty('--menu-top', Math.max(8, top) + 'px');
     panel.scrollTop = 0;
     first.focus({ preventScroll: true });
 }
@@ -158,7 +159,7 @@ defineExpose({ open });
     @extend %style-overlay-shadow;
     position: fixed;
     z-index: 10000;
-    inset: auto;
+    inset: var(--menu-top, 8px) auto auto;
     margin: 0;
     box-sizing: border-box;
     background: $color-background;
@@ -167,7 +168,8 @@ defineExpose({ open });
     border-radius: $border-radius-modals;
     width: 230px;
     max-width: calc(100vw - 16px);
-    max-height: calc(100dvh - 16px);
+    max-height: calc(100vh - var(--menu-top, 8px) - 8px);
+    max-height: calc(100dvh - var(--menu-top, 8px) - 8px);
     overflow: auto;
 
     hr {

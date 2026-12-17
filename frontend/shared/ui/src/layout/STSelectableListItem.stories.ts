@@ -40,6 +40,7 @@ const meta = {
     title: 'Layout/STSelectableListItem',
     parameters: { layout: 'fullscreen' },
     args: { grouped: true, initialSelection: false },
+    argTypes: { initialSelection: { control: false } },
     render: args => ({
         components: { STView, STTitle, STIconButton, STSearchBar, STGroupHeader, STSelectableListItem, STListItemSummary, STListItemDetail, STTag, STContextMenu },
         setup() {
