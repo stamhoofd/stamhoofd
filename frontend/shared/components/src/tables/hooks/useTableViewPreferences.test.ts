@@ -64,6 +64,8 @@ test.each([true, false])('desktop with list slot %s and forced mobile list', asy
     view.mobile.value = true;
     expect(view.mode.value).toBe('list');
     view.setMode('list');
+    await flushPromises();
+    expect(await Storage.keyValue.getItem(modeKey)).toBe(slot ? JSON.stringify('columns') : null);
     view.setGrouping({ column: status, direction: SortItemDirection.ASC });
     expect(view.grouping.value?.column).toBe(status);
     view.flags.pop();
