@@ -1,7 +1,7 @@
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { defineComponent, provide } from 'vue';
-import InheritComponent from './InheritComponent.vue';
+import STInheritComponent from './STInheritComponent.vue';
 
 const OrganizationSwitcher = defineComponent({
     props: { name: { type: String, required: true } },
@@ -13,8 +13,8 @@ const OrganizationSwitcher = defineComponent({
  * places in the navigation bar. Shows nothing when no parent provided a component with that name.
  */
 const meta = {
-    title: 'Containers/InheritComponent',
-    component: InheritComponent,
+    title: 'Containers/STInheritComponent',
+    component: STInheritComponent,
     tags: ['autodocs'],
     parameters: {
         layout: 'padded',
@@ -32,7 +32,7 @@ const meta = {
             template: '<story />',
         }),
     ],
-} satisfies Meta<typeof InheritComponent>;
+} satisfies Meta<typeof STInheritComponent>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;

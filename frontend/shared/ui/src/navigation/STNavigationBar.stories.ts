@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
 import STSearchBar from '../inputs/STSearchBar.vue';
-import BackButton from './BackButton.vue';
+import STBackButton from './STBackButton.vue';
 import STNavigationBar from './STNavigationBar.vue';
 
 const meta = {
@@ -35,12 +35,12 @@ export const TitleOnly: Story = {};
 
 export const WithButtons: Story = {
     render: args => ({
-        components: { STNavigationBar, BackButton },
+        components: { STNavigationBar, STBackButton },
         setup: () => ({ args }),
         template: `
             <STNavigationBar v-bind="args">
                 <template #left>
-                    <BackButton />
+                    <STBackButton />
                 </template>
                 <template #right>
                     <button class="button icon navigation add" type="button" aria-label="Toevoegen" />

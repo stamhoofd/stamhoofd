@@ -12,6 +12,19 @@
     - [Translations](contributing/frontend/translations.md) for user-facing text and errors; keep new `$t(...)` strings in Dutch and do not edit `shared/locales/src/nl.json`
 - Never modify `@stamhoofd/structures` without first reading [Versioning data](https://github.com/SimonBackx/simple-encoding/blob/master/docs/versioning.md).
 
+## Frontend UI
+
+Read [Building UI with the design system](contributing/frontend/design-system.md) before writing UI code.
+
+- New UI (a new view or a new part of a view) is built from the `ST` components of [`@stamhoofd/ui`](frontend/shared/ui/README.md).
+    - If a building block is missing but Stamhoofd already has it elsewhere, port it to a new `ST` component in `@stamhoofd/ui` with stories and tests.
+    - If it does not exist anywhere, stop and first open a separate design pull request that proposes the new components, with their stories and screenshots in the description. Simon Backx (`SimonBackx`) reviews it. Ask the user to post the pull request and screenshots in the `#design` Slack channel for feedback, or post it only after the user agrees.
+- A change to existing UI (a bugfix or small change in a view with legacy patterns) stays within the task: use an `ST` component in the parts you change where one exists, and otherwise follow the view's existing pattern. Only port or propose components when the user asks.
+- Never add new legacy patterns (HTML elements such as `h1`, `p`, `div`, `label`, `input`, style classes or custom CSS in views) where an `ST` component exists. Where `@stamhoofd/ui` has no example yet for the UI you build, ask for a review by a person or the designer.
+- Add components from small to large: tokens and layout building blocks, then primitives, then composite components.
+- `@stamhoofd/scss` is deprecated and moves to `@stamhoofd/ui`: never add styles to it, put them in the component that needs them.
+- A component that needs data or another library goes into `@stamhoofd/ui` barebones, and gets a wrapper without the `ST` prefix in `@stamhoofd/components` that adds those dependencies.
+
 ## Scope and verification
 
 - Never change files unrelated to the current task.

@@ -25,7 +25,7 @@ test('renders the prefix before the heading and the suffix inside it', () => {
 
 test('puts actions next to the title', () => {
     const screen = render(STTitle, {
-        props: { level: 2, size: 'larger' },
+        props: { level: 2, size: 'large' },
         attrs: { 'data-testid': 'title' },
         slots: {
             default: () => 'Verantwoordelijkheden',

@@ -32,6 +32,8 @@ Please check our [README.md](https://github.com/stamhoofd/stamhoofd)
 
 [Views and navigation (Vue App Navigation)](../packages/browser/navigation/docs/getting-started.md)
 
+[Building UI with the design system](frontend/design-system.md)
+
 [Design system and Storybook (@stamhoofd/ui)](../frontend/shared/ui/README.md)
 
 [Device and platform hooks (@stamhoofd/web-environment)](../frontend/shared/web-environment/README.md)

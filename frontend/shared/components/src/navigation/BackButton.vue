@@ -1,6 +1,6 @@
 <script lang="ts">
-/** @deprecated Import from `@stamhoofd/ui/navigation/BackButton.vue` instead. */
-import BackButton from '@stamhoofd/ui/navigation/BackButton.vue';
+/** @deprecated Import from `@stamhoofd/ui/navigation/STBackButton.vue` instead. */
+import STBackButton from '@stamhoofd/ui/navigation/STBackButton.vue';
 
-export default BackButton;
+export default STBackButton;
 </script>

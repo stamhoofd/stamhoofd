@@ -3,7 +3,7 @@ import STFilterButton from './STFilterButton.vue';
 
 /** The text hides on small screens. Usually placed in an STSearchBar. */
 const meta = {
-    title: 'Inputs/STFilterButton',
+    title: 'Actions/STFilterButton',
     component: STFilterButton,
     tags: ['autodocs'],
     parameters: {

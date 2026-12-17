@@ -12,7 +12,7 @@
 
         <main :class="{ small: width === 'small' }">
             <slot name="title">
-                <STTitle v-if="title && showTitle">
+                <STTitle v-if="title && !hideTitle">
                     {{ title }}
                 </STTitle>
             </slot>
@@ -38,15 +38,15 @@ import STTitle from '../typography/STTitle.vue';
 withDefaults(defineProps<{
     /** Shown in the navigation bar (and the browser tab) and as the h1 of the view. */
     title?: string;
-    /** Set to false when the view shows its own heading, or none at all. */
-    showTitle?: boolean;
+    /** Hides the h1 in main, when the view shows its own heading or none at all. The navigation bar still shows the title. */
+    hideTitle?: boolean;
     /** small: a narrow column, e.g. for login forms. full: no centered column, e.g. for tables. */
     width?: 'default' | 'small' | 'full';
     disablePop?: boolean;
     disableDismiss?: boolean;
 }>(), {
     title: '',
-    showTitle: true,
+    hideTitle: false,
     width: 'default',
     disablePop: false,
     disableDismiss: false,

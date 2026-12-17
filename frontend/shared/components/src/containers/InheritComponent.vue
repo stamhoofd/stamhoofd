@@ -1,6 +1,6 @@
 <script lang="ts">
-/** @deprecated Import from `@stamhoofd/ui/containers/InheritComponent.vue` instead. */
-import InheritComponent from '@stamhoofd/ui/containers/InheritComponent.vue';
+/** @deprecated Import from `@stamhoofd/ui/containers/STInheritComponent.vue` instead. */
+import STInheritComponent from '@stamhoofd/ui/containers/STInheritComponent.vue';
 
-export default InheritComponent;
+export default STInheritComponent;
 </script>
