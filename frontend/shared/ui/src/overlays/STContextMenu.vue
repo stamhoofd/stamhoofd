@@ -57,6 +57,7 @@ function outside(event: PointerEvent) {
 }
 
 function cleanup() {
+    window.removeEventListener('blur', close);
     window.removeEventListener('resize', closeAndRestoreFocus);
     document.removeEventListener('pointerdown', outside, true);
 }
@@ -109,6 +110,10 @@ function select(id: string) {
 /** Open below a trigger or at a context click, inside the viewport. */
 function open(event: MouseEvent) {
     const panel = menu.value!;
+    const first = panel.querySelector('button');
+    if (!first) {
+        return;
+    }
     const trigger = event.currentTarget as HTMLElement;
     const rect = trigger.getBoundingClientRect();
     const pointer = event.type === 'contextmenu' && (event.clientX !== 0 || event.clientY !== 0);
@@ -117,6 +122,7 @@ function open(event: MouseEvent) {
     if (panel.hidden) {
         previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
+    window.addEventListener('blur', close);
     window.addEventListener('resize', closeAndRestoreFocus);
     panel.hidden = false;
     if (typeof panel.showPopover === 'function') {
@@ -130,7 +136,7 @@ function open(event: MouseEvent) {
     panel.style.left = Math.max(8, Math.min(left, window.innerWidth - width - 8)) + 'px';
     panel.style.top = Math.max(8, top) + 'px';
     panel.scrollTop = 0;
-    panel.querySelector('button')?.focus({ preventScroll: true });
+    first.focus({ preventScroll: true });
 }
 
 defineExpose({ open });

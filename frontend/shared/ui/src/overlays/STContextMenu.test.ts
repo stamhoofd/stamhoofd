@@ -82,6 +82,11 @@ test.each([true, false])('places a context menu near the viewport edge with nati
     expect(onSelect).toHaveBeenCalledBefore(onClose);
     expect(document.activeElement).toBe(trigger);
 
+    trigger.dispatchEvent(event);
+    expect(panel.hidden).toBe(false);
+    window.dispatchEvent(new Event('blur'));
+    expect(panel.hidden).toBe(true);
+
     const { innerWidth, innerHeight } = window;
     try {
         trigger.dispatchEvent(new MouseEvent('contextmenu', { clientX: innerWidth - 10, clientY: 20 }));
@@ -91,4 +96,14 @@ test.each([true, false])('places a context menu near the viewport edge with nati
     } finally {
         await page.viewport(innerWidth, innerHeight);
     }
+});
+
+test('keeps an empty menu hidden', async () => {
+    const menu = ref<InstanceType<typeof STContextMenu>>();
+    const screen = render(() => h('div', [
+        h('button', { onClick: (event: MouseEvent) => menu.value!.open(event) }, 'Meer'),
+        h(STContextMenu, { ref: menu, label: 'Acties', actions: [] }),
+    ]));
+    await screen.getByRole('button', { name: 'Meer' }).click();
+    expect((menu.value!.$el as HTMLElement).hidden).toBe(true);
 });

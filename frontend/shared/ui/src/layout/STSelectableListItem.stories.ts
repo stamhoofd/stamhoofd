@@ -147,6 +147,19 @@ export const Interaction: Story = {
         for (const box of boxes.slice(1, 4)) {
             await expect(box).toBeChecked();
         }
+        const row = canvas.getByRole('button', { name: /Acties voor Lotte/ });
+        for (const contextClick of [false, true]) {
+            if (contextClick) {
+                await fireEvent.contextMenu(row, { clientX: 60, clientY: 200 });
+            } else {
+                await userEvent.click(row);
+            }
+            await expect(canvas.getByRole('group', { name: 'Rijacties' })).toBeVisible();
+            await userEvent.keyboard('{Escape}');
+            await expect(canvas.queryByRole('group', { name: 'Rijacties' })).toBeNull();
+            await expect(boxes[0]!).not.toBeChecked();
+            await expect(canvas.getAllByRole('checkbox', { checked: true })).toHaveLength(3);
+        }
         const more = canvas.getByRole('button', { name: 'Meer acties' });
         for (const label of ['Alles selecteren', 'Alles deselecteren']) {
             await userEvent.click(more);
