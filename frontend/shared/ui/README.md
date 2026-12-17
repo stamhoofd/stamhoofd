@@ -58,10 +58,10 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `navigation/STToolbar.vue`                   | moved from `@stamhoofd/components`                                                            |
 | `navigation/STBackButton.vue`                | `BackButton`, moved from `@stamhoofd/components`                                              |
 | `containers/STInheritComponent.vue`          | `InheritComponent`, moved from `@stamhoofd/components`                                        |
-| `typography/STIcon.vue`                      | Standalone `span.icon` glyphs                                                                 |
+| `typography/STIcon.vue`                      | Standalone `span.icon` glyphs, and colored status icons (`variant`)                           |
 | `typography/STTag.vue`                       | Outlined alternative for suitable read-only `style-tag` uses                                  |
-| `typography/STAvatar.vue`                    | New: the icon (with a color) or small image of a value, beside its name                       |
-| `typography/STAvatarStack.vue`               | New: the avatars of several values, images slightly overlapping                               |
+| `typography/STThumbnail.vue`                 | New: the small image of a value beside its name, with an optional fallback icon               |
+| `typography/STThumbnailStack.vue`            | New: the thumbnails of several values, slightly overlapping                                   |
 | `typography/STTitle.vue`                     | `<h1>`, `<h2>`, `<aside class="style-title-prefix">`, `.title-suffix`, `h2.style-with-button` |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                     |
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                      |

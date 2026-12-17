@@ -1,36 +1,34 @@
 <template>
     <span
         v-if="showImage || icon"
-        class="st-avatar"
+        class="st-thumbnail"
         :data-size="resolvedSize"
         :data-kind="showImage ? 'image' : 'icon'"
         :data-stacked="stack ? '' : undefined"
     >
         <img v-if="showImage" class="image" :src="src" :srcset="srcset" alt="" @error="failed = true">
-        <STIcon v-else class="avatar-icon" :name="icon!" :data-variant="variant" />
+        <STIcon v-else class="fallback-icon" :name="icon!" />
     </span>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import STIcon from './STIcon.vue';
-import type { AvatarSize } from './useAvatarStack.ts';
-import { useAvatarStack } from './useAvatarStack.ts';
+import type { ThumbnailSize } from './useThumbnailStack.ts';
+import { useThumbnailStack } from './useThumbnailStack.ts';
 
 const props = defineProps<{
-    /** Image URL. Shown instead of the icon. */
+    /** Image URL. */
     src?: string;
     /** Sources for other pixel densities, in the format of the srcset attribute of img. */
     srcset?: string;
-    /** Icon name from the Stamhoofd icon set. Shown when there is no image, or when the image fails to load. */
+    /** Gray icon from the Stamhoofd icon set, shown when there is no image or when the image fails to load. */
     icon?: string;
-    /** Color of the icon. Omit for a gray icon. */
-    variant?: 'primary' | 'secondary' | 'tertiary' | 'success' | 'error' | 'warning';
-    /** Small (14 px, in filter pills) or medium (16 px, in lists, the default). Inside an STAvatarStack with a size, the size of the stack applies. */
-    size?: AvatarSize;
+    /** Small (14 px, in filter pills) or medium (16 px, in lists, the default). Inside an STThumbnailStack with a size, the size of the stack applies. */
+    size?: ThumbnailSize;
 }>();
 
-const stack = useAvatarStack();
+const stack = useThumbnailStack();
 const resolvedSize = computed(() => stack?.size.value ?? props.size ?? 'medium');
 
 const failed = ref(false);
@@ -43,7 +41,7 @@ const showImage = computed(() => !!props.src && !failed.value);
 <style lang="scss" scoped>
 @use '@stamhoofd/scss/base/variables' as *;
 
-.st-avatar {
+.st-thumbnail {
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -67,19 +65,12 @@ const showImage = computed(() => !!props.src && !failed.value);
         object-fit: cover;
     }
 
-    > .avatar-icon {
+    > .fallback-icon {
         --st-icon-size: 16px;
         color: $color-gray-1;
-
-        &[data-variant='primary'] { color: $color-primary; }
-        &[data-variant='secondary'] { color: $color-secundary; }
-        &[data-variant='tertiary'] { color: $color-tertiary; }
-        &[data-variant='success'] { color: $color-success; }
-        &[data-variant='error'] { color: $color-error; }
-        &[data-variant='warning'] { color: $color-warning; }
     }
 
-    &[data-size='small'] > .avatar-icon {
+    &[data-size='small'] > .fallback-icon {
         --st-icon-size: 14px;
     }
 

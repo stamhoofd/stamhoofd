@@ -14,6 +14,12 @@ const meta = {
                     '',
                     'Plaats geen losse tekst naast STIcon en voeg zelf geen HTML toe voor de uitlijning. De omliggende component moet tekst intern in een `span` plaatsen en met het icoon uitlijnen. Gebruik [STTag](/docs/typography-sttag--docs) voor korte metadata of een status zoals “Voltooid”.',
                     '',
+                    '### Kleur',
+                    '',
+                    'Zonder `variant` krijgt het icoon de kleur van de tekst eromheen. Geef een `variant` bij een status of een waarde met een eigen kleur, zoals de status van een bestelling naast haar naam: `primary` (info), `secondary`, `tertiary`, `success`, `error` of `warning`. Dezelfde kleuren gebruikt [STTag](/docs/typography-sttag--docs). Benoem de status altijd in tekst ernaast: kleur alleen is niet toegankelijk. Gebruik geen kleur voor decoratieve iconen, zoals het icoon van een filter of een knop.',
+                    '',
+                    'Staan de iconen van meerdere waarden naast elkaar (“Nieuw, In behandeling”), dan zet de omliggende component ze met 2 px tussenruimte op een rij. Voor afbeeldingen van waarden is er [STThumbnail](/docs/typography-stthumbnail--docs).',
+                    '',
                     '### Migratie van `span.icon`',
                     '',
                     'Importeer `STIcon` uit `@stamhoofd/ui/typography/STIcon.vue`. Neem de icoonnaam over in `name`. Voor een los icoon geldt:',
@@ -64,4 +70,22 @@ export const Medium: Story = {
 
 export const Large: Story = {
     args: { name: 'calendar', size: 'large' },
+};
+
+export const Variants: Story = {
+    render: () => ({
+        components: { STIcon },
+        template: `
+            <div style="display: grid; gap: 12px">
+                <div v-for="size in ['small', 'medium']" :key="size" style="display: flex; gap: 12px; align-items: center">
+                    <STIcon name="new" variant="primary" :size="size" />
+                    <STIcon name="clock" variant="secondary" :size="size" />
+                    <STIcon name="box" variant="tertiary" :size="size" />
+                    <STIcon name="success" variant="success" :size="size" />
+                    <STIcon name="canceled" variant="error" :size="size" />
+                    <STIcon name="warning" variant="warning" :size="size" />
+                    <STIcon name="location" :size="size" />
+                </div>
+            </div>`,
+    }),
 };
