@@ -68,6 +68,35 @@ export function eraseMemberField(details: MemberDetails, field: DataRetentionMem
 }
 
 /**
+ * Where changes to the field are in the patch list of the audit logs of the member: ModelLogger uses the path of the
+ * changed property, and adds the item of a list to it (e.g. details.parents.<name of the parent>).
+ */
+export function getMemberFieldAuditLogKeys(field: DataRetentionMemberField): string[] {
+    switch (field) {
+        case DataRetentionMemberField.FinancialSupport:
+            return ['details.requiresFinancialSupport'];
+        case DataRetentionMemberField.Gender:
+            return ['details.gender'];
+        case DataRetentionMemberField.BirthDay:
+            return ['details.birthDay'];
+        case DataRetentionMemberField.NationalRegisterNumber:
+            return ['details.nationalRegisterNumber'];
+        case DataRetentionMemberField.Parents:
+            return ['details.parents'];
+        case DataRetentionMemberField.Phone:
+            return ['details.phone', 'details.unverifiedPhones'];
+        case DataRetentionMemberField.EmailAddress:
+            return ['details.email', 'details.alternativeEmails', 'details.unverifiedEmails'];
+        case DataRetentionMemberField.Address:
+            return ['details.address', 'details.unverifiedAddresses'];
+        case DataRetentionMemberField.EmergencyContacts:
+            return ['details.emergencyContacts'];
+        case DataRetentionMemberField.UitpasNumber:
+            return ['details.uitpasNumberDetails'];
+    }
+}
+
+/**
  * Whether erasing this field would change anything, so the plan does not count members without this data.
  */
 export function hasMemberFieldData(details: MemberDetails, field: DataRetentionMemberField): boolean {

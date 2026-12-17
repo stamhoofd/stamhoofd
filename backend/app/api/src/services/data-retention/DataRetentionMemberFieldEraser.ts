@@ -1,9 +1,10 @@
-import { Member, Registration } from '@stamhoofd/models';
+import { AuditLog, Member, Registration } from '@stamhoofd/models';
 import type { DataRetentionMemberField } from '@stamhoofd/structures';
+import { AuditLogPatchItem, AuditLogPatchItemType, AuditLogReplacement } from '@stamhoofd/structures';
 
 import { MemberUserSyncer } from '../../helpers/MemberUserSyncer.js';
 import { AuditLogService } from '../AuditLogService.js';
-import { eraseMemberField } from './DataRetentionMemberFields.js';
+import { eraseMemberField, getMemberFieldAuditLogKeys } from './DataRetentionMemberFields.js';
 
 /**
  * Erases single fields and answers sooner than the rest of the member.
@@ -27,6 +28,11 @@ export class DataRetentionMemberFieldEraser {
             return;
         }
 
+        // Answers are in the audit log by the name of their question
+        const recordNames = recordIds
+            .map((id) => member.details.recordAnswers.get(id)?.settings.name.toString())
+            .filter((name): name is string => !!name);
+
         const details = member.details.clone();
         for (const field of fields) {
             eraseMemberField(details, field);
@@ -43,8 +49,44 @@ export class DataRetentionMemberFieldEraser {
             await member.save();
         });
 
+        await this.eraseFromAuditLogs(member.id, fields.flatMap(getMemberFieldAuditLogKeys), recordNames);
+
         // Accounts that were linked through an erased email address lose access, unless they have a password
         await MemberUserSyncer.onChangeMember(member);
+    }
+
+    /**
+     * Earlier changes in the audit logs of the member keep that the field changed, but lose the values. The key of a
+     * list also holds the item (e.g. the name of a parent), so it is replaced by the field. The key of an answer only
+     * holds the name of the question, which is kept.
+     */
+    private static async eraseFromAuditLogs(memberId: string, fieldKeys: string[], recordNames: string[]) {
+        const answerKeys = recordNames.map((name) => 'details.recordAnswers.' + name);
+        if (fieldKeys.length === 0 && answerKeys.length === 0) {
+            return;
+        }
+        const matches = (key: string, base: string) => key === base || key.startsWith(base + '.');
+
+        const logs = await AuditLog.select().where('objectId', memberId).fetch();
+        for (const log of logs) {
+            let changed = false;
+            const patchList = log.patchList.map((item) => {
+                const key = item.key.toKey();
+                const fieldKey = fieldKeys.find((base) => matches(key, base));
+                if (!fieldKey && !answerKeys.some((base) => matches(key, base))) {
+                    return item;
+                }
+                changed = true;
+                return AuditLogPatchItem.create({
+                    key: fieldKey ? AuditLogReplacement.key(fieldKey) : item.key,
+                    type: AuditLogPatchItemType.Changed,
+                });
+            });
+            if (changed) {
+                log.patchList = patchList;
+                await log.save();
+            }
+        }
     }
 
     /**

@@ -9,6 +9,10 @@ import {
 import type { RecordTextAnswer } from '@stamhoofd/structures';
 import {
     Address,
+    AuditLogPatchItem,
+    AuditLogReplacement,
+    AuditLogReplacementType,
+    AuditLogType,
     DataRetentionMemberField,
     EmergencyContact,
     Gender,
@@ -17,6 +21,7 @@ import {
     RecordAnswer,
     RecordSettings,
     RecordType,
+    TranslatedString,
     UitpasNumberDetails,
 } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
@@ -25,7 +30,7 @@ import { DataRetentionMemberFieldEraser } from './DataRetentionMemberFieldEraser
 
 function textAnswer(id: string, value: string) {
     const answer = RecordAnswer.createDefaultAnswer(
-        RecordSettings.create({ id, type: RecordType.Text }),
+        RecordSettings.create({ id, name: TranslatedString.create(id), type: RecordType.Text }),
     ) as RecordTextAnswer;
     answer.value = value;
     return answer;
@@ -128,6 +133,54 @@ describe('DataRetentionMemberFieldEraser', () => {
 
         const logs = await AuditLog.select().where('objectId', member.id).fetch();
         expect(JSON.stringify(logs)).not.toContain('12.07.14-123.45');
+    });
+
+    test('Earlier changes to an erased field or answer in the audit log lose their values', async () => {
+        const { member } = await createMember();
+        const listItem = (key: string, item: string) => AuditLogReplacement.create({
+            type: AuditLogReplacementType.Array,
+            values: [AuditLogReplacement.key(key), AuditLogReplacement.create({ value: item })],
+        });
+        const log = new AuditLog();
+        log.type = AuditLogType.MemberEdited;
+        log.organizationId = member.organizationId;
+        log.objectId = member.id;
+        log.patchList = [
+            AuditLogPatchItem.create({
+                key: AuditLogReplacement.key('details.nationalRegisterNumber'),
+                oldValue: AuditLogReplacement.create({ value: '11.11.11-111.11' }),
+                value: AuditLogReplacement.create({ value: '12.07.14-123.45' }),
+            }).autoType(),
+            AuditLogPatchItem.create({ key: listItem('details.parents', 'An Peeters (Mama)') }).autoType(),
+            AuditLogPatchItem.create({
+                key: listItem('details.recordAnswers', 'medical'),
+                value: AuditLogReplacement.create({ value: 'Allergie' }),
+            }).autoType(),
+            AuditLogPatchItem.create({
+                key: listItem('details.recordAnswers', 'totem'),
+                value: AuditLogReplacement.create({ value: 'Wakkere Wolf' }),
+            }).autoType(),
+            AuditLogPatchItem.create({
+                key: AuditLogReplacement.key('details.email'),
+                value: AuditLogReplacement.create({ value: 'jan@example.com' }),
+            }).autoType(),
+        ];
+        await log.save();
+
+        await DataRetentionMemberFieldEraser.eraseMemberData(member.id, {
+            fields: [DataRetentionMemberField.NationalRegisterNumber, DataRetentionMemberField.Parents],
+            recordIds: ['medical'],
+        });
+
+        const stored = JSON.stringify(await AuditLog.getByID(log.id));
+        for (const erased of ['111.11', '123.45', 'An Peeters', 'Allergie']) {
+            expect(stored).not.toContain(erased);
+        }
+        expect(stored).toContain('Wakkere Wolf');
+        expect(stored).toContain('jan@example.com');
+        // The log still tells that these fields changed
+        const keys = (await AuditLog.getByID(log.id))!.patchList.map(item => item.key.toKey());
+        expect(keys).toEqual(expect.arrayContaining(['details.nationalRegisterNumber', 'details.parents', 'details.recordAnswers.medical']));
     });
 
     test('Answers of a registration are erased per registration', async () => {
