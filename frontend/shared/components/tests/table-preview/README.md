@@ -1,6 +1,6 @@
 # Lijstweergave voor bestellingen
 
-Voer vanaf de hoofdmap `stam test components TablePreview` uit. De browsertest schrijft de PNG’s naast dit bestand. De breedte in de bestandsnaam is de viewport in CSS-pixels. De beelden van Spaghettiavond (dinner-*) zijn 390 × 780, 880 × 1250 of 1280 × 1250 px. De automatische ledenlijst is 390 × 780 px. Het kolombeeld is 880 × 680 px. De overige beelden zijn 720 px hoog. Gebruik `stam test components TablePreview -t Spaghettiavond` voor de scènes uit de pitch.
+Voer vanaf de hoofdmap `stam test components TablePreview` uit. De browsertest schrijft de PNG’s naast dit bestand. De breedte in de bestandsnaam is de viewport in CSS-pixels. De beelden van Spaghettiavond (dinner-*) zijn 390 × 780, 880 × 1250 of 1280 × 1250 px. De automatische ledenlijst is 390 × 780 px. De kolombeelden zijn 880 × 680 en 1280 × 680 px. De overige beelden zijn 720 px hoog. Gebruik `stam test components TablePreview -t Spaghettiavond` voor de scènes uit de pitch.
 
 De preview gebruikt de standaard testapp en de bestaande ModernTableView. De lijst staat in het standaard slot, met Weergave via Teleport naast Filter. Alleen de preview verbergt de kolommen in lijstmodus. De mobiele referentie gebruikt de bestaande tabel zonder lijst of extra knop.
 

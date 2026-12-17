@@ -448,9 +448,6 @@ for (const width of [390, 880, 1280]) {
             await capture(grouped ? 'dinner-groups' : 'dinner-orders');
             expect(document.querySelector('.labels')?.children.length).toBe(mobile ? 1 : grouped ? 2 : 3);
             expect(document.querySelectorAll('.preview-row .checkbox')).toHaveLength(mobile ? 0 : 187);
-            if (width === 1280) {
-                return;
-            }
             if (grouped && !mobile) {
                 const rows = document.querySelectorAll<HTMLElement>('.preview-row');
                 await userEvent.click(rows[0]);
@@ -461,7 +458,7 @@ for (const width of [390, 880, 1280]) {
                 expect(hovered).not.toBe(getComputedStyle(rows[4]).backgroundColor);
                 const bounds = rows[3].getBoundingClientRect();
                 // Open the menu at Sofie without moving the pointer away from the family.
-                rows[3].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 440, clientY: bounds.bottom - 5 }));
+                rows[3].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: width / 2, clientY: bounds.bottom - 5 }));
                 await expect.element(page.getByText('Bekijken')).toBeVisible();
                 expect(document.querySelectorAll('.preview-row.selected')).toHaveLength(2);
                 expect(getComputedStyle(rows[2]).backgroundColor).toBe(hovered);
@@ -485,8 +482,8 @@ for (const width of [390, 880, 1280]) {
     }
 }
 
-test('Spaghettiavond behoudt de zichtbare velden bij groeperen', async () => {
-    await mount(880, { spaghetti: true, data: dinnerOrders, visible: { status: false } });
+test.each([880, 1280])('Spaghettiavond behoudt de zichtbare velden bij groeperen op %i px', async (width) => {
+    await mount(width, { spaghetti: true, data: dinnerOrders, visible: { status: false } });
     await page.getByTestId('display').click();
     await expect.element(page.getByTestId('display-sheet')).toBeVisible();
     const sheet = document.querySelector<HTMLElement>('[data-testid="display-sheet"]')!;
@@ -514,7 +511,7 @@ test('Lang indrukken start mobiele selectie', async () => {
     expect(end.defaultPrevented).toBe(true);
 });
 
-test('Automatische ledenlijst op de smartphone', async () => {
+test('Spaghettiavond · automatische ledenlijst op de smartphone', async () => {
     await mount(390, { members: true, automatic: true });
     await expect.element(page.getByText('142', { exact: true }).first()).toBeVisible();
     expect(document.querySelector('.style-navigation-title')?.textContent).toContain('Leden');
