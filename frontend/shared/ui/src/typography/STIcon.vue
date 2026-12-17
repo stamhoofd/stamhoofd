@@ -15,7 +15,7 @@ defineProps<{
     name: string;
     /** Translated meaning for a standalone icon. Omit beside equivalent text. */
     label?: string;
-    /** Small for tags (14 px), medium for inline icons (20 px), large by default (24 px). */
+    /** Small (16 px), medium (20 px) or large (24 px, the default). */
     size?: 'small' | 'medium' | 'large';
 }>();
 </script>
@@ -26,11 +26,11 @@ defineProps<{
     flex: none;
     width: 1em;
     height: 1em;
-    font-size: 24px;
+    font-size: var(--st-icon-size, 24px);
 }
 
 .st-icon.icon[data-size='small'] {
-    font-size: 14px;
+    font-size: 16px;
 }
 
 .st-icon.icon[data-size='medium'] {

@@ -64,6 +64,15 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 
 ## Migration
 
+See the **Docs** tab in Storybook for before-and-after Vue examples and exceptions.
+
+- [Typography/STIcon](http://localhost:6006/?path=/docs/typography-sticon--docs) replaces plain
+  `span.icon` glyphs. Map `tiny` to `small` (16 px), `small` to `medium` (20 px) and the default
+  to `large` (24 px). Check button sizing, layered icons and other modifiers before migrating.
+- [Typography/STTag](http://localhost:6006/?path=/docs/typography-sttag--docs) presents short, read-only
+  metadata and statuses. Use it for `style-tag` only when the outlined design with a 14 px icon fits.
+  Keep filled, branded and discount tags when their appearance matters.
+
 1. Make every common pattern available here. Components that moved keep a deprecated re-export in
    `@stamhoofd/components`, so existing imports and global registrations keep working.
    Copy the format of an existing `.vue` re-export exactly (for example

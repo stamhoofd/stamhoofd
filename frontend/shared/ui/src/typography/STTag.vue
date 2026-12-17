@@ -1,6 +1,6 @@
 <template>
     <span class="st-tag">
-        <STIcon class="tag-icon" :name="icon" size="small" :data-variant="variant" />
+        <STIcon class="tag-icon" :name="icon" :data-variant="variant" />
         <span class="text" :title="label">{{ label }}</span>
     </span>
 </template>
@@ -48,6 +48,7 @@ defineProps<{
     }
 
     > .tag-icon {
+        --st-icon-size: 14px;
         color: $color-gray-1;
 
         &[data-variant='primary'] { color: $color-primary; }
