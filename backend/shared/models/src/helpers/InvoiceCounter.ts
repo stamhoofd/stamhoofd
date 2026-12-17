@@ -9,6 +9,18 @@ import { InvoiceNumberCounter } from '../models/InvoiceNumberCounter.js';
 
 const logger = logs.getLogger('@stamhoofd/models');
 
+/**
+ * Invoice dates are stored per second, so invoices of the same second are ordered by their number. The number of the
+ * series is the last group of digits: within the same second, a year prefix is the same for both.
+ */
+function isLaterNumber(a: { number: string; invoicedAt: Date }, b: { number: string; invoicedAt: Date }): boolean {
+    if (a.invoicedAt.getTime() !== b.invoicedAt.getTime()) {
+        return a.invoicedAt > b.invoicedAt;
+    }
+    const lastDigits = (number: string) => parseInt(number.match(/(\d+)\D*$/)?.[1] ?? '0');
+    return lastDigits(a.number) > lastDigits(b.number);
+}
+
 export class InvoiceCounter {
     static numberCache: Map<string, { lastNumber: number; date: Date }> = new Map();
 
@@ -212,7 +224,7 @@ export class InvoiceCounter {
         if (!deleted) {
             return invoice;
         }
-        if (!invoice || deleted.invoicedAt > invoice.invoicedAt) {
+        if (!invoice || isLaterNumber(deleted, invoice)) {
             return { number: deleted.number, invoicedAt: deleted.invoicedAt };
         }
         return invoice;
@@ -233,7 +245,7 @@ export class InvoiceCounter {
                     .where('organizationId', invoice.organizationId)
                     .where('isReceipt', invoice.isReceipt)
                     .first(false)) ?? new InvoiceNumberCounter();
-            if (counter.invoicedAt && counter.invoicedAt >= invoicedAt) {
+            if (counter.invoicedAt && !isLaterNumber({ number, invoicedAt }, counter)) {
                 return;
             }
             counter.organizationId = invoice.organizationId;

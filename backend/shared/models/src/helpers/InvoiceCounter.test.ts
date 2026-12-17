@@ -167,6 +167,55 @@ describe('InvoiceCounter.assignNextNumber', () => {
         expect(invoice.number).toBe('000043');
     });
 
+    describe('deleted invoices created in the same second', () => {
+        const invoicedAt = new Date('2024-06-15T12:00:00.000Z');
+
+        async function createInvoices(organizationId: string, numbers: string[]) {
+            const invoices: Invoice[] = [];
+            for (const number of numbers) {
+                const invoice = new Invoice();
+                invoice.organizationId = organizationId;
+                invoice.number = number;
+                invoice.invoicedAt = invoicedAt;
+                await invoice.save();
+                invoices.push(invoice);
+            }
+            return invoices;
+        }
+
+        async function deleteInvoice(invoice: Invoice) {
+            await InvoiceCounter.rememberDeletedNumber(invoice);
+            await invoice.delete();
+        }
+
+        it('continues after the deleted invoice when an earlier invoice of the same second is left', async () => {
+            const org = await new OrganizationFactory({}).create();
+            const [, last] = await createInvoices(org.id, ['000007', '000008']);
+
+            await deleteInvoice(last);
+            InvoiceCounter.clearAll();
+
+            const invoice = new Invoice();
+            invoice.organizationId = org.id;
+            await InvoiceCounter.assignNextNumber(invoice, makeSettings({}));
+            expect(invoice.number).toBe('000009');
+        });
+
+        it('remembers the highest number when they are deleted in order', async () => {
+            const org = await new OrganizationFactory({}).create();
+            const [first, last] = await createInvoices(org.id, ['000007', '000008']);
+
+            await deleteInvoice(first);
+            await deleteInvoice(last);
+            InvoiceCounter.clearAll();
+
+            const invoice = new Invoice();
+            invoice.organizationId = org.id;
+            await InvoiceCounter.assignNextNumber(invoice, makeSettings({}));
+            expect(invoice.number).toBe('000009');
+        });
+    });
+
     it('starts a new series when the reset boundary is crossed (cache hit)', async () => {
         const org = await new OrganizationFactory({}).create();
         const settings = makeSettings({ resetMonth: 1, prefixYear: true });
