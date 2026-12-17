@@ -51,23 +51,19 @@ const hasLabelText = ref(!!slots.default);
 let observer: MutationObserver | undefined;
 
 function containsLabelText(element: HTMLElement) {
-    if (!element.textContent?.trim()) {
-        return false;
-    }
-    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-    while (walker.nextNode()) {
-        const node = walker.currentNode;
-        const parent = node.parentElement;
-        if (!parent || !node.textContent?.trim() || parent.closest('[aria-hidden="true"]')) {
-            continue;
+    // A hidden container outside the label can open without changing the label itself.
+    // Only exclude text hidden within the label, regardless of the container's layout.
+    function hasText(node: Node): boolean {
+        if (node.nodeType === Node.TEXT_NODE) {
+            return !!node.textContent?.trim();
         }
-        const range = document.createRange();
-        range.selectNodeContents(node);
-        if (range.getClientRects().length && getComputedStyle(parent).visibility === 'visible') {
-            return true;
+        if (!(node instanceof Element) || !node.textContent?.trim() || node.getAttribute('aria-hidden') === 'true') {
+            return false;
         }
+        const style = getComputedStyle(node);
+        return style.display !== 'none' && style.visibility === 'visible' && Array.from(node.childNodes).some(hasText);
     }
-    return false;
+    return hasText(element);
 }
 
 onMounted(() => {
