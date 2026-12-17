@@ -2,11 +2,11 @@ import { EncodeMedium } from '@stamhoofd/common-encoding';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import { Address, LimitedFilteredRequest, OrderStatus, PaymentMethod, PrivateOrder, SortItemDirection, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
-import { vi } from 'vitest';
-import { WebshopManager } from '../../../../app/dashboard/src/views/dashboard/webshop/WebshopManager';
-import { createPrivateOrderIndexBox, splitIndexFilter } from '../../../../app/dashboard/src/views/dashboard/webshop/ordersIndexedDBSorters';
-import { useOrdersObjectFetcher } from '../../../../app/dashboard/src/views/dashboard/webshop/orders/useOrdersObjectFetcher';
-import { OrdersStore } from '../../../../app/dashboard/src/views/dashboard/webshop/repositories/WebshopOrdersRepo';
+import { describe, expect, it, vi } from 'vitest';
+import { WebshopManager } from './WebshopManager';
+import { createPrivateOrderIndexBox, splitIndexFilter } from './ordersIndexedDBSorters';
+import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
+import { OrdersStore } from './repositories/WebshopOrdersRepo';
 
 const { ASC, DESC } = SortItemDirection;
 

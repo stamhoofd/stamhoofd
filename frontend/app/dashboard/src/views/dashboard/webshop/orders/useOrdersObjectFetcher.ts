@@ -188,10 +188,10 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             if (indexFilter || grouped) {
                 // Find and sort the matching orders on their stored index values, so only the orders of this page get decoded
                 const ids = indexFilter ? (await manager.orders.getCandidateIds(indexFilter)).ids : null;
-                const entries = grouped
+                const page = grouped
                     ? await manager.orders.sortGroupedIds(ids, grouped, indexKeyToResumeAfter as IDBValidKey[] | null)
                     : null;
-                const sortedIds = entries ? entries.map(entry => entry[2]) : await manager.orders.sortIds(ids!, sortItem, indexKeyToResumeAfter);
+                const sortedIds = page?.ids ?? await manager.orders.sortIds(ids!, sortItem, indexKeyToResumeAfter);
 
                 await manager.streamOrdersWithPatchedTickets({
                     callback: (order) => {
@@ -200,11 +200,12 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     filter,
                     limit: data.limit,
                     ids: sortedIds,
+                    idOffset: page?.idOffset,
                     signal: options?.signal,
                 });
-                if (entries && results.length >= data.limit) {
+                if (page && results.length >= data.limit && results.length > 0) {
                     // Resume with the exact stored keys, even when the decoded order has different defaults.
-                    groupedCursor = entries.find(entry => entry[2] === results.at(-1)?.id) ?? null;
+                    groupedCursor = page.cursorFor(results[results.length - 1].id);
                 }
             } else {
                 await manager.streamOrdersWithPatchedTickets({
