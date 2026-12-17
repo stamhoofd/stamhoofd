@@ -75,6 +75,7 @@ import { TenantContext } from '../../helpers/TenantContext.js';
 import { BalanceItemService } from '../BalanceItemService.js';
 import { DataRetentionAuditLogPlanner } from './DataRetentionAuditLogPlanner.js';
 import { DataRetentionPaymentGroupLoader } from './DataRetentionPaymentGroupLoader.js';
+import { DataRetentionPaymentPlanner } from './DataRetentionPaymentPlanner.js';
 import { DataRetentionPlanEmail } from './DataRetentionPlanEmail.js';
 import { DataRetentionPlanRunner } from './DataRetentionPlanRunner.js';
 import { DataRetentionPlanService } from './DataRetentionPlanService.js';
@@ -1054,6 +1055,41 @@ describe('DataRetentionPlanRunner', () => {
         next.organizationId = organization.id;
         await InvoiceCounter.assignNextNumber(next, settings);
         expect(next.number).toBe(InvoiceCounter.formatNumber(settings, 8, new Date()));
+    });
+
+    test('A payment linked to a planned group after it was checked again keeps the group', async () => {
+        await setFlags(['data-retention', 'data-retention-execute', 'data-retention-payments']);
+        const organization = await new OrganizationFactory({}).create();
+        await setTerm(DataRetentionKey.Payments, 12, organization.id);
+        const old = new Date('2025-01-10T10:00:00.000Z');
+        const item = await createBalanceItem(organization.id, old);
+
+        await run(january);
+        const plan = await getOrganizationPlan(organization.id);
+        const [planned] = await getPaymentGroupItems(plan.id);
+        expect(planned.objectId).toBe(item.id);
+
+        // The balance item is paid between checking the plan again and deleting the group
+        let payment: Payment | null = null;
+        const evaluate = DataRetentionPaymentPlanner.prototype.evaluate;
+        const spy = vi.spyOn(DataRetentionPaymentPlanner.prototype, 'evaluate').mockImplementation(async function (this: DataRetentionPaymentPlanner, ...args) {
+            const decisions = await evaluate.apply(this, args);
+            payment ??= await createPaymentFor([item], new Date());
+            return decisions;
+        });
+        try {
+            await run(february);
+        }
+        finally {
+            spy.mockRestore();
+        }
+        await BalanceItemService.flushAll();
+
+        expect(await BalanceItem.getByID(item.id)).toBeDefined();
+        expect(await Payment.getByID(payment!.id)).toBeDefined();
+        expect(await BalanceItemPayment.select().where('paymentId', payment!.id).count()).toBe(1);
+        const executedCounts = (await DataRetentionPlan.getByID(plan.id))!.executedCounts!;
+        expect(executedCounts.find(row => row.objectType === DataRetentionObjectType.PaymentGroup)).toBeUndefined();
     });
 
     test('A planned payment group that grew past the size limit is cancelled because of a more recent part', async () => {

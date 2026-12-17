@@ -410,7 +410,7 @@ async function replayPaymentGroups(
     }
 }
 
-async function replay(options: { dryRun?: boolean }, action: string, run: () => Promise<void>) {
+async function replay(options: { dryRun?: boolean }, action: string, run: () => Promise<unknown>) {
     if (options.dryRun) {
         logger.emit({ severityNumber: SeverityNumber.WARN, body: '[Dry run] Would ' + action });
         return;

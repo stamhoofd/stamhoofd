@@ -8,6 +8,7 @@ import {
     addDataRetentionMonths,
     buildDataRetentionContext,
     DataRetentionAction,
+    DataRetentionCancelReason,
     DataRetentionKey,
     DataRetentionObjectType,
     DataRetentionPlannedFields,
@@ -353,16 +354,26 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
         return decisions;
     }
 
-    async execute(item: DataRetentionPlannedItem, fields: DataRetentionPlannedFields | null) {
+    async execute(
+        item: DataRetentionPlannedItem,
+        fields: DataRetentionPlannedFields | null,
+    ): Promise<void | { cancelReason: DataRetentionCancelReason }> {
         const parts = fields ?? item.fields;
         if (!parts) {
             return;
         }
-        await DataRetentionPaymentDeleter.delete({
-            balanceItemIds: parts.balanceItemIds,
-            paymentIds: parts.paymentIds,
-            invoiceIds: parts.invoiceIds,
-        });
+        const deleted = await DataRetentionPaymentDeleter.delete(
+            {
+                balanceItemIds: parts.balanceItemIds,
+                paymentIds: parts.paymentIds,
+                invoiceIds: parts.invoiceIds,
+            },
+            { onlyIfUnchanged: true },
+        );
+        if (!deleted) {
+            // A part was added since the plan was checked again: as in recheckPlannedItem
+            return { cancelReason: DataRetentionCancelReason.LaterStart };
+        }
     }
 
     /**

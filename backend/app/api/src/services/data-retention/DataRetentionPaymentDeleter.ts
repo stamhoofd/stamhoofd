@@ -5,6 +5,7 @@ import { AuditLogService } from '../AuditLogService.js';
 import { BalanceItemService } from '../BalanceItemService.js';
 import { DeletionLogService } from '../DeletionLogService.js';
 import { InvoiceService } from '../InvoiceService.js';
+import { DataRetentionPaymentGroupLoader } from './DataRetentionPaymentGroupLoader.js';
 
 export type PaymentGroupIds = {
     balanceItemIds: string[];
@@ -24,8 +25,17 @@ export class DataRetentionPaymentDeleter {
      * so the numbering continues when every invoice of the organization is gone. Deleting the payments cascades to
      * balance_item_payments and the provider payments, and detaches the payout lines (payment_settlements), fees and
      * charges of Stamhoofd, which stay. The audit log lines of the parts go with them.
+     *
+     * With onlyIfUnchanged, the group is loaded again while its balance items are locked, and nothing is deleted when it
+     * has a part that is not in ids (e.g. a payment that arrived after the plan was checked again). Returns whether the
+     * group was deleted.
      */
-    static async delete(ids: PaymentGroupIds) {
+    static async delete(ids: PaymentGroupIds, { onlyIfUnchanged = false }: { onlyIfUnchanged?: boolean } = {}): Promise<boolean> {
+        if (onlyIfUnchanged && !(await this.isUnchanged(ids))) {
+            // Checked before writing to the deletion log, and again in the lock below
+            return false;
+        }
+
         for (const id of ids.invoiceIds) {
             await DeletionLogService.add('retention-deleted-invoice', id);
         }
@@ -37,6 +47,10 @@ export class DataRetentionPaymentDeleter {
         }
 
         const balanceItems = await BalanceItemService.runLocked(ids.balanceItemIds, async (items) => {
+            // Paying and reallocating take the same locks, so the group can't change until it is deleted
+            if (onlyIfUnchanged && !(await this.isUnchanged(ids))) {
+                return null;
+            }
             await AuditLogService.disable(async () => {
                 const invoices =
                     ids.invoiceIds.length > 0 ? await Invoice.select().where('id', ids.invoiceIds).fetch() : [];
@@ -57,8 +71,25 @@ export class DataRetentionPaymentDeleter {
             });
             return items;
         });
+        if (!balanceItems) {
+            return false;
+        }
 
         // The cached balances of members, accounts, organizations and registrations no longer include them
         BalanceItemService.scheduleUpdates(balanceItems);
+        return true;
+    }
+
+    /**
+     * Whether every part that is linked to these parts is one of them. Parts that are gone already are fine.
+     */
+    private static async isUnchanged(ids: PaymentGroupIds): Promise<boolean> {
+        const planned = new Set([...ids.balanceItemIds, ...ids.paymentIds, ...ids.invoiceIds]);
+        const groups = await DataRetentionPaymentGroupLoader.load(ids);
+        return groups.every(
+            (group) =>
+                !group.tooLarge &&
+                [...group.balanceItems, ...group.payments, ...group.invoices].every((part) => planned.has(part.id)),
+        );
     }
 }

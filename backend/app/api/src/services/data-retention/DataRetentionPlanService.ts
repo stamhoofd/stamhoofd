@@ -340,8 +340,15 @@ export class DataRetentionPlanService {
                 }
 
                 try {
-                    if ((await planner.execute(item, result.fields, options)) === 'unfinished') {
+                    const executed = await planner.execute(item, result.fields, options);
+                    if (executed === 'unfinished') {
                         unfinished.push(item);
+                        continue;
+                    }
+                    if (executed) {
+                        item.cancelledAt = now;
+                        item.cancelReason = executed.cancelReason;
+                        await item.save();
                         continue;
                     }
                     item.executedAt = now;

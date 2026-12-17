@@ -104,12 +104,13 @@ export interface DataRetentionObjectPlanner {
     /**
      * fields is what is still due of item.fields. Can lower item.objectCount to what was executed; the caller saves the item.
      * Returns 'unfinished' when it stopped at the deadline: the item stays open and the next call executes it again.
+     * Returns a cancel reason when the data changed since it was checked again, and nothing was executed.
      */
     execute(
         item: DataRetentionPlannedItem,
         fields: DataRetentionPlannedFields | null,
         options: { deadline: Date },
-    ): Promise<void | 'unfinished'>;
+    ): Promise<void | 'unfinished' | { cancelReason: DataRetentionCancelReason }>;
 }
 
 export type DataRetentionRecheckResult =

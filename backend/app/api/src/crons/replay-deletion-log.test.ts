@@ -51,7 +51,7 @@ describe('replayDeletionLog', () => {
             if (ids.balanceItemIds.includes(failing.balanceItem.id)) {
                 throw new Error('Failed');
             }
-            await deleteGroup(ids);
+            return await deleteGroup(ids);
         });
         await replayDeletionLog(new Date());
         spy.mockRestore();
