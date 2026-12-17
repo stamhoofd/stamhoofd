@@ -24,9 +24,9 @@
 
 <script setup lang="ts">
 import STIcon from '#typography/STIcon.vue';
-import { onBeforeUnmount, useTemplateRef } from 'vue';
+import { onBeforeUnmount, useTemplateRef, watch } from 'vue';
 
-defineProps<{
+const props = defineProps<{
     /** Accessible name of the action group. */
     label: string;
     /** Translated actions with unique IDs. A separator starts a new group. */
@@ -50,7 +50,13 @@ function closeAndRestoreFocus() {
     }
 }
 
-function outside(event: PointerEvent) {
+watch(() => props.actions.map(action => action.id), (ids, previous) => {
+    if (menu.value && !menu.value.hidden && (ids.length !== previous.length || ids.some((id, index) => id !== previous[index]))) {
+        closeAndRestoreFocus();
+    }
+});
+
+function outside(event: Event) {
     if (event.target instanceof Node && !menu.value?.contains(event.target)) {
         close();
     }
@@ -59,6 +65,7 @@ function outside(event: PointerEvent) {
 function cleanup() {
     window.removeEventListener('blur', close);
     window.removeEventListener('resize', closeAndRestoreFocus);
+    document.removeEventListener('scroll', outside, true);
     document.removeEventListener('pointerdown', outside, true);
 }
 
@@ -124,6 +131,7 @@ function open(event: MouseEvent) {
     }
     window.addEventListener('blur', close);
     window.addEventListener('resize', closeAndRestoreFocus);
+    document.addEventListener('scroll', outside, true);
     panel.hidden = false;
     if (typeof panel.showPopover === 'function') {
         panel.showPopover();

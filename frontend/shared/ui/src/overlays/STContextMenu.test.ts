@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { h, ref } from 'vue';
+import { h, nextTick, ref } from 'vue';
 import STContextMenu from './STContextMenu.vue';
 
 test('opens, navigates, selects and dismisses without selecting again', async () => {
@@ -84,6 +84,11 @@ test.each([true, false])('places a context menu near the viewport edge with nati
 
     trigger.dispatchEvent(event);
     expect(panel.hidden).toBe(false);
+    panel.dispatchEvent(new Event('scroll'));
+    expect(panel.hidden).toBe(false);
+    trigger.parentElement!.dispatchEvent(new Event('scroll'));
+    expect(panel.hidden).toBe(true);
+    trigger.dispatchEvent(event);
     window.dispatchEvent(new Event('blur'));
     expect(panel.hidden).toBe(true);
 
@@ -98,12 +103,23 @@ test.each([true, false])('places a context menu near the viewport edge with nati
     }
 });
 
-test('keeps an empty menu hidden', async () => {
+test('keeps an empty menu hidden and dismisses it when actions disappear', async () => {
+    const actions = ref<{ id: string; label: string; icon: string }[]>([]);
     const menu = ref<InstanceType<typeof STContextMenu>>();
     const screen = render(() => h('div', [
         h('button', { onClick: (event: MouseEvent) => menu.value!.open(event) }, 'Meer'),
-        h(STContextMenu, { ref: menu, label: 'Acties', actions: [] }),
+        h(STContextMenu, { ref: menu, label: 'Acties', actions: actions.value }),
     ]));
-    await screen.getByRole('button', { name: 'Meer' }).click();
-    expect((menu.value!.$el as HTMLElement).hidden).toBe(true);
+    const trigger = screen.getByRole('button', { name: 'Meer' });
+    const panel = menu.value!.$el as HTMLElement;
+    await trigger.click();
+    expect(panel.hidden).toBe(true);
+    actions.value.push({ id: 'view', label: 'Bekijken', icon: 'eye' });
+    await nextTick();
+    await trigger.click();
+    expect(panel.hidden).toBe(false);
+    actions.value = [];
+    await nextTick();
+    expect(panel.hidden).toBe(true);
+    await expect.element(trigger).toHaveFocus();
 });
