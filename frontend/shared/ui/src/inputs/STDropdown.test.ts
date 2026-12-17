@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
-import { h } from 'vue';
+import { h, nextTick, ref } from 'vue';
 import STDropdown from './STDropdown.vue';
 
 test('labels the select, emits the chosen value and supports disabling', async () => {
@@ -18,4 +18,21 @@ test('labels the select, emits the chosen value and supports disabling', async (
     await expect.element(select).toHaveValue('Datum');
     await screen.rerender({ disabled: true });
     await expect.element(select).toBeDisabled();
+});
+
+test('keeps accepted changes and labels independent across app mounts', async () => {
+    const value = ref('Datum');
+    render(STDropdown, { props: { label: 'Groeperen', modelValue: 'Naam' } });
+    const screen = render(() => h(STDropdown, {
+        'label': 'Sorteren',
+        'modelValue': value.value,
+        'onUpdate:modelValue': (selection: string) => {
+            value.value = selection;
+        },
+    }, () => ['Datum', 'Naam'].map(label => h('option', label))));
+    const select = screen.getByRole('combobox', { name: 'Sorteren' });
+    await select.selectOptions('Naam');
+    await nextTick();
+    expect(value.value).toBe('Naam');
+    await expect.element(select).toHaveValue('Naam');
 });

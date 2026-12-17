@@ -1,16 +1,16 @@
 <template>
-    <div class="st-dropdown">
-        <label :for="id">{{ label }}</label>
-        <div class="input-icon-container right icon arrow-down-small gray">
-            <select :id="id" v-model="model" class="input" :disabled="disabled" @change="syncSelection">
+    <label class="st-dropdown">
+        <span>{{ label }}</span>
+        <span class="input-icon-container right icon arrow-down-small gray">
+            <select v-model="model" class="input" :disabled="disabled" @change="syncSelection">
                 <slot />
             </select>
-        </div>
-    </div>
+        </span>
+    </label>
 </template>
 
 <script lang="ts" setup>
-import { nextTick, useId } from 'vue';
+import { nextTick } from 'vue';
 
 defineProps<{
     label: string;
@@ -22,7 +22,6 @@ defineSlots<{
     default(): any;
 }>();
 
-const id = useId();
 const model = defineModel<string>({ required: true });
 
 async function syncSelection(event: Event) {
@@ -39,10 +38,14 @@ async function syncSelection(event: Event) {
 @use '@stamhoofd/scss/base/variables' as *;
 
 .st-dropdown {
+    display: block;
     min-width: 0;
 
-    > label {
+    > span {
         display: block;
+    }
+
+    > span:first-child {
         font-size: 14px;
         font-weight: 600;
         line-height: 20px;
