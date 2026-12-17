@@ -1,8 +1,8 @@
 <template>
     <span
         class="st-filter-pill"
-        :data-size="size"
-        :data-width="width"
+        :data-size="pillSize"
+        :data-width="pillWidth"
         :data-readonly="readonly ? '' : undefined"
         :style="{ gridTemplateColumns: columns }"
     >
@@ -62,9 +62,10 @@
 
 <script setup lang="ts">
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { computed } from 'vue';
+import { computed, inject } from 'vue';
 import STIcon from '../typography/STIcon.vue';
 import type { FilterPillCondition, FilterPillSegment } from './FilterPill.ts';
+import { filterPillLayoutKey } from './FilterPill.ts';
 
 const props = withDefaults(defineProps<{
     /** Gray icon of the filter, before the name. */
@@ -83,9 +84,9 @@ const props = withDefaults(defineProps<{
     connector?: string;
     /** The part whose popover is open. It stays light gray while open. */
     open?: FilterPillSegment | null;
-    /** Small (24 px, read-only lists), medium (28 px, the default, below a search bar) or large (40 px, on a phone). */
+    /** Small (24 px, read-only lists), medium (28 px, the default, below a search bar) or large (40 px, on a phone). Defaults to the size an STConditionList around it chooses. */
     size?: 'small' | 'medium' | 'large';
-    /** Auto (as wide as the content) or full (the width of the parent, the value fills the space). */
+    /** Auto (as wide as the content) or full (the width of the parent, the value fills the space). Defaults to the width an STConditionList around it chooses. */
     width?: 'auto' | 'full';
     /** Shows the pill as text only: no click zones and no remove button. */
     readonly?: boolean;
@@ -98,8 +99,8 @@ const props = withDefaults(defineProps<{
     conditions: undefined,
     connector: undefined,
     open: null,
-    size: 'medium',
-    width: 'auto',
+    size: undefined,
+    width: undefined,
     readonly: false,
 });
 
@@ -117,6 +118,10 @@ defineSlots<{
 
 const $t = useTranslate();
 const removeLabel = computed(() => props.name ? $t('{filter} verwijderen', { filter: props.name }) : $t('Filter verwijderen'));
+
+const layout = inject(filterPillLayoutKey, null);
+const pillSize = computed(() => props.size ?? layout?.value.size ?? 'medium');
+const pillWidth = computed(() => props.width ?? layout?.value.width ?? 'auto');
 
 const segmentTag = computed(() => props.readonly ? 'span' : 'button');
 
@@ -153,7 +158,7 @@ const columns = computed(() => {
         columns.push('max-content');
     }
     if (showValue.value) {
-        columns.push(props.width === 'full' ? 'minmax(0, auto)' : 'minmax(0, max-content)');
+        columns.push(pillWidth.value === 'full' ? 'minmax(0, auto)' : 'minmax(0, max-content)');
     }
     if (showRemove.value) {
         columns.push('var(--pill-height)');
