@@ -44,21 +44,29 @@ watchPostEffect((cleanup) => {
         return;
     }
     const anchor = props.anchor;
-    function position(event?: Event) {
-        if (event?.target instanceof Node && sheet?.contains(event.target)) {
-            return;
-        }
-        const rect = anchor?.getBoundingClientRect();
-        sheet?.style.setProperty('--anchor-top', rect ? rect.bottom + 6 + 'px' : '16px');
-        sheet?.style.setProperty('--anchor-right', rect ? window.innerWidth - rect.right + 'px' : '16px');
+    if (!anchor) {
+        sheet.style.removeProperty('--anchor-top');
+        sheet.style.removeProperty('--anchor-right');
+        return;
     }
+
+    // Layout shifts can move the trigger without resizing it or scrolling.
+    let frame: number;
+    let top: number;
+    let right: number;
+    const position = () => {
+        const rect = anchor.getBoundingClientRect();
+        const inset = window.innerWidth - rect.right;
+        if (top !== rect.bottom || right !== inset) {
+            top = rect.bottom;
+            right = inset;
+            sheet.style.setProperty('--anchor-top', top + 6 + 'px');
+            sheet.style.setProperty('--anchor-right', right + 'px');
+        }
+        frame = requestAnimationFrame(position);
+    };
     position();
-    window.addEventListener('resize', position);
-    window.addEventListener('scroll', position, true);
-    cleanup(() => {
-        window.removeEventListener('resize', position);
-        window.removeEventListener('scroll', position, true);
-    });
+    cleanup(() => cancelAnimationFrame(frame));
 });
 
 // Close while connected so the browser restores focus even with v-if.
@@ -98,9 +106,9 @@ function dismiss(event: MouseEvent) {
 
 .st-sheet {
     --st-horizontal-padding: 20px;
-    --sheet-top: max(12px, var(--anchor-top));
+    --sheet-top: max(12px, var(--anchor-top, 16px));
     position: fixed;
-    inset: var(--sheet-top) clamp(12px, var(--anchor-right), 100vw - 412px) auto auto;
+    inset: var(--sheet-top) clamp(12px, var(--anchor-right, 16px), 100vw - 412px) auto auto;
     margin: 0;
     box-sizing: border-box;
     padding: 0;

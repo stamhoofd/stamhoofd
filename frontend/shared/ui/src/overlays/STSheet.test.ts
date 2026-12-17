@@ -58,7 +58,7 @@ test('anchors to the trigger and only dismisses outside the sheet', async () => 
         expect(dialog.getBoundingClientRect().right).toBeCloseTo(anchor.getBoundingClientRect().right);
         anchor.style.right = '65px';
         anchor.style.top = '795px';
-        window.dispatchEvent(new Event('resize'));
+        await new Promise(resolve => requestAnimationFrame(resolve));
         expect(dialog.getBoundingClientRect().right).toBeCloseTo(anchor.getBoundingClientRect().right);
         expect(dialog.getBoundingClientRect().top).toBeCloseTo(anchor.getBoundingClientRect().bottom + 6);
         await userEvent.dragAndDrop(screen.getByText('Inhoud'), screen.getByRole('dialog'), { targetPosition: { x: -20, y: 10 } });

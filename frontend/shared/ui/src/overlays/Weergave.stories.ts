@@ -199,6 +199,8 @@ export const EigenVoorkeuren: Story = {
 
         await open();
         await userEvent.selectOptions(group(), 'Status');
+        await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Volgorde groepen' }), '1');
+        await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Volgorde rijen' }), '1');
         await userEvent.click(field('Status'));
         await mode('Kolommen');
         await expect(field('Status')).toBeChecked();
@@ -213,8 +215,11 @@ export const EigenVoorkeuren: Story = {
         await expect(field('Status')).not.toBeChecked();
         await expect(field('Methode')).toBeChecked();
         await close();
+        const headings = canvas.getAllByRole('heading', { level: 2 });
+        await expect(headings.map(heading => heading.textContent?.replace(/\s/g, ''))).toEqual(['Voltooid2', 'Inbehandeling2', 'Nieuw3']);
         const first = within(canvas.getAllByRole('article')[0]!);
+        await expect(first.getByText('Tom Claes')).toBeVisible();
         await expect(first.getByText('Afhalen')).toBeVisible();
-        await expect(first.queryByText('Nieuw')).toBeNull();
+        await expect(first.queryByText('Voltooid')).toBeNull();
     },
 };
