@@ -28,13 +28,14 @@ function createPlatform() {
     });
 }
 
-function getFilterBuilders({ platform, organization, app }: { platform: Platform; organization: Organization | null; app: 'dashboard' | 'admin' }) {
+function getFilterBuilders({ platform, organization, app, organizationAdminOnly = false }: { platform: Platform; organization: Organization | null; app: 'dashboard' | 'admin'; organizationAdminOnly?: boolean }) {
     const context = new SessionContext(organization, platform);
+    const fullAccess = Permissions.create({ level: PermissionLevel.Full });
     context.user = UserWithMembers.create({
         email: 'admin@example.com',
-        permissions: UserPermissions.create({
-            globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
-        }),
+        permissions: organizationAdminOnly && organization
+            ? UserPermissions.create({ organizationPermissions: new Map([[organization.id, fullAccess]]) })
+            : UserPermissions.create({ globalPermissions: fullAccess }),
     });
 
     let builders: UIFilterBuilder[] = [];
@@ -196,6 +197,30 @@ describe('quick filters for members of an organization', () => {
         const read = readFilter(root, filter);
         expect(read.builder).toBe(findBuilder(builders, $t('%BU'), GroupUIFilterBuilder));
         expect(read.build()).toEqual(filter);
+    });
+});
+
+describe('quick filters for members of an organization on the platform', () => {
+    const platform = createPlatform();
+
+    test('use the groups of the organization in the current period of the platform', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        const organization = Organization.create({ name: 'Scouts Gent' });
+        const { builders } = getFilterBuilders({ platform, organization, app: 'dashboard' });
+        expect(builders.slice(1, 6).map(b => b.name)).toEqual([$t('%wH'), $t('%1IQ'), $t('%1IR'), $t('%H2'), $t('%1Ny')]);
+
+        const quickFilter = findBuilder(builders, $t('%wH'), RelationFilterBuilder).create();
+        quickFilter.values = [{ name: 'Kapoenen', value: 'group-1' }];
+        // Same period as the current registration relation filter
+        expect(quickFilter.build()).toHaveProperty('registrations.$elemMatch.$and.1', { periodId: platform.period.id });
+    });
+
+    test('hide responsibility for an organization admin without platform permissions', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        const organization = Organization.create({ name: 'Scouts Gent' });
+        const { builders } = getFilterBuilders({ platform, organization, app: 'dashboard', organizationAdminOnly: true });
+        expect(builders.slice(1, 5).map(b => b.name)).toEqual([$t('%wH'), $t('%1IQ'), $t('%1IR'), $t('%1Ny')]);
+        expect(builders.map(b => b.name)).not.toContain($t('%H2'));
     });
 });
 
