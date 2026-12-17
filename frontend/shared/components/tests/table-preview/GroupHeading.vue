@@ -2,7 +2,7 @@
     <button type="button" class="button group-heading" :data-color="statusStyle?.color" :aria-expanded="!collapsed" @click="collapsed = !collapsed">
         <span class="icon tiny" :class="collapsed ? 'arrow-right-small' : 'arrow-down-small'" />
         <span v-if="statusStyle" class="icon text-size" :class="[statusStyle.icon, statusStyle.iconColor]" />
-        {{ name }}
+        <span class="group-name">{{ name }}</span>
         <span v-if="count === null" class="placeholder-skeleton" />
         <span v-else class="count">{{ Formatter.integer(count) }}</span>
     </button>
@@ -46,7 +46,15 @@ const collapsed = defineModel<boolean>({ default: false });
         margin-right: 6px;
     }
 
+    .group-name {
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
     .count, .placeholder-skeleton {
+        flex-shrink: 0;
         margin-left: 8px;
         color: $color-gray-4;
         font-weight: 500;

@@ -26,7 +26,7 @@
             <template v-for="group of groups" :key="group.name">
                 <GroupHeading v-if="group.name" v-model="collapsed[group.name]" :name="group.name" :status-style="group.style" :count="loading ? null : group.count ?? group.rows.length" />
                 <template v-if="!collapsed[group.name]">
-                    <div v-for="order of group.rows" :key="order.id" :data-id="order.id" class="preview-row" :class="{selected: selected[order.id]}" @click.shift.prevent.stop="selectRange(order)" @contextmenu.prevent="context($event, order)">
+                    <div v-for="order of group.rows" :key="order.id" :data-id="order.id" class="preview-row" :class="{selected: selected[order.id]}" @click="clickRow($event, order)" @contextmenu.prevent="context($event, order)">
                         <Checkbox :model-value="selected[order.id]" class="check" @update:model-value="select(order, $event)" />
                         <div v-if="loading" class="skeleton">
                             <span v-for="width of [160, 220, 100]" :key="width" class="placeholder-skeleton" :style="{width: width+'px'}" />
@@ -48,10 +48,11 @@ import Checkbox from '#inputs/Checkbox.vue';
 import { Column } from '#tables/classes/Column.ts';
 import { useTableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
 import ModernTableView from '#tables/ModernTableView.vue';
+import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { Formatter } from '@stamhoofd/utility';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { baseInMemoryFilterCompilers, compileToInMemoryFilter, createInMemoryFilterCompiler, FilterWrapperMarker, OrderStatusHelper, SortItemDirection } from '@stamhoofd/structures';
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import TableDefaultListRow from './TableDefaultListRow.vue';
 import OrderListRow from './OrderListRow.vue';
 import { automaticFields, fields, orders, statuses } from './orders';
@@ -67,6 +68,9 @@ import GroupHeading from './GroupHeading.vue';
 const props = defineProps<PreviewOptions>();
 // Keep saved column widths and sort order local to each preview run.
 const configurationId = 'preview-orders-' + crypto.randomUUID();
+onUnmounted(async () => {
+    await Storage.keyValue.removeItem('column-configuration-' + configurationId);
+});
 const all: Visibility = { id: true, due: true, amount: true, items: true, note: true, status: true, time: true, place: true };
 const settings = reactive<Settings>({
     layout: 'list',
@@ -130,7 +134,10 @@ function selectionMenu(event: MouseEvent) {
         }),
         new ContextMenuItem({
             name: $t('Alles deselecteren'),
-            action: () => { resetRange(); selected.value = {}; },
+            action: () => {
+                resetRange();
+                selected.value = {};
+            },
         }),
     ]]);
     void menu.show({ button: event.currentTarget as HTMLElement, xPlacement: 'left' });
@@ -259,6 +266,18 @@ function select(order: PreviewOrder, value: boolean) {
     selected.value[order.id] = value;
     lastId = order.id;
     beforeRange = undefined;
+}
+
+function clickRow(event: MouseEvent, order: PreviewOrder) {
+    if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        select(order, !selected.value[order.id]);
+    } else if (event.shiftKey) {
+        event.preventDefault();
+        selectRange(order);
+    } else if (!(event.target instanceof Element && event.target.closest('.checkbox'))) {
+        select(order, !selected.value[order.id]);
+    }
 }
 
 function selectRange(order: PreviewOrder) {

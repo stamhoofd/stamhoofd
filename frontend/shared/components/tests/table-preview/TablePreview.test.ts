@@ -349,3 +349,47 @@ test('Kolomkeuze via de kop blijft behouden bij een tweede keuze in Weergave', a
     expect(header.textContent).not.toContain('Totaal');
     expect(header.textContent).not.toContain('Betaalstatus');
 });
+
+test('Klikken op de rij en het selectievakje wijzigt de selectie precies één keer', async () => {
+    await mount(1280);
+    const row = document.querySelector<HTMLElement>('.preview-row')!;
+    const title = row.querySelector<HTMLElement>('.heading')!;
+    const checkbox = row.querySelector<HTMLElement>('.checkbox')!;
+    const checked = () => row.querySelector('input')?.checked;
+    await userEvent.click(title);
+    expect(checked()).toBe(true);
+    await userEvent.click(checkbox);
+    expect(checked()).toBe(false);
+    // On macOS Control-click opens the native context menu.
+    const modifier = navigator.platform.startsWith('Mac') ? 'Meta' : 'Control';
+    await userEvent.keyboard('{' + modifier + '>}');
+    await userEvent.click(checkbox);
+    expect(checked()).toBe(true);
+    await userEvent.click(title);
+    await userEvent.keyboard('{/' + modifier + '}');
+    expect(checked()).toBe(false);
+
+    for (const key of ['ctrlKey', 'metaKey']) {
+        checkbox.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, [key]: true }));
+        await nextTick();
+        expect(checked()).toBe(true);
+        title.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, [key]: true }));
+        await nextTick();
+        expect(checked()).toBe(false);
+    }
+});
+
+test('Lange groepsnaam laat op mobiel ruimte voor het aantal', async () => {
+    await mount(390, { neutral: true });
+    const heading = Array.from(document.querySelectorAll<HTMLElement>('.group-heading')).find(element => element.textContent?.includes('Kerkstraat'))!;
+    heading.scrollIntoView({ block: 'center' });
+    await capture('method');
+    expect(heading.offsetHeight).toBe(34);
+    expect(heading.scrollHeight).toBe(34);
+    const name = heading.querySelector<HTMLElement>('.group-name')!;
+    expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+    expect(getComputedStyle(name).textOverflow).toBe('ellipsis');
+    const count = heading.querySelector<HTMLElement>('.count')!;
+    expect(count.textContent).toBe('1');
+    expect(count.getBoundingClientRect().right).toBeLessThan(heading.getBoundingClientRect().right);
+});
