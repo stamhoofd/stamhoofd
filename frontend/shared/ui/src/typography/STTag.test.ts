@@ -1,0 +1,67 @@
+import '@stamhoofd/scss/components/icons.scss';
+import { expect, test } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-vue';
+import STTag from './STTag.vue';
+
+test('keeps the full label and hides the decorative icon from assistive technology', () => {
+    const label = 'Afhalen aan de hoofdingang van het ontmoetingscentrum';
+    const { container } = render(STTag, { props: { icon: 'location', label } });
+
+    expect(container.textContent).toBe(label);
+    expect(container.querySelector('.text')?.getAttribute('title')).toBe(label);
+    expect(container.querySelector('.icon.location')?.getAttribute('aria-hidden')).toBe('true');
+    expect(container.querySelector('[data-variant]')).toBeNull();
+});
+
+test.each([
+    ['primary', '--color-primary'],
+    ['secondary', '--color-secundary'],
+    ['tertiary', '--color-tertiary'],
+    ['success', '--color-success'],
+    ['error', '--color-error'],
+    ['warning', '--color-warning'],
+] as const)('uses the %s token only for the icon', async (variant, token) => {
+    const props: InstanceType<typeof STTag>['$props'] = { icon: 'clock', label: 'In behandeling' };
+    const screen = render(STTag, { props });
+    const dark = 'rgb(35, 38, 51)';
+    const neutral = 'rgb(122, 123, 124)';
+    const accent = 'rgb(67, 45, 205)';
+    screen.container.style.setProperty('--color-dark', dark);
+    screen.container.style.setProperty('--color-gray-1', neutral);
+    screen.container.style.setProperty(token, accent);
+    const icon = screen.container.querySelector('.icon.clock')!;
+    const text = screen.container.querySelector('.text')!;
+    expect(getComputedStyle(icon).color).toBe(neutral);
+    expect(getComputedStyle(text).color).toBe(dark);
+
+    await screen.rerender({ ...props, variant });
+
+    expect(getComputedStyle(icon).color).toBe(accent);
+    expect(getComputedStyle(text).color).toBe(dark);
+});
+
+test.each([[1280, 280], [390, 200]])('truncates the text without shrinking the icon at %i px', async (width, cap) => {
+    const { innerWidth, innerHeight } = window;
+    try {
+        await page.viewport(width, 800);
+        const { container } = render(STTag, { props: {
+            icon: 'location',
+            label: 'Afhalen aan de hoofdingang van het ontmoetingscentrum',
+        } });
+        const tag = container.querySelector('.st-tag')!;
+        const text = tag.querySelector('.text')!;
+        const icon = tag.querySelector('.icon')!;
+
+        expect(tag.getBoundingClientRect().width).toBe(cap);
+        expect(tag.getBoundingClientRect().height).toBe(24);
+        expect(icon.getBoundingClientRect().width).toBe(14);
+        expect(getComputedStyle(icon, '::before').fontSize).toBe('14px');
+        expect(getComputedStyle(text).fontSize).toBe('12px');
+        expect(text.scrollWidth).toBeGreaterThan(text.clientWidth);
+        expect(getComputedStyle(text).textOverflow).toBe('ellipsis');
+        expect(getComputedStyle(text).overflow).toBe('hidden');
+    } finally {
+        await page.viewport(innerWidth, innerHeight);
+    }
+});

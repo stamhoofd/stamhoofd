@@ -58,11 +58,26 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `navigation/STToolbar.vue`                   | moved from `@stamhoofd/components`                                                            |
 | `navigation/STBackButton.vue`                | `BackButton`, moved from `@stamhoofd/components`                                              |
 | `containers/STInheritComponent.vue`          | `InheritComponent`, moved from `@stamhoofd/components`                                        |
+| `typography/STIcon.vue`                      | Standalone `span.icon` glyphs                                                                 |
+| `typography/STTag.vue`                       | Outlined alternative for suitable read-only `style-tag` uses                                  |
 | `typography/STTitle.vue`                     | `<h1>`, `<h2>`, `<aside class="style-title-prefix">`, `.title-suffix`, `h2.style-with-button` |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                     |
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                      |
 
 ## Migration
+
+See the **Docs** tab in Storybook for before-and-after Vue examples and exceptions.
+
+- [Typography/STIcon](http://localhost:6006/?path=/docs/typography-sticon--docs) replaces plain
+  `span.icon` glyphs. Map `tiny` to `small` (16 px), `small` to `medium` (20 px) and the default
+  to `large` (24 px). Check button sizing, layered icons and other modifiers before migrating.
+  Never place plain text directly beside `STIcon` or add layout markup in the view. The enclosing
+  component wraps text in a `span` internally and aligns it with the icon. Use `STTag` for short
+  metadata and statuses with icons.
+- [Typography/STTag](http://localhost:6006/?path=/docs/typography-sttag--docs) presents short, read-only
+  metadata and statuses. Use it for `style-tag` only when the outlined design with a 14 px icon fits.
+  The whole tag is 24 px high and at most 280 px wide (200 px for viewports up to 550 px).
+  Overflowing text ends in an ellipsis. Keep filled, branded and discount tags when their appearance matters.
 
 1. Make every common pattern available here. Components that moved keep a deprecated re-export in
    `@stamhoofd/components`, so existing imports and global registrations keep working.
