@@ -30,7 +30,7 @@
 
 <script lang="ts" setup>
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { computed, nextTick, useTemplateRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 
 const $t = useTranslate();
 const defaultLabel = $t('%jc');
@@ -62,9 +62,27 @@ const slots = defineSlots<{
     /** Visible label next to the check mark. */
     default?(): unknown;
 }>();
-const label = useTemplateRef<HTMLLabelElement>('label');
-const hasOuterLabelText = computed(() => !!label.value?.parentElement?.closest('label')?.textContent?.trim());
 const hasDefaultSlot = computed(() => !!slots.default);
+
+// A list row can supply its label after mount. An empty selection column still needs a fallback.
+const label = useTemplateRef<HTMLLabelElement>('label');
+const hasOuterLabelText = ref(false);
+let observer: MutationObserver | undefined;
+
+onMounted(() => {
+    const outer = label.value?.parentElement?.closest('label');
+    if (!outer) {
+        return;
+    }
+    const updateLabel = () => {
+        hasOuterLabelText.value = !!outer.textContent?.trim();
+    };
+    updateLabel();
+    observer = new MutationObserver(updateLabel);
+    observer.observe(outer, { childList: true, characterData: true, subtree: true });
+});
+
+onBeforeUnmount(() => observer?.disconnect());
 
 async function handleChange(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
@@ -112,12 +130,10 @@ function handleClick(e: MouseEvent) {
     }
 
     // In menu buttons the check mark is only a selection indicator.
-    button .checkbox > input,
     button .checkbox-line > input {
         display: none;
     }
 
-    button .checkbox,
     button .checkbox-line,
     .checkbox-line.manual,
     .checkbox.manual {

@@ -81,3 +81,29 @@ test('keeps the fallback name inside an empty row label', async () => {
     await nextTick();
     expect(screen.getByRole('checkbox', { name: 'Selecteer' }).query()).not.toBeNull();
 });
+
+test('keeps a regular checkbox clickable without activating the row button', async () => {
+    const rowAction = vi.fn();
+    const update = vi.fn();
+    const screen = render(() => h('button', { onClick: rowAction }, [
+        h(STCheckbox, {
+            'modelValue': true,
+            'onUpdate:modelValue': update,
+            'onClick': (event: MouseEvent) => event.stopPropagation(),
+        }),
+    ]));
+    await screen.getByTestId('checkbox').click();
+    expect(update).toHaveBeenCalledWith(false);
+    expect(rowAction).not.toHaveBeenCalled();
+});
+
+test('uses the enclosing label when its text arrives later', async () => {
+    const text = ref('');
+    const screen = render(() => h('label', [h(STCheckbox), h('span', text.value)]));
+    await nextTick();
+    expect(screen.getByRole('checkbox', { name: 'Selecteer' }).query()).not.toBeNull();
+    text.value = 'E-mailadres';
+    await expect.element(screen.getByRole('checkbox', { name: 'E-mailadres' })).toBeInTheDocument();
+    text.value = '';
+    await expect.element(screen.getByRole('checkbox', { name: 'Selecteer' })).toBeInTheDocument();
+});
