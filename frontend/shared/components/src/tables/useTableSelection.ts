@@ -420,10 +420,10 @@ export function useTableSelection<Value extends TableListable>(
 
         // Invert if that are less marked rows
         if (areAllMarkedRowsInCurrentFilter()) {
-            const qqq = props.tableObjectFetcher.objects.filter(i => !markedRows.value.has(i.id));
-            if (qqq.length < markedRows.size) {
+            const unmarkedRows = props.tableObjectFetcher.objects.filter(i => !markedRows.value.has(i.id));
+            if (unmarkedRows.length < markedRows.size) {
                 const m = new Map<string, Value>();
-                for (const v of qqq) {
+                for (const v of unmarkedRows) {
                     m.set(v.id, v);
                 }
                 markedRows.value = m;
