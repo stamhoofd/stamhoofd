@@ -172,6 +172,22 @@ test.describe('Data retention of members @data-retention', () => {
         await expect(warning).toBeVisible();
     });
 
+    test('anonymizing sooner than 2 years warns about documents', async ({ page }) => {
+        const { organization, admin } = await createOrganizationWithAdmin();
+        await loginAs({ page, user: admin, fresh: true });
+        await openMembers(page, organization);
+
+        const warning = page.getByTestId('data-retention-documents-warning');
+        const input = page.getByTestId('data-retention-anonymize').getByRole('textbox');
+        await input.fill('2');
+        await input.blur();
+        await expect(warning).toBeHidden();
+
+        await input.fill('1');
+        await input.blur();
+        await expect(warning).toBeVisible();
+    });
+
     test('the term of payments is only shown once payments are erased', async ({ page }) => {
         const { organization, admin } = await createOrganizationWithAdmin();
         await loginAs({ page, user: admin, fresh: true });

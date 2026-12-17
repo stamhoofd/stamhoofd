@@ -134,7 +134,7 @@ const recordCategories = computed(() => retentionContext.value.recordCategories
  * Below 2 years, data of a registration early in the year could be erased before that.
  */
 const showsDocumentsWarning = computed(() => editor.hasOwnTermShorterThan([
-    ...(canSetMembers.value ? memberFields.map(f => f.key) : []),
+    ...(canSetMembers.value ? [DataRetentionKey.Members, ...memberFields.map(f => f.key)] : []),
     ...recordCategories.value.map(c => c.key),
 ], DOCUMENTS_WARNING_BELOW_MONTHS));
 
