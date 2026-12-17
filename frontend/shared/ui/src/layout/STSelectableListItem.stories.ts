@@ -5,7 +5,7 @@ import STListItemDetail from '#typography/STListItemDetail.vue';
 import STTag from '#typography/STTag.vue';
 import STTitle from '#typography/STTitle.vue';
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, fireEvent, userEvent, within } from 'storybook/test';
 import { computed, ref } from 'vue';
 import STGroupHeader from './STGroupHeader.vue';
 import STListItemSummary from './STListItemSummary.vue';
@@ -56,15 +56,16 @@ const meta = {
             const sections = computed(() => args.grouped
                 ? groups.map((group, index) => ({ ...group, index, rows: visible.value.filter(row => row.status === group) })).filter(group => group.rows.length)
                 : [{ label: 'Alle', index: 0, rows: visible.value }]);
+            const rendered = computed(() => sections.value.flatMap(group => !args.grouped || expanded.value[group.index] ? group.rows : []));
             const selected = ref(new Set(args.initialSelection ? items.slice(0, 2) : []));
             const context = ref('');
             let anchor: Row | undefined = args.initialSelection ? items[0] : undefined;
 
             function toggle(row: Row, range = false) {
-                const start = anchor ? visible.value.indexOf(anchor) : -1;
-                const end = visible.value.indexOf(row);
+                const start = anchor ? rendered.value.indexOf(anchor) : -1;
+                const end = rendered.value.indexOf(row);
                 if (range && start >= 0) {
-                    for (const item of visible.value.slice(Math.min(start, end), Math.max(start, end) + 1)) {
+                    for (const item of rendered.value.slice(Math.min(start, end), Math.max(start, end) + 1)) {
                         selected.value.add(item);
                     }
                     return;
@@ -76,14 +77,20 @@ const meta = {
             }
 
             function select(id: string) {
-                selected.value = new Set(id === 'all' ? visible.value : []);
+                for (const item of visible.value) {
+                    if (id === 'all') {
+                        selected.value.add(item);
+                    } else {
+                        selected.value.delete(item);
+                    }
+                }
                 anchor = undefined;
             }
 
             return { args, sections, expanded, query, visible, context, selected, toggle, select, rowActions, selectionActions };
         },
         template: `
-            <STView title="Bestellingen" width="full" disable-pop disable-dismiss>
+            <STView width="full" disable-pop disable-dismiss>
                 <template #navigation-right>
                     <STIconButton icon="more" label="Meer acties" class="navigation" @click="$refs.selection.open($event)" />
                 </template>
@@ -136,9 +143,7 @@ export const Interaction: Story = {
         const canvas = within(canvasElement);
         const boxes = canvas.getAllByRole('checkbox');
         await userEvent.click(boxes[1]!);
-        await userEvent.keyboard('{Shift>}');
-        await userEvent.click(boxes[3]!);
-        await userEvent.keyboard('{/Shift}');
+        await fireEvent.click(boxes[3]!, { shiftKey: true });
         for (const box of boxes.slice(1, 4)) {
             await expect(box).toBeChecked();
         }
@@ -148,5 +153,19 @@ export const Interaction: Story = {
             await userEvent.click(canvas.getByRole('button', { name: label }));
             await expect(canvas.queryAllByRole('checkbox', { checked: true })).toHaveLength(label === 'Alles selecteren' ? boxes.length : 0);
         }
+    },
+};
+
+export const CollapsedRange: Story = {
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        const header = canvas.getByRole('button', { name: /In behandeling/ });
+        await userEvent.click(header);
+        await userEvent.click(canvas.getByRole('checkbox', { name: /Jan De Smet/ }));
+        await fireEvent.click(canvas.getByRole('checkbox', { name: /An Lambrechts/ }), { shiftKey: true });
+        await userEvent.click(header);
+        await expect(canvas.getByRole('checkbox', { name: /Familie/ })).toBeChecked();
+        await expect(canvas.getByRole('checkbox', { name: /Sofie/ })).not.toBeChecked();
+        await expect(canvas.getByRole('checkbox', { name: /Pieter/ })).not.toBeChecked();
     },
 };

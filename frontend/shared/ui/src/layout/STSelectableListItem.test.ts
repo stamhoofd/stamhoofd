@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
+import { h, ref } from 'vue';
 import STSelectableListItem from './STSelectableListItem.vue';
 
 test('keeps selection, range, context and row activation separate', async () => {
@@ -21,10 +22,9 @@ test('keeps selection, range, context and row activation separate', async () => 
     });
     const checkbox = screen.getByRole('checkbox', { name: 'Selecteer rij' });
     await checkbox.click();
-    expect(change).toHaveBeenCalledWith(true);
     checkbox.element().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
     expect(onRange).toHaveBeenCalledOnce();
-    expect(change).toHaveBeenCalledOnce();
+    expect(change).toHaveBeenCalledExactlyOnceWith(true);
     expect(onClick).not.toHaveBeenCalled();
     const button = screen.getByRole('button', { name: 'Acties' });
     button.element().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
@@ -32,5 +32,28 @@ test('keeps selection, range, context and row activation separate', async () => 
     expect(onClick).not.toHaveBeenCalled();
     await button.click();
     expect(onClick).toHaveBeenCalledOnce();
-    expect(change).toHaveBeenCalledOnce();
+    expect(change).toHaveBeenCalledExactlyOnceWith(true);
+});
+
+test.each(['ctrlKey', 'metaKey'])('toggles once with %s and keeps the row inactive', async (modifier) => {
+    const selected = ref(false);
+    const update = vi.fn((value: boolean) => {
+        selected.value = value;
+    });
+    const onRange = vi.fn();
+    const onClick = vi.fn();
+    const screen = render(() => h(STSelectableListItem, {
+        'label': 'Acties',
+        'selectionLabel': 'Selecteer rij',
+        'selected': selected.value,
+        'onUpdate:selected': update,
+        onRange,
+        onClick,
+    }, () => 'Lotte'));
+    const checkbox = screen.getByRole('checkbox');
+    checkbox.element().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, [modifier]: true }));
+    await expect.element(checkbox).toBeChecked();
+    expect(update).toHaveBeenCalledOnce();
+    expect(onClick).not.toHaveBeenCalled();
+    expect(onRange).not.toHaveBeenCalled();
 });

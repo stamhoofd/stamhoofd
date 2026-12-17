@@ -25,10 +25,45 @@ test('opens, navigates, selects and dismisses without selecting again', async ()
     await trigger.click();
     await expect.element(screen.getByRole('button', { name: 'Alles' })).toHaveFocus();
     await userEvent.keyboard('{ArrowDown}{Enter}');
-    expect(onSelect).toHaveBeenCalledWith('none');
     expect(onClose).toHaveBeenCalledOnce();
     await trigger.click();
     await userEvent.keyboard('{Escape}');
     await expect.poll(() => onClose.mock.calls.length).toBe(2);
-    expect(onSelect).toHaveBeenCalledOnce();
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('none');
+});
+
+test.each([true, false])('places a context menu near the viewport edge with native support %s', async (native) => {
+    const menu = ref<InstanceType<typeof STContextMenu>>();
+    const onClose = vi.fn();
+    const screen = render(() => h('div', [
+        h('button', {
+            onContextmenu: (event: MouseEvent) => {
+                event.preventDefault();
+                menu.value!.open(event);
+            },
+        }, 'Rij'),
+        h(STContextMenu, {
+            ref: menu,
+            label: 'Acties',
+            actions: [{ id: 'view', label: 'Bekijken', icon: 'eye' }],
+            onClose,
+        }),
+    ]));
+    const panel = menu.value!.$el as HTMLElement;
+    if (!native) {
+        panel.removeAttribute('popover');
+        Object.defineProperty(panel, 'showPopover', { value: undefined });
+        Object.defineProperty(panel, 'hidePopover', { value: undefined });
+    }
+    expect(panel.getBoundingClientRect().width).toBe(0);
+    const event = new MouseEvent('contextmenu', { cancelable: true, clientX: 26, clientY: window.innerHeight - 2 });
+    screen.getByRole('button', { name: 'Rij' }).element().dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    const rect = panel.getBoundingClientRect();
+    expect(rect.left).toBe(26);
+    expect(rect.right).toBeLessThanOrEqual(window.innerWidth);
+    expect(rect.bottom).toBe(event.clientY - 4);
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(panel.getBoundingClientRect().width).toBe(0);
 });

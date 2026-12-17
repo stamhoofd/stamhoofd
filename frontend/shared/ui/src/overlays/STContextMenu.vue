@@ -3,6 +3,8 @@
         ref="menu"
         class="st-context-menu"
         popover="auto"
+        hidden
+        @keydown.esc.prevent="close"
         role="group"
         :aria-label="label"
         @beforetoggle="onToggle"
@@ -22,7 +24,7 @@
 
 <script setup lang="ts">
 import STIcon from '#typography/STIcon.vue';
-import { useTemplateRef } from 'vue';
+import { onBeforeUnmount, useTemplateRef } from 'vue';
 
 defineProps<{
     /** Accessible name of the action group. */
@@ -36,17 +38,43 @@ const emit = defineEmits<{
     close: [];
 }>();
 
-const menu = useTemplateRef('menu');
+const menu = useTemplateRef<HTMLDivElement>('menu');
+
+function outside(event: PointerEvent) {
+    if (event.target instanceof Node && !menu.value?.contains(event.target)) {
+        close();
+    }
+}
+
+function cleanup() {
+    document.removeEventListener('pointerdown', outside, true);
+}
+
+onBeforeUnmount(cleanup);
 
 function onToggle(event: Event) {
     if ((event as ToggleEvent).newState === 'closed') {
+        dismiss();
+    }
+}
+
+function dismiss() {
+    const panel = menu.value;
+    if (panel && !panel.hidden) {
+        panel.hidden = true;
+        cleanup();
         emit('close');
     }
 }
 
+function close() {
+    menu.value?.hidePopover?.();
+    dismiss();
+}
+
 function onFocusOut(event: FocusEvent) {
     if (event.relatedTarget instanceof Node && !menu.value?.contains(event.relatedTarget)) {
-        menu.value?.hidePopover();
+        close();
     }
 }
 
@@ -57,7 +85,7 @@ function move(step: number) {
 }
 
 function select(id: string) {
-    menu.value?.hidePopover();
+    close();
     emit('select', id);
 }
 
@@ -69,7 +97,12 @@ function open(event: MouseEvent) {
     const pointer = event.type === 'contextmenu' && (event.clientX !== 0 || event.clientY !== 0);
     const x = pointer ? event.clientX : rect.right;
     const y = pointer ? event.clientY : rect.bottom;
-    panel.showPopover();
+    panel.hidden = false;
+    if (typeof panel.showPopover === 'function') {
+        panel.showPopover();
+    } else {
+        document.addEventListener('pointerdown', outside, true);
+    }
     const { width, height } = panel.getBoundingClientRect();
     const left = pointer ? x : x - width;
     const top = y + height + 12 <= window.innerHeight ? y + 4 : (pointer ? y : rect.top) - height - 4;
@@ -88,6 +121,7 @@ defineExpose({ open });
 .st-context-menu {
     @extend %style-overlay-shadow;
     position: fixed;
+    z-index: 10000;
     inset: auto;
     margin: 0;
     box-sizing: border-box;
