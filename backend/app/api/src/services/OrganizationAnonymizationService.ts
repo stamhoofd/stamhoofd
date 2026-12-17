@@ -169,6 +169,8 @@ export class OrganizationAnonymizationService {
         for await (const order of Order.select().where('organizationId', organizationId).all()) {
             anonymizeOrderData(order.data);
             order.userId = null;
+            // Data retention would otherwise anonymize the order again, with an entry in the deletion log
+            order.anonymizedAt ??= new Date();
             await order.save();
         }
 

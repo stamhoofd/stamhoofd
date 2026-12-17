@@ -221,6 +221,8 @@ describe('OrganizationAnonymizationService', () => {
         expect(order.data.customer.email).toBe('');
         expect(order.data.cart.items[0].uitpasNumbers).toHaveLength(0);
         expect(order.number).toBe(data.order.number);
+        // Data retention does not anonymize the order a second time
+        expect(order.anonymizedAt).not.toBeNull();
         expect(
             (await Webshop.getByID(data.webshop.id))!.privateMeta.notificationEmails,
         ).toHaveLength(0);
