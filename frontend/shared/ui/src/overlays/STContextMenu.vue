@@ -222,6 +222,11 @@ defineExpose({ open });
         &.destructive { color: $color-error; }
         &:hover, &:focus-visible { background: $color-background-shade-darker; }
 
+        &:focus-visible {
+            outline: 2px solid currentColor;
+            outline-offset: -2px;
+        }
+
         @media (max-width: 450px) {
             min-height: 44px;
         }

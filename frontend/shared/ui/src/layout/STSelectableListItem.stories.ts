@@ -214,6 +214,23 @@ export const CollapsedAnchor: Story = {
     },
 };
 
+export const FilteredRange: Story = {
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        const search = canvas.getByRole('searchbox');
+        await userEvent.click(canvas.getByRole('checkbox', { name: /Lotte/ }));
+        await userEvent.type(search, 'p');
+        await expect(canvas.getAllByRole('checkbox')).toHaveLength(2);
+        await fireEvent.click(canvas.getByRole('checkbox', { name: /Pieter/ }), { shiftKey: true });
+        await userEvent.clear(search);
+        await expect(canvas.getAllByRole('checkbox')).toHaveLength(rows.length);
+        await expect(canvas.getAllByRole('checkbox', { checked: true })).toEqual([
+            canvas.getByRole('checkbox', { name: /Lotte/ }),
+            canvas.getByRole('checkbox', { name: /Pieter/ }),
+        ]);
+    },
+};
+
 export const FilteredSelection: Story = {
     play: async ({ canvasElement }) => {
         const canvas = within(canvasElement);
