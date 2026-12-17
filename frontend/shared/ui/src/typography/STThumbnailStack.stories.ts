@@ -12,7 +12,7 @@ const meta = {
         docs: {
             description: {
                 component: [
-                    'Gebruik STThumbnailStack voor de afbeeldingen van meerdere waarden, zoals “Kapoenen, Welpen” in een filterpill. Elke waarde is een [STThumbnail](/docs/typography-stthumbnail--docs). De stack zet de maat van alle thumbnails.',
+                    'Gebruik STThumbnailStack voor de afbeeldingen van meerdere waarden, zoals “Kapoenen, Welpen” in een filterpill. Elke waarde is een [STThumbnail](/docs/typography-stthumbnail--docs). Met `size` zet de stack de maat van alle thumbnails.',
                     '',
                     'Afbeeldingen overlappen licht: elke afbeelding ligt over de vorige, met een rand in de achtergrondkleur. Waarden zonder afbeelding of icoon renderen niets. Heeft geen enkele waarde een afbeelding of icoon, dan neemt de stack geen plaats in.',
                     '',

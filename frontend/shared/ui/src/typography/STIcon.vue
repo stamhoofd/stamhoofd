@@ -11,6 +11,8 @@
 </template>
 
 <script setup lang="ts">
+import type { IconVariant } from './IconVariant.ts';
+
 defineProps<{
     /** Single icon name from the Stamhoofd icon set, e.g. calendar. */
     name: string;
@@ -19,7 +21,7 @@ defineProps<{
     /** Small (16 px), medium (20 px) or large (24 px, the default). */
     size?: 'small' | 'medium' | 'large';
     /** Color for a status or emphasis. Omit to keep the color of the surrounding text. */
-    variant?: 'primary' | 'secondary' | 'tertiary' | 'success' | 'error' | 'warning';
+    variant?: IconVariant;
 }>();
 </script>
 

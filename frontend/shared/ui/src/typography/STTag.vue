@@ -6,6 +6,7 @@
 </template>
 
 <script setup lang="ts">
+import type { IconVariant } from './IconVariant.ts';
 import STIcon from './STIcon.vue';
 
 defineProps<{
@@ -14,7 +15,7 @@ defineProps<{
     /** Decorative icon name from the Stamhoofd icon set. */
     icon: string;
     /** Semantic emphasis for a status. Omit for neutral metadata. */
-    variant?: 'primary' | 'secondary' | 'tertiary' | 'success' | 'error' | 'warning';
+    variant?: IconVariant;
 }>();
 </script>
 

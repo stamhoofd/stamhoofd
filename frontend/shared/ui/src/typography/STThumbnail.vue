@@ -32,7 +32,7 @@ const stack = useThumbnailStack();
 const resolvedSize = computed(() => stack?.size.value ?? props.size ?? 'medium');
 
 const failed = ref(false);
-watch(() => [props.src, props.srcset], () => {
+watch([() => props.src, () => props.srcset], () => {
     failed.value = false;
 });
 const showImage = computed(() => !!props.src && !failed.value);
