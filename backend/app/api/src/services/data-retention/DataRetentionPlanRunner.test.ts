@@ -861,6 +861,32 @@ describe('DataRetentionPlanRunner', () => {
         expect((await getItems(email.id)).map((item) => item.objectType)).toEqual([DataRetentionObjectType.Email]);
     });
 
+    test('Executing items of a plan clears its stored counts, so the summary counts them again', async () => {
+        await setFlags(['data-retention', 'data-retention-execute']);
+        const organization = await new OrganizationFactory({}).create();
+        const email = new Email();
+        email.subject = 'Nieuwsbrief';
+        email.status = EmailStatus.Sent;
+        email.organizationId = organization.id;
+        email.sentAt = new Date('2024-06-01T10:00:00.000Z');
+        await email.save();
+
+        await run(january);
+        const plan = await getOrganizationPlan(organization.id);
+        expect(plan.currentCounts?.map((row) => [row.objectType, row.count])).toEqual([
+            [DataRetentionObjectType.Email, 1],
+        ]);
+
+        const dataRetentionRun = await DataRetentionRun.getOrCreate(TenantContext.currentOrRoot.tenantId);
+        await DataRetentionPlanRunner.continueRun(dataRetentionRun, {
+            now: february,
+            deadline: new Date(Date.now() + 60_000),
+            maxBatches: 1,
+        });
+        expect(await Email.getByID(email.id)).toBeUndefined();
+        expect((await DataRetentionPlan.getByID(plan.id))!.currentCounts).toBeNull();
+    });
+
     test('The objects of one batch are written to the deletion log in one file', async () => {
         await setFlags(['data-retention', 'data-retention-execute']);
         const organization = await new OrganizationFactory({}).create();

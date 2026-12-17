@@ -212,6 +212,7 @@ export class DataRetentionPlanRunner {
                         for (const item of result) {
                             unfinished.add(item.id);
                         }
+                        await DataRetentionPlanService.clearSummaryCounts(plan.id);
                     }
                 }
                 // The next call starts again at the first item that is not finished
@@ -392,6 +393,7 @@ export class DataRetentionPlanRunner {
                     continue;
                 }
                 plan.counts = await DataRetentionPlanService.countPlanned(plan.id);
+                await DataRetentionPlanService.countSummary(plan);
                 plan.terms = terms.getPlanTerms(plan.organizationId);
                 plan.recordedAt = now;
                 await plan.save();

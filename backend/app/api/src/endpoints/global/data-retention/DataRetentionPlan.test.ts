@@ -31,6 +31,7 @@ import {
     Version,
 } from '@stamhoofd/structures';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
+import { vi } from 'vitest';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 
 import { testServer } from '../../../../tests/helpers/TestServer.js';
@@ -329,6 +330,31 @@ describe('Endpoint.DataRetentionPlan', () => {
         const ids = response.body.results.map((p) => p.id);
         expect(ids.sort()).toEqual([first.id, second.id].sort());
         expect(ids).not.toContain(other.id);
+    });
+
+    test('The counts are stored with the plan, and only counted again after they were cleared', async () => {
+        const token = await initPlatformAdmin();
+        const plan = await createPlan();
+        const organization = await new OrganizationFactory({}).create();
+        const members = await Promise.all([1, 2].map(() => new MemberFactory({ organization }).create()));
+        await addItem(plan.id, members[0].id);
+
+        const countSummary = vi.spyOn(DataRetentionPlanService, 'countSummary');
+        try {
+            await call(getEndpoint, 'GET', '/data-retention/plan', token);
+            await addItem(plan.id, members[1].id);
+            const stored = await call(getEndpoint, 'GET', '/data-retention/plan', token);
+            expect(countSummary).toHaveBeenCalledTimes(1);
+            expect(stored.planned.map((row) => row.count)).toEqual([1]);
+
+            await DataRetentionPlanService.clearSummaryCounts(plan.id);
+            const counted = await call(getEndpoint, 'GET', '/data-retention/plan', token);
+            expect(countSummary).toHaveBeenCalledTimes(2);
+            expect(counted.planned.map((row) => row.count)).toEqual([2]);
+        }
+        finally {
+            countSummary.mockRestore();
+        }
     });
 
     test('Recalculating runs in the background and sets when the plan was last checked', async () => {

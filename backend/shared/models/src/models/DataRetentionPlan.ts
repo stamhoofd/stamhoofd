@@ -1,7 +1,13 @@
 import { ArrayDecoder, MapDecoder, StringDecoder } from '@stamhoofd/common-encoding';
 import { column } from '@stamhoofd/node-database';
 import { QueryableModel } from '@stamhoofd/node-sql';
-import { DataRetentionPlanCount, DataRetentionPlanStatistic, DataRetentionTerm } from '@stamhoofd/structures';
+import {
+    DataRetentionPlanCancelledCount,
+    DataRetentionPlanCount,
+    DataRetentionPlanHeldCount,
+    DataRetentionPlanStatistic,
+    DataRetentionTerm,
+} from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';
 
 /**
@@ -80,6 +86,25 @@ export class DataRetentionPlan extends QueryableModel {
      */
     @column({ type: 'json', decoder: new ArrayDecoder(DataRetentionPlanCount), nullable: true })
     executedCounts: DataRetentionPlanCount[] | null = null;
+
+    /**
+     * What is planned now, without held and cancelled items, as shown in the summary of the plan. Counted again after a
+     * recalculation, and after the plan is executed in part. Null when it has to be counted again.
+     */
+    @column({ type: 'json', decoder: new ArrayDecoder(DataRetentionPlanCount), nullable: true })
+    currentCounts: DataRetentionPlanCount[] | null = null;
+
+    /**
+     * Like currentCounts, for the cancelled items.
+     */
+    @column({ type: 'json', decoder: new ArrayDecoder(DataRetentionPlanCancelledCount), nullable: true })
+    cancelledCounts: DataRetentionPlanCancelledCount[] | null = null;
+
+    /**
+     * Like currentCounts, for the held items.
+     */
+    @column({ type: 'json', decoder: new ArrayDecoder(DataRetentionPlanHeldCount), nullable: true })
+    heldCounts: DataRetentionPlanHeldCount[] | null = null;
 
     /**
      * What the planners skipped or only counted, for the developers. A plan with only statistics is never recorded.

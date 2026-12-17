@@ -84,17 +84,48 @@ export class DataRetentionPlanService {
             });
         }
 
+        const recalculating = this.isRecalculating(plan, now);
+        if (!plan.currentCounts || !plan.cancelledCounts || !plan.heldCounts) {
+            await this.countSummary(plan);
+            if (!recalculating) {
+                // During a recalculation the counts change: the recalculation stores them when it is done
+                await plan.save();
+            }
+        }
+
         return DataRetentionPlanSummary.create({
             id: plan.id,
             executeAt: plan.executeAt,
             recordedAt: plan.recordedAt,
             recalculatedAt: plan.recalculatedAt,
-            recalculating: this.isRecalculating(plan, now),
-            planned: await this.addAuditLogCutoffs(plan.id, await this.countPlanned(plan.id)),
-            cancelled: await this.countCancelled(plan.id),
-            held: await this.countHeld(plan.id),
+            recalculating,
+            planned: plan.currentCounts ?? [],
+            cancelled: plan.cancelledCounts ?? [],
+            held: plan.heldCounts ?? [],
             termNames: plan.termNames,
         });
+    }
+
+    /**
+     * Counts what the summary shows into the plan, without saving it. Reads every item of the plan, so the summary only
+     * does this when the counts were cleared (clearSummaryCounts).
+     */
+    static async countSummary(plan: DataRetentionPlan) {
+        plan.currentCounts = await this.addAuditLogCutoffs(plan.id, await this.countPlanned(plan.id));
+        plan.cancelledCounts = await this.countCancelled(plan.id);
+        plan.heldCounts = await this.countHeld(plan.id);
+    }
+
+    /**
+     * After items of the plan were executed or cancelled: the summary counts them again when it is loaded.
+     */
+    static async clearSummaryCounts(planId: string) {
+        await SQL.update(DataRetentionPlan.table)
+            .set('currentCounts', null)
+            .set('cancelledCounts', null)
+            .set('heldCounts', null)
+            .where('id', planId)
+            .update();
     }
 
     /**
@@ -296,6 +327,7 @@ export class DataRetentionPlanService {
             await this.recheckItems(planners, items, plan.executeAt, now, { execute: false });
             cursor = items[items.length - 1].id;
         }
+        await this.countSummary(plan);
         plan.recalculatedAt = now;
         await plan.save();
     }
