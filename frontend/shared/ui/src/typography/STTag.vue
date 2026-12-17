@@ -1,25 +1,27 @@
 <template>
-    <span class="st-list-label">
-        <span class="icon" :class="icon" :data-color="iconColor" aria-hidden="true" />
+    <span class="st-tag">
+        <STIcon class="tag-icon" :name="icon" size="small" :data-variant="variant" />
         <span class="text" :title="label">{{ label }}</span>
     </span>
 </template>
 
 <script setup lang="ts">
+import STIcon from './STIcon.vue';
+
 defineProps<{
     /** Full translated text, also available when visually truncated. */
     label: string;
     /** Decorative icon name from the Stamhoofd icon set. */
     icon: string;
-    /** Only the icon is tinted. Omit for a neutral label. */
-    iconColor?: 'primary' | 'secondary' | 'tertiary' | 'success' | 'error' | 'warning';
+    /** Semantic emphasis for a status. Omit for neutral metadata. */
+    variant?: 'primary' | 'secondary' | 'tertiary' | 'success' | 'error' | 'warning';
 }>();
 </script>
 
 <style lang="scss" scoped>
 @use '@stamhoofd/scss/base/variables' as *;
 
-.st-list-label {
+.st-tag {
     display: inline-flex;
     align-items: center;
     box-sizing: border-box;
@@ -29,7 +31,7 @@ defineProps<{
     padding: 0 9px 0 7px;
     border: 1px solid $color-border;
     border-radius: 12px;
-    color: color-mix(in srgb, $color-dark 55%, $color-gray-text);
+    color: $color-dark;
     font-size: 12px;
     font-weight: 500;
     line-height: 16px;
@@ -45,22 +47,15 @@ defineProps<{
         white-space: nowrap;
     }
 
-    > .icon {
-        flex: none;
-        width: 14px;
-        height: 14px;
+    > .tag-icon {
         color: $color-gray-1;
 
-        &::before {
-            font-size: 14px;
-        }
-
-        &[data-color='primary'] { color: $color-primary; }
-        &[data-color='secondary'] { color: $color-secundary; }
-        &[data-color='tertiary'] { color: $color-tertiary; }
-        &[data-color='success'] { color: $color-success; }
-        &[data-color='error'] { color: $color-error; }
-        &[data-color='warning'] { color: $color-warning; }
+        &[data-variant='primary'] { color: $color-primary; }
+        &[data-variant='secondary'] { color: $color-secundary; }
+        &[data-variant='tertiary'] { color: $color-tertiary; }
+        &[data-variant='success'] { color: $color-success; }
+        &[data-variant='error'] { color: $color-error; }
+        &[data-variant='warning'] { color: $color-warning; }
     }
 }
 </style>
