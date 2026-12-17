@@ -40,3 +40,8 @@ export const States: Story = {
             <STCheckbox manual :model-value="manual">Volgt de keuze hierboven</STCheckbox>`,
     }),
 };
+
+export const Small: Story = {
+    ...Default,
+    args: { size: 'small' },
+};

@@ -1,6 +1,6 @@
 <template>
     <div>
-        <label ref="label" :class="{'checkbox': !onlyLine, 'checkbox-line': onlyLine, manual, 'with-text': !!$slots.default }" :data-testid="dataTestid" @click="handleClick">
+        <label ref="label" :data-size="size" :class="{'checkbox': !onlyLine, 'checkbox-line': onlyLine, manual, 'with-text': !!$slots.default }" :data-testid="dataTestid" @click="handleClick">
             <input
                 type="checkbox"
                 :checked="model"
@@ -31,14 +31,18 @@
 
 <script lang="ts" setup>
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, type PropType, ref, useTemplateRef } from 'vue';
 import { checkboxProps } from './checkboxProps';
 
 const $t = useTranslate();
 const defaultLabel = $t('%jc');
 const model = defineModel<boolean>({ default: false });
 
-const props = defineProps(checkboxProps);
+const props = defineProps({
+    ...checkboxProps,
+    /** Compact mark for a list selection column. */
+    size: String as PropType<'small' | 'medium'>,
+});
 
 const slots = defineSlots<{
     /** Visible label next to the check mark. */
@@ -171,6 +175,16 @@ function handleClick(e: MouseEvent) {
         &:focus-visible + div > div:first-child {
             outline: 2px solid currentColor;
             outline-offset: 2px;
+        }
+    }
+
+    .checkbox[data-size='small'] {
+        > input,
+        > div > div:first-child {
+            width: 16px;
+            height: 16px;
+            flex-basis: 16px;
+            border-radius: 4px;
         }
     }
 

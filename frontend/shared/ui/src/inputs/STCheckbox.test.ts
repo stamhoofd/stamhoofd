@@ -270,3 +270,11 @@ test('updates the accessible name when a parent switches to icon-only mode', asy
         await page.viewport(innerWidth, innerHeight);
     }
 });
+
+test('sizes the compact mark and its input together', () => {
+    const screen = render(STCheckbox, { props: { size: 'small' } });
+    const input = screen.getByRole('checkbox').element();
+    for (const element of [input, input.nextElementSibling!.firstElementChild!]) {
+        expect(element.getBoundingClientRect()).toMatchObject({ width: 16, height: 16 });
+    }
+});
