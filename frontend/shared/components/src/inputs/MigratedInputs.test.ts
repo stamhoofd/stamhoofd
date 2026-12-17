@@ -439,3 +439,13 @@ test('legacy checkbox previews leave button focus intact and regular labels stil
     expect(menuAction).toHaveBeenCalledTimes(1);
     expect(menuUpdate).not.toHaveBeenCalled();
 });
+
+test('uses the legacy checkbox name only when no visible label is supplied', async () => {
+    const screen = render(() => h('div', [
+        h(Checkbox, { name: 'Selecteer lid' }),
+        h(Checkbox, { name: 'Selecteer lid' }, () => 'Mila'),
+    ]));
+    await nextTick();
+    expect(screen.getByRole('checkbox', { name: 'Selecteer lid' }).all()).toHaveLength(1);
+    expect(screen.getByRole('checkbox', { name: 'Mila' }).all()).toHaveLength(1);
+});
