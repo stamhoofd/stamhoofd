@@ -16,7 +16,4 @@ export type FilterPillLayout = {
     width: 'auto' | 'full';
 };
 
-export const filterPillLayoutKey: InjectionKey<Ref<FilterPillLayout>> = Symbol('FilterPillLayout');
-
-/** How the conditions of an STConditionList are combined: all of them (“en”) or one of them (“of”). */
-export type ConditionMode = 'and' | 'or';
+export const filterPillLayoutKey: InjectionKey<Readonly<Ref<FilterPillLayout>>> = Symbol('FilterPillLayout');

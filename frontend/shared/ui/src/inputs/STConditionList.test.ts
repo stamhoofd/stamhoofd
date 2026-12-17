@@ -109,7 +109,7 @@ test('shows the list variant without en/of, with a title and “Wissen”', () =
 
     expect(connectors(container)).toEqual([null, null, null, null, null]);
     expect(list.querySelector('h2')!.textContent!.trim()).toBe('Actieve filters');
-    expect(list.getAttribute('aria-label')).toBe('Actieve filters');
+    expect(document.getElementById(list.getAttribute('aria-labelledby')!)!.textContent!.trim()).toBe('Actieve filters');
     expect(pills.every(pill => pill.left === pills[0].left && pill.height === 40)).toBe(true);
 
     const clear = list.querySelector<HTMLElement>('.clear-button')!;
@@ -118,8 +118,37 @@ test('shows the list variant without en/of, with a title and “Wissen”', () =
     expect(onClear).toHaveBeenCalledOnce();
 });
 
-test('lets a pill keep its own size', () => {
-    const { container } = renderList({ variant: 'list' }, 1, 360, { size: 'small' });
+test('labels the list variant with its default title and hides “Wissen” without filters', () => {
+    const { container } = renderList({ variant: 'list' }, 0);
+    const list = container.querySelector('.st-condition-list')!;
+    const title = list.querySelector('h2')!;
 
-    expect(container.querySelector('.st-filter-pill')!.getAttribute('data-size')).toBe('small');
+    expect(title.textContent!.trim()).toBe('Filters');
+    expect(list.getAttribute('aria-labelledby')).toBe(title.id);
+    expect(list.querySelector('.clear-button')).toBeNull();
+    expect(list.querySelector('.add-button')!.textContent!.trim()).toBe('Filter');
+});
+
+test('labels the other variants as conditions, also with a title', () => {
+    const { container } = renderList({ variant: 'popover', title: 'Actieve filters' });
+    const list = container.querySelector('.st-condition-list')!;
+
+    expect(list.getAttribute('aria-label')).toBe('Voorwaarden van de filter');
+    expect(list.querySelector('h2')).toBeNull();
+});
+
+test('lets a pill keep its own size and width', () => {
+    const { container } = renderList({ variant: 'list' }, 1, 360, { size: 'small', width: 'auto' });
+    const pill = container.querySelector('.st-filter-pill')!;
+
+    expect(pill.getAttribute('data-size')).toBe('small');
+    expect(pill.getAttribute('data-width')).toBe('auto');
+});
+
+test('keeps a pill outside a condition list medium and as wide as its content', () => {
+    const { container } = render(STFilterPill, { props: { icon: 'group', name: 'Leeftijdsgroep', operator: 'is', value: 'Welpen' } });
+    const pill = container.querySelector('.st-filter-pill')!;
+
+    expect(pill.getAttribute('data-size')).toBe('medium');
+    expect(pill.getAttribute('data-width')).toBe('auto');
 });

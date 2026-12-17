@@ -3,7 +3,8 @@ import { ref } from 'vue';
 import { givers, jins, welpen } from '../../tests/sampleImages.ts';
 import STThumbnail from '../typography/STThumbnail.vue';
 import STThumbnailStack from '../typography/STThumbnailStack.vue';
-import type { ConditionMode, FilterPillCondition } from './FilterPill.ts';
+import type { ConditionMode } from './ConditionList.ts';
+import type { FilterPillCondition } from './FilterPill.ts';
 import STConditionList from './STConditionList.vue';
 import STFilterPill from './STFilterPill.vue';
 
@@ -26,7 +27,7 @@ const meta = {
                     '',
                     '- `popover` (standaard): in het venster van een relatie of filtergroep. Afgerond, met schaduw, één voorwaarde per rij. Het woord staat ook voor **+ Filter**.',
                     '- `embedded`: in een pagina, zoals bij vragenlijsten. Zonder rand, de pills naast elkaar zoals onder de zoekbalk, de eerste links uitgelijnd. Op een smartphone op volle breedte onder elkaar, met het woord vooraan op dezelfde lijn.',
-                    '- `list`: de actieve filters op een smartphone. Brede pills onder elkaar zonder en/of, met een titel en **Wissen** (`clear`).',
+                    '- `list`: de actieve filters op een smartphone. Brede pills onder elkaar zonder en/of, met een titel en **Wissen** (`clear`, enkel als er filters zijn).',
                     '',
                     '```vue',
                     '<STConditionList v-model:mode="mode" variant="embedded" :add-label="$t(\'Voorwaarde\')" @add="addCondition">',
@@ -66,6 +67,7 @@ const one = [ageGroup];
 const four = [ageGroup, age, allergies, balance];
 const withSubgroup = [ageGroup, balance, subgroup];
 const long = [longQuestion, longValue, age];
+const none: Pill[] = [];
 
 function listStory(pills: Pill[], options: { variant: 'popover' | 'embedded' | 'list'; addLabel?: string; mode?: ConditionMode; width?: number }) {
     return () => ({
@@ -135,6 +137,16 @@ export const PopoverLong: Story = {
     render: listStory(long, { variant: 'popover', width: 560 }),
 };
 
+export const PopoverEmpty: Story = {
+    name: 'Popover · no conditions',
+    render: listStory(none, { variant: 'popover', width: 560 }),
+};
+
+export const EmbeddedEmpty: Story = {
+    name: 'Embedded · no conditions',
+    render: listStory(none, { variant: 'embedded', addLabel: 'Voorwaarde' }),
+};
+
 export const EmbeddedOne: Story = {
     name: 'Embedded · one condition',
     render: listStory(one, { variant: 'embedded', addLabel: 'Voorwaarde' }),
@@ -201,4 +213,10 @@ export const ListLong: Story = {
     name: 'List without en/of · long names',
     globals: phone,
     render: listStory(long, { variant: 'list' }),
+};
+
+export const ListEmpty: Story = {
+    name: 'List without en/of · no filters',
+    globals: phone,
+    render: listStory(none, { variant: 'list' }),
 };
