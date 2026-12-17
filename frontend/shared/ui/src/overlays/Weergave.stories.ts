@@ -196,13 +196,17 @@ export const EigenVoorkeuren: Story = {
         const field = (name: string) => canvas.getByRole('checkbox', { name });
         const mode = (name: string) => userEvent.click(canvas.getByRole('radio', { name }));
         const group = () => canvas.getByRole('combobox', { name: 'Groeperen op' });
+        const sort = () => canvas.getByRole('combobox', { name: 'Sorteren op' });
+        const rowOrder = () => canvas.getByRole('combobox', { name: 'Volgorde rijen' });
 
         await open();
         await userEvent.selectOptions(group(), 'Status');
         await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Volgorde groepen' }), '1');
-        await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Volgorde rijen' }), '1');
+        await userEvent.selectOptions(rowOrder(), '1');
         await userEvent.click(field('Status'));
         await mode('Kolommen');
+        await expect(sort()).toHaveValue('#');
+        await expect(rowOrder()).toHaveValue('0');
         await expect(field('Status')).toBeChecked();
         for (const name of ['Methode', '#', 'Naam', 'Tijdstip', 'Te betalen']) {
             await userEvent.click(field(name));
@@ -216,6 +220,8 @@ export const EigenVoorkeuren: Story = {
 
         await open();
         await mode('Lijst');
+        await expect(sort()).toHaveValue('Besteldatum');
+        await expect(rowOrder()).toHaveValue('1');
         await expect(group()).toHaveValue('Status');
         await expect(field('Status')).not.toBeChecked();
         await expect(field('Methode')).toBeChecked();
