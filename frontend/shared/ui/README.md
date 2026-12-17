@@ -70,13 +70,20 @@ Import `STGroupHeader` from `@stamhoofd/ui/layout/STGroupHeader.vue`. Replace a 
 arrow and count with one header. Keep the list inset and spacing in the parent.
 
 ```vue
-<STGroupHeader v-model:expanded="open" label="Afhalen" icon="box" variant="tertiary" :count="count" />
+<STGroupHeader
+    v-model:expanded="open"
+    label="Afhalen"
+    icon="box"
+    variant="tertiary"
+    :count="count"
+/>
 ```
 
 Omit `expanded` for a static heading. For an existing collapsed flag, bind `:expanded="!collapsed"` and
 `@update:expanded="collapsed = !$event"`. The parent controls row visibility and skips empty groups.
 Omit `count` to hide it, pass `null` during loading, or supply a number or localized string.
-Use `STTag` for row metadata. The header wraps its own text next to the icons.
+Use `STTag` for row metadata. The header puts the label in its own span next to the icons.
+Long labels truncate on one line while the count stays visible.
 
 ## Migration
 

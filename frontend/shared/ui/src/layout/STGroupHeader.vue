@@ -1,14 +1,14 @@
 <template>
     <component
-        :is="expanded === undefined ? 'div' : 'button'"
+        :is="expanded === null ? 'h2' : 'button'"
         class="st-group-header"
-        :type="expanded === undefined ? undefined : 'button'"
+        :type="expanded === null ? undefined : 'button'"
         :aria-expanded="expanded"
         :data-variant="variant"
         @click="toggle"
     >
         <span class="indicator">
-            <STIcon v-if="expanded !== undefined" size="small" :name="expanded ? 'arrow-down-small' : 'arrow-right-small'" />
+            <STIcon v-if="expanded !== null" size="small" :name="expanded ? 'arrow-down-small' : 'arrow-right-small'" />
         </span>
         <STIcon v-if="icon" class="symbol" :name="icon" />
         <span class="label" :title="label">{{ label }}</span>
@@ -32,10 +32,10 @@ defineProps<{
 }>();
 
 /** Omit for a static header. The parent controls row visibility. */
-const expanded = defineModel<boolean>('expanded', { default: undefined });
+const expanded = defineModel<boolean | null>('expanded', { default: null });
 
 function toggle() {
-    if (expanded.value !== undefined) {
+    if (expanded.value !== null) {
         expanded.value = !expanded.value;
     }
 }
@@ -49,6 +49,7 @@ function toggle() {
     align-items: center;
     box-sizing: border-box;
     width: 100%;
+    min-width: 0;
     height: 34px;
     margin: 0;
     padding: 0 10px;

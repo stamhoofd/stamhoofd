@@ -3,8 +3,9 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import STGroupHeader from './STGroupHeader.vue';
 
-test('omitting expanded and count gives a static label without an arrow', () => {
+test('omitting expanded and count gives a static label without an arrow', async () => {
     const { container } = render(STGroupHeader, { props: { label: 'Afhalen' } });
+    await expect.element(page.getByRole('heading', { name: 'Afhalen', level: 2 })).toBeVisible();
     expect(container.textContent).toBe('Afhalen');
     expect(container.querySelector('button, .icon, [aria-expanded]')).toBeNull();
 });
@@ -25,9 +26,17 @@ test('requests a change by pointer and keyboard and keeps the count visible', as
 });
 
 test('distinguishes loading from a zero count', async () => {
-    const screen = render(STGroupHeader, { props: { label: 'Nieuw', count: null } });
+    const props: InstanceType<typeof STGroupHeader>['$props'] = { label: 'Nieuw', count: null };
+    const screen = render(STGroupHeader, { props });
     expect(screen.container.querySelector('[aria-busy]')).toBeTruthy();
     await screen.rerender({ label: 'Nieuw', count: 0 });
     expect(screen.container.querySelector('[aria-busy]')).toBeNull();
     expect(screen.container.textContent).toContain('0');
+});
+
+test('keeps the count inside a narrow grid cell with a long label', () => {
+    const { container } = render(STGroupHeader, { props: { expanded: true, label: 'Een lange groepsnaam die nooit helemaal kan passen', count: '1.234.567' } });
+    container.style.display = 'grid';
+    container.style.width = '240px';
+    expect(container.scrollWidth).toBe(240);
 });

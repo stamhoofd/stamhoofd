@@ -9,6 +9,7 @@ const meta = {
     tags: ['autodocs'],
     args: { label: 'Afhalen' },
     parameters: {
+        layout: 'padded',
         docs: {
             description: {
                 component: 'Vervang een losse groepsknop met iconen en tekst door `<STGroupHeader v-model:expanded="open" label="Afhalen" :count="aantal" />`. Gebruik bij een bestaande ingeklapte toestand het omgekeerde van die waarde. Laat expanded weg voor een vaste kop. De ouder bepaalt de inspringing van de lijst, de afstand tussen groepen en welke rijen zichtbaar zijn.',
