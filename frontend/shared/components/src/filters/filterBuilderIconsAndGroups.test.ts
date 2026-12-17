@@ -21,7 +21,9 @@ import { useGetUserAccountUIFilterBuilders } from './filter-builders/user-accoun
 import { useGetWebshopUIFilterBuilders } from './filter-builders/webshops';
 import { getAuditLogUIFilterBuilders, getCachedOutstandingBalanceUIFilterBuilders, getCustomerUIFilterBuilder, getDiscountCodesUIFilterBuilders, getDocumentsUIFilterBuilders, getOrganizationCompanyFilterBuilders, getOrganizationUIFilterBuildersForTags, useAdminEmailFilterBuilders, useBalanceItemsUIFilterBuilders, useEmailFilterBuilders, useEmailRecipientsFilterBuilders, useEventNotificationBackendFilterBuilders, useEventUIFilterBuilders, useRegisterItemFilterBuilders } from './filterBuilders';
 import { GroupUIFilter, GroupUIFilterBuilder } from './GroupUIFilter';
+import { NumberFilterBuilder } from './NumberUIFilter';
 import { StringUIFilter } from './StringUIFilter';
+import { UINumberFilterMode } from './UINumberFilterMode';
 import { UnknownUIFilter } from './UnknownUIFilter';
 import type { UIFilterBuilder } from './UIFilter';
 
@@ -236,5 +238,12 @@ describe('GroupUIFilterBuilder', () => {
         expect(uiFilter).toBeInstanceOf(GroupUIFilter);
         expect(uiFilter!.build()).toEqual(filter);
         expect((uiFilter as GroupUIFilter).filters.some(f => f instanceof UnknownUIFilter)).toBe(false);
+    });
+});
+
+describe('register item filters', () => {
+    test('a new age filter starts on greater than or equal, like the age filter of members', () => {
+        const ageBuilder = useRegisterItemFilterBuilders()(createGroup()).find(b => b instanceof NumberFilterBuilder && b.key === 'age') as NumberFilterBuilder;
+        expect(ageBuilder.create().mode).toBe(UINumberFilterMode.GreaterThanOrEqual);
     });
 });

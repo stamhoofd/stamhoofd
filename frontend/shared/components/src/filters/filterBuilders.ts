@@ -21,6 +21,7 @@ import { useRegistrationPeriodsRelationFetcher } from './relation-fetchers/useRe
 import { useWebshopsRelationFetcher } from './relation-fetchers/webshops';
 import { RelationFilterBuilder } from './RelationUIFilter';
 import { SimpleNumberFilterBuilder } from './SimpleNumberUIFilter';
+import { UINumberFilterMode } from './UINumberFilterMode';
 import { StringFilterBuilder } from './StringUIFilter';
 import type { UIFilter, UIFilterBuilder, UIFilterBuilders } from './UIFilter';
 
@@ -240,6 +241,7 @@ export function useRegisterItemFilterBuilders() {
                 name: $t('%9S'),
                 icon: 'history',
                 key: 'age',
+                defaultMode: UINumberFilterMode.GreaterThanOrEqual,
                 wrapper: {
                     member: FilterWrapperMarker,
                 },
