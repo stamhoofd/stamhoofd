@@ -125,10 +125,17 @@ export function planMember(
         ? [...facts.registrations, { groupId: '', endDate: facts.lastDeletedRegistrationEndAt }]
         : facts.registrations;
 
-    // The end of the last registration, or when the member was created
+    // The end of the last registration or platform membership, or when the member was created.
+    // A membership is a reason to keep the member, just like a registration.
     const memberStart = getMemberDataTermStart({
         createdAt: facts.createdAt,
-        registrations: termRegistrations,
+        registrations: [
+            ...termRegistrations,
+            ...facts.memberships.map((membership) => ({
+                groupId: '',
+                endDate: membership.endDate,
+            })),
+        ],
         isAskedByGroup: () => false,
     });
 
@@ -175,7 +182,8 @@ export function planMember(
         };
     };
 
-    // A member with a platform membership or a document is anonymized instead: those stay, linked to the anonymized member
+    // A member with a platform membership or a document is anonymized instead of deleted: those stay, linked to the
+    // anonymized member. A platform membership is also a reason to keep the member: the term of members applies to it.
     const keepsMember = facts.memberships.length > 0 || facts.hasDocument;
     const unregistered = {
         ...base,
@@ -190,6 +198,16 @@ export function planMember(
     if (termRegistrations.length > 0) {
         // Never due anymore, but tells why a planned item is cancelled: the member registered since
         decisions.push({ ...unregistered, startAt: memberStart, dueAt: null, heldBy: [] });
+    } else if (facts.memberships.length > 0) {
+        // Never due anymore, but tells why a planned item is cancelled: plans made before anonymized these members
+        // after 6 months, now the (longer) term of members applies
+        decisions.push({
+            ...unregistered,
+            termMonths: getDataRetentionTerm(DataRetentionKey.Members, input.lookup, input.context),
+            startAt: memberStart,
+            dueAt: null,
+            heldBy: [],
+        });
     } else if (!(keepsMember && facts.anonymizedAt)) {
         decide({ ...unregistered, startAt: facts.createdAt }, () =>
             getMemberHolds(facts, input.now),

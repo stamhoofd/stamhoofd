@@ -14,7 +14,8 @@ const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * Deletes a member that never had a registration, 6 months after it was created. Only when it has no platform
- * membership or document: otherwise it is anonymized. Registrations that were never completed go with it.
+ * membership or document: with a document it is anonymized, with a membership the term of members applies.
+ * Registrations that were never completed go with it.
  *
  * Balance items stay: they follow the term of payments. They keep what they were for, but lose the name of the member
  * and their memberId. Unlike MemberDeletionService, this never cancels or deletes open balance items.

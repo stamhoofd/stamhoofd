@@ -2,6 +2,7 @@ import type { DataRetentionTermLookup } from '@stamhoofd/structures';
 import {
     buildDataRetentionContext,
     DataRetentionAction,
+    DataRetentionCancelReason,
     DataRetentionHoldReason,
     DataRetentionKey,
     DataRetentionMemberField,
@@ -20,7 +21,7 @@ import {
 import type { MemberRetentionFacts } from './DataRetentionFactsLoader.js';
 import type { MemberPlanInput } from './DataRetentionMemberPlanner.js';
 import { planMember, selectMemberDecisionsToRecord } from './DataRetentionMemberPlanner.js';
-import { isDecisionDue } from './DataRetentionPlanner.js';
+import { isDecisionDue, recheckPlannedItem } from './DataRetentionPlanner.js';
 
 const now = new Date('2027-01-01T03:00:00.000Z');
 const executeAt = new Date('2027-01-31T23:00:00.000Z');
@@ -119,37 +120,119 @@ describe('planMember', () => {
         ]);
     });
 
+    test('Members without registrations, but with a document, are anonymized 6 months after they were created', () => {
+        const decisions = due(
+            planMember(
+                facts({
+                    registrations: [],
+                    createdAt: new Date('2026-07-31T22:00:00.000Z'),
+                    hasDocument: true,
+                }),
+                input({ [DataRetentionKey.Members]: 60 }),
+            ),
+        );
+        expect(decisions.map((d) => [d.action, d.key, d.heldBy])).toEqual([
+            [DataRetentionAction.Anonymize, null, []],
+        ]);
+    });
+
+    test('Members without registrations, but with a platform membership, follow the term of members from the end of the membership', () => {
+        const membershipEnd = new Date('2026-12-31T23:00:00.000Z');
+        const decisions = planMember(
+            facts({
+                registrations: [],
+                createdAt: new Date('2026-07-31T22:00:00.000Z'),
+                memberships: [
+                    {
+                        organizationId: 'organization',
+                        periodId: 'period',
+                        endDate: membershipEnd,
+                        isCharged: true,
+                    },
+                ],
+            }),
+            input({ [DataRetentionKey.Members]: 60 }),
+        );
+        expect(due(decisions)).toEqual([]);
+        expect(
+            decisions.find(
+                (d) =>
+                    d.action === DataRetentionAction.Anonymize &&
+                    d.key === DataRetentionKey.Members,
+            )!.startAt,
+        ).toEqual(membershipEnd);
+        expect(decisions.some((d) => d.action === DataRetentionAction.DeleteUnregistered)).toBe(
+            false,
+        );
+    });
+
+    test('The term of members starts at the end of a platform membership that ends after the last registration', () => {
+        const membershipEnd = new Date('2023-12-31T23:00:00.000Z');
+        const decisions = planMember(
+            facts({
+                memberships: [
+                    {
+                        organizationId: 'organization',
+                        periodId: 'period',
+                        endDate: membershipEnd,
+                        isCharged: true,
+                    },
+                ],
+            }),
+            input({ [DataRetentionKey.Members]: 60 }),
+        );
+        expect(due(decisions)).toEqual([]);
+        expect(
+            decisions.find(
+                (d) =>
+                    d.objectType === DataRetentionObjectType.Member &&
+                    d.action === DataRetentionAction.Anonymize &&
+                    d.key === DataRetentionKey.Members,
+            )!.startAt,
+        ).toEqual(membershipEnd);
+    });
+
     test.each([
         [
-            'a platform membership',
+            'with a platform membership is cancelled because the term got longer',
             {
                 memberships: [
                     {
                         organizationId: 'organization',
                         periodId: 'period',
-                        endDate: new Date('2021-12-31'),
+                        endDate: new Date('2026-12-31T23:00:00.000Z'),
                         isCharged: true,
                     },
                 ],
             },
+            DataRetentionCancelReason.TermExtended,
         ],
-        ['a document', { hasDocument: true }],
+        [
+            'with a document that registered since is cancelled because the term starts later',
+            { hasDocument: true, registrations: facts().registrations },
+            DataRetentionCancelReason.LaterStart,
+        ],
     ])(
-        'Members without registrations, but with %s, are anonymized 6 months after they were created',
-        (_, overrides) => {
-            const decisions = due(
-                planMember(
-                    facts({
-                        registrations: [],
-                        createdAt: new Date('2026-07-31T22:00:00.000Z'),
-                        ...overrides,
-                    }),
-                    input({}),
-                ),
+        'Anonymizing a member without registrations after 6 months, planned before, %s',
+        (_, overrides, cancelReason) => {
+            const createdAt = new Date('2026-05-01T22:00:00.000Z');
+            const decisions = planMember(
+                facts({ registrations: [], createdAt, ...overrides }),
+                input({ [DataRetentionKey.Members]: 60 }),
             );
-            expect(decisions.map((d) => [d.action, d.key, d.heldBy])).toEqual([
-                [DataRetentionAction.Anonymize, null, []],
-            ]);
+            const current = decisions.find(
+                (d) =>
+                    d.objectType === DataRetentionObjectType.Member &&
+                    d.action === DataRetentionAction.Anonymize &&
+                    d.key === null,
+            );
+            expect(
+                recheckPlannedItem(
+                    { termMonths: 6, startAt: createdAt, fields: null, termStart: null },
+                    current,
+                    executeAt,
+                ),
+            ).toEqual({ cancelReason });
         },
     );
 
@@ -649,6 +732,20 @@ describe('selectMemberDecisionsToRecord', () => {
             input({ [DataRetentionKey.Members]: 24 }),
         );
         expect(selectMemberDecisionsToRecord(decisions, executeAt)).toEqual([]);
+    });
+
+    test('An anonymized member without registrations is deleted once its document is gone', () => {
+        const decisions = planMember(
+            facts({ registrations: [], hasDocument: false, anonymizedAt: new Date('2026-01-01') }),
+            input({ [DataRetentionKey.Members]: 24 }),
+        );
+        expect(
+            selectMemberDecisionsToRecord(decisions, executeAt).map((d) => [
+                d.action,
+                d.key,
+                d.heldBy,
+            ]),
+        ).toEqual([[DataRetentionAction.DeleteUnregistered, null, []]]);
     });
 
     test('Erasing still runs when anonymizing is held', () => {
