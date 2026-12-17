@@ -134,6 +134,9 @@ function checkMobileRow(selector: string) {
     expect(getComputedStyle(cells[0]).fontSize).toBe('16px');
     expect(getComputedStyle(cells[1]).fontSize).toBe('14px');
     expect(cells[2].getBoundingClientRect().top - cells[1].getBoundingClientRect().top).toBe(20);
+    const title = cells[0].getBoundingClientRect();
+    expect(title.x).toBe(15);
+    expect(title.width).toBe(375);
     const method = cells[3];
     expect(method.textContent).toContain('Kerkstraat');
     expect(method.scrollWidth).toBeGreaterThan(method.clientWidth);
@@ -145,6 +148,13 @@ test('Huidige mobiele tabel', async () => {
     await mount(390, { original: true });
     await capture('original');
     checkMobileRow('.table-row .columns');
+});
+
+test('Automatische mobiele statusgroepen', async () => {
+    await mount(390, { automatic: true, grouped: true });
+    const names = Array.from(document.querySelectorAll('.group-name'), element => element.textContent);
+    expect(names).toContain('Verwerkt');
+    expect(names).toContain('Ligt klaar');
 });
 
 test('Automatische mobiele rij', async () => {

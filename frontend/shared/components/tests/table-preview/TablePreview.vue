@@ -22,12 +22,12 @@
                 </button>
             </div>
         </Teleport>
-        <div v-if="listing" class="rows">
+        <div v-if="listing" class="rows" :class="{'automatic-list': automatic, selecting: showChecks}">
             <template v-for="group of groups" :key="group.name">
                 <GroupHeading v-if="group.name" v-model="collapsed[group.name]" :name="group.name" :status-style="group.style" :count="loading ? null : group.count ?? group.rows.length" />
                 <template v-if="!collapsed[group.name]">
                     <div v-for="order of group.rows" :key="order.id" :data-id="order.id" class="preview-row" :class="{selected: selected[order.id]}" @click="clickRow($event, order)" @contextmenu.prevent="context($event, order)">
-                        <Checkbox :model-value="selected[order.id]" class="check" @update:model-value="select(order, $event)" />
+                        <Checkbox v-if="showChecks" :model-value="selected[order.id]" class="check" @update:model-value="select(order, $event)" />
                         <div v-if="loading" class="skeleton">
                             <span v-for="width of [160, 220, 100]" :key="width" class="placeholder-skeleton" :style="{width: width+'px'}" />
                         </div>
@@ -55,7 +55,7 @@ import { baseInMemoryFilterCompilers, compileToInMemoryFilter, createInMemoryFil
 import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import TableDefaultListRow from './TableDefaultListRow.vue';
 import OrderListRow from './OrderListRow.vue';
-import { automaticFields, fields, orders, statuses } from './orders';
+import { automaticFields, fields, orders, statuses as orderStatuses } from './orders';
 import type { PreviewOptions, PreviewOrder, Settings, Visibility } from './orders';
 
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
@@ -66,6 +66,11 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import GroupHeading from './GroupHeading.vue';
 
 const props = defineProps<PreviewOptions>();
+const statuses = orderStatuses.map(status => props.automatic || props.original ? { ...status, name: OrderStatusHelper.getName(status.status) } : status);
+const fixtures = computed(() => (props.data ?? orders).map(order => ({
+    ...order,
+    status: statuses.find(status => status.status === order.status.status)!,
+})));
 // Keep saved column widths and sort order local to each preview run.
 const configurationId = 'preview-orders-' + crypto.randomUUID();
 onUnmounted(async () => {
@@ -156,6 +161,7 @@ onMounted(() => {
     toolbar.value = document.querySelector('.preview-table .input-with-buttons');
 });
 const selected = ref<Record<string, boolean>>({});
+const showChecks = computed(() => !props.automatic || Object.values(selected.value).some(Boolean));
 const filters: UIFilterBuilders = [
     new MultipleChoiceFilterBuilder({
         name: $t('Status'),
@@ -171,7 +177,7 @@ const values: Record<keyof Visibility, (order: PreviewOrder) => string> = {
     amount: row => Formatter.price(row.amount, { removeZeroDecimals: false }),
     items: row => row.items.join(', '),
     note: row => row.note ?? '',
-    status: row => props.original || props.automatic ? OrderStatusHelper.getName(row.status.status) : row.status.name,
+    status: row => row.status.name,
     time: row => row.time,
     place: row => row.place,
 };
@@ -198,7 +204,7 @@ const compilers = new Map([...baseInMemoryFilterCompilers, ['status', createInMe
 function findOrders(search: string | null, filter: StamhoofdFilter | null) {
     const matches = filter ? compileToInMemoryFilter(filter, compilers) : () => true;
     const query = search?.toLowerCase() ?? '';
-    return (props.data ?? orders)
+    return fixtures.value
         .filter(order => order.name.toLowerCase().includes(query) && matches(order))
         .sort((a, b) => {
             if (props.automatic || props.original) {
@@ -379,6 +385,23 @@ watch([listing, selected, () => fetcher.objects.length], () => {
     .rows {
         order: 1;
         margin-top: 12px;
+    }
+
+    .rows.automatic-list {
+        margin-top: 10px;
+        margin-right: calc(-1 * var(--st-horizontal-padding, 40px));
+
+        .preview-row {
+            padding-inline: 0;
+            border-block: $border-width-thin solid transparent;
+            border-top-color: $color-border;
+            border-radius: 0;
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        &.selecting .preview-row {
+            grid-template-columns: 40px minmax(0, 1fr);
+        }
     }
 
     .preview-row {
