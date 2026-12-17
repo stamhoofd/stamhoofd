@@ -390,3 +390,30 @@ test('a slow first write cannot overwrite a later choice', async () => {
     expect(reopened.mode.value).toBe('list');
     expect(await Storage.keyValue.getItem(modeKey)).toBe(JSON.stringify('list'));
 });
+
+test('a late read from a previous activation cannot replace newer choices', async () => {
+    let release!: (value: string) => void;
+    const pending = new Promise<string>((resolve) => {
+        release = resolve;
+    });
+    const read = Storage.keyValue.getItem.bind(Storage.keyValue);
+    let first = true;
+    vi.spyOn(Storage.keyValue, 'getItem').mockImplementation((key) => {
+        if (key === modeKey && first) {
+            first = false;
+            return pending;
+        }
+        return read(key);
+    });
+    const view = useTestTableView(true, 'test-a', true);
+    await flushPromises();
+    expect(view.mode.value).toBeNull();
+    view.flags.pop();
+    await Storage.keyValue.setItem(modeKey, JSON.stringify('columns'));
+    view.flags.push(flag);
+    await flushPromises();
+    expect(view.mode.value).toBe('columns');
+    release(JSON.stringify('list'));
+    await flushPromises();
+    expect(view.mode.value).toBe('columns');
+});
