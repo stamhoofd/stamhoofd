@@ -15,8 +15,8 @@ export interface TableSlots<T> {
 export type TableViewMode = 'columns' | 'list';
 
 export interface TableGrouping<T> {
-    column: Column<T, any>;
-    direction: SortItemDirection;
+    readonly column: Column<T, any>;
+    readonly direction: SortItemDirection;
 }
 
 interface Preferences {
@@ -110,7 +110,7 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
 
     function setGrouping(value: TableGrouping<T> | null) {
         if (mode.value === 'list' && (!value || (value.column.group && columns.includes(value.column)))) {
-            selectedGroup.value = value;
+            selectedGroup.value = value ? Object.freeze({ ...value }) : null;
         }
     }
 

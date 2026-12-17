@@ -4,6 +4,7 @@ import { flushPromises } from '@vue/test-utils';
 import { afterAll, afterEach, expect, expectTypeOf, test, vi } from 'vitest';
 import { createApp, effectScope, reactive, ref } from 'vue';
 import { Column } from '#tables/classes/Column';
+import type { TableSlots } from '#tables/hooks/useTableViewPreferences';
 import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 
 type Row = { status: number };
@@ -312,4 +313,27 @@ test('row-only comparators work for ungrouped columns', () => {
     type Settings = ConstructorParameters<typeof Column<Row, number>>[0];
     const grouped = { ...settings, group: status.group! };
     expectTypeOf(grouped).not.toExtend<Settings>();
+});
+
+test('list rows receive the original row and readonly columns', () => {
+    const slot: NonNullable<TableSlots<Row>['list-row']> = ({ row, columns }) => {
+        expect(columns[0]).toBe(status);
+        expect(row.status).toBe(1);
+        return [];
+    };
+    slot({ row: { status: 1 }, columns: [status] });
+    type Props = Parameters<typeof slot>[0];
+    expectTypeOf<Props>().toEqualTypeOf<{ row: Row; columns: readonly Column<Row, any>[] }>();
+});
+
+test('grouping keeps a snapshot of the validated choice', async () => {
+    const view = useTestTableView(true, 'test-a', true);
+    await flushPromises();
+    const choice = { column: status, direction: SortItemDirection.ASC };
+    view.setGrouping(choice);
+    choice.column = hidden;
+    choice.direction = SortItemDirection.DESC;
+    expect(view.grouping.value?.column).toBe(status);
+    expect(view.grouping.value?.direction).toBe(SortItemDirection.ASC);
+    expect(Object.isFrozen(view.grouping.value)).toBe(true);
 });
