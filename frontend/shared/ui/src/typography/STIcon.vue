@@ -13,7 +13,7 @@
 defineProps<{
     /** Single icon name from the Stamhoofd icon set, e.g. calendar. */
     name: string;
-    /** Translated meaning for a standalone icon. Omit beside equivalent text. */
+    /** Translated meaning for a standalone icon. Omit for decorative icons. */
     label?: string;
     /** Small (16 px), medium (20 px) or large (24 px, the default). */
     size?: 'small' | 'medium' | 'large';

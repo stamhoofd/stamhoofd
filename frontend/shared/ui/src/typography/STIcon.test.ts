@@ -1,4 +1,5 @@
 import '@stamhoofd/scss/components/icons.scss';
+import 'virtual:vite-svg-2-webfont.css';
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import STIcon from './STIcon.vue';
@@ -32,7 +33,10 @@ test.each([
     legacy.className = 'icon calendar ' + legacySize;
     container.append(legacy);
 
+    const glyph = getComputedStyle(icon, '::before');
+    expect(glyph.content).toMatch(/^".+"$/);
+    expect(glyph.content).toBe(getComputedStyle(legacy, '::before').content);
     expect(getComputedStyle(legacy).width).toBe(pixels + 'px');
     expect(getComputedStyle(icon).width).toBe(getComputedStyle(legacy).width);
-    expect(getComputedStyle(icon, '::before').fontSize).toBe(getComputedStyle(legacy, '::before').fontSize);
+    expect(glyph.fontSize).toBe(getComputedStyle(legacy, '::before').fontSize);
 });
