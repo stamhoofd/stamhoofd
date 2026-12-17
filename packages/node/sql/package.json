@@ -28,7 +28,7 @@
         "@stamhoofd/common-errors": "workspace:*",
         "@stamhoofd/node-database": "workspace:*",
         "@stamhoofd/common-filters": "workspace:*",
-        "lru-cache": "11.5.4"
+        "lru-cache": "11.6.0"
     },
     "devDependencies": {
         "oxlint-plugin-stamhoofd": "workspace:*",
