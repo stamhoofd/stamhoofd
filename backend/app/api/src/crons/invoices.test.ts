@@ -136,6 +136,42 @@ describe('Cron.invoices', () => {
         expect((await Payment.getByID(payment.id))!.invoiceId).not.toBeNull();
     });
 
+    test('the payment limit applies per paying organization, so no payer is skipped', async () => {
+        const context = await init();
+        const otherPayer = {
+            ...context,
+            payingOrganization: await new OrganizationFactory({}).create(),
+            customer: PaymentCustomer.create({
+                company: Company.create({ name: 'Other paying club' }),
+            }),
+        };
+
+        const payments: Payment[][] = [];
+        for (const payer of [context, otherPayer]) {
+            const created: Payment[] = [];
+            for (const days of [3, 2, 1]) {
+                created.push(
+                    await createPayment({
+                        ...payer,
+                        balanceItem: await createBalanceItem(context.organization, 10_0000),
+                        price: 10_0000,
+                        paidAt: startOfMonth().minus({ days }).toJSDate(),
+                    }),
+                );
+            }
+            payments.push(created);
+        }
+
+        await createInvoicesFor(context.organization, { maxPaymentsPerPayer: 2 });
+
+        for (const [oldest, older, newest] of payments) {
+            const invoiceId = (await Payment.getByID(oldest.id))!.invoiceId;
+            expect(invoiceId).not.toBeNull();
+            expect((await Payment.getByID(older.id))!.invoiceId).toBe(invoiceId);
+            expect((await Payment.getByID(newest.id))!.invoiceId).toBeNull();
+        }
+    });
+
     test('reports an unexpected invoice defect once and keeps expected invoice rejections local', async () => {
         const context = await init();
         await new EmailTemplateFactory({
