@@ -197,8 +197,9 @@ test('invalid mode JSON preserves list visibility', async () => {
 test('group keys and row comparison use the same getter receiver', () => {
     const column = new Column<Row, number>({
         name: 'status',
-        getValue(this: { name: string }, row) {
-            return this.name === 'status' ? row.status : 0;
+        getValue(this: unknown, row) {
+            expect(this).toBe(column);
+            return row.status;
         },
         compare: (a, b) => a - b,
         group: {
