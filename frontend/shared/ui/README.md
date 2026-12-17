@@ -64,6 +64,20 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                     |
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                      |
 
+### Group headers
+
+Import `STGroupHeader` from `@stamhoofd/ui/layout/STGroupHeader.vue`. Replace a custom heading button,
+arrow and count with one header. Keep the list inset and spacing in the parent.
+
+```vue
+<STGroupHeader v-model:expanded="open" label="Afhalen" icon="box" variant="tertiary" :count="count" />
+```
+
+Omit `expanded` for a static heading. For an existing collapsed flag, bind `:expanded="!collapsed"` and
+`@update:expanded="collapsed = !$event"`. The parent controls row visibility and skips empty groups.
+Omit `count` to hide it, pass `null` during loading, or supply a number or localized string.
+Use `STTag` for row metadata. The header wraps its own text next to the icons.
+
 ## Migration
 
 See the **Docs** tab in Storybook for before-and-after Vue examples and exceptions.

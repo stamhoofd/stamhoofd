@@ -1,0 +1,33 @@
+import { expect, test, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-vue';
+import STGroupHeader from './STGroupHeader.vue';
+
+test('omitting expanded and count gives a static label without an arrow', () => {
+    const { container } = render(STGroupHeader, { props: { label: 'Afhalen' } });
+    expect(container.textContent).toBe('Afhalen');
+    expect(container.querySelector('button, .icon, [aria-expanded]')).toBeNull();
+});
+
+test('requests a change by pointer and keyboard and keeps the count visible', async () => {
+    const update = vi.fn();
+    const props = { 'label': 'Nieuw', 'count': 3, 'expanded': true, 'onUpdate:expanded': update };
+    const screen = render(STGroupHeader, { props });
+    const button = page.getByRole('button', { name: 'Nieuw 3' });
+    await button.click();
+    expect(update).toHaveBeenCalledExactlyOnceWith(false);
+    await expect.element(button).toHaveAttribute('aria-expanded', 'true');
+    await screen.rerender({ ...props, expanded: false });
+    await expect.element(button).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.container.querySelector('.arrow-right-small')).toBeTruthy();
+    await userEvent.keyboard('{Enter}');
+    expect(update).toHaveBeenLastCalledWith(true);
+});
+
+test('distinguishes loading from a zero count', async () => {
+    const screen = render(STGroupHeader, { props: { label: 'Nieuw', count: null } });
+    expect(screen.container.querySelector('[aria-busy]')).toBeTruthy();
+    await screen.rerender({ label: 'Nieuw', count: 0 });
+    expect(screen.container.querySelector('[aria-busy]')).toBeNull();
+    expect(screen.container.textContent).toContain('0');
+});
