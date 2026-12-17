@@ -67,7 +67,11 @@ watch(() => props.actions.map(action => action.id), (ids, previous) => {
 
 function outside(event: Event) {
     if (event.target instanceof Node && !menu.value?.contains(event.target)) {
-        close();
+        if (event.type === 'scroll' && menu.value?.contains(document.activeElement)) {
+            closeAndRestoreFocus();
+        } else {
+            close();
+        }
     }
 }
 

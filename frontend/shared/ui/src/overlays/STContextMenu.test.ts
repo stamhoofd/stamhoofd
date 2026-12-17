@@ -115,6 +115,7 @@ test.each([true, false])('places a context menu near the viewport edge with nati
     expect(panel.hidden).toBe(false);
     trigger.parentElement!.dispatchEvent(new Event('scroll'));
     expect(panel.hidden).toBe(true);
+    await expect.element(screen.getByRole('button', { name: 'Rij' })).toHaveFocus();
     trigger.dispatchEvent(event);
     await nextTick();
     window.dispatchEvent(new Event('blur'));
