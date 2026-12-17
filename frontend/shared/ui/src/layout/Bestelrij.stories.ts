@@ -66,9 +66,16 @@ const meta = {
         const rows = within(canvasElement).getAllByRole('article');
         await expect(rows).toHaveLength(3);
         for (const [index, example] of examples.entries()) {
-            const row = within(rows[index]!);
+            const article = rows[index]!;
+            const row = within(article);
             await expect(row.getByText(example.name)).toBeVisible();
             const labels = fieldLabels(example);
+            const count = (...group: Field[]) => group.filter(field => labels[field] && args.gegevens.includes(field)).length;
+            const tags = count('Status', 'Tijdstip', 'Methode', 'Betaalmethode');
+            const details = count('Artikels', 'Opmerking');
+            await expect(article.querySelectorAll('.st-tag')).toHaveLength(tags);
+            await expect(article.querySelectorAll('.st-detail')).toHaveLength(details + count('Betaalstatus'));
+            await expect(article.querySelectorAll('.st-summary > *')).toHaveLength(1 + details + Number(tags > 0));
             for (const field of fields) {
                 const label = labels[field];
                 if (label && args.gegevens.includes(field)) {
