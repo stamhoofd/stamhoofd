@@ -179,7 +179,17 @@ function handleClick(e: MouseEvent) {
     }
 
     .checkbox[data-size='small'] {
-        > input,
+        &:not(.with-text) {
+            box-sizing: border-box;
+            width: 24px;
+            padding: 4px;
+
+            > input {
+                width: 24px;
+                height: 24px;
+            }
+        }
+
         > div > div:first-child {
             width: 16px;
             height: 16px;

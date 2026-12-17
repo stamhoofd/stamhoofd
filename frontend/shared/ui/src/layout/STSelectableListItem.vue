@@ -68,7 +68,7 @@ function onSelectionClick(event: MouseEvent) {
     }
 
     .selection {
-        padding-top: 2px;
+        margin: -2px 0 -4px -4px;
         align-self: start;
         width: fit-content;
     }

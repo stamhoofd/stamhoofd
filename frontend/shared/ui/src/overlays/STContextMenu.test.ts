@@ -100,6 +100,7 @@ test.each([true, false])('places a context menu near the viewport edge with nati
     try {
         trigger.dispatchEvent(new MouseEvent('contextmenu', { clientX: innerWidth - 10, clientY: 20 }));
         expect(panel.hidden).toBe(false);
+        expect(panel.getBoundingClientRect().right).toBeLessThanOrEqual(innerWidth - 8);
         await page.viewport(innerWidth - 100, innerHeight);
         await expect.poll(() => panel.hidden).toBe(true);
     } finally {

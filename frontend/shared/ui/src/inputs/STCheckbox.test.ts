@@ -271,10 +271,21 @@ test('updates the accessible name when a parent switches to icon-only mode', asy
     }
 });
 
-test('sizes the compact mark and its input together', () => {
-    const screen = render(STCheckbox, { props: { size: 'small' } });
-    const input = screen.getByRole('checkbox').element();
-    for (const element of [input, input.nextElementSibling!.firstElementChild!]) {
-        expect(element.getBoundingClientRect()).toMatchObject({ width: 16, height: 16 });
-    }
+test('keeps a 24px target around a compact standalone mark', async () => {
+    const selected = ref(false);
+    const screen = render(() => h(STCheckbox, {
+        'size': 'small',
+        'modelValue': selected.value,
+        'onUpdate:modelValue': (value: boolean) => {
+            selected.value = value;
+        },
+    }));
+    const checkbox = screen.getByRole('checkbox');
+    const input = checkbox.element();
+    expect(input.getBoundingClientRect()).toMatchObject({ width: 24, height: 24 });
+    expect(input.nextElementSibling!.firstElementChild!.getBoundingClientRect()).toMatchObject({ width: 16, height: 16 });
+    const rect = input.getBoundingClientRect();
+    expect(document.elementFromPoint(rect.x + 1, rect.y + 12)).toBe(input);
+    await checkbox.click({ position: { x: 1, y: 12 } });
+    await expect.element(checkbox).toBeChecked();
 });
