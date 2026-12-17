@@ -75,7 +75,7 @@ const meta = {
             const details = count('Artikels', 'Opmerking');
             await expect(article.querySelectorAll('.st-tag')).toHaveLength(tags);
             await expect(article.querySelectorAll('.st-detail')).toHaveLength(details + count('Betaalstatus'));
-            await expect(article.querySelectorAll('.st-summary > *')).toHaveLength(1 + details + Number(tags > 0));
+            await expect(article.querySelector('.footer') !== null).toBe(tags > 0);
             for (const field of fields) {
                 const label = labels[field];
                 if (label && args.gegevens.includes(field)) {
