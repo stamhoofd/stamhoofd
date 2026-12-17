@@ -82,15 +82,73 @@ Add components in this order, and only build on components of the same or a lowe
 When a composite component needs a primitive that does not exist yet, add the primitive first, in a separate commit
 or pull request.
 
+## Component conventions
+
+Components look and work the same way across the library, so you can guess the API of a component you have not used
+before. These conventions follow what other large design systems do (GitLab UI, Primer, Radix).
+
+### Names
+
+- `ST` followed by what the component is, in PascalCase and singular: `STButton`, `STTitle`, `STCheckbox`. Name it
+  after what it is, not where it is used: an `STButton` with a variant instead of an `STSaveButton`.
+- The parts of a component start with its name: `STList` and `STListItem`, `STDialog` and `STDialogTitle`. The
+  component shares its state with its parts through provide/inject.
+- One component per file; the file has the name of the component.
+
+### Groups
+
+Every component lives in the folder of its group. The Storybook title follows the folder (`Layout/STView`).
+
+| Folder       | Contains                                                     |
+| ------------ | ------------------------------------------------------------ |
+| `layout`     | views, lists, stacks, columns                                |
+| `typography` | titles and text                                              |
+| `actions`    | buttons and links                                            |
+| `inputs`     | fields, checkboxes, search bars                              |
+| `navigation` | navigation bars, toolbars, tabs                              |
+| `feedback`   | errors, messages, spinners                                   |
+| `overlays`   | menus, dialogs, popovers                                     |
+| `containers` | components that show other components (`STInheritComponent`) |
+
+### Props
+
+- The same concept has the same name and values in every component:
+
+    | Prop                            | Values                                                             |
+    | ------------------------------- | ------------------------------------------------------------------ |
+    | `size`                          | `small`, `medium`, `large`                                         |
+    | `variant`                       | the look or meaning, such as `primary`, `secondary`, `destructive` |
+    | `disabled`, `loading`           | booleans                                                           |
+    | `label`, `title`, `placeholder` | already translated text                                            |
+
+- Booleans are adjectives without `is` or `has` (`disabled`, `selectable`) and default to `false`. To switch off
+  default behaviour, use a negative name: `hideTitle`.
+- Use one prop with a list of values instead of booleans that exclude each other: `width="small"`, not `small` and
+  `fullWidth`.
+- Values are lowercase, with kebab-case for several words.
+- No props that pass classes or styles: add a variant or another prop that says what is needed.
+- Do not give a prop the name of an HTML attribute that means something else.
+
+### Slots and events
+
+- Content goes in slots. Short texts can be props (`label`, `title`, `placeholder`).
+- Slot names come from a fixed list: `default`, `left`, `right`, `prefix`, `suffix`, `actions`, `footer`. A slot in an
+  area of a larger component is named `<area>-<position>`, such as `navigation-left` in `STView`.
+- Events have the Vue names of native events, without an `on` prefix (`click`, `change`, `select`), and are declared
+  with `defineEmits`. Values use `v-model` (`defineModel`).
+
+Components that moved from `@stamhoofd/components` keep their API until someone reworks them, even where it does not
+follow these conventions yet (such as `withAnimation` on `STList`).
+
 ## Best practices
 
 These apply to new components and to components you rework. Components that moved from `@stamhoofd/components`
 keep their legacy markup and styling (for example margins and styles from `@stamhoofd/scss`) until someone reworks
 them, so views look the same after migrating.
 
-- **Composition over configuration.** Pass content through slots, and keep props for behaviour and variants. Prefer
-  one `variant` prop over several booleans that cannot be combined.
-- **Controlled components.** Inputs use `v-model` (`defineModel`) and keep no copy of the data.
+- **Composition over configuration.** Pass content through slots, and keep props for behaviour and variants (see
+  [Component conventions](#component-conventions)).
+- **Controlled components.** Inputs keep no copy of the data: the value comes in and goes out through `v-model`.
 - **The parent decides the spacing.** A component has no outer margin. Layout components space their children,
   for example with `gap`.
 - **A component owns its styling.** Style it through its own class and the tokens. Do not style it through its

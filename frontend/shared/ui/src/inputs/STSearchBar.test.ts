@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
-import STFilterButton from './STFilterButton.vue';
+import STFilterButton from '../actions/STFilterButton.vue';
 import STSearchBar from './STSearchBar.vue';
 
 test('updates the model while typing and only blurs on submit', async () => {

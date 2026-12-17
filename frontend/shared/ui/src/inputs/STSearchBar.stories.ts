@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
-import STFilterButton from './STFilterButton.vue';
+import STFilterButton from '../actions/STFilterButton.vue';
 import STSearchBar from './STSearchBar.vue';
 
 const meta = {

@@ -30,7 +30,7 @@ test('replaces the heading with the title slot', () => {
 
 test('renders a toolbar only when it has content and applies the width', () => {
     const screen = render(STView, {
-        props: { title: 'Nieuwe groep', width: 'small', showTitle: false },
+        props: { title: 'Nieuwe groep', width: 'small', hideTitle: true },
         slots: {
             'toolbar-right': () => h('button', { type: 'button', class: 'button primary' }, 'Opslaan'),
         },

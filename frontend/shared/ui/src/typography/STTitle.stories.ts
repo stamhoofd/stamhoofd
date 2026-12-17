@@ -7,7 +7,7 @@ const meta = {
     tags: ['autodocs'],
     args: {
         level: 1,
-        size: 'default',
+        size: 'medium',
     },
     render: args => ({
         components: { STTitle },

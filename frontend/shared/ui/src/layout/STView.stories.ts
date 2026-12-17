@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
-import STFilterButton from '../inputs/STFilterButton.vue';
+import STFilterButton from '../actions/STFilterButton.vue';
 import STSearchBar from '../inputs/STSearchBar.vue';
 import STTitle from '../typography/STTitle.vue';
 import STList from './STList.vue';
@@ -14,7 +14,7 @@ const meta = {
     args: {
         title: 'Instellingen',
         width: 'default',
-        showTitle: true,
+        hideTitle: false,
     },
     decorators: [
         () => ({ template: '<div style="height: 100vh; display: grid;"><story /></div>' }),
@@ -66,7 +66,7 @@ export const WithSearchAndNavigationButtons: Story = {
     args: {
         title: 'Leden',
         width: 'full',
-        showTitle: false,
+        hideTitle: true,
     },
     render: args => ({
         components: { STView, STTitle, STSearchBar, STFilterButton, STList, STListItem },

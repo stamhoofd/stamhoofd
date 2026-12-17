@@ -36,12 +36,12 @@ const props = withDefaults(defineProps<{
     /** 1 for the title of a view, 2 for sections, 3 for subsections. */
     level?: 1 | 2 | 3;
     /** For a smaller section title, use level 3. */
-    size?: 'default' | 'larger';
+    size?: 'medium' | 'large';
     /** Small text above the title, e.g. the name of the organization or the type of the object. */
     prefix?: string;
 }>(), {
     level: 1,
-    size: 'default',
+    size: 'medium',
     prefix: undefined,
 });
 
@@ -65,8 +65,8 @@ if (slots.actions && props.level !== 2) {
 // Views style headings without a class (`main > h1:not([class])`), so never render an empty class attribute
 const headingClass = computed(() => {
     const classes: string[] = [];
-    if (props.size !== 'default') {
-        classes.push(props.size);
+    if (props.size === 'large') {
+        classes.push('larger');
     }
     if (hasActions.value) {
         classes.push('style-with-button');

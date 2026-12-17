@@ -44,8 +44,9 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
   when someone next works on it. Use `setTestDevice()` from `tests/environment.ts` to test another platform.
 - **Translations.** Default texts use existing translation keys. Props that are visible text accept already
   translated strings.
-- Follow the [best practices](../../../contributing/frontend/design-system.md#best-practices) for the API, styling
-  and accessibility of components.
+- Follow the [component conventions](../../../contributing/frontend/design-system.md#component-conventions) for
+  names, groups, props, slots and events, and the
+  [best practices](../../../contributing/frontend/design-system.md#best-practices) for styling and accessibility.
 
 ## Components
 
@@ -59,7 +60,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `containers/STInheritComponent.vue`          | `InheritComponent`, moved from `@stamhoofd/components`                                        |
 | `typography/STTitle.vue`                     | `<h1>`, `<h2>`, `<aside class="style-title-prefix">`, `.title-suffix`, `h2.style-with-button` |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                     |
-| `inputs/STFilterButton.vue`                  | the filter button next to a search field                                                      |
+| `actions/STFilterButton.vue`                 | the filter button next to a search field                                                      |
 
 ## Migration
 
