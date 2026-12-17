@@ -27,6 +27,8 @@ const model = defineModel<string>({ required: true });
 </script>
 
 <style lang="scss" scoped>
+@use '@stamhoofd/scss/base/variables' as *;
+
 .st-dropdown {
     min-width: 0;
 
@@ -41,6 +43,11 @@ const model = defineModel<string>({ required: true });
     select {
         width: 100%;
         text-overflow: ellipsis;
+
+        &:disabled {
+            background: $color-background-shade;
+            color: $color-gray-1;
+        }
     }
 }
 </style>

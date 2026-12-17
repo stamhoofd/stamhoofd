@@ -6,7 +6,7 @@ import STDropdown from './STDropdown.vue';
 test('labels the select, emits the chosen value and supports disabling', async () => {
     const update = vi.fn();
     const screen = render(STDropdown, {
-        props: { 'label': 'Sorteren', 'modelValue': 'Datum', 'onUpdate:modelValue': update },
+        props: { 'disabled': false, 'label': 'Sorteren', 'modelValue': 'Datum', 'onUpdate:modelValue': update },
         slots: { default: () => ['Datum', 'Naam'].map(label => h('option', label)) },
     });
     const select = screen.getByRole('combobox', { name: 'Sorteren' });

@@ -1,0 +1,173 @@
+import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
+import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import { computed, reactive, ref } from 'vue';
+import STFilterButton from '#actions/STFilterButton.vue';
+import STCheckbox from '#inputs/STCheckbox.vue';
+import STDropdown from '#inputs/STDropdown.vue';
+import STSearchBar from '#inputs/STSearchBar.vue';
+import STSegmentedControl from '#inputs/STSegmentedControl.vue';
+import STView from '#layout/STView.vue';
+import STGroupHeader from '#layout/STGroupHeader.vue';
+import STList from '#layout/STList.vue';
+import STListItem from '#layout/STListItem.vue';
+import STListItemSummary from '#layout/STListItemSummary.vue';
+import STListItemDetail from '#typography/STListItemDetail.vue';
+import STTag from '#typography/STTag.vue';
+import STTitle from '#typography/STTitle.vue';
+import STSheet from './STSheet.vue';
+
+const fields = ['Artikels', 'Opmerking', 'Status', 'Tijdstip', 'Methode', 'Betaalmethode', 'E-mailadres', 'Telefoon', 'Besteldatum', 'Totaal', 'Te betalen'];
+const columns = ['#', 'Naam', ...fields];
+const orders = ['Lotte Peeters', 'Jan De Smet', 'Familie Janssens-Verbruggen', 'Sofie Maes', 'Pieter Vermeulen', 'An Lambrechts', 'Tom Claes'].map((name, i): Record<string, string> => ({
+    '#': String(1047 - i),
+    'Naam': name,
+    'Artikels': ['2× Spaghetti · Volwassene\n1× Spaghetti · Kind\n2× Dessertbuffet', '1× Spaghetti · Vegetarisch', '4× Spaghetti · Volwassene\n3× Spaghetti · Kind\n1× Spaghetti · Vegetarisch\n+ 2 andere artikels'][i] ?? '2× Spaghetti · Volwassene',
+    'Opmerking': i === 2 ? 'We komen met acht personen, graag één lange tafel.' : '',
+    'Status': i < 3 ? 'Nieuw' : i < 5 ? 'In behandeling' : 'Voltooid',
+    'Tijdstip': i % 2 ? 'za 14 dec, 19:30 – 20:00' : 'za 14 dec, 18:00 – 18:30',
+    'Methode': i % 2 ? 'Ter plaatse' : 'Afhalen',
+    'Betaalmethode': i % 2 ? 'Overschrijving' : 'Bancontact',
+    'E-mailadres': 'gast' + i + '@example.com',
+    'Telefoon': '04•• •• •• 33',
+    'Besteldatum': 'Vandaag, 19:0' + (7 - i),
+    'Totaal': '€ ' + [42, 12, 134, 24, 17, 40, 22][i] + ',00',
+    'Te betalen': i === 1 ? 'Niet betaald' : i === 4 ? 'Nog € 5,00' : '',
+}));
+
+const directions: Record<string, string[]> = {
+    'Status': ['Nieuw eerst', 'Voltooid eerst'],
+    'Tijdstip': ['Vroegste eerst', 'Laatste eerst'],
+    'Besteldatum': ['Nieuwste eerst', 'Oudste eerst'],
+    '#': ['Hoogste eerst', 'Laagste eerst'],
+};
+const icons = ['new', 'date-time', 'location', 'card', 'email', 'smartphone', 'calendar'];
+
+function preferences(checked: string[], sort: string) {
+    return { visible: Object.fromEntries(columns.map(field => [field, checked.includes(field)])), sort, order: '0' };
+}
+
+type Example = { grouped: boolean; columnsOnly: boolean; columnsSelected: boolean };
+
+const meta = {
+    title: 'Overlays/Weergave',
+    args: { grouped: false, columnsOnly: false, columnsSelected: false },
+    render: (args: Example) => ({
+        components: { STView, STSheet, STFilterButton, STSearchBar, STDropdown, STSegmentedControl, STList, STListItem, STCheckbox, STTitle, STListItemSummary, STListItemDetail, STTag, STGroupHeader },
+        setup() {
+            const phone = useIsPhone();
+            const anchor = ref<HTMLElement>();
+            const open = ref(false);
+            const mode = ref(args.columnsSelected ? 'Kolommen' : 'Lijst');
+            const list = computed(() => phone || (!args.columnsOnly && mode.value === 'Lijst'));
+            const layouts = reactive({
+                list: preferences(['Artikels', 'Opmerking', 'Tijdstip', 'Methode', 'Totaal', 'Te betalen', ...args.grouped ? [] : ['Status']], 'Besteldatum'),
+                columns: preferences(['#', 'Naam', 'Status', 'Tijdstip', 'Methode', 'Te betalen'], '#'),
+            });
+            const current = computed(() => list.value ? layouts.list : layouts.columns);
+            const group = ref(args.grouped ? 'Status' : '');
+            const groupOrder = ref('0');
+            const grouped = computed(() => list.value && !!group.value);
+            const search = ref('');
+            const groups = computed(() => {
+                const { order } = current.value;
+                const rows = orders.filter(row => row.Naam.toLowerCase().includes(search.value.toLowerCase()));
+                if (order === '1') {
+                    rows.reverse();
+                }
+                const key = grouped.value ? group.value : '';
+                const names = Array.from(new Set(orders.map(row => row[key] ?? '')));
+                if (key && key !== 'Status') {
+                    names.sort();
+                }
+                if (groupOrder.value === '1') {
+                    names.reverse();
+                }
+                return names.map(name => ({
+                    name,
+                    rows: rows.filter(row => !key || row[key] === name),
+                })).filter(section => section.rows.length);
+            });
+            return { anchor, open, phone, args, mode, list, current, fields, columns, directions, group, groupOrder, grouped, icons, search, groups };
+        },
+        template: `
+            <STView title="Bestellingen" width="full" disable-pop disable-dismiss>
+                <template #title><STTitle>Bestellingen<template #suffix>187</template></STTitle></template>
+                <STSearchBar v-model="search" placeholder="Zoeken">
+                    <div style="display: flex; align-items: center; gap: 12px">
+                    <STFilterButton />
+                    <STFilterButton label="Weergave" icon="sliders" :active="grouped" aria-haspopup="dialog"
+                        :aria-expanded="open" @click="anchor = $event.currentTarget; open = true" />
+                    </div>
+                </STSearchBar>
+                <template v-for="section in groups" :key="section.name">
+                    <STGroupHeader v-if="grouped" :label="section.name" :count="section.rows.length"
+                        :icon="group === 'Status' ? ({ Nieuw: 'new', 'In behandeling': 'clock', Voltooid: 'success' })[section.name] : undefined"
+                        :variant="({ Nieuw: 'primary', 'In behandeling': 'tertiary', Voltooid: 'success' })[section.name]" />
+                    <STList v-if="list">
+                        <STListItem v-for="row in section.rows" :key="row['#']">
+                            <template v-if="!phone" #left><STCheckbox :aria-label="row.Naam" /></template>
+                            <STListItemSummary :title="row.Naam" :suffix="'#' + row['#']" :value="current.visible.Totaal ? row.Totaal : ''">
+                                <template v-if="current.visible['Te betalen'] && row['Te betalen']" #right>
+                                    <STListItemDetail icon="warning" variant="warning" :label="row['Te betalen']" />
+                                </template>
+                                <STListItemDetail v-if="current.visible.Artikels" :label="row.Artikels" />
+                                <STListItemDetail v-if="current.visible.Opmerking && row.Opmerking" :label="row.Opmerking" />
+                                <template v-if="fields.slice(2, 9).some(field => current.visible[field])" #footer>
+                                    <template v-for="(field, index) in fields.slice(2, 9)" :key="field">
+                                        <STTag v-if="current.visible[field]" :icon="icons[index]" :label="row[field]" />
+                                    </template>
+                                </template>
+                            </STListItemSummary>
+                        </STListItem>
+                    </STList>
+                    <div v-else style="overflow: auto">
+                        <table style="width: 100%; text-align: left; border-spacing: 12px">
+                            <thead><tr><th v-for="field in columns.filter(f => current.visible[f])" :key="field">{{ field }}</th></tr></thead>
+                            <tbody><tr v-for="row in section.rows" :key="row['#']">
+                                <td v-for="field in columns.filter(f => current.visible[f])" :key="field">{{ row[field] }}</td>
+                            </tr></tbody>
+                        </table>
+                    </div>
+                </template>
+                <STSheet v-model:open="open" :anchor="anchor" title="Weergave" close-label="Sluiten">
+                    <STSegmentedControl v-if="!phone && !args.columnsOnly" v-model="mode" :items="['Kolommen', 'Lijst']" />
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px">
+                        <STDropdown :model-value="list ? group : ''" label="Groeperen op" :disabled="!list" @update:model-value="group = $event; groupOrder = '0'">
+                            <option value="">Niet groeperen</option>
+                            <option v-for="field in ['Status', 'Methode', 'Tijdstip', 'Betaalmethode']" :key="field">{{ field }}</option>
+                        </STDropdown>
+                        <STDropdown :model-value="grouped ? groupOrder : '0'" @update:model-value="groupOrder = $event" label="Volgorde groepen" :disabled="!grouped">
+                            <option v-for="(label, i) in grouped ? directions[group] || ['A tot Z', 'Z tot A'] : ['–']" :key="label" :value="String(i)">{{ label }}</option>
+                        </STDropdown>
+                        <STDropdown v-model="current.sort" label="Sorteren op">
+                            <option>Besteldatum</option><option>#</option>
+                        </STDropdown>
+                        <STDropdown v-model="current.order" label="Volgorde rijen">
+                            <option v-for="(label, i) in directions[current.sort]" :key="label" :value="String(i)">{{ label }}</option>
+                        </STDropdown>
+                    </div>
+                    <div style="font-size: 18px; font-weight: 600; margin: 18px -20px 6px; padding: 18px 20px 0; border-top: 1px solid var(--color-border, #ccc)">
+                        <STTitle :level="2">{{ list ? 'Zichtbare gegevens' : 'Kolommen' }}</STTitle>
+                    </div>
+                    <STList style="--st-list-padding: 0px">
+                        <STListItem v-for="field in list ? fields : columns" :key="field">
+                            <STCheckbox v-model="current.visible[field]">{{ field }}</STCheckbox>
+                        </STListItem>
+                    </STList>
+                </STSheet>
+            </STView>
+        `,
+    }),
+} satisfies Meta<Example>;
+
+export default meta;
+type Story = StoryObj<Example>;
+
+export const Lijst: Story = {};
+export const Statusgroepen: Story = { args: { grouped: true } };
+export const Kolommen: Story = { args: { columnsSelected: true } };
+export const ZonderEigenRij: Story = { args: { columnsOnly: true } };
+export const Smartphone: Story = {
+    args: { grouped: true },
+    globals: { viewport: { value: 'phone', isRotated: false } },
+};

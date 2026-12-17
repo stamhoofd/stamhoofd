@@ -1,0 +1,118 @@
+<template>
+    <dialog ref="dialog" class="st-sheet" :aria-label="title" @cancel.prevent="open = false" @click.self="dismiss">
+        <div class="content">
+            <button type="button" class="button sheet-close" :class="phone ? 'text' : 'icon close'" :aria-label="closeLabel" @click="open = false">{{ phone ? closeLabel : null }}</button>
+            <div class="heading"><STTitle>{{ title }}</STTitle></div>
+            <slot />
+        </div>
+    </dialog>
+</template>
+
+<script setup lang="ts">
+import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
+import { useTemplateRef, watchPostEffect } from 'vue';
+import STTitle from '#typography/STTitle.vue';
+
+const props = defineProps<{
+    title: string;
+    closeLabel: string;
+    /** Align the sheet below the trailing edge of this element on desktop. */
+    anchor?: HTMLElement | null;
+}>();
+defineSlots<{
+    default(): any;
+}>();
+
+const phone = useIsPhone();
+const open = defineModel<boolean>('open', { required: true });
+const dialog = useTemplateRef('dialog');
+
+watchPostEffect((cleanup) => {
+    const sheet = dialog.value;
+    if (!sheet || !open.value) {
+        sheet?.close();
+        return;
+    }
+    const anchor = props.anchor;
+    function position() {
+        const rect = anchor?.getBoundingClientRect();
+        sheet?.style.setProperty('--anchor-top', rect ? rect.bottom + 6 + 'px' : '16px');
+        sheet?.style.setProperty('--anchor-right', rect ? window.innerWidth - rect.right + 'px' : '16px');
+    }
+    position();
+    if (!sheet.open) {
+        sheet.showModal();
+    }
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
+    cleanup(() => {
+        window.removeEventListener('resize', position);
+        window.removeEventListener('scroll', position, true);
+    });
+});
+
+function dismiss(event: MouseEvent) {
+    const rect = dialog.value!.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
+        open.value = false;
+    }
+}
+</script>
+
+<style scoped lang="scss">
+@use '@stamhoofd/scss/base/variables' as *;
+
+.st-sheet {
+    --st-horizontal-padding: 20px;
+    --sheet-top: clamp(12px, var(--anchor-top), max(12px, 100dvh - 360px));
+    position: fixed;
+    inset: var(--sheet-top) clamp(12px, var(--anchor-right), 100vw - 412px) auto auto;
+    margin: 0;
+    box-sizing: border-box;
+    padding: 0;
+    width: min(400px, 100vw - 24px);
+    max-width: none;
+    max-height: calc(100dvh - var(--sheet-top) - 12px);
+    overscroll-behavior: contain;
+    background: $color-background;
+    color: $color-dark;
+    border: 1px solid $color-border;
+    border-radius: 16px;
+    box-shadow: 0 16px 25px rgba(0, 0, 0, 0.15);
+
+    &::backdrop {
+        background: transparent;
+    }
+
+    .heading {
+        font-size: 24px;
+        font-weight: $font-weight-semibold;
+        line-height: 1.4;
+        margin: 6px 0 18px;
+    }
+
+    .content {
+        padding: 6px 20px max(20px, env(safe-area-inset-bottom));
+    }
+
+    .sheet-close.text {
+        color: $color-primary;
+    }
+
+    .sheet-close {
+        display: block;
+        margin-left: auto;
+    }
+
+    @media (max-width: 550px) {
+        inset: auto 0 0;
+        width: 100%;
+        max-height: calc(100dvh - 24px - env(safe-area-inset-top));
+        border-radius: 16px 16px 0 0;
+
+        &::backdrop {
+            background: rgba(0, 0, 0, 0.25);
+        }
+    }
+}
+</style>
