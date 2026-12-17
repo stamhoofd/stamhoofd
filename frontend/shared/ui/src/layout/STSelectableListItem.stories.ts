@@ -110,8 +110,8 @@ const meta = {
                             :label="'Acties voor ' + row.name" :selection-label="'Selecteer ' + row.name"
                             :tooltip="row.name + ' ' + row.number + ' · ' + row.method" :selected="selected.has(row)" :contextual="context === row.number"
                             @update:selected="toggle(row)" @range="toggle(row, true)"
-                            @click="$event.shiftKey ? toggle(row, true) : ($refs.rowMenu.open($event), context = row.number)"
-                            @contextmenu.prevent="$refs.rowMenu.open($event); context = row.number">
+                            @click="$event.shiftKey ? toggle(row, true) : (context = row.number, $refs.rowMenu.open($event))"
+                            @contextmenu.prevent="context = row.number; $refs.rowMenu.open($event)">
                             <STListItemSummary :title="row.name" :suffix="row.number" :value="row.total">
                                 <template v-if="row.warning" #right>
                                     <STListItemDetail icon="warning" variant="warning" :label="row.warning" />
@@ -160,7 +160,8 @@ export const Interaction: Story = {
             } else {
                 await userEvent.click(row);
             }
-            await expect(menus.getByRole('group', { name: 'Rijacties' })).toBeVisible();
+            const menu = await menus.findByRole('group', { name: 'Rijacties' });
+            await expect(menu).toBeVisible();
             await userEvent.keyboard('{Escape}');
             await expect(menus.queryByRole('group', { name: 'Rijacties' })).toBeNull();
             await expect(boxes[0]!).not.toBeChecked();

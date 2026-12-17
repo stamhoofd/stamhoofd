@@ -121,7 +121,7 @@ function select(id: string) {
     }
 }
 
-/** Open below a trigger or at a context click, inside the viewport. */
+/** Set the active row and its actions before calling open during the click or contextmenu event. */
 function open(event: MouseEvent) {
     const trigger = event.currentTarget as HTMLElement;
     const rect = trigger.getBoundingClientRect();
