@@ -35,4 +35,25 @@ describe('DateUIFilter', () => {
             createdAt: { $lt: startOfDay },
         });
     });
+
+    test('every operator choice has a short form', () => {
+        const filter = builder.create();
+        const choices = filter.styledDescription.find(s => s.choices)?.choices ?? [];
+
+        expect(Object.fromEntries(choices.map(c => [c.id, c.short]))).toEqual({
+            [UIDateFilterMode.Equals]: 'op',
+            [UIDateFilterMode.NotEquals]: 'niet op',
+            [UIDateFilterMode.GreaterThan]: 'na',
+            [UIDateFilterMode.LessThan]: 'voor',
+        });
+    });
+
+    test('new date filters start on after', () => {
+        expect(builder.create().mode).toBe(UIDateFilterMode.GreaterThan);
+    });
+
+    test('new filters start on the default mode of the builder', () => {
+        const customBuilder = new DateFilterBuilder({ key: 'createdAt', name: 'Created at', defaultMode: UIDateFilterMode.LessThan });
+        expect(customBuilder.create().mode).toBe(UIDateFilterMode.LessThan);
+    });
 });

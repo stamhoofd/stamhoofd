@@ -40,3 +40,26 @@ test.each([
     expect(getComputedStyle(icon).width).toBe(getComputedStyle(legacy).width);
     expect(glyph.fontSize).toBe(getComputedStyle(legacy, '::before').fontSize);
 });
+
+test('keeps the color of the surrounding text without a variant', () => {
+    const screen = render(STIcon, { props: { name: 'clock' } });
+    screen.container.style.color = 'rgb(1, 2, 3)';
+
+    expect(screen.container.querySelector('.icon')!.hasAttribute('data-variant')).toBe(false);
+    expect(getComputedStyle(screen.container.querySelector('.icon')!).color).toBe('rgb(1, 2, 3)');
+});
+
+test.each([
+    ['primary', '--color-primary'],
+    ['secondary', '--color-secundary'],
+    ['tertiary', '--color-tertiary'],
+    ['success', '--color-success'],
+    ['error', '--color-error'],
+    ['warning', '--color-warning'],
+] as const)('colors the %s variant with its token', (variant, token) => {
+    const screen = render(STIcon, { props: { name: 'clock', variant } });
+    const accent = 'rgb(67, 45, 205)';
+    screen.container.style.setProperty(token, accent);
+
+    expect(getComputedStyle(screen.container.querySelector('.icon')!).color).toBe(accent);
+});

@@ -71,6 +71,14 @@ function onSelectionClick(event: MouseEvent) {
         margin: -2px 0 -4px -4px;
         align-self: start;
         width: fit-content;
+        padding: 4px;
+
+        :deep(input[type='checkbox']) {
+            top: -4px;
+            left: -4px;
+            width: 24px;
+            height: 24px;
+        }
     }
 
     .content > button {

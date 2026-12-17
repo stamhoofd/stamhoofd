@@ -41,7 +41,14 @@ export const States: Story = {
     }),
 };
 
+/** 16 px instead of 18 px, for compact rows such as menus. */
 export const Small: Story = {
-    ...Default,
-    args: { size: 'small' },
+    render: () => ({
+        components: { STCheckbox },
+        setup: () => ({ selected: ref(true), unselected: ref(false) }),
+        template: `
+            <STCheckbox v-model="selected" size="small">Kapoenen</STCheckbox>
+            <STCheckbox v-model="unselected" size="small">Welpen</STCheckbox>
+            <STCheckbox size="small" indeterminate>Alle leeftijdsgroepen</STCheckbox>`,
+    }),
 };

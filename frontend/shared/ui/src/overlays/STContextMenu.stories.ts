@@ -26,6 +26,9 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
+export const Empty: Story = {
+    args: { actions: [] },
+};
 export const LongLabel: Story = {
     args: { actions: [{ id: 'remove', label: 'Alle geselecteerde gegevens definitief verwijderen', icon: 'trash', destructive: true }] },
 };

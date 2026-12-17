@@ -5,7 +5,7 @@ import { unwrapFilterByPath } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { NumberFilterFormat } from './NumberFilterFormat.ts';
 
-import type { UIFilterBuilder, UIFilterUnwrapper, UIFilterWrapper } from './UIFilter';
+import type { StyledDescriptionChoice, UIFilterBuilder, UIFilterUnwrapper, UIFilterWrapper } from './UIFilter';
 import { UIFilter, unwrapFilterForBuilder } from './UIFilter';
 import { UINumberFilterMode } from './UINumberFilterMode.ts';
 import type { NumberUIFilterEditor } from './NumberUIFilterTypes.ts';
@@ -67,8 +67,8 @@ export class NumberUIFilter extends UIFilter<NumberFilterBuilder> implements Num
         });
     }
 
-    get combinationWord(): string {
-        switch (this.mode) {
+    getCombinationWord(mode: UINumberFilterMode): string {
+        switch (mode) {
             case UINumberFilterMode.GreaterThan: return $t('%bE');
             case UINumberFilterMode.GreaterThanOrEqual: return $t('%1ad');
             case UINumberFilterMode.LessThan: return $t('%bF');
@@ -78,7 +78,33 @@ export class NumberUIFilter extends UIFilter<NumberFilterBuilder> implements Num
         }
     }
 
+    getShortCombinationWord(mode: UINumberFilterMode): string {
+        switch (mode) {
+            case UINumberFilterMode.GreaterThan: return '>';
+            case UINumberFilterMode.GreaterThanOrEqual: return '≥';
+            case UINumberFilterMode.LessThan: return '<';
+            case UINumberFilterMode.LessThanOrEqual: return '≤';
+            case UINumberFilterMode.Equals: return '=';
+            case UINumberFilterMode.NotEquals: return '≠';
+        }
+    }
+
+    get combinationWord(): string {
+        return this.getCombinationWord(this.mode);
+    }
+
     get styledDescription() {
+        const choices: StyledDescriptionChoice[] = Object.values(UINumberFilterMode)
+            .map((mode) => {
+                return {
+                    id: mode,
+                    text: this.getCombinationWord(mode),
+                    short: this.getShortCombinationWord(mode),
+                    action: () => this.mode = mode,
+                    isSelected: () => this.mode === mode,
+                };
+            });
+
         return [
             {
                 text: this.builder.name,
@@ -87,6 +113,7 @@ export class NumberUIFilter extends UIFilter<NumberFilterBuilder> implements Num
             {
                 text: ' ' + this.combinationWord + ' ',
                 style: 'gray',
+                choices,
             }, {
                 text: this.valueToText,
                 style: '',
@@ -114,20 +141,28 @@ export class NumberFilterBuilder implements UIFilterBuilder<NumberUIFilter> {
     unwrapFilter?: UIFilterUnwrapper | null;
     wrapper?: WrapperFilter;
     additionalUnwrappers?: WrapperFilter[];
+    icon?: string;
 
     floatingPoint = false;
     type = NumberFilterFormat.Number;
 
-    constructor(data: { key: string; name: string; type?: NumberFilterFormat; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; additionalUnwrappers?: WrapperFilter[] }) {
+    /**
+     * Operator of a new filter. Defaults to "Groter dan" for amounts and "Gelijk aan" for other numbers.
+     */
+    defaultMode: UINumberFilterMode;
+
+    constructor(data: { key: string; name: string; icon?: string; type?: NumberFilterFormat; defaultMode?: UINumberFilterMode; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; additionalUnwrappers?: WrapperFilter[] }) {
         this.key = data.key;
         this.wrapFilter = data.wrapFilter;
         this.unwrapFilter = data.unwrapFilter;
         this.name = data.name;
         this.wrapper = data.wrapper;
         this.additionalUnwrappers = data.additionalUnwrappers;
+        this.icon = data.icon;
         if (data.type !== undefined) {
             this.type = data.type;
         }
+        this.defaultMode = data.defaultMode ?? (this.type === NumberFilterFormat.Currency ? UINumberFilterMode.GreaterThan : UINumberFilterMode.Equals);
     }
 
     fromFilter(filter: StamhoofdFilter): UIFilter | null {
@@ -206,6 +241,7 @@ export class NumberFilterBuilder implements UIFilterBuilder<NumberUIFilter> {
         return new NumberUIFilter({
             builder: this,
             value: 0,
+            mode: this.defaultMode,
         }, options);
     }
 }

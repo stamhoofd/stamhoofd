@@ -37,10 +37,12 @@ export class RelationUIFilter<T extends string | number | Date | null | boolean>
     }
 
     doBuild(): StamhoofdFilter {
+        // Only the name and value are stored in the filter, not how the option is shown (description, icon or image)
         const items: StamhoofdMagicRelationFilter[] = this.values.map((value) => {
             const item: StamhoofdMagicRelationFilter = {
                 $: '$rel',
-                ...value,
+                name: value.name,
+                value: value.value,
             };
 
             return item;
@@ -121,6 +123,7 @@ export class RelationFilterBuilder<T extends string | number | Date | null | boo
     readonly unwrapFilter?: UIFilterUnwrapper | null;
     readonly wrapper?: WrapperFilter;
     readonly allowCreation?: boolean;
+    readonly icon?: string;
     readonly relationFetcher: RelationFetcher<any, T>;
     private readonly viewProperties: RelationUIFilterViewOptions<T>;
     // The optional type of the magic relation filter.
@@ -131,7 +134,7 @@ export class RelationFilterBuilder<T extends string | number | Date | null | boo
      */
     private readonly defaultOptions: RelationFilterOption<T>[];
 
-    constructor(data: { key: string; name: string; type?: string; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; allowCreation?: boolean; relationFetcher: RelationFetcher<any, T>; defaultOptions?: RelationFilterOption<T>[]; viewProperties?: RelationUIFilterViewOptions<T> }) {
+    constructor(data: { key: string; name: string; icon?: string; type?: string; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; allowCreation?: boolean; relationFetcher: RelationFetcher<any, T>; defaultOptions?: RelationFilterOption<T>[]; viewProperties?: RelationUIFilterViewOptions<T> }) {
         this.key = data.key;
         this.type = data.type;
         this.wrapFilter = data.wrapFilter;
@@ -139,6 +142,7 @@ export class RelationFilterBuilder<T extends string | number | Date | null | boo
         this.wrapper = data.wrapper;
         this.name = data.name;
         this.allowCreation = data.allowCreation;
+        this.icon = data.icon;
         this.relationFetcher = data.relationFetcher;
         this.defaultOptions = data.defaultOptions || [];
         this.viewProperties = data.viewProperties ?? {};

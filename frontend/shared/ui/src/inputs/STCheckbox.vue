@@ -1,7 +1,8 @@
 <template>
     <div>
-        <label ref="label" :data-size="size" :class="{'checkbox': !onlyLine, 'checkbox-line': onlyLine, manual, 'with-text': !!$slots.default }" :data-testid="dataTestid" @click="handleClick">
+        <label ref="label" :class="{'checkbox': !onlyLine, 'checkbox-line': onlyLine, manual, 'with-text': !!$slots.default }" :data-size="size" :data-testid="dataTestid" @click="handleClick">
             <input
+                :id="id"
                 type="checkbox"
                 :checked="model"
                 :disabled="disabled"
@@ -31,18 +32,14 @@
 
 <script lang="ts" setup>
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { nextTick, onBeforeUnmount, onMounted, type PropType, ref, useTemplateRef } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import { checkboxProps } from './checkboxProps';
 
 const $t = useTranslate();
 const defaultLabel = $t('%jc');
 const model = defineModel<boolean>({ default: false });
 
-const props = defineProps({
-    ...checkboxProps,
-    /** Compact mark for a list selection column. */
-    size: String as PropType<'small' | 'medium'>,
-});
+const props = defineProps(checkboxProps);
 
 const slots = defineSlots<{
     /** Visible label next to the check mark. */
@@ -178,16 +175,16 @@ function handleClick(e: MouseEvent) {
         }
     }
 
-    .checkbox[data-size='small'] {
-        &:not(.with-text) {
-            box-sizing: border-box;
-            width: 24px;
-            padding: 4px;
+    .checkbox-line.manual,
+    .checkbox.manual {
+        pointer-events: none;
+    }
 
-            > input {
-                width: 24px;
-                height: 24px;
-            }
+    // The 18 px size comes from @stamhoofd/scss/components/checkbox.scss
+    .checkbox[data-size='small'] {
+        > input {
+            width: 16px;
+            height: 16px;
         }
 
         > div > div:first-child {
@@ -196,10 +193,5 @@ function handleClick(e: MouseEvent) {
             flex-basis: 16px;
             border-radius: 4px;
         }
-    }
-
-    .checkbox-line.manual,
-    .checkbox.manual {
-        pointer-events: none;
     }
 </style>

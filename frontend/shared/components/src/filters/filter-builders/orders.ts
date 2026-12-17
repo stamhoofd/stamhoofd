@@ -13,19 +13,43 @@ import { simpleMultipleChoiceFilterFactory } from './helpers';
 import { PaymentFilterBuilders } from './payments';
 import { getFilterBuildersForRecordCategories } from './record-categories';
 import { NumberFilterFormat } from '#filters/NumberFilterFormat.ts';
+import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant.ts';
+
+/**
+ * OrderStatusHelper.getColor returns the legacy style class names ('info', 'secundary'), which are named differently in STIcon.
+ */
+function getOrderStatusIconColor(status: OrderStatus): IconVariant {
+    const color = OrderStatusHelper.getColor(status);
+    switch (color) {
+        case 'info':
+            return 'primary';
+        case 'secundary':
+            return 'secondary';
+        case 'tertiary':
+        case 'success':
+        case 'error':
+            return color;
+    }
+    return 'error';
+}
 
 export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | WebshopPreview) {
     const builders: UIFilterBuilders = [
         new NumberFilterBuilder({
             name: '#',
+            icon: 'ol',
             key: 'number',
         }),
         new MultipleChoiceFilterBuilder({
             name: $t('%1A'),
+            icon: 'flag',
             options: Object.values(OrderStatus)
                 .filter(s => s !== OrderStatus.Deleted)
                 .map((status) => {
-                    return new MultipleChoiceUIFilterOption(Formatter.capitalizeFirstLetter(OrderStatusHelper.getName(status)), status);
+                    return new MultipleChoiceUIFilterOption(Formatter.capitalizeFirstLetter(OrderStatusHelper.getName(status)), status, {
+                        icon: OrderStatusHelper.getIcon(status),
+                        color: getOrderStatusIconColor(status),
+                    });
                 }),
             wrapper: {
                 status: {
@@ -33,25 +57,32 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
                 },
             },
         }),
+    ];
+
+    const customerData: UIFilterBuilders = [
         new StringFilterBuilder({
             name: $t('%1Os'),
+            icon: 'text-style',
             key: 'name',
         }),
         new StringFilterBuilder({
             name: $t('%1FK'),
+            icon: 'email',
             key: 'email',
         }),
     ];
 
     if (preview.meta.customerSettings.phone !== CustomerFieldRequirement.Disabled) {
-        builders.push(new StringFilterBuilder({
+        customerData.push(new StringFilterBuilder({
             name: $t('%wD'),
+            icon: 'smartphone',
             key: 'phone',
         }));
     }
 
     builders.push(simpleMultipleChoiceFilterFactory({
         name: $t('%M6'),
+        icon: 'card',
         filterMode: MultipleChoiceUIFilterMode.Or,
         options: [
             {
@@ -98,11 +129,12 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
         ],
     }));
 
-    builders.push(getPaymentGroupFilterBuilder());
+    const relations: UIFilterBuilders = [getPaymentGroupFilterBuilder()];
 
     if (preview.meta.checkoutMethods.length > 1) {
         builders.push(new MultipleChoiceFilterBuilder({
             name: $t('%1Mf'),
+            icon: 'box',
             options: preview.meta.checkoutMethods.map((checkoutMethod) => {
                 const name = Formatter.capitalizeFirstLetter(`${CheckoutMethodTypeHelper.getName(checkoutMethod.type)}: ${checkoutMethod.name}`);
                 return new MultipleChoiceUIFilterOption(name, checkoutMethod.id);
@@ -116,15 +148,18 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
     builders.push(
         new DateFilterBuilder({
             name: $t('%cB'),
+            icon: 'calendar',
             key: 'validAt',
         }),
         new NumberFilterBuilder({
             name: $t('%1JL'),
+            icon: 'card',
             key: 'totalPrice',
             type: NumberFilterFormat.Currency,
         }),
         new NumberFilterBuilder({
             name: $t('%M4'),
+            icon: 'basket',
             key: 'amount',
         }),
     );
@@ -141,6 +176,7 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
         builders.push(
             new DateFilterBuilder({
                 name: (hasDelivery && nonDeliveryCount > 0) ? $t('%cC') : (hasDelivery ? $t('%cD') : $t('%cE')),
+                icon: 'calendar',
                 key: 'timeSlotDate',
             }));
     }
@@ -151,6 +187,7 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
         builders.push(
             new NumberFilterBuilder({
                 name: $t('%cF'),
+                icon: 'clock',
                 key: 'timeSlotEndTime',
                 type: NumberFilterFormat.TimeMinutes,
             }));
@@ -158,6 +195,7 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
         builders.push(
             new NumberFilterBuilder({
                 name: $t('%cG'),
+                icon: 'clock',
                 key: 'timeSlotStartTime',
                 type: NumberFilterFormat.TimeMinutes,
             }));
@@ -166,6 +204,7 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
     builders.push(new StringFilterBuilder({
         key: 'code',
         name: $t('%1MX'),
+        icon: 'gift',
         wrapper: {
             discountCodes: FilterWrapperMarker,
         },
@@ -174,6 +213,7 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
     if (preview.hasTickets) {
         builders.push(new MultipleChoiceFilterBuilder({
             name: $t('%1MY'),
+            icon: 'qr-code',
             options: preview.hasSingleTickets
                 ? [
                         new MultipleChoiceUIFilterOption($t('%1MZ'), 'none'),
@@ -195,11 +235,13 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
         builders.push(new DateFilterBuilder({
             key: 'ticketScannedAt',
             name: $t('%1Md'),
+            icon: 'clock',
         }));
 
         if (!preview.hasSingleTickets) {
             builders.push(new NumberFilterBuilder({
                 name: $t('%1Me'),
+                icon: 'ticket',
                 key: 'ticketCount',
 
             }));
@@ -207,15 +249,20 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
     }
 
     if (preview instanceof Webshop) {
-        builders.push(getCartFilterBuilder(preview));
+        relations.push(getCartFilterBuilder(preview));
     }
 
-    // Also include complex filters
-    builders.push(...getFilterBuildersForRecordCategories(preview.meta.allRecordCategories));
-
-    const groupFilter = new GroupUIFilterBuilder({ builders });
-
-    return [groupFilter, ...builders];
+    const root = new GroupUIFilterBuilder({
+        icon: 'category',
+        builderGroups: [
+            { builders },
+            { title: $t('%ZlW'), builders: customerData },
+            // Relation filters come before the questionnaires: a questionnaire group has no wrapper and would otherwise read their filters first
+            { title: $t('%HQ'), builders: relations },
+            { title: $t('%8i'), builders: getFilterBuildersForRecordCategories(preview.meta.allRecordCategories) },
+        ],
+    });
+    return [root, ...root.builders];
 }
 
 function getPaymentGroupFilterBuilder() {
@@ -228,6 +275,7 @@ function getPaymentGroupFilterBuilder() {
 
     return new GroupUIFilterBuilder({
         name: $t('%1Pr'),
+        icon: 'links',
         description: $t('%1Pv'),
         builders: paymentFilterBuilders,
         wrapper: {

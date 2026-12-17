@@ -95,6 +95,15 @@ export class DateUIFilter extends UIFilter<DateFilterBuilder> implements DateUIF
         }
     }
 
+    getShortCombinationWord(mode: UIDateFilterMode): string {
+        switch (mode) {
+            case UIDateFilterMode.GreaterThan: return $t('na');
+            case UIDateFilterMode.LessThan: return $t('voor');
+            case UIDateFilterMode.Equals: return $t('op');
+            case UIDateFilterMode.NotEquals: return $t('niet op');
+        }
+    }
+
     get combinationWord(): string {
         return this.getCombinationWord(this.mode);
     }
@@ -105,6 +114,7 @@ export class DateUIFilter extends UIFilter<DateFilterBuilder> implements DateUIF
                 return {
                     id: mode,
                     text: this.getCombinationWord(mode),
+                    short: this.getShortCombinationWord(mode),
                     action: () => this.mode = mode,
                     isSelected: () => this.mode === mode,
                 };
@@ -134,13 +144,21 @@ export class DateFilterBuilder implements UIFilterBuilder<DateUIFilter> {
     wrapFilter?: UIFilterWrapper | null;
     unwrapFilter?: UIFilterUnwrapper | null;
     wrapper?: WrapperFilter;
+    icon?: string;
 
-    constructor(data: { key: string; name: string; nullable?: boolean; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter }) {
+    /**
+     * Operator of a new filter.
+     */
+    defaultMode: UIDateFilterMode;
+
+    constructor(data: { key: string; name: string; icon?: string; nullable?: boolean; defaultMode?: UIDateFilterMode; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter }) {
         this.key = data.key;
+        this.defaultMode = data.defaultMode ?? UIDateFilterMode.GreaterThan;
         this.nullable = data.nullable ?? false;
         this.wrapFilter = data.wrapFilter;
         this.unwrapFilter = data.unwrapFilter;
         this.name = data.name;
+        this.icon = data.icon;
         this.wrapper = data.wrapper;
     }
 
@@ -200,6 +218,7 @@ export class DateFilterBuilder implements UIFilterBuilder<DateUIFilter> {
         return new DateUIFilter({
             builder: this,
             value: new Date(),
+            mode: this.defaultMode,
         }, options);
     }
 }

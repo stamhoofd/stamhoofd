@@ -128,6 +128,8 @@ function select(id: string) {
 /** Set the active row and its actions before calling open during the click or contextmenu event. */
 function open(event: MouseEvent) {
     const trigger = event.currentTarget as HTMLElement;
+    const target = event.target instanceof Element ? event.target.closest<HTMLElement>('button, input, a[href], [tabindex]') : null;
+    const opener = target && trigger.contains(target) ? target : trigger;
     const rect = trigger.getBoundingClientRect();
     const pointer = event.type === 'contextmenu' && (event.clientX !== 0 || event.clientY !== 0);
     const x = pointer ? event.clientX : rect.right;
@@ -136,17 +138,19 @@ function open(event: MouseEvent) {
     opening = true;
     void nextTick(() => {
         opening = false;
-        show(x, y, pointer ? y : rect.top, pointer);
+        show(x, y, pointer ? y : rect.top, pointer, opener);
     });
 }
 
-function show(x: number, y: number, above: number, pointer: boolean) {
+function show(x: number, y: number, above: number, pointer: boolean, opener: HTMLElement) {
     const panel = menu.value;
     const first = panel?.querySelector('button');
     if (!panel || !first) {
         return;
     }
-    if (panel.hidden) {
+    if (opener.tabIndex >= 0) {
+        previousFocus = opener;
+    } else if (panel.hidden) {
         previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
     window.addEventListener('blur', close);

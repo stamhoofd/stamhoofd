@@ -303,6 +303,7 @@ test.each([true, false])('opens with fresh row actions and respects focus moved 
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledOnce();
     expect(row.value).toBe('');
+    await expect.element(screen.getByRole('button', { name: 'Jan' })).toHaveFocus();
 
     for (const name of ['Lotte', 'Jan']) {
         onClose.mockClear();

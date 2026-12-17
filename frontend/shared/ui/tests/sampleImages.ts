@@ -1,0 +1,11 @@
+/** A square sample image with an emoji on a colored background, like the photo of an age group. */
+function sampleImage(emoji: string, background: string) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${background}"/><text x="32" y="36" font-size="48" text-anchor="middle" dominant-baseline="middle">${emoji}</text></svg>`;
+    return 'data:image/svg+xml,' + encodeURIComponent(svg);
+}
+
+export const kapoenen = sampleImage('🐿️', '#fdebd3');
+export const welpen = sampleImage('🐺', '#e3eaf8');
+export const jonggivers = sampleImage('🦊', '#fde2d8');
+export const givers = sampleImage('🦅', '#e6f2e2');
+export const jins = sampleImage('🐻', '#efe6dc');

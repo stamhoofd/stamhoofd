@@ -58,12 +58,21 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `navigation/STToolbar.vue`                   | moved from `@stamhoofd/components`                                                            |
 | `navigation/STBackButton.vue`                | `BackButton`, moved from `@stamhoofd/components`                                              |
 | `containers/STInheritComponent.vue`          | `InheritComponent`, moved from `@stamhoofd/components`                                        |
-| `typography/STIcon.vue`                      | Standalone `span.icon` glyphs                                                                 |
+| `typography/STIcon.vue`                      | Standalone `span.icon` glyphs, and colored status icons (`variant`)                           |
 | `typography/STTag.vue`                       | Outlined alternative for suitable read-only `style-tag` uses                                  |
+| `typography/STThumbnail.vue`                 | New: the small image of a value beside its name, with an optional fallback icon               |
+| `typography/STThumbnailStack.vue`            | New: the thumbnails of several values, slightly overlapping                                   |
 | `typography/STTitle.vue`                     | `<h1>`, `<h2>`, `<aside class="style-title-prefix">`, `.title-suffix`, `h2.style-with-button` |
 | `inputs/STCheckbox.vue`                      | `Checkbox` remains a legacy wrapper in `@stamhoofd/components`                                |
+| `inputs/STInput.vue`                         | `<input class="input">` for text; numbers use `inputmode`, `variant="borderless"` in menus    |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                     |
+| `inputs/STDropdown.vue`                      | `Dropdown`, moved from `@stamhoofd/components`                                                |
+| `inputs/STCheckboxListItem.vue`              | `STListItem` with an `STCheckbox`, title, description, content when checked and a footer      |
+| `inputs/STCheckboxListItemDropdown.vue`      | `STCheckboxListItem` with an `STDropdown` that moves below the text on phones                 |
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                      |
+| `actions/STButton.vue`                       | `.button` with `primary`, `secundary`, `destructive`, `secundary overlay`, `text` or `icon`   |
+| `feedback/STSpinner.vue`                     | `Spinner`, moved from `@stamhoofd/components`                                                 |
+| `overlays/STBottomSheet.vue`                 | new: the surface of a bottom sheet on phones                                                  |
 
 Use `STCheckbox` beside a button when they perform different actions. The existing `Checkbox` wrapper keeps
 legacy row and menu buttons as the sole focus targets. A direct re-export would add nested focusable inputs,
@@ -105,6 +114,10 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   metadata and statuses. Use it for `style-tag` only when the outlined design with a 14 px icon fits.
   The whole tag is 24 px high and at most 280 px wide (200 px for viewports up to 550 px).
   Overflowing text ends in an ellipsis. Keep filled, branded and discount tags when their appearance matters.
+- [Actions/STButton](http://localhost:6006/?path=/docs/actions-stbutton--docs) replaces `<button class="button ...">`
+  and `<a class="button ...">` with the classes in the table of its Docs tab. Replace `LoadingButton` around a
+  button with the `loading` prop: the spinner shows inside the button instead of over a faded button. Modifiers without a prop (`selected`, `danger`, `limit-space`...) stay on the
+  legacy markup until the component gets a variant for them.
 
 1. Make every common pattern available here. Components that moved keep a deprecated re-export in
    `@stamhoofd/components`, so existing imports and global registrations keep working.

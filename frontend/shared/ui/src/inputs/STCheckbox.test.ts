@@ -271,21 +271,25 @@ test('updates the accessible name when a parent switches to icon-only mode', asy
     }
 });
 
-test('keeps a 24px target around a compact standalone mark', async () => {
+test.each([['medium', 18], ['small', 16]] as const)('renders a %s box and click area of %i px', async (size, pixels) => {
+    await import('@stamhoofd/scss/components/checkbox.scss');
+    const screen = render(STCheckbox, { props: { size, ariaLabel: 'Kapoenen' } });
+    const box = screen.container.querySelector('label > div > div:first-child')!.getBoundingClientRect();
+    const input = screen.getByRole('checkbox', { name: 'Kapoenen' }).element().getBoundingClientRect();
+    expect([box.width, box.height, input.width, input.height]).toEqual([pixels, pixels, pixels, pixels]);
+});
+
+test('sets the id on the input so a label elsewhere toggles it', async () => {
     const selected = ref(false);
-    const screen = render(() => h(STCheckbox, {
-        'size': 'small',
-        'modelValue': selected.value,
-        'onUpdate:modelValue': (value: boolean) => {
+    const screen = render(() => h('div', [
+        h(STCheckbox, { 'id': 'consent', 'ariaLabel': 'Toestemming', 'modelValue': selected.value, 'onUpdate:modelValue': (value: boolean) => {
             selected.value = value;
-        },
-    }));
-    const checkbox = screen.getByRole('checkbox');
-    const input = checkbox.element();
-    expect(input.getBoundingClientRect()).toMatchObject({ width: 24, height: 24 });
-    expect(input.nextElementSibling!.firstElementChild!.getBoundingClientRect()).toMatchObject({ width: 16, height: 16 });
-    const rect = input.getBoundingClientRect();
-    expect(document.elementFromPoint(rect.x + 1, rect.y + 12)).toBe(input);
-    await checkbox.click({ position: { x: 1, y: 12 } });
-    await expect.element(checkbox).toBeChecked();
+        } }),
+        h('label', { for: 'consent' }, 'Ik geef toestemming'),
+    ]));
+    const input = screen.getByRole('checkbox', { name: 'Toestemming' }).element() as HTMLInputElement;
+    expect(input.id).toBe('consent');
+    (screen.getByText('Ik geef toestemming').element() as HTMLElement).click();
+    await nextTick();
+    expect(selected.value).toBe(true);
 });
