@@ -55,6 +55,7 @@ test('truncates a long title inside its own box and keeps the full value visible
     const value = container.querySelector('.value')!;
     expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
     expect(getComputedStyle(title).textOverflow).toBe('ellipsis');
+    expect(getComputedStyle(title).overflowX).toBe('hidden');
     expect(title.getAttribute('title')).toBe(`${props.title} ${props.suffix}`);
     expect(value.textContent).toBe(props.value);
     expect(value.scrollWidth).toBeLessThanOrEqual(value.clientWidth);
