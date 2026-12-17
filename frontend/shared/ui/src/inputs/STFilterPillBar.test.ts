@@ -1,0 +1,95 @@
+import '@stamhoofd/scss/components/buttons.scss';
+import '@stamhoofd/scss/components/icons.scss';
+import 'virtual:vite-svg-2-webfont.css';
+import { expect, test, vi } from 'vitest';
+import { render } from 'vitest-browser-vue';
+import { h } from 'vue';
+import STFilterPill from './STFilterPill.vue';
+import STFilterPillBar from './STFilterPillBar.vue';
+
+function renderBar(count: number, width: number, listeners: { onAdd?: (event: MouseEvent) => void; onClear?: (event: MouseEvent) => void } = {}) {
+    return render(() => h('div', { style: `width: ${width}px` }, [
+        h(STFilterPillBar, listeners, () => Array.from({ length: count }, (_, index) => h(STFilterPill, {
+            icon: 'group',
+            name: `Leeftijdsgroep ${index + 1}`,
+            operator: 'is',
+            value: 'Welpen',
+        }))),
+    ]));
+}
+
+type Screen = ReturnType<typeof renderBar>;
+
+function addButton(screen: Screen) {
+    return screen.getByRole('button', { name: 'Filter toevoegen' }).element() as HTMLElement;
+}
+
+function clearButton(screen: Screen) {
+    return screen.getByRole('button', { name: 'Wissen' }).element() as HTMLElement;
+}
+
+function parts(screen: Screen) {
+    return {
+        pills: [...screen.container.querySelectorAll('.st-filter-pill')].map(pill => pill.getBoundingClientRect()),
+        add: addButton(screen).getBoundingClientRect(),
+        clear: clearButton(screen).getBoundingClientRect(),
+        bar: screen.container.querySelector('.st-filter-pill-bar')!.getBoundingClientRect(),
+    };
+}
+
+function center(rect: DOMRect) {
+    return rect.top + rect.height / 2;
+}
+
+test('emits add and clear with the clicked button', () => {
+    const targets: (EventTarget | null)[] = [];
+    const onAdd = vi.fn((event: MouseEvent) => targets.push(event.currentTarget));
+    const onClear = vi.fn((event: MouseEvent) => targets.push(event.currentTarget));
+    const screen = renderBar(1, 800, { onAdd, onClear });
+    const add = addButton(screen);
+    const clear = clearButton(screen);
+
+    add.click();
+    expect(onAdd).toHaveBeenCalledOnce();
+    expect(onClear).not.toHaveBeenCalled();
+
+    clear.click();
+    expect(onClear).toHaveBeenCalledOnce();
+    expect(targets).toEqual([add, clear]);
+});
+
+test('puts the add button after the last pill and “Wissen” at the end of the line, vertically centered', () => {
+    const screen = renderBar(2, 900);
+    const { pills, add, clear, bar } = parts(screen);
+
+    expect(pills[1].top).toBe(pills[0].top);
+    expect(add.left).toBe(pills[1].right + 10);
+    expect(clear.right).toBe(bar.right);
+    expect(center(add)).toBe(center(pills[1]));
+    expect(center(clear)).toBe(center(pills[1]));
+    expect(bar.height).toBe(28);
+});
+
+test('keeps the touch area of the buttons off the last pill and off each other', () => {
+    // Without room on the line, “Wissen” follows the add button directly
+    const screen = renderBar(1, 420);
+    const { pills, add, clear } = parts(screen);
+
+    expect(center(clear)).toBe(center(add));
+    expect(add.left - pills[0].right).toBeGreaterThanOrEqual(10);
+    expect(clear.left - add.right).toBeGreaterThanOrEqual(20);
+});
+
+test('wraps pills to the next line and keeps “Wissen” on the last line', () => {
+    const screen = renderBar(5, 500);
+    const { pills, add, clear, bar } = parts(screen);
+    const last = pills[pills.length - 1];
+
+    expect(last.top).toBeGreaterThan(pills[0].top);
+    expect(pills.every(pill => pill.right <= bar.right)).toBe(true);
+    expect(center(add)).toBe(center(last));
+    expect(center(clear)).toBe(center(last));
+    expect(clear.right).toBe(bar.right);
+    expect(last.top - pills[pills.length - 2].bottom).toBe(8);
+    expect(bar.bottom).toBe(last.bottom);
+});
