@@ -1,3 +1,4 @@
+import '@stamhoofd/scss/components/icons.scss';
 import { expect, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -43,6 +44,7 @@ test.each([[1280, 280], [390, 200]])('truncates the text without shrinking the i
         expect(tag.getBoundingClientRect().width).toBe(cap);
         expect(tag.getBoundingClientRect().height).toBe(24);
         expect(icon.getBoundingClientRect().width).toBe(14);
+        expect(getComputedStyle(icon, '::before').fontSize).toBe('14px');
         expect(getComputedStyle(text).fontSize).toBe('12px');
         expect(text.scrollWidth).toBeGreaterThan(text.clientWidth);
         expect(getComputedStyle(text).textOverflow).toBe('ellipsis');
