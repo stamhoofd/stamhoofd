@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import type { DataRetentionRun } from '@stamhoofd/models';
 import {
     DataRetentionPlan,
@@ -413,8 +413,10 @@ export class DataRetentionPlanRunner {
                 }
                 catch (e) {
                     failed = true;
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.data_retention.email_plan',
+                        logger,
                         body: 'Failed to email a data retention plan',
                         attributes: { planId: plan.id, errorType: errorDiagnostics(e).errorType },
                     });

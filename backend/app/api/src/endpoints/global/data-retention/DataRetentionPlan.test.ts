@@ -452,7 +452,7 @@ describe('Endpoint.DataRetentionPlan', () => {
         await expect(call(recalculateEndpoint, 'POST', '/data-retention/plan/recalculate', token)).rejects.toThrow(
             STExpect.simpleError({ code: 'plan_executing' }),
         );
-        expect(QueueHandler.isRunning('data-retention-plan/' + plan.id)).toBe(false);
+        expect(QueueHandler.isRunning({ queue: 'data-retention-plan-recalculation', id: plan.id })).toBe(false);
 
         // The member is gone: a recalculation would cancel the item
         await member.delete();

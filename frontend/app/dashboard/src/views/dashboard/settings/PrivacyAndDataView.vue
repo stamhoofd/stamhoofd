@@ -63,8 +63,8 @@ import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
-import { Toast } from '@stamhoofd/components/overlays/Toast.ts';
-import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
+import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { DataPermissionsSettings, getDataPermissionSettingsOrDefault, Organization, OrganizationMetaData } from '@stamhoofd/structures';
 
 /**
@@ -80,7 +80,7 @@ enum Routes {
 
 const title = $t('Privacy en gegevens');
 const $navigate = useNavigate();
-const $organizationManager = useOrganizationManager();
+const patchOrganization = usePatchOrganization();
 const platform = usePlatform();
 const organization = useRequiredOrganization();
 
@@ -99,11 +99,11 @@ defineRoutes([
                 dataPermission: getDataPermissionSettingsOrDefault(platform.value, organization.value),
                 saveHandler: async (patch: AutoEncoderPatchType<DataPermissionsSettings>) => {
                     const isNew = !organization.value?.meta.dataPermission;
-                    await $organizationManager.value.patch(Organization.patch({
+                    await patchOrganization(Organization.patch({
                         meta: OrganizationMetaData.patch({
                             dataPermission: isNew ? DataPermissionsSettings.create({}).patch(patch) : patch,
                         }),
-                    }));
+                    }), { cancelOnUnmount: false });
                     Toast.success($t('%HU')).show();
                 },
             };

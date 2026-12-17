@@ -1,5 +1,5 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { logs } from '@opentelemetry/api';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { DataRetentionPlan, DataRetentionPlannedItem, DataRetentionRun } from '@stamhoofd/models';
 import { SQL, SQLAlias, SQLSelectAs, SQLSum, SQLWhereSign } from '@stamhoofd/node-sql';
 import { QueueHandler } from '@stamhoofd/queues';
@@ -244,10 +244,6 @@ export class DataRetentionPlanService {
         );
     }
 
-    private static getRecalculateQueue(planId: string) {
-        return 'data-retention-plan/' + planId;
-    }
-
     static isRecalculating(plan: DataRetentionPlan, now = new Date()) {
         return !!plan.recalculationStartedAt
             && plan.recalculationStartedAt.getTime() > now.getTime() - RECALCULATION_TIMEOUT;
@@ -286,20 +282,26 @@ export class DataRetentionPlanService {
             return;
         }
 
-        QueueHandler.schedule(this.getRecalculateQueue(plan.id), async () => {
-            try {
-                await this.recalculate(plan);
-            }
-            finally {
-                await SQL.update(DataRetentionPlan.table)
-                    .set('recalculationStartedAt', null)
-                    .where('id', plan.id)
-                    .where('recalculationStartedAt', startedAt)
-                    .update();
-            }
+        QueueHandler.schedule({
+            queue: 'data-retention-plan-recalculation',
+            id: plan.id,
+            handler: async () => {
+                try {
+                    await this.recalculate(plan);
+                }
+                finally {
+                    await SQL.update(DataRetentionPlan.table)
+                        .set('recalculationStartedAt', null)
+                        .where('id', plan.id)
+                        .where('recalculationStartedAt', startedAt)
+                        .update();
+                }
+            },
         }).catch((e: unknown) => {
-            logger.emit({
-                severityNumber: SeverityNumber.ERROR,
+            void reportException({
+                error: e,
+                boundary: 'backend.data_retention.recalculate_plan',
+                logger,
                 body: 'Failed to recalculate a data retention plan',
                 attributes: {
                     planId: plan.id,
@@ -420,8 +422,10 @@ export class DataRetentionPlanService {
                     await item.save();
                 } catch (e) {
                     // Not executed and not cancelled: the item is left out of the executed counts
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.data_retention.execute_item',
+                        logger,
                         body: 'Failed to execute a planned data retention item',
                         attributes: {
                             itemId: item.id,

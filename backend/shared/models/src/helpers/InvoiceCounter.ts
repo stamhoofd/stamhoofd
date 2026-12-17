@@ -239,20 +239,24 @@ export class InvoiceCounter {
         if (!number || !invoicedAt) {
             return;
         }
-        await QueueHandler.schedule('invoice/numbers-' + invoice.organizationId, async () => {
-            const counter =
-                (await InvoiceNumberCounter.select()
-                    .where('organizationId', invoice.organizationId)
-                    .where('isReceipt', invoice.isReceipt)
-                    .first(false)) ?? new InvoiceNumberCounter();
-            if (counter.invoicedAt && !isLaterNumber({ number, invoicedAt }, counter)) {
-                return;
-            }
-            counter.organizationId = invoice.organizationId;
-            counter.isReceipt = invoice.isReceipt;
-            counter.number = number;
-            counter.invoicedAt = invoicedAt;
-            await counter.save();
+        await QueueHandler.schedule({
+            queue: 'invoice/numbers',
+            id: invoice.organizationId,
+            handler: async () => {
+                const counter =
+                    (await InvoiceNumberCounter.select()
+                        .where('organizationId', invoice.organizationId)
+                        .where('isReceipt', invoice.isReceipt)
+                        .first(false)) ?? new InvoiceNumberCounter();
+                if (counter.invoicedAt && !isLaterNumber({ number, invoicedAt }, counter)) {
+                    return;
+                }
+                counter.organizationId = invoice.organizationId;
+                counter.isReceipt = invoice.isReceipt;
+                counter.number = number;
+                counter.invoicedAt = invoicedAt;
+                await counter.save();
+            },
         });
     }
 

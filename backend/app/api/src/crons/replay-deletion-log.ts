@@ -340,8 +340,10 @@ async function replay(options: { dryRun?: boolean }, action: string, run: () => 
         logger.emit({ severityNumber: SeverityNumber.WARN, body: 'Going to ' + action });
         await run();
     } catch (e) {
-        logger.emit({
-            severityNumber: SeverityNumber.ERROR,
+        void reportException({
+            error: e,
+            boundary: 'backend.deletion_log.replay_data_retention',
+            logger,
             body: 'Failed to ' + action,
             attributes: { errorType: errorDiagnostics(e).errorType },
         });

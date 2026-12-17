@@ -1,5 +1,5 @@
-import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics } from '@stamhoofd/common-errors';
+import { logs } from '@opentelemetry/api';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { AuditLog, Document, Member, Organization, Registration } from '@stamhoofd/models';
 
 import { SetupStepUpdater } from '../../helpers/SetupStepUpdater.js';
@@ -63,8 +63,10 @@ export class DataRetentionMemberDeleter {
 
             for (const organization of await Organization.getByIDs(...updateOrganizations)) {
                 SetupStepUpdater.updateForOrganization(organization).catch((e) => {
-                    logger.emit({
-                        severityNumber: SeverityNumber.ERROR,
+                    void reportException({
+                        error: e,
+                        boundary: 'backend.data_retention.update_setup_steps',
+                        logger,
                         body: 'Failed to update organization setup after member deletion',
                         attributes: { errorType: errorDiagnostics(e).errorType },
                     });
