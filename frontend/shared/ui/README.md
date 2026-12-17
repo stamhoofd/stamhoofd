@@ -72,7 +72,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                      |
 | `actions/STButton.vue`                       | `.button` with `primary`, `secundary`, `destructive`, `secundary overlay`, `text` or `icon`   |
 | `feedback/STSpinner.vue`                     | `Spinner`, moved from `@stamhoofd/components`                                                 |
-| `overlays/STBottomSheet.vue`                 | new: the surface of a bottom sheet on phones                                                  |
+| `overlays/STBottomSheet.vue`                 | new: the surface of `modalDisplayStyle: 'bottom-sheet'` on phones                             |
 | `inputs/STFilterPill.vue`                    | New: one active filter with click zones for name, operator, value and remove                  |
 | `inputs/STFilterPillBar.vue`                 | New: the active filters below a search field, with + and Wissen                               |
 
