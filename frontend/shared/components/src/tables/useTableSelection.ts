@@ -1,0 +1,452 @@
+import { useIsIOS } from '#hooks/useIsIOS.ts';
+import type { TableAction, TableActionSelection } from '#tables/classes/TableAction.ts';
+import { AsyncTableAction } from '#tables/classes/TableAction.ts';
+import type { TableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
+import type { StamhoofdFilter } from '@stamhoofd/structures';
+import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
+import { LimitedFilteredRequest, mergeFilters } from '@stamhoofd/structures';
+import type { Ref } from 'vue';
+import { computed, ref } from 'vue';
+import { v4 as uuidv4 } from 'uuid';
+import { useShallowMap } from './hooks/useShallowMap';
+import TableActionsContextMenu from './TableActionsContextMenu.vue';
+
+export interface TableListable {
+    id: string;
+}
+
+export class VisibleRow<T> {
+    id = uuidv4();
+    y = 0;
+
+    /**
+      * currentIndex = null -> available for reuse
+      */
+    currentIndex: null | number = null;
+
+    /**
+      * value = null -> show loading indicator
+      */
+    value: T | null = null;
+
+    cachedSelectionValue = false;
+
+    skeletonPercentage = Math.random() * 0.5 + 0.5;
+}
+
+export function useTableSelection<Value extends TableListable>(
+    props: { tableObjectFetcher: TableObjectFetcher<Value>; actions: TableAction<Value>[] },
+    wrapColumns: Ref<boolean>,
+    hasClickListener: Ref<boolean>,
+    openRow: (value: Value) => Promise<void>,
+) {
+    const present = usePresent();
+    const isIOS = useIsIOS();
+    const showSelection = ref(!wrapColumns.value);
+    const canLeaveSelectionMode = computed(() => wrapColumns.value || !hasClickListener.value);
+    const values = computed(() => props.tableObjectFetcher.objects);
+    const visibleRows = ref([]) as Ref<VisibleRow<Value>[]>;
+
+    // If the user selects a row, we'll add it in the selectedRows. But if the user selects all rows,
+    // we don't want to add them all, that would be a performance hit. So'ill invert it and only save the unselected values here.
+    const markedRows = useShallowMap<string, Value>();
+    const isRightClicking = ref(false);
+    const customFocusedRows = ref(null) as Ref<null | Set<string>>;
+
+    /**
+     * When true: only the marked rows are selected.
+     * When false: all rows are selected, except the marked rows
+     */
+    const markedRowsAreSelected = ref(true);
+
+    const isAllSelected = computed({
+        get: () => {
+            if (markedRowsAreSelected.value) {
+                return markedRows.value.size > 0 && markedRows.value.size === (props.tableObjectFetcher.totalFilteredCount ?? values.value.length);
+            } else {
+                return markedRows.value.size === 0;
+            }
+        },
+        set: (selected: boolean) => {
+            markedRowsAreSelected.value = !selected;
+            markedRows.clear();
+
+            for (const visibleRow of visibleRows.value) {
+                visibleRow.cachedSelectionValue = selected;
+            }
+        },
+    });
+    const hasSelection = computed(() => {
+        if (markedRowsAreSelected.value) {
+            if (markedRows.value.size > 0) {
+                return true;
+            }
+            return false;
+        }
+
+        return (((props.tableObjectFetcher.totalFilteredCount ?? values.value.length) - markedRows.value.size) > 0);
+    });
+
+    function setShowSelection(s: boolean) {
+        showSelection.value = s;
+        if (!s) {
+            isAllSelected.value = false;
+        }
+    }
+
+    /**
+     * Small security check when doing optimizations. If you are selecting individual rows,
+     * then search (limit rows in memory), then we should not optimize based on the values in memory
+     */
+    function areAllMarkedRowsInCurrentFilter() {
+        if (props.tableObjectFetcher.totalFilteredCount === props.tableObjectFetcher.objects.length) {
+            const map = new Set(props.tableObjectFetcher.objects.map(i => i.id));
+            for (const id of markedRows.value.keys()) {
+                if (!map.has(id)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    function buildSelectionObject(customMarkedRows?: Value[], customMarkedRowsSelected?: boolean): TableActionSelection<Value> {
+        let forceFilter = true;
+        if (customMarkedRows === undefined) {
+            if (showSelection.value && hasSelection.value) {
+                optimizeMarkedRows(true);
+                customMarkedRows = [...markedRows.value.values()] as Value[];
+                customMarkedRowsSelected = markedRowsAreSelected.value;
+
+                if (props.tableObjectFetcher.totalFilteredCount === props.tableObjectFetcher.objects.length) {
+                    const map = new Set(props.tableObjectFetcher.objects.map(i => i.id));
+                    // Little optimization where we remove all marked rows that are not in the current rows - as this won't make sense
+                    customMarkedRows = customMarkedRows.filter(r => map.has(r.id));
+                    forceFilter = false;
+                }
+            }
+        }
+
+        if (customMarkedRows !== undefined) {
+            if (customMarkedRowsSelected === undefined) {
+                customMarkedRowsSelected = true;
+            }
+
+            let idFilter: StamhoofdFilter = {
+                id: {
+                    $in: customMarkedRows.map(i => i.id),
+                },
+            };
+
+            if (forceFilter) {
+                idFilter = mergeFilters([
+                    {
+                        id: {
+                            $in: customMarkedRows.map(i => i.id),
+                        },
+                    },
+                    props.tableObjectFetcher.filter,
+                ]);
+            }
+
+            const filter = customMarkedRowsSelected
+                ? idFilter
+                : (
+                        customMarkedRows.length
+                            ? mergeFilters([
+                                    props.tableObjectFetcher.filter,
+                                    {
+                                        $not: idFilter,
+                                    },
+                                ])
+                            : props.tableObjectFetcher.filter
+                    );
+
+            return {
+                filter: new LimitedFilteredRequest({
+                    filter,
+                    sort: props.tableObjectFetcher.objectFetcher.extendSort ? props.tableObjectFetcher.objectFetcher.extendSort([...props.tableObjectFetcher.sort]) : props.tableObjectFetcher.sort,
+                    limit: props.tableObjectFetcher.maxLimit,
+                    search: props.tableObjectFetcher.searchQuery,
+                }),
+                fetcher: props.tableObjectFetcher.objectFetcher,
+                markedRows: new Map(customMarkedRows.map(i => [i.id, i])),
+                markedRowsAreSelected: customMarkedRowsSelected ?? true,
+            };
+        }
+
+        // Optimization:
+        // Do we have everything in memory already?
+        if (props.tableObjectFetcher.totalFilteredCount === props.tableObjectFetcher.objects.length) {
+            return {
+                filter: new LimitedFilteredRequest({
+                    filter: props.tableObjectFetcher.filter,
+                    sort: props.tableObjectFetcher.objectFetcher.extendSort ? props.tableObjectFetcher.objectFetcher.extendSort([...props.tableObjectFetcher.sort]) : props.tableObjectFetcher.sort,
+                    limit: props.tableObjectFetcher.maxLimit,
+                    search: props.tableObjectFetcher.searchQuery,
+                }),
+                fetcher: props.tableObjectFetcher.objectFetcher,
+                cachedAllValues: props.tableObjectFetcher.objects,
+                markedRows: new Map(),
+                markedRowsAreSelected: null,
+            };
+        }
+
+        return {
+            filter: new LimitedFilteredRequest({
+                filter: props.tableObjectFetcher.filter,
+                sort: props.tableObjectFetcher.objectFetcher.extendSort ? props.tableObjectFetcher.objectFetcher.extendSort([...props.tableObjectFetcher.sort]) : props.tableObjectFetcher.sort,
+                limit: props.tableObjectFetcher.maxLimit,
+                search: props.tableObjectFetcher.searchQuery,
+            }),
+            fetcher: props.tableObjectFetcher.objectFetcher,
+            markedRows: new Map(),
+            markedRowsAreSelected: null,
+        };
+    }
+
+    let lastRowIndex: number | null = null;
+    let shiftStack: number[] = [];
+    /**
+     * Set shifted values to true or false
+     */
+    let shiftMode = true;
+
+    function toggleRow(row: VisibleRow<Value>, setValue: boolean | null = null) {
+        lastRowIndex = row.currentIndex;
+        const v = setValue ?? !getSelectionValue(row);
+        shiftStack = [];
+        shiftMode = v;
+        setSelectionValue(row, v);
+    }
+
+    async function onClickRow(row: VisibleRow<Value>, event: MouseEvent) {
+        if (event.metaKey || event.ctrlKey) {
+            // Multi select rows
+            toggleRow(row);
+            event.preventDefault();
+            return;
+        }
+
+        // Shift has lower priority over ctrl/meta
+        if (event.shiftKey && row.currentIndex !== null) {
+            // Select all between current selection and end selection
+            if (lastRowIndex === null) {
+                toggleRow(row);
+                return;
+            }
+            const s = lastRowIndex;
+            const e = row.currentIndex;
+            const startIndex = Math.min(s, e);
+            const endIndex = Math.max(s, e);
+
+            // Revert all shiftstack items
+            for (const index of shiftStack) {
+                const r = visibleRows.value.find(r => r.currentIndex === index);
+                if (r) {
+                    setSelectionValue(r, !shiftMode);
+                } else {
+                    const v = values.value[index] ?? null;
+                    if (v) {
+                        setInvisibleSelectionValue(v, !shiftMode);
+                    }
+                }
+            }
+
+            shiftStack = [];
+            for (let i = startIndex; i <= endIndex; i++) {
+                const r = visibleRows.value.find(r => r.currentIndex === i);
+                if (r) {
+                    setSelectionValue(r, shiftMode);
+                    shiftStack.push(i);
+                } else {
+                    const v = values.value[i] ?? null;
+                    if (v) {
+                        setInvisibleSelectionValue(v, shiftMode);
+                        shiftStack.push(i);
+                    }
+                }
+            }
+            return;
+        }
+
+        if (!hasClickListener.value || (wrapColumns.value && showSelection.value)) {
+            // On mobile, tapping a column means selecting it when we are in editing modus
+            toggleRow(row);
+            return;
+        }
+
+        if (row.value) {
+            await openRow(row.value);
+        }
+    }
+
+    async function onRightClickRow(row: VisibleRow<Value>, event: MouseEvent | TouchEvent) {
+        if (!row.value) {
+            return;
+        }
+
+        if (wrapColumns.value && !showSelection.value && !isIOS) {
+            // On Android, the default long press action is switching to editing mode
+            setSelectionValue(row, true);
+            setShowSelection(true);
+            return;
+        }
+
+        isRightClicking.value = true;
+        const filteredActions = props.actions.filter(a => a.needsSelection);
+        let selection: TableActionSelection<Value>;
+
+        if (row.cachedSelectionValue && showSelection.value) {
+            // Use full selection
+            selection = buildSelectionObject();
+
+            filteredActions.push(new AsyncTableAction({
+                name: $t('%12A'),
+                groupIndex: 1,
+                priority: 10,
+                handler: () => {
+                    // Clear selection
+                    isAllSelected.value = false;
+                },
+            }));
+
+            customFocusedRows.value = null;
+        } else {
+            selection = buildSelectionObject([row.value!], true);
+
+            // Only focus this row
+            // Add select action
+            filteredActions.push(new AsyncTableAction({
+                name: $t('%jc'),
+                groupIndex: !showSelection.value ? -1 : 1,
+                priority: 10,
+                handler: () => {
+                    setSelectionValue(row, true);
+                    setShowSelection(true);
+                },
+            }));
+
+            customFocusedRows.value = new Set([row.value.id]);
+        }
+
+        // Show a context menu to select the available columns
+        const displayedComponent = new ComponentWithProperties(TableActionsContextMenu, {
+            x: 'changedTouches' in event ? event.changedTouches[0].pageX : event.clientX,
+            y: 'changedTouches' in event ? event.changedTouches[0].pageY : event.clientY,
+            actions: filteredActions,
+            onDismiss: () => {
+                isRightClicking.value = false;
+            },
+            selection,
+        });
+
+        await present(displayedComponent.setDisplayStyle('overlay'));
+    }
+
+    function isValueSelected(value: Value) {
+        const found = markedRows.value.has(value.id);
+
+        if (markedRowsAreSelected.value) {
+            return found;
+        } else {
+            return !found;
+        }
+    }
+
+    function isRowFocused(row: VisibleRow<Value>) {
+        if (!isRightClicking.value) {
+            return false;
+        }
+
+        if (customFocusedRows.value !== null) {
+            if (!row.value) {
+                return false;
+            }
+            return customFocusedRows.value.has(row.value.id);
+        }
+
+        return row.cachedSelectionValue;
+    }
+
+    function getSelectionValue(row: VisibleRow<Value>) {
+        const value = row.value;
+        if (!value) {
+            return isAllSelected.value;
+        }
+
+        return isValueSelected(value);
+    }
+
+    function setSelectionValue(row: VisibleRow<Value>, selected: boolean) {
+        const value = row.value;
+        if (!value) {
+            return;
+        }
+        setInvisibleSelectionValue(value, selected);
+        row.cachedSelectionValue = selected;
+    }
+
+    function setInvisibleSelectionValue(value: Value, selected: boolean) {
+        if (selected) {
+            if (markedRowsAreSelected.value) {
+                markedRows.set(value.id, value);
+            } else {
+                markedRows.delete(value.id);
+            }
+        } else {
+            if (!markedRowsAreSelected.value) {
+                markedRows.set(value.id, value);
+            } else {
+                markedRows.delete(value.id);
+            }
+        }
+
+        // Optimize marked rows
+        optimizeMarkedRows();
+    }
+
+    function optimizeMarkedRows(force = false) {
+        if (markedRows.size < 10) {
+            // Leave for later
+            return;
+        }
+
+        if (markedRows.size < 500 && !force) {
+            // Leave for later
+            return;
+        }
+
+        // Invert if that are less marked rows
+        if (areAllMarkedRowsInCurrentFilter()) {
+            const qqq = props.tableObjectFetcher.objects.filter(i => !markedRows.value.has(i.id));
+            if (qqq.length < markedRows.size) {
+                const m = new Map<string, Value>();
+                for (const v of qqq) {
+                    m.set(v.id, v);
+                }
+                markedRows.value = m;
+                markedRowsAreSelected.value = !markedRowsAreSelected.value;
+            }
+        }
+    }
+
+    function getExpectedSelectionLength(): number {
+        if (!showSelection.value || !hasSelection.value) {
+            return props.tableObjectFetcher.totalFilteredCount ?? values.value.length ?? 0;
+        }
+
+        if (markedRowsAreSelected.value) {
+            return markedRows.value.size;
+        } else {
+            return (props.tableObjectFetcher.totalFilteredCount ?? values.value.length ?? 0) - markedRows.value.size;
+        }
+    }
+
+    return {
+        showSelection, canLeaveSelectionMode, setShowSelection, hasSelection, isAllSelected,
+        buildSelectionObject, getExpectedSelectionLength,
+        visibleRows, getSelectionValue, isRowFocused, toggleRow, onClickRow, onRightClickRow,
+    };
+}

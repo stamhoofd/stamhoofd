@@ -1,0 +1,191 @@
+import PromiseView from '#containers/PromiseView.vue';
+import { SortItemDirection } from '@stamhoofd/structures';
+import type { TableAction } from './classes/TableAction';
+import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
+import { StringFilterBuilder } from '#filters/StringUIFilter.ts';
+import { afterEach, expect, test, vi } from 'vitest';
+import { render } from 'vitest-browser-vue';
+import { page } from 'vitest/browser';
+import { defineComponent, nextTick, reactive } from 'vue';
+import { Column } from './classes/Column';
+import { TableObjectFetcher } from './classes/TableObjectFetcher';
+import ColumnSelectorContextMenu from './ColumnSelectorContextMenu.vue';
+import ModernTableView from './ModernTableView.vue';
+
+type Item = { id: string };
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
+
+async function useTestTable(width: number, items: Item[], { routed = false, columnConfigurationId = crypto.randomUUID(), first = items[0] } = {}) {
+    await page.viewport(width, 800);
+    const deviceWidth = useDeviceWidth();
+    await expect.poll(() => deviceWidth.value).toBe(width);
+    const detail = defineComponent({ name: 'Detail' });
+    const prefix = new Column<Item, string>({ name: 'Code', getValue: item => item.id, getStyle: () => 'success' });
+    const name = new Column<Item, string>({ name: 'Naam', getValue: item => 'Item ' + item.id });
+    const matches = (search?: string | null) => items.filter(item => !search || item.id === search);
+    const tableObjectFetcher = reactive(new TableObjectFetcher<Item>({
+        objectFetcher: {
+            fetch: async (request) => {
+                const results = matches(request.search);
+                return { results: request.sort[0]?.order === SortItemDirection.DESC ? results.reverse() : results };
+            },
+            fetchCount: async request => matches(request.search).length,
+        },
+    })) as unknown as TableObjectFetcher<Item>;
+    const present = vi.fn();
+    const onClick = vi.fn();
+    const result = render(ModernTableView<Item>, {
+        props: {
+            title: 'Items',
+            columnConfigurationId,
+            allColumns: [name, prefix],
+            prefixColumn: prefix,
+            tableObjectFetcher,
+            filterBuilders: [new StringFilterBuilder({ key: 'type', name: 'Type' })],
+            defaultFilter: { type: { $eq: 'test' } },
+            ...(routed ? { route: { component: async () => detail, objectKey: 'item' } } : { onClick }),
+        },
+        global: {
+            provide: {
+                reactive_navigation_present: present,
+                navigation_currentComponent: new ComponentWithProperties(ModernTableView<Item>, {}),
+            },
+            config: { globalProperties: { $t: (globalThis as any).$t, $isIOS: false } as any },
+            directives: { tooltip: {}, 'long-press': {} },
+            stubs: { STNavigationBar: { template: '<nav><slot name="right" /></nav>' } },
+        },
+    });
+
+    const table = document.querySelector<HTMLElement>('.table-with-columns')!;
+    await expect.poll(() => table.querySelector('.table-row')?.textContent).toContain('Item ' + first.id);
+    return { table, tableObjectFetcher, onClick, present, result };
+}
+
+test.each([1200, 390])('keeps column layout and row actions at %ipx', async (width) => {
+    const mobile = width < 600;
+    const items = ['A', 'B', 'C'].map(id => ({ id }));
+    const { table, tableObjectFetcher, onClick, present } = await useTestTable(width, items);
+    expect(tableObjectFetcher.baseFilter).toEqual({ type: { $eq: 'test' } });
+    const visibleRows = () => Array.from(table.querySelectorAll<HTMLElement>('.table-row')).filter(row => row.checkVisibility());
+    const rows = visibleRows();
+    expect(table.classList.contains('wrap')).toBe(mobile);
+    expect(rows[0].querySelectorAll('.columns > div')).toHaveLength(mobile ? 1 : 2);
+    expect(rows[0].querySelector('.prefix-column') !== null).toBe(mobile);
+    expect(rows).toHaveLength(items.length);
+    for (const [index, row] of rows.entries()) {
+        const tag = row.querySelector(mobile ? '.prefix-column' : '.columns > div:nth-child(2)');
+        expect(tag?.getAttribute('data-style')).toBe('success');
+        expect(tag?.textContent).toBe(items[index].id);
+    }
+    expect(rows[1].style.transform).toBe(mobile ? 'translateY(48px)' : 'translateY(50px)');
+    rows[0].click();
+    expect(onClick).toHaveBeenCalledWith(items[0]);
+
+    if (mobile) {
+        expect(rows[0].querySelector('input')).toBeNull();
+        rows[0].dispatchEvent(new MouseEvent('contextmenu'));
+        await nextTick();
+        expect(present).not.toHaveBeenCalled();
+        rows[1].click();
+    } else {
+        rows[0].dispatchEvent(new MouseEvent('click', { ctrlKey: true }));
+        rows[1].dispatchEvent(new MouseEvent('click', { shiftKey: true }));
+    }
+    await nextTick();
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(rows.filter(row => row.querySelector('input:checked'))).toHaveLength(2);
+    rows[1].dispatchEvent(new MouseEvent('contextmenu'));
+    const menu = present.mock.calls[0][0].components[0].properties;
+    expect([...menu.selection.markedRows.keys()]).toEqual(['A', 'B']);
+    menu.onDismiss();
+    table.querySelector<HTMLInputElement>('.table-head input')!.click();
+    await nextTick();
+    expect(rows.filter(row => row.querySelector('input:checked'))).toHaveLength(3);
+    const excluded = rows[2].querySelector<HTMLInputElement>('input')!;
+    excluded.click();
+    await nextTick();
+    rows[0].dispatchEvent(new MouseEvent('contextmenu'));
+    const inverted = present.mock.calls[1][0].components[0].properties;
+    expect(inverted.selection.markedRowsAreSelected).toBe(false);
+    expect([...inverted.selection.markedRows.keys()]).toEqual(['C']);
+    inverted.onDismiss();
+    excluded.click();
+    await nextTick();
+
+    table.querySelector('button')!.dispatchEvent(new MouseEvent('mouseup'));
+    await nextTick();
+    expect(tableObjectFetcher.sort).toEqual([{ key: 'Naam', order: 'DESC' }]);
+
+    table.querySelector<HTMLInputElement>('.table-head input')!.click();
+    const search = document.querySelector<HTMLInputElement>('input[type=search]')!;
+    search.value = 'C';
+    search.dispatchEvent(new Event('input'));
+    await expect.poll(() => visibleRows().map(row => row.querySelector('.columns span')?.textContent)).toEqual(['Item C']);
+    visibleRows()[0].dispatchEvent(new MouseEvent('contextmenu'));
+    const selection = present.mock.calls[2][0].components[0].properties.selection;
+    expect([...selection.markedRows.keys()]).toEqual(['C']);
+    expect(selection.filter.search).toBe('C');
+});
+
+test('retains selection across recycled rows and opens details in sorted order', async () => {
+    vi.stubGlobal('PromiseComponent', PromiseView);
+    const items = Array.from({ length: 80 }, (_, i) => ({ id: String(i).padStart(2, '0') }));
+    const { table, present } = await useTestTable(1200, items, { routed: true });
+    const main = table.closest('main')!;
+    main.style.height = '500px';
+    const findRow = (id: string) => Array.from(table.querySelectorAll<HTMLElement>('.table-row')).find(row => row.textContent?.includes('Item ' + id));
+
+    table.querySelector('button')!.dispatchEvent(new MouseEvent('mouseup'));
+    await expect.poll(() => findRow('78')).toBeDefined();
+    findRow('78')!.dispatchEvent(new MouseEvent('click', { ctrlKey: true }));
+    await nextTick();
+    main.scrollTop = main.scrollHeight;
+    await expect.poll(() => findRow('00')).toBeDefined();
+    expect(findRow('78')).toBeUndefined();
+    expect(table.querySelectorAll('.table-row input:checked')).toHaveLength(0);
+
+    main.scrollTop = 0;
+    await expect.poll(() => findRow('78')?.querySelector('input')?.checked).toBe(true);
+    findRow('78')!.click();
+    await expect.poll(() => present.mock.calls.length).toBe(1);
+    const root = present.mock.calls[0][0].components[0].properties.root;
+    const { properties } = await root.properties.promise();
+    expect(properties.item).toEqual(items[78]);
+    expect(properties.getPrevious(properties.item)).toEqual(items[79]);
+    expect(properties.getNext(properties.item)).toEqual(items[77]);
+});
+
+test('restores sorting set through the actions menu after reopening the table', async () => {
+    const items = [{ id: 'A' }, { id: 'B' }];
+    const columnConfigurationId = crypto.randomUUID();
+    const { present, result } = await useTestTable(1200, items, { columnConfigurationId });
+    document.querySelector<HTMLButtonElement>('[data-testid="more-button"]')!.click();
+    const actions: TableAction<Item>[] = present.mock.calls[0][0].components[0].properties.actions;
+    const menu = actions.find(action => action.childMenu?.properties.setSort)?.childMenu;
+    expect(menu).toBeDefined();
+    menu!.properties.setSort(menu!.properties.sortBy, SortItemDirection.DESC);
+    await result.unmount();
+
+    const { tableObjectFetcher } = await useTestTable(1200, items, { columnConfigurationId, first: items[1] });
+    expect(tableObjectFetcher.sort).toEqual([{ key: 'Naam', order: 'DESC' }]);
+});
+
+test('opens the column selector at the header click and updates the rendered columns', async () => {
+    const { table, present } = await useTestTable(1200, [{ id: 'A' }]);
+    const header = table.querySelector('.table-head')!;
+    const event = new MouseEvent('contextmenu', { clientX: 130, clientY: 210, cancelable: true });
+    header.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    const menu = present.mock.calls[0][0].components[0];
+    expect(menu.component).toBe(ColumnSelectorContextMenu);
+    expect(menu.properties).toMatchObject({ x: 130, y: 210 });
+    expect(header.querySelectorAll('.columns > div')).toHaveLength(2);
+    menu.properties.columns[1].enabled = false;
+    await nextTick();
+    expect(header.querySelectorAll('.columns > div')).toHaveLength(1);
+    expect(table.querySelector('.table-row .columns')?.textContent).toBe('Item A');
+});
