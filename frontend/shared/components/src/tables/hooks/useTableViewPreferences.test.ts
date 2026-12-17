@@ -113,6 +113,7 @@ test('list choices survive remounts independently of legacy column settings and 
     reopened.flags.push(flag);
     await flushPromises();
     expect(reopened.mode.value).toBe('list');
+    expect(await Storage.keyValue.getItem(modeKey)).toBe(JSON.stringify('list'));
     expect(restored.listColumns.value).toEqual([hidden]);
     expect(other.mode.value).toBe('list');
     expect(other.listColumns.value).toEqual([status]);
@@ -279,9 +280,9 @@ test('two instances changing different preferences preserve both choices', async
     expect(reopened.listColumns.value).toEqual([hidden]);
 });
 
-test('invalid visibility JSON preserves desktop mode', async () => {
+test.each(['{', JSON.stringify([hidden.id, 42])])('invalid visibility data %s preserves desktop mode', async (json) => {
     await Storage.keyValue.setItem(modeKey, JSON.stringify('columns'));
-    await Storage.keyValue.setItem(columnsKey, '{');
+    await Storage.keyValue.setItem(columnsKey, json);
     const view = useTestTableView();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     view.flags.push(flag);
