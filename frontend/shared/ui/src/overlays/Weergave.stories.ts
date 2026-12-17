@@ -40,7 +40,19 @@ const directions: Record<string, string[]> = {
     'Besteldatum': ['Nieuwste eerst', 'Oudste eerst'],
     '#': ['Hoogste eerst', 'Laagste eerst'],
 };
-const icons = ['new', 'date-time', 'location', 'card', 'email', 'smartphone', 'calendar'];
+const statusStyles = {
+    'Nieuw': { icon: 'new', variant: 'primary' },
+    'In behandeling': { icon: 'clock', variant: 'tertiary' },
+    'Voltooid': { icon: 'success', variant: 'success' },
+} as const;
+const icons = {
+    'Tijdstip': 'date-time',
+    'Methode': 'location',
+    'Betaalmethode': 'card',
+    'E-mailadres': 'email',
+    'Telefoon': 'smartphone',
+    'Besteldatum': 'calendar',
+};
 
 function preferences(checked: string[], sort: string) {
     return { visible: Object.fromEntries(columns.map(field => [field, checked.includes(field)])), sort, order: '0' };
@@ -89,7 +101,7 @@ const meta = {
                     rows: rows.filter(row => !key || row[key] === name),
                 })).filter(section => section.rows.length);
             });
-            return { count: orders.length, anchor, open, phone, args, mode, list, current, fields, columns, visibleColumns, directions, group, groupOrder, grouped, icons, search, groups };
+            return { count: orders.length, anchor, open, phone, args, mode, list, current, fields, columns, visibleColumns, directions, group, groupOrder, grouped, statusStyles, icons, search, groups };
         },
         template: `
             <STView title="Bestellingen" width="full" disable-pop disable-dismiss>
@@ -103,8 +115,7 @@ const meta = {
                 </STSearchBar>
                 <template v-for="section in groups" :key="section.name">
                     <STGroupHeader v-if="grouped" :label="section.name" :count="section.rows.length"
-                        :icon="group === 'Status' ? ({ Nieuw: 'new', 'In behandeling': 'clock', Voltooid: 'success' })[section.name] : undefined"
-                        :variant="({ Nieuw: 'primary', 'In behandeling': 'tertiary', Voltooid: 'success' })[section.name]" />
+                        v-bind="group === 'Status' ? statusStyles[section.name] : {}" />
                     <STList v-if="list">
                         <STListItem v-for="row in section.rows" :key="row['#']">
                             <template v-if="!phone" #left><STCheckbox :aria-label="row.Naam" /></template>
@@ -115,8 +126,8 @@ const meta = {
                                 <STListItemDetail v-if="current.visible.Artikels" :label="row.Artikels" />
                                 <STListItemDetail v-if="current.visible.Opmerking && row.Opmerking" :label="row.Opmerking" />
                                 <template v-if="fields.slice(2, 9).some(field => current.visible[field])" #footer>
-                                    <template v-for="(field, index) in fields.slice(2, 9)" :key="field">
-                                        <STTag v-if="current.visible[field]" :icon="icons[index]" :label="row[field]" />
+                                    <template v-for="field in fields.slice(2, 9)" :key="field">
+                                        <STTag v-if="current.visible[field]" v-bind="field === 'Status' ? statusStyles[row.Status] : { icon: icons[field] }" :label="row[field]" />
                                     </template>
                                 </template>
                             </STListItemSummary>
