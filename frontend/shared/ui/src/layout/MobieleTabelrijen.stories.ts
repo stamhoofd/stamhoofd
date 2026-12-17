@@ -61,12 +61,12 @@ export const Automatisch: Story = {
             return { query, outstanding, rows };
         },
         template: `
-            <STView title="Leden" width="full">
+            <STView width="full">
                 <template #title><STTitle>Leden<template #suffix>{{ rows.length }}</template></STTitle></template>
                 <STSearchBar v-model="query">
                     <STFilterButton :active="outstanding" :aria-pressed="outstanding" title="Alleen openstaand saldo" @click="outstanding = !outstanding" />
                 </STSearchBar>
-                <STList>
+                <STList style="--st-list-padding-top: 15px; --st-list-padding-bottom: calc(17px - var(--border-width-thin, 1px))">
                     <STListItem v-for="row in rows" :key="row[0]">
                         <STListItemColumns :columns="row" />
                     </STListItem>
@@ -79,7 +79,9 @@ export const Automatisch: Story = {
         await userEvent.click(filter);
         await expect(canvas.getAllByRole('article')).toHaveLength(2);
         await userEvent.click(filter);
-        await expect(canvas.getAllByRole('article')).toHaveLength(members.length);
+        const rows = canvas.getAllByRole('article');
+        await expect(rows).toHaveLength(members.length);
+        await expect(rows[1]!.getBoundingClientRect().top - rows[0]!.getBoundingClientRect().top).toBe(108);
     },
 };
 
@@ -93,12 +95,12 @@ export const EigenRij: Story = {
             return { query, outstanding, rows, expanded: ref(true) };
         },
         template: `
-            <STView title="Bestellingen" width="full">
+            <STView width="full">
                 <template #title><STTitle>Bestellingen<template #suffix>{{ rows.length }}</template></STTitle></template>
                 <STSearchBar v-model="query">
                     <STFilterButton :active="outstanding" :aria-pressed="outstanding" title="Alleen onbetaalde bestellingen" @click="outstanding = !outstanding" />
                 </STSearchBar>
-                <STGroupHeader v-if="rows.length" v-model:expanded="expanded" label="Nieuw" icon="new" variant="primary" :count="rows.length" />
+                <STGroupHeader v-if="rows.length" v-model:expanded="expanded" style="margin-top: 10px" label="Nieuw" icon="new" variant="primary" :count="rows.length" />
                 <STList v-if="expanded">
                     <STListItem v-for="row in rows" :key="row.number">
                         <STListItemSummary :title="row.name" :suffix="row.number" :value="row.total">
@@ -119,6 +121,12 @@ export const EigenRij: Story = {
         await userEvent.click(group);
         await expect(canvas.queryByRole('article')).not.toBeInTheDocument();
         await userEvent.click(group);
-        await expect(canvas.getAllByRole('article')).toHaveLength(orders.length);
+        const rows = canvas.getAllByRole('article');
+        await expect(rows).toHaveLength(orders.length);
+        const unpaid = within(rows[1]!);
+        for (const label of ['Jan De Smet', '#1046', '€ 12,00', 'Niet betaald', 'za 14 dec, 19:30 – 20:00']) {
+            await expect(unpaid.getByText(label)).toBeVisible();
+        }
+        await expect(within(rows[2]!).getByText(/Eén van de kinderen heeft een notenallergie/)).toBeVisible();
     },
 };
