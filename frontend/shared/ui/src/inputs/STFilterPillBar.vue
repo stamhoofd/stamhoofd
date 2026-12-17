@@ -1,7 +1,9 @@
 <template>
     <div class="st-filter-pill-bar" role="group" :aria-label="label">
         <slot />
-        <STButton variant="icon" icon="plus" size="small" :label="addLabel" @click="emit('add', $event)" />
+        <span class="add">
+            <STButton variant="icon" icon="plus" size="small" :label="addLabel" @click="emit('add', $event)" />
+        </span>
         <span class="clear">
             <STButton variant="text" @click="emit('clear', $event)">
                 {{ clearLabel }}
@@ -42,8 +44,21 @@ const clearLabel = $t('%fE');
     min-width: 0;
 }
 
+// The buttons are taller than a pill and have a 10 px touch area around them. The wrappers keep the line
+// as high as a pill and leave room so a tap never lands on the remove button of the last pill or on the other button.
+.add,
 .clear {
     display: flex;
+    align-items: center;
+    height: 28px;
+}
+
+.add {
+    margin-left: 4px;
+}
+
+.clear {
     margin-left: auto;
+    padding-left: 14px;
 }
 </style>
