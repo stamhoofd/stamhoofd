@@ -1,5 +1,5 @@
 import PromiseView from '#containers/PromiseView.vue';
-import { SortItemDirection } from '@stamhoofd/structures';
+import { type CountFilteredRequest, isEqualFilter, SortItemDirection } from '@stamhoofd/structures';
 import type { TableAction, TableActionSelection } from './classes/TableAction';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
@@ -13,7 +13,9 @@ import { TableObjectFetcher } from './classes/TableObjectFetcher';
 import ColumnSelectorContextMenu from './ColumnSelectorContextMenu.vue';
 import ModernTableView from './ModernTableView.vue';
 
-type Item = { id: string };
+type Item = { id: string; type?: string };
+
+const defaultFilter = { type: { $eq: 'test' } };
 
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -26,14 +28,18 @@ async function useTestTable(width: number, items: Item[], { routed = false, colu
     const detail = defineComponent({ name: 'Detail' });
     const prefix = new Column<Item, string>({ name: 'Code', getValue: item => item.id, getStyle: () => 'success' });
     const name = new Column<Item, string>({ name: 'Naam', getValue: item => 'Item ' + item.id });
-    const matches = (search?: string | null) => items.filter(item => !search || item.id === search);
+    function matches({ search, filter }: Pick<CountFilteredRequest, 'search' | 'filter'>) {
+        const filtered = isEqualFilter(filter, defaultFilter);
+        return items.filter(item => (!search || item.id === search) && (!filtered || (item.type ?? 'test') === defaultFilter.type.$eq));
+    }
+
     const tableObjectFetcher = reactive(new TableObjectFetcher<Item>({
         objectFetcher: {
             fetch: async (request) => {
-                const results = matches(request.search);
+                const results = matches(request);
                 return { results: request.sort[0]?.order === SortItemDirection.DESC ? results.reverse() : results };
             },
-            fetchCount: async request => matches(request.search).length,
+            fetchCount: async request => matches(request).length,
         },
     })) as unknown as TableObjectFetcher<Item>;
     const present = vi.fn();
@@ -46,7 +52,7 @@ async function useTestTable(width: number, items: Item[], { routed = false, colu
             prefixColumn: prefix,
             tableObjectFetcher,
             filterBuilders: [new StringFilterBuilder({ key: 'type', name: 'Type' })],
-            defaultFilter: { type: { $eq: 'test' } },
+            defaultFilter,
             ...(routed ? { route: { component: async () => detail, objectKey: 'item' } } : { onClick }),
         },
         global: {
@@ -213,4 +219,24 @@ test('opens the column selector at the header click and updates the rendered col
     await nextTick();
     expect(header.querySelectorAll('.columns > div')).toHaveLength(1);
     expect(table.querySelector('.table-row .columns')?.textContent).toBe('Item A');
+});
+
+test('excludes nonmatching rows until the search and filter are cleared', async () => {
+    const items = [{ id: 'A', type: 'test' }, { id: 'B', type: 'other' }];
+    const { table, tableObjectFetcher } = await useTestTable(1200, items);
+    expect(tableObjectFetcher.totalFilteredCount).toBe(1);
+    expect(table.textContent).not.toContain('Item B');
+
+    const search = document.querySelector<HTMLInputElement>('input[type=search]')!;
+    search.value = 'B';
+    search.dispatchEvent(new Event('input'));
+    const reset = () => document.querySelector<HTMLButtonElement>('.info-box.with-button button');
+    await expect.poll(reset).not.toBeNull();
+    expect(tableObjectFetcher.totalFilteredCount).toBe(0);
+    reset()!.click();
+
+    await expect.poll(() => table.textContent).toContain('Item B');
+    expect(table.textContent).toContain('Item A');
+    expect(tableObjectFetcher.totalFilteredCount).toBe(2);
+    expect(search.value).toBe('');
 });
