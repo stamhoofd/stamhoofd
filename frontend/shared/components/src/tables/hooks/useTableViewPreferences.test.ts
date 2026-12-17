@@ -33,9 +33,9 @@ afterEach(async () => {
     await Promise.all(keys.map(key => Storage.keyValue.removeItem(key)));
 });
 
-function useTestTableView(hasSlot = true, id = 'test-a') {
+function useTestTableView(hasSlot = true, id = 'test-a', initiallyEnabled = false) {
     const mobile = ref(false);
-    const flags = reactive<string[]>([]);
+    const flags = reactive<string[]>(initiallyEnabled ? [flag] : []);
     const app = createApp({});
     app.provide('$context', { platform: { config: { featureFlags: flags } }, organization: null });
     const view = scope.run(() => app.runWithContext(() => useTableViewPreferences(id, [status, hidden], mobile, hasSlot ? { 'list-row': () => [] } : {})))!;
@@ -274,4 +274,13 @@ test('invalid visibility JSON preserves desktop mode', async () => {
     await flushPromises();
     expect(view.mode.value).toBe('columns');
     expect(view.listColumns.value).toEqual([status]);
+});
+
+test('loads both saved choices when the flag is already enabled at setup', async () => {
+    await Storage.keyValue.setItem(modeKey, JSON.stringify('columns'));
+    await Storage.keyValue.setItem(columnsKey, JSON.stringify([hidden.id]));
+    const view = useTestTableView(true, 'test-a', true);
+    await flushPromises();
+    expect(view.mode.value).toBe('columns');
+    expect(view.listColumns.value).toEqual([hidden]);
 });
