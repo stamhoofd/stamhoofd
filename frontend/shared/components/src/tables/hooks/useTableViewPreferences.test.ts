@@ -1,7 +1,7 @@
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { SortItemDirection } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
-import { afterAll, afterEach, expect, test } from 'vitest';
+import { afterAll, afterEach, expect, test, vi } from 'vitest';
 import { createApp, effectScope, reactive, ref } from 'vue';
 import { Column } from '../classes/Column';
 import { useTableViewPreferences } from './useTableViewPreferences';
@@ -26,10 +26,11 @@ afterAll(() => scope.stop());
 const keys = ['table-view-preferences-test-a', 'table-view-preferences-test-b', 'column-configuration-test-a'];
 
 afterEach(async () => {
+    vi.restoreAllMocks();
     await Promise.all(keys.map(key => Storage.keyValue.removeItem(key)));
 });
 
-function setup(hasSlot = true, id = 'test-a') {
+function useTestTableView(hasSlot = true, id = 'test-a') {
     const mobile = ref(false);
     const flags = reactive<string[]>([]);
     const app = createApp({});
@@ -48,7 +49,7 @@ test('group keys use the same ordering as rows', () => {
 });
 
 test.each([true, false])('desktop with list slot %s and forced mobile list', async (slot) => {
-    const view = setup(slot);
+    const view = useTestTableView(slot);
     expect(view.mode.value).toBeNull();
     view.flags.push(flag);
     await flushPromises();
@@ -72,7 +73,7 @@ test.each([true, false])('desktop with list slot %s and forced mobile list', asy
 test('list choices survive remounts independently of legacy column settings and other tables', async () => {
     const legacy = JSON.stringify({ columns: [{ id: hidden.id, width: 230 }, { id: status.id, width: 142 }] });
     await Storage.keyValue.setItem(keys[2], legacy);
-    const view = setup();
+    const view = useTestTableView();
     view.setMode('columns');
     view.setListColumns([]);
     expect(await Storage.keyValue.getItem(keys[0])).toBeNull();
@@ -84,8 +85,8 @@ test('list choices survive remounts independently of legacy column settings and 
     view.setMode('columns');
     view.flags.pop();
     view.setMode('list');
-    const restored = setup();
-    const other = setup(true, 'test-b');
+    const restored = useTestTableView();
+    const other = useTestTableView(true, 'test-b');
     restored.flags.push(flag);
     other.flags.push(flag);
     await flushPromises();
@@ -97,4 +98,80 @@ test('list choices survive remounts independently of legacy column settings and 
     expect(hidden.enabled).toBe(false);
     expect(status.enabled).toBe(true);
     expect(await Storage.keyValue.getItem(keys[2])).toBe(legacy);
+});
+
+test('group methods retain their original receiver', () => {
+    class StatusGroup {
+        private readonly label = 'status';
+        getName(key: number) {
+            return this.label + key;
+        }
+
+        getFilter(key: number) {
+            return { [this.label]: { $eq: key } };
+        }
+
+        getStyle() {
+            return { icon: this.label };
+        }
+    }
+
+    const column = new Column<Row, number>({
+        name: 'status',
+        getValue: row => row.status,
+        compare: (a, b) => a - b,
+        group: new StatusGroup(),
+    });
+    expect(column.group!.getName(1)).toBe('status1');
+    expect(column.group!.getFilter(1)).toEqual({ status: { $eq: 1 } });
+    expect(column.group!.getStyle!(1)).toEqual({ icon: 'status' });
+});
+
+test.each([
+    { ids: ['removed'], expected: [status] },
+    { ids: ['removed', hidden.id], expected: [hidden] },
+    { ids: [], expected: [] },
+])('restores valid list choices for $ids', async ({ ids, expected }) => {
+    await Storage.keyValue.setItem(keys[0], JSON.stringify({ listColumnIds: ids }));
+    const view = useTestTableView();
+    view.flags.push(flag);
+    await flushPromises();
+    expect(view.listColumns.value).toEqual(expected);
+});
+
+test('rejects unsupported grouping and allows clearing an active group', async () => {
+    const view = useTestTableView();
+    view.flags.push(flag);
+    await flushPromises();
+    const group = { column: status, direction: SortItemDirection.DESC };
+    view.setGrouping(group);
+    view.setGrouping({ column: hidden, direction: SortItemDirection.ASC });
+    expect(view.grouping.value).toEqual(group);
+    view.setGrouping(null);
+    expect(view.grouping.value).toBeNull();
+});
+
+test('ignores a pending read when the flag is turned off', async () => {
+    const view = useTestTableView();
+    await Storage.keyValue.setItem(keys[0], JSON.stringify({ mode: 'columns' }));
+    view.flags.push(flag);
+    view.flags.pop();
+    await flushPromises();
+    expect(view.mode.value).toBeNull();
+    await Storage.keyValue.removeItem(keys[0]);
+    view.flags.push(flag);
+    await flushPromises();
+    expect(view.mode.value).toBe('list');
+});
+
+test('recovers from invalid JSON', async () => {
+    await Storage.keyValue.setItem(keys[0], '{');
+    const view = useTestTableView();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    view.flags.push(flag);
+    await flushPromises();
+    expect(view.mode.value).toBe('list');
+    expect(view.listColumns.value).toEqual([status]);
+    view.setMode('columns');
+    expect(await Storage.keyValue.getItem(keys[0])).toBe(JSON.stringify({ mode: 'columns' }));
 });

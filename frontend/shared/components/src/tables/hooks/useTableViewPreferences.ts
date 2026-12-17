@@ -7,8 +7,8 @@ import { computed, shallowRef, watch } from 'vue';
 import type { Column } from '../classes/Column';
 
 export interface TableSlots<T> {
-    default?: () => VNode[];
-    empty?: () => VNode[];
+    'default'?: () => VNode[];
+    'empty'?: () => VNode[];
     'list-row'?: (props: { row: T; columns: readonly Column<T, any>[] }) => VNode[];
 }
 
@@ -72,7 +72,11 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
     });
     const listColumns = computed(() => {
         const ids = preferences.value?.listColumnIds;
-        return ids ? columns.filter(column => ids.includes(column.id)) : defaults;
+        if (!ids) {
+            return defaults;
+        }
+        const selected = columns.filter(column => ids.includes(column.id));
+        return ids.length && !selected.length ? defaults : selected;
     });
     const grouping = computed(() => mode.value === 'list' ? selectedGroup.value : null);
 

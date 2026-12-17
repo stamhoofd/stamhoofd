@@ -82,7 +82,15 @@ export class Column<T, ValueType> {
     })) {
         this.icon = settings.icon;
         // A collapsed group's key must sort exactly like the values of its rows.
-        this.group = settings.group && { ...settings.group, getKey: settings.getValue };
+        const group = settings.group;
+        if (group) {
+            this.group = {
+                getKey: settings.getValue,
+                getName: key => group.getName(key),
+                getFilter: key => group.getFilter(key),
+                getStyle: group.getStyle?.bind(group),
+            };
+        }
         this.enabled = settings.enabled ?? true;
         this.index = settings.index ?? 100;
         this.name = settings.name;
