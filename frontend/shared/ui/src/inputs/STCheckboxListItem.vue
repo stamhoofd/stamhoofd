@@ -1,5 +1,5 @@
 <template>
-    <STListItem class="st-checkbox-list-item" :class="{ 'smartphone-wrap': !!$slots.right }" :disabled="disabled">
+    <STListItem class="st-checkbox-list-item" :disabled="disabled">
         <template #left>
             <!-- STCheckbox only reads the text of an enclosing label, so name it after the text of the label below -->
             <STCheckbox :id="inputId" v-model="model" :disabled="disabled" :aria-label="description ? `${title} ${description}` : title" />
@@ -49,10 +49,7 @@ defineSlots<{
     default?(): any;
     /** Always shown, also while the checkbox is off, below the default slot. For example the current setting as read-only pills. */
     footer?(): any;
-    /**
-     * A control without a label, such as an STDropdown. On a phone it moves below the text at full width.
-     * Only with this slot the row gets smartphone-wrap, which moves the bottom padding of the text to this slot.
-     */
+    /** Next to the text, like the right slot of STListItem. For a dropdown that moves below the text on a phone, use STCheckboxListItemDropdown. */
     right?(): any;
 }>();
 

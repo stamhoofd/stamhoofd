@@ -67,6 +67,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                     |
 | `inputs/STDropdown.vue`                      | `Dropdown`, moved from `@stamhoofd/components`                                                |
 | `inputs/STCheckboxListItem.vue`              | `STListItem` with an `STCheckbox`, title, description, content when checked and a footer      |
+| `inputs/STCheckboxListItemDropdown.vue`      | `STCheckboxListItem` with an `STDropdown` that moves below the text on phones                 |
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                      |
 | `overlays/STBottomSheet.vue`                 | new: the surface of a bottom sheet on phones                                                  |
 

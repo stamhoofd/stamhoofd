@@ -57,23 +57,18 @@ test('does not toggle when disabled', () => {
 });
 
 // Uses the default viewport of the browser tests (414 px): resizing it makes pointer actions in other test files hang
-test('on a phone, shows the right slot below the text and the content below both', () => {
+test('on a phone, keeps an arbitrary right slot next to the text, like STListItem', () => {
     expect(window.innerWidth).toBeLessThanOrEqual(450);
-    const { screen } = renderItem({}, true);
-    const text = screen.getByText('Andere leden krijgen deze vragenlijst niet te zien.').element().getBoundingClientRect();
-    const select = screen.getByRole('combobox', { name: 'Voor wie' }).element().getBoundingClientRect();
-    const content = screen.getByTestId('content').element().getBoundingClientRect();
-
-    expect(select.top).toBeGreaterThanOrEqual(text.bottom);
-    expect(select.left).toBe(text.left);
-    expect(content.top).toBeGreaterThanOrEqual(select.bottom);
-    expect(content.left).toBe(text.left);
-});
-
-test('on a phone, keeps the bottom padding of the text without a right slot', () => {
-    expect(window.innerWidth).toBeLessThanOrEqual(450);
-    const { container } = render(STCheckboxListItem, { props: { title: 'Enkel voor sommige leden' } });
-    expect(parseFloat(getComputedStyle(container.querySelector('.middle')!).paddingBottom)).toBeGreaterThan(0);
+    const screen = render(() => h(STCheckboxListItem, { title: 'Leiding', modelValue: true }, {
+        right: () => h('span', { 'data-testid': 'right' }, '12'),
+        default: () => h('div', { 'data-testid': 'content' }, 'Voorwaarden'),
+    }));
+    const text = screen.getByText('Leiding').element().getBoundingClientRect();
+    const right = screen.getByTestId('right').element().getBoundingClientRect();
+    expect(right.left).toBeGreaterThanOrEqual(text.right);
+    expect(right.top).toBeLessThan(text.bottom);
+    expect(screen.getByTestId('content').element().getBoundingClientRect().top).toBeGreaterThanOrEqual(text.bottom);
+    expect(parseFloat(getComputedStyle(screen.container.querySelector('.middle')!).paddingBottom)).toBeGreaterThan(0);
 });
 
 test('always shows the footer, below the content that only shows while checked', async () => {
