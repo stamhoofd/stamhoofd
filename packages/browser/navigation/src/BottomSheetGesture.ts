@@ -161,9 +161,7 @@ export class BottomSheetGesture {
      */
     start(touch: BottomSheetTouchStart) {
         const { sheetHeight, maxScrollTop, scrollTop } = touch;
-        if (!(sheetHeight > 0 && Number.isFinite(sheetHeight))) {
-            throw new RangeError('Invalid sheet height');
-        }
+        assertSheetHeight(sheetHeight);
         if (!(maxScrollTop >= 0 && Number.isFinite(maxScrollTop)) || !Number.isFinite(scrollTop)) {
             throw new RangeError('Invalid scroll position');
         }
@@ -287,6 +285,47 @@ export class BottomSheetGesture {
         return true;
     }
 
+    /**
+     * Places the sheet fully moved out and animates it into place, for the first presentation.
+     * Does nothing once the sheet closed.
+     */
+    open(time: number, sheetHeight: number) {
+        assertSheetHeight(sheetHeight);
+        if (this.closed) {
+            return;
+        }
+        this.sheetHeight = sheetHeight;
+        this.position = sheetHeight;
+        this.release(time, false, 0);
+    }
+
+    /**
+     * Closes the sheet without a release, e.g. after Escape, a tap next to the sheet or the back button.
+     * An active touch or animation stops where it is. Returns false when the sheet already closed.
+     */
+    close(time: number, sheetHeight: number): boolean {
+        assertSheetHeight(sheetHeight);
+        if (this.closed) {
+            return false;
+        }
+        this.frame(time);
+        this.sheetHeight = sheetHeight;
+        this.position = Math.min(this.position, sheetHeight);
+        this.closed = true;
+        this.release(time, true, 0);
+        return true;
+    }
+
+    /** Undoes a close that was refused, e.g. by unsaved changes: the sheet animates back into place. */
+    reopen(time: number) {
+        if (!this.closed) {
+            return;
+        }
+        this.frame(time);
+        this.closed = false;
+        this.release(time, false, 0);
+    }
+
     private release(time: number, close: boolean, velocity: number) {
         const target = close ? this.sheetHeight : 0;
         this.samples = [];
@@ -318,6 +357,12 @@ export class BottomSheetGesture {
         const max = this.options.maxStretch;
         const ratio = Math.min(stretch / max, 0.99);
         return max / rubberBand * (1 / (1 - ratio) - 1);
+    }
+}
+
+function assertSheetHeight(sheetHeight: number) {
+    if (!(sheetHeight > 0 && Number.isFinite(sheetHeight))) {
+        throw new RangeError('Invalid sheet height');
     }
 }
 

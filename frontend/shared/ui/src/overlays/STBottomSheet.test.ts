@@ -1,10 +1,12 @@
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { h } from 'vue';
+import { defineComponent, h, ref } from 'vue';
 import STBottomSheet from './STBottomSheet.vue';
 
 const viewport = { width: 390, height: 844 };
+const handleBand = 20;
+const spaceTop = 40;
 const original = { width: window.innerWidth, height: window.innerHeight };
 
 beforeEach(async () => {
@@ -34,23 +36,40 @@ test('shows the content in a labelled modal dialog with a decorative handle', ()
     expect(surface.getAttribute('aria-modal')).toBe('true');
     expect(surface.getAttribute('aria-label')).toBe('Leeftijdsgroep');
     expect(surface.querySelector('[data-testid=content]')?.textContent).toBe('Inhoud');
-    expect(surface.querySelector('.handle')?.getAttribute('aria-hidden')).toBe('true');
+    expect(surface.querySelector('.handle-band')?.getAttribute('aria-hidden')).toBe('true');
 });
 
-test('rests at the bottom of the screen and is as high as short content', () => {
+test('has no label when none is given', () => {
+    const screen = render(STBottomSheet, { slots: { default: content(100) } });
+    expect(getParts(screen.container).surface.hasAttribute('aria-label')).toBe(false);
+});
+
+test('rests at the bottom of the screen and is as high as short content plus the handle band', () => {
     const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep' }, slots: { default: content(200) } });
     const rect = getParts(screen.container).surface.getBoundingClientRect();
 
     expect(rect.bottom).toBe(viewport.height);
-    expect(rect.height).toBe(200);
+    expect(rect.height).toBe(200 + handleBand);
     expect(rect.width).toBe(viewport.width);
 });
 
-test('leaves a quarter of the screen free above long content, which scrolls', () => {
+test('puts the handle in its own band above the content', () => {
+    const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep' }, slots: { default: content(200) } });
+    const { surface, scroller } = getParts(screen.container);
+    const handle = surface.querySelector<HTMLElement>('.handle')!.getBoundingClientRect();
+    const band = surface.querySelector<HTMLElement>('.handle-band')!;
+
+    expect(handle.top - surface.getBoundingClientRect().top).toBe(7);
+    expect(handle.bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().top);
+    expect(getComputedStyle(band).touchAction).toBe('none');
+});
+
+test('leaves a fixed space below the top safe area above long content, which scrolls', () => {
     const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep' }, slots: { default: content(2000) } });
+    screen.container.style.setProperty('--st-safe-area-top', '47px');
     const { surface, scroller } = getParts(screen.container);
 
-    expect(surface.getBoundingClientRect().top).toBe(viewport.height / 4);
+    expect(surface.getBoundingClientRect().top).toBe(47 + spaceTop);
     expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
     expect(getComputedStyle(scroller).overflowY).toBe('auto');
     expect(getComputedStyle(scroller).overscrollBehaviorY).toBe('contain');
@@ -64,12 +83,12 @@ test('draws the offset with a transform, without changing the layout', async () 
     await screen.rerender({ label: 'Leeftijdsgroep', offset: 120 });
 
     expect(surface.style.transform).toBe('translate3d(0px, 120px, 0px)');
-    expect(surface.getBoundingClientRect().top).toBe(viewport.height - 300 + 120);
+    expect(surface.getBoundingClientRect().top).toBe(viewport.height - 300 - handleBand + 120);
     expect({ top: surface.offsetTop, height: surface.offsetHeight }).toEqual(before);
 });
 
 test('fades the backdrop while the sheet moves down, and keeps it when pulled up', async () => {
-    const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep', offset: 0 }, slots: { default: content(400) } });
+    const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep', offset: 0 }, slots: { default: content(400 - handleBand) } });
     const { backdrop } = getParts(screen.container);
     expect(Number(getComputedStyle(backdrop).opacity)).toBe(1);
 
@@ -114,5 +133,34 @@ test('pads the bottom safe area once, in the scrolling content', () => {
     expect(getComputedStyle(scroller).paddingBottom).toBe('34px');
     expect(getComputedStyle(inner).getPropertyValue('--st-safe-area-bottom')).toBe('0px');
     expect(getComputedStyle(inner).getPropertyValue('--st-safe-area-top')).toBe('0px');
-    expect(surface.getBoundingClientRect().height).toBe(134);
+    expect(surface.getBoundingClientRect().height).toBe(134 + handleBand);
+});
+
+test('exposes the moving surface for the drag logic', () => {
+    const exposed = ref<{ surface: HTMLElement | null } | null>(null);
+    const Host = defineComponent({
+        setup: () => () => h(STBottomSheet, { ref: exposed, label: 'Leeftijdsgroep' }, { default: content(100) }),
+    });
+    const screen = render(Host);
+
+    expect(exposed.value?.surface).toBe(getParts(screen.container).surface);
+});
+
+test('sizes a view inside it to its content, up to the room the sheet has', async () => {
+    // The parts of .st-view in @stamhoofd/scss that matter here: a full height without the sheet
+    const style = document.createElement('style');
+    style.textContent = '.st-view { display: flex; flex-direction: column; contain: strict; height: calc(var(--vh, 1vh) * 100); } .st-view > main { min-height: 0; overflow-y: auto; }';
+    document.head.append(style);
+    onTestFinished(() => style.remove());
+    const view = (height: number) => () => h('div', { class: 'st-view' }, [
+        h('main', [h('div', { style: { height: `${height}px` } })]),
+    ]);
+    const short = render(STBottomSheet, { slots: { default: view(150) } });
+    expect(short.container.querySelector<HTMLElement>('.st-view')!.getBoundingClientRect().height).toBe(150);
+    await short.unmount();
+
+    const long = render(STBottomSheet, { slots: { default: view(3000) } });
+    const surface = getParts(long.container).surface.getBoundingClientRect();
+    expect(surface.top).toBe(spaceTop);
+    expect(long.container.querySelector<HTMLElement>('.st-view')!.getBoundingClientRect().height).toBe(viewport.height - spaceTop - handleBand);
 });

@@ -3,7 +3,7 @@ import { type ComponentInternalInstance, type ComponentPublicInstance, inject, m
 import { HistoryManager, type HistoryUrl } from './HistoryManager.js';
 import type { Route } from './utils/navigationHooks.js';
 
-export type ModalDisplayStyle = 'cover' | 'popup' | 'overlay' | 'sheet' | 'side-view';
+export type ModalDisplayStyle = 'cover' | 'popup' | 'overlay' | 'sheet' | 'side-view' | 'bottom-sheet';
 
 /** Setup-only access to this view's navigation wrapper; null when it was not rendered through the navigation framework. */
 export function useCurrentComponent(): ComponentWithPropertiesType | null {
