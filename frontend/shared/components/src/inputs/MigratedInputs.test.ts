@@ -2,7 +2,7 @@ import { Address, File as StructFile, RichText } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { userEvent } from 'vitest/browser';
 import { h, nextTick } from 'vue';
-import { expect, test, vi } from 'vitest';
+import { expect, expectTypeOf, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 
 import { FormatInputDirective } from '../directives/FormatInputDirective';
@@ -84,6 +84,18 @@ test('AgeInput constrains typed values and supports nullable empty input', async
     const nullable = renderInput(AgeInput, { modelValue: 10, nullable: true });
     await replaceValue(document.querySelector<HTMLInputElement>('.age-input input')!, '');
     expect(lastModelValue<number | null>(nullable)).toBeNull();
+});
+
+test('keeps the original Checkbox props available through the legacy import', () => {
+    type Props = InstanceType<typeof Checkbox>['$props'];
+    expectTypeOf<Pick<Props, 'name' | 'onlyLine' | 'disabled' | 'manual' | 'indeterminate' | 'dataTestid'>>().toEqualTypeOf<{
+        name?: string;
+        onlyLine?: boolean;
+        disabled?: boolean;
+        manual?: boolean;
+        indeterminate?: boolean;
+        dataTestid?: string;
+    }>();
 });
 
 test('Checkbox and Radio emit their selected values', async () => {

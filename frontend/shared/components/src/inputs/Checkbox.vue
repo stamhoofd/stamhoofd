@@ -1,5 +1,5 @@
 <template>
-    <STCheckbox v-model="model">
+    <STCheckbox v-bind="props" v-model="model">
         <template v-if="$slots.default" #default>
             <slot />
         </template>
@@ -7,11 +7,13 @@
 </template>
 
 <script lang="ts" setup>
+import { checkboxProps } from '@stamhoofd/ui/inputs/checkboxProps';
 import STCheckbox from '@stamhoofd/ui/inputs/STCheckbox.vue';
 
 /** @deprecated Import STCheckbox directly and keep independent controls outside buttons. */
 defineOptions({ name: 'Checkbox' });
 
+const props = defineProps(checkboxProps);
 const model = defineModel<boolean>({ default: false });
 </script>
 

@@ -32,32 +32,13 @@
 <script lang="ts" setup>
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
 import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import { checkboxProps } from './checkboxProps';
 
 const $t = useTranslate();
 const defaultLabel = $t('%jc');
 const model = defineModel<boolean>({ default: false });
 
-const props = withDefaults(defineProps<{
-    /** Accessible name for a checkbox without visible text. */
-    ariaLabel?: string;
-    /** Legacy fallback for an unlabelled checkbox. */
-    name?: string;
-    /** Show just the check mark without its box. */
-    onlyLine?: boolean;
-    disabled?: boolean;
-    /** The parent handles selection. */
-    manual?: boolean;
-    /** Show a mixed selection independently of the model. */
-    indeterminate?: boolean;
-    dataTestid?: string;
-}>(), {
-    name: '',
-    onlyLine: false,
-    disabled: false,
-    manual: false,
-    indeterminate: false,
-    dataTestid: 'checkbox',
-});
+const props = defineProps(checkboxProps);
 
 const slots = defineSlots<{
     /** Visible label next to the check mark. */
