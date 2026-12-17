@@ -4,7 +4,7 @@
         class="st-context-menu"
         popover="auto"
         hidden
-        @keydown.esc.prevent="close"
+        @keydown.esc.prevent="escape"
         role="group"
         :aria-label="label"
         @beforetoggle="onToggle"
@@ -40,6 +40,16 @@ const emit = defineEmits<{
 
 const menu = useTemplateRef<HTMLDivElement>('menu');
 
+let previousFocus: HTMLElement | null = null;
+
+function escape() {
+    const target = previousFocus;
+    close();
+    if (target?.isConnected) {
+        target.focus({ preventScroll: true });
+    }
+}
+
 function outside(event: PointerEvent) {
     if (event.target instanceof Node && !menu.value?.contains(event.target)) {
         close();
@@ -61,6 +71,7 @@ function onToggle(event: Event) {
 function dismiss() {
     const panel = menu.value;
     if (panel && !panel.hidden) {
+        previousFocus = null;
         panel.hidden = true;
         cleanup();
         emit('close');
@@ -97,6 +108,9 @@ function open(event: MouseEvent) {
     const pointer = event.type === 'contextmenu' && (event.clientX !== 0 || event.clientY !== 0);
     const x = pointer ? event.clientX : rect.right;
     const y = pointer ? event.clientY : rect.bottom;
+    if (panel.hidden) {
+        previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
     panel.hidden = false;
     if (typeof panel.showPopover === 'function') {
         panel.showPopover();
@@ -108,6 +122,7 @@ function open(event: MouseEvent) {
     const top = y + height + 12 <= window.innerHeight ? y + 4 : (pointer ? y : rect.top) - height - 4;
     panel.style.left = Math.max(8, Math.min(left, window.innerWidth - width - 8)) + 'px';
     panel.style.top = Math.max(8, top) + 'px';
+    panel.scrollTop = 0;
     panel.querySelector('button')?.focus({ preventScroll: true });
 }
 

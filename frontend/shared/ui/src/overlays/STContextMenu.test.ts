@@ -45,7 +45,7 @@ test.each([true, false])('places a context menu near the viewport edge with nati
         h(STContextMenu, {
             ref: menu,
             label: 'Acties',
-            actions: [{ id: 'view', label: 'Bekijken', icon: 'eye' }],
+            actions: Array.from({ length: 10 }, (_, index) => ({ id: String(index), label: 'Bekijken ' + index, icon: 'eye' })),
             onClose,
         }),
     ]));
@@ -56,14 +56,23 @@ test.each([true, false])('places a context menu near the viewport edge with nati
         Object.defineProperty(panel, 'hidePopover', { value: undefined });
     }
     expect(panel.getBoundingClientRect().width).toBe(0);
+    panel.style.maxHeight = '100px';
+    const trigger = screen.getByRole('button', { name: 'Rij' }).element() as HTMLButtonElement;
+    trigger.focus();
     const event = new MouseEvent('contextmenu', { cancelable: true, clientX: 26, clientY: window.innerHeight - 2 });
-    screen.getByRole('button', { name: 'Rij' }).element().dispatchEvent(event);
+    trigger.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
     const rect = panel.getBoundingClientRect();
     expect(rect.left).toBe(26);
     expect(rect.right).toBeLessThanOrEqual(window.innerWidth);
     expect(rect.bottom).toBe(event.clientY - 4);
+    panel.scrollTop = 100;
+    expect(panel.scrollTop).toBeGreaterThan(0);
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(trigger);
     expect(panel.getBoundingClientRect().width).toBe(0);
+    trigger.dispatchEvent(event);
+    expect(panel.scrollTop).toBe(0);
+    await userEvent.keyboard('{Escape}');
 });
