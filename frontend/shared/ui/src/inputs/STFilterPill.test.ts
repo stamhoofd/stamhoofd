@@ -156,3 +156,14 @@ test('fills the width of the parent and lets the value take the space at full wi
     expect(remove.right).toBe(pill.right - 1);
     expect(value.right).toBe(remove.left);
 });
+
+test('keeps a short value complete and truncates a long name at full width', () => {
+    const { container } = render(() => h('div', { style: 'width: 320px' }, [
+        h(STFilterPill, { icon: 'warning', name: 'Ontbrekende gegevens van het lid', operator: 'is', value: 'Adres', size: 'large', width: 'full' }),
+    ]));
+    const name = container.querySelector<HTMLElement>('.name-segment .text')!;
+    const value = container.querySelector<HTMLElement>('.value-segment .text')!;
+
+    expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+    expect(value.scrollWidth).toBe(value.clientWidth);
+});
