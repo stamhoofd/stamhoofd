@@ -408,7 +408,8 @@ describe('DataRetentionMemberAnonymizer', () => {
         const ids = { memberIds: [member.id], registrationIds: [registration.id], balanceItemIds: [balanceItem.id] };
         expect(await getStoredRows(ids)).toContain(MARK);
 
-        await replayDeletionLog(new Date());
+        // Data retention entries are replayed from the next night
+        await replayDeletionLog(new Date(Date.now() + 24 * 60 * 60 * 1000));
 
         expect(await Member.getByID(member.id)).toBeUndefined();
         const anonymizedMember = await getMemberOf(registration.id);

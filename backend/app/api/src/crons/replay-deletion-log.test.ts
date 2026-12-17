@@ -10,6 +10,13 @@ import { replayDeletionLog } from './replay-deletion-log.js';
 const storage = new FileStorageMocker();
 
 /**
+ * The next call of the cron: entries of this night are only replayed then.
+ */
+function nextNight() {
+    return new Date(Date.now() + 24 * 60 * 60 * 1000);
+}
+
+/**
  * A balance item with its payment, that data retention deleted and a restored backup brought back.
  */
 async function createRestoredGroup(organizationId: string) {
@@ -53,12 +60,25 @@ describe('replayDeletionLog', () => {
             }
             return await deleteGroup(ids);
         });
-        await replayDeletionLog(new Date());
+        await replayDeletionLog(nextNight());
         spy.mockRestore();
 
         expect(await BalanceItem.getByID(failing.balanceItem.id)).toBeDefined();
         expect(await Payment.getByID(failing.payment.id)).toBeDefined();
         expect(await BalanceItem.getByID(other.balanceItem.id)).toBeUndefined();
         expect(await Payment.getByID(other.payment.id)).toBeUndefined();
+    });
+
+    test('Entries of the last 12 hours are not replayed yet: data retention can still be busy with them', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const group = await createRestoredGroup(organization.id);
+
+        await replayDeletionLog(new Date());
+        expect(await BalanceItem.getByID(group.balanceItem.id)).toBeDefined();
+        expect(await Payment.getByID(group.payment.id)).toBeDefined();
+
+        await replayDeletionLog(nextNight());
+        expect(await BalanceItem.getByID(group.balanceItem.id)).toBeUndefined();
+        expect(await Payment.getByID(group.payment.id)).toBeUndefined();
     });
 });

@@ -154,7 +154,8 @@ describe('DataRetentionMemberDeleter', () => {
         item.memberId = member.id;
         await item.save();
 
-        await replayDeletionLog(new Date());
+        // Data retention entries are replayed from the next night
+        await replayDeletionLog(new Date(Date.now() + 24 * 60 * 60 * 1000));
 
         expect(await Member.getByID(member.id)).toBeUndefined();
         expect((await BalanceItem.getByID(balanceItem.id))?.status).toBe(BalanceItemStatus.Due);

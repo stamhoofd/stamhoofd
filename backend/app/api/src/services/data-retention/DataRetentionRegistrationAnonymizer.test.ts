@@ -165,7 +165,8 @@ describe('DataRetentionRegistrationAnonymizer', () => {
         restored.recordAnswers = backupAnswers;
         await restored.save();
 
-        await replayDeletionLog(new Date());
+        // Data retention entries are replayed from the next night
+        await replayDeletionLog(new Date(Date.now() + 24 * 60 * 60 * 1000));
 
         const moved = (await Registration.getByID(registration.id))!;
         expect(moved.memberId).not.toBe(member.id);

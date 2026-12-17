@@ -24,6 +24,7 @@ import { DataRetentionPaymentDeleter } from '../services/data-retention/DataRete
 import { DataRetentionPaymentGroupLoader } from '../services/data-retention/DataRetentionPaymentGroupLoader.js';
 import { DataRetentionRegistrationAnonymizer } from '../services/data-retention/DataRetentionRegistrationAnonymizer.js';
 import { DataRetentionRegistrationDeleter } from '../services/data-retention/DataRetentionRegistrationDeleter.js';
+import type { DeletionLogType } from '../services/DeletionLogService.js';
 import { DeletionLogService } from '../services/DeletionLogService.js';
 import { MemberDeletionService } from '../services/MemberDeletionService.js';
 import { OrganizationAnonymizationService } from '../services/OrganizationAnonymizationService.js';
@@ -32,6 +33,17 @@ import { registerTenantCron } from './helpers/registerTenantCron.js';
 const logger = logs.getLogger('@stamhoofd/backend');
 
 let lastRunDate: number | null = null;
+
+/**
+ * Crons run at the same time: data retention (1 to 6 AM) writes to the log before it deletes or anonymizes, so a recent
+ * entry of data retention can be one it is still working on. Replaying that one at the same time would e.g. split a
+ * member twice. Those entries are replayed the next night.
+ */
+const REPLAY_AFTER_HOURS = 12;
+
+function isWrittenByDataRetention(type: DeletionLogType) {
+    return type !== 'member' && type !== 'organization';
+}
 
 registerTenantCron('replayDeletionLog', replayDeletionLogCron);
 
@@ -62,6 +74,7 @@ export async function replayDeletionLogCron() {
  */
 export async function replayDeletionLog(now: Date, options: { dryRun?: boolean } = {}) {
     const keepAfter = new Date(now.getTime() - DeletionLogService.keepDays * 24 * 60 * 60 * 1000);
+    const replayBefore = new Date(now.getTime() - REPLAY_AFTER_HOURS * 60 * 60 * 1000);
     const memberIds: string[] = [];
     const anonymizedMemberIds: string[] = [];
     const retentionDeletedMemberIds: string[] = [];
@@ -78,6 +91,10 @@ export async function replayDeletionLog(now: Date, options: { dryRun?: boolean }
             if (!options.dryRun) {
                 await DeletionLogService.remove(entry);
             }
+            continue;
+        }
+
+        if (isWrittenByDataRetention(entry.type) && entry.deletedAt > replayBefore) {
             continue;
         }
 
