@@ -33,4 +33,8 @@ describe('StringUIFilter', () => {
         const customBuilder = new StringFilterBuilder({ key: 'name', name: 'Name', defaultMode: StringFilterMode.Equals });
         expect(customBuilder.create().mode).toBe(StringFilterMode.Equals);
     });
+
+    test('a new text filter without a value is dropped', () => {
+        expect(builder.create().flatten()).toBeNull();
+    });
 });

@@ -89,6 +89,12 @@ export class StringUIFilter extends UIFilter<StringFilterBuilder> {
         if (this.mode === StringFilterMode.NotEquals && this.value === '') {
             this.mode = StringFilterMode.NotEmpty;
         }
+        if (this.mode === StringFilterMode.Contains && this.value === '') {
+            return null;
+        }
+        if (this.mode === StringFilterMode.NotContains && this.value === '') {
+            return null;
+        }
 
         return super.flatten();
     }
