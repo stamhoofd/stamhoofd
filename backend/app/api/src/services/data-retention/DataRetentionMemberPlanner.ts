@@ -51,9 +51,6 @@ import { isDecisionDue } from './DataRetentionPlanner.js';
 import { DataRetentionTerms } from './DataRetentionTerms.js';
 
 /**
- * What planMember needs besides the facts of the member. Built per member by DataRetentionMemberPlanner.
- */
-/**
  * Record categories with the terms of their owner: the platform or the organization of the categories. Ids are chosen
  * by the client, so the terms of another organization with the same id must not apply.
  */
@@ -62,6 +59,9 @@ export type OwnedRecordCategories = {
     lookup: DataRetentionTermLookup;
 };
 
+/**
+ * What planMember needs besides the facts of the member. Built per member by DataRetentionMemberPlanner.
+ */
 export type MemberPlanInput = {
     /**
      * The level whose plan the member is in: null for the platform.
@@ -647,16 +647,16 @@ export class DataRetentionMemberPlanner implements DataRetentionObjectPlanner {
 
         const context = buildDataRetentionContext({
             eventTypes: this.platform.config.eventTypes,
-                platformCategories,
-                organizationCategories,
-                groups: groups.map((group) => ({
-                    recordCategories: [
-                        ...group.settings.recordsConfiguration.recordCategories,
-                        ...group.settings.recordCategories,
-                    ],
-                    // Only decides who sets a term, which the planner does not need
-                    isPlatformEvent: false,
-                })),
+            platformCategories,
+            organizationCategories,
+            groups: groups.map((group) => ({
+                recordCategories: [
+                    ...group.settings.recordsConfiguration.recordCategories,
+                    ...group.settings.recordCategories,
+                ],
+                // Only decides who sets a term, which the planner does not need
+                isPlatformEvent: false,
+            })),
         });
 
         const lookup = this.terms.getMemberLookup(planOrganizationId);

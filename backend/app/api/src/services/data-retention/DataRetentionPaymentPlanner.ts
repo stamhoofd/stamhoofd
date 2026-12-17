@@ -378,9 +378,6 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
     }
 
     /**
-     * Balance items younger than the shortest possible term can't be due, nor can their group: they are skipped.
-     */
-    /**
      * A group with parts in several batches is loaded once per call. Only complete groups, and groups that are too
      * large, are kept: a group that stopped at a part that is not due can look different from another seed.
      */
@@ -420,6 +417,9 @@ export class DataRetentionPaymentPlanner implements DataRetentionObjectPlanner {
         return [...groups];
     }
 
+    /**
+     * Balance items younger than the shortest possible term can't be due, nor can their group: they are skipped.
+     */
     private async loadBalanceItemSeeds(after: string, limit: number, executeAt: Date): Promise<string[]> {
         const rows = await BalanceItem.select('id')
             .where('id', SQLWhereSign.Greater, after)
