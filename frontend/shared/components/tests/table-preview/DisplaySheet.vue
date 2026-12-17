@@ -1,6 +1,12 @@
 <template>
     <div class="st-view">
-        <STNavigationBar :title="$t('Weergave')" />
+        <STNavigationBar :title="$t('Weergave')" :disable-dismiss="mobile">
+            <template v-if="mobile" #right>
+                <button class="button navigation highlight" type="button" data-testid="close-button" @click="dismiss()">
+                    {{ $t('Sluiten') }}
+                </button>
+            </template>
+        </STNavigationBar>
         <main data-testid="display-sheet" :class="{dinner: spaghetti}">
             <h1>{{ $t('Weergave') }}</h1>
             <SegmentedControl v-if="!mobile && !automatic" v-model="settings.layout" :items="['columns', 'list']" :labels="[$t('Kolommen'), $t('Lijst')]" />
@@ -74,6 +80,7 @@
 </template>
 
 <script lang="ts" setup>
+import { useDismiss } from '@stamhoofd/browser-navigation';
 import Checkbox from '#inputs/Checkbox.vue';
 import Dropdown from '#inputs/Dropdown.vue';
 import SegmentedControl from '#inputs/SegmentedControl.vue';
@@ -88,6 +95,7 @@ import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
 import { computed, onBeforeUnmount, ref } from 'vue';
 
 const props = defineProps<{ settings: Settings; automatic: boolean; spaghetti: boolean; members: boolean }>();
+const dismiss = useDismiss();
 const group = ref(props.settings.group);
 onBeforeUnmount(() => {
     props.settings.group = group.value;

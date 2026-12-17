@@ -466,8 +466,16 @@ for (const width of [390, 880, 1280]) {
                 await capture('dinner-context');
                 return;
             }
+            if (!mobile) {
+                await cdp().send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1035, deviceScaleFactor: 1, mobile: false });
+                await page.viewport(width, 1035);
+                await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            }
             await page.getByTestId('display').click();
             await expect.element(page.getByTestId('display-sheet')).toBeVisible();
+            if (mobile) {
+                await expect.element(page.getByText('Sluiten', { exact: true })).toBeVisible();
+            }
             await capture(grouped ? 'dinner-grouped-sheet' : 'dinner-sheet');
             if (!mobile) {
                 await userEvent.click(document.querySelector<HTMLElement>('.segmented-control .item')!);
@@ -484,6 +492,7 @@ for (const width of [390, 880, 1280]) {
 
 test.each([880, 1280])('Spaghettiavond behoudt de zichtbare velden bij groeperen op %i px', async (width) => {
     await mount(width, { spaghetti: true, data: dinnerOrders, visible: { status: false } });
+    await page.viewport(width, 1035);
     await page.getByTestId('display').click();
     await expect.element(page.getByTestId('display-sheet')).toBeVisible();
     const sheet = document.querySelector<HTMLElement>('[data-testid="display-sheet"]')!;
