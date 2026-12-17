@@ -62,6 +62,10 @@ const meta = {
             await expect(Math.abs(top(1044))).toBeLessThan(1);
             await userEvent.click(toggle);
             await expect(Math.abs(top(1044) - (args.situatie === 'terug' ? 30 : 0))).toBeLessThan(1);
+            if (args.situatie === 'breedte') {
+                const example = canvasElement.querySelector('.st-scroll-example')!;
+                await expect(example.getBoundingClientRect().width).toBe(Math.min(390, canvasElement.clientWidth));
+            }
             if (args.situatie === 'boven') {
                 await expect(viewport.scrollHeight).toBeGreaterThan(height);
                 await expect(Math.abs(top(1042) - next)).toBeLessThan(1);
