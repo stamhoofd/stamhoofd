@@ -622,8 +622,8 @@ importers:
         specifier: 3.7.2
         version: 3.7.2
       mailparser:
-        specifier: 3.15.2
-        version: 3.15.2
+        specifier: 3.15.4
+        version: 3.15.4
       mockdate:
         specifier: 3.0.5
         version: 3.0.5
@@ -671,8 +671,8 @@ importers:
         specifier: 3.7.6
         version: 3.7.6
       '@types/mailparser':
-        specifier: 3.9.0
-        version: 3.9.0
+        specifier: 3.10.0
+        version: 3.10.0
       '@types/node':
         specifier: 22.20.4
         version: 22.20.4
@@ -8666,8 +8666,9 @@ packages:
   '@types/luxon@3.7.6':
     resolution: {integrity: sha512-6KSjliQAXK8ZLgFQO4B7iE4Rpf/B3rItzCFuXezBY/XIAGxOdLd7vRNK9/StRPwiS/yJsVbB7HKpW46B8tcEuQ==}
 
-  '@types/mailparser@3.9.0':
-    resolution: {integrity: sha512-YnhrRiRVDiEAphFvd72hKa1n8y2b9Q3rgSQiONZQyhQz67h5g4MZHNApET3XWXVEFdInWtHqDHKEwnyjxU3QVw==}
+  '@types/mailparser@3.10.0':
+    resolution: {integrity: sha512-9yTvV7Sxg0ymJgXLGw+RJn/s5bndaDrjWPXsnGQWIUEieuuXTa1xkc9v1ZjYyN8LxUZSb96oLMqlJsp9HkIBLQ==}
+    deprecated: This is a stub types definition. mailparser provides its own type definitions, so you do not need this installed.
 
   '@types/mdast@4.0.4':
     resolution: {integrity: sha512-kGaNbPh1k7AFzgpud/gMdvIm5xuECykRR+JnWKQno9TAXVa6WIVCGTPvYGekIDL4uwCZQSYbUxNBSb1aUo79oA==}
@@ -12264,8 +12265,8 @@ packages:
     engines: {node: '>=18.0.0'}
     hasBin: true
 
-  mailparser@3.15.2:
-    resolution: {integrity: sha512-tS6nQnVwMGmoUhfkIERk/5K30I2pI0TjhiTKMnXTT+UVWuGF43OUIrOh09L+tGeW2iWXgnAIZwktgFNu7o5u5g==}
+  mailparser@3.15.4:
+    resolution: {integrity: sha512-Nw1DNeA/jOrfezW5l2trZP4T1p8uCdZdA1wyD2magUIAyyKYp4ZkX/YSQ1g1rCq6oVBpmtNYK8ew5smRBj4+yg==}
     engines: {node: '>=20.0.0'}
 
   make-dir@4.0.0:
@@ -20551,10 +20552,9 @@ snapshots:
 
   '@types/luxon@3.7.6': {}
 
-  '@types/mailparser@3.9.0':
+  '@types/mailparser@3.10.0':
     dependencies:
-      '@types/node': 22.20.4
-      iconv-lite: 0.6.3
+      mailparser: 3.15.4
 
   '@types/mdast@4.0.4':
     dependencies:
@@ -25112,7 +25112,7 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  mailparser@3.15.2:
+  mailparser@3.15.4:
     dependencies:
       '@zone-eu/mailsplit': 5.4.31
       he: 1.2.0
