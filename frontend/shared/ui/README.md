@@ -64,6 +64,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `typography/STThumbnailStack.vue`            | New: the thumbnails of several values, slightly overlapping                                   |
 | `typography/STTitle.vue`                     | `<h1>`, `<h2>`, `<aside class="style-title-prefix">`, `.title-suffix`, `h2.style-with-button` |
 | `inputs/STCheckbox.vue`                      | `Checkbox` remains a legacy wrapper in `@stamhoofd/components`                                |
+| `inputs/STInput.vue`                         | `<input class="input">` for text; numbers use `inputmode`, `variant="borderless"` in menus    |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                     |
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                      |
 | `actions/STButton.vue`                       | `.button` with `primary`, `secundary`, `destructive`, `secundary overlay`, `text` or `icon`   |
