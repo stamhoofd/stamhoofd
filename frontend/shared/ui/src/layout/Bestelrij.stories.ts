@@ -40,19 +40,20 @@ const examples = [
     },
 ] as const;
 
-const first = examples[0];
-const fieldLabels = {
-    Nummer: first.number,
-    Betaalstatus: first.warning,
-    Totaal: first.total,
-    Artikels: /2 andere artikels/,
-    Opmerking: first.note,
-    Status: first.status.label,
-    Tijdstip: first.time,
-    Methode: first.method,
-    Betaalmethode: first.payment,
-};
-const fields = Object.keys(fieldLabels);
+function fieldLabels(example: typeof examples[number]) {
+    return {
+        Nummer: example.number,
+        Betaalstatus: 'warning' in example ? example.warning : undefined,
+        Totaal: example.total,
+        Artikels: example.lines.replaceAll('\n', ' '),
+        Opmerking: 'note' in example ? example.note : undefined,
+        Status: example.status.label,
+        Tijdstip: example.time,
+        Methode: example.method,
+        Betaalmethode: 'payment' in example ? example.payment : undefined,
+    };
+}
+const fields = Object.keys(fieldLabels(examples[0]));
 
 const meta = {
     title: 'Layout/Bestelrij',
@@ -60,16 +61,21 @@ const meta = {
     args: { gegevens: fields },
     argTypes: { gegevens: { control: 'check', options: fields } },
     play: async ({ canvasElement, args }) => {
-        const row = within(within(canvasElement).getAllByRole('article')[0]!);
-        await expect(row.getByText(first.name)).toBeVisible();
-        for (const [field, label] of Object.entries(fieldLabels)) {
-            if (args.gegevens.includes(field)) {
-                await expect(row.getByText(label)).toBeVisible();
-            }
-            else {
-                await expect(row.queryByText(label)).not.toBeInTheDocument();
+        const rows = within(canvasElement).getAllByRole('article');
+        await expect(rows).toHaveLength(3);
+        for (const [index, example] of examples.entries()) {
+            const row = within(rows[index]!);
+            await expect(row.getByText(example.name)).toBeVisible();
+            for (const [field, label] of Object.entries(fieldLabels(example))) {
+                if (label && args.gegevens.includes(field)) {
+                    await expect(row.getByText(label)).toBeVisible();
+                }
+                else if (label) {
+                    await expect(row.queryByText(label)).not.toBeInTheDocument();
+                }
             }
         }
+        await expect(within(rows[2]!).queryByText(/Niet betaald|Nog €/)).not.toBeInTheDocument();
     },
     render: args => ({
         components: { STListItem, STSummary, STDetail, STTag },
