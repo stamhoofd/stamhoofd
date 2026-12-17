@@ -1,7 +1,7 @@
 <template>
     <SaveView :title="title" :loading="saving" :disabled="!hasChanges" data-testid="data-retention-members-view" @save="save">
         <h1>{{ title }}</h1>
-        <p>{{ $t('Bij anonimiseren verdwijnen de naam, contactgegevens en antwoorden van een lid. Enkel de postcode en het geboortejaar blijven bewaard. De termijn start op het einde van de laatste inschrijving.') }}</p>
+        <p>{{ $t('Bij anonimiseren verdwijnen de naam, contactgegevens en antwoorden van een lid. Enkel de postcode en het geboortejaar blijven bewaard. Ook de inschrijvingen van het lid worden geanonimiseerd. De termijn start op het einde van de laatste inschrijving.') }}</p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
@@ -13,13 +13,6 @@
             <STInputBox :title="$t('Anonimiseren na')" :error-fields="getDataRetentionErrorField(DataRetentionKey.Members)" :error-box="errors.errorBox">
                 <DataRetentionMonthsInput v-model="anonymizeMonths" data-testid="data-retention-anonymize" />
             </STInputBox>
-
-            <p class="style-description-small">
-                {{ $t('Elke inschrijving krijgt een eigen geanonimiseerd lid, zodat de aantallen per groep blijven kloppen. Documenten en aansluitingen gaan mee met de inschrijving.') }}
-            </p>
-            <p class="style-description-small">
-                {{ $t('Leden die nooit ingeschreven waren, bijvoorbeeld door een onvoltooide inschrijving, worden altijd verwijderd {term} nadat ze aangemaakt zijn, of geanonimiseerd als ze een aansluiting of document hebben. Ze staan niet in je ledenlijst.', { term: formatDataRetentionMonths(DATA_RETENTION_UNREGISTERED_MEMBER_MONTHS) }) }}
-            </p>
 
             <hr>
             <h2>{{ $t('Sneller wissen') }}</h2>
@@ -81,7 +74,6 @@ import type { DataRetentionSettings } from '@stamhoofd/structures';
 import {
     canHaveReviewedDataRetentionTerm,
     canSetDataRetentionTerm,
-    DATA_RETENTION_UNREGISTERED_MEMBER_MONTHS,
     DataRetentionKey,
     DataRetentionMemberField,
     formatDataRetentionMonths,
