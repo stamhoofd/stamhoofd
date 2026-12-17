@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { useArgs } from 'storybook/preview-api';
 import { expect, fireEvent, waitFor, within } from 'storybook/test';
+import { ref, watch } from 'vue';
 import STListItemSummary from './STListItemSummary.vue';
 import STSelectableListItem from './STSelectableListItem.vue';
 
@@ -22,13 +23,26 @@ const meta = {
         selected: false,
         contextual: false,
     },
-    render: args => {
+    render: (args, { viewMode }) => {
         const [, updateArgs] = useArgs();
         return {
             components: { STSelectableListItem, STListItemSummary },
-            setup: () => ({ args, updateArgs }),
+            setup: () => {
+                // Inline Docs examples can share a story ID with the primary example.
+                const selected = ref(args.selected);
+                watch(() => args.selected, value => {
+                    selected.value = value;
+                });
+                function select(value: boolean) {
+                    selected.value = value;
+                    if (viewMode !== 'docs') {
+                        updateArgs({ selected: value });
+                    }
+                }
+                return { args, selected, select };
+            },
             template: `
-                <STSelectableListItem v-bind="args" @update:selected="updateArgs({ selected: $event })" @range="updateArgs({ selected: !args.selected })">
+                <STSelectableListItem v-bind="args" :selected="selected" @update:selected="select" @range="select(!selected)">
                     <STListItemSummary title="Lotte Peeters" suffix="#1047" value="€ 42,00" />
                 </STSelectableListItem>
             `,

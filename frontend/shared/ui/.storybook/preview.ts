@@ -10,7 +10,7 @@ import { installTranslate } from '@stamhoofd/web-environment/Translate';
 import { installWebEnvironment } from '@stamhoofd/web-environment/WebEnvironment';
 import { ref } from 'vue';
 import type { Device, Platform } from '../tests/environment.ts';
-import { getWebEnvironment } from '../tests/environment.ts';
+import { getWebEnvironment, setAppIdPrefix } from '../tests/environment.ts';
 
 const viewports = {
     phone: { name: 'Telefoon', styles: { width: '390px', height: '844px' }, type: 'mobile' },
@@ -40,6 +40,7 @@ const environment = getWebEnvironment();
 const deviceKey = ref('');
 
 setup((app) => {
+    setAppIdPrefix(app);
     installWebEnvironment(app, environment);
     installTranslate(app, (key, replace) => I18nController.getI18n().$t(key, replace));
 });
