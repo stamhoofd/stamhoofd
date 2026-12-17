@@ -1,23 +1,22 @@
 <template>
     <div ref="element" class="st-menu-field" @focusin="menu?.select(null)">
         <slot>
-            <input
+            <STInput
                 v-model="model"
-                class="input"
-                type="text"
                 :inputmode="inputmode"
                 :placeholder="placeholder"
-                :aria-label="label"
+                :label="label"
                 enterkeyhint="done"
                 autocomplete="off"
                 data-testid="menu-field"
-            >
+            />
         </slot>
     </div>
 </template>
 
 <script setup lang="ts">
 import { onActivated, onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
+import STInput from '../inputs/STInput.vue';
 import { useMenu } from './useMenu.ts';
 
 defineProps<{

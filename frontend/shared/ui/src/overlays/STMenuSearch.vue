@@ -1,31 +1,33 @@
 <template>
     <div class="st-menu-search">
         <STIcon class="search-icon" name="search" size="small" />
-        <input
+        <STInput
             ref="input"
             v-model="model"
             class="search-input"
-            type="search"
+            variant="borderless"
+            inputmode="search"
+            :label="label"
+            :placeholder="label"
             role="combobox"
             aria-expanded="true"
             aria-autocomplete="list"
             :aria-controls="menu?.listId"
             :aria-activedescendant="menu?.activeId.value ?? undefined"
-            :aria-label="label"
-            :placeholder="label"
             enterkeyhint="go"
             autocorrect="off"
             autocomplete="off"
             :spellcheck="false"
             autocapitalize="off"
             data-testid="menu-search"
-        >
+        />
     </div>
 </template>
 
 <script setup lang="ts">
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
 import { computed, onActivated, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue';
+import STInput from '../inputs/STInput.vue';
 import STIcon from '../typography/STIcon.vue';
 import { useMenu } from './useMenu.ts';
 
@@ -67,7 +69,6 @@ defineExpose({
 
 <style lang="scss" scoped>
 @use '@stamhoofd/scss/base/variables' as *;
-@use '@stamhoofd/scss/base/text-styles';
 
 .st-menu-search {
     display: flex;
@@ -80,25 +81,8 @@ defineExpose({
     color: $color-gray-1;
 
     > .search-input {
-        @extend %style-context-menu-item;
         flex: 1 1 auto;
         min-width: 0;
-        height: 100%;
-        padding: 0;
-        border: 0;
-        outline: none;
-        background: none;
-        color: $color-dark;
-        appearance: none;
-
-        &::placeholder {
-            color: $color-gray-1;
-            opacity: 1;
-        }
-
-        &::-webkit-search-cancel-button {
-            display: none;
-        }
     }
 }
 </style>
