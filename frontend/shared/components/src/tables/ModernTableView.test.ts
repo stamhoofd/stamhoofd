@@ -61,7 +61,7 @@ async function useTestTable(width: number, items: Item[], { routed = false, colu
                 navigation_currentComponent: new ComponentWithProperties(ModernTableView<Item>, {}),
             },
             config: { globalProperties: { $t: (globalThis as any).$t, $isIOS: false } as any },
-            directives: { tooltip: {}, 'long-press': {} },
+            directives: { 'tooltip': {}, 'long-press': {} },
             stubs: { STNavigationBar: { template: '<nav><slot name="right" /></nav>' } },
         },
     });

@@ -499,7 +499,6 @@ onMounted(() => {
     if (!canLeaveSelectionMode.value) {
         showSelection.value = true;
     }
-
 });
 
 useVisibilityChange(() => {
