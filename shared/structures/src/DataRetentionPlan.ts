@@ -64,7 +64,8 @@ export enum DataRetentionAction {
      */
     Delete = 'Delete',
     /**
-     * Deletes a member that never had a registration. There is no setting for this term.
+     * Deletes a member without registrations (never completed, or deleted by an administrator). There is no setting for
+     * this term.
      */
     DeleteUnregistered = 'DeleteUnregistered',
     /**
@@ -401,6 +402,35 @@ export function combineDataRetentionAuditLogCounts(
             count: auditLogs.reduce((sum, row) => sum + row.count, 0),
         }),
     ];
+}
+
+/**
+ * Members without registrations, but with a document, are anonymized 6 months after they were created (key null),
+ * the others after the term of members. Both are anonymizing members: one row, so nobody misses a part of them.
+ */
+export function combineDataRetentionMemberAnonymizeCounts(
+    counts: DataRetentionPlanCount[],
+): DataRetentionPlanCount[] {
+    const isMemberAnonymize = (row: DataRetentionPlanCount) =>
+        row.objectType === DataRetentionObjectType.Member &&
+        row.action === DataRetentionAction.Anonymize;
+    const anonymize = counts.filter(isMemberAnonymize);
+    if (anonymize.every((row) => row.key === DataRetentionKey.Members)) {
+        return counts;
+    }
+    const combined = DataRetentionPlanCount.create({
+        objectType: DataRetentionObjectType.Member,
+        action: DataRetentionAction.Anonymize,
+        key: DataRetentionKey.Members,
+        count: anonymize.reduce((sum, row) => sum + row.count, 0),
+    });
+    // In the place of the first row, so the order stays
+    return counts.flatMap((row) => {
+        if (!isMemberAnonymize(row)) {
+            return [row];
+        }
+        return row === anonymize[0] ? [combined] : [];
+    });
 }
 
 export function getDataRetentionCancelReasonName(

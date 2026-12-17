@@ -1,7 +1,17 @@
 import { AuditLog, DataRetentionPolicy, OrganizationFactory, UserFactory } from '@stamhoofd/models';
-import { AuditLogType, FixedRetentionAuditLogTypes } from '@stamhoofd/structures';
+import {
+    AuditLogType,
+    DataRetentionAction,
+    DataRetentionKey,
+    DataRetentionObjectType,
+    DataRetentionPlanCount,
+    FixedRetentionAuditLogTypes,
+} from '@stamhoofd/structures';
 
-import { DataRetentionAuditLogService } from './DataRetentionAuditLogService.js';
+import {
+    DataRetentionAuditLogService,
+    formatDataRetentionPlanCounts,
+} from './DataRetentionAuditLogService.js';
 
 describe('DataRetentionAuditLogService', () => {
     test('A changed term is logged with the name of the administrator and both terms', async () => {
@@ -43,5 +53,27 @@ describe('DataRetentionAuditLogService', () => {
 
     test('Changes of terms are kept for a fixed period', () => {
         expect(FixedRetentionAuditLogTypes).toContain(AuditLogType.DataRetentionPolicyChanged);
+    });
+});
+
+describe('formatDataRetentionPlanCounts', () => {
+    test('Anonymizing members is one row, also with the members without registrations', () => {
+        const row = (action: DataRetentionAction, key: string | null, count: number) =>
+            DataRetentionPlanCount.create({
+                objectType: DataRetentionObjectType.Member,
+                action,
+                key,
+                count,
+            });
+        expect(
+            formatDataRetentionPlanCounts(
+                [
+                    row(DataRetentionAction.DeleteUnregistered, null, 867),
+                    row(DataRetentionAction.Anonymize, DataRetentionKey.Members, 107),
+                    row(DataRetentionAction.Anonymize, null, 11),
+                ],
+                new Map(),
+            ),
+        ).toBe('Leden zonder inschrijving verwijderen: 867, Leden anonimiseren: 118');
     });
 });

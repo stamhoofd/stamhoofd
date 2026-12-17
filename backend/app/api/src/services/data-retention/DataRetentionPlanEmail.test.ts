@@ -103,6 +103,28 @@ describe('getDataRetentionPlanWarnings', () => {
         ]);
     });
 
+    test('Compares anonymizing members as one row, also the members without registrations', () => {
+        const warnings = getDataRetentionPlanWarnings(
+            {
+                counts: [
+                    row(DataRetentionAction.Anonymize, DataRetentionKey.Members, 70),
+                    row(DataRetentionAction.Anonymize, null, 60),
+                ],
+                terms: [],
+                termNames,
+            },
+            {
+                counts: [
+                    row(DataRetentionAction.Anonymize, DataRetentionKey.Members, 100),
+                    row(DataRetentionAction.Anonymize, null, 25),
+                ],
+                terms: [],
+            },
+        );
+        // 130 against 125: no warning, although the members without registrations went from 25 to 60
+        expect(warnings).toEqual([]);
+    });
+
     test('Compares nothing for the first plan', () => {
         const warnings = getDataRetentionPlanWarnings(
             {

@@ -91,7 +91,7 @@ export const DATA_RETENTION_FIXED_AUDIT_LOG_MONTHS = 5 * 12;
 export const DATA_RETENTION_ACCOUNT_ACTIVITY_TRACKED_SINCE = new Date('2026-07-31T00:00:00+02:00');
 
 /**
- * Members that never had a registration are deleted after this many months, or anonymized when they have a document.
+ * Members without registrations are deleted after this many months, or anonymized when they have a document.
  * A member with a platform membership follows the term of members instead. There is no setting for this.
  */
 export const DATA_RETENTION_UNREGISTERED_MEMBER_MONTHS = 6;

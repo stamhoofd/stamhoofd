@@ -13,7 +13,7 @@ import { DataRetentionMemberAnonymizer } from './DataRetentionMemberAnonymizer.j
 const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
- * Deletes a member that never had a registration, 6 months after it was created. Only when it has no platform
+ * Deletes a member without registrations, 6 months after it was created. Only when it has no platform
  * membership or document: with a document it is anonymized, with a membership the term of members applies.
  * Registrations that were never completed go with it.
  *

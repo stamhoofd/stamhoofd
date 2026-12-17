@@ -93,14 +93,14 @@ async function createPlan() {
 async function addItem(
     planId: string,
     memberId: string,
-    options: Partial<Pick<DataRetentionPlannedItem, 'heldBy' | 'cancelReason'>> = {},
+    options: Partial<Pick<DataRetentionPlannedItem, 'heldBy' | 'cancelReason' | 'key'>> = {},
 ) {
     const item = new DataRetentionPlannedItem();
     item.planId = planId;
     item.objectType = DataRetentionObjectType.Member;
     item.objectId = memberId;
     item.action = DataRetentionAction.Anonymize;
-    item.key = 'members';
+    item.key = options.key === undefined ? 'members' : options.key;
     item.termMonths = 60;
     item.startAt = new Date('2021-01-01');
     item.heldBy = options.heldBy ?? null;
@@ -188,6 +188,46 @@ describe('Endpoint.DataRetentionPlan', () => {
                             planId: plan.id,
                             action: DataRetentionAction.Anonymize,
                             key: 'members',
+                            heldBy: null,
+                            cancelReason: null,
+                        },
+                    },
+                },
+                limit: 10,
+            }),
+            headers: { authorization: 'Bearer ' + token.accessToken },
+        });
+        const response = await testServer.test(membersEndpoint, request);
+        expect(response.body.results.members.map((m) => m.id).sort()).toEqual(
+            [members[0].id, members[1].id].sort(),
+        );
+    });
+
+    test('The row of anonymizing members also lists the members without registrations that are anonymized', async () => {
+        const token = await initPlatformAdmin();
+        const plan = await createPlan();
+        const organization = await new OrganizationFactory({}).create();
+        const members = await Promise.all(
+            [1, 2, 3].map(() => new MemberFactory({ organization }).create()),
+        );
+        await addItem(plan.id, members[0].id);
+        await addItem(plan.id, members[1].id, { key: null });
+        // Another row of the plan
+        const deleted = await addItem(plan.id, members[2].id, { key: null });
+        deleted.action = DataRetentionAction.DeleteUnregistered;
+        await deleted.save();
+
+        // The filter of DataRetentionPlanView for the combined row
+        const request = Request.get({
+            path: '/members',
+            host: STAMHOOFD.domains.api,
+            query: new LimitedFilteredRequest({
+                filter: {
+                    dataRetentionPlannedItems: {
+                        $elemMatch: {
+                            planId: plan.id,
+                            action: DataRetentionAction.Anonymize,
+                            $or: [{ key: null }, { key: 'members' }],
                             heldBy: null,
                             cancelReason: null,
                         },

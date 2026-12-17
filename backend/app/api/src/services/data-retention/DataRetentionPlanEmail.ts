@@ -6,6 +6,7 @@ import {
     EmailTemplateType,
     formatDataRetentionMonths,
     combineDataRetentionAuditLogCounts,
+    combineDataRetentionMemberAnonymizeCounts,
     getDataRetentionAuditLogTerm,
     getDataRetentionPlanCountName,
     getDataRetentionTerm,
@@ -87,7 +88,9 @@ export class DataRetentionPlanEmail {
                     token: 'dataRetentionCounts',
                     html:
                         '<ul>' +
-                        combineDataRetentionAuditLogCounts(plan.counts)
+                        combineDataRetentionAuditLogCounts(
+                            combineDataRetentionMemberAnonymizeCounts(plan.counts),
+                        )
                             .map(
                                 (row) =>
                                     '<li>' +
@@ -160,9 +163,10 @@ export function getDataRetentionPlanWarnings(
             }
         }
 
-        for (const row of plan.counts) {
+        const previousCounts = combineDataRetentionMemberAnonymizeCounts(previous.counts);
+        for (const row of combineDataRetentionMemberAnonymizeCounts(plan.counts)) {
             const previousCount =
-                previous.counts.find(
+                previousCounts.find(
                     (p) =>
                         p.objectType === row.objectType &&
                         p.action === row.action &&

@@ -45,12 +45,15 @@
                             {{ $t('Er wordt niets gewist.') }}
                         </p>
                         <STList v-else>
-                            <STListItem v-for="row of plan.planned" :key="row.objectType + row.action + row.key" :selectable="true" :data-testid="'data-retention-plan-row-' + row.action" @click="openPlanned(row, $event)">
+                            <STListItem v-for="row of plannedRows" :key="row.objectType + row.action + row.key" :selectable="true" :data-testid="'data-retention-plan-row-' + row.action" @click="openPlanned(row, $event)">
                                 <h3 class="style-title-list">
                                     {{ getRowName(row) }}
                                 </h3>
                                 <p v-if="row.action === DataRetentionAction.DeleteUnregistered" class="style-description-small">
-                                    {{ $t('Leden die nooit ingeschreven waren, bijvoorbeeld door een onvoltooide inschrijving. Ze staan daarom niet in je ledenlijst.') }}
+                                    {{ $t('Leden zonder inschrijvingen, bijvoorbeeld door een onvoltooide of verwijderde inschrijving. Ze staan daarom niet in je ledenlijst.') }}
+                                </p>
+                                <p v-else-if="isMemberAnonymize(row) && unregisteredAnonymizeCount > 0" class="style-description-small">
+                                    {{ $t('Waarvan {count} leden zonder inschrijvingen, maar waarvoor een document werd aangemaakt. Zij worden 6 maanden nadat ze aangemaakt werden geanonimiseerd. Het document blijft bewaard.', { count: Formatter.integer(unregisteredAnonymizeCount) }) }}
                                 </p>
                                 <template #right>
                                     <span class="style-description-small">{{ Formatter.integer(row.count) }}</span>
@@ -109,7 +112,7 @@
 <script lang="ts" setup>
 import { ComponentWithProperties, useShow } from '@stamhoofd/browser-navigation';
 import type { DataRetentionPlanCancelledCount, DataRetentionPlanCount, DataRetentionPlanHeldCount, DataRetentionPlanSummary, StamhoofdFilter } from '@stamhoofd/structures';
-import { DataRetentionAction, DataRetentionObjectType, getDataRetentionCancelReasonName, getDataRetentionHoldReasonName, getDataRetentionPlanCountName, parseDataRetentionAuditLogTypeKey } from '@stamhoofd/structures';
+import { combineDataRetentionMemberAnonymizeCounts, DataRetentionAction, DataRetentionKey, DataRetentionObjectType, getDataRetentionCancelReasonName, getDataRetentionHoldReasonName, getDataRetentionPlanCountName, parseDataRetentionAuditLogTypeKey } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, onMounted, ref, toRaw } from 'vue';
 
@@ -144,6 +147,12 @@ const show = useShow();
 
 const title = $t('Binnenkort gewist');
 const plan = ref<DataRetentionPlanSummary | null>(props.initialPlan);
+function isMemberAnonymize(row: Pick<DataRetentionPlanCount, 'objectType' | 'action'>) {
+    return row.objectType === DataRetentionObjectType.Member && row.action === DataRetentionAction.Anonymize;
+}
+// Members without registrations, but with a document: in the row of anonymizing members, explained in its description
+const unregisteredAnonymizeCount = computed(() => (plan.value?.planned ?? []).filter(row => isMemberAnonymize(row) && row.key === null).reduce((sum, row) => sum + row.count, 0));
+const plannedRows = computed(() => combineDataRetentionMemberAnonymizeCounts(plan.value?.planned ?? []));
 const recalculating = ref(false);
 const executeAt = computed(() => plan.value ? Formatter.date(plan.value.executeAt, true) : '');
 
@@ -393,7 +402,7 @@ async function openPlanned(row: DataRetentionPlanCount, event: MouseEvent) {
     }
     await openTable(row.objectType, getRowName(row), {
         action: row.action,
-        key: row.key,
+        ...(isMemberAnonymize(row) ? { $or: [{ key: null }, { key: DataRetentionKey.Members }] } : { key: row.key }),
         heldBy: null,
         cancelReason: null,
     }, event);

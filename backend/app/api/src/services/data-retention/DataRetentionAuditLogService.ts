@@ -7,6 +7,7 @@ import {
     AuditLogType,
     formatDataRetentionMonths,
     combineDataRetentionAuditLogCounts,
+    combineDataRetentionMemberAnonymizeCounts,
     getDataRetentionPlanCountName,
 } from '@stamhoofd/structures';
 import type { DataRetentionPlanCount } from '@stamhoofd/structures';
@@ -96,7 +97,7 @@ export function formatDataRetentionPlanCounts(
     if (counts.length === 0) {
         return $t('niets');
     }
-    return combineDataRetentionAuditLogCounts(counts)
+    return combineDataRetentionAuditLogCounts(combineDataRetentionMemberAnonymizeCounts(counts))
         .map(
             (row) =>
                 getDataRetentionPlanCountName(row, termNames.get(row.key ?? '') ?? row.key ?? '') +

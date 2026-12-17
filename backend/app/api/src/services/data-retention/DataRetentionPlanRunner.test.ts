@@ -605,7 +605,7 @@ describe('DataRetentionPlanRunner', () => {
         const updated = (await MemberModel.getByID(member.id))!;
         expect(updated.lastDeletedRegistrationEndAt).toEqual(registrationEnd);
 
-        // Without registrations left, the member is not deleted as a member that never registered
+        // The registration deleted by data retention still counts: the member is not deleted as a member without registrations
         expect(await DataRetentionPlannedItem.select().where('objectId', member.id).count()).toBe(
             0,
         );

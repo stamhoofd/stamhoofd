@@ -1,6 +1,7 @@
 import {
     addDataRetentionMonths,
     combineDataRetentionAuditLogCounts,
+    combineDataRetentionMemberAnonymizeCounts,
     DataRetentionAction,
     DataRetentionKey,
     DataRetentionObjectType,
@@ -57,5 +58,34 @@ describe('combineDataRetentionAuditLogCounts', () => {
             [DataRetentionObjectType.AuditLog, DataRetentionKey.AuditLogs, 42],
         ]);
         expect(getDataRetentionPlanCountName(combined[1], '')).toBe('Logregels verwijderen');
+    });
+});
+
+describe('combineDataRetentionMemberAnonymizeCounts', () => {
+    test('Members without registrations that are anonymized are in the row of anonymizing members', () => {
+        const row = (action: DataRetentionAction, key: string | null, count: number) =>
+            DataRetentionPlanCount.create({
+                objectType: DataRetentionObjectType.Member,
+                action,
+                key,
+                count,
+            });
+        const combined = combineDataRetentionMemberAnonymizeCounts([
+            row(DataRetentionAction.DeleteUnregistered, null, 867),
+            row(DataRetentionAction.Anonymize, DataRetentionKey.Members, 107),
+            row(DataRetentionAction.Anonymize, null, 11),
+        ]);
+        expect(combined.map((r) => [r.action, r.key, r.count])).toEqual([
+            [DataRetentionAction.DeleteUnregistered, null, 867],
+            [DataRetentionAction.Anonymize, DataRetentionKey.Members, 118],
+        ]);
+        expect(getDataRetentionPlanCountName(combined[1], '')).toBe('Leden anonimiseren');
+
+        // Also when only members without registrations are anonymized
+        expect(
+            combineDataRetentionMemberAnonymizeCounts([
+                row(DataRetentionAction.Anonymize, null, 11),
+            ]).map((r) => [r.key, r.count]),
+        ).toEqual([[DataRetentionKey.Members, 11]]);
     });
 });
