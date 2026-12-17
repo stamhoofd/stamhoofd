@@ -39,6 +39,9 @@ test('restores a mixed selection when the parent refuses a change', async () => 
 test.each([{ disabled: true, manual: false }, { disabled: false, manual: true }])('prevents direct activation with %o', (props) => {
     const screen = render(STCheckbox, { props });
     const input = screen.getByRole('checkbox', { name: 'Selecteer' }).element() as HTMLInputElement;
+    if (props.manual) {
+        expect(input.getAttribute('aria-disabled')).toBe('true');
+    }
     input.click();
     expect(input.checked).toBe(false);
     expect(input.disabled || input.tabIndex === -1).toBe(true);
@@ -85,13 +88,17 @@ test('keeps the fallback name inside an empty row label', async () => {
 test('keeps a regular checkbox clickable without activating the row button', async () => {
     const rowAction = vi.fn();
     const update = vi.fn();
-    const screen = render(() => h('button', { onClick: rowAction }, [
+    const screen = render(() => [h('button', { onClick: rowAction }, [
         h(STCheckbox, {
             'modelValue': true,
             'onUpdate:modelValue': update,
             'onClick': (event: MouseEvent) => event.stopPropagation(),
         }),
-    ]));
+    ]), h('button', 'Volgende')]);
+    const [row, next] = screen.container.querySelectorAll('button');
+    row.focus();
+    await userEvent.keyboard('[Tab]');
+    expect(document.activeElement).toBe(next);
     await screen.getByTestId('checkbox').click();
     expect(update).toHaveBeenCalledWith(false);
     expect(rowAction).not.toHaveBeenCalled();
@@ -126,4 +133,15 @@ test('reflects parent updates when a row cancels native activation', async () =>
     await userEvent.keyboard('[Space]');
     expect(selected.value).toBe(false);
     await expect.poll(() => input.checked).toBe(false);
+});
+
+test('lets clicks on a disabled preview reach the row once', async () => {
+    const rowAction = vi.fn();
+    const update = vi.fn();
+    const screen = render(() => h('div', { onClick: rowAction }, [
+        h(STCheckbox, { 'disabled': true, 'onUpdate:modelValue': update }),
+    ]));
+    await screen.getByTestId('checkbox').click({ force: true });
+    expect(rowAction).toHaveBeenCalledTimes(1);
+    expect(update).not.toHaveBeenCalled();
 });

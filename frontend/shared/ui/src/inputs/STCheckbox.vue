@@ -7,6 +7,7 @@
                 :disabled="disabled"
                 :tabindex="manual ? -1 : undefined"
                 :indeterminate.prop="indeterminate"
+                :aria-disabled="manual || undefined"
                 :aria-label="ariaLabel || (hasDefaultSlot || hasOuterLabelText ? undefined : name || defaultLabel)"
                 @change="handleChange"
             >
@@ -138,13 +139,18 @@ function handleClick(e: MouseEvent) {
         height: 18px;
         opacity: 0;
 
+        &:disabled {
+            pointer-events: none;
+        }
+
         &:focus-visible + div > div:first-child {
             outline: 2px solid currentColor;
             outline-offset: 2px;
         }
     }
 
-    // In menu buttons the check mark is only a selection indicator.
+    // The row button owns keyboard focus. A regular label can still handle pointer clicks.
+    button .checkbox > input,
     button .checkbox-line > input {
         display: none;
     }
