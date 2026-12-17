@@ -39,7 +39,7 @@ function example(items: Header[], showRows = false): Story {
         render: () => ({
             components: { STGroupHeader, STTag },
             setup() {
-                const open = ref(items.map(() => true));
+                const open = ref(items.map((_, index) => !showRows || index !== items.length - 1));
                 return { items, open, showRows };
             },
             template: `
