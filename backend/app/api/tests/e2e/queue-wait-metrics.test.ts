@@ -6,7 +6,7 @@ afterEach(() => vi.restoreAllMocks());
 
 it('records item wait durations for backlogs that clear before a scrape, without tracing', async () => {
     await withApplicationMetrics(async (collect) => {
-        let now = performance.now();
+        let now = 1_000_000;
         vi.spyOn(performance, 'now').mockImplementation(() => now);
         const key = 'private-short-backlog';
         let release!: () => void;
