@@ -1,5 +1,9 @@
 <template>
-    <div class="segmented-control" role="radiogroup" :aria-label="names.join(', ')">
+    <div
+        class="segmented-control"
+        :role="items.length ? 'radiogroup' : undefined"
+        :aria-label="items.length ? names.join(', ') : undefined"
+    >
         <div
             v-for="(item, index) in items"
             :key="index"

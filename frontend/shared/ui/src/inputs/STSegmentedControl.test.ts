@@ -28,7 +28,7 @@ test('updates the model on click and follows external changes', async () => {
 test('skips disabled values on click and when cycling with the keyboard', async () => {
     const selection = ref('Dag');
     const screen = render(() => h(STSegmentedControl, {
-        'items': ['Dag', 'Week', 'Maand'],
+        'items': ['Dag', 'Week', 'Maand', 'Jaar'],
         'disabledItems': ['Week'],
         'modelValue': selection.value,
         'onUpdate:modelValue': (value: string) => {
@@ -46,6 +46,12 @@ test('skips disabled values on click and when cycling with the keyboard', async 
     await userEvent.keyboard('{ArrowRight}');
     expect(selection.value).toBe('Maand');
     expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Maand' }).element());
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(selection.value).toBe('Dag');
+    expect(document.activeElement).toBe(day);
+    await userEvent.keyboard('{ArrowUp}');
+    expect(selection.value).toBe('Jaar');
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Jaar' }).element());
     await userEvent.keyboard('{ArrowDown}');
     expect(selection.value).toBe('Dag');
     expect(document.activeElement).toBe(day);
@@ -66,5 +72,6 @@ test('allows space to select the first enabled icon when no item is selected', a
 
 test('renders no choices or selection indicator for an empty list', () => {
     const screen = render(STSegmentedControl, { props: { items: [] } });
+    expect(screen.getByRole('radiogroup').query()).toBeNull();
     expect(screen.container.querySelector('.item, .pointer')).toBeNull();
 });
