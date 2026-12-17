@@ -63,13 +63,15 @@ const meta = {
             let anchor: Row | undefined = args.initialSelection ? items[0] : undefined;
 
             function toggle(row: Row, range = false) {
-                const start = anchor ? rendered.value.indexOf(anchor) : -1;
-                const end = rendered.value.indexOf(row);
-                if (range && start >= 0) {
-                    for (const item of rendered.value.slice(Math.min(start, end), Math.max(start, end) + 1)) {
-                        selected.value.add(item);
+                if (range && anchor) {
+                    const start = rendered.value.indexOf(anchor);
+                    const end = rendered.value.indexOf(row);
+                    if (start >= 0 && end >= 0) {
+                        for (const item of rendered.value.slice(Math.min(start, end), Math.max(start, end) + 1)) {
+                            selected.value.add(item);
+                        }
+                        return;
                     }
-                    return;
                 }
                 anchor = row;
                 if (!selected.value.delete(row)) {

@@ -1,4 +1,6 @@
+import STContextMenu from '#overlays/STContextMenu.vue';
 import { expect, test, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
 import STSelectableListItem from './STSelectableListItem.vue';
@@ -58,4 +60,48 @@ test.each(['ctrlKey', 'metaKey'])('toggles once with %s and keeps the row inacti
     expect(update).toHaveBeenCalledOnce();
     expect(onClick).not.toHaveBeenCalled();
     expect(onRange).not.toHaveBeenCalled();
+});
+
+test('keeps the existing selection when right-clicking a different row', async () => {
+    const menu = ref<InstanceType<typeof STContextMenu>>();
+    const names = ['Lotte', 'Jan', 'Sofie'];
+    const selected = ref(new Set(names.slice(0, 2)));
+    const context = ref('');
+    const screen = render(() => h('div', [
+        ...names.map(name => h(STSelectableListItem, {
+            'label': name,
+            'selectionLabel': 'Selecteer ' + name,
+            'selected': selected.value.has(name),
+            'onUpdate:selected': (value: boolean) => {
+                if (value) {
+                    selected.value.add(name);
+                } else {
+                    selected.value.delete(name);
+                }
+            },
+            'contextual': context.value === name,
+            'onContextmenu': (event: MouseEvent) => {
+                event.preventDefault();
+                menu.value!.open(event);
+                context.value = name;
+            },
+        }, () => name)),
+        h(STContextMenu, {
+            ref: menu,
+            label: 'Acties',
+            actions: [{ id: 'view', label: 'Bekijken', icon: 'eye' }],
+            onClose: () => {
+                context.value = '';
+            },
+        }),
+    ]));
+
+    await screen.getByRole('button', { name: 'Sofie' }).click({ button: 'right' });
+    await expect.element(screen.getByRole('button', { name: 'Bekijken' })).toBeVisible();
+    expect(context.value).toBe('Sofie');
+    expect([...selected.value]).toEqual(['Lotte', 'Jan']);
+    await userEvent.keyboard('{Escape}');
+    await expect.element(screen.getByRole('button', { name: 'Bekijken' })).not.toBeInTheDocument();
+    expect(context.value).toBe('');
+    expect([...selected.value]).toEqual(['Lotte', 'Jan']);
 });
