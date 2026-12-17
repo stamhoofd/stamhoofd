@@ -23,7 +23,7 @@ import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecip
 import { Formatter } from '@stamhoofd/utility';
 import { RegistrationsActionBuilder } from '../../members/classes/RegistrationsActionBuilder';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
-import { showErrorIfAnonymized, showErrorIfAnonymizedRegistrations } from '../../members/helpers/showErrorIfAnonymized';
+import { showErrorIfAnonymized, skipAnonymized, skipAnonymizedRegistrations } from '../../members/helpers/showErrorIfAnonymized';
 import { getSelectableWorkbook } from './getSelectableWorkbook';
 
 export function useDirectRegistrationActions(options?: {
@@ -317,8 +317,9 @@ export class RegistrationActionBuilder {
         return getForPeriod(periods[0], true);
     }
 
-    private async register(members: PlatformMember[], group: Group) {
-        if (showErrorIfAnonymized(members)) {
+    private async register(selectedMembers: PlatformMember[], group: Group) {
+        const members = skipAnonymized(selectedMembers);
+        if (!members) {
             return;
         }
         if (members.length === 1) {
@@ -855,10 +856,12 @@ export class RegistrationActionBuilder {
         });
     }
 
-    private async deleteRegistrations(registrations: PlatformRegistration[]) {
-        if (showErrorIfAnonymizedRegistrations(getUniqueMembersFromRegistrations(registrations))) {
+    private async deleteRegistrations(selectedRegistrations: PlatformRegistration[]) {
+        const members = skipAnonymizedRegistrations(getUniqueMembersFromRegistrations(selectedRegistrations));
+        if (!members) {
             return;
         }
+        const registrations = selectedRegistrations.filter(r => members.some(m => m.id === r.member.id));
         const deleteRegistrations = registrations.map(registration => new RegistrationWithPlatformMember({
             registration,
             member: registration.member,

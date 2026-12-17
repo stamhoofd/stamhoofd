@@ -13,7 +13,7 @@ import type { TableAction } from '#tables/classes/TableAction.ts';
 import { InMemoryTableAction, MenuTableAction } from '#tables/classes/TableAction.ts';
 import type { PlatformFamilyManager } from '../PlatformFamilyManager';
 import { usePlatformFamilyManager } from '../PlatformFamilyManager';
-import { showErrorIfAnonymizedRegistrations } from '../helpers/showErrorIfAnonymized';
+import { skipAnonymizedRegistrations } from '../helpers/showErrorIfAnonymized';
 
 export function useRegistrationsActionBuilder() {
     const present = usePresent();
@@ -317,7 +317,8 @@ export class RegistrationsActionBuilder {
     }
 
     async deleteRegistration() {
-        if (showErrorIfAnonymizedRegistrations(this.members)) {
+        const members = skipAnonymizedRegistrations(this.members);
+        if (!members) {
             return;
         }
         const deleteRegistrations: RegistrationWithPlatformMember[] = [];
@@ -326,6 +327,9 @@ export class RegistrationsActionBuilder {
             const member = this.members.find(m => m.id === registration.memberId);
             if (!member) {
                 console.warn('Member not found for registration in RegistrationActionBuilder.moveRegistrations', registration);
+                continue;
+            }
+            if (!members.includes(member)) {
                 continue;
             }
 
@@ -337,7 +341,7 @@ export class RegistrationsActionBuilder {
             context: this.context,
             owner: this.owner,
             deleteRegistrations,
-            members: this.members,
+            members,
             items: [],
             navigate: {
                 present: this.present,
@@ -349,7 +353,8 @@ export class RegistrationsActionBuilder {
     }
 
     async moveRegistrations(group: Group) {
-        if (showErrorIfAnonymizedRegistrations(this.members)) {
+        const members = skipAnonymizedRegistrations(this.members);
+        if (!members) {
             return;
         }
         const items: RegisterItem[] = [];
@@ -360,6 +365,9 @@ export class RegistrationsActionBuilder {
             const member = this.members.find(m => m.id === registration.memberId);
             if (!member) {
                 console.warn('Member not found for registration in RegistrationActionBuilder.moveRegistrations', registration);
+                continue;
+            }
+            if (!members.includes(member)) {
                 continue;
             }
 
@@ -412,7 +420,8 @@ export class RegistrationsActionBuilder {
     }
 
     async editRegistrations() {
-        if (showErrorIfAnonymizedRegistrations(this.members)) {
+        const members = skipAnonymizedRegistrations(this.members);
+        if (!members) {
             return;
         }
         const items: RegisterItem[] = [];
@@ -424,6 +433,9 @@ export class RegistrationsActionBuilder {
             const member = this.members.find(m => m.id === registration.memberId);
             if (!member) {
                 console.warn('Member not found for registration in RegistrationActionBuilder.editRegistrations', registration);
+                continue;
+            }
+            if (!members.includes(member)) {
                 continue;
             }
             member.family.checkout = checkout;

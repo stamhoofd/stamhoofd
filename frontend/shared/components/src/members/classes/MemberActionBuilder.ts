@@ -32,7 +32,7 @@ import type { RecipientChooseOneOption } from '../../email/EmailView.vue';
 import { isMailchimpReady } from '../../mailchimp/useMailchimp';
 import { CenteredMessage } from '../../overlays/CenteredMessage';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
-import { showErrorIfAnonymized, showErrorIfAnonymizedRegistrations } from '../helpers/showErrorIfAnonymized';
+import { showErrorIfAnonymized, skipAnonymized, skipAnonymizedRegistrations } from '../helpers/showErrorIfAnonymized';
 import type { NavigationActions } from '../../types/NavigationActions';
 import type { PlatformFamilyManager } from '../PlatformFamilyManager';
 import { usePlatformFamilyManager } from '../PlatformFamilyManager';
@@ -1105,8 +1105,9 @@ export class MemberActionBuilder {
         });
     }
 
-    async deleteRegistration(members: PlatformMember[]) {
-        if (showErrorIfAnonymizedRegistrations(members)) {
+    async deleteRegistration(selectedMembers: PlatformMember[]) {
+        const members = skipAnonymizedRegistrations(selectedMembers);
+        if (!members) {
             return;
         }
         const deleteRegistrations = members.flatMap(member => member.filterRegistrations({ groups: this.groups }).map(registration => new RegistrationWithPlatformMember({
@@ -1141,8 +1142,9 @@ export class MemberActionBuilder {
         return this.getRegistrationActionBuilder(members)?.editRegistrations();
     }
 
-    async register(members: PlatformMember[], group: Group) {
-        if (showErrorIfAnonymized(members)) {
+    async register(selectedMembers: PlatformMember[], group: Group) {
+        const members = skipAnonymized(selectedMembers);
+        if (!members) {
             return;
         }
         if (members.length === 1) {
@@ -1353,11 +1355,12 @@ export function isMemberRegistered(member: PlatformMember, group: Group) {
     return member.member.registrations.some(r => r.groupId === group.id && r.registeredAt !== null && r.deactivatedAt === null);
 }
 
-export async function inviteMembersForGroup({ members, group, context, owner, wereItemsFetched }: { members: PlatformMember[]; group: Group; context: SessionContext; owner: any; wereItemsFetched: boolean }) {
-    if (members.length === 0) {
+export async function inviteMembersForGroup({ members: selectedMembers, group, context, owner, wereItemsFetched }: { members: PlatformMember[]; group: Group; context: SessionContext; owner: any; wereItemsFetched: boolean }) {
+    if (selectedMembers.length === 0) {
         return;
     }
-    if (showErrorIfAnonymized(members)) {
+    const members = skipAnonymized(selectedMembers);
+    if (!members) {
         return;
     }
 
