@@ -164,7 +164,7 @@ const meta = {
                     '',
                     '### Toetsenbord',
                     '',
-                    'De toetsen werken in het zoek- of invoerveld en in de lijst; knoppen zoals de terugpijl en Toepassen behandelen hun eigen toetsen. De focus blijft in het zoekveld; pijltjes verplaatsen de grijze selectie, Enter klikt op de geselecteerde rij en spatie ook (behalve midden in een zoekopdracht). Met een zoekveld is er altijd een rij geselecteerd, zodat Enter meteen het eerste resultaat opent. Met een invoerveld vormen het veld en de rijen één lijst: pijl omlaag verlaat het veld, pijl omhoog vanaf de eerste rij zet de focus terug in het veld, en Enter in het veld of op een rij met een vinkje die al aangevinkt is stuurt `submit`. Er staan geen toetsenbordhints in beeld. Escape en de focus na het doorschuiven regelt de view die het menu gebruikt.',
+                    'De toetsen werken in het zoek- of invoerveld en in de lijst; knoppen zoals de terugpijl en Toepassen behandelen hun eigen toetsen. De focus blijft in het zoekveld; pijltjes verplaatsen de grijze selectie, Enter klikt op de geselecteerde rij en spatie ook (behalve midden in een zoekopdracht). Met een zoekveld is er altijd een rij geselecteerd, zodat Enter meteen het eerste resultaat opent. Met een invoerveld vormen het veld en de rijen één lijst: pijl omlaag verlaat het veld, pijl omhoog vanaf de eerste rij zet de focus terug in het veld, en Enter in het veld of op een rij met een vinkje die al aangevinkt is stuurt `submit`. Een klik op een rij met een vinkje die al aangevinkt is, stuurt ook `submit`. Er staan geen toetsenbordhints in beeld. Escape en de focus na het doorschuiven regelt de view die het menu gebruikt.',
                     '',
                     '```vue',
                     '<STMenu :title="$t(\'Leeftijdsgroep\')">',
@@ -309,6 +309,41 @@ export const KeyboardSelectionOnOperator: Story = {
         components: { InputWithOperators },
         setup: () => ({ operators: numberOperators }),
         template: `<InputWithOperators title="Leeftijd" value="7" :operators="operators" operator="gte" inputmode="numeric" :presses="['ArrowDown', 'ArrowDown', 'ArrowDown']" />`,
+    }),
+};
+
+export const PhoneChoices: Story = {
+    name: 'Phone: choices with long names',
+    parameters: { fullWidth: true },
+    globals: { viewport: { value: 'phone' } },
+    render: () => ({
+        components: { STMenu, STMenuSearch, STMenuItem, STThumbnail },
+        setup: () => ({
+            groups: [...ageGroups, { id: 'long', name: 'Leiding en begeleiding van de jongste leeftijdsgroepen', image: ageGroups[0].image, count: 1280 }],
+            checked: ref(new Set(['kapoenen'])),
+        }),
+        template: `
+            <STMenu title="Standaard leeftijdsgroep van een inschrijving in het huidige werkjaar">
+                <template #prefix>
+                    <STMenuSearch />
+                </template>
+                <STMenuItem v-for="group of groups" :key="group.id" :label="group.name" check="checkbox" :checked="checked.has(group.id)" :count="group.count" @click="checked.has(group.id) ? checked.delete(group.id) : checked.add(group.id)">
+                    <template #left>
+                        <STThumbnail :src="group.image" />
+                    </template>
+                </STMenuItem>
+            </STMenu>`,
+    }),
+};
+
+export const PhoneNumber: Story = {
+    name: 'Phone: number',
+    parameters: { fullWidth: true },
+    globals: { viewport: { value: 'phone' } },
+    render: () => ({
+        components: { InputWithOperators },
+        setup: () => ({ operators: numberOperators }),
+        template: '<InputWithOperators title="Openstaand bedrag" value="1250,50" :operators="operators" operator="gt" inputmode="decimal" />',
     }),
 };
 

@@ -5,7 +5,7 @@ export type MenuItemRegistration = {
     id: string;
     element: () => HTMLElement | null;
     disabled: () => boolean;
-    /** True for a checkmark item that is already checked: Enter on it submits the menu. */
+    /** True for a checkmark item that is already checked: choosing it again submits the menu. */
     submits: () => boolean;
     activate: () => void;
 };
@@ -22,6 +22,8 @@ type MenuContext = {
     /** Returns a function to call when the field disappears, with whether it had the focus. */
     registerField: (field: MenuFieldRegistration) => (hadFocus: boolean) => void;
     select: (id: string | null) => void;
+    /** A click, Enter or space on an item: submits for a checked checkmark item, otherwise clicks the item. */
+    choose: (id: string) => void;
     /** Selects the first item once the items for a new search query have rendered. */
     selectFirst: () => void;
     /** Shows a message when there are no items. */

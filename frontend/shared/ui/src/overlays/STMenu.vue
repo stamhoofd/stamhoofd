@@ -64,7 +64,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-    /** The button below the list, Enter in the field above the list, or Enter on a checkmark item that is already checked. */
+    /** The button below the list, Enter in the field above the list, or a click or Enter on a checkmark item that is already checked. */
     submit: [];
 }>();
 
@@ -103,6 +103,14 @@ function getItems() {
 
 function select(id: string | null) {
     activeId.value = id;
+}
+
+function choose(item: MenuItemRegistration) {
+    if (item.submits()) {
+        emit('submit');
+    } else {
+        item.activate();
+    }
 }
 
 function move(item: MenuItemRegistration) {
@@ -168,6 +176,12 @@ provideMenu({
         };
     },
     select,
+    choose: (id) => {
+        const item = items.find(item => item.id === id);
+        if (item) {
+            choose(item);
+        }
+    },
     selectFirst,
     refresh: keepSelectionValid,
 });
@@ -235,11 +249,7 @@ function onKeydown(event: KeyboardEvent) {
                 return;
             }
             event.preventDefault();
-            if (active.submits()) {
-                emit('submit');
-            } else {
-                active.activate();
-            }
+            choose(active);
             break;
         }
         case ' ': {

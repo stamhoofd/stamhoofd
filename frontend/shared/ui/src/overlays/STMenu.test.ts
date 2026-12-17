@@ -210,6 +210,20 @@ test('checks an operator with Enter and submits with Enter on the checked operat
     expect(checked.value).toBe('eq');
 });
 
+test('checks an operator with a click and submits with a click on the checked operator', async () => {
+    const { screen, checked, onSubmit } = await renderOperatorMenu();
+
+    (screen.getByRole('option', { name: 'Gelijk aan' }).element() as HTMLElement).click();
+    await settle();
+    expect(checked.value).toBe('eq');
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    (screen.getByRole('option', { name: 'Gelijk aan' }).element() as HTMLElement).click();
+    await settle();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(checked.value).toBe('eq');
+});
+
 test('submits with the button below the list', async () => {
     const { screen, onSubmit } = await renderOperatorMenu();
 

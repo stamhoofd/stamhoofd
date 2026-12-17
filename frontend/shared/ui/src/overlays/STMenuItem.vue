@@ -11,7 +11,7 @@
         :data-disabled="disabled ? '' : undefined"
         @mousedown.prevent
         @mousemove="onHover"
-        @click="activate"
+        @click="onClick"
     >
         <span v-if="check === 'checkbox'" class="checkbox" inert>
             <STCheckbox :model-value="checked" :disabled="disabled" size="small" />
@@ -53,7 +53,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-    /** A click, or Enter or space while the item is selected. */
+    /** A click, or Enter or space while the item is selected. A checkmark item that is already checked submits the STMenu instead. */
     click: [];
 }>();
 
@@ -93,6 +93,17 @@ function splitHighlight(label: string, query: string | undefined) {
 
 function activate() {
     if (!props.disabled) {
+        emit('click');
+    }
+}
+
+function onClick() {
+    if (props.disabled) {
+        return;
+    }
+    if (menu) {
+        menu.choose(id);
+    } else {
         emit('click');
     }
 }
