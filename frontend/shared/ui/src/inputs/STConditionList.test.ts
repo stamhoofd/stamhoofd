@@ -1,10 +1,13 @@
+import '@stamhoofd/scss/components/buttons.scss';
 import '@stamhoofd/scss/components/icons.scss';
+import '@stamhoofd/scss/components/inputs.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
 import { setTestDevice } from '../../tests/environment.ts';
 import STConditionList from './STConditionList.vue';
+import STDropdown from './STDropdown.vue';
 import STFilterPill from './STFilterPill.vue';
 
 type ListProps = InstanceType<typeof STConditionList>['$props'];
@@ -99,12 +102,28 @@ test('stacks an embedded list on a phone with full-width pills that line up afte
     expect(pills.every(pill => Math.abs(pill.right - list.right) <= 0.5 && pill.height === 40)).toBe(true);
     expect(pills.slice(1).every(pill => Math.abs(pill.left - pills[1].left) <= 0.5)).toBe(true);
 
-    // The dropdown fills the column of the words
-    const select = container.querySelector('.mode > *')!.getBoundingClientRect();
-    const word = container.querySelector('.connector')!.getBoundingClientRect();
-    expect(Math.abs(select.width - word.width)).toBeLessThanOrEqual(0.5);
+    // The dropdown fills the column of the words, up to the pill after it
+    const select = container.querySelector('.mode select')!.getBoundingClientRect();
+    expect(Math.abs(select.left - list.left)).toBeLessThanOrEqual(0.5);
+    expect(pills[1].left - select.right).toBeCloseTo(6, 0);
     expect(pills[1].left).toBeGreaterThan(pills[0].left);
     expect(pills[1].top).toBeGreaterThan(pills[0].top);
+});
+
+// The column of the words fits the dropdown, also where it uses 16 px text (phones, iOS)
+test.each([
+    { device: 'desktop', variant: 'popover', setup: () => setTestDevice({ platform: 'web', phone: false, width: 1280 }) },
+    { device: 'iOS phone', variant: 'embedded', setup: () => setTestDevice({ platform: 'iOS', phone: true, width: 390 }) },
+    { device: 'iOS tablet', variant: 'popover', setup: () => setTestDevice({ platform: 'iOS', phone: false, width: 1024 }) },
+] as const)('gives the dropdown at least its natural width on a $device', ({ variant, setup }) => {
+    setup();
+    const natural = render(() => h('div', { style: 'width: max-content' }, [h(STDropdown, { size: 'small', modelValue: 'and' }, () => [h('option', { value: 'and' }, 'en'), h('option', { value: 'or' }, 'of')])]));
+    const naturalWidth = natural.container.querySelector('select')!.getBoundingClientRect().width;
+
+    const { container } = renderList({ variant }, 3, 360);
+    const select = container.querySelector('.mode select')!.getBoundingClientRect();
+
+    expect(select.width).toBeGreaterThanOrEqual(naturalWidth - 0.5);
 });
 
 test('shows the list variant without en/of, with wide pills and without a title or “Wissen”', () => {

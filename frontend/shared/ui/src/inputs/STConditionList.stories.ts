@@ -143,11 +143,6 @@ export const PopoverEmpty: Story = {
     render: listStory(none, { variant: 'popover' }),
 };
 
-export const EmbeddedEmpty: Story = {
-    name: 'Embedded · no conditions',
-    render: listStory(none, { variant: 'embedded', addLabel: 'Voorwaarde' }),
-};
-
 export const PopoverPhone: Story = {
     name: 'Popover on a phone · four conditions',
     globals: phone,
@@ -172,6 +167,11 @@ export const EmbeddedSubgroup: Story = {
 export const EmbeddedLong: Story = {
     name: 'Embedded · long names',
     render: listStory(long, { variant: 'embedded', addLabel: 'Voorwaarde' }),
+};
+
+export const EmbeddedEmpty: Story = {
+    name: 'Embedded · no conditions',
+    render: listStory(none, { variant: 'embedded', addLabel: 'Voorwaarde' }),
 };
 
 export const EmbeddedPhoneOne: Story = {

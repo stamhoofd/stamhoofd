@@ -4,7 +4,6 @@
         :data-variant="variant"
         :data-layout="layout"
         :data-size="pillLayout.size"
-        :data-device="isMobile ? 'phone' : undefined"
         role="group"
         :aria-label="label ?? defaultLabel"
     >
@@ -135,63 +134,71 @@ function rows(): Row[] {
 .st-condition-list {
     --st-condition-list-gap: 8px;
     --st-condition-list-inline-gap: 6px;
-    --st-condition-list-word-width: 56px;
     --st-condition-list-word-font-size: 14px;
 
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--st-condition-list-gap);
     min-width: 0;
 
     &[data-size='large'] {
         --st-condition-list-word-font-size: 15px;
     }
 
-    // The dropdown uses 16 px text on phones, so iOS does not zoom in
-    &[data-device='phone'] {
-        --st-condition-list-word-width: 68px;
-    }
-
+    // Side by side: a word stays on the same line as the pill after it
     &[data-layout='inline'] {
-        flex-direction: row;
+        display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: var(--st-condition-list-gap) var(--st-condition-list-inline-gap);
+
+        > .condition {
+            display: flex;
+            align-items: center;
+            gap: var(--st-condition-list-inline-gap);
+            min-width: 0;
+        }
     }
-}
 
-// Selectors start at the list itself, so a list inside another one keeps its own layout
-$stacked: '.st-condition-list[data-layout="stacked"] > .condition';
+    // Below each other: the words share a column as wide as the widest word or dropdown, so the pills after them line up
+    &[data-layout='stacked'] {
+        display: grid;
+        grid-template-columns: max-content minmax(0, 1fr);
+        align-items: center;
+        justify-items: start;
+        gap: var(--st-condition-list-gap) var(--st-condition-list-inline-gap);
 
-// A word stays on the same line as the pill after it
-.condition {
-    display: flex;
-    align-items: center;
-    gap: var(--st-condition-list-inline-gap);
-    min-width: 0;
+        > .condition {
+            display: contents;
 
-    // The add button keeps its own width in a full-width list
-    > :deep(.st-filter-pill[data-width='full']) {
-        flex: 1 1 auto;
+            // A row without a word starts at the left edge
+            > :only-child {
+                grid-column: 1 / -1;
+            }
+
+            > .connector {
+                justify-self: center;
+            }
+
+            > .mode {
+                justify-self: stretch;
+            }
+
+            > :deep(.st-filter-pill) {
+                max-width: 100%;
+            }
+
+            > :deep(.st-filter-pill[data-width='full']) {
+                justify-self: stretch;
+            }
+        }
     }
-}
-
-// The words share a column of a fixed width, so the pills after them line up
-#{$stacked} > .connector,
-#{$stacked} > .mode {
-    width: var(--st-condition-list-word-width);
 }
 
 .connector,
 .mode {
     display: flex;
-    flex: none;
     align-items: center;
 }
 
 .connector {
-    justify-content: center;
     color: $color-gray-1;
     font-size: var(--st-condition-list-word-font-size);
     font-weight: $font-weight-medium;
