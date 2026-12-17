@@ -1,6 +1,2 @@
-import { getCurrentInstance } from 'vue';
-
-export function useIsAndroid(): boolean {
-    const app = getCurrentInstance()!;
-    return app.appContext.config.globalProperties.$isAndroid;
-}
+/** @deprecated Import from `@stamhoofd/ui/hooks/useIsAndroid.ts` instead. */
+export * from '@stamhoofd/ui/hooks/useIsAndroid.ts';

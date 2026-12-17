@@ -4,6 +4,8 @@
 
 Also check out [View API’s](view-apis.md)
 
+New views use the components of the [design system (@stamhoofd/ui)](../../frontend/shared/ui/README.md) where one exists, such as `STView`, `STTitle` and `STSearchBar`. Browse them in its Storybook.
+
 ---
 
 ## STView

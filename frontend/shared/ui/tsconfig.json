@@ -1,0 +1,18 @@
+{
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "types": ["node", "vitest/globals"]
+    },
+    // Only the ambient files this package needs: frontend/vue.d.ts pulls in the globals of @stamhoofd/components.
+    "include": [
+        "../../stamhoofd.d.ts",
+        "../../vite.d.ts",
+        "../../svg.d.ts",
+        "ui.d.ts",
+        "*.ts",
+        ".storybook/*.ts",
+        "tests/*.ts",
+        "src/**/*.ts",
+        "src/**/*.vue"
+    ]
+}

@@ -1,0 +1,38 @@
+import { expect, test } from 'vitest';
+import { render } from 'vitest-browser-vue';
+import { h, ref } from 'vue';
+import STFilterButton from './STFilterButton.vue';
+import STSearchBar from './STSearchBar.vue';
+
+test('updates the model while typing and only blurs on submit', async () => {
+    const query = ref('');
+    const screen = render(() => h(STSearchBar, {
+        'modelValue': query.value,
+        'onUpdate:modelValue': (value: string) => {
+            query.value = value;
+        },
+    }));
+
+    const input = screen.getByTestId('search-input');
+    await input.fill('kapoenen');
+    expect(query.value).toBe('kapoenen');
+
+    const element = input.element() as HTMLInputElement;
+    element.focus();
+    element.form!.requestSubmit();
+    expect(document.activeElement).not.toBe(element);
+});
+
+test('shows buttons next to the search field', () => {
+    const screen = render(STSearchBar, {
+        slots: { default: () => h(STFilterButton, { active: true }) },
+    });
+
+    expect(screen.container.querySelector('.input-with-buttons > div:last-child .st-filter-button')).not.toBeNull();
+    expect(screen.getByTestId('filter-active').query()).not.toBeNull();
+});
+
+test('hides the active dot when no filter is applied', () => {
+    const screen = render(STFilterButton);
+    expect(screen.getByTestId('filter-active').query()).toBeNull();
+});

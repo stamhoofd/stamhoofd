@@ -139,6 +139,7 @@ export const unitTestPackages: UnitTestPackage[] = [
     { name: 'statistics-syncer', path: 'backend/app/statistics-syncer', needsDatabase: true },
     { name: 'api', path: 'backend/app/api', needsDatabase: true },
     // Browser tests (vitest browser mode); need a Playwright Chromium: `pnpm --dir tests/playwright exec playwright install chromium`.
+    { name: 'ui', path: 'frontend/shared/ui', needsDatabase: false },
     { name: 'components', path: 'frontend/shared/components', needsDatabase: false },
     { name: 'networking', path: 'frontend/shared/networking', needsDatabase: false },
     { name: 'sgv-frontend', path: 'frontend/shared/sgv', needsDatabase: false },

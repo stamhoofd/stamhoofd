@@ -1,0 +1,76 @@
+<template>
+    <aside v-if="prefix || $slots.prefix" class="style-title-prefix">
+        <slot name="prefix">
+            {{ prefix }}
+        </slot>
+    </aside>
+    <component :is="tag" v-bind="$attrs" :class="headingClass">
+        <template v-if="hasActions">
+            <div>
+                <slot />
+                <span v-if="$slots.suffix" class="title-suffix">
+                    <slot name="suffix" />
+                </span>
+            </div>
+            <div>
+                <slot name="actions" />
+            </div>
+        </template>
+        <template v-else>
+            <slot />
+            <span v-if="$slots.suffix" class="title-suffix">
+                <slot name="suffix" />
+            </span>
+        </template>
+    </component>
+</template>
+
+<script setup lang="ts">
+import { computed, useSlots } from 'vue';
+
+defineOptions({
+    inheritAttrs: false,
+});
+
+const props = withDefaults(defineProps<{
+    /** 1 for the title of a view, 2 for sections, 3 for subsections. */
+    level?: 1 | 2 | 3;
+    /** For a smaller section title, use level 3. */
+    size?: 'default' | 'larger';
+    /** Small text above the title, e.g. the name of the organization or the type of the object. */
+    prefix?: string;
+}>(), {
+    level: 1,
+    size: 'default',
+    prefix: undefined,
+});
+
+defineSlots<{
+    default(): any;
+    prefix?(): any;
+    /** Shown after the title in a smaller font, e.g. an id or a count. */
+    suffix?(): any;
+    /** Buttons aligned to the right of the title. Only for level 2: other levels have no styles for it. */
+    actions?(): any;
+}>();
+
+const slots = useSlots();
+const tag = computed(() => `h${props.level}` as const);
+const hasActions = computed(() => !!slots.actions && props.level === 2);
+
+if (slots.actions && props.level !== 2) {
+    console.warn('STTitle: the actions slot is only supported for level 2');
+}
+
+// Views style headings without a class (`main > h1:not([class])`), so never render an empty class attribute
+const headingClass = computed(() => {
+    const classes: string[] = [];
+    if (props.size !== 'default') {
+        classes.push(props.size);
+    }
+    if (hasActions.value) {
+        classes.push('style-with-button');
+    }
+    return classes.length ? classes : undefined;
+});
+</script>
