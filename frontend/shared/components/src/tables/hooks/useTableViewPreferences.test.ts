@@ -36,12 +36,12 @@ afterEach(async () => {
     await Promise.all(keys.map(key => Storage.keyValue.removeItem(key)));
 });
 
-function useTestTableView(hasSlot = true, id = 'test-a', initiallyEnabled = false) {
+function useTestTableView(hasSlot = true, id = 'test-a', initiallyEnabled = false, columns = [status, hidden]) {
     const mobile = ref(false);
     const flags = reactive<string[]>(initiallyEnabled ? [flag] : []);
     const app = createApp({});
     app.provide('$context', { platform: { config: { featureFlags: flags } }, organization: null });
-    const view = scope.run(() => app.runWithContext(() => useTableViewPreferences(id, [status, hidden], mobile, hasSlot ? { 'list-row': () => [] } : {})))!;
+    const view = scope.run(() => app.runWithContext(() => useTableViewPreferences(id, columns, mobile, hasSlot ? { 'list-row': () => [] } : {})))!;
     return { ...view, mobile, flags };
 }
 
@@ -195,6 +195,7 @@ test('invalid mode JSON preserves list visibility', async () => {
     expect(view.mode.value).toBe('list');
     expect(view.listColumns.value).toEqual([hidden]);
     view.setMode('columns');
+    await flushPromises();
     expect(await Storage.keyValue.getItem(modeKey)).toBe(JSON.stringify('columns'));
 });
 
@@ -346,4 +347,38 @@ test('grouping accepts choices with prototype getters', async () => {
     view.setGrouping(new Choice());
     expect(view.grouping.value?.column).toBe(status);
     expect(view.grouping.value?.direction).toBe(SortItemDirection.DESC);
+});
+
+test('list defaults precede restoration of the desktop columns', async () => {
+    const first = new Column<Row, number>({ name: 'first', getValue: row => row.status });
+    const second = new Column<Row, number>({ name: 'second', enabled: false, getValue: row => row.status });
+    const view = useTestTableView(true, 'test-a', true, [first, second]);
+    first.enabled = false;
+    second.enabled = true;
+    await flushPromises();
+    expect(view.listColumns.value).toEqual([first]);
+});
+
+test('a slow first write cannot overwrite a later choice', async () => {
+    const view = useTestTableView(true, 'test-a', true);
+    await flushPromises();
+    const write = Storage.keyValue.setItem.bind(Storage.keyValue);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    vi.spyOn(Storage.keyValue, 'setItem').mockImplementationOnce(async (key, value) => {
+        await pending;
+        await write(key, value);
+    });
+    view.setMode('columns');
+    view.setMode('list');
+    await flushPromises();
+    const reopened = useTestTableView(true, 'test-a', true);
+    await flushPromises();
+    expect(reopened.mode.value).toBeNull();
+    release();
+    await flushPromises();
+    expect(reopened.mode.value).toBe('list');
+    expect(await Storage.keyValue.getItem(modeKey)).toBe(JSON.stringify('list'));
 });

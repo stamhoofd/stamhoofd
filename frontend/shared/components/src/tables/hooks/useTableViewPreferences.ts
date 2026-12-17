@@ -24,7 +24,11 @@ interface Preferences {
     listColumnIds?: string[];
 }
 
+// Multiple mounted instances may save the same preference through an asynchronous adapter.
+const pendingWrites = new Map<string, Promise<void>>();
+
 async function readPreference(key: string): Promise<unknown> {
+    await pendingWrites.get(key);
     const json = await Storage.keyValue.getItem(key);
     return json ? JSON.parse(json) : undefined;
 }
@@ -84,18 +88,21 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
     });
     const grouping = computed(() => mode.value === 'list' ? selectedGroup.value : null);
 
-    async function save(key: string, value: TableViewMode | string[]) {
-        try {
-            await Storage.keyValue.setItem(key, JSON.stringify(value));
-        } catch (error) {
-            report(error);
-        }
+    function save(key: string, value: TableViewMode | string[]) {
+        const previous = pendingWrites.get(key) ?? Promise.resolve();
+        const write = previous.then(() => Storage.keyValue.setItem(key, JSON.stringify(value))).catch(report);
+        pendingWrites.set(key, write);
+        void write.then(() => {
+            if (pendingWrites.get(key) === write) {
+                pendingWrites.delete(key);
+            }
+        });
     }
 
     function setMode(value: TableViewMode) {
         if (mode.value && !isMobile.value && hasListRow) {
             preferences.value = { ...preferences.value, mode: value };
-            void save(keys.mode, value);
+            save(keys.mode, value);
         }
     }
 
@@ -104,7 +111,7 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
         if (mode.value === 'list' && preferences.value) {
             const listColumnIds = value.map(column => column.id);
             preferences.value = { mode: preferences.value.mode, listColumnIds };
-            void save(keys.listColumnIds, listColumnIds);
+            save(keys.listColumnIds, listColumnIds);
         }
     }
 
