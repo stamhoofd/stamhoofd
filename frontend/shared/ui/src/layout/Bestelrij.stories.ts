@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import { expect, within } from 'storybook/test';
 import STDetail from '../typography/STDetail.vue';
 import STTag from '../typography/STTag.vue';
 import STListItem from './STListItem.vue';
@@ -79,7 +80,20 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const AlleGegevens: Story = {};
+export const AlleGegevens: Story = {
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        await expect(canvas.getByText(examples[0].total)).toBeVisible();
+        await expect(canvas.getByText(examples[0].note)).toBeVisible();
+        await expect(canvas.getByText(examples[0].payment)).toBeVisible();
+    },
+};
 export const Compact: Story = {
     args: { gegevens: ['Nummer', 'Betaalstatus', 'Totaal', 'Artikels', 'Tijdstip'] },
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        await expect(canvas.getByText(examples[0].total)).toBeVisible();
+        await expect(canvas.queryByText(examples[0].note)).not.toBeInTheDocument();
+        await expect(canvas.queryByText(examples[0].payment)).not.toBeInTheDocument();
+    },
 };
