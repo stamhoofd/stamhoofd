@@ -1,5 +1,5 @@
 <template>
-    <STListItem class="st-checkbox-list-item smartphone-wrap" :disabled="disabled">
+    <STListItem class="st-checkbox-list-item" :class="{ 'smartphone-wrap': !!$slots.right }" :disabled="disabled">
         <template #left>
             <STCheckbox :id="inputId" v-model="model" :disabled="disabled" />
         </template>
@@ -41,7 +41,10 @@ withDefaults(defineProps<{
 defineSlots<{
     /** Only shown while the checkbox is on, below the text over the full width of the row. */
     default?(): any;
-    /** A control without a label, such as an STDropdown. On a phone it moves below the text at full width. */
+    /**
+     * A control without a label, such as an STDropdown. On a phone it moves below the text at full width.
+     * Only with this slot the row gets smartphone-wrap, which moves the bottom padding of the text to this slot.
+     */
     right?(): any;
 }>();
 

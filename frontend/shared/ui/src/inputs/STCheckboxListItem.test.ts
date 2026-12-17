@@ -69,3 +69,9 @@ test('on a phone, shows the right slot below the text and the content below both
     expect(content.top).toBeGreaterThanOrEqual(select.bottom);
     expect(content.left).toBe(text.left);
 });
+
+test('on a phone, keeps the bottom padding of the text without a right slot', () => {
+    expect(window.innerWidth).toBeLessThanOrEqual(450);
+    const { container } = render(STCheckboxListItem, { props: { title: 'Enkel voor sommige leden' } });
+    expect(parseFloat(getComputedStyle(container.querySelector('.middle')!).paddingBottom)).toBeGreaterThan(0);
+});
