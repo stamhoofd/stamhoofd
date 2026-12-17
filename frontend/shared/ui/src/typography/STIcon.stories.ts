@@ -10,7 +10,9 @@ const meta = {
         docs: {
             description: {
                 component: [
-                    'Gebruik STIcon voor een herkenbaar symbool uit de Stamhoofd-iconenset. Naast tekst zoals “Voltooid” is het icoon decoratief. Geef een zelfstandig icoon een vertaald label zoals “Vergrendeld”. Gebruik voor een actie zoals “Sluiten” een knop met een toegankelijke naam. Maak het icoon zelf niet klikbaar.',
+                    'Gebruik STIcon voor een herkenbaar symbool uit de Stamhoofd-iconenset. Laat het label weg voor een decoratief icoon. Geef een zelfstandig icoon een vertaald label zoals “Vergrendeld”. Gebruik voor een actie zoals “Sluiten” een knop met een toegankelijke naam. Maak het icoon zelf niet klikbaar.',
+                    '',
+                    'Plaats geen losse tekst naast STIcon en voeg zelf geen HTML toe voor de uitlijning. De omliggende component moet tekst intern in een `span` plaatsen en met het icoon uitlijnen. Gebruik [STTag](/docs/typography-sttag--docs) voor korte metadata of een status zoals “Voltooid”.',
                     '',
                     '### Migratie van `span.icon`',
                     '',
@@ -24,14 +26,14 @@ const meta = {
                     '',
                     '```vue',
                     '<!-- Oud -->',
-                    '<span class="icon calendar tiny" /> Kalender',
+                    '<span class="icon calendar tiny" />',
                     '<span class="icon lock small" role="img" aria-label="Vergrendeld" />',
-                    '<span class="icon success" /> Voltooid',
+                    '<span class="icon success" />',
                     '',
                     '<!-- Nieuw -->',
-                    '<STIcon name="calendar" size="small" /> Kalender',
+                    '<STIcon name="calendar" size="small" />',
                     '<STIcon name="lock" size="medium" label="Vergrendeld" />',
-                    '<STIcon name="success" /> Voltooid',
+                    '<STIcon name="success" />',
                     '```',
                     '',
                     'Controleer eerst de context. Een oude knop kan het icoon zelf op 20 of 16 px zetten. In STTag is het icoon 14 px. Voor `text-size`, kleurklassen, rotatie, `stroke` en `layered` bestaat geen directe mapping. Behoud die toepassingen tot het ontwerp is afgestemd. Geef geen reeks klassen door aan `name`.',
@@ -45,26 +47,20 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Decorative: Story = {
-    render: args => ({
-        components: { STIcon },
-        setup: () => ({ args }),
-        template: '<span><STIcon v-bind="args" /> Voltooid</span>',
-    }),
-};
+export const Decorative: Story = {};
 
 export const WithLabel: Story = {
     args: { name: 'lock', label: 'Vergrendeld' },
 };
 
-export const Sizes: Story = {
-    render: () => ({
-        components: { STIcon },
-        template: `
-            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
-                <STIcon name="calendar" size="small" /> 16 px
-                <STIcon name="calendar" size="medium" /> 20 px
-                <STIcon name="calendar" size="large" /> 24 px
-            </div>`,
-    }),
+export const Small: Story = {
+    args: { name: 'calendar', size: 'small' },
+};
+
+export const Medium: Story = {
+    args: { name: 'calendar', size: 'medium' },
+};
+
+export const Large: Story = {
+    args: { name: 'calendar', size: 'large' },
 };
