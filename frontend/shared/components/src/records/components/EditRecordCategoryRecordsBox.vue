@@ -22,10 +22,10 @@
             <button class="button icon more small gray" type="button" @click="showCategoryMenu($event, c)" />
         </template>
 
-        <p v-if="c.filter" class="info-box small selectable with-icon" @click="editCategory(c)">
-            {{ propertyFilterToString(c.filter, filterBuilder) }}
+        <div v-if="c.filter && !c.filter.isAlwaysEnabledAndRequired" class="info-box small selectable with-icon" @click="editCategory(c)">
+            <PropertyFilterPills :filter="c.filter" :builder="filterBuilder" />
             <button type="button" class="button icon edit" />
-        </p>
+        </div>
 
         <EmptyStateCard v-if="c.records.length === 0" icon="text-style" :title="$t('%Zyp')" :description="$t('%Zyt')">
             <button class="button text" type="button" @click="showRecordTypeMenu($event, c)">
@@ -53,7 +53,7 @@ import type { RecordSettings, RecordType } from '@stamhoofd/structures';
 import { RecordCategory } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
 import { computed } from 'vue';
-import { propertyFilterToString } from '../../filters/UIFilter';
+import PropertyFilterPills from '../../filters/components/PropertyFilterPills.vue';
 import STInputBox from '../../inputs/STInputBox.vue';
 import EmptyStateCard from '../../layout/EmptyStateCard.vue';
 import STList from '../../layout/STList.vue';

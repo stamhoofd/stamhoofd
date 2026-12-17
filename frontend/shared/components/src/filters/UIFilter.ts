@@ -8,6 +8,11 @@ export type UIFilterWrapper = ((value: StamhoofdFilter) => StamhoofdFilter);
 export type UIFilterUnwrapper = ((value: StamhoofdFilter) => StamhoofdFilter | null);
 
 export type UIFilterBuilders = UIFilterBuilder[];
+
+/**
+ * Separates `namePrefix` from the rest of the name of a filter builder.
+ */
+export const filterNamePrefixSeparator = ' → ';
 export interface BaseUIFilterBuilder {
     /**
      * Create a new default filter
@@ -23,6 +28,12 @@ export interface BaseUIFilterBuilder {
      * Name of an icon from the icon set (frontend/shared/assets/images/icons), shown next to the filter name.
      */
     icon?: string;
+
+    /**
+     * Context shown gray before the name in a filter pill, such as the questionnaire of a question ("Medische fiche").
+     * `name` starts with this prefix and `filterNamePrefixSeparator`, so lists and descriptions keep the full name.
+     */
+    namePrefix?: string;
 
     wrapper?: WrapperFilter;
     additionalUnwrappers?: WrapperFilter[];
