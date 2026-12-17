@@ -97,9 +97,11 @@ const meta = {
             const groupOrder = ref('0');
             const grouped = computed(() => list.value && !!group.value);
             const search = ref('');
+            const matches = computed(() => orders.filter(row => row.Naam.toLowerCase().includes(search.value.toLowerCase())));
+            const count = computed(() => matches.value.length);
             const groups = computed(() => {
                 const { sort, order } = current.value;
-                const rows = orders.filter(row => row.Naam.toLowerCase().includes(search.value.toLowerCase()));
+                const rows = [...matches.value];
                 rows.sort((a, b) => b[sort].localeCompare(a[sort], 'nl', { numeric: true }));
                 if (order === '1') {
                     rows.reverse();
@@ -117,7 +119,7 @@ const meta = {
                     rows: rows.filter(row => !key || row[key] === name),
                 })).filter(section => section.rows.length);
             });
-            return { count: orders.length, anchor, open, phone, args, mode, list, current, fields, columns, visibleColumns, directions, group, groupOrder, grouped, statusStyles, icons, search, groups };
+            return { count, anchor, open, phone, args, mode, list, current, fields, columns, visibleColumns, directions, group, groupOrder, grouped, statusStyles, icons, search, groups };
         },
         template: `
             <STView title="Bestellingen" width="full" disable-pop disable-dismiss>
@@ -246,5 +248,16 @@ export const EigenVoorkeuren: Story = {
         await expect(first.getByText('Tom Claes')).toBeVisible();
         await expect(first.getByText('Afhalen')).toBeVisible();
         await expect(first.queryByText('Voltooid')).toBeNull();
+
+        const search = canvas.getByRole('searchbox', { name: 'Zoeken' });
+        const title = canvas.getByRole('heading', { level: 1, name: /Bestellingen.*7/ });
+        await userEvent.type(search, 'Tom');
+        await expect(title).toHaveTextContent(/Bestellingen\s*1$/);
+        await expect(canvas.getAllByRole('article')).toHaveLength(1);
+        await userEvent.type(search, 'x');
+        await expect(title).toHaveTextContent(/Bestellingen\s*0$/);
+        await expect(canvas.queryByRole('article')).toBeNull();
+        await userEvent.clear(search);
+        await expect(title).toHaveTextContent(/Bestellingen\s*7$/);
     },
 };

@@ -1,9 +1,10 @@
 <template>
     <dialog ref="dialog" class="st-sheet" :class="{ phone }" :aria-label="title" @close="syncClose" @cancel.prevent="open = false" @pointerdown.capture="onPointerDown" @click.self="dismiss">
         <div class="content">
-            <button type="button" class="button sheet-close" :class="phone ? 'text' : 'icon close'" :aria-label="closeLabel" @click="open = false">
-                {{ phone ? closeLabel : null }}
-            </button>
+            <div class="sheet-close">
+                <STButton v-if="phone" variant="text" @click="open = false">{{ closeLabel }}</STButton>
+                <STButton v-else variant="icon" icon="close" :label="closeLabel" @click="open = false" />
+            </div>
             <div class="heading">
                 <STTitle>{{ title }}</STTitle>
             </div>
@@ -15,6 +16,7 @@
 <script setup lang="ts">
 import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
 import { nextTick, onBeforeUnmount, useTemplateRef, watchPostEffect } from 'vue';
+import STButton from '#actions/STButton.vue';
 import STTitle from '#typography/STTitle.vue';
 
 const props = defineProps<{
@@ -139,13 +141,9 @@ function dismiss(event: MouseEvent) {
         padding: 6px 20px max(20px, env(safe-area-inset-bottom));
     }
 
-    .sheet-close.text {
-        color: $color-primary;
-    }
-
     .sheet-close {
-        display: block;
-        margin-left: auto;
+        display: flex;
+        justify-content: flex-end;
     }
 
     &.phone {
