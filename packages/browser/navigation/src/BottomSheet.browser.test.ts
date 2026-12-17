@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { cdp, page } from 'vitest/browser';
-import { createApp, defineComponent, h, nextTick, ref, type App, type Component } from 'vue';
+import { createApp, defineComponent, h, nextTick, ref, type App, type Component, type PropType } from 'vue';
 
 import { bottomSheetSurfaceKey } from './BottomSheetSurface.js';
 import { ComponentWithProperties } from './ComponentWithProperties.js';
@@ -20,13 +20,14 @@ let host: HTMLElement | null = null;
 const TestSurface = defineComponent({
     props: {
         offset: { type: Number, default: 0 },
+        viewportInset: { type: Object as PropType<{ top: number; bottom: number }>, default: () => ({ top: 0, bottom: 0 }) },
         label: { type: String, default: undefined },
     },
     emits: ['close'],
     setup(props, { emit, slots, expose }) {
         const surface = ref<HTMLElement | null>(null);
         expose({ surface });
-        return () => h('div', { 'data-testid': 'bottom-sheet', 'style': 'position: fixed; inset: 0;' }, [
+        return () => h('div', { 'data-testid': 'bottom-sheet', 'style': { position: 'fixed', left: '0', right: '0', top: `${props.viewportInset.top}px`, bottom: `${props.viewportInset.bottom}px` } }, [
             h('div', {
                 'data-testid': 'backdrop',
                 'style': { position: 'absolute', inset: '0', background: 'rgba(0, 0, 0, 0.25)', touchAction: 'none', opacity: String(Math.max(0, 1 - Math.max(0, props.offset) / sheetHeight)) },
@@ -36,8 +37,11 @@ const TestSurface = defineComponent({
                 'ref': surface,
                 'data-testid': 'surface',
                 'role': 'dialog',
-                'style': { position: 'absolute', left: '0', right: '0', bottom: '0', background: 'white', transform: `translate3d(0, ${props.offset}px, 0)` },
-            }, slots.default?.()),
+                'style': { position: 'absolute', left: '0', right: '0', bottom: '0', maxHeight: '100%', display: 'flex', flexDirection: 'column', background: 'white', transform: `translate3d(0, ${props.offset}px, 0)` },
+            }, [
+                // Scrolls when the sheet has less room than its content, like the surface in @stamhoofd/ui
+                h('div', { 'data-testid': 'content', 'style': { flex: '1 1 auto', minHeight: '0', overflowY: 'auto' } }, slots.default?.()),
+            ]),
         ]);
     },
 });
@@ -56,6 +60,18 @@ const SheetView = defineComponent({
             ]),
         ]);
     },
+});
+
+const fieldTop = 400;
+const fieldHeight = 40;
+
+/** A form with a text field near the bottom of the sheet: a virtual keyboard would cover it. */
+const FormView = defineComponent({
+    setup: () => () => h('div', { 'data-testid': 'form-view' }, [
+        h('div', { style: { height: `${fieldTop}px` } }, 'Leeftijdsgroep'),
+        h('input', { 'data-testid': 'field', 'type': 'text', 'style': { display: 'block', boxSizing: 'border-box', height: `${fieldHeight}px`, width: '100%' } }),
+        h('div', { style: { height: '20px' } }),
+    ]),
 });
 
 const RootView = defineComponent({
@@ -84,11 +100,41 @@ beforeEach(async () => {
 afterEach(async () => {
     // Lifts a finger that a failed test left on the screen
     await touch('touchEnd').catch(() => undefined);
+    restoreVisualViewport?.();
+    restoreVisualViewport = null;
     app?.unmount();
     host?.remove();
     app = null;
     host = null;
 });
+
+let restoreVisualViewport: (() => void) | null = null;
+
+/**
+ * Stands in for window.visualViewport, because a headless browser has no virtual keyboard. Must be installed before
+ * the sheet opens: the sheet listens to the object it finds when it opens.
+ */
+function fakeVisualViewport() {
+    const original = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    const viewport = Object.assign(new EventTarget(), { offsetTop: 0, offsetLeft: 0, height: window.innerHeight, width: window.innerWidth, scale: 1 });
+    Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => viewport });
+    restoreVisualViewport = () => {
+        if (original) {
+            Object.defineProperty(window, 'visualViewport', original);
+        } else {
+            delete (window as { visualViewport?: unknown }).visualViewport;
+        }
+    };
+    return {
+        /** Like iOS: the keyboard shrinks the visual viewport, and the browser can scroll it down to show the field. */
+        keyboard(height: number, offsetTop = 0) {
+            viewport.offsetTop = offsetTop;
+            viewport.height = window.innerHeight - height - offsetTop;
+            viewport.dispatchEvent(new Event('resize'));
+            viewport.dispatchEvent(new Event('scroll'));
+        },
+    };
+}
 
 function nextFrame() {
     return new Promise<number>(resolve => requestAnimationFrame(resolve));
@@ -416,6 +462,71 @@ describe('BottomSheet', () => {
         history.back();
 
         await waitUntilClosed();
+    });
+
+    test('shrinks above the virtual keyboard and keeps the focused field visible', async () => {
+        const keyboard = fakeVisualViewport();
+        const stack = await mount();
+        await stack.present({ components: [new ComponentWithProperties(FormView)], modalDisplayStyle: 'bottom-sheet' });
+        await nextTick();
+        await waitForOffset(0);
+        const field = query('field')! as HTMLInputElement;
+        field.focus();
+        expect(query('surface')!.getBoundingClientRect().bottom).toBe(phone.height);
+
+        keyboard.keyboard(300);
+
+        // The sheet ends where the keyboard starts and its content scrolls to the field
+        const visibleBottom = phone.height - 300;
+        await expect.poll(() => query('surface')!.getBoundingClientRect().bottom).toBe(visibleBottom);
+        expect(query('surface')!.getBoundingClientRect().height).toBe(visibleBottom);
+        await expect.poll(() => field.getBoundingClientRect().bottom).toBeLessThanOrEqual(visibleBottom);
+        expect(field.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+        expect(query('content')!.scrollTop).toBeGreaterThan(0);
+        expect(document.activeElement).toBe(field);
+        expect(getOffset()).toBe(0);
+
+        // Closing the keyboard gives the sheet its full height back, without moving it
+        keyboard.keyboard(0);
+        await expect.poll(() => query('surface')!.getBoundingClientRect().bottom).toBe(phone.height);
+        expect(getOffset()).toBe(0);
+    });
+
+    test('follows the visual viewport when the browser scrolls it to show the field', async () => {
+        const keyboard = fakeVisualViewport();
+        const stack = await mount();
+        await stack.present({ components: [new ComponentWithProperties(FormView)], modalDisplayStyle: 'bottom-sheet' });
+        await nextTick();
+        await waitForOffset(0);
+        query('field')!.focus();
+
+        keyboard.keyboard(300, 100);
+
+        await expect.poll(() => query('bottom-sheet')!.getBoundingClientRect().top).toBe(100);
+        const visibleBottom = phone.height - 300;
+        expect(query('surface')!.getBoundingClientRect().bottom).toBe(visibleBottom);
+        await expect.poll(() => query('field')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(visibleBottom);
+        expect(query('field')!.getBoundingClientRect().top).toBeGreaterThanOrEqual(100);
+    });
+
+    test('handles all viewport events of a frame at once', async () => {
+        const keyboard = fakeVisualViewport();
+        const stack = await mount();
+        await presentSheet(stack);
+        const sheet = query('bottom-sheet')!;
+        const updates: string[] = [];
+        const observer = new MutationObserver(() => updates.push(sheet.style.bottom));
+        observer.observe(sheet, { attributes: true, attributeFilter: ['style'] });
+
+        keyboard.keyboard(100);
+        keyboard.keyboard(200);
+        keyboard.keyboard(300);
+        expect(sheet.style.bottom).toBe('0px');
+        await nextFrame();
+        await nextFrame();
+        observer.disconnect();
+
+        expect(updates).toEqual(['300px']);
     });
 
     test('only changes transform and opacity while dragging: no layout', async () => {

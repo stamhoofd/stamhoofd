@@ -2021,12 +2021,18 @@ importers:
       '@stamhoofd/types':
         specifier: workspace:*
         version: link:../../../shared/types
+      '@stamhoofd/ui':
+        specifier: workspace:*
+        version: link:../../shared/ui
       '@stamhoofd/utility':
         specifier: workspace:*
         version: link:../../../shared/utility
       '@stamhoofd/verify-email':
         specifier: workspace:*
         version: link:../verify-email
+      '@stamhoofd/web-environment':
+        specifier: workspace:*
+        version: link:../../shared/web-environment
       qr-scanner:
         specifier: 1.4.2
         version: 1.4.2

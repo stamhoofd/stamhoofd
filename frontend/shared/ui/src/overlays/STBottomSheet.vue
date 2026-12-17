@@ -1,5 +1,5 @@
 <template>
-    <div class="st-bottom-sheet">
+    <div class="st-bottom-sheet" :style="viewportStyle">
         <div class="backdrop" :style="{ opacity: backdropOpacity }" data-testid="bottom-sheet-backdrop" @click="emit('close')" />
         <div
             ref="surface"
@@ -29,10 +29,16 @@ const props = withDefaults(defineProps<{
      * Only changes the transform of the sheet and the opacity of the backdrop, so it can change every frame while dragging.
      */
     offset?: number;
+    /**
+     * The parts of the screen at the top and bottom, in pixels, that the sheet stays out of: the virtual keyboard, or the
+     * part of the page iOS scrolled away to show a field. The sheet and its content shrink to fit.
+     */
+    viewportInset?: { top: number; bottom: number };
     /** Name of the dialog for screen readers, e.g. the title of the content. */
     label?: string;
 }>(), {
     offset: 0,
+    viewportInset: () => ({ top: 0, bottom: 0 }),
     label: undefined,
 });
 
@@ -51,6 +57,11 @@ const surface = useTemplateRef('surface');
 // Measured by a ResizeObserver when the sheet changes size, not when the offset changes
 const { height } = useElementSize(surface);
 
+const viewportStyle = computed(() => ({
+    '--st-bottom-sheet-viewport-top': `${props.viewportInset.top}px`,
+    '--st-bottom-sheet-viewport-bottom': `${props.viewportInset.bottom}px`,
+}));
+
 const backdropOpacity = computed(() => {
     if (props.offset <= 0 || height.value <= 0) {
         return 1;
@@ -68,19 +79,32 @@ defineExpose({
 @use '@stamhoofd/scss/base/variables' as *;
 
 .st-bottom-sheet {
+    // Covers the visible part of the screen: above the virtual keyboard
     position: fixed;
-    inset: 0;
+    left: 0;
+    right: 0;
+    top: var(--st-bottom-sheet-viewport-top, 0px);
+    bottom: var(--st-bottom-sheet-viewport-bottom, 0px);
     overflow: hidden;
     overflow: clip;
 
     // Fixed space above the sheet, below the top safe area. Resolved here, before the sheet resets the safe area.
-    --st-bottom-sheet-space-top: calc(var(--st-safe-area-top, 0px) + 40px);
+    --st-bottom-sheet-space-top: max(
+        40px,
+        calc(var(--st-safe-area-top, 0px) + 40px - var(--st-bottom-sheet-viewport-top, 0px))
+    );
     --st-bottom-sheet-handle-band: 20px;
-    --st-bottom-sheet-safe-area-bottom: var(--st-safe-area-bottom, 0px);
+    // The keyboard covers the bottom safe area
+    --st-bottom-sheet-safe-area-bottom: max(
+        0px,
+        calc(var(--st-safe-area-bottom, 0px) - var(--st-bottom-sheet-viewport-bottom, 0px))
+    );
     --st-bottom-sheet-max-height: calc(100% - var(--st-bottom-sheet-space-top));
-    // Height the content can use: the screen minus the space above, the handle band and the bottom safe area
+    // Height the content can use: the visible part of the screen minus the space above, the handle band and the
+    // bottom safe area
     --st-bottom-sheet-content-max-height: calc(
-        var(--vh, 1vh) * 100 - var(--st-bottom-sheet-space-top) - var(--st-bottom-sheet-handle-band) -
+        var(--vh, 1vh) * 100 - var(--st-bottom-sheet-viewport-top, 0px) - var(--st-bottom-sheet-viewport-bottom, 0px) -
+            var(--st-bottom-sheet-space-top) - var(--st-bottom-sheet-handle-band) -
             var(--st-bottom-sheet-safe-area-bottom)
     );
 
@@ -149,6 +173,9 @@ defineExpose({
             overscroll-behavior: contain;
             padding-bottom: var(--st-bottom-sheet-safe-area-bottom);
             --st-safe-area-bottom: 0px;
+            // The sheet already stays above the keyboard: views inside it should not make room for it again
+            --keyboard-height: 0px;
+            --bottom-padding: 0px;
             // Views size themselves with --vh: they get the height the sheet has room for
             --vh: calc(var(--st-bottom-sheet-content-max-height) / 100);
 

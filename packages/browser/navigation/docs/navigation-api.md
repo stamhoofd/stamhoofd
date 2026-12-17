@@ -62,6 +62,8 @@ _In the example above, we wrap MyView with NavigationController (**[NavigationCo
 
 This package has no styling for it: the app provides the surface once, with `app.provide('navigation_bottomSheetSurface', STBottomSheet)` (the Stamhoofd apps do this in `VueGlobalHelper.setup`). Without it, a bottom sheet is shown as a sheet. The drag logic is `BottomSheetGesture`; `BottomSheet.vue` measures when a touch starts and only writes the transform of the sheet and the opacity of the backdrop, once per animation frame.
 
+The sheet stays above the virtual keyboard. `BottomSheet.vue` follows `visualViewport` (height and `offsetTop`) and, where the keyboard lies over the page (`navigator.virtualKeyboard.overlaysContent` on Chrome for Android), the height of the keyboard. It handles these events once per animation frame and passes the covered parts of the screen to the surface as `viewportInset` (`getBottomSheetViewportInset`). The surface shrinks to fit, and the sheet scrolls its content so the focused field stays visible. The Playwright tests in `tests/playwright/src/tests/bottom-sheet.phone.spec.ts` cover this, and dragging, in WebKit and Chromium.
+
 ### **dismiss/pop: Going back**
 
 - useDismiss(): to undo a ‘present’

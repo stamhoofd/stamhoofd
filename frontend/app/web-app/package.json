@@ -43,8 +43,10 @@
         "@stamhoofd/structures": "workspace:*",
         "@stamhoofd/ticket-builder": "workspace:*",
         "@stamhoofd/types": "workspace:*",
+        "@stamhoofd/ui": "workspace:*",
         "@stamhoofd/utility": "workspace:*",
         "@stamhoofd/verify-email": "workspace:*",
+        "@stamhoofd/web-environment": "workspace:*",
         "@plausible-analytics/tracker": "0.4.7",
         "qr-scanner": "1.4.2",
         "vue": "3.5.47"
