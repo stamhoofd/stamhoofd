@@ -1,7 +1,8 @@
 <template>
     <ModernTableView
         class="preview-table"
-        :class="{listing, 'hidden-sort': !sortVisible}"
+        :actions="actions"
+        :class="{listing, spaghetti, 'hidden-sort': !sortVisible}"
         :title="$t('Bestellingen')"
         :column-configuration-id="configurationId"
         :table-object-fetcher="fetcher"
@@ -13,12 +14,15 @@
         @change.capture="readColumnSelection"
         @click.capture="readColumnSelection"
     >
+        <Teleport v-if="left && spaghetti" :to="left">
+            <BackButton><span class="hide-small">Spaghettiavond</span></BackButton>
+        </Teleport>
         <Teleport v-if="toolbar && !original" :to="toolbar">
             <div>
                 <button type="button" class="button text" data-testid="display" @click="display">
                     <span class="icon sliders" />
                     <span class="hide-small">{{ $t('Weergave') }}</span>
-                    <span v-if="settings.group && listing" class="icon dot primary" />
+                    <span v-if="settings.group && listing && width >= 600" class="icon dot primary" />
                 </button>
             </div>
         </Teleport>
@@ -26,7 +30,7 @@
             <template v-for="group of groups" :key="group.name">
                 <GroupHeading v-if="group.name" v-model="collapsed[group.name]" :name="group.name" :status-style="group.style" :count="loading ? null : group.count ?? group.rows.length" />
                 <template v-if="!collapsed[group.name]">
-                    <div v-for="order of group.rows" :key="order.id" :data-id="order.id" class="preview-row" :class="{selected: selected[order.id]}" @click="clickRow($event, order)" @contextmenu.prevent="context($event, order)">
+                    <div v-for="order of group.rows" :key="order.id" :data-id="order.id" class="preview-row" v-long-press="() => startTouchSelection(order)" @touchend="endTouch" :class="{selected: selected[order.id]}" @click="clickRow($event, order)" @contextmenu.prevent="width < 600 && !showChecks ? select(order, true) : context($event, order)">
                         <Checkbox v-if="showChecks" :model-value="selected[order.id]" class="check" @update:model-value="select(order, $event)" />
                         <div v-if="loading" class="skeleton">
                             <span v-for="width of [160, 220, 100]" :key="width" class="placeholder-skeleton" :style="{width: width+'px'}" />
@@ -44,6 +48,8 @@
 import { GroupUIFilterBuilder } from '#filters/GroupUIFilter.ts';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from '#filters/MultipleChoiceUIFilter.ts';
 import type { UIFilterBuilders } from '#filters/UIFilter.ts';
+import BackButton from '#navigation/BackButton.vue';
+import { AsyncTableAction } from '#tables/classes/TableAction.ts';
 import Checkbox from '#inputs/Checkbox.vue';
 import { Column } from '#tables/classes/Column.ts';
 import { useTableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
@@ -55,7 +61,7 @@ import { baseInMemoryFilterCompilers, compileToInMemoryFilter, createInMemoryFil
 import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import TableDefaultListRow from './TableDefaultListRow.vue';
 import OrderListRow from './OrderListRow.vue';
-import { automaticFields, fields, orders, statuses as orderStatuses } from './orders';
+import { automaticFields, fields, orders, paymentMethod, statuses as orderStatuses } from './orders';
 import type { PreviewOptions, PreviewOrder, Settings, Visibility } from './orders';
 
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
@@ -84,9 +90,25 @@ const settings = reactive<Settings>({
     sort: props.automatic || props.original ? 'name' : 'id',
     ascending: props.automatic || props.original,
     columns: { ...all },
-    list: { ...all },
+    list: { ...all, payment: false, email: false, phone: false, date: false, ...props.visible },
 });
 const width = useDeviceWidth();
+const actions = computed(() => {
+    if (!props.spaghetti) {
+        return [];
+    }
+    const items = [
+        { name: $t('Exporteren'), icon: 'download' },
+        { name: $t('E-mailen'), icon: 'email' },
+        { name: $t('Toevoegen'), icon: 'add' },
+    ];
+    // These controls provide navigation context without performing external actions.
+    return items.slice(width.value < 600 ? 2 : 0).map(action => new AsyncTableAction<PreviewOrder>({
+        ...action,
+        needsSelection: false,
+        handler: () => {},
+    }));
+});
 const listing = computed(() => !props.original && (width.value < 600 || (!props.automatic && settings.layout === 'list')));
 const collapsed = ref<Record<string, boolean>>(Object.fromEntries(statuses.map(status => [status.name, !!props.counts])));
 
@@ -107,11 +129,27 @@ const { presentPositionableSheet } = usePositionableSheet();
 async function display(event: MouseEvent) {
     await presentPositionableSheet(event, {
         components: [new ComponentWithProperties(NavigationController, {
-            root: AsyncComponent(() => import('./DisplaySheet.vue'), { settings, automatic: props.automatic }),
+            root: AsyncComponent(() => import('./DisplaySheet.vue'), { settings, automatic: props.automatic, spaghetti: props.spaghetti }),
         })],
     });
 }
 async function context(event: MouseEvent, order: PreviewOrder) {
+    if (props.spaghetti) {
+        const statusMenu = new ContextMenu([statuses.map(status => new ContextMenuItem({
+            name: status.name,
+            selected: status.status === order.status.status,
+        }))]);
+        const actions = new ContextMenu([[
+            new ContextMenuItem({ name: $t('Bekijken'), icon: 'eye' }),
+            new ContextMenuItem({ name: $t('Status wijzigen'), icon: 'flag', childMenu: statusMenu }),
+            new ContextMenuItem({ name: $t('E-mailen'), icon: 'email' }),
+            new ContextMenuItem({ name: $t('Exporteren'), icon: 'download' }),
+        ], [
+            new ContextMenuItem({ name: $t('Verwijderen'), icon: 'trash', destructive: true }),
+        ]]);
+        await actions.show({ clickEvent: event });
+        return;
+    }
     const menu = new ContextMenu([[
         new ContextMenuItem({
             name: selected.value[order.id] ? $t('Deselecteren') : $t('Selecteren'),
@@ -127,7 +165,14 @@ function selectionMenu(event: MouseEvent) {
     }
     event.preventDefault();
     event.stopImmediatePropagation();
+    const startSelection = new ContextMenuItem({
+        name: $t('Selecteren'),
+        action: () => {
+            selecting.value = true;
+        },
+    });
     const menu = new ContextMenu([[
+        ...(showChecks.value ? [] : [startSelection]),
         new ContextMenuItem({
             name: $t('Alles selecteren'),
             action: () => {
@@ -141,6 +186,7 @@ function selectionMenu(event: MouseEvent) {
             name: $t('Alles deselecteren'),
             action: () => {
                 resetRange();
+                selecting.value = false;
                 selected.value = {};
             },
         }),
@@ -153,15 +199,18 @@ onBeforeUnmount(() => {
     more?.removeEventListener('click', selectionMenu, true);
     more?.removeEventListener('contextmenu', selectionMenu, true);
 });
+const left = ref<HTMLElement | null>(null);
 const toolbar = ref<HTMLElement | null>(null);
 onMounted(() => {
+    left.value = document.querySelector('.preview-table .header .left');
     more = document.querySelector('.preview-table [data-testid="more-button"]');
     more?.addEventListener('click', selectionMenu, true);
     more?.addEventListener('contextmenu', selectionMenu, true);
     toolbar.value = document.querySelector('.preview-table .input-with-buttons');
 });
 const selected = ref<Record<string, boolean>>({});
-const showChecks = computed(() => !props.automatic || Object.values(selected.value).some(Boolean));
+const selecting = ref(false);
+const showChecks = computed(() => width.value >= 600 || selecting.value || Object.values(selected.value).some(Boolean));
 const filters: UIFilterBuilders = [
     new MultipleChoiceFilterBuilder({
         name: $t('Status'),
@@ -172,29 +221,34 @@ const filters: UIFilterBuilders = [
 filters.unshift(new GroupUIFilterBuilder({ builders: filters }));
 const availableFields = props.automatic || props.original ? automaticFields : fields;
 const values: Record<keyof Visibility, (order: PreviewOrder) => string> = {
-    id: row => '#' + row.id,
+    id: row => props.spaghetti ? row.id : '#' + row.id,
     due: row => row.due ? Formatter.price(row.due, { removeZeroDecimals: false }) : $t('Betaald'),
     amount: row => Formatter.price(row.amount, { removeZeroDecimals: false }),
     items: row => row.items.join(', '),
     note: row => row.note ?? '',
     status: row => row.status.name,
     time: row => row.time,
-    place: row => row.place,
+    place: row => props.spaghetti ? row.place.split(' · ')[0] : row.place,
 };
+const dinnerWidths: Partial<Record<keyof Visibility, number>> = { id: 56, status: 136, place: 110, time: 190, due: 90 };
+const dinnerOrder = ['id', 'status', 'name', 'place', 'time', 'due', 'items', 'note', 'amount'];
 const columns = [
-    new Column<PreviewOrder, string>({ id: 'name', name: $t('Naam'), getValue: row => row.name, grow: true, minimumWidth: 160 }),
+    new Column<PreviewOrder, string>({ id: 'name', name: $t('Naam'), index: props.spaghetti ? dinnerOrder.indexOf('name') : 100, getValue: row => row.name, grow: true, minimumWidth: props.spaghetti ? 110 : 160 }),
     ...availableFields.map(field => new Column<PreviewOrder, string>({
         id: field.key,
-        name: field.title,
-        index: props.amountFirst && field.key === 'amount' ? 0 : 100,
+        name: props.spaghetti && field.key === 'id' ? '#' : props.spaghetti && field.key === 'due' ? $t('Te betalen') : field.title,
+        index: props.spaghetti ? dinnerOrder.indexOf(field.key) : props.amountFirst && field.key === 'amount' ? 0 : 100,
         allowSorting: field.key === 'id' || field.key === 'amount',
         getValue: values[field.key],
         getStyleForObject: field.key === 'status' && !props.original ? row => row.status.color : undefined,
-        minimumWidth: 130,
+        minimumWidth: props.spaghetti ? dinnerWidths[field.key] ?? 130 : 130,
+        recommendedWidth: props.spaghetti ? dinnerWidths[field.key] : undefined,
+        enabled: !props.spaghetti || !!dinnerWidths[field.key],
     })),
 ];
 for (const [index, field] of availableFields.entries()) {
     const column = reactive(columns[index + 1]);
+    settings.columns[field.key] = column.enabled;
     watch(() => column.enabled, enabled => settings.columns[field.key] = enabled, { flush: 'sync' });
     watch(() => settings.columns[field.key], enabled => column.enabled = enabled, { flush: 'sync' });
 }
@@ -252,12 +306,13 @@ const matching = computed(() => findOrders(fetcher.searchQuery, fetcher.filter))
 const groups = computed(() => {
     const rows = matching.value;
     const key = settings.group;
-    const names = key === 'status' ? statuses.map(status => status.name) : key === 'place' ? [...new Set(rows.map(order => order.place))].sort() : [''];
+    const groupName = (order: PreviewOrder) => !key ? '' : key === 'status' ? order.status.name : key === 'payment' ? paymentMethod(order) : order[key];
+    const names = key === 'status' ? statuses.map(status => status.name) : [...new Set(rows.map(groupName))].sort();
     return (settings.reverse ? names.reverse() : names).map(name => ({
         name,
         style: statuses.find(status => status.name === name),
         count: key === 'status' ? props.counts?.[statuses.findIndex(status => status.name === name)] : undefined,
-        rows: rows.filter(order => !key || (key === 'status' ? order.status.name : order.place) === name),
+        rows: rows.filter(order => groupName(order) === name),
     })).filter(group => group.rows.length);
 });
 
@@ -274,7 +329,23 @@ function select(order: PreviewOrder, value: boolean) {
     beforeRange = undefined;
 }
 
+let held = false;
+function startTouchSelection(order: PreviewOrder) {
+    held = true;
+    select(order, true);
+}
+
+function endTouch(event: TouchEvent) {
+    if (held) {
+        event.preventDefault();
+        held = false;
+    }
+}
+
 function clickRow(event: MouseEvent, order: PreviewOrder) {
+    if (!showChecks.value) {
+        return;
+    }
     if (event.ctrlKey || event.metaKey) {
         event.preventDefault();
         select(order, !selected.value[order.id]);
@@ -354,7 +425,7 @@ watch([listing, selected, () => fetcher.objects.length], () => {
     }
 
     .preview-row.open-context-menu {
-        background: $color-primary-background;
+        background: color-mix(in srgb, $color-primary-light 45%, $color-primary-background);
         outline: 1px solid $color-primary;
     }
 
@@ -372,6 +443,7 @@ watch([listing, selected, () => fetcher.objects.length], () => {
     .table-with-columns {
         position: absolute;
         inset: 0;
+        margin-inline: 0;
         height: 0;
         overflow: hidden;
         visibility: hidden;
@@ -387,7 +459,52 @@ watch([listing, selected, () => fetcher.objects.length], () => {
         margin-top: 12px;
     }
 
-    .rows.automatic-list {
+    .rows:not(.automatic-list) {
+        .preview-row:has(.skeleton) {
+            padding-block: 12px;
+        }
+
+        margin: 10px -10px 0;
+
+        &:not(.selecting) .preview-row {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .preview-row {
+            padding: 0 10px;
+            &:not(.selected) {
+                border-radius: 9px;
+            }
+        }
+
+        .check {
+            margin-top: 17.5px;
+        }
+
+        .preview-row + .preview-row .order {
+            border-top-color: $color-border-lighter;
+        }
+
+        .preview-row:is(.selected, :hover, .open-context-menu) {
+            .order, + .preview-row .order {
+                border-top-color: transparent;
+            }
+        }
+    }
+
+    .rows.automatic-list:has(.group-heading) {
+        .preview-row {
+            padding-left: 30px;
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        &.selecting .preview-row {
+            padding-left: 0;
+            grid-template-columns: 30px minmax(0, 1fr);
+        }
+    }
+
+    .rows.automatic-list:not(:has(.group-heading)) {
         margin-top: 10px;
         margin-right: calc(-1 * var(--st-horizontal-padding, 40px));
 
@@ -415,12 +532,57 @@ watch([listing, selected, () => fetcher.objects.length], () => {
         }
 
         &.selected {
-            background: $color-primary-background;
+            background: color-mix(in srgb, $color-primary-light 45%, $color-primary-background);
         }
     }
 
     .check {
         zoom: 0.8;
+    }
+}
+
+.preview-table.spaghetti {
+    --st-horizontal-padding: 40px;
+
+    @media (max-width: 599px) {
+        --st-horizontal-padding: 20px;
+        .rows {
+            margin-top: 6px;
+        }
+    }
+
+    @media (max-width: 599px) {
+        &.listing .rows:not(.automatic-list) {
+            margin-top: 6px;
+        }
+    }
+
+    .style-navigation-title {
+        padding-top: 6px;
+        gap: 10px;
+
+        .title-suffix {
+            color: $color-gray-5;
+            font-size: 15px;
+            font-weight: 500;
+        }
+
+        @media (max-width: 599px) {
+            font-size: 24px;
+            padding-top: 6px;
+        }
+    }
+
+    .input-with-buttons > div:first-child {
+        margin-right: 12px;
+    }
+
+    .input-with-buttons input.input {
+        height: 38px;
+        box-shadow: none;
+        border: 0;
+        background: $color-background-shade-darker;
+        border-radius: 9px;
     }
 }
 </style>

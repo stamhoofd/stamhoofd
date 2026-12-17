@@ -1,14 +1,14 @@
 <template>
     <div class="st-view">
         <STNavigationBar :title="$t('Weergave')" />
-        <main data-testid="display-sheet">
+        <main data-testid="display-sheet" :class="{dinner: spaghetti}">
             <h1>{{ $t('Weergave') }}</h1>
             <SegmentedControl v-if="!mobile && !automatic" v-model="settings.layout" :items="['columns', 'list']" :labels="[$t('Kolommen'), $t('Lijst')]" />
             <div class="split-inputs">
                 <STInputBox :title="$t('Groeperen op')">
                     <Dropdown v-model="settings.group" :disabled="layout === 'columns'">
                         <option value="">
-                            {{ $t('Geen') }}
+                            {{ $t('Niet groeperen') }}
                         </option>
                         <option value="status">
                             {{ $t('Status') }}
@@ -16,15 +16,21 @@
                         <option value="place">
                             {{ $t('Methode') }}
                         </option>
+                        <option v-if="spaghetti" value="time">
+                            {{ $t('Tijdstip') }}
+                        </option>
+                        <option v-if="spaghetti" value="payment">
+                            {{ $t('Betaalmethode') }}
+                        </option>
                     </Dropdown>
                 </STInputBox>
                 <STInputBox :title="$t('Volgorde groepen')">
                     <Dropdown v-model="settings.reverse" :disabled="!settings.group || layout === 'columns'">
                         <option :value="false">
-                            {{ settings.group === 'place' ? $t('A tot Z') : $t('Nieuw eerst') }}
+                            {{ !settings.group ? '–' : settings.group !== 'status' ? $t('A tot Z') : $t('Nieuw eerst') }}
                         </option>
                         <option :value="true">
-                            {{ settings.group === 'place' ? $t('Z tot A') : $t('Geannuleerd eerst') }}
+                            {{ !settings.group ? '–' : settings.group !== 'status' ? $t('Z tot A') : $t('Geannuleerd eerst') }}
                         </option>
                     </Dropdown>
                 </STInputBox>
@@ -36,7 +42,7 @@
                             {{ $t('Naam') }}
                         </option>
                         <option v-if="!automatic" value="id">
-                            {{ $t('Bestelnummer') }}
+                            {{ spaghetti && layout === 'list' ? $t('Besteldatum') : $t('Bestelnummer') }}
                         </option>
                         <option v-if="!automatic" value="amount">
                             {{ $t('Totaal') }}
@@ -56,9 +62,9 @@
             </div>
             <h2>{{ $t('Zichtbare gegevens') }}</h2>
             <STList>
-                <STListItem v-for="field of automatic ? automaticFields : fields" :key="field.key" element-name="label" :selectable="true">
+                <STListItem v-for="field of automatic ? automaticFields : spaghetti && layout === 'list' ? listFields : fields" :key="field.key" element-name="label" :selectable="true">
                     <template #left>
-                        <Checkbox v-model="settings[layout][field.key]" />
+                        <Checkbox v-model="visibility[field.key]" />
                     </template>
                     {{ field.title }}
                 </STListItem>
@@ -75,14 +81,51 @@ import STInputBox from '#inputs/STInputBox.vue';
 import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
-import { automaticFields, fields } from './orders';
+import { automaticFields, fields, listFields } from './orders';
 import type { Settings } from './orders';
 
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
 import { computed } from 'vue';
 
-const props = defineProps<{ settings: Settings; automatic: boolean }>();
+const props = defineProps<{ settings: Settings; automatic: boolean; spaghetti: boolean }>();
 const width = useDeviceWidth();
 const mobile = computed(() => width.value < 600);
 const layout = computed(() => mobile.value ? 'list' : props.automatic ? 'columns' : props.settings.layout);
+const visibility = computed(() => props.settings[layout.value] as Settings['list']);
 </script>
+
+<style lang="scss" scoped>
+@use '@stamhoofd/scss/base/variables' as *;
+
+.dinner {
+    --st-list-padding: 8px;
+    --st-horizontal-padding: 20px;
+
+    :deep(.st-list-item > .main) {
+        min-height: 38px;
+    }
+
+    :deep(.st-input-box) {
+        min-width: 0;
+        margin-block: 0;
+        padding-block: 0;
+    }
+
+    :deep(.input) {
+        height: 38px;
+    }
+
+    .split-inputs {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 12px;
+    }
+
+    h2 {
+        border-top: 1px solid $color-border;
+        padding-top: 18px;
+        margin-top: 18px;
+    }
+}
+</style>

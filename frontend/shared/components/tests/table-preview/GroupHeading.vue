@@ -24,8 +24,12 @@ const collapsed = defineModel<boolean>({ default: false });
     align-items: center;
     justify-content: flex-start;
     height: 34px;
-    margin-top: 6px;
-    padding: 0 8px;
+    margin-top: 10px;
+
+    &:first-child {
+        margin-top: 0;
+    }
+    padding: 0 10px;
     border-radius: 8px;
     background: $color-background-shade-darker;
     color: $color-dark;
@@ -38,8 +42,20 @@ const collapsed = defineModel<boolean>({ default: false });
         }
     }
 
+    &[data-color="info"] {
+        --tint: 62%;
+    }
+
+    &[data-color="success"] {
+        --tint: 42%;
+    }
+
     .icon:first-child {
         margin-right: 16px;
+
+        @media (max-width: 599px) {
+            margin-right: 4px;
+        }
     }
 
     .icon.text-size {

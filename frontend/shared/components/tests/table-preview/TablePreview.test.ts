@@ -1,14 +1,15 @@
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import 'virtual:vite-svg-2-webfont.css';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
+import LongPressDirective from '../../src/directives/LongPress';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import TestAppWithModalStackComponent from '../helpers/TestAppWithModalStackComponent.vue';
 import type { ComponentCustomProperties } from 'vue';
 import { nextTick, reactive } from 'vue';
-import { orders } from './orders';
+import { dinnerOrders, orders } from './orders';
 import type { PreviewOptions } from './orders';
 import TablePreview from './TablePreview.vue';
 
@@ -20,8 +21,16 @@ async function capture(name: string) {
     await page.screenshot({ path: name + '-' + window.innerWidth + '.png' });
 }
 
-async function mount(width: number, props: PreviewOptions = {}) {
-    await page.viewport(width, 720);
+async function mount(width: number, props: PreviewOptions = {}, ios = false) {
+    const height = props.spaghetti ? (width === 390 ? 780 : 1250) : 720;
+    if (height > 720) {
+        // Keep the entire test viewport at native scale in the Chromium runner.
+        await cdp().send('Emulation.setDeviceMetricsOverride', { width: 1280, height, deviceScaleFactor: 1, mobile: false });
+        onTestFinished(async () => {
+            await cdp().send('Emulation.clearDeviceMetricsOverride');
+        });
+    }
+    await page.viewport(width, height);
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const root = new ComponentWithProperties(NavigationController, {
         root: new ComponentWithProperties(TablePreview, props),
@@ -34,11 +43,12 @@ async function mount(width: number, props: PreviewOptions = {}) {
                 globalProperties: {
                     $t,
                     STAMHOOFD,
+                    $isIOS: ios,
                     $isMobile: width < 600,
                     $isPhone: width < 600,
                 } as ComponentCustomProperties,
             },
-            directives: { autofocus: {}, tooltip: {}, longPress: {} },
+            directives: { autofocus: {}, tooltip: {}, longPress: LongPressDirective },
         },
     });
     await expect.element(page.getByTestId(props.original ? 'table-row' : 'display').first()).toBeVisible();
@@ -85,9 +95,18 @@ for (const width of [1280, 390]) {
         await userEvent.click(heading);
         expect(heading.getAttribute('aria-expanded')).toBe('false');
         await capture('collapsed');
+        expect(document.querySelector('.labels')?.textContent).toContain('In behandeling');
         await page.getByTestId('display').click();
         await expect.element(page.getByText('Groeperen op'), { timeout: 8000 }).toBeVisible();
         await capture('display-grouped');
+        const status = document.querySelectorAll<HTMLElement>('[data-testid="display-sheet"] .checkbox')[5];
+        await userEvent.click(status);
+        await page.getByTestId('close-button').first().click();
+        await expect.element(page.getByTestId('display')).toBeVisible();
+        expect(document.querySelectorAll('.group-heading')).toHaveLength(5);
+        expect(document.querySelectorAll('.labels')).toHaveLength(4);
+        expect(document.querySelector('.labels')?.textContent).not.toContain('In behandeling');
+        await capture('hidden-status');
     });
 
     test(`Laden op ${width}px`, async () => {
@@ -99,7 +118,7 @@ for (const width of [1280, 390]) {
         await mount(width);
         await page.getByTestId('more-button').first().click();
         await expect.element(page.getByText('Alles selecteren')).toBeVisible();
-        expect(document.querySelectorAll('.context-menu-item')).toHaveLength(2);
+        expect(document.querySelectorAll('.context-menu-item')).toHaveLength(width === 390 ? 3 : 2);
         await capture('actions');
         await page.getByText('Alles selecteren').click();
         await expect.poll(() => document.querySelectorAll('.preview-row.selected').length).toBe(6);
@@ -107,6 +126,11 @@ for (const width of [1280, 390]) {
 
     test(`Selecteren op ${width}px`, async () => {
         await mount(width);
+        if (width === 390) {
+            await page.getByTestId('more-button').first().click();
+            await page.getByText('Selecteren', { exact: true }).click();
+            await expect.poll(() => document.querySelectorAll('.preview-row .checkbox').length).toBe(6);
+        }
         const checks = document.querySelectorAll<HTMLElement>('.preview-row .checkbox');
         if (width > 600) {
             await userEvent.hover(checks[0]);
@@ -144,6 +168,11 @@ function checkMobileRow(selector: string) {
     expect(method.getBoundingClientRect().height).toBeLessThanOrEqual(20);
 }
 
+test('Eén extra artikel', async () => {
+    await mount(390, { data: [{ ...orders[0], items: orders[0].items.slice(0, 4) }] });
+    expect(document.querySelector('.order')?.textContent).toContain('+ 1 ander artikel');
+});
+
 test('Huidige mobiele tabel', async () => {
     await mount(390, { original: true });
     await capture('original');
@@ -155,6 +184,10 @@ test('Automatische mobiele statusgroepen', async () => {
     const names = Array.from(document.querySelectorAll('.group-name'), element => element.textContent);
     expect(names).toContain('Verwerkt');
     expect(names).toContain('Ligt klaar');
+    const icon = document.querySelector('.group-heading .icon.text-size')!;
+    const title = document.querySelector('.automatic > div')!;
+    expect(title.getBoundingClientRect().x).toBe(icon.getBoundingClientRect().x);
+    await capture('automatic-groups');
 });
 
 test('Automatische mobiele rij', async () => {
@@ -265,6 +298,7 @@ test('Shift-selectie loopt over de tussentitel en blijft zichtbaar in kolommen',
     await userEvent.click(document.querySelector<HTMLElement>('.segmented-control .item')!);
     await expect.poll(() => document.querySelectorAll('.table-row input:checked').length).toBe(3);
     await page.getByTestId('close-button').first().click();
+    await capture('columns-open');
     await userEvent.click(document.querySelector<HTMLElement>('.table-row .columns')!);
     await page.getByTestId('display').click();
     await expect.element(page.getByTestId('display-sheet')).toBeVisible();
@@ -402,4 +436,70 @@ test('Lange groepsnaam laat op mobiel ruimte voor het aantal', async () => {
     const count = heading.querySelector<HTMLElement>('.count')!;
     expect(count.textContent).toBe('1');
     expect(count.getBoundingClientRect().right).toBeLessThan(heading.getBoundingClientRect().right);
+});
+
+for (const width of [390, 880, 1280]) {
+    for (const grouped of [false, true]) {
+        test(`Spaghettiavond ${width} ${grouped ? 'groepen' : 'lijst'}`, async () => {
+            const mobile = width === 390;
+            await mount(width, { spaghetti: true, data: dinnerOrders, grouped, visible: { status: !mobile && !grouped, place: !mobile } });
+            await expect.element(page.getByText('187', { exact: true }).first()).toBeVisible();
+            expect(document.querySelectorAll('.preview-row:first-of-type .labels > span').length).toBeGreaterThan(0);
+            await capture(grouped ? 'dinner-groups' : 'dinner-orders');
+            expect(document.querySelector('.labels')?.children.length).toBe(mobile ? 1 : grouped ? 2 : 3);
+            expect(document.querySelectorAll('.preview-row .checkbox')).toHaveLength(mobile ? 0 : 187);
+            if (width === 1280) {
+                return;
+            }
+            if (grouped && !mobile) {
+                const rows = document.querySelectorAll<HTMLElement>('.preview-row');
+                await userEvent.click(rows[0]);
+                await userEvent.click(rows[1]);
+                await userEvent.hover(rows[2]);
+                await capture('dinner-selection');
+                await userEvent.click(rows[3], { button: 'right' });
+                await expect.element(page.getByText('Bekijken')).toBeVisible();
+                await capture('dinner-context');
+                return;
+            }
+            await page.getByTestId('display').click();
+            await expect.element(page.getByTestId('display-sheet')).toBeVisible();
+            await capture(grouped ? 'dinner-grouped-sheet' : 'dinner-sheet');
+            if (!mobile) {
+                await userEvent.click(document.querySelector<HTMLElement>('.segmented-control .item')!);
+                await page.getByTestId('close-button').first().click();
+                await expect.element(page.getByTestId('table-head')).toBeVisible();
+                await page.viewport(width, 680);
+                await capture('dinner-columns');
+                const lastHeader = document.querySelector('.table-head .columns > div:last-child')!;
+                expect(lastHeader.getBoundingClientRect().right).toBeLessThanOrEqual(width);
+            }
+        });
+    }
+}
+
+test('Spaghettiavond behoudt de zichtbare velden bij groeperen', async () => {
+    await mount(880, { spaghetti: true, data: dinnerOrders, grouped: true, visible: { status: false } });
+    await page.getByTestId('display').click();
+    await expect.element(page.getByTestId('display-sheet')).toBeVisible();
+    await capture('dinner-grouped-sheet');
+    const sheet = document.querySelector<HTMLElement>('[data-testid="display-sheet"]')!;
+    const checked = () => Array.from(sheet.querySelectorAll<HTMLInputElement>('input[type=checkbox]'), input => input.checked);
+    const before = checked();
+    expect(before).toEqual([true, true, false, true, true, false, false, false, false, true, true]);
+    await userEvent.selectOptions(sheet.querySelector('select')!, 'Niet groeperen');
+    expect(checked()).toEqual(before);
+});
+
+test('Lang indrukken start mobiele selectie', async () => {
+    await mount(390, {}, true);
+    const row = document.querySelector<HTMLElement>('.preview-row')!;
+    await userEvent.click(row);
+    expect(row.querySelector('.checkbox')).toBeNull();
+    const finger = new Touch({ identifier: 1, target: row, clientX: 45, clientY: 190 });
+    row.dispatchEvent(new TouchEvent('touchstart', { touches: [finger], changedTouches: [finger], bubbles: true }));
+    await expect.poll(() => row.querySelector('input')?.checked).toBe(true);
+    const end = new TouchEvent('touchend', { changedTouches: [finger], bubbles: true, cancelable: true });
+    row.dispatchEvent(end);
+    expect(end.defaultPrevented).toBe(true);
 });

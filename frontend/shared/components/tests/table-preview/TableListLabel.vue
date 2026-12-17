@@ -15,17 +15,24 @@ defineProps<{ icon: string; value: string; color?: string }>();
 .list-label {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
     max-width: 280px;
-    padding: 2px 6px;
-    border: 1px solid $color-gray-3;
-    border-radius: 6px;
+    height: 24px;
+    box-sizing: border-box;
+    padding: 0 9px 0 7px;
+    background: $color-background;
+    border: 1px solid $color-border;
+    border-radius: 12px;
     font-size: 12px;
     line-height: 16px;
-    color: $color-gray-4;
+    color: color-mix(in srgb, $color-dark 55%, $color-gray-text);
 
     @media (max-width: 600px) {
         max-width: 200px;
+    }
+
+    .icon:not(.blue, .green, .red, .secundary, .tertiary) {
+        color: $color-gray-1;
     }
 
     .icon {
