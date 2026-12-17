@@ -75,3 +75,28 @@ test('on a phone, keeps the bottom padding of the text without a right slot', ()
     const { container } = render(STCheckboxListItem, { props: { title: 'Enkel voor sommige leden' } });
     expect(parseFloat(getComputedStyle(container.querySelector('.middle')!).paddingBottom)).toBeGreaterThan(0);
 });
+
+test('always shows the footer, below the content that only shows while checked', async () => {
+    const checked = ref(false);
+    const screen = render(() => h(STCheckboxListItem, {
+        'title': 'Afwijken van de standaardinstelling',
+        'modelValue': checked.value,
+        'onUpdate:modelValue': (value: boolean) => {
+            checked.value = value;
+        },
+    }, {
+        default: () => h('div', { 'data-testid': 'content' }, 'Voorwaarden'),
+        footer: () => h('div', { 'data-testid': 'footer' }, 'Leeftijd ≥ 18'),
+    }));
+    expect(screen.container.querySelector('[data-testid="content"]')).toBeNull();
+    const footer = screen.getByTestId('footer').element();
+
+    click(footer);
+    expect(checked.value).toBe(false);
+
+    click(screen.getByText('Afwijken van de standaardinstelling').element());
+    expect(checked.value).toBe(true);
+    await expect.element(screen.getByTestId('content')).toBeVisible();
+    const content = screen.getByTestId('content').element().getBoundingClientRect();
+    expect(screen.getByTestId('footer').element().getBoundingClientRect().top).toBeGreaterThanOrEqual(content.bottom);
+});

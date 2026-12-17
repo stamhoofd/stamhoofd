@@ -7,6 +7,8 @@ import STDropdown from './STDropdown.vue';
 
 // The condition list (STA-1768) does not exist yet
 const conditionsPlaceholder = '<div style="padding: 10px 12px; border: 1px dashed currentColor; border-radius: 8px; opacity: 0.5;">Voorwaarden</div>';
+const pill = 'display: inline-block; margin-right: 6px; padding: 2px 10px; border: 1px solid currentColor; border-radius: 12px; font-size: 14px; opacity: 0.6;';
+const defaultPillsPlaceholder = `<div><span style="${pill}">Leeftijd ≥ 18</span><span style="${pill}">Optioneel</span></div>`;
 
 const meta = {
     title: 'Inputs/STCheckboxListItem',
@@ -81,6 +83,24 @@ export const WithDropdown: Story = {
     }),
 };
 
+/** The footer slot is always visible, also while the checkbox is off, e.g. the default setting as read-only pills. */
+export const WithFooter: Story = {
+    args: { title: 'Afwijken van de standaardinstelling', description: undefined },
+    render: args => ({
+        components: { STList, STCheckboxListItem },
+        setup: () => ({ args, checked: ref(args.modelValue) }),
+        template: `
+            <STList>
+                <STCheckboxListItem v-bind="args" v-model="checked">
+                    ${conditionsPlaceholder}
+                    <template #footer>
+                        ${defaultPillsPlaceholder}
+                    </template>
+                </STCheckboxListItem>
+            </STList>`,
+    }),
+};
+
 export const WithDropdownDisabled: Story = {
     args: { ...WithDropdown.args, disabled: true },
     render: WithDropdown.render,
@@ -103,7 +123,11 @@ const blockTemplate = `
     <STTitle :level="2">Wanneer vragen we dit?</STTitle>
     <p v-if="!showDeviate" class="style-description">Standaard krijgt iedereen deze vragenlijst en is ze verplicht.</p>
     <STList>
-        <STCheckboxListItem v-if="showDeviate" v-model="deviating" title="Afwijken van de standaardinstelling" />
+        <STCheckboxListItem v-if="showDeviate" v-model="deviating" title="Afwijken van de standaardinstelling">
+            <template #footer>
+                ${defaultPillsPlaceholder}
+            </template>
+        </STCheckboxListItem>
         <STCheckboxListItem v-model="onlySome" title="Enkel voor sommige leden" description="Andere leden krijgen deze vragenlijst niet te zien." :disabled="!deviating">
             ${conditionsPlaceholder}
         </STCheckboxListItem>

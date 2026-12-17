@@ -13,8 +13,13 @@
             <slot name="right" />
         </template>
 
-        <template v-if="model && $slots.default" #footer>
-            <slot />
+        <template v-if="(model && $slots.default) || $slots.footer" #footer>
+            <div v-if="model && $slots.default" class="checked-content">
+                <slot />
+            </div>
+            <div v-if="$slots.footer" class="footer-content">
+                <slot name="footer" />
+            </div>
         </template>
     </STListItem>
 </template>
@@ -41,6 +46,8 @@ withDefaults(defineProps<{
 defineSlots<{
     /** Only shown while the checkbox is on, below the text over the full width of the row. */
     default?(): any;
+    /** Always shown, also while the checkbox is off, below the default slot. For example the current setting as read-only pills. */
+    footer?(): any;
     /**
      * A control without a label, such as an STDropdown. On a phone it moves below the text at full width.
      * Only with this slot the row gets smartphone-wrap, which moves the bottom padding of the text to this slot.
@@ -64,6 +71,10 @@ const inputId = useId();
 
     &.disabled .text {
         cursor: default;
+    }
+
+    .checked-content + .footer-content {
+        margin-top: 15px;
     }
 }
 </style>
