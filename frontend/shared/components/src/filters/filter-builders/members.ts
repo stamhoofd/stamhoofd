@@ -19,6 +19,7 @@ import { DateFilterBuilder } from '../DateUIFilter';
 import { GroupUIFilterBuilder } from '../GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterMode, MultipleChoiceUIFilterOption } from '../MultipleChoiceUIFilter';
 import { NumberFilterBuilder } from '../NumberUIFilter';
+import { UINumberFilterMode } from '../UINumberFilterMode.ts';
 import { StringFilterBuilder } from '../StringUIFilter';
 import type { BaseUIFilterBuilder, UIFilter, UIFilterBuilder, UIFilterBuilders } from '../UIFilter';
 import { simpleBooleanFilterFactory, simpleMultipleChoiceFilterFactory } from './helpers';
@@ -1229,6 +1230,7 @@ export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsCo
         all.push(new NumberFilterBuilder({
             name: $t('%9S'),
             key: 'age',
+            defaultMode: UINumberFilterMode.GreaterThanOrEqual,
         }));
     }
 

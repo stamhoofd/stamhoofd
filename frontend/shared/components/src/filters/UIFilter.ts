@@ -90,7 +90,16 @@ export function unwrapFilterForBuilder(builder: UIFilterBuilder, filter: Stamhoo
     };
 }
 
-export type StyledDescriptionChoice = { id: string; text: string; action: () => void; isSelected: () => boolean };
+export type StyledDescriptionChoice = {
+    id: string;
+    text: string;
+    /**
+     * Compact form of `text` for small spaces such as filter pills ("≥" instead of "is groter dan of gelijk aan").
+     */
+    short?: string;
+    action: () => void;
+    isSelected: () => boolean;
+};
 export type StyledDescription = { text: string; style: string; choices?: StyledDescriptionChoice[] }[];
 export type UiFilterOptions = { isInverted?: boolean };
 
