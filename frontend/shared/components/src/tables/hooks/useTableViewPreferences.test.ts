@@ -23,7 +23,10 @@ const hidden = new Column<Row, number>({ name: 'hidden', enabled: false, getValu
 const flag = 'table-list-view';
 const scope = effectScope();
 afterAll(() => scope.stop());
-const keys = ['table-view-preferences-test-a', 'table-view-preferences-test-b', 'column-configuration-test-a'];
+const modeKey = 'table-view-mode-test-a';
+const columnsKey = 'table-list-columns-test-a';
+const legacyKey = 'column-configuration-test-a';
+const keys = [modeKey, columnsKey, legacyKey, 'table-view-mode-test-b', 'table-list-columns-test-b'];
 
 afterEach(async () => {
     vi.restoreAllMocks();
@@ -72,11 +75,12 @@ test.each([true, false])('desktop with list slot %s and forced mobile list', asy
 
 test('list choices survive remounts independently of legacy column settings and other tables', async () => {
     const legacy = JSON.stringify({ columns: [{ id: hidden.id, width: 230 }, { id: status.id, width: 142 }] });
-    await Storage.keyValue.setItem(keys[2], legacy);
+    await Storage.keyValue.setItem(legacyKey, legacy);
     const view = useTestTableView();
     view.setMode('columns');
     view.setListColumns([]);
-    expect(await Storage.keyValue.getItem(keys[0])).toBeNull();
+    expect(await Storage.keyValue.getItem(columnsKey)).toBeNull();
+    expect(await Storage.keyValue.getItem(modeKey)).toBeNull();
     view.flags.push(flag);
     await flushPromises();
     expect(view.mode.value).toBe('list');
@@ -92,12 +96,17 @@ test('list choices survive remounts independently of legacy column settings and 
     await flushPromises();
     expect(restored.mode.value).toBe('columns');
     restored.setMode('list');
+    expect(restored.mode.value).toBe('list');
+    const reopened = useTestTableView();
+    reopened.flags.push(flag);
+    await flushPromises();
+    expect(reopened.mode.value).toBe('list');
     expect(restored.listColumns.value).toEqual([hidden]);
     expect(other.mode.value).toBe('list');
     expect(other.listColumns.value).toEqual([status]);
     expect(hidden.enabled).toBe(false);
     expect(status.enabled).toBe(true);
-    expect(await Storage.keyValue.getItem(keys[2])).toBe(legacy);
+    expect(await Storage.keyValue.getItem(legacyKey)).toBe(legacy);
 });
 
 test('group methods retain their original receiver', () => {
@@ -132,7 +141,7 @@ test.each([
     { ids: ['removed', hidden.id], expected: [hidden] },
     { ids: [], expected: [] },
 ])('restores valid list choices for $ids', async ({ ids, expected }) => {
-    await Storage.keyValue.setItem(keys[0], JSON.stringify({ listColumnIds: ids }));
+    await Storage.keyValue.setItem(columnsKey, JSON.stringify(ids));
     const view = useTestTableView();
     view.flags.push(flag);
     await flushPromises();
@@ -147,25 +156,33 @@ test('rejects unsupported grouping and allows clearing an active group', async (
     view.setGrouping(group);
     view.setGrouping({ column: hidden, direction: SortItemDirection.ASC });
     expect(view.grouping.value).toEqual(group);
+    const foreign = new Column<Row, number>({
+        name: 'foreign',
+        getValue: row => row.status,
+        compare: (a, b) => a - b,
+        group: status.group!,
+    });
+    view.setGrouping({ column: foreign, direction: SortItemDirection.DESC });
+    expect(view.grouping.value).toEqual(group);
     view.setGrouping(null);
     expect(view.grouping.value).toBeNull();
 });
 
 test('ignores a pending read when the flag is turned off', async () => {
     const view = useTestTableView();
-    await Storage.keyValue.setItem(keys[0], JSON.stringify({ mode: 'columns' }));
+    await Storage.keyValue.setItem(modeKey, JSON.stringify('columns'));
     view.flags.push(flag);
     view.flags.pop();
     await flushPromises();
     expect(view.mode.value).toBeNull();
-    await Storage.keyValue.removeItem(keys[0]);
+    await Storage.keyValue.removeItem(modeKey);
     view.flags.push(flag);
     await flushPromises();
     expect(view.mode.value).toBe('list');
 });
 
 test('recovers from invalid JSON', async () => {
-    await Storage.keyValue.setItem(keys[0], '{');
+    await Storage.keyValue.setItem(modeKey, '{');
     const view = useTestTableView();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     view.flags.push(flag);
@@ -173,7 +190,7 @@ test('recovers from invalid JSON', async () => {
     expect(view.mode.value).toBe('list');
     expect(view.listColumns.value).toEqual([status]);
     view.setMode('columns');
-    expect(await Storage.keyValue.getItem(keys[0])).toBe(JSON.stringify({ mode: 'columns' }));
+    expect(await Storage.keyValue.getItem(modeKey)).toBe(JSON.stringify('columns'));
 });
 
 test('group keys and row comparison use the same getter receiver', () => {
@@ -228,5 +245,21 @@ test('desktop without a list slot ignores list mode without saving it', async ()
     await flushPromises();
     view.setMode('list');
     expect(view.mode.value).toBe('columns');
-    expect(await Storage.keyValue.getItem(keys[0])).toBeNull();
+    expect(await Storage.keyValue.getItem(modeKey)).toBeNull();
+});
+
+test('two instances changing different preferences preserve both choices', async () => {
+    const first = useTestTableView();
+    const second = useTestTableView();
+    first.flags.push(flag);
+    second.flags.push(flag);
+    await flushPromises();
+    first.setListColumns([hidden]);
+    second.setMode('columns');
+    await flushPromises();
+    const reopened = useTestTableView();
+    reopened.flags.push(flag);
+    await flushPromises();
+    expect(reopened.mode.value).toBe('columns');
+    expect(reopened.listColumns.value).toEqual([hidden]);
 });

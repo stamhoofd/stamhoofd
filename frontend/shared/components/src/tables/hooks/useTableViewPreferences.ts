@@ -24,22 +24,19 @@ interface Preferences {
     listColumnIds?: string[];
 }
 
-async function loadPreferences(key: string): Promise<Preferences> {
+async function readPreference(key: string): Promise<unknown> {
     const json = await Storage.keyValue.getItem(key);
-    if (!json) {
-        return {};
-    }
-    const data = JSON.parse(json);
-    return {
-        mode: data?.mode === 'columns' ? 'columns' : 'list',
-        listColumnIds: Array.isArray(data?.listColumnIds) && data.listColumnIds.every((id: unknown) => typeof id === 'string') ? data.listColumnIds : undefined,
-    };
+    return json ? JSON.parse(json) : undefined;
 }
 
 /** Call before restoring column widths, order and visibility, with the original column definitions. */
 export function useTableViewPreferences<T>(configurationId: string, columns: readonly Column<T, any>[], isMobile: Ref<boolean>, slots: TableSlots<T>) {
     const enabled = useFeatureFlagComputed('table-list-view');
-    const key = 'table-view-preferences-' + configurationId;
+    // Separate keys prevent another open table instance from overwriting unrelated choices.
+    const keys = {
+        mode: 'table-view-mode-' + configurationId,
+        listColumnIds: 'table-list-columns-' + configurationId,
+    };
     const defaults = columns.filter(column => column.enabled);
     const preferences = shallowRef<Preferences>();
     const selectedGroup = shallowRef<TableGrouping<T> | null>(null);
@@ -51,12 +48,15 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
         }
         let cancelled = false;
         onCleanup(() => cancelled = true);
-        const loaded = await loadPreferences(key).catch((error: unknown) => {
-            report(error);
-            return {};
-        });
+        const [desktopMode, ids] = await Promise.all([
+            readPreference(keys.mode).catch(report),
+            readPreference(keys.listColumnIds).catch(report),
+        ]);
         if (!cancelled) {
-            preferences.value = loaded;
+            preferences.value = {
+                mode: desktopMode === 'columns' ? 'columns' : 'list',
+                listColumnIds: Array.isArray(ids) && ids.every(id => typeof id === 'string') ? ids : undefined,
+            };
         }
     }, { immediate: true, flush: 'sync' });
 
@@ -80,10 +80,9 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
     });
     const grouping = computed(() => mode.value === 'list' ? selectedGroup.value : null);
 
-    async function save(change: Preferences) {
-        preferences.value = { ...preferences.value, ...change };
+    async function save(key: string, value: TableViewMode | string[]) {
         try {
-            await Storage.keyValue.setItem(key, JSON.stringify(preferences.value));
+            await Storage.keyValue.setItem(key, JSON.stringify(value));
         } catch (error) {
             report(error);
         }
@@ -91,19 +90,22 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
 
     function setMode(value: TableViewMode) {
         if (mode.value && !isMobile.value && slots['list-row']) {
-            void save({ mode: value });
+            preferences.value = { ...preferences.value, mode: value };
+            void save(keys.mode, value);
         }
     }
 
     /** Only visibility is configurable. The row layout determines the order. */
     function setListColumns(value: readonly Column<T, any>[]) {
         if (mode.value === 'list') {
-            void save({ listColumnIds: value.map(column => column.id) });
+            const listColumnIds = value.map(column => column.id);
+            preferences.value = { ...preferences.value, listColumnIds };
+            void save(keys.listColumnIds, listColumnIds);
         }
     }
 
     function setGrouping(value: TableGrouping<T> | null) {
-        if (mode.value === 'list' && (!value || value.column.group)) {
+        if (mode.value === 'list' && (!value || (value.column.group && columns.includes(value.column)))) {
             selectedGroup.value = value;
         }
     }
