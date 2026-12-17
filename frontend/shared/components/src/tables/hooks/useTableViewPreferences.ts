@@ -20,7 +20,7 @@ export interface TableGrouping<T> {
 }
 
 interface Preferences {
-    mode?: TableViewMode;
+    mode: TableViewMode;
     listColumnIds?: string[];
 }
 
@@ -72,7 +72,7 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
         if (isMobile.value) {
             return 'list';
         }
-        return hasListRow ? preferences.value.mode ?? 'list' : 'columns';
+        return hasListRow ? preferences.value.mode : 'columns';
     });
     const listColumns = computed(() => {
         const ids = preferences.value?.listColumnIds;
@@ -101,9 +101,9 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
 
     /** Only visibility is configurable. The row layout determines the order. */
     function setListColumns(value: readonly Column<T, any>[]) {
-        if (mode.value === 'list') {
+        if (mode.value === 'list' && preferences.value) {
             const listColumnIds = value.map(column => column.id);
-            preferences.value = { ...preferences.value, listColumnIds };
+            preferences.value = { mode: preferences.value.mode, listColumnIds };
             void save(keys.listColumnIds, listColumnIds);
         }
     }
