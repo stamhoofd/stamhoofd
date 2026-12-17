@@ -193,7 +193,13 @@ export class RelationFilterBuilder<T extends string | number | Date | null | boo
     }
 
     fromFilter(filter: StamhoofdFilter): UIFilter | null {
-        const { markerValue: unwrapped, isInverted } = unwrapFilterForBuilder(this, filter, true);
+        const { match, markerValue, isInverted } = unwrapFilterForBuilder(this, filter, true);
+        if (!match) {
+            return null;
+        }
+
+        // A wrapper with the marker in an $and list, such as a registration in the current period, returns a list
+        const unwrapped = Array.isArray(markerValue) && markerValue.length === 1 ? markerValue[0] : markerValue;
         if (!unwrapped || typeof unwrapped !== 'object') {
             return null;
         }
