@@ -9,7 +9,9 @@
             :aria-label="label"
             :style="{ transform: `translate3d(0, ${offset}px, 0)` }"
         >
-            <div class="handle" aria-hidden="true" />
+            <div class="handle-band" aria-hidden="true">
+                <div class="handle" />
+            </div>
             <div class="content">
                 <slot />
             </div>
@@ -28,13 +30,14 @@ const props = withDefaults(defineProps<{
      */
     offset?: number;
     /** Name of the dialog for screen readers, e.g. the title of the content. */
-    label: string;
+    label?: string;
 }>(), {
     offset: 0,
+    label: undefined,
 });
 
 defineSlots<{
-    /** The content of the sheet. It scrolls when it is higher than the sheet. */
+    /** The content of the sheet. It scrolls when it is higher than the sheet. Views inside it are as high as their content. */
     default(): any;
 }>();
 
@@ -54,6 +57,11 @@ const backdropOpacity = computed(() => {
     }
     return Math.max(0, 1 - props.offset / height.value);
 });
+
+defineExpose({
+    /** The element that moves with `offset`. Drag logic measures its height when a touch starts. */
+    surface,
+});
 </script>
 
 <style lang="scss" scoped>
@@ -64,6 +72,17 @@ const backdropOpacity = computed(() => {
     inset: 0;
     overflow: hidden;
     overflow: clip;
+
+    // Fixed space above the sheet, below the top safe area. Resolved here, before the sheet resets the safe area.
+    --st-bottom-sheet-space-top: calc(var(--st-safe-area-top, 0px) + 40px);
+    --st-bottom-sheet-handle-band: 20px;
+    --st-bottom-sheet-safe-area-bottom: var(--st-safe-area-bottom, 0px);
+    --st-bottom-sheet-max-height: calc(100% - var(--st-bottom-sheet-space-top));
+    // Height the content can use: the screen minus the space above, the handle band and the bottom safe area
+    --st-bottom-sheet-content-max-height: calc(
+        var(--vh, 1vh) * 100 - var(--st-bottom-sheet-space-top) - var(--st-bottom-sheet-handle-band) -
+            var(--st-bottom-sheet-safe-area-bottom)
+    );
 
     > .backdrop {
         position: absolute;
@@ -80,8 +99,7 @@ const backdropOpacity = computed(() => {
         bottom: 0;
         display: flex;
         flex-direction: column;
-        // Leaves a quarter of the screen free above the sheet
-        max-height: 75%;
+        max-height: var(--st-bottom-sheet-max-height);
 
         background: $color-background-lighter;
         --color-current-background: #{$color-background-lighter};
@@ -94,7 +112,6 @@ const backdropOpacity = computed(() => {
 
         // The sheet does not reach the top of the screen. Its content pads the bottom safe area itself.
         --st-safe-area-top: 0px;
-        --st-bottom-sheet-safe-area-bottom: var(--st-safe-area-bottom, 0px);
 
         // Fills the gap below the sheet when it is pulled up (negative offset)
         &::after {
@@ -107,17 +124,22 @@ const backdropOpacity = computed(() => {
             background: inherit;
         }
 
-        > .handle {
-            position: absolute;
-            z-index: 1;
-            top: 7px;
-            left: 50%;
-            width: 36px;
-            height: 5px;
-            margin-left: -18px;
-            border-radius: 3px;
-            background: $color-gray-3;
-            pointer-events: none;
+        // The handle has its own band, so it never lies over the scrolling content.
+        // Touches on it always move the sheet, never the page.
+        > .handle-band {
+            flex: 0 0 auto;
+            height: var(--st-bottom-sheet-handle-band);
+            box-sizing: border-box;
+            padding-top: 7px;
+            touch-action: none;
+
+            > .handle {
+                width: 36px;
+                height: 5px;
+                margin: 0 auto;
+                border-radius: 3px;
+                background: $color-gray-3;
+            }
         }
 
         > .content {
@@ -125,9 +147,19 @@ const backdropOpacity = computed(() => {
             min-height: 0;
             overflow-y: auto;
             overscroll-behavior: contain;
-            border-radius: inherit;
             padding-bottom: var(--st-bottom-sheet-safe-area-bottom);
             --st-safe-area-bottom: 0px;
+            // Views size themselves with --vh: they get the height the sheet has room for
+            --vh: calc(var(--st-bottom-sheet-content-max-height) / 100);
+
+            // A view in the sheet is as high as its content, up to the room the sheet has, like in a sheet on
+            // desktop (.modal-dynamic-size in @stamhoofd/scss). Its main element scrolls.
+            :deep(.st-view:not(.st-view .st-view)) {
+                height: auto;
+                min-height: 0;
+                max-height: calc(var(--vh) * 100);
+                contain: content;
+            }
         }
     }
 }

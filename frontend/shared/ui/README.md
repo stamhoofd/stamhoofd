@@ -72,7 +72,15 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                      |
 | `actions/STButton.vue`                       | `.button` with `primary`, `secundary`, `destructive`, `secundary overlay`, `text` or `icon`   |
 | `feedback/STSpinner.vue`                     | `Spinner`, moved from `@stamhoofd/components`                                                 |
-| `overlays/STBottomSheet.vue`                 | new: the surface of a bottom sheet on phones                                                  |
+| `overlays/STBottomSheet.vue`                 | new: the surface of `modalDisplayStyle: 'bottom-sheet'` on phones                             |
+| `inputs/STFilterPill.vue`                    | New: one active filter with click zones for name, operator, value and remove                  |
+| `inputs/STFilterPillBar.vue`                 | New: the active filters below a search field, with + and Wissen                               |
+| `overlays/STMenu.vue`                        | New: a compact view in a positionable sheet that looks like a context menu                    |
+| `overlays/STMenuSearch.vue`                  | New: the search field at the top of an `STMenu`                                               |
+| `overlays/STMenuField.vue`                   | New: an input field above the options of an `STMenu`                                          |
+| `overlays/STMenuSection.vue`                 | New: a group of items in an `STMenu`, with an optional title                                  |
+| `overlays/STMenuItem.vue`                    | New: a 30 px row in an `STMenu`, based on the rows of `ContextMenuView`                       |
+| `inputs/STConditionList.vue`                 | New: the conditions of a relation or filter group, with en/of and an add button               |
 
 Use `STCheckbox` beside a button when they perform different actions. The existing `Checkbox` wrapper keeps
 legacy row and menu buttons as the sole focus targets. A direct re-export would add nested focusable inputs,
@@ -192,6 +200,13 @@ Use `STListItemDetail` for one secondary text block, with or without a summary.
 - [Bestelrij](http://localhost:6006/?path=/story/layout-bestelrij--alle-gegevens) demonstrates the composition.
   Toggle **gegevens** in Controls or open **Compact** or **Alleen naam**. The examples use preformatted fictional strings.
   When migrating, keep field selection, formatting and item counts in the caller. Omit empty slots.
+
+### Display preferences
+
+- `actions/STFilterButton.vue` accepts a translated `label` and an `icon`. Omit both for Filter. For other actions, describe the active dot with a translated `activeDescription`.
+- `inputs/STDropdown.vue` uses `label` as its accessible name. The story also shows this label above the control.
+- `overlays/STSheet.vue` uses `v-model:open`, `title`, `closeLabel` and an optional trigger element as `anchor`. Use it for anchored settings with a full-height phone alternative. Use STBottomSheet for shorter, draggable surfaces.
+- In **Overlays/Weergave**, open Weergave beside Filter. Choose Status, change the order, switch between Kolommen and Lijst and compare the independent selections. Smartphone uses the phone viewport.
 
 ### List selection and context actions
 

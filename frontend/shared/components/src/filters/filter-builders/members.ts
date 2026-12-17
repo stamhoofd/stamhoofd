@@ -1,4 +1,5 @@
 import { NumberFilterFormat } from '#filters/NumberFilterFormat.ts';
+import { useEventGroupsRelationFetcher } from '#filters/relation-fetchers/event-groups.ts';
 import { useGroupsRelationFetcher } from '#filters/relation-fetchers/groups.ts';
 import { useRegistrationPeriodsRelationFetcher } from '#filters/relation-fetchers/useRegistrationPeriodsRelationFetcher.ts';
 import { RelationFilterBuilder } from '#filters/RelationUIFilter.ts';
@@ -7,7 +8,7 @@ import { useAuth } from '#hooks/useAuth.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useUser } from '#hooks/useUser.ts';
-import type { MemberResponsibility, Organization, RecordCategory, StamhoofdCompareValue, StamhoofdFilter } from '@stamhoofd/structures';
+import type { MemberResponsibility, Organization, RecordCategory, StamhoofdCompareValue, StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
 import { Language } from '@stamhoofd/types/Language';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -38,23 +39,45 @@ export function useAdvancedMemberWithRegistrationsBlobUIFilterBuilders() {
     const organization = useOrganization();
 
     const auth = useAuth();
+    const groupsRelationFetcher = useGroupsRelationFetcher();
+    const eventGroupsRelationFetcher = useEventGroupsRelationFetcher();
 
     return {
         loading: computed(() => loading.value || loadingMembershipFilters.value),
         filterBuilders: computed(() => {
             const root = new GroupUIFilterBuilder({
                 icon: 'category',
-                builderGroups: createMemberWithRegistrationsBlobFilterBuilderGroups({ organization, $user, $platform, financialSupportSettings, auth, getRegistrationFilters, membershipFilters }),
+                builderGroups: createMemberWithRegistrationsBlobFilterBuilderGroups({ organization, $user, $platform, financialSupportSettings, auth, getRegistrationFilters, membershipFilters, groupsRelationFetcher, eventGroupsRelationFetcher }),
             });
             return [root, ...root.builders];
         }),
     };
 }
 
-export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organization, $user, $platform, financialSupportSettings, auth, getRegistrationFilters, membershipFilters }: { organization: Ref<Organization | null, Organization | null>; $platform: ReturnType<typeof usePlatform>; $user: ReturnType<typeof useUser>; financialSupportSettings: ReturnType<typeof useFinancialSupportSettings>; auth: ReturnType<typeof useAuth>; getRegistrationFilters: RegistrationFilterBuilderFactory; membershipFilters: ComputedRef<UIFilterBuilderGroup[]> }): UIFilterBuilderGroup[] {
+/**
+ * Matches members with a registration in the given period that matches the filter at the marker.
+ */
+function currentRegistrationWrapper(periodId: string, filter: WrapperFilter): WrapperFilter {
+    return {
+        registrations: {
+            $elemMatch: {
+                $and: [
+                    filter,
+                    {
+                        periodId,
+                    },
+                ],
+            },
+        },
+    };
+}
+
+export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organization, $user, $platform, financialSupportSettings, auth, getRegistrationFilters, membershipFilters, groupsRelationFetcher, eventGroupsRelationFetcher }: { organization: Ref<Organization | null, Organization | null>; $platform: ReturnType<typeof usePlatform>; $user: ReturnType<typeof useUser>; financialSupportSettings: ReturnType<typeof useFinancialSupportSettings>; auth: ReturnType<typeof useAuth>; getRegistrationFilters: RegistrationFilterBuilderFactory; membershipFilters: ComputedRef<UIFilterBuilderGroup[]>; groupsRelationFetcher: ReturnType<typeof useGroupsRelationFetcher>; eventGroupsRelationFetcher: ReturnType<typeof useEventGroupsRelationFetcher> }): UIFilterBuilderGroup[] {
     const platform = $platform.value;
     const user = $user.value;
     const isPlatform = STAMHOOFD.userMode === 'platform';
+    const hasPlatformPermissions = !!user?.permissions?.forPlatform(platform, user?.email ?? null);
+    const currentPeriodId = isPlatform ? platform.period.id : organization.value?.period.period.id;
 
     const filterResponsibilities = (responsibilities: MemberResponsibility[]) => {
         return responsibilities.filter((r) => {
@@ -84,14 +107,59 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
     const registrations: UIFilterBuilders = [];
     const relations: UIFilterBuilders = [];
 
-    if (user?.permissions?.forPlatform(platform, user?.email ?? null)) {
+    // Quick filters are read before the relation filters below, so a relation filter
+    // that matches a quick filter exactly is shown as that quick filter.
+    if (currentPeriodId) {
+        if (organization.value) {
+            quickFilters.push(new RelationFilterBuilder({
+                name: $t('%wH'),
+                icon: 'group',
+                type: GroupType.Membership,
+                key: 'groupId',
+                wrapper: currentRegistrationWrapper(currentPeriodId, FilterWrapperMarker),
+                relationFetcher: groupsRelationFetcher({ periodId: currentPeriodId, type: GroupType.Membership }),
+            }));
+
+            quickFilters.push(new RelationFilterBuilder({
+                name: $t('%1IQ'),
+                icon: 'hourglass',
+                type: GroupType.WaitingList,
+                key: 'groupId',
+                wrapper: currentRegistrationWrapper(currentPeriodId, FilterWrapperMarker),
+                relationFetcher: groupsRelationFetcher({ periodId: currentPeriodId, type: GroupType.WaitingList }),
+            }));
+        } else if (isPlatform && platform.config.defaultAgeGroups.length > 0) {
+            quickFilters.push(new MultipleChoiceFilterBuilder({
+                name: $t('%wI'),
+                icon: 'group',
+                options: platform.config.defaultAgeGroups.map((group) => {
+                    return new MultipleChoiceUIFilterOption(group.name, group.id);
+                }),
+                wrapper: currentRegistrationWrapper(currentPeriodId, {
+                    group: {
+                        defaultAgeGroupId: {
+                            $in: FilterWrapperMarker,
+                        },
+                    },
+                }),
+            }));
+        }
+
+        quickFilters.push(new RelationFilterBuilder({
+            name: $t('%1IR'),
+            icon: 'event',
+            type: GroupType.EventRegistration,
+            key: 'groupId',
+            wrapper: currentRegistrationWrapper(currentPeriodId, FilterWrapperMarker),
+            relationFetcher: eventGroupsRelationFetcher({ periodId: currentPeriodId }),
+        }));
+    }
+
+    if (hasPlatformPermissions) {
         quickFilters.push(
             new MultipleChoiceFilterBuilder({
-                name: $t('%7D'),
+                name: $t('%H2'),
                 icon: 'user-admin-layer-1',
-                multipleChoiceConfiguration: {
-                    isSubjectPlural: true,
-                },
                 options: filterResponsibilities(platform.config.responsibilities).map((responsibility) => {
                     return new MultipleChoiceUIFilterOption(responsibility.name, responsibility.id);
                 }),
@@ -107,7 +175,46 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
                 },
             }),
         );
+    }
 
+    if (isPlatform) {
+        quickFilters.push(
+            new MultipleChoiceFilterBuilder({
+                name: $t('%1Ny'),
+                icon: 'membership',
+                options: platform.config.membershipTypes.map((type) => {
+                    return new MultipleChoiceUIFilterOption(type.name, type.id);
+                }),
+                wrapper: {
+                    platformMemberships: {
+                        $elemMatch: {
+                            membershipTypeId: {
+                                $in: FilterWrapperMarker,
+                            },
+                            startDate: {
+                                $lte: { $: '$now' },
+                            },
+                            endDate: {
+                                $gt: { $: '$now' },
+                            },
+                            $or: [
+                                {
+                                    expireDate: null,
+                                },
+                                {
+                                    expireDate: {
+                                        $gt: { $: '$now' },
+                                    },
+                                },
+                            ],
+                        },
+                    },
+                },
+            }),
+        );
+    }
+
+    if (hasPlatformPermissions) {
         for (const responsibility of filterResponsibilities(platform.config.responsibilities)) {
             if (!responsibility.organizationBased || responsibility.defaultAgeGroupIds === null) {
                 continue;
@@ -420,41 +527,6 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
                 },
             }),
         );
-
-        quickFilters.push(
-            new MultipleChoiceFilterBuilder({
-                name: $t('%7H'),
-                icon: 'membership',
-                options: platform.config.membershipTypes.map((type) => {
-                    return new MultipleChoiceUIFilterOption(type.name, type.id);
-                }),
-                wrapper: {
-                    platformMemberships: {
-                        $elemMatch: {
-                            membershipTypeId: {
-                                $in: FilterWrapperMarker,
-                            },
-                            startDate: {
-                                $lte: { $: '$now' },
-                            },
-                            endDate: {
-                                $gt: { $: '$now' },
-                            },
-                            $or: [
-                                {
-                                    expireDate: null,
-                                },
-                                {
-                                    expireDate: {
-                                        $gt: { $: '$now' },
-                                    },
-                                },
-                            ],
-                        },
-                    },
-                },
-            }),
-        );
     }
 
     contactData.push(
@@ -620,8 +692,6 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
         icon: 'calendar',
     }));
 
-    const currentPeriodId = STAMHOOFD.userMode === 'platform' ? platform.period.id : organization.value?.period.period.id;
-
     if (currentPeriodId) {
         registrations.push(
             new GroupUIFilterBuilder({
@@ -629,18 +699,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
                 icon: 'links',
                 description: $t('%c1'),
                 builderGroups: getRegistrationFilters({ periodId: currentPeriodId }).value,
-                wrapper: {
-                    registrations: {
-                        $elemMatch: {
-                            $and: [
-                                FilterWrapperMarker,
-                                {
-                                    periodId: currentPeriodId,
-                                },
-                            ],
-                        },
-                    },
-                },
+                wrapper: currentRegistrationWrapper(currentPeriodId, FilterWrapperMarker),
             }),
         );
     }
@@ -678,7 +737,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
         }
     }
 
-    if (user?.permissions?.forPlatform(platform, user?.email ?? null)) {
+    if (hasPlatformPermissions) {
         const responsibilitiesFilters: UIFilterBuilders = [];
 
         responsibilitiesFilters.push(

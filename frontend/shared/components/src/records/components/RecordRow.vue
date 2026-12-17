@@ -11,9 +11,7 @@
             {{ description }}
         </p>
 
-        <p v-if="record.filter && !record.filter.isAlwaysEnabledAndRequired" class="style-description-small">
-            <span>{{ propertyFilterToString(record.filter, filterBuilder) }}</span>
-        </p>
+        <PropertyFilterPills v-if="record.filter" :filter="record.filter" :builder="filterBuilder" />
 
         <template #right>
             <span v-if="record.externalPermissionLevel === PermissionLevel.None" v-tooltip="$t('%172')" class="button icon tiny eye-off gray" />
@@ -33,7 +31,7 @@ import { PatchableArray } from '@stamhoofd/common-encoding';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { RecordCategory, RecordSettings, RecordType } from '@stamhoofd/structures';
 import { computed } from 'vue';
-import { propertyFilterToString } from '../../filters/UIFilter';
+import PropertyFilterPills from '../../filters/components/PropertyFilterPills.vue';
 import IconContainer from '../../icons/IconContainer.vue';
 import { usePatchMoveUpDownSingle } from '#hooks/usePatchMoveUpDown.ts';
 import { CenteredMessage } from '../../overlays/CenteredMessage';

@@ -1,9 +1,9 @@
 <template>
-    <div class="input-icon-container right icon arrow-down-small gray" :data-size="size" :data-width="width">
+    <span class="input-icon-container right icon arrow-down-small gray" :data-size="size" :data-width="width">
         <select v-model="mappedValue" class="input" :autocomplete="autocomplete" :name="name" :disabled="disabled" :aria-label="label" :data-testid="dataTestid" @blur="emit('blur', $event)" @focus="emit('focus', $event)">
             <slot />
         </select>
-    </div>
+    </span>
 </template>
 
 <script lang="ts" setup>

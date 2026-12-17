@@ -1,6 +1,8 @@
 import { useAppContext } from '#context/appContext.ts';
 import { NumberFilterFormat } from '#filters/NumberFilterFormat.ts';
 import { RelationFilterBuilder } from '#filters/RelationUIFilter.ts';
+import { useEventGroupsRelationFetcher } from '#filters/relation-fetchers/event-groups.ts';
+import { useGroupsRelationFetcher } from '#filters/relation-fetchers/groups.ts';
 import { useRegistrationPeriodsRelationFetcher } from '#filters/relation-fetchers/useRegistrationPeriodsRelationFetcher.ts';
 import { useFinancialSupportSettings } from '#groups/hooks/useFinancialSupportSettings.ts';
 import { useAuth } from '#hooks/useAuth.ts';
@@ -42,6 +44,8 @@ export function useAdvancedRegistrationWithMemberUIFilterBuilders({
     const financialSupportSettings = useFinancialSupportSettings();
     const organization = useOrganization();
     const registrationPeriodsRelationFetcher = useRegistrationPeriodsRelationFetcher();
+    const groupsRelationFetcher = useGroupsRelationFetcher();
+    const eventGroupsRelationFetcher = useEventGroupsRelationFetcher();
 
     const filterBuilders = computed(() => {
         const all: UIFilterBuilder<UIFilter>[] = [];
@@ -119,6 +123,8 @@ export function useAdvancedRegistrationWithMemberUIFilterBuilders({
             auth,
             getRegistrationFilters,
             membershipFilters,
+            groupsRelationFetcher,
+            eventGroupsRelationFetcher,
         });
 
         relations.push(

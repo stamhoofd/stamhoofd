@@ -1,5 +1,7 @@
 import type { Decorator, Meta, StoryObj } from '@storybook/vue3-vite';
-import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import { ComponentWithProperties, ModalStackComponent, usePresent, useShow } from '@stamhoofd/browser-navigation';
+import { nextTick, onMounted, provide, ref, useTemplateRef } from 'vue';
+import STButton from '../actions/STButton.vue';
 import STFilterButton from '../actions/STFilterButton.vue';
 import STSearchBar from '../inputs/STSearchBar.vue';
 import STList from '../layout/STList.vue';
@@ -96,11 +98,11 @@ const meta = {
             story: { inline: false, height: '700px' },
             description: {
                 component: [
-                    'Het oppervlak van de bottom sheet op smartphone: afgeronde bovenhoeken, een schaduw, een sleepbalk en een donkere achtergrond. De sheet is zo hoog als haar inhoud en laat bovenaan een kwart van het scherm vrij. Langere inhoud scrolt.',
+                    'Het oppervlak van de bottom sheet op smartphone: afgeronde bovenhoeken, een schaduw, een sleepbalk en een donkere achtergrond. De sleepbalk heeft een eigen band boven de inhoud. De sheet is zo hoog als haar inhoud en laat bovenaan 40px vrij onder de veilige zone. Langere inhoud scrolt; een view erin is zo hoog als haar inhoud.',
                     '',
                     '`offset` schuift de sheet naar beneden met enkel `transform`, en laat de achtergrond mee vervagen. Zo kan de sleeplogica die waarde elk frame aanpassen zonder layout-werk. Een tik op de achtergrond stuurt `close`.',
                     '',
-                    'De component sleept, animeert en sluit niet zelf. Dat doet `BottomSheet.vue` in `@stamhoofd/browser-navigation`. De story Slepen gebruikt een tijdelijke, eenvoudige sleeplogica om het oppervlak te beoordelen.',
+                    'De component sleept, animeert en sluit niet zelf. Dat doet `BottomSheet.vue` in `@stamhoofd/browser-navigation`, met `modalDisplayStyle: \'bottom-sheet\'`. Probeer het in de story Slepen in de navigatie, met aanraken (of aanraken nabootsen in de ontwikkelaarstools).',
                 ].join('\n'),
             },
         },
@@ -187,132 +189,65 @@ export const PulledUp: Story = {
     render: Offset.render,
 };
 
+const SheetDetailView = {
+    components: { STView, FilterContent },
+    setup: () => ({ groups: longGroups }),
+    template: `
+        <STView title="Alle groepen" :hide-title="true">
+            <FilterContent :groups="groups" />
+        </STView>`,
+};
+
+/** A view in the bottom sheet that pushes a second view, to see the sheet animate its height. */
+const SheetRootView = {
+    components: { STView, STButton, FilterContent },
+    setup: () => {
+        const show = useShow();
+        return {
+            groups: shortGroups,
+            more: () => show({ components: [new ComponentWithProperties(SheetDetailView)] }),
+        };
+    },
+    template: `
+        <STView title="Leeftijdsgroep" :hide-title="true">
+            <FilterContent :groups="groups" />
+            <div style="padding: 0 var(--st-horizontal-padding, 20px) 20px">
+                <STButton variant="secondary" @click="more">Alle groepen</STButton>
+            </div>
+        </STView>`,
+};
+
+/** The page behind the sheet, with a button that presents the sheet like the apps do. */
+const PresentingView = {
+    components: { STButton },
+    setup: () => {
+        const present = usePresent();
+        return {
+            open: () => present({
+                components: [new ComponentWithProperties(SheetRootView)],
+                modalDisplayStyle: 'bottom-sheet',
+            }),
+        };
+    },
+    template: `
+        <div style="position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%)">
+            <STButton variant="primary" @click="open">Open de bottom sheet</STButton>
+        </div>`,
+};
+
 /**
- * A temporary, simple drag logic to try the surface with a mouse or on a phone.
- * The real drag logic (scroll before drag, thresholds, velocity) is built separately.
+ * The real bottom sheet: `BottomSheet.vue` from `@stamhoofd/browser-navigation` with this surface.
+ * Drag with touch (a phone, or touch emulation in the developer tools of the browser).
  */
-export const Interactive: Story = {
-    name: 'Slepen',
+export const InNavigation: Story = {
+    name: 'Slepen in de navigatie',
     render: () => ({
-        components: { STBottomSheet, FilterContent },
+        components: { ModalStackComponent },
         setup: () => {
-            const offset = ref(0);
-            const open = ref(true);
-            let start: { y: number; offset: number; height: number; dragging: boolean } | null = null;
-            let last = { y: 0, time: 0, velocity: 0 };
-            let frame = 0;
-
-            function animate(step: (dt: number) => boolean) {
-                cancelAnimationFrame(frame);
-                let previous = performance.now();
-                const tick = (now: number) => {
-                    const dt = Math.min(0.032, (now - previous) / 1000);
-                    previous = now;
-                    if (step(dt)) {
-                        frame = requestAnimationFrame(tick);
-                    }
-                };
-                frame = requestAnimationFrame(tick);
-            }
-
-            /** Damped spring back to 0, starting with the speed of the finger, so it overshoots a little. */
-            function springBack(velocity: number) {
-                let v = velocity;
-                animate((dt) => {
-                    v += (-400 * offset.value - 26 * v) * dt;
-                    offset.value += v * dt;
-                    if (Math.abs(offset.value) < 0.5 && Math.abs(v) < 10) {
-                        offset.value = 0;
-                        return false;
-                    }
-                    return true;
-                });
-            }
-
-            function slideTo(target: number, done?: () => void) {
-                const from = offset.value;
-                let t = 0;
-                animate((dt) => {
-                    t = Math.min(1, t + dt / 0.25);
-                    const eased = 1 - Math.pow(1 - t, 3);
-                    offset.value = from + (target - from) * eased;
-                    if (t >= 1) {
-                        done?.();
-                        return false;
-                    }
-                    return true;
-                });
-            }
-
-            function close() {
-                slideTo(start?.height ?? window.innerHeight, () => {
-                    open.value = false;
-                });
-            }
-
-            function reopen() {
-                offset.value = window.innerHeight;
-                open.value = true;
-                slideTo(0);
-            }
-
-            function pointerdown(event: PointerEvent) {
-                cancelAnimationFrame(frame);
-                // Measure once at the start of the drag
-                start = { y: event.clientY, offset: offset.value, height: (event.currentTarget as HTMLElement).closest('[role=dialog]')!.getBoundingClientRect().height, dragging: false };
-                last = { y: event.clientY, time: event.timeStamp, velocity: 0 };
-            }
-
-            function pointermove(event: PointerEvent) {
-                if (!start) {
-                    return;
-                }
-                if (!start.dragging) {
-                    // Small movements stay a click, so the checkboxes keep working
-                    if (Math.abs(event.clientY - start.y) < 5) {
-                        return;
-                    }
-                    start.dragging = true;
-                    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-                }
-                const delta = start.offset + event.clientY - start.y;
-                // Resistance when pulled up past the top
-                offset.value = delta >= 0 ? delta : -12 * Math.sqrt(-delta);
-                const dt = event.timeStamp - last.time;
-                if (dt > 0) {
-                    last = { y: event.clientY, time: event.timeStamp, velocity: (event.clientY - last.y) / dt * 1000 };
-                }
-            }
-
-            function pointerup(event: PointerEvent) {
-                if (!start?.dragging) {
-                    start = null;
-                    return;
-                }
-                if (event.timeStamp - last.time > 100) {
-                    // The finger stood still before it let go
-                    last.velocity = 0;
-                }
-                if (offset.value > start.height / 3 || last.velocity > 800) {
-                    close();
-                } else {
-                    springBack(last.velocity);
-                }
-                start = null;
-            }
-
-            onBeforeUnmount(() => cancelAnimationFrame(frame));
-
-            return { offset, open, groups: shortGroups, close, reopen, pointerdown, pointermove, pointerup };
+            // Apps provide the surface in VueGlobalHelper.setup
+            provide('navigation_bottomSheetSurface', STBottomSheet);
+            return { root: new ComponentWithProperties(PresentingView) };
         },
-        template: `
-            <STBottomSheet v-if="open" :offset="offset" label="Leeftijdsgroep" @close="close">
-                <div style="touch-action: none; user-select: none; cursor: grab" @pointerdown="pointerdown" @pointermove="pointermove" @pointerup="pointerup" @pointercancel="pointerup">
-                    <FilterContent :groups="groups" />
-                </div>
-            </STBottomSheet>
-            <button v-else class="button primary" type="button" style="position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%)" @click="reopen">
-                Open de sheet opnieuw
-            </button>`,
+        template: '<ModalStackComponent :root="root" />',
     }),
 };

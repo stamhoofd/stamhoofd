@@ -1,0 +1,413 @@
+import '@stamhoofd/scss/components/icons.scss';
+import 'virtual:vite-svg-2-webfont.css';
+import { expect, test, vi } from 'vitest';
+import { render } from 'vitest-browser-vue';
+import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
+import STMenu from './STMenu.vue';
+import STMenuField from './STMenuField.vue';
+import STMenuItem from './STMenuItem.vue';
+import STMenuSearch from './STMenuSearch.vue';
+import STMenuSection from './STMenuSection.vue';
+
+/**
+ * Renders the menu and returns which element the menu focused while mounting. The test renderer moves the focus away
+ * after mounting, so the test focuses that element again, like it stays focused in the apps.
+ */
+async function renderFocused(component: Parameters<typeof render>[0], options?: Parameters<typeof render>[1]) {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    const screen = render(component, options);
+    const focused = focus.mock.contexts.at(-1) as HTMLElement | undefined;
+    focus.mockRestore();
+    focused?.focus();
+    await settle();
+    return { screen, focused };
+}
+
+const groups = ['Kapoenen', 'Welpen', 'Jonggivers', 'Givers'];
+
+/** Waits until the menu has selected its first item. */
+async function settle() {
+    await nextTick();
+    await nextTick();
+}
+
+/** Presses a key in the focused element. Returns false when the menu handled it (prevented the default). */
+async function press(key: string) {
+    const handled = !document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    await settle();
+    return handled;
+}
+
+function selectedLabel(container: HTMLElement) {
+    return container.querySelector('[role=option][aria-selected=true] .label')?.textContent ?? null;
+}
+
+async function renderSearchMenu(options: { disabled?: string } = {}) {
+    const clicks: string[] = [];
+    const query = ref('');
+    const { screen, focused } = await renderFocused(defineComponent({
+        setup: () => () => h(STMenu, null, {
+            prefix: () => h(STMenuSearch, { 'modelValue': query.value, 'onUpdate:modelValue': (value: string) => { query.value = value; } }),
+            default: () => groups
+                .filter(name => name.toLowerCase().includes(query.value.toLowerCase()))
+                .map(name => h(STMenuItem, { key: name, label: name, highlight: query.value, disabled: name === options.disabled, onClick: () => clicks.push(name) })),
+        }),
+    }));
+    return { screen, focused, clicks, query };
+}
+
+async function renderOperatorMenu() {
+    const checked = ref('gt');
+    const onSubmit = vi.fn();
+    const operators = [['eq', 'Gelijk aan'], ['gt', 'Groter dan'], ['lt', 'Kleiner dan'], ['empty', 'Is leeg']];
+    const value = ref('7');
+    const { screen, focused } = await renderFocused(defineComponent({
+        setup: () => () => h(STMenu, { title: 'Leeftijd', submitLabel: 'Toepassen', onSubmit }, {
+            // "Is leeg" needs no value, so the field disappears
+            prefix: checked.value === 'empty' ? undefined : () => h(STMenuField, { 'label': 'Leeftijd', 'modelValue': value.value, 'onUpdate:modelValue': (v: string) => { value.value = v; } }),
+            default: () => operators.map(([id, label]) => h(STMenuItem, { key: id, label, check: 'checkmark', checked: checked.value === id, onClick: () => { checked.value = id; } })),
+        }),
+    }), { global: { provide: { reactive_navigation_can_pop: true, reactive_navigation_pop: () => {} } } });
+    return { screen, focused, checked, onSubmit, input: screen.container.querySelector('input')! };
+}
+
+test('keeps the focus in the search field and selects the first item', async () => {
+    const { screen, focused } = await renderSearchMenu();
+    const input = screen.container.querySelector('input')!;
+
+    expect(focused).toBe(input);
+    expect(selectedLabel(screen.container)).toBe('Kapoenen');
+    const selected = screen.container.querySelector('[aria-selected=true]')!;
+    expect(input.getAttribute('aria-activedescendant')).toBe(selected.id);
+    expect(input.getAttribute('aria-controls')).toBe(screen.container.querySelector('[role=listbox]')!.id);
+});
+
+test('moves the selection with the arrow keys and stops at the ends', async () => {
+    const { screen } = await renderSearchMenu();
+
+    expect(await press('ArrowDown')).toBe(true);
+    expect(selectedLabel(screen.container)).toBe('Welpen');
+    await press('ArrowDown');
+    await press('ArrowDown');
+    await press('ArrowDown');
+    expect(selectedLabel(screen.container)).toBe('Givers');
+
+    await press('ArrowUp');
+    expect(selectedLabel(screen.container)).toBe('Jonggivers');
+    await press('ArrowUp');
+    await press('ArrowUp');
+    await press('ArrowUp');
+    expect(selectedLabel(screen.container)).toBe('Kapoenen');
+    expect(document.activeElement?.tagName).toBe('INPUT');
+});
+
+test('skips disabled items', async () => {
+    const { screen } = await renderSearchMenu({ disabled: 'Welpen' });
+
+    await press('ArrowDown');
+    expect(selectedLabel(screen.container)).toBe('Jonggivers');
+});
+
+test('clicks the selected item with Enter, and with space when the search field is empty', async () => {
+    const { clicks, query } = await renderSearchMenu();
+
+    await press('ArrowDown');
+    expect(await press('Enter')).toBe(true);
+    expect(clicks).toEqual(['Welpen']);
+
+    expect(await press(' ')).toBe(true);
+    expect(clicks).toEqual(['Welpen', 'Welpen']);
+
+    // A space in a search query is text
+    query.value = 'jong';
+    await settle();
+    (document.activeElement as HTMLInputElement).value = 'jong';
+    expect(await press(' ')).toBe(false);
+    expect(clicks).toEqual(['Welpen', 'Welpen']);
+});
+
+test('selects the first result again after the search query changes', async () => {
+    const { screen } = await renderSearchMenu();
+
+    await press('ArrowDown');
+    await press('ArrowDown');
+    expect(selectedLabel(screen.container)).toBe('Jonggivers');
+
+    await screen.getByTestId('menu-search').fill('gi');
+    await settle();
+    expect(selectedLabel(screen.container)).toBe('Jonggivers');
+    expect(screen.container.querySelector('[aria-selected=true] mark')?.textContent).toBe('gi');
+
+    await press('ArrowDown');
+    expect(selectedLabel(screen.container)).toBe('Givers');
+    await screen.getByTestId('menu-search').fill('giv');
+    await settle();
+    expect(selectedLabel(screen.container)).toBe('Jonggivers');
+});
+
+test('selects an item when the mouse moves over it, without taking the focus from the search field', async () => {
+    const { screen, clicks } = await renderSearchMenu();
+    const item = screen.getByRole('option', { name: 'Jonggivers' });
+
+    await item.hover();
+    expect(selectedLabel(screen.container)).toBe('Jonggivers');
+    await item.click();
+    expect(clicks).toEqual(['Jonggivers']);
+    expect(document.activeElement?.tagName).toBe('INPUT');
+});
+
+test('shows a message when there are no items', async () => {
+    const { screen } = await renderSearchMenu();
+
+    await screen.getByTestId('menu-search').fill('lidnummer');
+    await settle();
+    expect(screen.container.querySelectorAll('[role=option]')).toHaveLength(0);
+    expect(screen.container.querySelector('.empty')?.textContent?.trim()).toBe('Geen resultaten');
+});
+
+test('starts in the field above the operators, without a selected operator', async () => {
+    const { screen, focused, input } = await renderOperatorMenu();
+
+    expect(focused).toBe(input);
+    expect(selectedLabel(screen.container)).toBeNull();
+});
+
+test('leaves the field with arrow down and returns to it with arrow up from the first operator', async () => {
+    const { screen, input } = await renderOperatorMenu();
+
+    expect(await press('ArrowDown')).toBe(true);
+    expect(selectedLabel(screen.container)).toBe('Gelijk aan');
+    expect(document.activeElement?.getAttribute('role')).toBe('listbox');
+    expect(document.activeElement?.getAttribute('aria-activedescendant')).toBe(screen.container.querySelector('[aria-selected=true]')!.id);
+
+    await press('ArrowDown');
+    expect(selectedLabel(screen.container)).toBe('Groter dan');
+    await press('ArrowUp');
+    expect(selectedLabel(screen.container)).toBe('Gelijk aan');
+
+    await press('ArrowUp');
+    expect(document.activeElement).toBe(input);
+    expect(selectedLabel(screen.container)).toBeNull();
+});
+
+test('submits with Enter in the field', async () => {
+    const { onSubmit } = await renderOperatorMenu();
+
+    expect(await press('Enter')).toBe(true);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+});
+
+test('checks an operator with Enter and submits with Enter on the checked operator', async () => {
+    const { checked, onSubmit } = await renderOperatorMenu();
+
+    await press('ArrowDown');
+    await press('Enter');
+    expect(checked.value).toBe('eq');
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await press('Enter');
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(checked.value).toBe('eq');
+});
+
+test('checks an operator with a click and submits with a click on the checked operator', async () => {
+    const { screen, checked, onSubmit } = await renderOperatorMenu();
+
+    (screen.getByRole('option', { name: 'Gelijk aan' }).element() as HTMLElement).click();
+    await settle();
+    expect(checked.value).toBe('eq');
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    (screen.getByRole('option', { name: 'Gelijk aan' }).element() as HTMLElement).click();
+    await settle();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(checked.value).toBe('eq');
+});
+
+test('submits with the button below the list', async () => {
+    const { screen, onSubmit } = await renderOperatorMenu();
+
+    await screen.getByRole('button', { name: 'Toepassen' }).click();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+});
+
+test('names the list after the title and groups items in sections', async () => {
+    const screen = render(defineComponent({
+        setup: () => () => h(STMenu, { title: 'Filters', icon: 'filter' }, () => [
+            h(STMenuSection, null, () => h(STMenuItem, { label: 'Leeftijd' })),
+            h(STMenuSection, { title: 'Geavanceerd' }, () => h(STMenuItem, { label: 'Filtergroep' })),
+        ]),
+    }));
+    await settle();
+
+    expect(screen.getByRole('listbox', { name: 'Filters' }).query()).not.toBeNull();
+    expect(screen.getByRole('group', { name: 'Geavanceerd' }).query()).not.toBeNull();
+    expect(screen.container.querySelector('.header .icon.filter')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Terug' }).query()).toBeNull();
+});
+
+test('shows a back arrow instead of the icon when there is a view to go back to', async () => {
+    const pop = vi.fn();
+    const screen = render(STMenu, {
+        props: { title: 'Leeftijdsgroep', icon: 'group' },
+        global: { provide: { reactive_navigation_can_pop: true, reactive_navigation_pop: pop } },
+    });
+
+    expect(screen.container.querySelector('.header .icon.group')).toBeNull();
+    await screen.getByRole('button', { name: 'Terug' }).click();
+    expect(pop).toHaveBeenCalledTimes(1);
+    await screen.unmount();
+
+    const withoutPop = render(STMenu, {
+        props: { title: 'Leeftijdsgroep', icon: 'group', disablePop: true },
+        global: { provide: { reactive_navigation_can_pop: true, reactive_navigation_pop: pop } },
+    });
+    expect(withoutPop.getByRole('button', { name: 'Terug' }).query()).toBeNull();
+    expect(withoutPop.container.querySelector('.header .icon.group')).not.toBeNull();
+});
+
+test('leaves Enter and space on the back arrow and the button to those buttons', async () => {
+    const { screen, checked, onSubmit } = await renderOperatorMenu();
+
+    await press('ArrowDown');
+    expect(selectedLabel(screen.container)).toBe('Gelijk aan');
+
+    screen.getByRole('button', { name: 'Terug' }).element().focus();
+    expect(await press('Enter')).toBe(false);
+    expect(await press(' ')).toBe(false);
+    expect(checked.value).toBe('gt');
+
+    screen.getByRole('button', { name: 'Toepassen' }).element().focus();
+    expect(await press('Enter')).toBe(false);
+    expect(checked.value).toBe('gt');
+    expect(onSubmit).not.toHaveBeenCalled();
+});
+
+test('moves the focus to the list and selects the first operator when the focused field disappears', async () => {
+    const { screen, checked } = await renderOperatorMenu();
+
+    // A click on an item keeps the focus where it was
+    (screen.getByRole('option', { name: 'Is leeg' }).element() as HTMLElement).click();
+    await settle();
+    expect(checked.value).toBe('empty');
+    expect(screen.container.querySelector('input')).toBeNull();
+    expect(document.activeElement?.getAttribute('role')).toBe('listbox');
+    expect(selectedLabel(screen.container)).toBe('Gelijk aan');
+
+    await press('ArrowDown');
+    expect(selectedLabel(screen.container)).toBe('Groter dan');
+});
+
+test('selects another item when the selected item becomes disabled', async () => {
+    const disabled = ref(false);
+    const { screen } = await renderFocused(defineComponent({
+        setup: () => () => h(STMenu, { label: 'Leeftijdsgroepen' }, {
+            prefix: () => h(STMenuSearch),
+            default: () => groups.map(name => h(STMenuItem, { key: name, label: name, disabled: name === 'Kapoenen' && disabled.value })),
+        }),
+    }));
+    expect(selectedLabel(screen.container)).toBe('Kapoenen');
+
+    disabled.value = true;
+    await settle();
+    await settle();
+    expect(selectedLabel(screen.container)).toBe('Welpen');
+});
+
+test('names the list with the label when there is no title, and only shows the empty message with a search field', async () => {
+    const screen = render(STMenu, { props: { label: 'Filters' } });
+    await settle();
+
+    expect(screen.container.querySelector('[role=listbox]')?.getAttribute('aria-label')).toBe('Filters');
+    expect(screen.container.querySelector('.empty')).toBeNull();
+});
+
+test('uses Zoeken as the default placeholder of the search field', async () => {
+    const { screen } = await renderSearchMenu();
+    const input = screen.container.querySelector('input')!;
+
+    expect(input.placeholder).toBe('Zoeken');
+    expect(input.getAttribute('aria-label')).toBe('Zoeken');
+});
+
+test('uses a custom input in the field slot as the first position of the list', async () => {
+    const onSubmit = vi.fn();
+    const { screen, focused } = await renderFocused(defineComponent({
+        setup: () => () => h(STMenu, { title: 'Geboortedatum', onSubmit }, {
+            prefix: () => h(STMenuField, null, () => h('input', { 'class': 'custom', 'aria-label': 'Datum' })),
+            default: () => [h(STMenuItem, { label: 'Na', check: 'checkmark', checked: true })],
+        }),
+    }));
+    const input = screen.container.querySelector('input.custom');
+
+    expect(focused).toBe(input);
+    await press('ArrowDown');
+    expect(selectedLabel(screen.container)).toBe('Na');
+    await press('ArrowUp');
+    expect(document.activeElement).toBe(input);
+    await press('Enter');
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+});
+
+test('focuses the search field again when the view shows again', async () => {
+    const shown = ref(true);
+    const Menu = defineComponent({
+        name: 'ExampleMenu',
+        setup: () => () => h(STMenu, { label: 'Leeftijdsgroepen' }, {
+            prefix: () => h(STMenuSearch),
+            default: () => groups.map(name => h(STMenuItem, { key: name, label: name })),
+        }),
+    });
+    const screen = render(defineComponent({
+        setup: () => () => h(KeepAlive, null, shown.value ? h(Menu) : h('button', { type: 'button' }, 'Andere view')),
+    }));
+    await settle();
+
+    shown.value = false;
+    await settle();
+    screen.getByRole('button', { name: 'Andere view' }).element().focus();
+
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    shown.value = true;
+    await settle();
+    expect(focus.mock.contexts.at(-1)).toBe(screen.container.querySelector('input'));
+    focus.mockRestore();
+});
+
+test('focuses the list when the menu has no search or input field, so the keys work right away', async () => {
+    const checked = ref('empty');
+    const onSubmit = vi.fn();
+    const { screen, focused } = await renderFocused(defineComponent({
+        setup: () => () => h(STMenu, { title: 'Naam', onSubmit }, () => [
+            h(STMenuItem, { label: 'Bevat', check: 'checkmark', checked: checked.value === 'contains', onClick: () => { checked.value = 'contains'; } }),
+            h(STMenuItem, { label: 'Is leeg', check: 'checkmark', checked: checked.value === 'empty', onClick: () => { checked.value = 'empty'; } }),
+        ]),
+    }));
+
+    expect(focused).toBe(screen.container.querySelector('[role=listbox]'));
+    expect(selectedLabel(screen.container)).toBe('Bevat');
+    await press('ArrowDown');
+    expect(selectedLabel(screen.container)).toBe('Is leeg');
+    await press('Enter');
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+});
+
+test('toggles a checkbox item with space while the list has the focus, and only clicks a checked checkmark item with space', async () => {
+    const clicks: string[] = [];
+    const onSubmit = vi.fn();
+    const { screen } = await renderFocused(defineComponent({
+        setup: () => () => h(STMenu, { title: 'Leeftijdsgroep', onSubmit }, () => [
+            h(STMenuItem, { label: 'Kapoenen', check: 'checkbox', checked: false, onClick: () => clicks.push('Kapoenen') }),
+            h(STMenuItem, { label: 'Groter dan', check: 'checkmark', checked: true, onClick: () => clicks.push('Groter dan') }),
+        ]),
+    }));
+
+    expect(document.activeElement).toBe(screen.container.querySelector('[role=listbox]'));
+    expect(await press(' ')).toBe(true);
+    expect(clicks).toEqual(['Kapoenen']);
+
+    await press('ArrowDown');
+    await press(' ');
+    expect(clicks).toEqual(['Kapoenen', 'Groter dan']);
+    expect(onSubmit).not.toHaveBeenCalled();
+});
