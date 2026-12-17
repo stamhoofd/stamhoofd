@@ -24,10 +24,9 @@ test('keeps selection, range, context and row activation separate', async () => 
         slots: { default: 'Lotte' },
     });
     const checkbox = screen.getByRole('checkbox', { name: 'Selecteer rij' });
-    const input = checkbox.element();
-    expect(input.getBoundingClientRect()).toMatchObject({ width: 24, height: 24 });
-    expect(input.nextElementSibling!.firstElementChild!.getBoundingClientRect()).toMatchObject({ width: 16, height: 16 });
-    await checkbox.click({ position: { x: 1, y: 12 } });
+    const target = screen.container.querySelector('label[for]')!;
+    expect(target.getBoundingClientRect()).toMatchObject({ width: 24, height: 24 });
+    await screen.getByRole('article').click({ position: { x: 7, y: 23 } });
     checkbox.element().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
     expect(onRange).toHaveBeenCalledOnce();
     expect(change).toHaveBeenCalledExactlyOnceWith(true);

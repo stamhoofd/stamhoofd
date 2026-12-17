@@ -5,7 +5,8 @@
         @contextmenu="$emit('contextmenu', $event)"
     >
         <div class="selection" @click="onSelectionClick">
-            <STCheckbox v-model="selected" size="small" :aria-label="selectionLabel" />
+            <label :for="checkboxId" />
+            <STCheckbox :id="checkboxId" v-model="selected" size="small" :aria-label="selectionLabel" />
         </div>
         <div class="content">
             <slot />
@@ -16,6 +17,9 @@
 
 <script setup lang="ts">
 import STCheckbox from '#inputs/STCheckbox.vue';
+import { useId } from 'vue';
+
+const checkboxId = useId();
 
 defineProps<{
     /** Accessible name of the row action, independent of selection. */
@@ -68,16 +72,16 @@ function onSelectionClick(event: MouseEvent) {
     }
 
     .selection {
+        position: relative;
         margin: -2px 0 -4px -4px;
         align-self: start;
         width: fit-content;
         padding: 4px;
 
-        :deep(input[type='checkbox']) {
-            top: -4px;
-            left: -4px;
-            width: 24px;
-            height: 24px;
+        > label {
+            position: absolute;
+            inset: 0;
+            cursor: pointer;
         }
     }
 
