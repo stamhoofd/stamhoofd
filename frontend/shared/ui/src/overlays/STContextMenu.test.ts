@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
 import STContextMenu from './STContextMenu.vue';
@@ -35,6 +35,7 @@ test('opens, navigates, selects and dismisses without selecting again', async ()
 test.each([true, false])('places a context menu near the viewport edge with native support %s', async (native) => {
     const menu = ref<InstanceType<typeof STContextMenu>>();
     const onClose = vi.fn();
+    const onSelect = vi.fn();
     const screen = render(() => h('div', [
         h('button', {
             onContextmenu: (event: MouseEvent) => {
@@ -47,6 +48,7 @@ test.each([true, false])('places a context menu near the viewport edge with nati
             label: 'Acties',
             actions: Array.from({ length: 10 }, (_, index) => ({ id: String(index), label: 'Bekijken ' + index, icon: 'eye' })),
             onClose,
+            onSelect,
         }),
     ]));
     const panel = menu.value!.$el as HTMLElement;
@@ -74,5 +76,19 @@ test.each([true, false])('places a context menu near the viewport edge with nati
     expect(panel.getBoundingClientRect().width).toBe(0);
     trigger.dispatchEvent(event);
     expect(panel.scrollTop).toBe(0);
-    await userEvent.keyboard('{Escape}');
+    onClose.mockClear();
+    await userEvent.keyboard('{Enter}');
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('0');
+    expect(onSelect).toHaveBeenCalledBefore(onClose);
+    expect(document.activeElement).toBe(trigger);
+
+    const { innerWidth, innerHeight } = window;
+    try {
+        trigger.dispatchEvent(new MouseEvent('contextmenu', { clientX: innerWidth - 10, clientY: 20 }));
+        expect(panel.hidden).toBe(false);
+        await page.viewport(innerWidth - 100, innerHeight);
+        await expect.poll(() => panel.hidden).toBe(true);
+    } finally {
+        await page.viewport(innerWidth, innerHeight);
+    }
 });

@@ -4,7 +4,7 @@
         class="st-context-menu"
         popover="auto"
         hidden
-        @keydown.esc.prevent="escape"
+        @keydown.esc.prevent="closeAndRestoreFocus"
         role="group"
         :aria-label="label"
         @beforetoggle="onToggle"
@@ -42,7 +42,7 @@ const menu = useTemplateRef<HTMLDivElement>('menu');
 
 let previousFocus: HTMLElement | null = null;
 
-function escape() {
+function closeAndRestoreFocus() {
     const target = previousFocus;
     close();
     if (target?.isConnected) {
@@ -57,6 +57,7 @@ function outside(event: PointerEvent) {
 }
 
 function cleanup() {
+    window.removeEventListener('resize', closeAndRestoreFocus);
     document.removeEventListener('pointerdown', outside, true);
 }
 
@@ -96,8 +97,13 @@ function move(step: number) {
 }
 
 function select(id: string) {
-    close();
+    const focused = document.activeElement;
     emit('select', id);
+    if (focused === document.activeElement) {
+        closeAndRestoreFocus();
+    } else {
+        close();
+    }
 }
 
 /** Open below a trigger or at a context click, inside the viewport. */
@@ -111,6 +117,7 @@ function open(event: MouseEvent) {
     if (panel.hidden) {
         previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
+    window.addEventListener('resize', closeAndRestoreFocus);
     panel.hidden = false;
     if (typeof panel.showPopover === 'function') {
         panel.showPopover();
