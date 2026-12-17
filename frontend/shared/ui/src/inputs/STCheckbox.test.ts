@@ -36,7 +36,7 @@ test('restores a mixed selection when the parent refuses a change', async () => 
     expect(input.indeterminate).toBe(true);
 });
 
-test.each([{ disabled: true }, { manual: true }])('prevents direct activation with %o', (props) => {
+test.each([{ disabled: true, manual: false }, { disabled: false, manual: true }])('prevents direct activation with %o', (props) => {
     const screen = render(STCheckbox, { props });
     const input = screen.getByRole('checkbox', { name: 'Selecteer' }).element() as HTMLInputElement;
     input.click();
@@ -53,4 +53,25 @@ test('preserves line markup, custom test ids and modified clicks', () => {
         input.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, [modifier]: true }));
         expect(input.checked).toBe(false);
     }
+});
+
+test('keeps the accessible names of enclosing list labels', async () => {
+    const screen = render(() => h('div', ['Naam', 'E-mailadres'].map(text =>
+        h('label', [h(STCheckbox), h('span', text)]),
+    )));
+    await nextTick();
+    expect(screen.getByRole('checkbox', { name: 'Naam' }).query()).not.toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'E-mailadres' }).query()).not.toBeNull();
+});
+
+test('leaves keyboard interaction to the owning button for selection indicators', async () => {
+    const screen = render(() => h('div', [
+        h('button', [h(STCheckbox, { onlyLine: true }), 'Sorteren']),
+        h(STCheckbox, { ariaLabel: 'Selecteer rij' }),
+    ]));
+    const button = screen.container.querySelector('button')!;
+    button.focus();
+    await userEvent.keyboard('[Tab]');
+    expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'Selecteer rij' }).element());
+    expect(screen.getByRole('checkbox').all()).toHaveLength(1);
 });

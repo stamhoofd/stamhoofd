@@ -1,13 +1,13 @@
 <template>
     <div>
-        <label :class="{'checkbox': !onlyLine, 'checkbox-line': onlyLine, manual, 'with-text': hasDefaultSlot }" :data-testid="dataTestid" @click="handleClick">
+        <label ref="label" :class="{'checkbox': !onlyLine, 'checkbox-line': onlyLine, manual, 'with-text': hasDefaultSlot }" :data-testid="dataTestid" @click="handleClick">
             <input
                 type="checkbox"
                 :checked="model"
                 :disabled="disabled"
                 :tabindex="manual ? -1 : undefined"
                 :indeterminate.prop="indeterminate"
-                :aria-label="ariaLabel || (hasDefaultSlot ? undefined : name || defaultLabel)"
+                :aria-label="ariaLabel || (hasDefaultSlot || hasOuterLabel ? undefined : name || defaultLabel)"
                 @change="handleChange"
             >
             <div>
@@ -30,7 +30,7 @@
 
 <script lang="ts" setup>
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { computed, nextTick } from 'vue';
+import { computed, nextTick, useTemplateRef } from 'vue';
 
 const $t = useTranslate();
 const defaultLabel = $t('%jc');
@@ -62,6 +62,8 @@ const slots = defineSlots<{
     /** Visible label next to the check mark. */
     default?(): unknown;
 }>();
+const label = useTemplateRef<HTMLLabelElement>('label');
+const hasOuterLabel = computed(() => !!label.value?.parentElement?.closest('label'));
 const hasDefaultSlot = computed(() => !!slots.default);
 
 async function handleChange(event: Event) {
@@ -109,6 +111,14 @@ function handleClick(e: MouseEvent) {
         }
     }
 
+    // In menu buttons the check mark is only a selection indicator.
+    button .checkbox > input,
+    button .checkbox-line > input {
+        display: none;
+    }
+
+    button .checkbox,
+    button .checkbox-line,
     .checkbox-line.manual,
     .checkbox.manual {
         pointer-events: none;

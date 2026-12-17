@@ -23,7 +23,7 @@ export const Default: Story = {
 export const States: Story = {
     render: () => ({
         components: { STCheckbox },
-        setup: () => ({ email: ref(false), phone: ref(true), row: ref(false), line: ref(true) }),
+        setup: () => ({ email: ref(false), phone: ref(true), row: ref(false), line: ref(true), manual: ref(false) }),
         template: `
             <STCheckbox
                 :model-value="email && phone"
@@ -35,6 +35,8 @@ export const States: Story = {
             <STCheckbox disabled :model-value="true">Naam</STCheckbox>
             <STCheckbox disabled>Geboortedatum</STCheckbox>
             <STCheckbox v-model="line" only-line>Enkel een vinkje</STCheckbox>
-            <STCheckbox v-model="row" aria-label="Selecteer rij" />`,
+            <STCheckbox v-model="row" aria-label="Selecteer rij" />
+            <STCheckbox v-model="manual">Toon ook de contactgegevens van alle ouders en voogden in deze lijst</STCheckbox>
+            <STCheckbox manual :model-value="manual">Volgt de keuze hierboven</STCheckbox>`,
     }),
 };
