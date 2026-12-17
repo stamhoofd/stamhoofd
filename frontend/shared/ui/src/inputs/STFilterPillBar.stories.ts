@@ -1,9 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
-import { kapoenen, welpen } from '../../tests/sampleImages.ts';
+import { givers, jins, kapoenen, welpen } from '../../tests/sampleImages.ts';
 import STFilterButton from '../actions/STFilterButton.vue';
 import type { IconVariant } from '../typography/IconVariant.ts';
 import STIcon from '../typography/STIcon.vue';
+import STListItemDetail from '../typography/STListItemDetail.vue';
+import STTag from '../typography/STTag.vue';
 import STThumbnail from '../typography/STThumbnail.vue';
 import STThumbnailStack from '../typography/STThumbnailStack.vue';
 import type { FilterPillCondition } from './FilterPill.ts';
@@ -29,6 +31,8 @@ const meta = {
                     '    <STFilterPill v-for="pill in pills" :key="pill.id" v-bind="pill" @click="(segment, event) => edit(pill, segment, event)" @remove="remove(pill)" />',
                     '</STFilterPillBar>',
                     '```',
+                    '',
+                    'Met `readonly` toont de balk enkel de pills, zonder + en **Wissen**: voor de voorwaarden in een lijst, met kleine [STFilterPill](/docs/inputs-stfilterpill--docs)s die je enkel leest. Grijze tekst ertussen is een [STListItemDetail](/docs/typography-stlistitemdetail--docs), een label een [STTag](/docs/typography-sttag--docs).',
                 ].join('\n'),
             },
         },
@@ -141,6 +145,32 @@ export const BelowSearchBar: Story = {
                         <template #value-prefix><STThumbnail :src="welpen" size="small" /></template>
                     </STFilterPill>
                     <STFilterPill icon="history" name="Leeftijd" operator="≥" value="7" />
+                </STFilterPillBar>
+            </div>`,
+    }),
+};
+
+export const Readonly: Story = {
+    name: 'Read-only (lists)',
+    render: () => ({
+        components: { STFilterPillBar, STFilterPill, STListItemDetail, STTag, STThumbnail, STThumbnailStack },
+        setup: () => ({ givers, jins }),
+        template: `
+            <div style="max-width: 420px">
+                <STFilterPillBar readonly>
+                    <STListItemDetail label="Gevraagd als" />
+                    <STFilterPill size="small" readonly icon="history" name="Leeftijd" operator="≥" value="18" />
+                    <STFilterPill size="small" readonly icon="group" name="Leeftijdsgroep" operator="is" value="Givers, Jins">
+                        <template #value-prefix>
+                            <STThumbnailStack size="small">
+                                <STThumbnail :src="givers" />
+                                <STThumbnail :src="jins" />
+                            </STThumbnailStack>
+                        </template>
+                    </STFilterPill>
+                    <STListItemDetail label="· verplicht als" />
+                    <STFilterPill size="small" readonly icon="check-box" name-prefix="Medische fiche" name="Allergieën" operator="is" value="Aangevinkt" />
+                    <STTag icon="help" label="Optioneel" />
                 </STFilterPillBar>
             </div>`,
     }),
