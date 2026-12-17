@@ -66,6 +66,9 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `inputs/STCheckbox.vue`                      | `Checkbox` remains a legacy wrapper in `@stamhoofd/components`                                |
 | `inputs/STInput.vue`                         | `<input class="input">` for text; numbers use `inputmode`, `variant="borderless"` in menus    |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                     |
+| `inputs/STDropdown.vue`                      | `Dropdown`, moved from `@stamhoofd/components`                                                |
+| `inputs/STCheckboxListItem.vue`              | `STListItem` with an `STCheckbox`, title, description, content when checked and a footer      |
+| `inputs/STCheckboxListItemDropdown.vue`      | `STCheckboxListItem` with an `STDropdown` that moves below the text on phones                 |
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                      |
 | `actions/STButton.vue`                       | `.button` with `primary`, `secundary`, `destructive`, `secundary overlay`, `text` or `icon`   |
 | `feedback/STSpinner.vue`                     | `Spinner`, moved from `@stamhoofd/components`                                                 |

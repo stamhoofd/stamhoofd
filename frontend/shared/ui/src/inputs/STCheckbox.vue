@@ -1,7 +1,8 @@
 <template>
     <div>
-        <label ref="label" :class="{'checkbox': !onlyLine, 'checkbox-line': onlyLine, manual, 'with-text': !!$slots.default }" :data-testid="dataTestid" @click="handleClick">
+        <label ref="label" :class="{'checkbox': !onlyLine, 'checkbox-line': onlyLine, manual, 'with-text': !!$slots.default }" :data-size="size" :data-testid="dataTestid" @click="handleClick">
             <input
+                :id="id"
                 type="checkbox"
                 :checked="model"
                 :disabled="disabled"
@@ -177,5 +178,20 @@ function handleClick(e: MouseEvent) {
     .checkbox-line.manual,
     .checkbox.manual {
         pointer-events: none;
+    }
+
+    // The 18 px size comes from @stamhoofd/scss/components/checkbox.scss
+    .checkbox[data-size='small'] {
+        > input {
+            width: 16px;
+            height: 16px;
+        }
+
+        > div > div:first-child {
+            width: 16px;
+            height: 16px;
+            flex-basis: 16px;
+            border-radius: 4px;
+        }
     }
 </style>
