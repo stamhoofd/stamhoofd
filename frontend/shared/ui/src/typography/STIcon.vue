@@ -22,6 +22,8 @@ defineProps<{
 
 <style scoped>
 .st-icon.icon {
+    display: inline-flex;
+    flex: none;
     width: 1em;
     height: 1em;
     font-size: 24px;

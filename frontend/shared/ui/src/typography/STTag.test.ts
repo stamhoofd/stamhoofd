@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import STTag from './STTag.vue';
 
@@ -12,9 +13,42 @@ test('keeps the full label and hides the decorative icon from assistive technolo
     expect(container.querySelector('[data-variant]')).toBeNull();
 });
 
-test('applies the requested color only to the icon', () => {
-    const { container } = render(STTag, { props: { icon: 'clock', variant: 'secondary', label: 'In behandeling' } });
+test('emphasizes only the icon when a variant is set', async () => {
+    const props: InstanceType<typeof STTag>['$props'] = { icon: 'clock', label: 'In behandeling' };
+    const screen = render(STTag, { props });
+    const icon = screen.container.querySelector('.icon.clock')!;
+    const text = screen.container.querySelector('.text')!;
+    const iconColor = getComputedStyle(icon).color;
+    const textColor = getComputedStyle(text).color;
 
-    expect(container.querySelectorAll('[data-variant]')).toHaveLength(1);
-    expect(container.querySelector('.icon.clock[data-variant="secondary"]')).not.toBeNull();
+    await screen.rerender({ ...props, variant: 'secondary' });
+
+    expect(getComputedStyle(icon).color).not.toBe(iconColor);
+    expect(getComputedStyle(text).color).toBe(textColor);
+    expect(textColor).toMatch(/^rgb\(/);
+});
+
+test.each([[1280, 280], [390, 200]])('truncates the text without shrinking the icon at %i px', async (width, cap) => {
+    const { innerWidth, innerHeight } = window;
+    try {
+        await page.viewport(width, 800);
+        const { container } = render(STTag, { props: {
+            icon: 'location',
+            label: 'Afhalen aan de hoofdingang van het ontmoetingscentrum',
+        } });
+        const tag = container.querySelector('.st-tag')!;
+        const text = tag.querySelector('.text')!;
+        const icon = tag.querySelector('.icon')!;
+
+        expect(tag.getBoundingClientRect().width).toBe(cap);
+        expect(tag.getBoundingClientRect().height).toBe(24);
+        expect(icon.getBoundingClientRect().width).toBe(14);
+        expect(getComputedStyle(text).fontSize).toBe('12px');
+        expect(text.scrollWidth).toBeGreaterThan(text.clientWidth);
+        expect(getComputedStyle(text).textOverflow).toBe('ellipsis');
+        expect(getComputedStyle(text).overflow).toBe('hidden');
+    }
+    finally {
+        await page.viewport(innerWidth, innerHeight);
+    }
 });
