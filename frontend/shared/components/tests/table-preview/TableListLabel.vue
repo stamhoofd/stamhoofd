@@ -6,7 +6,7 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{ icon: string, value: string, color?: string }>();
+defineProps<{ icon: string; value: string; color?: string }>();
 </script>
 
 <style scoped lang="scss">

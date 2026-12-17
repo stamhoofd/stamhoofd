@@ -7,29 +7,47 @@
             <div class="split-inputs">
                 <STInputBox :title="$t('Groeperen op')">
                     <Dropdown v-model="settings.group" :disabled="settings.layout === 'columns'">
-                        <option value="">{{ $t('Geen') }}</option>
-                        <option value="status">{{ $t('Status') }}</option>
-                        <option value="place">{{ $t('Methode') }}</option>
+                        <option value="">
+                            {{ $t('Geen') }}
+                        </option>
+                        <option value="status">
+                            {{ $t('Status') }}
+                        </option>
+                        <option value="place">
+                            {{ $t('Methode') }}
+                        </option>
                     </Dropdown>
                 </STInputBox>
                 <STInputBox :title="$t('Volgorde groepen')">
                     <Dropdown v-model="settings.reverse" :disabled="!settings.group || settings.layout === 'columns'">
-                        <option :value="false">{{ settings.group === 'place' ? $t('A tot Z') : $t('Nieuw eerst') }}</option>
-                        <option :value="true">{{ settings.group === 'place' ? $t('Z tot A') : $t('Geannuleerd eerst') }}</option>
+                        <option :value="false">
+                            {{ settings.group === 'place' ? $t('A tot Z') : $t('Nieuw eerst') }}
+                        </option>
+                        <option :value="true">
+                            {{ settings.group === 'place' ? $t('Z tot A') : $t('Geannuleerd eerst') }}
+                        </option>
                     </Dropdown>
                 </STInputBox>
             </div>
             <div class="split-inputs">
                 <STInputBox :title="$t('Sorteren op')">
                     <Dropdown v-model="settings.sort">
-                        <option value="id">{{ $t('Bestelnummer') }}</option>
-                        <option value="amount">{{ $t('Totaal') }}</option>
+                        <option value="id">
+                            {{ $t('Bestelnummer') }}
+                        </option>
+                        <option value="amount">
+                            {{ $t('Totaal') }}
+                        </option>
                     </Dropdown>
                 </STInputBox>
                 <STInputBox :title="$t('Volgorde rijen')">
                     <Dropdown v-model="settings.ascending">
-                        <option :value="false">{{ settings.sort === 'id' ? $t('Nieuwste eerst') : $t('Hoogste eerst') }}</option>
-                        <option :value="true">{{ settings.sort === 'id' ? $t('Oudste eerst') : $t('Laagste eerst') }}</option>
+                        <option :value="false">
+                            {{ settings.sort === 'id' ? $t('Nieuwste eerst') : $t('Hoogste eerst') }}
+                        </option>
+                        <option :value="true">
+                            {{ settings.sort === 'id' ? $t('Oudste eerst') : $t('Laagste eerst') }}
+                        </option>
                     </Dropdown>
                 </STInputBox>
             </div>
@@ -57,5 +75,5 @@ import STNavigationBar from '#navigation/STNavigationBar.vue';
 import { automaticFields, fields } from './orders';
 import type { Settings } from './orders';
 
-defineProps<{ settings: Settings, mobile: boolean, automatic: boolean }>();
+defineProps<{ settings: Settings; mobile: boolean; automatic: boolean }>();
 </script>

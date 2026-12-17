@@ -56,6 +56,7 @@ export type PreviewOptions = {
     original?: boolean;
     automatic?: boolean;
     loading?: boolean;
+    newOnly?: boolean;
     grouped?: boolean;
     reverse?: boolean;
     neutral?: boolean;

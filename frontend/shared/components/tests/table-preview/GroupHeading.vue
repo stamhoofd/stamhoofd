@@ -11,7 +11,7 @@
 <script lang="ts" setup>
 import { Formatter } from '@stamhoofd/utility';
 
-defineProps<{ name: string, count: number | null, statusStyle?: { icon: string, color: string, iconColor: string } }>();
+defineProps<{ name: string; count: number | null; statusStyle?: { icon: string; color: string; iconColor: string } }>();
 const collapsed = defineModel<boolean>({ default: false });
 </script>
 

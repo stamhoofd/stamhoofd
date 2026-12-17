@@ -7,7 +7,10 @@
         :table-object-fetcher="fetcher"
         :filter-builders="filters"
         :all-columns="columns"
-        :default-sort-column="columns[0]"
+        :default-sort-column="columns.find(column => column.id === settings.sort) ?? columns[0]"
+        :default-sort-direction="SortItemDirection.DESC"
+        :default-filter="newOnly ? { status: { $in: [statuses[0].name] } } : null"
+        @change.capture="readColumnSelection"
     >
         <Teleport v-if="toolbar && !original" :to="toolbar">
             <div>
@@ -22,8 +25,8 @@
             <template v-for="group of groups" :key="group.name">
                 <GroupHeading v-if="group.name" v-model="collapsed[group.name]" :name="group.name" :status-style="group.style" :count="loading ? null : group.count ?? group.rows.length" />
                 <template v-if="!collapsed[group.name]">
-                    <div v-for="order of group.rows" :key="order.id" class="preview-row" :class="{selected: selected[order.id]}" @contextmenu.prevent="context($event, order)">
-                        <Checkbox v-model="selected[order.id]" class="check" />
+                    <div v-for="order of group.rows" :key="order.id" class="preview-row" :class="{selected: selected[order.id]}" @click.shift.prevent.stop="selectRange(order)" @contextmenu.prevent="context($event, order)">
+                        <Checkbox :model-value="selected[order.id]" class="check" @update:model-value="select(order, $event)" />
                         <div v-if="loading" class="skeleton">
                             <span v-for="width of [160, 220, 100]" :key="width" class="placeholder-skeleton" :style="{width: width+'px'}" />
                         </div>
@@ -45,7 +48,8 @@ import { Column } from '#tables/classes/Column.ts';
 import { useTableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
 import ModernTableView from '#tables/ModernTableView.vue';
 import { Formatter } from '@stamhoofd/utility';
-import { FilterWrapperMarker, OrderStatusHelper } from '@stamhoofd/structures';
+import type { StamhoofdFilter } from '@stamhoofd/structures';
+import { baseInMemoryFilterCompilers, compileToInMemoryFilter, createInMemoryFilterCompiler, FilterWrapperMarker, OrderStatusHelper, SortItemDirection } from '@stamhoofd/structures';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue';
 import TableDefaultListRow from './TableDefaultListRow.vue';
 import OrderListRow from './OrderListRow.vue';
@@ -106,7 +110,7 @@ async function context(event: MouseEvent, order: PreviewOrder) {
 }
 
 function selectionMenu(event: MouseEvent) {
-    if (!listing.value) {
+    if (props.original) {
         return;
     }
     event.stopImmediatePropagation();
@@ -114,7 +118,7 @@ function selectionMenu(event: MouseEvent) {
         new ContextMenuItem({
             name: $t('Alles selecteren'),
             action: () => {
-                for (const order of findOrders(fetcher.searchQuery)) {
+                for (const order of matching.value) {
                     selected.value[order.id] = true;
                 }
             },
@@ -161,6 +165,7 @@ const columns = [
         id: field.key,
         name: field.title,
         getValue: values[field.key],
+        getStyleForObject: field.key === 'status' && !props.original ? row => row.status.color : undefined,
         minimumWidth: 130,
     })),
 ];
@@ -171,22 +176,29 @@ watchEffect(() => {
 });
 const automaticColumns = computed(() => columns.filter((_, index) => !index || settings.list[availableFields[index - 1].key]));
 
-function findOrders(search = '') {
-    return (props.data ?? orders).filter(order => order.name.toLowerCase().includes(search.toLowerCase()));
+const compilers = new Map([...baseInMemoryFilterCompilers, ['status', createInMemoryFilterCompiler('status.name')] as const]);
+function findOrders(search: string | null, filter: StamhoofdFilter | null) {
+    const matches = filter ? compileToInMemoryFilter(filter, compilers) : () => true;
+    const query = search?.toLowerCase() ?? '';
+    return (props.data ?? orders)
+        .filter(order => order.name.toLowerCase().includes(query) && matches(order))
+        .sort((a, b) => (Number(a[settings.sort]) - Number(b[settings.sort])) * (settings.ascending ? 1 : -1));
 }
 const fetcher = useTableObjectFetcher<PreviewOrder>({
     fetch: async (request) => {
-        const rows = findOrders(request.search ?? '');
+        const rows = findOrders(request.search, request.filter);
         if (!props.counts || !rows.length) {
             return { results: rows };
         }
         // The large, collapsed groups only need the first page in the underlying table.
         return { results: Array.from({ length: request.limit }, (_, index) => ({ ...rows[index % rows.length], id: String(index) })) };
     },
-    fetchCount: async request => props.counts?.reduce((total, count) => total + count, 0) ?? findOrders(request.search ?? '').length,
+    fetchCount: async request => props.counts?.reduce((total, count) => total + count, 0) ?? findOrders(request.search, request.filter).length,
 });
+watch([() => settings.sort, () => settings.ascending], () => fetcher.reset());
+const matching = computed(() => findOrders(fetcher.searchQuery, fetcher.filter));
 const groups = computed(() => {
-    const rows = findOrders(fetcher.searchQuery).sort((a, b) => (Number(a[settings.sort]) - Number(b[settings.sort])) * (settings.ascending ? 1 : -1));
+    const rows = matching.value;
     const key = settings.group;
     const names = key === 'status' ? statuses.map(status => status.name) : key === 'place' ? [...new Set(rows.map(order => order.place))].sort() : [''];
     return (settings.reverse ? names.reverse() : names).map(name => ({
@@ -196,6 +208,57 @@ const groups = computed(() => {
         rows: rows.filter(order => !key || (key === 'status' ? order.status.name : order.place) === name),
     })).filter(group => group.rows.length);
 });
+
+let lastId: string | undefined;
+function select(order: PreviewOrder, value: boolean) {
+    selected.value[order.id] = value;
+    lastId = order.id;
+}
+
+function selectRange(order: PreviewOrder) {
+    const rows = groups.value.flatMap(group => collapsed.value[group.name] ? [] : group.rows);
+    const start = rows.findIndex(row => row.id === lastId);
+    const end = rows.findIndex(row => row.id === order.id);
+    if (start < 0) {
+        select(order, !selected.value[order.id]);
+        return;
+    }
+    for (const row of rows.slice(Math.min(start, end), Math.max(start, end) + 1)) {
+        selected.value[row.id] = selected.value[rows[start].id];
+    }
+}
+
+// ModernTableView owns its checkboxes and has no public selection model.
+// Bridge the six visible fixture rows through their existing controls.
+function columnChecks() {
+    return toolbar.value?.closest('main')?.querySelectorAll<HTMLInputElement>('.table-row .selection-column input');
+}
+
+function readColumnSelection() {
+    if (listing.value || props.original) {
+        return;
+    }
+    void nextTick(() => {
+        columnChecks()?.forEach((input, index) => {
+            const row = fetcher.objects[index];
+            if (row) {
+                selected.value[row.id] = input.checked;
+            }
+        });
+    });
+}
+
+watch([listing, selected, () => fetcher.objects.length], () => {
+    if (listing.value || props.original) {
+        return;
+    }
+    columnChecks()?.forEach((input, index) => {
+        const row = fetcher.objects[index];
+        if (row && input.checked !== !!selected.value[row.id]) {
+            input.click();
+        }
+    });
+}, { deep: true, flush: 'post' });
 </script>
 
 <style lang="scss">

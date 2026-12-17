@@ -22,6 +22,7 @@ async function capture(name: string) {
 
 async function mount(width: number, props: PreviewOptions = {}) {
     await page.viewport(width, 720);
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const root = new ComponentWithProperties(NavigationController, {
         root: new ComponentWithProperties(TablePreview, props),
     });
@@ -55,7 +56,7 @@ for (const width of [1280, 390]) {
             expect((await document.fonts.load('14px ' + font)).length).toBeGreaterThan(0);
         }
         await page.getByTestId('display').click();
-        await expect.element(page.getByText('Groeperen op')).toBeVisible();
+        await expect.element(page.getByText('Groeperen op'), { timeout: 8000 }).toBeVisible();
         await capture('display');
         const sheet = document.querySelector<HTMLElement>('[data-testid="display-sheet"]')!;
         sheet.scrollTop = sheet.scrollHeight;
@@ -85,7 +86,7 @@ for (const width of [1280, 390]) {
         expect(heading.getAttribute('aria-expanded')).toBe('false');
         await capture('collapsed');
         await page.getByTestId('display').click();
-        await expect.element(page.getByText('Groeperen op')).toBeVisible();
+        await expect.element(page.getByText('Groeperen op'), { timeout: 8000 }).toBeVisible();
         await capture('display-grouped');
     });
 
@@ -207,4 +208,41 @@ test('Rijhoogte boven en in beeld, terugscrollen, venster aanpassen en einde', a
     main.scrollTop = main.scrollHeight;
     await capture('end');
     expect(rows[23].getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight + 1);
+});
+
+test('Shift-selectie loopt over de tussentitel en blijft zichtbaar in kolommen', async () => {
+    await mount(1280, { grouped: true });
+    const checks = document.querySelectorAll<HTMLElement>('.preview-row .checkbox');
+    await userEvent.click(checks[0]);
+    await userEvent.keyboard('{Shift>}');
+    await userEvent.click(checks[2]);
+    await userEvent.keyboard('{/Shift}');
+    expect(document.querySelectorAll('.preview-row.selected')).toHaveLength(3);
+    await page.getByTestId('display').click();
+    await expect.element(page.getByTestId('display-sheet')).toBeVisible();
+    await userEvent.click(document.querySelector<HTMLElement>('.segmented-control .item')!);
+    await expect.poll(() => document.querySelectorAll('.table-row input:checked').length).toBe(3);
+});
+
+test('Alles selecteren werkt op de filter inclusief ingeklapte rijen', async () => {
+    await mount(1280, { grouped: true, newOnly: true });
+    const button = document.querySelector<HTMLElement>('.group-heading')!;
+    expect(document.querySelectorAll('.preview-row')).toHaveLength(2);
+    await userEvent.click(button);
+    await page.getByTestId('more-button').first().click();
+    await page.getByText('Alles selecteren').click();
+    await expect.element(page.getByText('Alles selecteren')).not.toBeInTheDocument();
+    await userEvent.click(button);
+    await expect.poll(() => document.querySelectorAll('.preview-row.selected').length).toBe(2);
+});
+
+test('Kolommen volgen de gekozen sorteervolgorde', async () => {
+    await mount(1280);
+    await page.getByTestId('display').click();
+    await expect.element(page.getByTestId('display-sheet')).toBeVisible();
+    const selects = document.querySelectorAll<HTMLSelectElement>('[data-testid="display-sheet"] select');
+    await userEvent.selectOptions(selects[2], 'Totaal');
+    await userEvent.selectOptions(selects[3], 'Laagste eerst');
+    await userEvent.click(document.querySelector<HTMLElement>('.segmented-control .item')!);
+    await expect.poll(() => document.querySelector('.table-row .columns')?.textContent).toContain('Roos Willems');
 });

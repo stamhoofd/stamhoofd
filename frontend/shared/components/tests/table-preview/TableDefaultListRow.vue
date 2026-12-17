@@ -10,7 +10,7 @@
 import type { Column } from '#tables/classes/Column.ts';
 import type { PreviewOrder } from './orders';
 
-defineProps<{ columns: Column<PreviewOrder, string>[], order: PreviewOrder }>();
+defineProps<{ columns: Column<PreviewOrder, string>[]; order: PreviewOrder }>();
 </script>
 
 <style lang="scss" scoped>
