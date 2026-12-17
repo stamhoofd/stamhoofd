@@ -75,6 +75,11 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `overlays/STBottomSheet.vue`                 | new: the surface of a bottom sheet on phones                                                  |
 | `inputs/STFilterPill.vue`                    | New: one active filter with click zones for name, operator, value and remove                  |
 | `inputs/STFilterPillBar.vue`                 | New: the active filters below a search field, with + and Wissen                               |
+| `overlays/STMenu.vue`                        | New: a compact view in a positionable sheet that looks like a context menu                    |
+| `overlays/STMenuSearch.vue`                  | New: the search field at the top of an `STMenu`                                               |
+| `overlays/STMenuField.vue`                   | New: an input field above the options of an `STMenu`                                          |
+| `overlays/STMenuSection.vue`                 | New: a group of items in an `STMenu`, with an optional title                                  |
+| `overlays/STMenuItem.vue`                    | New: a 30 px row in an `STMenu`, based on the rows of `ContextMenuView`                       |
 
 Use `STCheckbox` beside a button when they perform different actions. The existing `Checkbox` wrapper keeps
 legacy row and menu buttons as the sole focus targets. A direct re-export would add nested focusable inputs,
