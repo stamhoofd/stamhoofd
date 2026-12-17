@@ -379,16 +379,16 @@ test('a slow first write cannot overwrite a later choice', async () => {
         await pending;
         await write(key, value);
     });
-    view.setMode('columns');
+    view.setMode('list');
     const reopened = useTestTableView(true, 'test-a', true);
     await flushPromises();
-    view.setMode('list');
+    view.setMode('columns');
     await flushPromises();
     expect(reopened.mode.value).toBeNull();
     release();
     await flushPromises();
-    expect(reopened.mode.value).toBe('list');
-    expect(await Storage.keyValue.getItem(modeKey)).toBe(JSON.stringify('list'));
+    expect(reopened.mode.value).toBe('columns');
+    expect(await Storage.keyValue.getItem(modeKey)).toBe(JSON.stringify('columns'));
 });
 
 test('a late read from a previous activation cannot replace newer choices', async () => {
