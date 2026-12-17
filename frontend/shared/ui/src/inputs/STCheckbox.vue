@@ -71,14 +71,24 @@ function containsLabelText(element: HTMLElement) {
     return hasText(element);
 }
 
+function getLabel() {
+    return label.value?.parentElement?.closest('label') ?? label.value;
+}
+
+function updateLabel() {
+    const outer = getLabel();
+    if (outer) {
+        hasLabelText.value = containsLabelText(outer);
+    }
+}
+
 onMounted(() => {
-    const outer = label.value?.parentElement?.closest('label') ?? label.value;
+    const outer = getLabel();
     if (!outer) {
         return;
     }
-    const updateLabel = () => {
-        hasLabelText.value = containsLabelText(outer);
-    };
+    // A media query can hide the label text without changing the DOM.
+    window.addEventListener('resize', updateLabel);
     updateLabel();
     observer = new MutationObserver(updateLabel);
     observer.observe(outer, {
@@ -89,7 +99,10 @@ onMounted(() => {
     });
 });
 
-onBeforeUnmount(() => observer?.disconnect());
+onBeforeUnmount(() => {
+    window.removeEventListener('resize', updateLabel);
+    observer?.disconnect();
+});
 
 async function handleChange(event: Event) {
     const input = event.currentTarget as HTMLInputElement;

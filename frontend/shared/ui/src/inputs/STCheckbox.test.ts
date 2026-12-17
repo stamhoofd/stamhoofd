@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, nextTick, ref } from 'vue';
 import STCheckbox from './STCheckbox.vue';
@@ -216,4 +216,23 @@ test.each([{ display: 'none' }, { visibility: 'hidden' }])('uses the visible nam
     await nextTick();
     open.value = true;
     await expect.element(screen.getByRole('checkbox', { name: 'E-mailadres' })).toBeInTheDocument();
+});
+
+test('updates the accessible name when a responsive label disappears and returns', async () => {
+    await import('@stamhoofd/scss/base/responsive-helpers.scss');
+    const { innerWidth, innerHeight } = window;
+    try {
+        await page.viewport(1280, 800);
+        const screen = render(() => h(STCheckbox, {}, () => h('span', { class: 'hide-small' }, 'Naam')));
+        await expect.element(screen.getByText('Naam')).toBeVisible();
+        await expect.element(screen.getByRole('checkbox', { name: 'Naam' })).toBeInTheDocument();
+        await page.viewport(390, 844);
+        await expect.element(screen.getByText('Naam')).not.toBeVisible();
+        await expect.element(screen.getByRole('checkbox', { name: 'Selecteer' })).toBeInTheDocument();
+        await page.viewport(1280, 800);
+        await expect.element(screen.getByText('Naam')).toBeVisible();
+        await expect.element(screen.getByRole('checkbox', { name: 'Naam' })).toBeInTheDocument();
+    } finally {
+        await page.viewport(innerWidth, innerHeight);
+    }
 });
