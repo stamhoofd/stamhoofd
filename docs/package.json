@@ -24,7 +24,7 @@
     "devDependencies": {
         "@stamhoofd/node-dev-tools": "workspace:*",
         "eslint-plugin-stamhoofd": "workspace:*",
-        "sass": "1.108.2",
+        "sass": "1.109.0",
         "vite-svg-2-webfont": "8.8.0"
     }
 }

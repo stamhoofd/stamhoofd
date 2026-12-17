@@ -83,7 +83,7 @@
         "oxlint-plugin-stamhoofd": "workspace:*",
         "oxlint-tsgolint": "7.0.2009",
         "postcss-discard-duplicates": "8.0.4",
-        "sass": "1.108.2",
+        "sass": "1.109.0",
         "terser": "5.51.4",
         "turbo": "2.11.14",
         "typescript": "6.0.3",
