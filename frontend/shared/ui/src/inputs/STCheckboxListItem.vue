@@ -1,8 +1,8 @@
 <template>
     <STListItem class="st-checkbox-list-item" :class="{ 'smartphone-wrap': !!$slots.right }" :disabled="disabled">
         <template #left>
-            <!-- STCheckbox only reads the text of an enclosing label, so name it after the title -->
-            <STCheckbox :id="inputId" v-model="model" :disabled="disabled" :aria-label="title" />
+            <!-- STCheckbox only reads the text of an enclosing label, so name it after the text of the label below -->
+            <STCheckbox :id="inputId" v-model="model" :disabled="disabled" :aria-label="description ? `${title} ${description}` : title" />
         </template>
 
         <label :for="inputId" class="text">

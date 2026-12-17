@@ -27,7 +27,7 @@ function renderItem(props: Record<string, unknown> = {}, initial = false) {
 
 test('clicking the title or description toggles the checkbox', () => {
     const { screen, checked } = renderItem();
-    const checkbox = screen.getByRole('checkbox', { name: 'Enkel voor sommige leden' });
+    const checkbox = screen.getByRole('checkbox', { name: 'Enkel voor sommige leden Andere leden krijgen deze vragenlijst niet te zien.' });
     expect((checkbox.element() as HTMLInputElement).checked).toBe(false);
 
     click(screen.getByText('Enkel voor sommige leden').element());
