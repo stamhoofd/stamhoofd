@@ -8,12 +8,13 @@
         role="group"
         :aria-label="label"
         @beforetoggle="onToggle"
+        @mousedown.self.prevent
         @keydown.down.prevent="move(1)"
         @keydown.up.prevent="move(-1)"
         @focusout="onFocusOut"
     >
         <template v-for="action in actions" :key="action.id">
-            <hr v-if="action.separator">
+            <hr v-if="action.separator" @mousedown.prevent>
             <button type="button" class="context-menu-item" :class="{ destructive: action.destructive }" @click="select(action.id)">
                 <STIcon :name="action.icon" size="medium" />
                 <span>{{ action.label }}</span>

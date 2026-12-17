@@ -185,3 +185,27 @@ test.each([true, false])('dismisses outside the menu without selecting with nati
     expect(panel.hidden).toBe(true);
     expect(onSelect).not.toHaveBeenCalled();
 });
+
+test('keeps keyboard dismissal available after clicking a fallback menu separator', async () => {
+    const menu = ref<InstanceType<typeof STContextMenu>>();
+    const screen = render(() => h('div', [
+        h('button', { onClick: (event: MouseEvent) => menu.value!.open(event) }, 'Meer'),
+        h(STContextMenu, {
+            ref: menu,
+            label: 'Acties',
+            actions: [
+                { id: 'view', label: 'Bekijken', icon: 'eye' },
+                { id: 'remove', label: 'Verwijderen', icon: 'trash', separator: true },
+            ],
+        }),
+    ]));
+    const panel = menu.value!.$el as HTMLElement;
+    configurePopover(panel, false);
+    const trigger = screen.getByRole('button', { name: 'Meer' });
+    await trigger.click();
+    await screen.getByRole('separator').click();
+    await expect.element(screen.getByRole('button', { name: 'Bekijken' })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(panel.hidden).toBe(true);
+    await expect.element(trigger).toHaveFocus();
+});
