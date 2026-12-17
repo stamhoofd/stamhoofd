@@ -4,6 +4,7 @@ import type { FilterPillCondition } from '@stamhoofd/ui/inputs/FilterPill.ts';
 import type { FilterOptionVisual } from './FilterOptionVisual';
 import { GroupUIFilter, GroupUIFilterMode } from './GroupUIFilter';
 import { MultipleChoiceUIFilter } from './MultipleChoiceUIFilter';
+import { RelationUIFilter } from './RelationUIFilter';
 import type { UIFilter, UIFilterBuilder } from './UIFilter';
 import { filterNamePrefixSeparator } from './UIFilter';
 
@@ -57,15 +58,40 @@ export function getUIFilterPill(filter: UIFilter): UIFilterPillData {
     const [namePart, operatorPart, ...valueParts] = filter.styledDescription;
     const selectedOperator = operatorPart?.choices?.find(choice => choice.isSelected());
     const operator = selectedOperator ? (selectedOperator.short ?? selectedOperator.text) : operatorPart?.text;
-    const value = valueParts.map(part => part.text).join('');
+    const options = getSelectedOptions(filter);
+    const value = options ? summarizeValues(options.map(option => option.name)) : valueParts.map(part => part.text).join('');
 
     return {
         icon: filter.builder.icon,
         ...splitName(filter.builder.namePrefix, namePart?.text ?? filter.builder.name),
         operator: operator?.trim() || undefined,
         value: value.trim() || undefined,
-        visuals: filter instanceof MultipleChoiceUIFilter ? filter.selectedOptions.filter(option => option.icon || option.image) : [],
+        visuals: options?.filter(option => option.icon || option.image) ?? [],
     };
+}
+
+/**
+ * The selected values of a filter with a list of values to choose from.
+ */
+function getSelectedOptions(filter: UIFilter): ({ name: string } & FilterOptionVisual)[] | null {
+    if (filter instanceof MultipleChoiceUIFilter) {
+        return filter.selectedOptions;
+    }
+    if (filter instanceof RelationUIFilter) {
+        return filter.values;
+    }
+    return null;
+}
+
+/**
+ * Values shown in full before the others are counted (“Kapoenen, Welpen +2”).
+ */
+const maxVisibleValues = 2;
+
+function summarizeValues(names: string[]) {
+    const visible = names.slice(0, maxVisibleValues).join(', ');
+    const hidden = names.length - maxVisibleValues;
+    return hidden > 0 ? `${visible} +${hidden}` : visible;
 }
 
 /**
