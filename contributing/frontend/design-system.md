@@ -74,7 +74,8 @@ package's `package.json`, and lint blocks anything else.
 Add components in this order, and only build on components of the same or a lower level:
 
 1. **Tokens and layout building blocks.** Colors, spacing, typography, radii and shadows as CSS custom properties in
-   `@stamhoofd/scss`, and components that only arrange other components (stacks, columns, spacing).
+   `@stamhoofd/ui`, and components that only arrange other components (stacks, columns, spacing). The existing
+   variables in `@stamhoofd/scss` move there.
 2. **Primitives.** The smallest components with their own look: text, headings, buttons, inputs, checkboxes, icons.
 3. **Composite components.** Components built from primitives: search bars, list items, toolbars, views.
 
@@ -116,6 +117,9 @@ Much of the frontend still uses patterns that new code should avoid:
 - **Style classes and custom CSS in views.** `style-title-list`, `style-description`, `button primary`, `st-view`,
   `input`... These belong inside the components of `@stamhoofd/ui`. The classes that views still use are documented
   in [View building blocks](building-blocks.md).
+- **`@stamhoofd/scss`.** The package with these global styles is deprecated, and its styles move to `@stamhoofd/ui`
+  (see [its README](../../frontend/shared/scss/README.md)). Do not add new styles to it: put them in the component
+  that needs them.
 
 Migrate step by step, as described in [Building UI](#building-ui): new UI uses `@stamhoofd/ui` components, and a
 change to existing UI uses them in the parts it changes. Where `@stamhoofd/ui` has no component or example yet for what

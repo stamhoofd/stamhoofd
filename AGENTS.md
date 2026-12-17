@@ -22,6 +22,7 @@ Read [Building UI with the design system](contributing/frontend/design-system.md
 - A change to existing UI (a bugfix or small change in a view with legacy patterns) stays within the task: use an `ST` component in the parts you change where one exists, and otherwise follow the view's existing pattern. Only port or propose components when the user asks.
 - Never add new legacy patterns (HTML elements such as `h1`, `p`, `div`, `label`, `input`, style classes or custom CSS in views) where an `ST` component exists. Where `@stamhoofd/ui` has no example yet for the UI you build, ask for a review by a person or the designer.
 - Add components from small to large: tokens and layout building blocks, then primitives, then composite components.
+- `@stamhoofd/scss` is deprecated and moves to `@stamhoofd/ui`: never add styles to it, put them in the component that needs them.
 - A component that needs data or another library goes into `@stamhoofd/ui` barebones, and gets a wrapper without the `ST` prefix in `@stamhoofd/components` that adds those dependencies.
 
 ## Scope and verification

@@ -23,7 +23,8 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 - **Isolated.** The package may only depend on the packages in `stamhoofd.approvedDependencies` and
   `stamhoofd.approvedDevDependencies` of its `package.json`. Lint checks the imports
   (`stamhoofd/approved-dependencies`) and a test checks the declared dependencies. A new dependency needs
-  approval in review before it is added to those lists.
+  approval in review before it is added to those lists. `@stamhoofd/scss` is only a dependency until its styles
+  have moved into this package (it is [deprecated](../scss/README.md)).
 - **No app globals.** Components never use `$t`, `$isAndroid`, `$OS`, `STAMHOOFD` or other global properties
   that an app installs, because a component that relies on them cannot be used or tested without that app.
   Use the hooks of `@stamhoofd/web-environment`: `useTranslate()` and `useIsAndroid()`, `useIsPhone()`... Lint blocks `$`-prefixed globals and
