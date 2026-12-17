@@ -40,7 +40,10 @@ const examples = [
     },
 ] as const;
 
-function fieldLabels(example: typeof examples[number]) {
+const fields = ['Nummer', 'Betaalstatus', 'Totaal', 'Artikels', 'Opmerking', 'Status', 'Tijdstip', 'Methode', 'Betaalmethode'] as const;
+type Field = typeof fields[number];
+
+function fieldLabels(example: typeof examples[number]): Record<Field, string | undefined> {
     return {
         Nummer: example.number,
         Betaalstatus: 'warning' in example ? example.warning : undefined,
@@ -53,20 +56,21 @@ function fieldLabels(example: typeof examples[number]) {
         Betaalmethode: 'payment' in example ? example.payment : undefined,
     };
 }
-const fields = Object.keys(fieldLabels(examples[0]));
 
 const meta = {
     title: 'Layout/Bestelrij',
     parameters: { layout: 'fullscreen' },
-    args: { gegevens: fields },
-    argTypes: { gegevens: { control: 'check', options: fields } },
+    args: { gegevens: [...fields] },
+    argTypes: { gegevens: { control: 'check', options: [...fields] } },
     play: async ({ canvasElement, args }) => {
         const rows = within(canvasElement).getAllByRole('article');
         await expect(rows).toHaveLength(3);
         for (const [index, example] of examples.entries()) {
             const row = within(rows[index]!);
             await expect(row.getByText(example.name)).toBeVisible();
-            for (const [field, label] of Object.entries(fieldLabels(example))) {
+            const labels = fieldLabels(example);
+            for (const field of fields) {
+                const label = labels[field];
                 if (label && args.gegevens.includes(field)) {
                     await expect(row.getByText(label)).toBeVisible();
                 }
@@ -81,7 +85,7 @@ const meta = {
         components: { STListItem, STSummary, STDetail, STTag },
         setup: () => ({
             examples,
-            visible: (field: string) => args.gegevens.includes(field),
+            visible: (field: Field) => args.gegevens.includes(field),
         }),
         template: `
             <STListItem v-for="row in examples" :key="row.number">
@@ -105,7 +109,7 @@ const meta = {
             </STListItem>
         `,
     }),
-} satisfies Meta<{ gegevens: string[] }>;
+} satisfies Meta<{ gegevens: Field[] }>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -113,4 +117,7 @@ type Story = StoryObj<typeof meta>;
 export const AlleGegevens: Story = {};
 export const Compact: Story = {
     args: { gegevens: ['Nummer', 'Betaalstatus', 'Totaal', 'Artikels', 'Tijdstip'] },
+};
+export const AlleenNaam: Story = {
+    args: { gegevens: [] },
 };
