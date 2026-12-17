@@ -145,13 +145,17 @@ describe('Local webshop order sorting', () => {
             await expect(read(ascending)).rejects.toThrow('Too many sort items');
             flags.add('table-list-view');
             manager.orders.reset();
+            const reads = vi.spyOn(IDBObjectStore.prototype, 'get');
             const cursor = vi.spyOn(IDBIndex.prototype, 'openKeyCursor');
             try {
                 expect(await read(ascending, { number: { $eq: 99 } })).toEqual([]);
                 expect(await read(ascending, { number: { $eq: 2 } })).toEqual(['5']);
                 expect(cursor).not.toHaveBeenCalled();
+                // One read for both sort values and one to decode the matching order.
+                expect(reads.mock.calls.filter(([id]) => id === '5')).toHaveLength(2);
             } finally {
                 cursor.mockRestore();
+                reads.mockRestore();
             }
             expect(await read(ascending)).toEqual(['5', '6', '1', '3', '2', '4', '0']);
             expect(await read([{ key: 'status', order: DESC }, { key: 'number', order: ASC }], excluded)).toEqual(['0', '2', '3', '1', '6', '5']);

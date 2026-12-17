@@ -513,7 +513,7 @@ export class OrdersStore {
         if (this.lastSorted && this.lastSorted.ids === ids && this.lastSorted.sortKey === sortKey && this.lastSorted.token === token) {
             entries = this.lastSorted.entries;
         } else {
-            const values = await this.getSortValues(sortItem.key, ids, token);
+            const [values] = await this.getSortValues([sortItem.key], ids, token);
 
             entries = [];
             for (const id of ids) {
@@ -531,11 +531,12 @@ export class OrdersStore {
         return entries.slice(firstAfter(entries, compare, afterEntry)).map(e => e.id);
     }
 
-    private async getSortValues(key: OrderIndexKey, ids: Set<string> | null, token: string) {
-        const isCached = this.indexValuesToken === token && this.indexValues.has(key);
-        return (key === 'id' || isCached || !ids || ids.size > maxIdsToSortWithoutIndexValues)
-            ? await this.getIndexValues(key, token)
-            : await this.readStoredIndexValues(ids, key);
+    private async getSortValues(keys: OrderIndexKey[], ids: Set<string> | null, token: string) {
+        const cached = this.indexValuesToken === token && keys.every(key => this.indexValues.has(key));
+        if (ids && ids.size <= maxIdsToSortWithoutIndexValues && !cached && !keys.includes('id')) {
+            return this.readStoredIndexValues(ids, keys);
+        }
+        return Promise.all(keys.map(key => this.getIndexValues(key, token)));
     }
 
     async sortGroupedIds(ids: Set<string> | null, sort: OrderSortItem[], after: IDBValidKey[] | null) {
@@ -560,10 +561,9 @@ export class OrdersStore {
             entries = this.lastGrouped.entries;
             sortedIds = this.lastGrouped.sortedIds;
         } else {
-            const groupValues = this.getSortValues(sort[0].key, ids, token);
-            const [groups, rows, all] = await Promise.all([
-                groupValues,
-                sort[0].key === sort[1].key ? groupValues : this.getSortValues(sort[1].key, ids, token),
+            const keys = [...new Set([sort[0].key, sort[1].key])];
+            const [[groups, rows = groups], all] = await Promise.all([
+                this.getSortValues(keys, ids, token),
                 ids ?? this.getIndexValues('id', token),
             ]);
             entries = [];
@@ -586,9 +586,9 @@ export class OrdersStore {
     /**
      * The index values of these orders, read from their records.
      */
-    private async readStoredIndexValues(ids: Set<string>, index: OrderIndexedDBIndex): Promise<Map<string, IDBValidKey>> {
+    private async readStoredIndexValues(ids: Set<string>, keys: OrderIndexKey[]) {
         const db = await this.database.get();
-        const values = new Map<string, IDBValidKey>();
+        const values = keys.map(() => new Map<string, IDBValidKey>());
 
         await new Promise<void>((resolve, reject) => {
             const transaction = db.transaction([OrdersStore.storeName], 'readonly');
@@ -599,9 +599,11 @@ export class OrdersStore {
             for (const id of ids) {
                 const request = objectStore.get(id);
                 request.onsuccess = () => {
-                    const value: unknown = request.result?.indexes?.[index];
-                    if (isIndexableValue(value)) {
-                        values.set(id, value);
+                    for (const [i, key] of keys.entries()) {
+                        const value: unknown = request.result?.indexes?.[key];
+                        if (isIndexableValue(value)) {
+                            values[i].set(id, value);
+                        }
                     }
                 };
             }
