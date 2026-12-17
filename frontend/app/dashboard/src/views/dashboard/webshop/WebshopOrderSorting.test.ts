@@ -107,10 +107,16 @@ describe('Local webshop order sorting', () => {
 
             const ascending = [{ key: 'status', order: ASC }, { key: 'number', order: DESC }];
             const legacy = [{ key: 'status', order: ASC }];
-            const alphabetical = ['0', '2', '4', '1', '5', '6', '3'];
-            expect(await read(legacy)).toEqual(alphabetical);
+            async function checkUngrouped() {
+                expect(await read(legacy)).toEqual(['0', '2', '4', '1', '5', '6', '3']);
+                expect(await read(legacy, excluded)).toEqual(['0', '2', '1', '5', '6', '3']);
+            }
+
+
+            await checkUngrouped();
             await expect(read(ascending)).rejects.toThrow('Too many sort items');
             flags.add('table-list-view');
+            manager.orders.reset();
             const cursor = vi.spyOn(IDBIndex.prototype, 'openKeyCursor');
             try {
                 expect(await read(ascending, { number: { $eq: 99 } })).toEqual([]);
@@ -122,9 +128,9 @@ describe('Local webshop order sorting', () => {
             expect(await read(ascending)).toEqual(['6', '5', '1', '3', '2', '4', '0']);
             expect(await read([{ key: 'status', order: DESC }, { key: 'number', order: ASC }], excluded)).toEqual(['0', '2', '3', '1', '5', '6']);
             expect(await read([...legacy, { key: 'status', order: DESC }])).toEqual(['1', '5', '6', '3', '2', '4', '0']);
-            expect(await read(legacy)).toEqual(alphabetical);
+            await checkUngrouped();
             flags.clear();
-            expect(await read(legacy)).toEqual(alphabetical);
+            await checkUngrouped();
             await expect(read(ascending)).rejects.toThrow('Too many sort items');
         } finally {
             await manager.database.delete();
