@@ -76,3 +76,23 @@ test('renders no choices or selection indicator for an empty list', () => {
     expect(screen.getByRole('radiogroup').query()).toBeNull();
     expect(screen.container.querySelector('.item, .pointer')).toBeNull();
 });
+
+test('moves from a focused option that becomes disabled', async () => {
+    const disabledItems = ref<string[]>([]);
+    const selection = ref('Week');
+    const screen = render(() => h(STSegmentedControl, {
+        'items': ['Dag', 'Week', 'Maand'],
+        'disabledItems': disabledItems.value,
+        'modelValue': selection.value,
+        'onUpdate:modelValue': (value: string) => {
+            selection.value = value;
+        },
+    }));
+    const week = screen.getByRole('radio', { name: 'Week' }).element() as HTMLElement;
+    week.focus();
+    disabledItems.value = ['Week'];
+    await nextTick();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(selection.value).toBe('Maand');
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Maand' }).element());
+});

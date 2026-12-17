@@ -80,29 +80,30 @@ function onKeydown(event: KeyboardEvent, index: number) {
         return;
     }
 
-    const enabled = enabledIndices.value;
-    const position = enabled.indexOf(index);
-    if (position === -1) {
-        return;
-    }
-
-    let next: number;
+    let direction: number;
     switch (event.key) {
         case 'ArrowLeft':
         case 'ArrowUp':
-            next = enabled[(position + enabled.length - 1) % enabled.length];
+            direction = -1;
             break;
         case 'ArrowRight':
         case 'ArrowDown':
-            next = enabled[(position + 1) % enabled.length];
+            direction = 1;
             break;
         default:
             return;
     }
     event.preventDefault();
-    const group = (event.currentTarget as HTMLElement).parentElement!;
-    group.querySelectorAll<HTMLElement>('[role="radio"]')[next].focus();
-    selectItem(next);
+    const count = props.items.length;
+    for (let step = 1; step <= count; step++) {
+        const next = (index + step * direction + count) % count;
+        if (enabledIndices.value.includes(next)) {
+            const group = (event.currentTarget as HTMLElement).parentElement!;
+            group.querySelectorAll<HTMLElement>('[role="radio"]')[next].focus();
+            selectItem(next);
+            return;
+        }
+    }
 }
 </script>
 
