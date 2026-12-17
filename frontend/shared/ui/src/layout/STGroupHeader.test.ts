@@ -1,3 +1,6 @@
+import '@stamhoofd/scss/base/fonts.scss';
+import '@stamhoofd/scss/components/icons.scss';
+import 'virtual:vite-svg-2-webfont.css';
 import { expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -55,4 +58,62 @@ test('keeps the count inside a narrow grid cell with a long label', async () => 
     expect(element.getBoundingClientRect().right).toBeLessThanOrEqual(header.right);
     expect(element.scrollWidth).toBe(element.clientWidth);
     expect(container.scrollWidth).toBe(240);
+});
+
+function baseline(element: Element) {
+    const marker = document.createElement('span');
+    marker.style.display = 'inline-block';
+    element.prepend(marker);
+    const top = marker.getBoundingClientRect().top;
+    marker.remove();
+    return top;
+}
+
+test('centres the visible title and count on the icons with one baseline', async () => {
+    const { container } = render(STGroupHeader, { props: { expanded: true, label: 'Nieuw', icon: 'dot', count: 3 } });
+    container.style.fontFamily = 'Metropolis';
+    const button = page.getByRole('button').element();
+    const label = page.getByText('Nieuw').element();
+    const count = page.getByText('3').element();
+    const context = document.createElement('canvas').getContext('2d')!;
+
+    for (const element of [label, count]) {
+        const style = getComputedStyle(element);
+        context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        expect((await document.fonts.load(context.font)).length).toBeGreaterThan(0);
+        const metrics = context.measureText(element.textContent!);
+        const centre = baseline(element) + (metrics.actualBoundingBoxDescent - metrics.actualBoundingBoxAscent) / 2;
+        expect(Math.abs(centre - button.getBoundingClientRect().top - 17)).toBeLessThanOrEqual(1);
+    }
+    expect(baseline(label)).toBe(baseline(count));
+});
+
+test.each([[390, 30], [550, 30], [551, 42], [768, 42], [1280, 42]])('aligns the indicator and content at %i px', async (width, inset) => {
+    const { innerWidth, innerHeight } = window;
+    try {
+        await page.viewport(width, 800);
+        const props = { expanded: true, label: 'Nieuw', icon: 'dot' };
+        const screen = render(STGroupHeader, { props });
+        const header = page.getByRole('button').element().getBoundingClientRect();
+        const arrow = screen.container.querySelector('.arrow-down-small')!.getBoundingClientRect();
+        expect(header.height).toBe(34);
+        expect(arrow.left + arrow.width / 2 - header.left).toBe(18);
+        for (const icon of [arrow, screen.container.querySelector('.dot')!.getBoundingClientRect()]) {
+            expect(icon.top + icon.height / 2 - header.top).toBe(17);
+        }
+        expect(screen.container.querySelector('.dot')!.getBoundingClientRect().left - header.left).toBe(inset);
+        await screen.rerender({ ...props, expanded: false, icon: '' });
+        expect(page.getByText('Nieuw').element().getBoundingClientRect().left - header.left).toBe(inset);
+    } finally {
+        await page.viewport(innerWidth, innerHeight);
+    }
+});
+
+test.each([undefined, 'primary', 'secondary', 'tertiary', 'success', 'error'] as const)('uses the translucent theme overlay for a loading count on %s', (variant) => {
+    const { container } = render(STGroupHeader, { props: { label: 'Afhalen', count: null, variant } });
+    const skeleton = container.querySelector('[aria-busy]')!;
+    for (const overlay of ['rgba(0, 0, 0, 0.1)', 'rgba(255, 255, 255, 0.05)']) {
+        container.style.setProperty('--color-overlay-shadow', overlay);
+        expect(getComputedStyle(skeleton).backgroundColor).toBe(overlay);
+    }
 });

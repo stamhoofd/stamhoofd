@@ -11,9 +11,11 @@
             <STIcon v-if="expanded !== null" size="small" :name="expanded ? 'arrow-down-small' : 'arrow-right-small'" />
         </span>
         <STIcon v-if="icon" class="symbol" :name="icon" />
-        <span class="label" :title="label">{{ label }}</span>
+        <span class="caption">
+            <span class="label" :title="label">{{ label }}</span>
+            <span v-if="count !== null && count !== undefined" class="count">{{ count }}</span>
+        </span>
         <span v-if="count === null" class="loading" aria-busy="true" />
-        <span v-else-if="count !== undefined" class="count">{{ count }}</span>
     </component>
 </template>
 
@@ -102,6 +104,18 @@ function toggle() {
         }
     }
 
+    .caption {
+        display: flex;
+        align-items: baseline;
+        min-width: 0;
+    }
+
+    .label, .count {
+        text-box: trim-both cap alphabetic;
+        // Leave room for accents and descenders when the label is truncated.
+        padding-block: 5px;
+    }
+
     .label {
         overflow: hidden;
         text-overflow: ellipsis;
@@ -120,7 +134,7 @@ function toggle() {
         width: 28px;
         height: 12px;
         border-radius: 4px;
-        background: $color-border;
+        background: $color-overlay-shadow;
     }
 }
 </style>

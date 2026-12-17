@@ -1,6 +1,7 @@
 import STTag from '#typography/STTag.vue';
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
+import './STGroupHeader.stories.scss';
 import STGroupHeader from './STGroupHeader.vue';
 
 const meta = {
@@ -46,7 +47,7 @@ function example(items: Header[], showRows = false): Story {
                 <div style="display: grid; gap: 6px">
                     <template v-for="(item, index) in items" :key="item.label">
                         <STGroupHeader v-bind="item" v-model:expanded="open[index]" />
-                        <div v-if="showRows && open[index]" style="padding: 8px 10px 12px clamp(30px, 5vw, 42px)">
+                        <div v-if="showRows && open[index]" class="st-group-header-example-row">
                             <STTag icon="location" label="Zaal Noord" />
                         </div>
                     </template>
@@ -63,3 +64,5 @@ export const Counts = example([
     { ...groups[3], count: '1.234.567', label: 'Voltooid op alle locaties van de voorbije vijf jaar' },
     { label: 'Afhalen' },
 ]);
+
+export const Loading = example(groups.map(group => ({ ...group, count: null })));
