@@ -9,6 +9,8 @@ import {
 
 export function buildPorts(context: CliContext) {
     const offset = context.instance.portOffset;
+    const browserBasePort = 53315;
+    const browserPort = browserBasePort + offset;
     return {
         webApp: 8080 + offset,
         webshop: 8082 + offset,
@@ -18,6 +20,7 @@ export function buildPorts(context: CliContext) {
         statsInspector: 5859 + offset,
         rendererInspector: 5860 + offset,
         docs: 3100 + offset,
+        browserTest: browserPort > 0 && browserPort <= 65535 ? browserPort : browserBasePort,
         mysql: Number.parseInt(process.env.MYSQL_PORT ?? String(mysqlInternalPort + 1), 10),
         maildevSmtp: Number.parseInt(
             process.env.MAILDEV_SMTP_PORT ?? String(maildevInternalSmtpPort),
