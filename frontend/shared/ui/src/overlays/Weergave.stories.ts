@@ -1,5 +1,6 @@
 import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import { expect, userEvent, within } from 'storybook/test';
 import { computed, reactive, ref } from 'vue';
 import STFilterButton from '#actions/STFilterButton.vue';
 import STCheckbox from '#inputs/STCheckbox.vue';
@@ -184,4 +185,36 @@ export const ZonderEigenRij: Story = { args: { columnsOnly: true } };
 export const Smartphone: Story = {
     args: { grouped: true },
     globals: { viewport: { value: 'phone', isRotated: false } },
+};
+
+export const EigenVoorkeuren: Story = {
+    globals: { viewport: { value: 'desktop', isRotated: false } },
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        const open = () => userEvent.click(canvas.getByRole('button', { name: 'Weergave' }));
+        const close = () => userEvent.click(canvas.getByRole('button', { name: 'Sluiten' }));
+        const field = (name: string) => canvas.getByRole('checkbox', { name });
+        const mode = (name: string) => userEvent.click(canvas.getByRole('radio', { name }));
+        const group = () => canvas.getByRole('combobox', { name: 'Groeperen op' });
+
+        await open();
+        await userEvent.selectOptions(group(), 'Status');
+        await userEvent.click(field('Status'));
+        await mode('Kolommen');
+        await expect(field('Status')).toBeChecked();
+        await userEvent.click(field('Methode'));
+        await close();
+        await expect(canvas.getByRole('columnheader', { name: 'Status' })).toBeVisible();
+        await expect(canvas.queryByRole('columnheader', { name: 'Methode' })).toBeNull();
+
+        await open();
+        await mode('Lijst');
+        await expect(group()).toHaveValue('Status');
+        await expect(field('Status')).not.toBeChecked();
+        await expect(field('Methode')).toBeChecked();
+        await close();
+        const first = within(canvas.getAllByRole('article')[0]!);
+        await expect(first.getByText('Afhalen')).toBeVisible();
+        await expect(first.queryByText('Nieuw')).toBeNull();
+    },
 };

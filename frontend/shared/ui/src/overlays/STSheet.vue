@@ -14,7 +14,7 @@
 
 <script setup lang="ts">
 import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
-import { nextTick, useTemplateRef, watchPostEffect } from 'vue';
+import { nextTick, onBeforeUnmount, useTemplateRef, watchPostEffect } from 'vue';
 import STTitle from '#typography/STTitle.vue';
 
 const props = defineProps<{
@@ -60,6 +60,9 @@ watchPostEffect((cleanup) => {
         window.removeEventListener('scroll', position, true);
     });
 });
+
+// Close while connected so the browser restores focus even with v-if.
+onBeforeUnmount(() => dialog.value?.close());
 
 async function syncClose() {
     // A native dialog form can close the sheet without going through v-model.

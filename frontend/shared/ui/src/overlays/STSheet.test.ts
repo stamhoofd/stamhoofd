@@ -5,11 +5,11 @@ import { h, ref } from 'vue';
 import { setTestDevice } from '../../tests/environment.ts';
 import STSheet from './STSheet.vue';
 
-test('opens a modal and dismisses with Escape or the labelled button', async () => {
+test.each([true, false])('restores focus on Escape and button dismissal (conditional mount: %s)', async (conditional) => {
     const open = ref(false);
     const screen = render(() => [
         h('button', { onClick: () => { open.value = true; } }, 'Open'),
-        h(STSheet, {
+        conditional && !open.value ? null : h(STSheet, {
             'open': open.value,
             'title': 'Keuze',
             'closeLabel': 'Sluiten',
@@ -29,6 +29,7 @@ test('opens a modal and dismisses with Escape or the labelled button', async () 
     await trigger.click();
     await screen.getByRole('button', { name: 'Sluiten' }).click();
     expect(open.value).toBe(false);
+    await expect.element(trigger).toHaveFocus();
 });
 
 test('anchors to the trigger and only dismisses outside the sheet', async () => {
