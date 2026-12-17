@@ -233,6 +233,13 @@ test.each([true, false])('dismisses outside the menu without selecting with nati
     await expect.element(next).toHaveFocus();
     expect(onClose).toHaveBeenCalledOnce();
     expect(panel.hidden).toBe(true);
+
+    onClose.mockClear();
+    await trigger.click();
+    (page.getByRole('button', { name: 'Bekijken' }).element() as HTMLButtonElement).blur();
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => panel.hidden).toBe(true);
+    expect(onClose).toHaveBeenCalledOnce();
     expect(onSelect).not.toHaveBeenCalled();
 });
 

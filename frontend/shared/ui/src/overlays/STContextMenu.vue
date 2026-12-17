@@ -75,7 +75,15 @@ function outside(event: Event) {
     }
 }
 
+function onBodyKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape' && event.target === document.body && !event.defaultPrevented) {
+        event.preventDefault();
+        closeAndRestoreFocus();
+    }
+}
+
 function cleanup() {
+    document.removeEventListener('keydown', onBodyKeydown);
     window.removeEventListener('blur', close);
     window.removeEventListener('resize', closeAndRestoreFocus);
     document.removeEventListener('scroll', outside, true);
@@ -167,6 +175,7 @@ function show(x: number, y: number, above: number, pointer: boolean, opener: HTM
         panel.showPopover();
     } else {
         document.addEventListener('pointerdown', outside, true);
+        document.addEventListener('keydown', onBodyKeydown);
     }
     panel.style.removeProperty('--menu-top');
     const { width, height } = panel.getBoundingClientRect();
