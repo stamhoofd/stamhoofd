@@ -208,9 +208,9 @@ test('ignores decorative text when the slot is hidden from assistive technology'
     await expect.element(screen.getByRole('checkbox', { name: 'Selecteer' })).toBeInTheDocument();
 });
 
-test('uses the visible name after opening an initially hidden container', async () => {
+test.each([{ display: 'none' }, { visibility: 'hidden' }])('uses the visible name after opening a container hidden with %o', async (style) => {
     const open = ref(false);
-    const screen = render(() => h('div', { style: { display: open.value ? '' : 'none' } }, [
+    const screen = render(() => h('div', { style: open.value ? {} : style }, [
         h(STCheckbox, {}, () => 'E-mailadres'),
     ]));
     await nextTick();

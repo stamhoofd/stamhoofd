@@ -53,6 +53,11 @@ let observer: MutationObserver | undefined;
 function containsLabelText(element: HTMLElement) {
     // A hidden container outside the label can open without changing the label itself.
     // Only exclude text hidden within the label, regardless of the container's layout.
+    if (!element.textContent?.trim()) {
+        return false;
+    }
+    const labelVisible = getComputedStyle(element).visibility === 'visible';
+
     function hasText(node: Node): boolean {
         if (node.nodeType === Node.TEXT_NODE) {
             return !!node.textContent?.trim();
@@ -61,7 +66,7 @@ function containsLabelText(element: HTMLElement) {
             return false;
         }
         const style = getComputedStyle(node);
-        return style.display !== 'none' && style.visibility === 'visible' && Array.from(node.childNodes).some(hasText);
+        return style.display !== 'none' && (!labelVisible || style.visibility === 'visible') && Array.from(node.childNodes).some(hasText);
     }
     return hasText(element);
 }
