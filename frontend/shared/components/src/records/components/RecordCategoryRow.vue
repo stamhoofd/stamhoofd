@@ -7,9 +7,6 @@
         <h3 class="style-title-list">
             {{ category.name || $t('%CL') }}
         </h3>
-        <p v-if="filterDescription" class="style-description-small">
-            {{ filterDescription }}
-        </p>
         <p v-if="!category.childCategories.length && !category.records.length" class="style-description-small">
             {{ $t('%Rs') }}
         </p>
@@ -22,6 +19,7 @@
                 {{ category.childCategories.length }} {{ category.childCategories.length === 1 ? $t("%n2") : $t("%15H") }}
             </template>
         </p>
+        <PropertyFilterPills v-if="category.filter" :filter="category.filter" :builder="filterBuilder" />
 
         <template #right>
             <span v-if="category.containsSensitiveData" v-tooltip="$t('%jJ')" class="icon tiny privacy gray" />
@@ -41,7 +39,7 @@ import { PatchableArray } from '@stamhoofd/common-encoding';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { RecordCategory } from '@stamhoofd/structures';
 import { computed } from 'vue';
-import { propertyFilterToString } from '../../filters/UIFilter';
+import PropertyFilterPills from '../../filters/components/PropertyFilterPills.vue';
 import { useEmitPatchArray } from '#hooks/useEmitPatchArray.ts';
 import { usePatchMoveUpDownSingle } from '#hooks/usePatchMoveUpDown.ts';
 import { CenteredMessage } from '../../overlays/CenteredMessage';
@@ -65,7 +63,7 @@ const emit = defineEmits<{
     'add': [category: RecordCategory | undefined];
 }>();
 
-const filterDescription = computed(() => props.category.filter ? propertyFilterToString(props.category.filter, filterBuilderForCategory()) : '');
+const filterBuilder = computed(() => filterBuilderForCategory());
 const { addArrayPatch } = useEmitPatchArray<typeof props, 'categories', RecordCategory>(props, emit, 'categories' as const);
 const { up, down } = usePatchMoveUpDownSingle(props.category.id, props.categories, addArrayPatch);
 

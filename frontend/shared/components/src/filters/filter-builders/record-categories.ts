@@ -7,6 +7,7 @@ import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from '../Mu
 import { NumberFilterBuilder } from '../NumberUIFilter';
 import { StringFilterBuilder } from '../StringUIFilter';
 import type { UIFilter, UIFilterBuilder } from '../UIFilter';
+import { filterNamePrefixSeparator } from '../UIFilter';
 
 function getStringRecordIcon(type: RecordType) {
     switch (type) {
@@ -24,7 +25,7 @@ export function getFilterBuildersForRecordCategories(categories: RecordCategory[
 
     for (const category of categories) {
         const allForCategory: UIFilterBuilder<UIFilter>[] = [];
-        const categoryPrefix = category.name + ' → ';
+        const categoryPrefix = category.name + filterNamePrefixSeparator;
 
         for (const record of category.records) {
             switch (record.type) {
@@ -171,6 +172,10 @@ export function getFilterBuildersForRecordCategories(categories: RecordCategory[
                     break;
                 }
             }
+        }
+
+        for (const builder of allForCategory) {
+            builder.namePrefix = prefix + category.name;
         }
 
         allForCategory.push(

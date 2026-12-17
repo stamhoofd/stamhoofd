@@ -1,20 +1,29 @@
 <template>
-    <div class="st-filter-pill-bar" role="group" :aria-label="label">
+    <div class="st-filter-pill-bar" :role="readonly ? undefined : 'group'" :aria-label="readonly ? undefined : label">
         <slot />
-        <span class="add">
-            <STButton variant="icon" icon="plus" size="small" :label="addLabel" @click="emit('add', $event)" />
-        </span>
-        <span class="clear">
-            <STButton variant="text" @click="emit('clear', $event)">
-                {{ clearLabel }}
-            </STButton>
-        </span>
+        <template v-if="!readonly">
+            <span class="add">
+                <STButton variant="icon" icon="plus" size="small" :label="addLabel" @click="emit('add', $event)" />
+            </span>
+            <span class="clear">
+                <STButton variant="text" @click="emit('clear', $event)">
+                    {{ clearLabel }}
+                </STButton>
+            </span>
+        </template>
     </div>
 </template>
 
 <script setup lang="ts">
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
 import STButton from '../actions/STButton.vue';
+
+withDefaults(defineProps<{
+    /** Only shows the pills, without + and Wissen: for read-only pills in a list. */
+    readonly?: boolean;
+}>(), {
+    readonly: false,
+});
 
 const emit = defineEmits<{
     /** The add button was clicked. Open the filter popover below it (`event.currentTarget`). */
@@ -24,7 +33,7 @@ const emit = defineEmits<{
 }>();
 
 defineSlots<{
-    /** One STFilterPill per active filter. */
+    /** One STFilterPill per active filter. A read-only bar can also hold gray text between the pills (STListItemDetail). */
     default?(): any;
 }>();
 

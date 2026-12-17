@@ -93,3 +93,13 @@ test('wraps pills to the next line and keeps “Wissen” on the last line', () 
     expect(last.top - pills[pills.length - 2].bottom).toBe(8);
     expect(bar.bottom).toBe(last.bottom);
 });
+
+test('read-only: shows only the pills, without + and Wissen', () => {
+    const screen = render(() => h(STFilterPillBar, { readonly: true }, () => [
+        h(STFilterPill, { size: 'small', readonly: true, icon: 'history', name: 'Leeftijd', operator: '≥', value: '18' }),
+    ]));
+
+    expect(screen.container.querySelector('.st-filter-pill')).not.toBeNull();
+    expect(screen.container.querySelectorAll('button')).toHaveLength(0);
+    expect(screen.container.querySelector('[role="group"]')).toBeNull();
+});
