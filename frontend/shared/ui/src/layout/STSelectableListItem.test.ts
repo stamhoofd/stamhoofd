@@ -39,7 +39,7 @@ test('keeps selection, range, context and row activation separate', async () => 
     expect(change).toHaveBeenCalledExactlyOnceWith(true);
 });
 
-test.each(['ctrlKey', 'metaKey'])('toggles once with %s and keeps the row inactive', async (modifier) => {
+test.each(['Control', 'Meta'] as const)('toggles once with %s and keeps the row inactive', async (modifier) => {
     const selected = ref(false);
     const update = vi.fn((value: boolean) => {
         selected.value = value;
@@ -55,7 +55,9 @@ test.each(['ctrlKey', 'metaKey'])('toggles once with %s and keeps the row inacti
         onClick,
     }, () => 'Lotte'));
     const checkbox = screen.getByRole('checkbox');
-    checkbox.element().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, [modifier]: true }));
+    await checkbox.click({ modifiers: [modifier] });
+    // STCheckbox restores a cancelled native activation on the next frame.
+    await new Promise(resolve => requestAnimationFrame(resolve));
     await expect.element(checkbox).toBeChecked();
     expect(update).toHaveBeenCalledOnce();
     expect(onClick).not.toHaveBeenCalled();

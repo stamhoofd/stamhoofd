@@ -1,26 +1,28 @@
 <template>
-    <div
-        ref="menu"
-        class="st-context-menu"
-        popover="auto"
-        hidden
-        @keydown.esc.prevent="closeAndRestoreFocus"
-        role="group"
-        :aria-label="label"
-        @beforetoggle="onToggle"
-        @mousedown.self.prevent
-        @keydown.down.prevent="move(1)"
-        @keydown.up.prevent="move(-1)"
-        @focusout="onFocusOut"
-    >
-        <template v-for="action in actions" :key="action.id">
-            <hr v-if="action.separator" @mousedown.prevent>
-            <button type="button" class="context-menu-item" :class="{ destructive: action.destructive }" @click="select(action.id)">
-                <STIcon :name="action.icon" size="medium" />
-                <span>{{ action.label }}</span>
-            </button>
-        </template>
-    </div>
+    <Teleport to="body" :disabled="native">
+        <div
+            ref="menu"
+            class="st-context-menu"
+            :popover="native ? 'auto' : undefined"
+            hidden
+            @keydown.esc.prevent="closeAndRestoreFocus"
+            role="group"
+            :aria-label="label"
+            @beforetoggle="onToggle"
+            @mousedown.self.prevent
+            @keydown.down.prevent="move(1)"
+            @keydown.up.prevent="move(-1)"
+            @focusout="onFocusOut"
+        >
+            <template v-for="action in actions" :key="action.id">
+                <hr v-if="action.separator" @mousedown.prevent>
+                <button type="button" class="context-menu-item" :class="{ destructive: action.destructive }" @click="select(action.id)">
+                    <STIcon :name="action.icon" size="medium" />
+                    <span>{{ action.label }}</span>
+                </button>
+            </template>
+        </div>
+    </Teleport>
 </template>
 
 <script setup lang="ts">
@@ -39,6 +41,8 @@ const emit = defineEmits<{
     close: [];
 }>();
 
+// Contained views clip fixed descendants. Native popovers already use the top layer.
+const native = typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.showPopover === 'function';
 const menu = useTemplateRef<HTMLDivElement>('menu');
 
 let previousFocus: HTMLElement | null = null;
@@ -89,7 +93,9 @@ function dismiss() {
 }
 
 function close() {
-    menu.value?.hidePopover?.();
+    if (native) {
+        menu.value?.hidePopover();
+    }
     dismiss();
 }
 
@@ -134,7 +140,7 @@ function open(event: MouseEvent) {
     window.addEventListener('resize', closeAndRestoreFocus);
     document.addEventListener('scroll', outside, true);
     panel.hidden = false;
-    if (typeof panel.showPopover === 'function') {
+    if (native) {
         panel.showPopover();
     } else {
         document.addEventListener('pointerdown', outside, true);

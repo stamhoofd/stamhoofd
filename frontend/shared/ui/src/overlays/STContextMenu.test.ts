@@ -1,15 +1,19 @@
-import { expect, test, vi } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, nextTick, ref } from 'vue';
 import STContextMenu from './STContextMenu.vue';
 
-function configurePopover(panel: HTMLElement, native: boolean) {
-    if (!native) {
-        panel.removeAttribute('popover');
-        Object.defineProperty(panel, 'showPopover', { value: undefined });
-        Object.defineProperty(panel, 'hidePopover', { value: undefined });
-    }
+function useFallback() {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'showPopover')!;
+    Object.defineProperty(HTMLElement.prototype, 'showPopover', { value: undefined, configurable: true });
+    onTestFinished(() => {
+        Object.defineProperty(HTMLElement.prototype, 'showPopover', descriptor);
+    });
+}
+
+function getPanel() {
+    return document.querySelector<HTMLElement>('.st-context-menu')!;
 }
 
 test('opens, navigates, selects and dismisses without selecting again', async () => {
@@ -41,6 +45,9 @@ test('opens, navigates, selects and dismisses without selecting again', async ()
 });
 
 test.each([true, false])('places a context menu near the viewport edge with native support %s', async (native) => {
+    if (!native) {
+        useFallback();
+    }
     const menu = ref<InstanceType<typeof STContextMenu>>();
     const onClose = vi.fn();
     const onSelect = vi.fn();
@@ -59,8 +66,7 @@ test.each([true, false])('places a context menu near the viewport edge with nati
             onSelect,
         }),
     ]));
-    const panel = menu.value!.$el as HTMLElement;
-    configurePopover(panel, native);
+    const panel = getPanel();
     expect(panel.getBoundingClientRect().width).toBe(0);
     panel.style.maxHeight = '100px';
     const trigger = screen.getByRole('button', { name: 'Rij' }).element() as HTMLButtonElement;
@@ -116,7 +122,7 @@ test('keeps an empty menu hidden and dismisses it when actions disappear', async
         h(STContextMenu, { ref: menu, label: 'Acties', actions: actions.value }),
     ]));
     const trigger = screen.getByRole('button', { name: 'Meer' });
-    const panel = menu.value!.$el as HTMLElement;
+    const panel = getPanel();
     await trigger.click();
     expect(panel.hidden).toBe(true);
     actions.value.push({ id: 'view', label: 'Bekijken', icon: 'eye' });
@@ -146,7 +152,7 @@ test('keeps longer labels reachable when the menu grows near the bottom', async 
     }));
     label.value = 'Uitgebreide omschrijving '.repeat(20);
     await nextTick();
-    const panel = menu.value!.$el as HTMLElement;
+    const panel = getPanel();
     expect(panel.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight - 8);
     expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
     panel.scrollTop = panel.scrollHeight;
@@ -154,6 +160,9 @@ test('keeps longer labels reachable when the menu grows near the bottom', async 
 });
 
 test.each([true, false])('dismisses outside the menu without selecting with native support %s', async (native) => {
+    if (!native) {
+        useFallback();
+    }
     const menu = ref<InstanceType<typeof STContextMenu>>();
     const onClose = vi.fn();
     const onSelect = vi.fn();
@@ -169,8 +178,7 @@ test.each([true, false])('dismisses outside the menu without selecting with nati
             onSelect,
         }),
     ]));
-    const panel = menu.value!.$el as HTMLElement;
-    configurePopover(panel, native);
+    const panel = getPanel();
     const trigger = screen.getByRole('button', { name: 'Meer' });
     await trigger.click();
     await screen.getByText('Buiten het menu').click();
@@ -187,6 +195,7 @@ test.each([true, false])('dismisses outside the menu without selecting with nati
 });
 
 test('keeps keyboard dismissal available after clicking a fallback menu separator', async () => {
+    useFallback();
     const menu = ref<InstanceType<typeof STContextMenu>>();
     const screen = render(() => h('div', [
         h('button', { onClick: (event: MouseEvent) => menu.value!.open(event) }, 'Meer'),
@@ -199,13 +208,34 @@ test('keeps keyboard dismissal available after clicking a fallback menu separato
             ],
         }),
     ]));
-    const panel = menu.value!.$el as HTMLElement;
-    configurePopover(panel, false);
+    const panel = getPanel();
     const trigger = screen.getByRole('button', { name: 'Meer' });
     await trigger.click();
-    await screen.getByRole('separator').click();
-    await expect.element(screen.getByRole('button', { name: 'Bekijken' })).toHaveFocus();
+    await page.getByRole('separator').click();
+    await expect.element(page.getByRole('button', { name: 'Bekijken' })).toHaveFocus();
     await userEvent.keyboard('{Escape}');
     expect(panel.hidden).toBe(true);
     await expect.element(trigger).toHaveFocus();
+});
+
+test('places a fallback menu outside an offset containing block', async () => {
+    useFallback();
+    const menu = ref<InstanceType<typeof STContextMenu>>();
+    const screen = render(() => h('div', {
+        style: { position: 'fixed', bottom: '20px', right: '20px', width: '120px', height: '50px', contain: 'strict' },
+    }, [
+        h('button', { onClick: (event: MouseEvent) => menu.value!.open(event) }, 'Meer'),
+        h(STContextMenu, {
+            ref: menu,
+            label: 'Acties',
+            actions: [{ id: 'view', label: 'Bekijken', icon: 'eye' }],
+        }),
+    ]));
+    const panel = getPanel();
+    const trigger = screen.getByRole('button', { name: 'Meer' });
+    await trigger.click();
+    const rect = panel.getBoundingClientRect();
+    expect(rect.right).toBeCloseTo(trigger.element().getBoundingClientRect().right);
+    expect(rect.bottom).toBeLessThanOrEqual(window.innerHeight - 8);
+    expect(panel.contains(document.elementFromPoint(rect.left + 10, rect.top + 10))).toBe(true);
 });
