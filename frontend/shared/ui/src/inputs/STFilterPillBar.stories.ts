@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
 import { kapoenen, welpen } from '../../tests/sampleImages.ts';
+import STFilterButton from '../actions/STFilterButton.vue';
+import type { IconVariant } from '../typography/IconVariant.ts';
 import STIcon from '../typography/STIcon.vue';
 import STThumbnail from '../typography/STThumbnail.vue';
 import STThumbnailStack from '../typography/STThumbnailStack.vue';
@@ -8,7 +10,6 @@ import type { STFilterPillCondition } from './STFilterPill.vue';
 import STFilterPill from './STFilterPill.vue';
 import STFilterPillBar from './STFilterPillBar.vue';
 import STSearchBar from './STSearchBar.vue';
-import STFilterButton from '../actions/STFilterButton.vue';
 
 const meta = {
     title: 'Inputs/STFilterPillBar',
@@ -45,7 +46,7 @@ type Pill = {
     value?: string;
     conditions?: STFilterPillCondition[];
     images?: string[];
-    valueIcons?: { name: string; variant: 'primary' | 'secondary' | 'warning' }[];
+    valueIcons?: { name: string; variant: IconVariant }[];
 };
 
 const members: Pill[] = [

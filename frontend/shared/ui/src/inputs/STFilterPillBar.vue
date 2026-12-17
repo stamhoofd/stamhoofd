@@ -2,7 +2,7 @@
     <div class="st-filter-pill-bar" role="group" :aria-label="label">
         <slot />
         <button type="button" class="add-button" :aria-label="addLabel" @click="emit('add', $event)">
-            <STIcon name="add" size="small" />
+            <STIcon name="plus" size="small" />
         </button>
         <button type="button" class="clear-button" @click="emit('clear', $event)">
             {{ clearLabel }}

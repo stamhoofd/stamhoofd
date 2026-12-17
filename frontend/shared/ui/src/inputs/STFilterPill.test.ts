@@ -125,7 +125,7 @@ test('gives value icons the size of the pill, 2 px apart', () => {
     });
     const [first, second] = [...container.querySelectorAll('.value-prefix .icon')].map(icon => icon.getBoundingClientRect());
 
-    expect(first.width).toBe(16);
+    expect(first.width).toBe(14);
     expect(second.left).toBe(first.right + 2);
 });
 

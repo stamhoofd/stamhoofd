@@ -4,6 +4,7 @@
         :data-size="size"
         :data-width="width"
         :data-readonly="readonly ? '' : undefined"
+        :style="{ gridTemplateColumns: columns }"
     >
         <component
             :is="segmentTag"
@@ -33,6 +34,7 @@
             v-if="value || conditions"
             v-bind="segmentAttributes('value')"
             class="segment value-segment"
+            :data-conditions="conditions ? '' : undefined"
             @click="select('value', $event)"
         >
             <span v-if="!conditions && $slots['value-prefix']" class="value-prefix">
@@ -146,6 +148,25 @@ function select(segment: STFilterPillSegment, event: MouseEvent) {
     emit('click', segment, event);
 }
 
+// Name and value share the free space equally, so a short value stays complete while a long name is truncated.
+// At full width the value also takes the space that is left.
+const columns = computed(() => {
+    const columns: string[] = [];
+    if (props.name) {
+        columns.push('minmax(0, max-content)');
+    }
+    if (props.operator && !props.conditions) {
+        columns.push('max-content');
+    }
+    if (props.value || props.conditions) {
+        columns.push(props.width === 'full' ? 'minmax(0, auto)' : 'minmax(0, max-content)');
+    }
+    if (!props.readonly) {
+        columns.push('var(--pill-height)');
+    }
+    return columns.join(' ');
+});
+
 const fullName = computed(() => props.namePrefix ? `${props.namePrefix} › ${props.name}` : props.name);
 
 const conditionTokens = computed(() => {
@@ -174,11 +195,10 @@ const fullValue = computed(() => props.conditions ? conditionTokens.value.map(to
 .st-filter-pill {
     --pill-height: 28px;
     --pill-padding: 8px;
-    --pill-icon-size: 16px;
+    --pill-icon-size: 14px;
 
-    display: inline-flex;
+    display: inline-grid;
     box-sizing: border-box;
-    align-items: stretch;
     max-width: 100%;
     height: var(--pill-height);
     border: 1px solid $color-border;
@@ -203,21 +223,20 @@ const fullValue = computed(() => props.conditions ? conditionTokens.value.map(to
     &[data-size='large'] {
         --pill-height: 40px;
         --pill-padding: 12px;
-        --pill-icon-size: 18px;
+        --pill-icon-size: 16px;
         border-radius: 8px;
         font-size: 15px;
         line-height: 20px;
     }
 
     &[data-width='full'] {
-        display: flex;
+        display: grid;
         width: 100%;
     }
 }
 
 .segment {
     display: flex;
-    flex: 0 0 auto;
     align-items: center;
     gap: 6px;
     box-sizing: border-box;
@@ -256,21 +275,16 @@ button.segment {
     }
 }
 
-// The name gives up its space first, then the value
-.name-segment {
-    flex-shrink: 4;
-
-    > .text {
-        max-width: 240px;
-    }
+.name-segment > .text {
+    max-width: 240px;
 }
 
-.value-segment {
-    flex-shrink: 1;
+.value-segment > .text {
+    max-width: 320px;
+}
 
-    > .text {
-        max-width: 320px;
-    }
+.value-segment[data-conditions] > .text {
+    max-width: 480px;
 }
 
 .operator-segment {
@@ -303,21 +317,10 @@ button.segment {
 
 .remove-segment {
     justify-content: center;
-    width: var(--pill-height);
     padding: 0;
 }
 
-.st-filter-pill[data-width='full'] {
-    .value-segment {
-        flex-grow: 1;
-
-        > .text {
-            max-width: none;
-        }
-    }
-
-    .name-segment > .text {
-        max-width: none;
-    }
+.st-filter-pill[data-width='full'] .segment > .text {
+    max-width: none;
 }
 </style>
