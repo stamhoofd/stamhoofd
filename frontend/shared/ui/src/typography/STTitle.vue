@@ -74,3 +74,9 @@ const headingClass = computed(() => {
     return classes.length ? classes : undefined;
 });
 </script>
+
+<style scoped>
+.title-suffix {
+    margin-inline-start: 5px;
+}
+</style>
