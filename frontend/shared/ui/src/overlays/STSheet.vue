@@ -110,6 +110,7 @@ function dismiss(event: MouseEvent) {
 
 .st-sheet {
     --st-horizontal-padding: 20px;
+    --sheet-viewport-height: calc(100 * var(--vh, min(1dvh, 1lvh)));
     --sheet-top: max(12px, var(--anchor-top, 16px));
     position: fixed;
     inset: var(--sheet-top) clamp(12px, var(--anchor-right, 16px), 100% - 412px) auto auto;
@@ -118,9 +119,9 @@ function dismiss(event: MouseEvent) {
     padding: 0;
     width: min(400px, 100% - 24px);
     max-width: none;
-    max-height: calc(100dvh - 24px);
+    max-height: calc(var(--sheet-viewport-height) - 24px);
     // Shift only the part that would overflow, using the dialog's own height.
-    transform: translateY(min(0px, 100dvh - var(--sheet-top) - 12px - 100%));
+    transform: translateY(min(0px, var(--sheet-viewport-height) - var(--sheet-top) - 12px - 100%));
     overscroll-behavior: contain;
     background: $color-background;
     color: $color-dark;
@@ -149,10 +150,11 @@ function dismiss(event: MouseEvent) {
     }
 
     &.phone {
-        inset: auto 0 0;
+        --sheet-top: calc(44px + env(safe-area-inset-top));
+        inset: var(--sheet-top) 0 auto;
         transform: none;
         width: 100%;
-        height: calc(100dvh - 44px - env(safe-area-inset-top));
+        height: calc(var(--sheet-viewport-height) - var(--sheet-top));
         max-height: none;
         border-radius: 16px 16px 0 0;
 

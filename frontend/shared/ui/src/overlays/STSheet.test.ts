@@ -201,18 +201,24 @@ test.each([false, true])('keeps a tall sheet in the viewport and scrolls to the 
         open.value = true;
         const sheet = screen.getByRole('dialog');
         await expect.element(sheet).toBeVisible();
-        const dialog = sheet.element();
+        const dialog = sheet.element() as HTMLDialogElement;
         const rect = dialog.getBoundingClientRect();
         expect(rect.top).toBeCloseTo(phone ? 44 : 12);
         expect(rect.bottom).toBeCloseTo(phone ? 390 : 588);
+        const effectiveHeight = phone ? 350 : 550;
+        dialog.style.setProperty('--vh', effectiveHeight / 100 + 'px');
+        const capped = dialog.getBoundingClientRect();
+        expect(capped.top).toBeCloseTo(phone ? 44 : 12);
+        expect(capped.bottom).toBeCloseTo(effectiveHeight - (phone ? 0 : 12));
         const close = screen.getByRole('button', { name: 'Sluiten' });
         await expect.element(close).toBeVisible();
+        expect(close.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(capped.top);
         await expect.element(close).toHaveTextContent(phone ? 'Sluiten' : /^$/);
         const last = screen.getByRole('button', { name: 'Laatste optie' });
         expect(['auto', 'scroll']).toContain(getComputedStyle(dialog).overflowY);
-        expect(last.element().getBoundingClientRect().top).toBeGreaterThan(rect.bottom);
+        expect(last.element().getBoundingClientRect().top).toBeGreaterThan(capped.bottom);
         dialog.scrollTop = dialog.scrollHeight;
-        expect(last.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(rect.bottom);
+        expect(last.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(capped.bottom);
         await last.click();
         expect(reached.value).toBe(true);
     } finally {

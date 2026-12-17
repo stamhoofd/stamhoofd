@@ -244,6 +244,7 @@ export const EigenVoorkeuren: Story = {
         const mode = (name: string) => userEvent.click(canvas.getByRole('radio', { name }));
         const group = () => canvas.getByRole('combobox', { name: 'Groeperen op' });
         const groupOrder = () => canvas.getByRole('combobox', { name: 'Volgorde groepen' });
+        const groupHeadings = () => canvas.queryAllByRole('heading', { level: 2 }).map(heading => heading.textContent?.replace(/\s/g, ''));
         const tableNames = () => canvas.getAllByRole('cell', { name: /Sofie Maes|Pieter Vermeulen/ }).map(cell => cell.textContent);
         const sort = () => canvas.getByRole('combobox', { name: 'Sorteren op' });
         const rowOrder = () => canvas.getByRole('combobox', { name: 'Volgorde rijen' });
@@ -281,8 +282,7 @@ export const EigenVoorkeuren: Story = {
         await expect(field('Methode')).toBeChecked();
         await close();
         await expect(trigger).toHaveAccessibleDescription('Groepering actief');
-        const headings = canvas.getAllByRole('heading', { level: 2 });
-        await expect(headings.map(heading => heading.textContent?.replace(/\s/g, ''))).toEqual(['Voltooid2', 'Inbehandeling2', 'Nieuw3']);
+        await expect(groupHeadings()).toEqual(['Voltooid2', 'Inbehandeling2', 'Nieuw3']);
         const first = within(canvas.getAllByRole('article')[0]!);
         await expect(first.getByText('Tom Claes')).toBeVisible();
         await expect(first.getByText('Afhalen')).toBeVisible();
@@ -308,9 +308,11 @@ export const EigenVoorkeuren: Story = {
         await userEvent.type(search, 'Tom');
         await expect(title).toHaveTextContent(/Bestellingen\s*1$/);
         await expect(canvas.getAllByRole('article')).toHaveLength(1);
+        await expect(groupHeadings()).toEqual(['Voltooid1']);
         await userEvent.type(search, 'x');
         await expect(title).toHaveTextContent(/Bestellingen\s*0$/);
         await expect(canvas.queryByRole('article')).toBeNull();
+        await expect(groupHeadings()).toEqual([]);
         await userEvent.clear(search);
         await expect(title).toHaveTextContent(/Bestellingen\s*7$/);
         await expect(field('An Lambrechts')).toBeChecked();
@@ -324,6 +326,15 @@ export const EigenVoorkeuren: Story = {
         await expect(timeGroups).toHaveLength(2);
         await expect(timeGroups[0]).toHaveTextContent('18:00 – 18:30');
         await expect(timeGroups[1]).toHaveTextContent('19:30 – 20:00');
+        await open();
+        await userEvent.selectOptions(group(), 'Methode');
+        await expect(groupOrder()).toHaveDisplayValue('A tot Z');
+        await close();
+        await expect(groupHeadings()).toEqual(['Afhalen4', 'Terplaatse3']);
+        await open();
+        await userEvent.selectOptions(groupOrder(), 'Z tot A');
+        await close();
+        await expect(groupHeadings()).toEqual(['Terplaatse3', 'Afhalen4']);
         await open();
         await userEvent.selectOptions(group(), '');
         await expect(groupOrder()).toBeDisabled();
