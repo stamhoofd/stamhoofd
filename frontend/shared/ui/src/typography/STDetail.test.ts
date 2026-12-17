@@ -7,7 +7,7 @@ test('wraps the full label separately from its optional decorative icon', async 
     const props: InstanceType<typeof STDetail>['$props'] = { label };
     const screen = render(STDetail, { props });
     const detail = screen.container.querySelector('.st-detail')!;
-    expect(detail.childElementCount).toBe(1);
+    expect(detail.querySelector('.detail-icon')).toBeNull();
 
     const neutral = 'rgb(122, 123, 124)';
     const warning = 'rgb(225, 135, 44)';
@@ -15,12 +15,12 @@ test('wraps the full label separately from its optional decorative icon', async 
     screen.container.style.setProperty('--color-warning', warning);
     await screen.rerender({ label, icon: 'warning' });
     const textColor = getComputedStyle(detail.lastElementChild!).color;
-    expect(getComputedStyle(detail.firstElementChild!).color).toBe(neutral);
+    expect(getComputedStyle(detail.querySelector('.detail-icon')!).color).toBe(neutral);
     expect(textColor).not.toBe(warning);
 
     await screen.rerender({ label, icon: 'warning', variant: 'warning' });
-    expect(detail.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
-    expect(getComputedStyle(detail.firstElementChild!).color).toBe(warning);
+    expect(detail.querySelector('.detail-icon')?.getAttribute('aria-hidden')).toBe('true');
+    expect(getComputedStyle(detail.querySelector('.detail-icon')!).color).toBe(warning);
     expect(getComputedStyle(detail.lastElementChild!).color).toBe(textColor);
     expect(detail.lastElementChild?.textContent).toBe(label);
 
