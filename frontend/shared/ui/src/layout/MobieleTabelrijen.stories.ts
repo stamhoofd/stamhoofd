@@ -124,9 +124,11 @@ export const EigenRij: Story = {
         const rows = canvas.getAllByRole('article');
         await expect(rows).toHaveLength(orders.length);
         const unpaid = within(rows[1]!);
-        for (const label of ['Jan De Smet', '#1046', '€ 12,00', 'Niet betaald', 'za 14 dec, 19:30 – 20:00']) {
+        for (const label of ['Jan De Smet', '#1046', '€ 12,00', 'Niet betaald', '1× Spaghetti · Vegetarisch', 'za 14 dec, 19:30 – 20:00']) {
             await expect(unpaid.getByText(label)).toBeVisible();
         }
-        await expect(within(rows[2]!).getByText(/Eén van de kinderen heeft een notenallergie/)).toBeVisible();
+        const family = within(rows[2]!);
+        await expect(family.getByText(/\+ 2 andere artikels/)).toBeVisible();
+        await expect(family.getByText(/Eén van de kinderen heeft een notenallergie/)).toBeVisible();
     },
 };
