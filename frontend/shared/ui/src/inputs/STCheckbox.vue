@@ -90,11 +90,26 @@ async function handleChange(event: Event) {
 
     // The browser clears indeterminate on activation, even if the parent rejects the change.
     await nextTick();
+    syncInput(input);
+}
+
+function syncInput(input: HTMLInputElement) {
     input.checked = model.value;
     input.indeterminate = props.indeterminate;
 }
 
 function handleClick(e: MouseEvent) {
+    const input = e.target;
+    if (input instanceof HTMLInputElement && input.parentElement === label.value) {
+        // A parent can update the model and cancel the click. The browser then rolls
+        // back the native activation after Vue has rendered, without firing change.
+        requestAnimationFrame(() => {
+            if (e.defaultPrevented) {
+                syncInput(input);
+            }
+        });
+    }
+
     if (props.manual || e.shiftKey || e.ctrlKey || e.metaKey) {
         e.preventDefault(); // prevent text-selection behavior
     }

@@ -107,3 +107,23 @@ test('uses the enclosing label when its text arrives later', async () => {
     text.value = '';
     await expect.element(screen.getByRole('checkbox', { name: 'Selecteer' })).toBeInTheDocument();
 });
+
+test('reflects parent updates when a row cancels native activation', async () => {
+    const selected = ref(false);
+    const screen = render(() => h(STCheckbox, {
+        modelValue: selected.value,
+        onClick: (event: MouseEvent) => {
+            event.stopPropagation();
+            event.preventDefault();
+            selected.value = !selected.value;
+        },
+    }));
+    const input = screen.container.querySelector('input')!;
+    await screen.getByTestId('checkbox').click();
+    expect(selected.value).toBe(true);
+    await expect.poll(() => input.checked).toBe(true);
+    input.focus();
+    await userEvent.keyboard('[Space]');
+    expect(selected.value).toBe(false);
+    await expect.poll(() => input.checked).toBe(false);
+});
