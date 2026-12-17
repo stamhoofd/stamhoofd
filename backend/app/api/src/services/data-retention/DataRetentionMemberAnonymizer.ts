@@ -47,16 +47,19 @@ import { DataRetentionRegistrationAnonymizer } from './DataRetentionRegistration
  */
 export class DataRetentionMemberAnonymizer {
     /**
-     * @param options.keepRegistrations leaves the registrations on the member, for DataRetentionMemberDeleter, which deletes them
+     * @param options.beforeDelete for DataRetentionMemberDeleter, which deletes the member and its registrations after
+     * this, and logs that itself: leaves the registrations on the member and adds nothing to the deletion log
      */
-    static async anonymize(memberId: string, options: { keepRegistrations?: boolean } = {}): Promise<void> {
+    static async anonymize(memberId: string, options: { beforeDelete?: boolean } = {}): Promise<void> {
         const member = await Member.getByIdWithUsers(memberId);
         if (!member) {
             return;
         }
 
-        // Logged first: a restored backup, or a failure halfway, anonymizes the member again the next night
-        await DeletionLogService.add('anonymized-member', member.id);
+        if (!options.beforeDelete) {
+            // Logged first: a restored backup, or a failure halfway, anonymizes the member again the next night
+            await DeletionLogService.add('anonymized-member', member.id);
+        }
 
         const registrations = await Registration.select()
             .where('memberId', member.id)
@@ -70,7 +73,7 @@ export class DataRetentionMemberAnonymizer {
 
         // An anonymized member with one registration is already on its own
         const split =
-            !options.keepRegistrations &&
+            !options.beforeDelete &&
             (completed.length > 1 || (completed.length === 1 && !member.anonymizedAt));
 
         // Saving would otherwise log every removed value
@@ -105,7 +108,7 @@ export class DataRetentionMemberAnonymizer {
             });
             await member.save();
 
-            if (!options.keepRegistrations) {
+            if (!options.beforeDelete) {
                 for (const registration of incomplete) {
                     // Frees the stock that the registration reserved
                     await RegistrationService.deleteForDeletedMember(registration.id);
@@ -123,7 +126,7 @@ export class DataRetentionMemberAnonymizer {
             await member.save();
         });
 
-        if (!options.keepRegistrations) {
+        if (!options.beforeDelete) {
             for (const groupId of new Set(incomplete.map((registration) => registration.groupId))) {
                 await GroupService.updateOccupancy(groupId);
             }

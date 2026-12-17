@@ -29,7 +29,7 @@ export class DataRetentionMemberDeleter {
         await DeletionLogService.add('retention-deleted-member', member.id);
 
         // Clears the personal data in the rows that stay: balance items, email recipients, notifications and the logs about balance items
-        await DataRetentionMemberAnonymizer.anonymize(member.id, { keepRegistrations: true });
+        await DataRetentionMemberAnonymizer.anonymize(member.id, { beforeDelete: true });
 
         const registrations = await Registration.select().where('memberId', member.id).fetch();
         const updateGroups = new Set(registrations.map((registration) => registration.groupId));

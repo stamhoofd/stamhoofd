@@ -29,6 +29,7 @@ import { FileStorageMocker } from '../../../tests/helpers/FileStorageMocker.js';
 import { replayDeletionLog } from '../../crons/replay-deletion-log.js';
 import { DeletionLogService } from '../DeletionLogService.js';
 import { DataRetentionMemberDeleter } from './DataRetentionMemberDeleter.js';
+import { DataRetentionRegistrationDeleter } from './DataRetentionRegistrationDeleter.js';
 
 const storage = new FileStorageMocker();
 
@@ -136,9 +137,12 @@ describe('DataRetentionMemberDeleter', () => {
         const { member, balanceItem } = await createMember();
 
         await DataRetentionMemberDeleter.delete(member.id);
-        expect((await DeletionLogService.getAll()).map((entry) => entry.type)).toContain(
-            'retention-deleted-member',
-        );
+        // Only the deletion: deleting it again also anonymizes what stays
+        expect(
+            (await DeletionLogService.getAll())
+                .filter((entry) => entry.id === member.id)
+                .map((entry) => entry.type),
+        ).toEqual(['retention-deleted-member']);
 
         // Restore the backup
         const restored = await new MemberFactory({}).create();
@@ -154,5 +158,34 @@ describe('DataRetentionMemberDeleter', () => {
 
         expect(await Member.getByID(member.id)).toBeUndefined();
         expect((await BalanceItem.getByID(balanceItem.id))?.status).toBe(BalanceItemStatus.Due);
+    });
+});
+
+describe('DataRetentionRegistrationDeleter', () => {
+    beforeEach(() => {
+        storage.start();
+    });
+
+    afterEach(() => {
+        storage.stop();
+    });
+
+    test('Deletes a registration that was never completed', async () => {
+        const { registration } = await createMember();
+        registration.registeredAt = null;
+        await registration.save();
+
+        await DataRetentionRegistrationDeleter.delete(registration.id);
+
+        expect(await Registration.getByID(registration.id)).toBeUndefined();
+    });
+
+    test('Keeps a registration that was completed after it was planned', async () => {
+        const { registration } = await createMember();
+
+        await DataRetentionRegistrationDeleter.delete(registration.id);
+
+        expect(await Registration.getByID(registration.id)).toBeDefined();
+        expect((await DeletionLogService.getAll()).map((entry) => entry.id)).not.toContain(registration.id);
     });
 });
