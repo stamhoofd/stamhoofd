@@ -112,7 +112,7 @@
 import { reportBrowserException } from '#errors/reportCaughtException';
 import type { UIFilter, UIFilterBuilders } from '#filters/UIFilter.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
-import { useIsIOS } from '#hooks/useIsIOS.ts';
+import { useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
 import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
 import BackButton from '#navigation/BackButton.vue';
 import STButtonToolbar from '#navigation/STButtonToolbar.vue';

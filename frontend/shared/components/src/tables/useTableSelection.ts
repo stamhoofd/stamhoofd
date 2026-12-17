@@ -1,4 +1,4 @@
-import { useIsIOS } from '#hooks/useIsIOS.ts';
+import { useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
 import type { TableAction, TableActionSelection } from '#tables/classes/TableAction.ts';
 import { AsyncTableAction } from '#tables/classes/TableAction.ts';
 import type { TableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';

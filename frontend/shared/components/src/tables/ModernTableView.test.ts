@@ -1,6 +1,7 @@
+import LongPressDirective from '#directives/LongPress.ts';
 import PromiseView from '#containers/PromiseView.vue';
 import { type CountFilteredRequest, isEqualFilter, SortItemDirection } from '@stamhoofd/structures';
-import type { TableAction, TableActionSelection } from './classes/TableAction';
+import { AsyncTableAction, type TableAction, type TableActionSelection } from './classes/TableAction';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
 import { StringFilterBuilder } from '#filters/StringUIFilter.ts';
@@ -21,7 +22,7 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-async function useTestTable(width: number, items: Item[], { routed = false, columnConfigurationId = crypto.randomUUID(), first = items[0] } = {}) {
+async function useTestTable(width: number, items: Item[], { routed = false, ios = false, actions = [] as TableAction<Item>[], columnConfigurationId = crypto.randomUUID(), first = items[0] } = {}) {
     await page.viewport(width, 800);
     const deviceWidth = useDeviceWidth();
     await expect.poll(() => deviceWidth.value).toBe(width);
@@ -47,6 +48,7 @@ async function useTestTable(width: number, items: Item[], { routed = false, colu
     const result = render(ModernTableView<Item>, {
         props: {
             title: 'Items',
+            actions,
             columnConfigurationId,
             allColumns: [name, prefix],
             prefixColumn: prefix,
@@ -60,8 +62,8 @@ async function useTestTable(width: number, items: Item[], { routed = false, colu
                 reactive_navigation_present: present,
                 navigation_currentComponent: new ComponentWithProperties(ModernTableView<Item>, {}),
             },
-            config: { globalProperties: { $t: (globalThis as any).$t, $isIOS: false } as any },
-            directives: { 'tooltip': {}, 'long-press': {} },
+            config: { globalProperties: { $t: (globalThis as any).$t, $isIOS: ios } as any },
+            directives: { 'tooltip': {}, 'long-press': LongPressDirective },
             stubs: { STNavigationBar: { template: '<nav><slot name="right" /></nav>' } },
         },
     });
@@ -242,4 +244,27 @@ test('excludes nonmatching rows until the search and filter are cleared', async 
     expect(table.textContent).toContain('Item A');
     expect(tableObjectFetcher.totalFilteredCount).toBe(2);
     expect(search.value).toBe('');
+});
+
+test('opens the iOS row menu on long press and exposes the selected item in the toolbar', async () => {
+    const handler = vi.fn();
+    const actions = [new AsyncTableAction<Item>({ name: 'Test', handler })];
+    const { table, present, onClick } = await useTestTable(390, [{ id: 'A' }, { id: 'B' }], { ios: true, actions });
+    const row = table.querySelectorAll<HTMLElement>('.table-row')[1];
+    const touch = new Touch({ identifier: 1, target: row, clientX: 45, clientY: 200 });
+    expect(document.querySelector('.st-button-toolbar')).toBeNull();
+    row.dispatchEvent(new TouchEvent('touchstart', { touches: [touch], changedTouches: [touch] }));
+    await expect.poll(() => present.mock.calls.length).toBe(1);
+    row.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: [touch] }));
+
+    const menu = present.mock.calls[0][0].components[0].properties;
+    expect([...menu.selection.markedRows.keys()]).toEqual(['B']);
+    const select = menu.actions.find((action: TableAction<Item>) => action.name === $t('%jc'));
+    await select.handle(menu.selection);
+    menu.onDismiss();
+    await nextTick();
+    expect(row.querySelector('input')?.checked).toBe(true);
+    document.querySelector<HTMLButtonElement>('.st-button-toolbar button.selected')!.click();
+    expect([...handler.mock.calls[0][0].markedRows.keys()]).toEqual(['B']);
+    expect(onClick).not.toHaveBeenCalled();
 });
