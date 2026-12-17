@@ -82,6 +82,30 @@ describe('Local webshop order sorting', () => {
         }
     });
 
+    it('resumes after the stored cursor when another store inserts orders between pages', async () => {
+        const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+        const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'syncAll').mockResolvedValue();
+        const store = new OrdersStore({ database: manager.database });
+        const order = (id: string) => PrivateOrder.create({ id, webshopId: preview.id, status: OrderStatus.Created, number: 1 });
+        try {
+            await store.putAll([order('b'), order('c'), order('e'), order('f')]);
+            const fetcher = useOrdersObjectFetcher(manager, {}, flag => flag === 'table-list-view');
+            const sort = fetcher.extendSort!([{ key: 'status', order: ASC }, { key: 'number', order: ASC }]);
+            const first = await fetcher.fetch(new LimitedFilteredRequest({ limit: 2, sort }));
+            expect(first.results.map(item => item.id)).toEqual(['b', 'c']);
+
+            await store.putAll([order('a'), order('d')]);
+            const second = await fetcher.fetch(first.next!);
+            expect(second.results.map(item => item.id)).toEqual(['d', 'e']);
+            const last = await fetcher.fetch(second.next!);
+            expect(last.results.map(item => item.id)).toEqual(['f']);
+            expect(last.next).toBeUndefined();
+        } finally {
+            await manager.database.delete();
+        }
+    });
+
     it('pages by group, row and id only while table-list-view is enabled', async () => {
         const preview = WebshopPreview.create({ id: crypto.randomUUID() });
         const manager = new WebshopManager({} as SessionContext, preview);
