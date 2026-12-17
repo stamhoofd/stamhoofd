@@ -237,7 +237,8 @@ export const EigenVoorkeuren: Story = {
     globals: { viewport: { value: 'desktop', isRotated: false } },
     play: async ({ canvasElement }) => {
         const canvas = within(canvasElement);
-        const open = () => userEvent.click(canvas.getByRole('button', { name: 'Weergave' }));
+        const trigger = canvas.getByRole('button', { name: 'Weergave' });
+        const open = () => userEvent.click(trigger);
         const close = () => userEvent.click(canvas.getByRole('button', { name: 'Sluiten' }));
         const field = (name: string) => canvas.getByRole('checkbox', { name });
         const mode = (name: string) => userEvent.click(canvas.getByRole('radio', { name }));
@@ -268,6 +269,7 @@ export const EigenVoorkeuren: Story = {
         await expect(canvas.getByRole('columnheader', { name: 'Status' })).toBeVisible();
         await expect(canvas.queryByRole('columnheader', { name: 'Methode' })).toBeNull();
         await expect(tableNames()).toEqual(['Pieter Vermeulen', 'Sofie Maes']);
+        await expect(trigger).not.toHaveAccessibleDescription();
 
         await open();
         await mode('Lijst');
@@ -277,6 +279,7 @@ export const EigenVoorkeuren: Story = {
         await expect(field('Status')).not.toBeChecked();
         await expect(field('Methode')).toBeChecked();
         await close();
+        await expect(trigger).toHaveAccessibleDescription('Groepering actief');
         const headings = canvas.getAllByRole('heading', { level: 2 });
         await expect(headings.map(heading => heading.textContent?.replace(/\s/g, ''))).toEqual(['Voltooid2', 'Inbehandeling2', 'Nieuw3']);
         const first = within(canvas.getAllByRole('article')[0]!);
@@ -324,6 +327,7 @@ export const EigenVoorkeuren: Story = {
         await userEvent.selectOptions(group(), '');
         await expect(groupOrder()).toBeDisabled();
         await close();
+        await expect(trigger).not.toHaveAccessibleDescription();
         await expect(canvas.queryByRole('heading', { level: 2 })).toBeNull();
     },
 };

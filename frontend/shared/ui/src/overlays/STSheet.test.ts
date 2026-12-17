@@ -34,6 +34,27 @@ test.each([true, false])('restores focus on Escape and button dismissal (conditi
     await expect.element(trigger).toHaveFocus();
 });
 
+test('follows parent dismissal and reopening without emitting another update', async () => {
+    const open = ref(false);
+    const update = vi.fn();
+    const screen = render(() => [
+        h('button', { onClick: () => { open.value = true; } }, 'Open'),
+        h(STSheet, { 'open': open.value, 'title': 'Keuze', 'closeLabel': 'Sluiten', 'onUpdate:open': update }, () => 'Inhoud'),
+    ]);
+    const trigger = screen.getByRole('button', { name: 'Open' });
+    await trigger.click();
+    const dialog = screen.getByRole('dialog').element();
+    expect(dialog.matches(':modal')).toBe(true);
+    const closed = new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
+    open.value = false;
+    await closed;
+    expect(dialog.matches(':modal')).toBe(false);
+    await expect.element(trigger).toHaveFocus();
+    await trigger.click();
+    expect(dialog.matches(':modal')).toBe(true);
+    expect(update).not.toHaveBeenCalled();
+});
+
 test('anchors to the trigger and only dismisses outside the sheet', async () => {
     const { innerWidth, innerHeight } = window;
     await page.viewport(900, 1080);

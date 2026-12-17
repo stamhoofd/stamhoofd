@@ -1,5 +1,6 @@
 import '@stamhoofd/scss/base/responsive-helpers.scss';
-import { expect, test } from 'vitest';
+import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
+import { expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import STFilterButton from './STFilterButton.vue';
@@ -33,5 +34,18 @@ test('defaults to the translated Filter action and active description', async ()
     expect(button.querySelector('.icon.filter')).toBeTruthy();
     expect(button.querySelector('.dot')).toBeNull();
     await screen.rerender({ active: true });
-    await expect.element(button).toHaveAccessibleDescription('Filters actief');
+    await expect.element(button).toHaveAccessibleDescription('Actief');
+});
+
+test('translates the active description unless the caller supplies one', async () => {
+    const translate = vi.spyOn(I18nController.getI18n(), '$t').mockReturnValue('Active');
+    try {
+        const screen = render(STFilterButton, { props: { label: 'View', active: true } });
+        const button = screen.getByRole('button', { name: 'View' });
+        await expect.element(button).toHaveAccessibleDescription('Active');
+        await screen.rerender({ activeDescription: 'Grouped by status' });
+        await expect.element(button).toHaveAccessibleDescription('Grouped by status');
+    } finally {
+        translate.mockRestore();
+    }
 });

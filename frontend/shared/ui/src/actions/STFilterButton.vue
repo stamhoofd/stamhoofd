@@ -1,5 +1,5 @@
 <template>
-    <button type="button" class="button text st-filter-button" :aria-label="caption" :aria-description="active ? activeDescription ?? $t('Filters actief') : undefined">
+    <button type="button" class="button text st-filter-button" :aria-label="caption" :aria-description="description">
         <STIcon :name="icon" size="medium" />
         <span class="hide-small">{{ caption }}</span>
         <span v-if="active" class="icon dot primary" aria-hidden="true" data-testid="filter-active" />
@@ -27,4 +27,5 @@ const props = withDefaults(defineProps<{
     activeDescription: undefined,
 });
 const caption = computed(() => props.label ?? $t('%2J'));
+const description = computed(() => props.active ? props.activeDescription ?? $t('%1H0') : undefined);
 </script>
