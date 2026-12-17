@@ -5,39 +5,23 @@
         :data-layout="layout"
         :data-size="pillLayout.size"
         role="group"
-        :aria-label="variant === 'list' ? undefined : groupLabel"
-        :aria-labelledby="variant === 'list' ? titleId : undefined"
+        :aria-label="label ?? defaultLabel"
     >
-        <!-- Renders the slot once per render: the header needs to know whether there are conditions -->
-        <template v-for="(list, index) in [rows()]" :key="index">
-            <div v-if="variant === 'list'" class="header">
-                <h2 :id="titleId" class="title">
-                    {{ title ?? defaultTitle }}
-                </h2>
-                <button v-if="list.length > 1" type="button" class="clear-button" @click="emit('clear', $event)">
-                    {{ clearLabel }}
-                </button>
-            </div>
+        <span v-for="row in rows()" :key="row.key" class="condition">
+            <span v-if="row.connector === 'select'" class="mode">
+                <select v-model="mode" :aria-label="modeLabel">
+                    <option value="and">{{ andLabel }}</option>
+                    <option value="or">{{ orLabel }}</option>
+                </select>
+                <STIcon class="mode-arrow" name="arrow-down-small" size="small" />
+            </span>
+            <span v-else-if="row.connector === 'word'" class="connector">{{ modeWord }}</span>
 
-            <div class="conditions">
-                <span v-for="row in list" :key="row.key" class="condition">
-                    <span v-if="row.connector === 'select'" class="mode">
-                        <select v-model="mode" :aria-label="modeLabel">
-                            <option value="and">{{ andLabel }}</option>
-                            <option value="or">{{ orLabel }}</option>
-                        </select>
-                        <STIcon class="mode-arrow" name="arrow-down-small" size="small" />
-                    </span>
-                    <span v-else-if="row.connector === 'word'" class="connector">{{ modeWord }}</span>
-
-                    <component :is="row.condition" v-if="row.condition" />
-                    <button v-else type="button" class="add-button" @click="emit('add', $event)">
-                        <STIcon name="plus" size="small" />
-                        <span>{{ addLabel ?? defaultAddLabel }}</span>
-                    </button>
-                </span>
-            </div>
-        </template>
+            <component :is="row.condition" v-if="row.condition" />
+            <STButton v-else variant="outline" icon="plus" @click="emit('add', $event)">
+                {{ addLabel ?? defaultAddLabel }}
+            </STButton>
+        </span>
     </div>
 </template>
 
@@ -45,7 +29,8 @@
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
 import { useIsMobile } from '@stamhoofd/web-environment/WebEnvironment';
 import type { VNode } from 'vue';
-import { Comment, computed, Fragment, provide, Text, useId } from 'vue';
+import { Comment, computed, Fragment, provide, Text } from 'vue';
+import STButton from '../actions/STButton.vue';
 import STIcon from '../typography/STIcon.vue';
 import type { ConditionMode } from './ConditionList.ts';
 import type { FilterPillLayout } from './FilterPill.ts';
@@ -53,19 +38,19 @@ import { filterPillLayoutKey } from './FilterPill.ts';
 
 const props = withDefaults(defineProps<{
     /**
-     * Popover: in the popover of a relation or filter group, rounded with a shadow, one condition per row.
-     * Embedded: in a page without a border, the conditions side by side, on a phone full width below each other.
-     * List: the active filters on a phone, full width below each other, without “en/of”, with a title and “Wissen”.
+     * Popover: in the popover of a relation or filter group, one condition per row. The popover draws the surface.
+     * Embedded: in a page, the conditions side by side, on a phone full width below each other.
+     * List: the active filters on a phone, full width below each other, without “en/of”. The view around it shows the title and “Wissen”.
      */
     variant?: 'popover' | 'embedded' | 'list';
     /** Text of the add button, such as “Voorwaarde”. Defaults to “Filter”. */
     addLabel?: string;
-    /** Title of the list variant, which also labels the list. Defaults to “Filters”. Not shown in the other variants. */
-    title?: string;
+    /** Accessible name of the list, such as the title of the view around it. Defaults to “Voorwaarden van de filter”. */
+    label?: string;
 }>(), {
     variant: 'popover',
     addLabel: undefined,
-    title: undefined,
+    label: undefined,
 });
 
 /** Whether all conditions have to match (“en”) or one of them (“of”). The list variant always uses “en”. */
@@ -74,8 +59,6 @@ const mode = defineModel<ConditionMode>('mode', { default: 'and' });
 const emit = defineEmits<{
     /** The add button was clicked. Open the filter popover below it (`event.currentTarget`). */
     add: [event: MouseEvent];
-    /** “Wissen” was clicked in the list variant: remove every condition. Hidden when there are none. */
-    clear: [event: MouseEvent];
 }>();
 
 const slots = defineSlots<{
@@ -84,14 +67,11 @@ const slots = defineSlots<{
 }>();
 
 const $t = useTranslate();
-const groupLabel = $t('Voorwaarden van de filter');
-const defaultTitle = $t('Filters');
+const defaultLabel = $t('Voorwaarden van de filter');
 const defaultAddLabel = $t('%2J');
-const clearLabel = $t('%fE');
 const modeLabel = $t('Combineer de voorwaarden met');
 const andLabel = $t('%M1');
 const orLabel = $t('%GT');
-const titleId = useId();
 
 // The size of the window when the list is created, the same check other phone layouts use
 const isMobile = useIsMobile();
@@ -146,71 +126,42 @@ function rows(): Row[] {
 <style lang="scss" scoped>
 @use '@stamhoofd/scss/base/variables' as *;
 
+// The sizes of the list itself. Pills and buttons bring their own sizes.
 .st-condition-list {
-    --pill-height: 28px;
-    --connector-width: 60px;
+    --st-condition-list-row-height: 28px;
+    --st-condition-list-gap: 8px;
+    --st-condition-list-inline-gap: 6px;
+    --st-condition-list-word-width: 60px;
+    --st-condition-list-word-font-size: 14px;
 
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--st-condition-list-gap);
     min-width: 0;
 
-    &[data-variant='popover'] {
-        box-sizing: border-box;
-        width: fit-content;
-        max-width: 100%;
-        padding: 12px;
-        border-radius: 12px;
-        background: $color-background;
-        box-shadow:
-            0px 10px 60px 0px $color-overlay-shadow,
-            0px 15px 30px 0px $color-overlay-shadow;
+    &[data-size='large'] {
+        --st-condition-list-row-height: 40px;
+        --st-condition-list-word-width: 64px;
+        --st-condition-list-word-font-size: 15px;
     }
 
-    &[data-size='large'] {
-        --pill-height: 40px;
-        --connector-width: 64px;
+    &[data-layout='inline'] {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--st-condition-list-gap) var(--st-condition-list-inline-gap);
     }
 }
 
 // Selectors start at the list itself, so a list inside another one keeps its own layout
-$inline: '.st-condition-list[data-layout="inline"] > .conditions';
-$stacked: '.st-condition-list[data-layout="stacked"] > .conditions';
-$large: '.st-condition-list[data-size="large"] > .conditions > .condition';
-
-.header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 12px;
-}
-
-.title {
-    min-width: 0;
-    margin: 0;
-    color: $color-dark;
-    font-size: 20px;
-    font-weight: $font-weight-semibold;
-    line-height: 1.3;
-}
-
-.conditions {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-}
-
-#{$inline} {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 6px;
-}
+$stacked: '.st-condition-list[data-layout="stacked"] > .condition';
 
 // A word stays on the same line as the pill after it
 .condition {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--st-condition-list-inline-gap);
     min-width: 0;
 
     // The add button keeps its own width in a full-width list
@@ -219,58 +170,38 @@ $large: '.st-condition-list[data-size="large"] > .conditions > .condition';
     }
 }
 
-.connector,
-.mode {
-    display: flex;
-    flex: none;
-    align-items: center;
-    box-sizing: border-box;
-    height: var(--pill-height);
-}
-
-#{$stacked} > .condition {
+#{$stacked} {
     gap: 0;
 
     > .connector,
     > .mode {
-        width: var(--connector-width);
-    }
-
-    > .mode {
-        padding-right: 8px;
-    }
-
-    .mode-arrow {
-        right: 12px;
-    }
-}
-
-#{$inline} > .condition > .connector {
-    padding: 0 2px;
-}
-
-// Phones zoom in on form fields below 16 px
-#{$large} {
-    > .connector,
-    > .add-button {
-        font-size: 15px;
-    }
-
-    > .mode select {
-        font-size: 16px;
+        width: var(--st-condition-list-word-width);
     }
 }
 
 .connector {
+    display: flex;
+    flex: none;
+    align-items: center;
     justify-content: center;
+    box-sizing: border-box;
+    height: var(--st-condition-list-row-height);
     color: $color-gray-1;
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 18px;
+    font-size: var(--st-condition-list-word-font-size);
+    font-weight: $font-weight-medium;
 }
 
+// Replaced by STDropdown once it has a small size
 .mode {
     position: relative;
+    display: flex;
+    flex: none;
+    box-sizing: border-box;
+    height: var(--st-condition-list-row-height);
+
+    #{$stacked} > & {
+        padding-right: 8px;
+    }
 
     select {
         box-sizing: border-box;
@@ -284,21 +215,12 @@ $large: '.st-condition-list[data-size="large"] > .conditions > .condition';
         color: $color-dark;
         font: inherit;
         font-size: 14px;
-        font-weight: 500;
-        line-height: 18px;
+        font-weight: $font-weight-medium;
         appearance: none;
         cursor: pointer;
-        touch-action: manipulation;
 
-        @media (hover: hover) {
-            &:hover {
-                background: $color-background-shade;
-            }
-        }
-
-        &:focus-visible {
-            outline: none;
-            box-shadow: inset 0 0 0 2px $color-primary;
+        .st-condition-list[data-size='large'] & {
+            font-size: 16px;
         }
     }
 }
@@ -310,68 +232,9 @@ $large: '.st-condition-list[data-size="large"] > .conditions > .condition';
     color: $color-gray-1;
     pointer-events: none;
     transform: translateY(-50%);
-}
 
-.add-button {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: 4px;
-    box-sizing: border-box;
-    height: var(--pill-height);
-    margin: 0;
-    padding: 0 12px 0 8px;
-    border: 1px solid $color-border;
-    border-radius: calc(var(--pill-height) / 2);
-    background: $color-background;
-    color: $color-dark;
-    font: inherit;
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 18px;
-    cursor: pointer;
-    touch-action: manipulation;
-    -webkit-tap-highlight-color: transparent;
-
-    @media (hover: hover) {
-        &:hover {
-            background: $color-background-shade;
-        }
-    }
-
-    &:active {
-        background: $color-background-shade-darker;
-    }
-
-    &:focus-visible {
-        outline: none;
-        box-shadow: inset 0 0 0 2px $color-primary;
-    }
-}
-
-.clear-button {
-    flex: none;
-    margin: 0 -8px 0 0;
-    padding: 4px 8px;
-    border: 0;
-    border-radius: 6px;
-    background: none;
-    color: $color-gray-4;
-    font: inherit;
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 18px;
-    cursor: pointer;
-
-    @media (hover: hover) {
-        &:hover {
-            background: $color-background-shade;
-        }
-    }
-
-    &:focus-visible {
-        outline: none;
-        box-shadow: inset 0 0 0 2px $color-primary;
+    #{$stacked} & {
+        right: 12px;
     }
 }
 </style>

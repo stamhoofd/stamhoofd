@@ -21,7 +21,7 @@ function rows(container: HTMLElement) {
     return [...container.querySelectorAll<HTMLElement>('.condition')].map(row => ({
         row,
         connector: row.querySelector<HTMLElement>('.connector, .mode'),
-        pill: row.querySelector<HTMLElement>('.st-filter-pill, .add-button')!,
+        pill: row.querySelector<HTMLElement>('.st-filter-pill, .st-button')!,
     }));
 }
 
@@ -65,7 +65,7 @@ test('emits add with the clicked button and uses the given label', () => {
     const targets: (EventTarget | null)[] = [];
     const onAdd = vi.fn((event: MouseEvent) => targets.push(event.currentTarget));
     const { container } = renderList({ variant: 'embedded', addLabel: 'Voorwaarde', onAdd });
-    const add = container.querySelector<HTMLElement>('.add-button')!;
+    const add = container.querySelector<HTMLElement>('.st-button')!;
 
     expect(add.textContent!.trim()).toBe('Voorwaarde');
     add.click();
@@ -82,7 +82,8 @@ test('puts the conditions of an embedded list side by side, without a word befor
     expect(connectors(container)).toEqual([null, 'select:and', null]);
     expect(first.left).toBe(list.left);
     expect(second.top).toBe(first.top);
-    expect(add.top).toBe(first.top);
+    // The add button is taller than a pill and centered on the same line
+    expect(Math.abs((add.top + add.height / 2) - (first.top + first.height / 2))).toBeLessThanOrEqual(1);
     expect(second.left).toBeGreaterThan(first.right);
     expect(first.height).toBe(28);
 });
@@ -101,40 +102,24 @@ test('stacks an embedded list on a phone with full-width pills that line up afte
     expect(pills[1].top).toBeGreaterThan(pills[0].top);
 });
 
-test('shows the list variant without en/of, with a title and “Wissen”', () => {
-    const onClear = vi.fn();
-    const { container } = renderList({ variant: 'list', title: 'Actieve filters', onClear });
-    const list = container.querySelector('.st-condition-list')!;
+test('shows the list variant without en/of, with wide pills and without a title or “Wissen”', () => {
+    const { container } = renderList({ variant: 'list' }, 4, 360);
+    const list = container.querySelector('.st-condition-list')!.getBoundingClientRect();
     const pills = rows(container).slice(0, 4).map(({ pill }) => pill.getBoundingClientRect());
 
     expect(connectors(container)).toEqual([null, null, null, null, null]);
-    expect(list.querySelector('h2')!.textContent!.trim()).toBe('Actieve filters');
-    expect(document.getElementById(list.getAttribute('aria-labelledby')!)!.textContent!.trim()).toBe('Actieve filters');
-    expect(pills.every(pill => pill.left === pills[0].left && pill.height === 40)).toBe(true);
-
-    const clear = list.querySelector<HTMLElement>('.clear-button')!;
-    expect(clear.textContent!.trim()).toBe('Wissen');
-    clear.click();
-    expect(onClear).toHaveBeenCalledOnce();
+    expect(pills.every(pill => pill.left === list.left && pill.right === list.right && pill.height === 40)).toBe(true);
+    expect(container.querySelector('h2')).toBeNull();
+    expect([...container.querySelectorAll('button')].map(button => button.textContent!.trim()).filter(text => text === 'Wissen')).toEqual([]);
 });
 
-test('labels the list variant with its default title and hides “Wissen” without filters', () => {
-    const { container } = renderList({ variant: 'list' }, 0);
-    const list = container.querySelector('.st-condition-list')!;
-    const title = list.querySelector('h2')!;
+test('labels the list with the given label, or as conditions', () => {
+    const { container } = renderList({ variant: 'list', label: 'Filters' }, 1);
+    expect(container.querySelector('.st-condition-list')!.getAttribute('aria-label')).toBe('Filters');
 
-    expect(title.textContent!.trim()).toBe('Filters');
-    expect(list.getAttribute('aria-labelledby')).toBe(title.id);
-    expect(list.querySelector('.clear-button')).toBeNull();
-    expect(list.querySelector('.add-button')!.textContent!.trim()).toBe('Filter');
-});
-
-test('labels the other variants as conditions, also with a title', () => {
-    const { container } = renderList({ variant: 'popover', title: 'Actieve filters' });
-    const list = container.querySelector('.st-condition-list')!;
-
-    expect(list.getAttribute('aria-label')).toBe('Voorwaarden van de filter');
-    expect(list.querySelector('h2')).toBeNull();
+    const other = renderList({ variant: 'popover' }, 1);
+    expect(other.container.querySelector('.st-condition-list')!.getAttribute('aria-label')).toBe('Voorwaarden van de filter');
+    expect(other.container.querySelector('.st-button')!.textContent!.trim()).toBe('Filter');
 });
 
 test('lets a pill keep its own size and width', () => {

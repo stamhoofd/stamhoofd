@@ -21,13 +21,13 @@ const meta = {
                     '',
                     '- De eerste voorwaarde heeft geen verbindingswoord. Voor de tweede staat de keuzelijst **en/of** (`v-model:mode`, `and` of `or`) die voor de hele groep geldt; de volgende herhalen enkel het woord. Wie en en of wil mengen, maakt een subgroep: een filtergroep-pill.',
                     '- De knop achteraan geeft `add`: open het filtervenster onder `event.currentTarget`. De tekst is standaard “Filter”; zet `add-label` op “Voorwaarde” bij vragenlijsten.',
-                    '- De lijst kiest de maat en breedte van haar pills, tenzij een pill zelf `size` of `width` krijgt.',
+                    '- De lijst kiest de maat en breedte van haar pills, tenzij een pill zelf `size` of `width` krijgt. Geef met `label` een toegankelijke naam, zoals de titel van de view.',
                     '',
                     'Varianten:',
                     '',
-                    '- `popover` (standaard): in het venster van een relatie of filtergroep. Afgerond, met schaduw, één voorwaarde per rij. Het woord staat ook voor **+ Filter**.',
+                    '- `popover` (standaard): in het venster van een relatie of filtergroep, één voorwaarde per rij. Het woord staat ook voor **+ Filter**. Het venster tekent de rand en schaduw.',
                     '- `embedded`: in een pagina, zoals bij vragenlijsten. Zonder rand, de pills naast elkaar zoals onder de zoekbalk, de eerste links uitgelijnd. Op een smartphone op volle breedte onder elkaar, met het woord vooraan op dezelfde lijn.',
-                    '- `list`: de actieve filters op een smartphone. Brede pills onder elkaar zonder en/of, met een titel en **Wissen** (`clear`, enkel als er filters zijn).',
+                    '- `list`: de actieve filters op een smartphone. Brede pills onder elkaar zonder en/of. De titel en **Wissen** staan in de view eromheen (STTitle met een STButton).',
                     '',
                     '```vue',
                     '<STConditionList v-model:mode="mode" variant="embedded" :add-label="$t(\'Voorwaarde\')" @add="addCondition">',
@@ -69,7 +69,10 @@ const withSubgroup = [ageGroup, balance, subgroup];
 const long = [longQuestion, longValue, age];
 const none: Pill[] = [];
 
-function listStory(pills: Pill[], options: { variant: 'popover' | 'embedded' | 'list'; addLabel?: string; mode?: ConditionMode; width?: number }) {
+// Stands in for the popover that presents the list in the app
+const popoverFrame = { width: 'fit-content', maxWidth: '560px', padding: '12px', border: '1px solid var(--color-border)', borderRadius: '12px' };
+
+function listStory(pills: Pill[], options: { variant: 'popover' | 'embedded' | 'list'; addLabel?: string; mode?: ConditionMode }) {
     return () => ({
         components: { STConditionList, STFilterPill, STThumbnail, STThumbnailStack },
         setup: () => {
@@ -81,17 +84,15 @@ function listStory(pills: Pill[], options: { variant: 'popover' | 'embedded' | '
                 mode,
                 added,
                 options,
+                popoverFrame,
                 remove: (id: number) => {
                     list.value = list.value.filter(pill => pill.id !== id);
-                },
-                clear: () => {
-                    list.value = [];
                 },
             };
         },
         template: `
-            <div :style="{ maxWidth: options.width ? options.width + 'px' : undefined }">
-                <STConditionList v-model:mode="mode" :variant="options.variant" :add-label="options.addLabel" @add="added++" @clear="clear">
+            <div :style="options.variant === 'popover' ? popoverFrame : undefined">
+                <STConditionList v-model:mode="mode" :variant="options.variant" :add-label="options.addLabel" @add="added++">
                     <STFilterPill
                         v-for="pill in list"
                         :key="pill.id"
@@ -119,27 +120,27 @@ const phone = { viewport: { value: 'phone' } };
 
 export const PopoverOne: Story = {
     name: 'Popover · one condition',
-    render: listStory(one, { variant: 'popover', width: 560 }),
+    render: listStory(one, { variant: 'popover' }),
 };
 
 export const PopoverFour: Story = {
     name: 'Popover · four conditions',
-    render: listStory(four, { variant: 'popover', mode: 'or', width: 560 }),
+    render: listStory(four, { variant: 'popover', mode: 'or' }),
 };
 
 export const PopoverSubgroup: Story = {
     name: 'Popover · with a subgroup',
-    render: listStory(withSubgroup, { variant: 'popover', mode: 'or', width: 560 }),
+    render: listStory(withSubgroup, { variant: 'popover', mode: 'or' }),
 };
 
 export const PopoverLong: Story = {
     name: 'Popover · long names',
-    render: listStory(long, { variant: 'popover', width: 560 }),
+    render: listStory(long, { variant: 'popover' }),
 };
 
 export const PopoverEmpty: Story = {
     name: 'Popover · no conditions',
-    render: listStory(none, { variant: 'popover', width: 560 }),
+    render: listStory(none, { variant: 'popover' }),
 };
 
 export const EmbeddedEmpty: Story = {
