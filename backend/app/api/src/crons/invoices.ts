@@ -5,6 +5,8 @@ import type { CronJobResult } from '@stamhoofd/crons';
 import { registerTenantCron } from './helpers/registerTenantCron.js';
 import type { Invoice } from '@stamhoofd/models';
 import { Organization, Payment } from '@stamhoofd/models';
+import type { SQLSelect } from '@stamhoofd/node-sql';
+import { SQL } from '@stamhoofd/node-sql';
 import { sendEmailTemplate } from '../helpers/EmailBuilder.js';
 import {
     EmailTemplateType,
@@ -68,7 +70,13 @@ async function invoices(): Promise<CronJobResult> {
     }
 }
 
-export async function createInvoicesFor(organization: Organization) {
+/** Payments of one paying organization that are fetched for a single run. */
+const MAX_PAYMENTS_PER_PAYER = 5_000;
+
+export async function createInvoicesFor(
+    organization: Organization,
+    { maxPaymentsPerPayer = MAX_PAYMENTS_PER_PAYER }: { maxPaymentsPerPayer?: number } = {},
+) {
     const seller = organization.meta.companies[0];
     if (!seller) {
         return;
@@ -77,124 +85,135 @@ export async function createInvoicesFor(organization: Organization) {
     // Payments of the current month wait for next month's run
     const endDate = Formatter.luxon().startOf('month').toJSDate();
 
-    logger.emit({ severityNumber: SeverityNumber.DEBUG, body: 'Fetching payments to invoice' });
+    const uninvoiced = <T extends object>(query: SQLSelect<T>) =>
+        query
+            .where('organizationId', organization.id)
+            .where('status', PaymentStatus.Succeeded)
+            .where('paidAt', '<', endDate)
+            .where('invoiceId', null)
+            .where('customer', '!=', null)
+            .where('payingOrganizationId', '!=', null)
+            .where('price', '!=', 0);
 
-    const payments = await Payment.select()
-        .where('organizationId', organization.id)
-        .where('status', PaymentStatus.Succeeded)
-        .where('paidAt', '<', endDate)
-        .where('invoiceId', null)
-        .where('customer', '!=', null)
-        .where('payingOrganizationId', '!=', null)
-        .where('price', '!=', 0)
-        .limit(5_000)
-        .orderBy('payingOrganizationId')
+    // One capped query for all payers starves the payers that sort last, every month
+    const payerRows = await uninvoiced(
+        SQL.select(SQL.column(Payment.table, 'payingOrganizationId')).from(Payment.table),
+    )
+        .groupBy(SQL.column(Payment.table, 'payingOrganizationId'))
         .fetch();
+    const payingOrganizationIds = payerRows.map(
+        (row) => row[Payment.table]['payingOrganizationId'] as string,
+    );
 
     logger.emit({
         severityNumber: SeverityNumber.DEBUG,
-        body: 'Invoicing payments',
-        attributes: { paymentsCount: payments.length },
-    });
-
-    // Group by VATNumber, company number or company name
-    const groups = new Map<string, Payment[]>();
-    for (const payment of payments) {
-        const blob = {
-            // Grouping by payingOrganizationId avoid privacy issues and data leaks
-            payingOrganizationId: payment.payingOrganizationId ?? null,
-            vatNumber: Formatter.slugVATNumber(
-                payment.customer?.company?.VATNumber ??
-                    payment.customer?.company?.companyNumber ??
-                    '',
-            ),
-            // Name and adress is ignored, because subject to changes
-        };
-        const id = JSON.stringify(blob);
-        const existing = groups.get(id);
-        if (existing) {
-            existing.push(payment);
-        } else {
-            groups.set(id, [payment]);
-        }
-    }
-
-    logger.emit({
-        severityNumber: SeverityNumber.DEBUG,
-        body: 'Invoicing customers',
-        attributes: { groupsCount: groups.size },
+        body: 'Invoicing paying organizations',
+        attributes: { payersCount: payingOrganizationIds.length },
     });
 
     const errors: string[] = [];
     const invoices: Invoice[] = [];
 
-    for (const payments of groups.values()) {
-        // Group from last to newest (so we use the last customer details if the address changed during the month)
-        payments.sort((a, b) => Sorter.byDateValue(a.createdAt, b.createdAt));
-        const customer = payments[0].customer!.dynamicName;
-        const finish = invoiceWorker.start();
-        let outcome: 'success' | 'skipped' | 'error' = 'error';
-        try {
-            const generalStructs = await AuthenticatedStructures.paymentsGeneral(payments, false);
+    for (const payingOrganizationId of payingOrganizationIds) {
+        const groups = new Map<string, Payment[]>();
+        const payments = await uninvoiced(Payment.select())
+            .where('payingOrganizationId', payingOrganizationId)
+            .orderBy('paidAt')
+            .limit(maxPaymentsPerPayer)
+            .fetch();
 
-            const invoice = InvoiceStruct.create({
-                seller,
-                customer: payments[0].customer!,
-                payments: generalStructs,
-            });
-            invoice.buildFromPayments();
-
-            // Payments that cancel each other out completely are booked with a receipt: nothing was sold
-            if (invoice.totalWithVAT === 0 && invoice.items.length === 0) {
-                invoice.isReceipt = true;
-            } else if (invoice.totalWithVAT === 0) {
-                // Goods did move (e.g. a swap), which needs a zero invoice: not supported yet
-                logger.emit({
-                    severityNumber: SeverityNumber.DEBUG,
-                    body: 'Skipping invoice with a zero total',
-                });
-                outcome = 'skipped';
-                continue;
-            }
-
-            const model = await InvoiceService.createFrom(organization, invoice);
-            invoices.push(model);
-            outcome = 'success';
-        } catch (e) {
-            void reportException({
-                error: e,
-                boundary: 'backend.invoice.create',
-                logger,
-                body: 'Failed to create invoice from payments',
-            });
-
-            const prefix =
-                customer +
-                ' (' +
-                payments
-                    .map(
-                        (p) =>
-                            '<a href="' +
-                            Formatter.escapeHtml(
-                                'https://' +
-                                    organization.getDashboardHost() +
-                                    '/boekhouding/betalingen/' +
-                                    p.id,
-                            ) +
-                            '">' +
-                            Formatter.escapeHtml($t('%14a') + ' ' + p.id.substring(0, 8)) +
-                            '</a>',
-                    )
-                    .join(', ') +
-                '): ';
-
-            if (isSimpleError(e) || isSimpleErrors(e)) {
-                errors.push(prefix + Formatter.escapeHtml(e.getHuman()));
+        // Group by VATNumber, company number or company name
+        for (const payment of payments) {
+            const blob = {
+                // Grouping by payingOrganizationId avoid privacy issues and data leaks
+                payingOrganizationId: payment.payingOrganizationId ?? null,
+                vatNumber: Formatter.slugVATNumber(
+                    payment.customer?.company?.VATNumber ??
+                        payment.customer?.company?.companyNumber ??
+                        '',
+                ),
+                // Name and adress is ignored, because subject to changes
+            };
+            const id = JSON.stringify(blob);
+            const existing = groups.get(id);
+            if (existing) {
+                existing.push(payment);
             } else {
-                errors.push(prefix + Formatter.escapeHtml($t('%1ED')));
+                groups.set(id, [payment]);
             }
-        } finally {
-            finish?.(outcome);
+        }
+
+        for (const payments of groups.values()) {
+            // Group from last to newest (so we use the last customer details if the address changed during the month)
+            payments.sort((a, b) => Sorter.byDateValue(a.createdAt, b.createdAt));
+            const customer = payments[0].customer!.dynamicName;
+            const finish = invoiceWorker.start();
+            let outcome: 'success' | 'skipped' | 'error' = 'error';
+            try {
+                const generalStructs = await AuthenticatedStructures.paymentsGeneral(
+                    payments,
+                    false,
+                );
+
+                const invoice = InvoiceStruct.create({
+                    seller,
+                    customer: payments[0].customer!,
+                    payments: generalStructs,
+                });
+                invoice.buildFromPayments();
+
+                // Payments that cancel each other out completely are booked with a receipt: nothing was sold
+                if (invoice.totalWithVAT === 0 && invoice.items.length === 0) {
+                    invoice.isReceipt = true;
+                } else if (invoice.totalWithVAT === 0) {
+                    // Goods did move (e.g. a swap), which needs a zero invoice: not supported yet
+                    logger.emit({
+                        severityNumber: SeverityNumber.DEBUG,
+                        body: 'Skipping invoice with a zero total',
+                    });
+                    outcome = 'skipped';
+                    continue;
+                }
+
+                const model = await InvoiceService.createFrom(organization, invoice);
+                invoices.push(model);
+                outcome = 'success';
+            } catch (e) {
+                void reportException({
+                    error: e,
+                    boundary: 'backend.invoice.create',
+                    logger,
+                    body: 'Failed to create invoice from payments',
+                });
+
+                const prefix =
+                    customer +
+                    ' (' +
+                    payments
+                        .map(
+                            (p) =>
+                                '<a href="' +
+                                Formatter.escapeHtml(
+                                    'https://' +
+                                        organization.getDashboardHost() +
+                                        '/boekhouding/betalingen/' +
+                                        p.id,
+                                ) +
+                                '">' +
+                                Formatter.escapeHtml($t('%14a') + ' ' + p.id.substring(0, 8)) +
+                                '</a>',
+                        )
+                        .join(', ') +
+                    '): ';
+
+                if (isSimpleError(e) || isSimpleErrors(e)) {
+                    errors.push(prefix + Formatter.escapeHtml(e.getHuman()));
+                } else {
+                    errors.push(prefix + Formatter.escapeHtml($t('%1ED')));
+                }
+            } finally {
+                finish?.(outcome);
+            }
         }
     }
 
