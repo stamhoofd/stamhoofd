@@ -1,9 +1,10 @@
-import { BalanceItem, Document, Group, Member, Registration, RegistrationPeriod } from '@stamhoofd/models';
+import { AuditLog, BalanceItem, Document, Group, Member, Registration, RegistrationPeriod } from '@stamhoofd/models';
 import { SQL, SQLWhereSign } from '@stamhoofd/node-sql';
-import { MemberDetails } from '@stamhoofd/structures';
+import { AuditLogType, MemberDetails } from '@stamhoofd/structures';
 
 import { AuditLogService } from '../AuditLogService.js';
 import { DeletionLogService } from '../DeletionLogService.js';
+import { anonymizeAuditLogsOf } from './DataRetentionAuditLogAnonymizer.js';
 import { keepBirthYear, keepPostalCode } from './DataRetentionMemberFields.js';
 
 /**
@@ -41,7 +42,29 @@ export class DataRetentionRegistrationAnonymizer {
 
             const anonymizedMember = await this.createAnonymizedMember(member, registration);
             await this.moveRegistration(registration, anonymizedMember);
+            await this.moveAuditLogs(member, registration, anonymizedMember);
         });
+    }
+
+    /**
+     * The lines about registering for the group of the registration would otherwise still tell that this member was
+     * registered there. They go with the registration, without the name. A second registration of the member for the
+     * same group can not be told apart, so its lines move too.
+     */
+    private static async moveAuditLogs(member: Member, registration: Registration, anonymizedMember: Member) {
+        const logs = await AuditLog.select()
+            .where('objectId', member.id)
+            .where('type', [AuditLogType.MemberRegistered, AuditLogType.MemberUnregistered])
+            .fetch();
+        const moved = logs.filter((log) => log.replacements.get('g')?.id === registration.groupId);
+        if (moved.length === 0) {
+            return;
+        }
+        await AuditLog.update()
+            .set('objectId', anonymizedMember.id)
+            .where('id', moved.map((log) => log.id))
+            .update();
+        await anonymizeAuditLogsOf([anonymizedMember.id]);
     }
 
     /**

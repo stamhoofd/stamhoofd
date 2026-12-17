@@ -4,7 +4,7 @@ import { DataRetentionOrderField, Gender } from '@stamhoofd/structures';
 
 import { AuditLogService } from '../AuditLogService.js';
 import { DeletionLogService } from '../DeletionLogService.js';
-import { DataRetentionMemberAnonymizer } from './DataRetentionMemberAnonymizer.js';
+import { anonymizeAuditLogsOf } from './DataRetentionAuditLogAnonymizer.js';
 
 /**
  * Removes the personal data of an order: the customer, the answers, the delivery address and the comments.
@@ -119,7 +119,7 @@ export class DataRetentionOrderAnonymizer {
             }
         });
 
-        await DataRetentionMemberAnonymizer.anonymizeAuditLogsOf([order.id]);
+        await anonymizeAuditLogsOf([order.id]);
     }
 
     /**

@@ -1,4 +1,5 @@
 import {
+    AuditLog,
     BalanceItem,
     BalanceItemFactory,
     Document,
@@ -10,7 +11,7 @@ import {
     Registration,
     RegistrationFactory,
 } from '@stamhoofd/models';
-import { Address, MemberDetails, RecordAnswer, RecordSettings, RecordTextAnswer, RecordType } from '@stamhoofd/structures';
+import { Address, AuditLogReplacement, AuditLogReplacementType, AuditLogType, MemberDetails, RecordAnswer, RecordSettings, RecordTextAnswer, RecordType } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 
 import { FileStorageMocker } from '../../../tests/helpers/FileStorageMocker.js';
@@ -101,6 +102,38 @@ describe('DataRetentionRegistrationAnonymizer', () => {
         expect(reloadedMember.details.firstName).toBe('Zorro');
         expect(reloadedMember.lastDeletedRegistrationEndAt).toEqual(endDate);
         expect((await Registration.getByID(otherRegistration.id))!.memberId).toBe(member.id);
+    });
+
+    test('The lines in the audit log about the moved registration move to the anonymized member, without the name', async () => {
+        const { member, registration, otherRegistration } = await createRegisteredMember();
+        const createLog = async (type: AuditLogType, groupId: string) => {
+            const log = new AuditLog();
+            log.type = type;
+            log.organizationId = member.organizationId;
+            log.objectId = member.id;
+            log.replacements = new Map([
+                ['m', AuditLogReplacement.create({ id: member.id, value: 'Zorro Retentie', type: AuditLogReplacementType.Member })],
+                ['g', AuditLogReplacement.create({ id: groupId, value: 'Kapoenen', type: AuditLogReplacementType.Group })],
+            ]);
+            await log.save();
+            return log;
+        };
+        const registered = await createLog(AuditLogType.MemberRegistered, registration.groupId);
+        const unregistered = await createLog(AuditLogType.MemberUnregistered, registration.groupId);
+        const other = await createLog(AuditLogType.MemberRegistered, otherRegistration.groupId);
+
+        await DataRetentionRegistrationAnonymizer.anonymize(registration.id);
+
+        const anonymizedMemberId = (await Registration.getByID(registration.id))!.memberId;
+        for (const { id } of [registered, unregistered]) {
+            const log = (await AuditLog.getByID(id))!;
+            expect(log.objectId).toBe(anonymizedMemberId);
+            expect(JSON.stringify(log.replacements.get('m'))).not.toContain('Zorro');
+            expect(log.replacements.get('g')?.value).toBe('Kapoenen');
+        }
+        const kept = (await AuditLog.getByID(other.id))!;
+        expect(kept.objectId).toBe(member.id);
+        expect(kept.replacements.get('m')?.value).toBe('Zorro Retentie');
     });
 
     test('A registration that is already on its own anonymized member stays there', async () => {
