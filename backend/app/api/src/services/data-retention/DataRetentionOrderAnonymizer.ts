@@ -1,6 +1,6 @@
-import { EmailRecipient, Order } from '@stamhoofd/models';
+import { AuditLog, EmailRecipient, Order } from '@stamhoofd/models';
 import type { Customer, OrderData } from '@stamhoofd/structures';
-import { DataRetentionOrderField, Gender } from '@stamhoofd/structures';
+import { AuditLogPatchItem, AuditLogPatchItemType, DataRetentionOrderField, Gender } from '@stamhoofd/structures';
 
 import { AuditLogService } from '../AuditLogService.js';
 import { DeletionLogService } from '../DeletionLogService.js';
@@ -127,11 +127,77 @@ export class DataRetentionOrderAnonymizer {
         if (!order || order.anonymizedAt) {
             return;
         }
+        // Answers are in the audit log by the name of their question
+        const recordNames = getOrderAnswerNames(order.data, fields.recordIds);
+
         await AuditLogService.disable(async () => {
             const data = order.data.clone();
             eraseOrderData(data, fields);
             order.data = data;
             await order.save();
         });
+
+        await eraseFromAuditLogs(order.id, [
+            ...(fields.orderField ? getOrderFieldAuditLogPaths(fields.orderField) : []),
+            ...recordNames.map((name) => 'recordAnswers.' + name),
+        ]);
+    }
+}
+
+function getOrderAnswerNames(data: OrderData, recordIds: string[]): string[] {
+    const names = new Set<string>();
+    for (const answers of [data.recordAnswers, ...data.cart.items.map((item) => item.recordAnswers)]) {
+        for (const id of recordIds) {
+            const name = answers.get(id)?.settings.name.toString();
+            if (name) {
+                names.add(name);
+            }
+        }
+    }
+    return [...names];
+}
+
+/**
+ * Where changes to the field are in the patch list of the audit logs of the order: the customer of the checkout
+ * (data.customer.email) and the customers of the cart items, whose key also holds the item.
+ */
+function getOrderFieldAuditLogPaths(orderField: DataRetentionOrderField): string[] {
+    switch (orderField) {
+        case DataRetentionOrderField.EmailAddress:
+            return ['customer.email'];
+        case DataRetentionOrderField.Phone:
+            return ['customer.phone'];
+        case DataRetentionOrderField.Address:
+            // The delivery address (data.address) and the address of a customer
+            return ['address'];
+        case DataRetentionOrderField.BirthDay:
+            return ['customer.birthDay'];
+        case DataRetentionOrderField.Gender:
+            return ['customer.gender'];
+    }
+}
+
+/**
+ * Earlier changes in the audit logs of the order keep that the field changed, but lose the values.
+ */
+async function eraseFromAuditLogs(orderId: string, paths: string[]) {
+    if (paths.length === 0) {
+        return;
+    }
+    const matches = (key: string) => paths.some((path) => ('.' + key + '.').includes('.' + path + '.'));
+
+    for (const log of await AuditLog.select().where('objectId', orderId).fetch()) {
+        let changed = false;
+        const patchList = log.patchList.map((item) => {
+            if (!matches(item.key.toKey())) {
+                return item;
+            }
+            changed = true;
+            return AuditLogPatchItem.create({ key: item.key, type: AuditLogPatchItemType.Changed });
+        });
+        if (changed) {
+            log.patchList = patchList;
+            await log.save();
+        }
     }
 }
