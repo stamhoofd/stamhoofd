@@ -208,6 +208,7 @@ test.each([false, true])('keeps a tall sheet in the viewport and scrolls to the 
             await expect.element(screen.getByText('Sluiten')).toBeVisible();
         }
         const last = screen.getByRole('button', { name: 'Laatste optie' });
+        expect(['auto', 'scroll']).toContain(getComputedStyle(dialog).overflowY);
         expect(last.element().getBoundingClientRect().top).toBeGreaterThan(rect.bottom);
         dialog.scrollTop = dialog.scrollHeight;
         expect(last.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(rect.bottom);

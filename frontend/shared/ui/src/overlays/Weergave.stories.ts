@@ -251,6 +251,7 @@ export const EigenVoorkeuren: Story = {
         await open();
         await userEvent.click(canvas.getByText('Groeperen op'));
         await expect(group()).toHaveFocus();
+        await expect(group().closest('label')?.querySelector('div')).toBeNull();
         await userEvent.selectOptions(group(), 'Status');
         await userEvent.selectOptions(groupOrder(), '1');
         await userEvent.selectOptions(rowOrder(), '1');
