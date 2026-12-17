@@ -60,6 +60,8 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `containers/STInheritComponent.vue`          | `InheritComponent`, moved from `@stamhoofd/components`                                        |
 | `typography/STIcon.vue`                      | Standalone `span.icon` glyphs                                                                 |
 | `typography/STTag.vue`                       | Outlined alternative for suitable read-only `style-tag` uses                                  |
+| `typography/STAvatar.vue`                    | New: the icon (with a color) or small image of a value, beside its name                       |
+| `typography/STAvatarStack.vue`               | New: the avatars of several values, images slightly overlapping                               |
 | `typography/STTitle.vue`                     | `<h1>`, `<h2>`, `<aside class="style-title-prefix">`, `.title-suffix`, `h2.style-with-button` |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                     |
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                      |
