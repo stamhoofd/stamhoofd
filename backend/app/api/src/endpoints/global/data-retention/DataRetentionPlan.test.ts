@@ -7,10 +7,12 @@ import {
     DataRetentionPlannedItem,
     DataRetentionRun,
     DataRetentionRunPhase,
+    GroupFactory,
     MemberFactory,
     OrganizationFactory,
     Payment,
     Platform,
+    RegistrationFactory,
     UserFactory,
 } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
@@ -196,6 +198,49 @@ describe('Endpoint.DataRetentionPlan', () => {
         expect(response.body.results.members.map((m) => m.id).sort()).toEqual(
             [members[0].id, members[1].id].sort(),
         );
+    });
+
+    test('Organization administrators cannot filter on the plan of the platform', async () => {
+        await initPlatformAdmin();
+        const platformPlan = await createPlan();
+        const organization = await new OrganizationFactory({}).create();
+        const organizationPlan = await createPlan();
+        organizationPlan.organizationId = organization.id;
+        await organizationPlan.save();
+
+        const group = await new GroupFactory({ organization }).create();
+        const [heldMember, member] = await Promise.all(
+            [1, 2].map(async () => {
+                const m = await new MemberFactory({ organization }).create();
+                await new RegistrationFactory({ member: m, group }).create();
+                return m;
+            }),
+        );
+        await addItem(platformPlan.id, heldMember.id, { heldBy: [DataRetentionHoldReason.OpenBalance] });
+        await addItem(organizationPlan.id, member.id);
+
+        const admin = await new UserFactory({
+            organization,
+            permissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        const token = await SessionService.createSession(admin, { authenticatedAt: new Date() });
+
+        const filterOnPlan = async (planId: string) => {
+            const request = Request.get({
+                path: '/members',
+                host: organization.getApiHost(),
+                query: new LimitedFilteredRequest({
+                    filter: { dataRetentionPlannedItems: { $elemMatch: { planId } } },
+                    limit: 10,
+                }),
+                headers: { authorization: 'Bearer ' + token.accessToken },
+            });
+            const response = await testServer.test(membersEndpoint, request);
+            return response.body.results.members.map((m) => m.id);
+        };
+
+        expect(await filterOnPlan(platformPlan.id)).toEqual([]);
+        expect(await filterOnPlan(organizationPlan.id)).toEqual([member.id]);
     });
 
     test('The balance items of a planned payment group are shown in the balance items table', async () => {
