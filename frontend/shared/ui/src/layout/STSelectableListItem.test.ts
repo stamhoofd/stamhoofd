@@ -43,16 +43,23 @@ test('keeps selection, range, context and row activation separate', async () => 
 
 test('keeps label clicks local to separate Vue apps on a shared docs page', async () => {
     const models = ref([false, false]);
-    ['Jan', 'Sofie'].forEach((name, index) => render(() => h(STSelectableListItem, {
-        'label': name,
-        'selectionLabel': 'Selecteer ' + name,
-        'selected': models.value[index]!,
-        'onUpdate:selected': (selected: boolean) => {
-            models.value[index] = selected;
-        },
-    }, () => name)));
+    for (const [index, name] of ['Jan', 'Sofie'].entries()) {
+        await render(() => h(STSelectableListItem, {
+            'label': name,
+            'selectionLabel': 'Selecteer ' + name,
+            'selected': models.value[index]!,
+            'onUpdate:selected': (selected: boolean) => {
+                models.value[index] = selected;
+            },
+        }, () => name));
+    }
+    const checkbox = page.getByRole('checkbox', { name: 'Selecteer Sofie' });
     await page.getByRole('article').nth(1).click({ position: { x: 7, y: 23 } });
     expect(models.value).toEqual([false, true]);
+    await expect.element(checkbox).toBeChecked();
+    await checkbox.click();
+    expect(models.value).toEqual([false, false]);
+    await expect.element(checkbox).not.toBeChecked();
 });
 
 test.each(['ctrlKey', 'metaKey'])('toggles once with %s and keeps the row inactive', async (modifier) => {
