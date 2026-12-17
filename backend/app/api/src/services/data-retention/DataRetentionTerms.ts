@@ -16,6 +16,10 @@ const RECORD_KEY_PREFIXES = [getDataRetentionRecordCategoryKey(''), getDataReten
  */
 export class DataRetentionTerms {
     private readonly recordLookups = new Map<string, DataRetentionTermLookup>();
+    /**
+     * Built once per organization: planners ask for it per member, order, invitation and account.
+     */
+    private readonly organizationLookups = new Map<string, DataRetentionTermLookup>();
     private platformLookup: DataRetentionTermLookup | null = null;
 
     /**
@@ -132,7 +136,12 @@ export class DataRetentionTerms {
      * The terms an organization sets itself, e.g. of its orders.
      */
     getOrganizationLookup(organizationId: string): DataRetentionTermLookup {
-        return toLookup(this.organizationTerms.get(organizationId) ?? []);
+        let lookup = this.organizationLookups.get(organizationId);
+        if (!lookup) {
+            lookup = toLookup(this.organizationTerms.get(organizationId) ?? []);
+            this.organizationLookups.set(organizationId, lookup);
+        }
+        return lookup;
     }
 }
 
