@@ -4,7 +4,7 @@ import { render } from 'vitest-browser-vue';
 import { cdp, page, userEvent } from 'vitest/browser';
 import 'virtual:vite-svg-2-webfont.css';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
-import LongPressDirective from '../../src/directives/LongPress';
+import LongPressDirective from '#directives/LongPress.ts';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import TestAppWithModalStackComponent from '../helpers/TestAppWithModalStackComponent.vue';
 import type { ComponentCustomProperties } from 'vue';
@@ -490,11 +490,16 @@ test.each([880, 1280])('Spaghettiavond behoudt de zichtbare velden bij groeperen
     const checked = () => Array.from(sheet.querySelectorAll<HTMLInputElement>('input[type=checkbox]'), input => input.checked);
     const before = checked();
     expect(before).toEqual([true, true, false, true, true, false, false, false, false, true, true]);
-    await userEvent.selectOptions(sheet.querySelector('select')!, 'Status');
+    const [group, order] = sheet.querySelectorAll('select');
+    await userEvent.selectOptions(group, 'Status');
+    expect(group.selectedOptions[0].textContent?.trim()).toBe('Status');
+    expect(order.disabled).toBe(false);
+    expect(order.selectedOptions[0].textContent?.trim()).toBe('Nieuw eerst');
+    expect(checked()).toEqual(before);
     expect(document.querySelector('.group-heading')).toBeNull();
     expect(document.querySelector('[data-testid="display"] .dot')).toBeNull();
     await capture('dinner-grouped-sheet');
-    await userEvent.selectOptions(sheet.querySelector('select')!, 'Niet groeperen');
+    await userEvent.selectOptions(group, 'Niet groeperen');
     expect(checked()).toEqual(before);
 });
 
