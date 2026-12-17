@@ -58,6 +58,8 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `navigation/STToolbar.vue`                   | moved from `@stamhoofd/components`                                                            |
 | `navigation/STBackButton.vue`                | `BackButton`, moved from `@stamhoofd/components`                                              |
 | `containers/STInheritComponent.vue`          | `InheritComponent`, moved from `@stamhoofd/components`                                        |
+| `typography/STIcon.vue`                      | Standalone `span.icon` glyphs                                                                 |
+| `typography/STTag.vue`                       | Outlined alternative for suitable read-only `style-tag` uses                                  |
 | `typography/STTitle.vue`                     | `<h1>`, `<h2>`, `<aside class="style-title-prefix">`, `.title-suffix`, `h2.style-with-button` |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                     |
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                      |

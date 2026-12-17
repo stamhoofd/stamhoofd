@@ -10,7 +10,7 @@ const meta = {
         docs: {
             description: {
                 component: [
-                    'Gebruik STIcon voor een herkenbaar symbool uit de Stamhoofd-iconenset. Laat het label weg voor een decoratief icoon. Geef een zelfstandig icoon een vertaald label zoals “Vergrendeld”. Gebruik voor een actie zoals “Sluiten” een knop met een toegankelijke naam. Maak het icoon zelf niet klikbaar.',
+                    'Gebruik STIcon voor een herkenbaar symbool uit de Stamhoofd-iconenset. Laat `label` weg voor een decoratief icoon. Bij een zelfstandig icoon geeft `label` uitsluitend de toegankelijke naam via `aria-label`, bijvoorbeeld “Vergrendeld”. Er verschijnt geen zichtbare tekst. Gebruik voor een actie zoals “Sluiten” een knop met een toegankelijke naam. Maak het icoon zelf niet klikbaar.',
                     '',
                     'Plaats geen losse tekst naast STIcon en voeg zelf geen HTML toe voor de uitlijning. De omliggende component moet tekst intern in een `span` plaatsen en met het icoon uitlijnen. Gebruik [STTag](/docs/typography-sttag--docs) voor korte metadata of een status zoals “Voltooid”.',
                     '',
@@ -50,6 +50,7 @@ type Story = StoryObj<typeof meta>;
 export const Decorative: Story = {};
 
 export const WithLabel: Story = {
+    name: 'Accessible name',
     args: { name: 'lock', label: 'Vergrendeld' },
 };
 
