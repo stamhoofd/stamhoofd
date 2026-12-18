@@ -9,3 +9,4 @@ export const welpen = sampleImage('🐺', '#e3eaf8');
 export const jonggivers = sampleImage('🦊', '#fde2d8');
 export const givers = sampleImage('🦅', '#e6f2e2');
 export const jins = sampleImage('🐻', '#efe6dc');
+export const leiding = sampleImage('🎓', '#e8e6f3');

@@ -2,7 +2,8 @@ import { AutoEncoder, field, NumberDecoder, StringDecoder } from '@stamhoofd/com
 import type { InMemoryFilterDefinitions } from '@stamhoofd/structures/filters/InMemoryFilter.js';
 import type { SortDefinition, SortDefinitions } from '@stamhoofd/common-filters/Sorters';
 import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilterTypes';
-import type { PrivateOrder } from '@stamhoofd/structures/webshops/Order.js';
+import type { SortItem } from '@stamhoofd/common-filters/SortList';
+import { OrderStatus, type PrivateOrder } from '@stamhoofd/structures/webshops/Order.js';
 import { baseInMemoryFilterCompilers, createInMemoryFilterCompiler } from '@stamhoofd/structures/filters/InMemoryFilter.js';
 import type { IndexedDbIndexValue } from './IndexBox';
 import { IndexBox } from './IndexBox';
@@ -82,6 +83,19 @@ export const ordersIndexedDBSorters: SortDefinitions<PrivateOrder> = new Map<str
 ]);
 
 export type OrderIndexKey = OrderIndexedDBIndex | 'id';
+
+// The stored status strings also serve filters and legacy cursors. Rank them only for grouped queries.
+const statusRank = new Map(Object.values(OrderStatus).map((status, index) => [status.toLocaleLowerCase(), index]));
+
+export type OrderSortItem = SortItem & { key: OrderIndexKey };
+
+export function groupedOrderKey(key: OrderIndexKey, value: IDBValidKey | undefined): IDBValidKey {
+    if (key === OrderIndexedDBIndex.Status && typeof value === 'string') {
+        return statusRank.get(value) ?? value;
+    }
+    // A missing value (e.g. no order number) must not remove the order from its group.
+    return value ?? [];
+}
 
 /**
  * The keys whose stored index value is the lowercased value a filter on that key reads from a decoded order.

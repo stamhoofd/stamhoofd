@@ -59,6 +59,44 @@ export async function isPortListening(
 }
 
 /**
+ * Whether an HTTP server answers on a port. Accepting the connection is not enough: Docker Desktop
+ * can keep accepting connections on a published port while it no longer forwards them to the
+ * container, and then resets every connection without a response.
+ *
+ * Sends a plain HTTP request, which a TLS port answers too (Go servers reply `400 Client sent an
+ * HTTP request to an HTTPS server`), so this also works for the HTTPS port of Caddy.
+ */
+export async function answersHttp(
+    port: number,
+    host: string = localIpv4Host,
+    timeoutMs = 2000,
+): Promise<boolean> {
+    return await new Promise((resolve) => {
+        const socket = new net.Socket();
+        let received = '';
+
+        const finish = (answered: boolean) => {
+            socket.destroy();
+            resolve(answered);
+        };
+
+        socket.setTimeout(timeoutMs);
+        socket.once('error', () => finish(false));
+        socket.once('timeout', () => finish(false));
+        socket.once('close', () => finish(received.startsWith('HTTP/')));
+        socket.on('data', (chunk) => {
+            received += chunk.toString('latin1');
+            if (received.length >= 5) {
+                finish(received.startsWith('HTTP/'));
+            }
+        });
+        socket.connect(port, host, () => {
+            socket.write(`HEAD / HTTP/1.0\r\nHost: ${host}\r\n\r\n`);
+        });
+    });
+}
+
+/**
  * The subset of `ports` that is already in use, in the order they were passed in.
  */
 export async function findBusyPorts(

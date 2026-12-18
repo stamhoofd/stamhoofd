@@ -1,6 +1,6 @@
 import { NumberFilterFormat } from '#filters/NumberFilterFormat.ts';
 import { DateFilterBuilder } from '../DateUIFilter';
-import { getCustomerUIFilterBuilders } from '../filterBuilders';
+import { getCustomerUIFilterBuilder } from '../filterBuilders';
 import { GroupUIFilterBuilder } from '../GroupUIFilter';
 import { NumberFilterBuilder } from '../NumberUIFilter';
 import { StringFilterBuilder } from '../StringUIFilter';
@@ -11,10 +11,12 @@ export function getInvoicesUIFilterBuilders() {
     const builders: UIFilterBuilders = [
         new StringFilterBuilder({
             name: $t('%1YZ'),
+            icon: 'receipt',
             key: 'number',
         }),
         simpleBooleanFilterFactory({
             name: $t('%1LP'),
+            icon: 'label',
             optionNames: {
                 true: $t('%ZqH'),
                 false: $t('%ZqK'),
@@ -23,31 +25,35 @@ export function getInvoicesUIFilterBuilders() {
         }),
         new DateFilterBuilder({
             name: $t('%1J6'),
+            icon: 'calendar',
             key: 'invoicedAt',
             nullable: true,
         }),
         new NumberFilterBuilder({
             name: $t('%1JC'),
+            icon: 'card',
             type: NumberFilterFormat.Currency,
             key: 'totalWithVAT',
         }),
         new NumberFilterBuilder({
             name: $t('%1JD'),
+            icon: 'card',
             type: NumberFilterFormat.Currency,
             key: 'totalWithoutVAT',
         }),
         new DateFilterBuilder({
             name: $t('%1Jc'),
+            icon: 'calendar',
             key: 'createdAt',
         }),
-        getCustomerUIFilterBuilders()[0],
     ];
 
-    builders.unshift(
-        new GroupUIFilterBuilder({
-            builders,
-        }),
-    );
-
-    return builders;
+    const root = new GroupUIFilterBuilder({
+        icon: 'category',
+        builderGroups: [
+            { builders },
+            { builders: [getCustomerUIFilterBuilder()] },
+        ],
+    });
+    return [root, ...root.builders];
 }

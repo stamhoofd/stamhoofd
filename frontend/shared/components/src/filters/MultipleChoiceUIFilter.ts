@@ -4,7 +4,7 @@ import type { StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
 import { isEqualFilter } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
-import type { StyledDescription, UIFilterBuilder, UiFilterOptions, UIFilterUnwrapper, UIFilterWrapper } from './UIFilter';
+import type { StyledDescription, UIFilterBuilder, UiFilterOptions, UIFilterSheetHandlers, UIFilterUnwrapper, UIFilterWrapper } from './UIFilter';
 import { UIFilter, unwrapFilterForBuilder } from './UIFilter';
 import { MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilterTypes';
 import type { MultipleChoiceUIFilterEditor } from './MultipleChoiceUIFilterTypes';
@@ -30,6 +30,13 @@ export class MultipleChoiceUIFilter extends UIFilter<MultipleChoiceFilterBuilder
         return this.selectedOptions.map(o => o.value);
     }
 
+    clone(): MultipleChoiceUIFilter {
+        const c = super.clone() as MultipleChoiceUIFilter;
+        // The editor changes this array in place, so a clone needs its own
+        c.selectedOptions = [...this.selectedOptions];
+        return c;
+    }
+
     flatten() {
         if (this.selectedOptions.length === 0) {
             return null;
@@ -41,6 +48,13 @@ export class MultipleChoiceUIFilter extends UIFilter<MultipleChoiceFilterBuilder
     getComponent(): ComponentWithProperties {
         return AsyncComponent(() => import('./MultipleChoiceUIFilterView.vue'), {
             filter: this,
+        });
+    }
+
+    override getSheetComponent({ saveHandler }: UIFilterSheetHandlers): ComponentWithProperties {
+        return AsyncComponent(() => import('./MultipleChoiceUIFilterSheetView.vue'), {
+            filter: this,
+            saveHandler,
         });
     }
 
@@ -97,6 +111,7 @@ export class MultipleChoiceFilterBuilder implements UIFilterBuilder<MultipleChoi
     wrapFilter?: UIFilterWrapper | null | undefined;
     unwrapFilter?: UIFilterUnwrapper | null | undefined;
     allowCreation?: boolean | undefined;
+    icon?: string;
 
     multipleChoiceOptions: MultipleChoiceUIFilterOption[] = [];
 
@@ -109,6 +124,7 @@ export class MultipleChoiceFilterBuilder implements UIFilterBuilder<MultipleChoi
     constructor(data: {
         name: string;
         description?: string;
+        icon?: string;
         options: MultipleChoiceUIFilterOption[];
         wrapper?: WrapperFilter;
         additionalUnwrappers?: WrapperFilter[];
@@ -125,6 +141,7 @@ export class MultipleChoiceFilterBuilder implements UIFilterBuilder<MultipleChoi
         this.unwrapFilter = data.unwrapFilter;
         this.additionalUnwrappers = data.additionalUnwrappers;
         this.allowCreation = data.allowCreation;
+        this.icon = data.icon;
 
         const multipleChoiceConfiguration = data.multipleChoiceConfiguration;
         if (multipleChoiceConfiguration) {

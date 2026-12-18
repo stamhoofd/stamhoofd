@@ -1,0 +1,130 @@
+import type { PropertyFilter, StamhoofdFilter } from '@stamhoofd/structures';
+import { isEmptyFilter } from '@stamhoofd/structures';
+import type { FilterPillCondition } from '@stamhoofd/ui/inputs/FilterPill.ts';
+import type { FilterOptionVisual } from './FilterOptionVisual';
+import { GroupUIFilter, GroupUIFilterMode } from './GroupUIFilter';
+import { MultipleChoiceUIFilter, MultipleChoiceUIFilterMode } from './MultipleChoiceUIFilter';
+import { RelationUIFilter } from './RelationUIFilter';
+import type { UIFilter, UIFilterBuilder } from './UIFilter';
+import { filterNamePrefixSeparator } from './UIFilter';
+
+/**
+ * What an STFilterPill shows for one filter: its texts and the icons or images of the selected values.
+ * Click zones and the open state are up to the caller.
+ */
+export type UIFilterPillData = {
+    icon?: string;
+    name?: string;
+    namePrefix?: string;
+    operator?: string;
+    value?: string;
+    conditions?: FilterPillCondition[];
+    connector?: string;
+    /** Icons or images of the selected values, shown before the value text. */
+    visuals: FilterOptionVisual[];
+};
+
+/**
+ * The pills of a stored filter: one pill per filter of the main group when it combines its filters with “and”,
+ * otherwise one pill for the whole filter.
+ */
+export function getUIFilterPills(filter: StamhoofdFilter, builder: UIFilterBuilder): UIFilterPillData[] {
+    const uiFilter = builder.fromFilter(filter);
+    if (!uiFilter) {
+        return [{ name: $t('%bn'), visuals: [] }];
+    }
+    const flattened = uiFilter.flatten();
+    if (!flattened) {
+        return [];
+    }
+    if (flattened instanceof GroupUIFilter && !isRelation(flattened) && !flattened.isInverted && flattened.mode === GroupUIFilterMode.And) {
+        return flattened.filters.map(getUIFilterPill);
+    }
+    return [getUIFilterPill(flattened)];
+}
+
+/**
+ * Whether a question or questionnaire is always asked and always required: then it has no conditions to show.
+ */
+export function isAlwaysAskedAndRequired(filter: PropertyFilter) {
+    return (filter.enabledWhen === null || isEmptyFilter(filter.enabledWhen)) && filter.requiredWhen !== null && isEmptyFilter(filter.requiredWhen);
+}
+
+export function getUIFilterPill(filter: UIFilter): UIFilterPillData {
+    if (filter instanceof GroupUIFilter) {
+        return getGroupPill(filter);
+    }
+
+    const [namePart, operatorPart, ...valueParts] = filter.styledDescription;
+    const selectedOperator = operatorPart?.choices?.find(choice => choice.isSelected());
+    const operator = selectedOperator ? (selectedOperator.short ?? selectedOperator.text) : operatorPart?.text;
+    const options = getSelectedOptions(filter);
+    // A filter that needs all of its values ("zijn A en B") says so; otherwise a comma reads as "of"
+    const needsAll = filter instanceof MultipleChoiceUIFilter && filter.configuration.mode === MultipleChoiceUIFilterMode.And;
+    const value = options ? summarizeValues(options.map(option => option.name), needsAll ? ` ${$t('%M1')} ` : ', ') : valueParts.map(part => part.text).join('');
+
+    return {
+        icon: filter.builder.icon,
+        ...splitName(filter.builder.namePrefix, namePart?.text ?? filter.builder.name),
+        operator: operator?.trim() || undefined,
+        value: value.trim() || undefined,
+        visuals: options?.filter(option => option.icon || option.image) ?? [],
+    };
+}
+
+/**
+ * The selected values of a filter with a list of values to choose from.
+ */
+function getSelectedOptions(filter: UIFilter): ({ name: string } & FilterOptionVisual)[] | null {
+    if (filter instanceof MultipleChoiceUIFilter) {
+        return filter.selectedOptions;
+    }
+    if (filter instanceof RelationUIFilter) {
+        return filter.values;
+    }
+    return null;
+}
+
+/**
+ * Values shown in full before the others are counted (“Kapoenen, Welpen +2”).
+ */
+const maxVisibleValues = 2;
+
+function summarizeValues(names: string[], separator: string) {
+    const visible = names.slice(0, maxVisibleValues).join(separator);
+    const hidden = names.length - maxVisibleValues;
+    return hidden > 0 ? `${visible} +${hidden}` : visible;
+}
+
+/**
+ * A relation pill (“Heeft inschrijving”) or a filter group without a name, with its filters as conditions.
+ */
+function getGroupPill(filter: GroupUIFilter): UIFilterPillData {
+    return {
+        icon: filter.builder.icon,
+        name: isRelation(filter) ? `${filter.isInverted ? $t('%bO') : $t('%bN')} ${filter.builder.name}` : undefined,
+        conditions: filter.filters.map(getCondition),
+        connector: filter.mode === GroupUIFilterMode.And ? $t('%M1') : $t('%GT'),
+        visuals: [],
+    };
+}
+
+function getCondition(filter: UIFilter): FilterPillCondition {
+    const pill = getUIFilterPill(filter);
+    if (pill.conditions) {
+        // A nested group or relation is too long to show inside the text of a pill
+        return { name: pill.name ?? '(…)' };
+    }
+    return { name: pill.name ?? '', operator: pill.operator, value: pill.value };
+}
+
+function isRelation(filter: GroupUIFilter) {
+    return !!filter.builder.wrapper || !!filter.builder.wrapFilter;
+}
+
+function splitName(namePrefix: string | undefined, name: string): { name: string; namePrefix?: string } {
+    if (namePrefix && name.startsWith(namePrefix + filterNamePrefixSeparator)) {
+        return { namePrefix, name: name.slice(namePrefix.length + filterNamePrefixSeparator.length) };
+    }
+    return { name };
+}

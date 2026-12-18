@@ -13,12 +13,15 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, getCurrentInstance, onMounted, provide, ref, shallowRef } from 'vue';
+import { computed, getCurrentInstance, inject, onMounted, provide, ref, shallowRef } from 'vue';
 
 import { getExposeProxy, Popup } from '.';
+import BottomSheet from './BottomSheet.vue';
+import { bottomSheetSurfaceKey } from './BottomSheetSurface.js';
 import { ComponentWithProperties, type ComponentWithPropertiesType } from './ComponentWithProperties';
 import { HistoryManager } from './HistoryManager';
 import NavigationController, { wrapWithNavigationController } from './NavigationController.vue';
+import type { PopOptions } from './PopOptions';
 import type { PushOptions } from './PushOptions';
 import StackComponent from './StackComponent.vue';
 import { useFocused } from './utils/navigationHooks';
@@ -38,6 +41,7 @@ const props = withDefaults(defineProps<{
 const navigationController = ref<(typeof NavigationController) | null>(null);
 const stackComponent = ref<(typeof StackComponent) | null>(null);
 const parentIsFocused = useFocused();
+const bottomSheetSurface = inject(bottomSheetSurfaceKey, null);
 const instance = getCurrentInstance();
 provide('reactive_modalStackComponent', computed(() => getExposeProxy(instance)));
 provide('reactive_navigation_present', present);
@@ -71,35 +75,41 @@ async function present(options: PushOptions) {
         component.animated = options.animated;
     }
 
-    const style = options.modalDisplayStyle ?? component.modalDisplayStyle ?? 'cover';
-    component.setDisplayStyle(style);
+    const requestedStyle = options.modalDisplayStyle ?? component.modalDisplayStyle ?? 'cover';
+    component.setDisplayStyle(requestedStyle);
+    // Only measured for the styles that depend on it
+    let width: number | null = null;
+    const getWidth = () => width ??= (stackComponent.value?.$el as HTMLElement | undefined)?.offsetWidth ?? 0;
+
+    // A bottom sheet is for phones. Wider screens, and apps without a surface for it, get a sheet.
+    if (requestedStyle === 'bottom-sheet' && bottomSheetSurface && getWidth() <= 800) {
+        showInStack(new ComponentWithProperties(BottomSheet, {
+            root: wrapWithNavigationController(component), // Animates height changes of the views inside it
+        }), component, options);
+        return;
+    }
+
+    // Views pushed on the root navigation controller would open behind a bottom sheet, so present them above it
+    const aboveBottomSheet = stackComponent.value?.getFocusedComponent()?.component === BottomSheet;
+    let style = requestedStyle === 'bottom-sheet' ? 'sheet' : requestedStyle;
+    if (style === 'cover' && aboveBottomSheet) {
+        style = 'popup';
+    }
 
     if (
         (style === 'popup' || style === 'sheet' || style === 'side-view')
         && (
             options.forceModalDisplay === true
-            || (stackComponent.value?.$el as HTMLElement).offsetWidth > 800
-            || (style === 'sheet' && (stackComponent.value?.$el as HTMLElement).offsetWidth > 700)
+            || aboveBottomSheet
+            || getWidth() > 800
+            || (style === 'sheet' && getWidth() > 700)
         )
     ) {
-        const c = new ComponentWithProperties(Popup, {
+        showInStack(new ComponentWithProperties(Popup, {
             root: wrapWithNavigationController(component), // Fixes animation issues because navigation controller animates width and height changes
             className: options.modalClass ?? style,
             style: options.modalCssStyle ?? undefined,
-        });
-        c.inheritFromDisplayer(component); // fixes popup not inheriting from displayer (inherits wrong url)
-
-        const adjustHistory = options?.adjustHistory ?? true;
-        HistoryManager.pushState(null, adjustHistory
-            ? async (canAnimate: boolean) => {
-                await (c.componentInstance() as (InstanceType<typeof Popup> | undefined))?.pop({ animated: canAnimate });
-            }
-            : null, {
-            adjustHistory,
-            invalid: options.invalidHistory ?? false,
-        });
-        c.assignHistoryIndex();
-        stackComponent.value?.show(c);
+        }), component, options);
         return;
     }
 
@@ -109,6 +119,23 @@ async function present(options: PushOptions) {
     }
 
     await navigationController.value?.push(options);
+}
+
+/** Shows a Popup or BottomSheet above everything, and closes it again with the back button of the browser. */
+function showInStack(c: ComponentWithProperties, component: ComponentWithProperties, options: PushOptions) {
+    c.inheritFromDisplayer(component); // fixes popup not inheriting from displayer (inherits wrong url)
+
+    const adjustHistory = options?.adjustHistory ?? true;
+    HistoryManager.pushState(null, adjustHistory
+        ? async (canAnimate: boolean) => {
+            await (c.componentInstance() as unknown as ({ pop: (options?: PopOptions) => Promise<unknown> } | null))?.pop({ animated: canAnimate });
+        }
+        : null, {
+        adjustHistory,
+        invalid: options.invalidHistory ?? false,
+    });
+    c.assignHistoryIndex();
+    stackComponent.value?.show(c);
 }
 
 function replace(component: ComponentWithPropertiesType, animated = true) {

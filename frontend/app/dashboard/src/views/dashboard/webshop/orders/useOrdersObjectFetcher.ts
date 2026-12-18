@@ -6,8 +6,9 @@ import type { CountFilteredRequest, PrivateOrderWithTickets, SortItem, SortList,
 import { assertSort, getOrderSearchFilter, getSortFilter, LimitedFilteredRequest, mergeFilters, SortItemDirection } from '@stamhoofd/structures';
 import { parsePhoneNumber } from 'libphonenumber-js/max';
 import { toRaw } from 'vue';
-import type { OrderIndexedDBIndex } from '../ordersIndexedDBSorters';
-import { getOrderIndexKey, ordersIndexedDBSorters, splitIndexFilter } from '../ordersIndexedDBSorters';
+import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
+import type { OrderSortItem } from '../ordersIndexedDBSorters';
+import { getOrderIndexKey, OrderIndexedDBIndex, ordersIndexedDBSorters, splitIndexFilter } from '../ordersIndexedDBSorters';
 import type { WebshopManager } from '../WebshopManager';
 import { OrderRequiredFilterHelper } from './OrderRequiredFilterHelper';
 
@@ -25,7 +26,28 @@ const resumeStates = new WeakMap<LimitedFilteredRequest, {
 
 type ObjectType = PrivateOrderWithTickets;
 
-function extendSort(list: SortList): SortList {
+function groupedSort(list: SortList): OrderSortItem[] {
+    const [group, row, id] = list;
+    if (!groupKeys.has(group.key) || row.key === 'id' || !ordersIndexedDBSorters.has(row.key) || id.key !== 'id') {
+        throw new Error('Invalid grouped order sort');
+    }
+    return list as OrderSortItem[];
+}
+
+const groupKeys = new Set<string>([
+    OrderIndexedDBIndex.Status,
+    OrderIndexedDBIndex.CheckoutMethod,
+    OrderIndexedDBIndex.TimeSlotTime,
+    OrderIndexedDBIndex.PaymentMethod,
+]);
+
+function extendSort(list: SortList, grouped: boolean): SortList {
+    if (grouped && list.length === 2 && list[1].key !== 'id') {
+        // Keep both fields even when equal: a single field still uses the legacy cursor.
+        const row = list[0].key === list[1].key ? list[0] : list[1];
+        return [...list, { key: 'id', order: row.order }];
+    }
+
     /**
      * IndexedDB does first sort on the index of the cursor and next on the id.
      * Because of this we always have to sort on id, with the same direction/order as the first sort item.
@@ -52,7 +74,7 @@ function getSortIndexKey(order: PrivateOrderWithTickets, sortItem: SortItem & { 
     return [value, order.id];
 }
 
-export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Partial<ObjectFetcher<ObjectType>>): ObjectFetcher<ObjectType> & { reset: () => void; isWaitingForInternet: boolean } {
+export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Partial<ObjectFetcher<ObjectType>>, featureEnabled = useFeatureFlag()): ObjectFetcher<ObjectType> & { reset: () => void; isWaitingForInternet: boolean } {
     const objectFetcher = {
         isOffline: false,
         internetPromise: null as Promise<void> | null,
@@ -62,7 +84,9 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
          * True while a fetch waits for the sync before reading, so it will read whatever the sync stores.
          */
         isWaitingForInternet: false,
-        extendSort,
+        extendSort(list: SortList) {
+            return extendSort(list, featureEnabled('table-list-view'));
+        },
         /**
          * Only the first read waits for the network: until then the stored orders can be missing or outdated.
          * Later reads use the stored orders right away, and the sync updates the table when it brings in changes.
@@ -135,7 +159,8 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 throw new Error('No sort items set');
             }
 
-            if (data.sort.length > 2) {
+            const grouped = data.sort.length === 3 && featureEnabled('table-list-view') ? groupedSort(data.sort) : null;
+            if (!grouped && data.sort.length > 2) {
                 throw new Error('Too many sort items set');
             }
 
@@ -159,10 +184,14 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
 
             const { indexFilter } = splitIndexFilter(filter, OrderRequiredFilterHelper.getDefault(manager.preview.id));
 
-            if (indexFilter) {
+            let groupedCursor: IDBValidKey[] | null = null;
+            if (indexFilter || grouped) {
                 // Find and sort the matching orders on their stored index values, so only the orders of this page get decoded
-                const { ids } = await manager.orders.getCandidateIds(indexFilter);
-                const sortedIds = await manager.orders.sortIds(ids, sortItem, indexKeyToResumeAfter);
+                const ids = indexFilter ? (await manager.orders.getCandidateIds(indexFilter)).ids : null;
+                const page = grouped
+                    ? await manager.orders.sortGroupedIds(ids, grouped, indexKeyToResumeAfter as IDBValidKey[] | null)
+                    : null;
+                const sortedIds = page?.ids ?? await manager.orders.sortIds(ids!, sortItem, indexKeyToResumeAfter);
 
                 await manager.streamOrdersWithPatchedTickets({
                     callback: (order) => {
@@ -171,8 +200,13 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     filter,
                     limit: data.limit,
                     ids: sortedIds,
+                    idOffset: page?.idOffset,
                     signal: options?.signal,
                 });
+                if (page && results.length >= data.limit && results.length > 0) {
+                    // Resume with the exact stored keys, even when the decoded order has different defaults.
+                    groupedCursor = page.cursorFor(results[results.length - 1].id);
+                }
             } else {
                 await manager.streamOrdersWithPatchedTickets({
                     callback: (order) => {
@@ -219,7 +253,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
 
             if (next) {
                 resumeStates.set(next, {
-                    indexKeyToResumeAfter: getSortIndexKey(lastItem, sortItem),
+                    indexKeyToResumeAfter: groupedCursor ?? getSortIndexKey(lastItem, sortItem),
                 });
             }
 

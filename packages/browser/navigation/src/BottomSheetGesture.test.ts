@@ -299,6 +299,79 @@ describe('BottomSheetGesture', () => {
         expect(positions.at(-1)).toBe(400);
     });
 
+    test('opens from below into place', () => {
+        const gesture = new BottomSheetGesture();
+        gesture.open(0, 400);
+        expect(gesture.offset).toBe(400);
+        expect(gesture.isAnimating).toBe(true);
+
+        const { positions } = animate(gesture, 0);
+        expect(positions[0]).toBeLessThan(400);
+        expect(Math.min(...positions)).toBeLessThan(0);
+        expect(Math.min(...positions)).toBeGreaterThan(-defaultBottomSheetGestureOptions.maxStretch);
+        expect(positions.at(-1)).toBe(0);
+        expect(gesture.isClosed).toBe(false);
+    });
+
+    test('catches the sheet while it opens', () => {
+        const gesture = new BottomSheetGesture();
+        gesture.open(0, 400);
+        gesture.frame(48);
+        const offset = gesture.offset;
+        gesture.start({ ...sheet, time: 48 });
+        expect(gesture.offset).toBe(offset);
+        expect(gesture.isTouching).toBe(true);
+    });
+
+    test('closes without a touch from where the sheet is', () => {
+        const gesture = begin();
+        const { time } = drag(gesture, sheet, 60);
+        const offset = gesture.offset;
+
+        expect(gesture.close(time + 16, 400)).toBe(true);
+        expect(gesture.isClosed).toBe(true);
+        expect(gesture.isTouching).toBe(false);
+        expect(gesture.offset).toBe(offset);
+        expect(gesture.move({ x: 100, y: 500, time: time + 20 })).toBe('ignore');
+
+        const { positions } = animate(gesture, time + 16);
+        expect(positions.every((position, i) => i === 0 || position >= positions[i - 1])).toBe(true);
+        expect(positions.at(-1)).toBe(400);
+        expect(gesture.close(time + 1000, 400)).toBe(false);
+    });
+
+    test('closes while it opens without a jump', () => {
+        const gesture = new BottomSheetGesture();
+        gesture.open(0, 400);
+        gesture.frame(32);
+        const offset = gesture.offset;
+        gesture.close(32, 400);
+        expect(gesture.offset).toBe(offset);
+        expect(animate(gesture, 32).positions.at(-1)).toBe(400);
+    });
+
+    test('reopens after a refused close', () => {
+        const gesture = begin();
+        const { y, time } = drag(gesture, sheet, 150, 8);
+        expect(gesture.end({ x: 100, y, time: time + 8 }).decision).toBe('close');
+        const closed = animate(gesture, time + 8);
+        expect(closed.positions.at(-1)).toBe(400);
+
+        gesture.reopen(closed.time);
+        expect(gesture.isClosed).toBe(false);
+        expect(animate(gesture, closed.time).positions.at(-1)).toBe(0);
+
+        gesture.start({ ...sheet, time: closed.time + 1000 });
+        expect(gesture.isTouching).toBe(true);
+    });
+
+    test('reopen does nothing while the sheet is open', () => {
+        const gesture = new BottomSheetGesture();
+        gesture.reopen(0);
+        expect(gesture.isAnimating).toBe(false);
+        expect(gesture.offset).toBe(0);
+    });
+
     test('does not share the default spring between instances', () => {
         const gesture = new BottomSheetGesture();
         gesture.options.spring.stiffness = 1;
@@ -331,6 +404,8 @@ describe('BottomSheetGesture', () => {
         expect(() => begin({}, { sheetHeight: 0 })).toThrow(RangeError);
         expect(() => begin({}, { maxScrollTop: -1 })).toThrow(RangeError);
         expect(() => begin({}, { scrollTop: NaN })).toThrow(RangeError);
+        expect(() => new BottomSheetGesture().open(0, 0)).toThrow(RangeError);
+        expect(() => new BottomSheetGesture().close(0, Infinity)).toThrow(RangeError);
     });
 
     test('checks every step of 2000 reproducible touch sequences', () => {

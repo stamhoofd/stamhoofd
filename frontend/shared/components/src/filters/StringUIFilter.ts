@@ -3,8 +3,8 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
 import { FilterWrapperMarker, unwrapFilter, unwrapFilterByPath } from '@stamhoofd/structures';
 
-import { StringFilterMode } from './StringFilterMode';
-import type { StyledDescriptionChoice, UIFilterBuilder, UIFilterUnwrapper, UIFilterWrapper } from './UIFilter';
+import { StringFilterMode, stringFilterModeIgnoresValue } from './StringFilterMode';
+import type { StyledDescriptionChoice, UIFilterBuilder, UIFilterUnwrapper, UIFilterWrapper, UIFilterSheetHandlers } from './UIFilter';
 import { UIFilter, unwrapFilterForBuilder } from './UIFilter';
 
 export { StringFilterMode } from './StringFilterMode';
@@ -105,16 +105,19 @@ export class StringUIFilter extends UIFilter<StringFilterBuilder> {
         });
     }
 
+    getSheetComponent(handlers: UIFilterSheetHandlers): ComponentWithProperties {
+        return AsyncComponent(() => import('./StringUIFilterSheetView.vue'), {
+            filter: this,
+            ...handlers,
+        });
+    }
+
     get combinationWord(): string {
         return this.createCominationWord(this.mode);
     }
 
     get ignoreValue(): boolean {
-        switch (this.mode) {
-            case StringFilterMode.Empty: return true;
-            case StringFilterMode.NotEmpty: return true;
-        }
-        return false;
+        return stringFilterModeIgnoresValue(this.mode);
     }
 
     get styledDescription() {
@@ -190,13 +193,14 @@ export class StringFilterBuilder implements UIFilterBuilder<StringUIFilter> {
     unwrapFilter?: UIFilterUnwrapper | null;
     wrapper?: WrapperFilter;
     allowCreation?: boolean;
+    icon?: string;
 
     /**
      * Operator of a new filter.
      */
     defaultMode: StringFilterMode;
 
-    constructor(data: { key: string; name: string; defaultMode?: StringFilterMode; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; allowCreation?: boolean }) {
+    constructor(data: { key: string; name: string; icon?: string; defaultMode?: StringFilterMode; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; allowCreation?: boolean }) {
         this.key = data.key;
         this.defaultMode = data.defaultMode ?? StringFilterMode.Contains;
         this.wrapFilter = data.wrapFilter;
@@ -204,10 +208,14 @@ export class StringFilterBuilder implements UIFilterBuilder<StringUIFilter> {
         this.wrapper = data.wrapper;
         this.name = data.name;
         this.allowCreation = data.allowCreation;
+        this.icon = data.icon;
     }
 
     fromFilter(filter: StamhoofdFilter): UIFilter | null {
-        const { markerValue: unwrapped, isInverted, match } = unwrapFilterForBuilder(this, filter);
+        const { markerValue, isInverted, match } = unwrapFilterForBuilder(this, filter);
+
+        // A wrapper with the marker in an $and list, such as a free input field of a product, returns a list
+        const unwrapped = Array.isArray(markerValue) && markerValue.length === 1 ? markerValue[0] : markerValue;
 
         if (!match || !unwrapped) {
             return null;

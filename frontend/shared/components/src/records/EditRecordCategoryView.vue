@@ -145,7 +145,7 @@ const patchedCategory = computed(() => {
 });
 
 const hasFilters = computed(() => {
-    return filterBuilder.value instanceof GroupUIFilterBuilder && filterBuilder.value.builders.length > 1;
+    return filterBuilder.value instanceof GroupUIFilterBuilder && filterBuilder.value.builders.length > 0;
 });
 
 const title = computed(() => {

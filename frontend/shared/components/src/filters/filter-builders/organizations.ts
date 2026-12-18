@@ -10,23 +10,28 @@ import { GroupUIFilterBuilder } from '../GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterMode, MultipleChoiceUIFilterOption } from '../MultipleChoiceUIFilter';
 import { StringFilterBuilder } from '../StringUIFilter';
 import type { UIFilterBuilder, UIFilterBuilders } from '../UIFilter';
+import type { UIFilterBuilderGroup } from '../UIFilterBuilderGroup';
 
 const getOrganizationMemberUIFilterBuilders: () => UIFilterBuilders = () => {
     const builders: UIFilterBuilders = [
         new StringFilterBuilder({
             name: $t('%1Os'),
+            icon: 'text-style',
             key: 'name',
         }),
         new StringFilterBuilder({
             name: $t('%1MT'),
+            icon: 'text-style',
             key: 'firstName',
         }),
         new StringFilterBuilder({
             name: $t('%1MU'),
+            icon: 'text-style',
             key: 'lastName',
         }),
         new StringFilterBuilder({
             name: $t('%1FK'),
+            icon: 'email',
             key: 'email',
         }),
     ];
@@ -38,18 +43,22 @@ const getOrganizationAdminUIFilterBuilders: () => UIFilterBuilders = () => {
     const builders: UIFilterBuilders = [
         new StringFilterBuilder({
             name: $t('%1Os'),
+            icon: 'text-style',
             key: 'name',
         }),
         new StringFilterBuilder({
             name: $t('%1MT'),
+            icon: 'text-style',
             key: 'firstName',
         }),
         new StringFilterBuilder({
             name: $t('%1MU'),
+            icon: 'text-style',
             key: 'lastName',
         }),
         new StringFilterBuilder({
             name: $t('%1FK'),
+            icon: 'email',
             key: 'email',
         }),
     ];
@@ -96,284 +105,311 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
         return filter;
     }
 
-    const getOrganizationUIFilterBuilders = () => {
+    const getOrganizationUIFilterBuilderGroups = (): UIFilterBuilderGroup[] => {
         const user = _user.value;
-        const all = [
-            new StringFilterBuilder({
-                name: $t('%1Os'),
-                key: 'name',
-            }),
+        const hasPlatformPermissions = !!user?.permissions?.forPlatform(platform.value, user?.email ?? null);
 
-            new StringFilterBuilder({
-                name: $t('%Co'),
-                key: 'street',
-            }),
-
-            new StringFilterBuilder({
-                name: $t('%1PP'),
-                key: 'city',
-            }),
-
-            new StringFilterBuilder({
-                name: $t('%c5'),
-                key: 'postalCode',
-            }),
-
-            new MultipleChoiceFilterBuilder({
-                name: $t('%Cp'),
-                multipleChoiceConfiguration: {
-                    isSubjectPlural: true,
-                },
-                options: Object.values(Country).map(country => new MultipleChoiceUIFilterOption(CountryHelper.getName(country), country)),
-                wrapper: {
-                    country: {
-                        $in: FilterWrapperMarker,
-                    },
-                },
-            }),
-
-            new StringFilterBuilder({
-                name: $t('%1O1'),
-                key: 'uri',
-            }),
-
-            new DateFilterBuilder({
-                name: $t('%1Jc'),
-                key: 'createdAt',
-            }),
-
-            ifNotBase(new GroupUIFilterBuilder({
-                name: $t('%1EH'),
-                description: $t('%7f'),
-                builders: getOrganizationMemberUIFilterBuilders(),
-                wrapper: {
-                    members: {
-                        $elemMatch: FilterWrapperMarker,
-                    },
-                },
-            })),
-            ifNotPlatform(ifNotBase(new GroupUIFilterBuilder({
-                name: $t('%K5'),
-                description: $t('%1dr'),
-                builders: getOrganizationAdminUIFilterBuilders(),
-                wrapper: {
-                    admins: {
-                        $elemMatch: FilterWrapperMarker,
-                    },
-                },
-            }))),
-            new MultipleChoiceFilterBuilder({
-                name: $t('%1H0'),
-                options: [
-                    new MultipleChoiceUIFilterOption($t('%1H0'), 1),
-                    new MultipleChoiceUIFilterOption($t('%7G'), 0),
-                ],
-                wrapper: {
-                    active: {
-                        $in: FilterWrapperMarker,
-                    },
-                },
-            }),
-
-            ifNotPlatform(ifNotBase(new MultipleChoiceFilterBuilder({
-                name: $t('%1Qj'),
-                multipleChoiceConfiguration: {
-                    isSubjectPlural: true,
-                },
-                options: [
-                    STPackageType.Members,
-                    STPackageType.Webshops,
-                    STPackageType.SingleWebshop,
-                    STPackageType.TrialMembers,
-                    STPackageType.TrialWebshops,
-                    STPackageType.LegacyMembers,
-                ].map(type => new MultipleChoiceUIFilterOption(STPackageTypeHelper.getName(type), type)),
-                wrapper: {
-                    packages: {
-                        $elemMatch: {
+        const groups: { title?: string; builders: (UIFilterBuilder | null)[] }[] = [
+            {
+                builders: [
+                    new StringFilterBuilder({
+                        name: $t('%1Os'),
+                        icon: 'text-style',
+                        key: 'name',
+                    }),
+                    new MultipleChoiceFilterBuilder({
+                        name: $t('%1H0'),
+                        icon: 'power',
+                        options: [
+                            new MultipleChoiceUIFilterOption($t('%1H0'), 1),
+                            new MultipleChoiceUIFilterOption($t('%7G'), 0),
+                        ],
+                        wrapper: {
+                            active: {
+                                $in: FilterWrapperMarker,
+                            },
+                        },
+                    }),
+                    ifNotPlatform(new MultipleChoiceFilterBuilder({
+                        name: $t('%1LP'),
+                        icon: 'label',
+                        multipleChoiceConfiguration: {
+                            isSubjectPlural: true,
+                        },
+                        options: Object.values(OrganizationType).map(type => new MultipleChoiceUIFilterOption(OrganizationTypeHelper.getName(type), type)),
+                        wrapper: {
                             type: {
                                 $in: FilterWrapperMarker,
                             },
                         },
-                    },
-                },
-            }))),
-
-            ifNotPlatform(new MultipleChoiceFilterBuilder({
-                name: $t('%1LP'),
-                multipleChoiceConfiguration: {
-                    isSubjectPlural: true,
-                },
-                options: Object.values(OrganizationType).map(type => new MultipleChoiceUIFilterOption(OrganizationTypeHelper.getName(type), type)),
-                wrapper: {
-                    type: {
-                        $in: FilterWrapperMarker,
-                    },
-                },
-            })),
-
-            ifNotPlatform(new MultipleChoiceFilterBuilder({
-                name: $t('%ZZd'),
-                multipleChoiceConfiguration: {
-                    isSubjectPlural: true,
-                },
-                options: Object.values(UmbrellaOrganization).map(umbrella => new MultipleChoiceUIFilterOption(UmbrellaOrganizationHelper.getName(umbrella), umbrella)),
-                wrapper: {
-                    umbrellaOrganization: {
-                        $in: FilterWrapperMarker,
-                    },
-                },
-            })),
-
-            ifPlatform(ifNotBase(new MultipleChoiceFilterBuilder({
-                name: $t('%c6'),
-                multipleChoiceConfiguration: {
-                    isSubjectPlural: true,
-                    mode: MultipleChoiceUIFilterMode.And,
-                    showOptionSelectAll: true,
-                },
-                options: Object.entries(setupStepFilterNameMap).map(
-                    ([k, v]) =>
-                        new MultipleChoiceUIFilterOption(
-                            v,
-                            k as SetupStepType,
-                        ),
-                ),
-                wrapFilter: (f: StamhoofdFilter) => {
-                    const choices = Array.isArray(f) ? f : [f];
-
-                    return {
-                        setupSteps: {
-                            $elemMatch: {
-                                periodId: {
-                                    $eq: platform.value.period.id,
-                                },
-                                ...Object.fromEntries(
-                                    Object.values(SetupStepType)
-                                        .filter(
-                                            x => choices.includes(x),
-                                        )
-                                        .map((setupStep) => {
-                                            return [
-                                                setupStep,
-                                                {
-                                                    reviewedAt: {
-                                                        $neq: null,
-                                                    },
-                                                    complete: true,
-                                                },
-                                            ];
-                                        }),
-                                ),
+                    })),
+                    ifNotPlatform(new MultipleChoiceFilterBuilder({
+                        name: $t('%ZZd'),
+                        icon: 'company',
+                        multipleChoiceConfiguration: {
+                            isSubjectPlural: true,
+                        },
+                        options: Object.values(UmbrellaOrganization).map(umbrella => new MultipleChoiceUIFilterOption(UmbrellaOrganizationHelper.getName(umbrella), umbrella)),
+                        wrapper: {
+                            umbrellaOrganization: {
+                                $in: FilterWrapperMarker,
                             },
                         },
-                    };
-                },
-                unwrapFilter: (f: StamhoofdFilter): StamhoofdFilter | null => {
-                    if (typeof f !== 'object') return null;
+                    })),
+                    ifNotPlatform(ifNotBase(new MultipleChoiceFilterBuilder({
+                        name: $t('%1Qj'),
+                        icon: 'box',
+                        multipleChoiceConfiguration: {
+                            isSubjectPlural: true,
+                        },
+                        options: [
+                            STPackageType.Members,
+                            STPackageType.Webshops,
+                            STPackageType.SingleWebshop,
+                            STPackageType.TrialMembers,
+                            STPackageType.TrialWebshops,
+                            STPackageType.LegacyMembers,
+                        ].map(type => new MultipleChoiceUIFilterOption(STPackageTypeHelper.getName(type), type)),
+                        wrapper: {
+                            packages: {
+                                $elemMatch: {
+                                    type: {
+                                        $in: FilterWrapperMarker,
+                                    },
+                                },
+                            },
+                        },
+                    }))),
+                    ifPlatform(ifNotBase(new MultipleChoiceFilterBuilder({
+                        name: $t('%c6'),
+                        icon: 'flag',
+                        multipleChoiceConfiguration: {
+                            isSubjectPlural: true,
+                            mode: MultipleChoiceUIFilterMode.And,
+                            showOptionSelectAll: true,
+                        },
+                        options: Object.entries(setupStepFilterNameMap).map(
+                            ([k, v]) =>
+                                new MultipleChoiceUIFilterOption(
+                                    v,
+                                    k as SetupStepType,
+                                ),
+                        ),
+                        wrapFilter: (f: StamhoofdFilter) => {
+                            const choices = Array.isArray(f) ? f : [f];
 
-                    const elemMatch = (f as any).setupSteps?.$elemMatch;
-                    if (!elemMatch) return null;
+                            return {
+                                setupSteps: {
+                                    $elemMatch: {
+                                        periodId: {
+                                            $eq: platform.value.period.id,
+                                        },
+                                        ...Object.fromEntries(
+                                            Object.values(SetupStepType)
+                                                .filter(
+                                                    x => choices.includes(x),
+                                                )
+                                                .map((setupStep) => {
+                                                    return [
+                                                        setupStep,
+                                                        {
+                                                            reviewedAt: {
+                                                                $neq: null,
+                                                            },
+                                                            complete: true,
+                                                        },
+                                                    ];
+                                                }),
+                                        ),
+                                    },
+                                },
+                            };
+                        },
+                        unwrapFilter: (f: StamhoofdFilter): StamhoofdFilter | null => {
+                            if (typeof f !== 'object') return null;
 
-                    const periodId = elemMatch.periodId?.$eq;
+                            const elemMatch = (f as any).setupSteps?.$elemMatch;
+                            if (!elemMatch) return null;
 
-                    if (periodId !== platform.value.period.id) return null;
+                            const periodId = elemMatch.periodId?.$eq;
 
-                    const enumValues = Object.values(SetupStepType);
-                    const stringifiedValueToMatch = JSON.stringify({
-                        reviewedAt: { $neq: null },
-                        complete: true,
-                    });
+                            if (periodId !== platform.value.period.id) return null;
 
-                    const results: SetupStepType[] = [];
+                            const enumValues = Object.values(SetupStepType);
+                            const stringifiedValueToMatch = JSON.stringify({
+                                reviewedAt: { $neq: null },
+                                complete: true,
+                            });
 
-                    for (const [key, value] of Object.entries(elemMatch as object)) {
-                        if (enumValues.includes(key as SetupStepType)) {
-                            if (JSON.stringify(value) === stringifiedValueToMatch) {
-                                results.push(key as SetupStepType);
-                            } else {
-                                return null;
+                            const results: SetupStepType[] = [];
+
+                            for (const [key, value] of Object.entries(elemMatch as object)) {
+                                if (enumValues.includes(key as SetupStepType)) {
+                                    if (JSON.stringify(value) === stringifiedValueToMatch) {
+                                        results.push(key as SetupStepType);
+                                    } else {
+                                        return null;
+                                    }
+                                } else if (key !== 'periodId') {
+                                    return null;
+                                }
                             }
-                        } else if (key !== 'periodId') {
+
+                            if (results.length) {
+                                return results;
+                            }
+
                             return null;
-                        }
-                    }
+                        },
+                    }))),
+                    hasPlatformPermissions
+                        ? new MultipleChoiceFilterBuilder({
+                                name: $t('%3G'),
+                                icon: 'company',
+                                multipleChoiceConfiguration: {
+                                    isSubjectPlural: true,
+                                },
+                                options: platform.value.config.tags.map((tag) => {
+                                    return new MultipleChoiceUIFilterOption(tag.name, tag.id);
+                                }),
+                                wrapper: {
+                                    tags: {
+                                        $in: FilterWrapperMarker,
+                                    },
+                                },
+                            })
+                        : null,
+                    new DateFilterBuilder({
+                        name: $t('%1Jc'),
+                        icon: 'calendar',
+                        key: 'createdAt',
+                    }),
+                ],
+            },
+            {
+                title: $t('%Cn'),
+                builders: [
+                    new StringFilterBuilder({
+                        name: $t('%Co'),
+                        icon: 'location',
+                        key: 'street',
+                    }),
 
-                    if (results.length) {
-                        return results;
-                    }
+                    new StringFilterBuilder({
+                        name: $t('%1PP'),
+                        icon: 'location',
+                        key: 'city',
+                    }),
 
-                    return null;
-                },
-            }))),
-            ifNotBase(new GroupUIFilterBuilder({
-                name: $t('%1Ke'),
-                description: $t('%1CI'),
-                builders: getOrganizationCompanyFilterBuilders(),
-                wrapper: {
-                    companies: {
-                        $elemMatch: FilterWrapperMarker,
-                    },
-                },
-            })),
+                    new StringFilterBuilder({
+                        name: $t('%c5'),
+                        icon: 'location',
+                        key: 'postalCode',
+                    }),
 
-            ifNotBase(new StringFilterBuilder({
-                name: $t('%ZbU'),
-                key: 'recordCategoryName',
-            })),
+                    new MultipleChoiceFilterBuilder({
+                        name: $t('%Cp'),
+                        icon: 'location',
+                        multipleChoiceConfiguration: {
+                            isSubjectPlural: true,
+                        },
+                        options: Object.values(Country).map(country => new MultipleChoiceUIFilterOption(CountryHelper.getName(country), country)),
+                        wrapper: {
+                            country: {
+                                $in: FilterWrapperMarker,
+                            },
+                        },
+                    }),
+                ],
+            },
+            {
+                title: $t('%8i'),
+                builders: [
+                    ifNotBase(new StringFilterBuilder({
+                        name: $t('%ZbU'),
+                        icon: 'text-style',
+                        key: 'recordCategoryName',
+                    })),
 
-            ifNotBase(new StringFilterBuilder({
-                name: $t('%Zbf'),
-                key: 'recordChildCategoryName',
-            })),
+                    ifNotBase(new StringFilterBuilder({
+                        name: $t('%Zbf'),
+                        icon: 'text-style',
+                        key: 'recordChildCategoryName',
+                    })),
 
-            ifNotBase(new StringFilterBuilder({
-                name: $t('%Zbc'),
-                key: 'recordName',
-            })),
-
-            ifNotBase(new GroupUIFilterBuilder({
-                name: $t('%tw'),
-                description: $t('%Zbm'),
-                builders: documentTemplateFilterBuilders,
-                wrapper: {
-                    documentTemplates: {
-                        $elemMatch: FilterWrapperMarker,
-                    },
-                },
-            })),
+                    ifNotBase(new StringFilterBuilder({
+                        name: $t('%Zbc'),
+                        icon: 'text-style',
+                        key: 'recordName',
+                    })),
+                ],
+            },
+            {
+                title: $t('%HQ'),
+                builders: [
+                    new StringFilterBuilder({
+                        name: $t('%1O1'),
+                        icon: 'link',
+                        key: 'uri',
+                    }),
+                    ifNotBase(new GroupUIFilterBuilder({
+                        name: $t('%1EH'),
+                        icon: 'links',
+                        description: $t('%7f'),
+                        builders: getOrganizationMemberUIFilterBuilders(),
+                        wrapper: {
+                            members: {
+                                $elemMatch: FilterWrapperMarker,
+                            },
+                        },
+                    })),
+                    ifNotPlatform(ifNotBase(new GroupUIFilterBuilder({
+                        name: $t('%K5'),
+                        icon: 'links',
+                        description: $t('%1dr'),
+                        builders: getOrganizationAdminUIFilterBuilders(),
+                        wrapper: {
+                            admins: {
+                                $elemMatch: FilterWrapperMarker,
+                            },
+                        },
+                    }))),
+                    ifNotBase(new GroupUIFilterBuilder({
+                        name: $t('%1Ke'),
+                        icon: 'links',
+                        description: $t('%1CI'),
+                        builders: getOrganizationCompanyFilterBuilders(),
+                        wrapper: {
+                            companies: {
+                                $elemMatch: FilterWrapperMarker,
+                            },
+                        },
+                    })),
+                    ifNotBase(new GroupUIFilterBuilder({
+                        name: $t('%tw'),
+                        icon: 'links',
+                        description: $t('%Zbm'),
+                        builderGroups: documentTemplateFilterBuilders[0].builderGroups,
+                        wrapper: {
+                            documentTemplates: {
+                                $elemMatch: FilterWrapperMarker,
+                            },
+                        },
+                    })),
+                ],
+            },
         ];
 
-        if (user?.permissions?.forPlatform(platform.value, user?.email ?? null)) {
-            all.push(
-                new MultipleChoiceFilterBuilder({
-                    name: $t('%3G'),
-                    multipleChoiceConfiguration: {
-                        isSubjectPlural: true,
-                    },
-                    options: platform.value.config.tags.map((tag) => {
-                        return new MultipleChoiceUIFilterOption(tag.name, tag.id);
-                    }),
-                    wrapper: {
-                        tags: {
-                            $in: FilterWrapperMarker,
-                        },
-                    },
-                }),
-            );
-        }
-
-        const builders = all.filter(b => b !== null);
-
-        // Recursive: self referencing groups
-        builders.unshift(
-            new GroupUIFilterBuilder({
-                builders,
-            }),
-        );
-
-        return builders;
+        return groups.map(group => ({ title: group.title, builders: group.builders.filter(b => b !== null) }));
     };
 
-    return { getOrganizationUIFilterBuilders };
+    const getOrganizationUIFilterBuilders = () => {
+        const root = new GroupUIFilterBuilder({
+            icon: 'category',
+            builderGroups: getOrganizationUIFilterBuilderGroups(),
+        });
+        return [root, ...root.builders];
+    };
+
+    return { getOrganizationUIFilterBuilders, getOrganizationUIFilterBuilderGroups };
 }
