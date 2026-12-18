@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
 import STDropdown from './STDropdown.vue';
+import STFilterPill from './STFilterPill.vue';
 
 const meta = {
     title: 'Inputs/STDropdown',
@@ -29,25 +30,33 @@ export const Disabled: Story = {
     args: { disabled: true },
 };
 
-// STFilterPill (STA-1768) does not exist yet: 28 px high placeholders
-const pill = '<span style="display: inline-flex; align-items: center; height: 28px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--color-border, #ccc); border-radius: 8px; font-size: 14px;">PILL</span>';
-
-/** 28 px high, for the en/of choice between pills. On phones the font stays 16 px so iOS does not zoom. */
-export const Small: Story = {
-    args: { size: 'small', modelValue: 'and', label: 'En of of' },
-    render: args => ({
-        components: { STDropdown },
-        setup: () => ({ args, value: ref(args.modelValue) }),
+/** The dropdown between two filter pills of the given size. */
+function betweenPills(pillSize: 'medium' | 'large'): Story['render'] {
+    return args => ({
+        components: { STDropdown, STFilterPill },
+        setup: () => ({ args, value: ref(args.modelValue), pillSize }),
         template: `
             <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
-                ${pill.replace('PILL', 'Leeftijdsgroep is Givers, Jins, Leiding')}
+                <STFilterPill :size="pillSize" icon="group" name="Leeftijdsgroep" operator="is" value="Givers, Jins, Leiding" />
                 <STDropdown v-bind="args" v-model="value">
                     <option value="and">en</option>
                     <option value="or">of</option>
                 </STDropdown>
-                ${pill.replace('PILL', 'Leeftijd ≥ 18')}
+                <STFilterPill :size="pillSize" icon="history" name="Leeftijd" operator="≥" value="18" />
             </div>`,
-    }),
+    });
+}
+
+/** 28 px high, for the en/of choice between medium pills. On phones the font stays 16 px so iOS does not zoom. */
+export const Small: Story = {
+    args: { size: 'small', modelValue: 'and', label: 'En of of' },
+    render: betweenPills('medium'),
+};
+
+/** 40 px high, for the en/of choice between large pills, such as on a phone. */
+export const Large: Story = {
+    args: { size: 'large', modelValue: 'and', label: 'En of of' },
+    render: betweenPills('large'),
 };
 
 /** Fills the width of its container, also in a flex row. */
@@ -69,5 +78,10 @@ export const FullWidth: Story = {
 
 export const SmallFullWidth: Story = {
     args: { size: 'small', width: 'full' },
+    render: FullWidth.render,
+};
+
+export const LargeFullWidth: Story = {
+    args: { size: 'large', width: 'full' },
     render: FullWidth.render,
 };

@@ -32,7 +32,7 @@ test('can be disabled', () => {
     expect((screen.getByRole('combobox').element() as HTMLSelectElement).disabled).toBe(true);
 });
 
-test.each([['medium', 38], ['small', 28]] as const)('renders a %s dropdown of %i px high, with a font of at least 16 px on a phone', async (size, height) => {
+test.each([['medium', 38], ['small', 28], ['large', 40]] as const)('renders a %s dropdown of %i px high, with a font of at least 16 px on a phone', async (size, height) => {
     // Only inputs.scss: in the apps, body.scss raises the medium height to 43 px on phones
     await import('@stamhoofd/scss/components/inputs.scss');
     // The browser tests run at 414 px, the width of a phone

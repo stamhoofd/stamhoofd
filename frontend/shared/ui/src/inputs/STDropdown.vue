@@ -15,8 +15,8 @@ withDefaults(defineProps<{
     disabled?: boolean;
     /** Accessible name for a dropdown without a visible label, such as in the right slot of a list item. */
     label?: string;
-    /** small is 28 px high, for a choice between pills. medium is the height of other inputs. Phones keep a 16 px font so iOS does not zoom. */
-    size?: 'small' | 'medium';
+    /** small (28 px) and large (40 px) have the height of medium and large filter pills, for a choice between pills. medium is the height of other inputs. Phones keep a 16 px font so iOS does not zoom. */
+    size?: 'small' | 'medium' | 'large';
     /** full fills the width of the container, also in a flex row. default keeps the current width. */
     width?: 'default' | 'full';
     dataTestid?: string;
@@ -54,6 +54,15 @@ const mappedValue = model;
 
         > select {
             padding: 0 26px 0 10px;
+            line-height: normal;
+        }
+    }
+
+    &[data-size='large'] {
+        --input-height: 40px;
+
+        > select {
+            padding: 0 35px 0 12px;
             line-height: normal;
         }
     }

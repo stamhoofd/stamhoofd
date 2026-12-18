@@ -9,7 +9,7 @@
     >
         <div v-for="row in rows()" :key="row.key" class="condition">
             <div v-if="row.connector === 'select'" class="mode">
-                <STDropdown v-model="mode" size="small" :width="layout === 'stacked' ? 'full' : 'default'" :label="modeLabel">
+                <STDropdown v-model="mode" :size="controlSize" :width="layout === 'stacked' ? 'full' : 'default'" :label="modeLabel">
                     <option value="and">
                         {{ andLabel }}
                     </option>
@@ -21,7 +21,7 @@
             <span v-else-if="row.connector === 'word'" class="connector">{{ modeWord }}</span>
 
             <component :is="row.condition" v-if="row.condition" />
-            <STButton v-else variant="outline" :size="buttonSize" icon="plus" @click="emit('add', $event)">
+            <STButton v-else variant="outline" :size="controlSize" icon="plus" @click="emit('add', $event)">
                 {{ addLabel ?? defaultAddLabel }}
             </STButton>
         </div>
@@ -92,8 +92,9 @@ const pillLayout = computed<FilterPillLayout>(() => {
 });
 provide(filterPillLayoutKey, pillLayout);
 
-// The add button has the height of the pills: 28 px next to medium pills, 40 px next to large pills
-const buttonSize = computed(() => pillLayout.value.size === 'large' ? 'large' : 'small');
+// The dropdown and the add button have the height of the pills: 28 px next to medium pills, 40 px next to large pills.
+// They follow the size the list gives its pills, not a size prop set on a single pill.
+const controlSize = computed(() => pillLayout.value.size === 'large' ? 'large' : 'small');
 
 function flatten(nodes: VNode[]): VNode[] {
     return nodes.flatMap((node) => {
