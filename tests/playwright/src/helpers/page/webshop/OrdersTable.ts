@@ -230,7 +230,10 @@ export class OrdersTable extends TableHelper {
 
     private async openFilterEditor(filterName: string) {
         await this.page.getByTestId('table').locator('button.button.text').filter({ hasText: exactText('Filter') }).click();
-        await this.page.locator('h3.style-title-list').filter({ hasText: exactText(filterName) }).click();
+        // Next to the filter pills the compact filter sheet opens, on small screens the filter editor with its list
+        const compactItem = this.page.getByRole('option', { name: filterName, exact: true });
+        const listItem = this.page.locator('h3.style-title-list').filter({ hasText: exactText(filterName) });
+        await compactItem.or(listItem).click();
     }
 
     private async applyFilterEditor() {

@@ -286,7 +286,9 @@ function onKeydown(event: KeyboardEvent) {
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    max-height: 100%;
+    // Sized like a view in a positionable sheet: its width, and at most the height of the sheet (--vh), so the list scrolls
+    width: var(--st-sheet-width, auto);
+    max-height: calc(var(--vh, 1vh) * 100);
     min-height: 0;
     color: $color-dark;
 

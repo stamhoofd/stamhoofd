@@ -190,8 +190,8 @@ test.describe('Webshops admin', () => {
         // Open the filter panel by clicking the 'Filter' button
         await page.locator('button.button.text').filter({ hasText: 'Filter' }).click();
 
-        // Edit the existing 'Status is Open' filter by clicking the row
-        await page.locator('.group-ui-filter-row').filter({ hasText: 'Status' }).first().click();
+        // Choosing Status opens the existing 'Status is Open' filter instead of adding a second one
+        await page.locator('.positionable-sheet').getByRole('option', { name: 'Status', exact: true }).click();
 
         // The status options appear – deselect 'Open' and select 'Gesloten'
         await page.locator('label').filter({ hasText: /^Open$/ }).click();

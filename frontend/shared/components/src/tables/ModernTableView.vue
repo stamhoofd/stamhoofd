@@ -1673,15 +1673,17 @@ async function editFilter(event: MouseEvent) {
         selectedUIFilter.value = filter;
     }
 
+    // Next to the pills, the compact filter sheet adds a filter. Without pills, the editor also lists the active filters.
+    const compact = showFilterPills.value && filter instanceof GroupUIFilter;
+    const root = compact
+        ? AsyncComponent(() => import('../filters/UIFilterSheetRootView.vue'), { filter })
+        : AsyncComponent(() => import('../filters/UIFilterEditor.vue'), { filter });
+
     await presentPositionableSheet(event, {
         components: [
-            new ComponentWithProperties(NavigationController, {
-                root: AsyncComponent(() => import('../filters/UIFilterEditor.vue'), {
-                    filter,
-                }),
-            }),
+            new ComponentWithProperties(NavigationController, { root }),
         ],
-    });
+    }, compact ? { width: 270 } : undefined);
 }
 
 function isValueSelected(value: Value) {

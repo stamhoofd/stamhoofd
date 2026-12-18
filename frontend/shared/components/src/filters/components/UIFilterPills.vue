@@ -18,7 +18,9 @@ import type { FilterPillSegment } from '@stamhoofd/ui/inputs/FilterPill.ts';
 import STFilterPillBar from '@stamhoofd/ui/inputs/STFilterPillBar.vue';
 import { computed, watchEffect } from 'vue';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
-import { GroupUIFilter, GroupUIFilterMode } from '../GroupUIFilter';
+import type { GroupUIFilter } from '../GroupUIFilter';
+import { GroupUIFilterMode } from '../GroupUIFilter';
+import { replaceFilterInGroup } from '../GroupUIFilterEditing';
 import type { UIFilter } from '../UIFilter';
 import { getUIFilterPill } from '../UIFilterPillData';
 import { UnknownUIFilter } from '../UnknownUIFilter';
@@ -74,20 +76,7 @@ async function edit(filter: UIFilter, event: MouseEvent) {
         ? AsyncComponent(() => import('../UIFilterEditor.vue'), { filter })
         : AsyncComponent(() => import('../UIFilterEditor.vue'), {
                 filter,
-                saveHandler: (edited: UIFilter) => {
-                    const index = props.filter.filters.indexOf(filter);
-                    if (index === -1) {
-                        return;
-                    }
-                    const flattened = edited.flatten();
-                    if (!flattened) {
-                        props.filter.filters.splice(index, 1);
-                        return;
-                    }
-                    // A group that combines its filters like the root is merged into it, so each of its filters gets a pill
-                    const merge = flattened instanceof GroupUIFilter && flattened.builder === props.filter.builder && flattened.mode === props.filter.mode;
-                    props.filter.filters.splice(index, 1, ...(merge ? flattened.filters : [flattened]));
-                },
+                saveHandler: (edited: UIFilter) => replaceFilterInGroup(props.filter, filter, edited),
                 deleteHandler: () => remove(props.filter.filters.indexOf(filter)),
             });
 

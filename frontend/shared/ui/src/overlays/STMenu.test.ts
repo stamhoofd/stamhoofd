@@ -411,3 +411,18 @@ test('toggles a checkbox item with space while the list has the focus, and only 
     expect(clicks).toEqual(['Kapoenen', 'Groter dan']);
     expect(onSubmit).not.toHaveBeenCalled();
 });
+
+test('takes the width of a positionable sheet and at most its height, so the list scrolls', async () => {
+    const screen = render(defineComponent({
+        setup: () => () => h('div', { style: '--st-sheet-width: 270px; --vh: 2px' }, [
+            h(STMenu, { label: 'Filters' }, () => Array.from({ length: 30 }, (_, index) => h(STMenuItem, { key: index, label: `Filter ${index}` }))),
+        ]),
+    }));
+    await settle();
+    const menu = screen.container.querySelector('.st-menu') as HTMLElement;
+    const body = screen.container.querySelector('.st-menu .body') as HTMLElement;
+
+    expect(menu.getBoundingClientRect().width).toBe(270);
+    expect(menu.getBoundingClientRect().height).toBe(200);
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+});
