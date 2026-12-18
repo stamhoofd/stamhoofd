@@ -30,6 +30,13 @@ export class MultipleChoiceUIFilter extends UIFilter<MultipleChoiceFilterBuilder
         return this.selectedOptions.map(o => o.value);
     }
 
+    clone(): MultipleChoiceUIFilter {
+        const c = super.clone() as MultipleChoiceUIFilter;
+        // The editor changes this array in place, so a clone needs its own
+        c.selectedOptions = [...this.selectedOptions];
+        return c;
+    }
+
     flatten() {
         if (this.selectedOptions.length === 0) {
             return null;
@@ -97,6 +104,7 @@ export class MultipleChoiceFilterBuilder implements UIFilterBuilder<MultipleChoi
     wrapFilter?: UIFilterWrapper | null | undefined;
     unwrapFilter?: UIFilterUnwrapper | null | undefined;
     allowCreation?: boolean | undefined;
+    icon?: string;
 
     multipleChoiceOptions: MultipleChoiceUIFilterOption[] = [];
 
@@ -109,6 +117,7 @@ export class MultipleChoiceFilterBuilder implements UIFilterBuilder<MultipleChoi
     constructor(data: {
         name: string;
         description?: string;
+        icon?: string;
         options: MultipleChoiceUIFilterOption[];
         wrapper?: WrapperFilter;
         additionalUnwrappers?: WrapperFilter[];
@@ -125,6 +134,7 @@ export class MultipleChoiceFilterBuilder implements UIFilterBuilder<MultipleChoi
         this.unwrapFilter = data.unwrapFilter;
         this.additionalUnwrappers = data.additionalUnwrappers;
         this.allowCreation = data.allowCreation;
+        this.icon = data.icon;
 
         const multipleChoiceConfiguration = data.multipleChoiceConfiguration;
         if (multipleChoiceConfiguration) {

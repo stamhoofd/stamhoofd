@@ -6,6 +6,7 @@ import { markRaw } from 'vue';
 
 import type { StyledDescription, UIFilterBuilder, UIFilterWrapper } from './UIFilter';
 import { UIFilter, unwrapFilterForBuilder } from './UIFilter';
+import type { UIFilterBuilderGroup } from './UIFilterBuilderGroup';
 import { UnknownFilterBuilder, UnknownUIFilter } from './UnknownUIFilter';
 
 export enum GroupUIFilterMode {
@@ -16,10 +17,6 @@ export enum GroupUIFilterMode {
 export class GroupUIFilter extends UIFilter<GroupUIFilterBuilder> {
     filters: UIFilter[] = [];
     mode: GroupUIFilterMode = GroupUIFilterMode.And;
-
-    get builders() {
-        return this.builder.builders;
-    }
 
     doBuild(): StamhoofdFilter | null {
         if (!this.filters.length) {
@@ -138,13 +135,36 @@ export class GroupUIFilter extends UIFilter<GroupUIFilterBuilder> {
     }
 }
 
+type GroupUIFilterBuilderOptions = {
+    name?: string;
+    icon?: string;
+    description?: string;
+    wrapFilter?: UIFilterWrapper | null;
+    wrapper?: WrapperFilter;
+    allowCreation?: boolean;
+    defaultMode?: GroupUIFilterMode;
+} & (
+    /**
+     * The filters as one group without a title.
+     */
+    { builders: UIFilterBuilder[]; builderGroups?: never }
+    | { builderGroups: UIFilterBuilderGroup[]; builders?: never }
+);
+
 export class GroupUIFilterBuilder implements UIFilterBuilder<GroupUIFilter> {
-    builders: UIFilterBuilder[] = [];
+    /**
+     * The filters you can add to this group, in the order they are listed.
+     * This order is also the order in which fromFilter tries the builders, so a builder that
+     * should read a filter before another one (like a quick filter before a relation filter) comes first.
+     */
+    builderGroups: UIFilterBuilderGroup[];
+
     name = $t('%bQ');
     description = '';
     wrapFilter?: UIFilterWrapper | null;
     wrapper?: WrapperFilter;
     allowCreation?: boolean;
+    icon?: string;
 
     /**
      * How filters added to a new group are combined. Use Or when the subfilters exclude each other,
@@ -152,16 +172,53 @@ export class GroupUIFilterBuilder implements UIFilterBuilder<GroupUIFilter> {
      */
     defaultMode: GroupUIFilterMode;
 
-    constructor(data: { builders: UIFilterBuilder[]; name?: string; description?: string; wrapFilter?: UIFilterWrapper | null; wrapper?: WrapperFilter; allowCreation?: boolean; defaultMode?: GroupUIFilterMode }) {
-        this.builders = data.builders;
+    private unwrappedGroupBuilder: GroupUIFilterBuilder | null = null;
+
+    constructor(data: GroupUIFilterBuilderOptions) {
+        // Groups without filters are left out, so callers can pass groups that depend on settings
+        const builderGroups = data.builderGroups ?? [{ builders: data.builders }];
+        this.builderGroups = builderGroups.filter(group => group.builders.length > 0);
         this.name = data.name ?? this.name;
         this.description = data.description ?? this.description;
         this.wrapFilter = data.wrapFilter ?? null;
         this.wrapper = data.wrapper;
         this.allowCreation = data.allowCreation;
+        this.icon = data.icon;
         this.defaultMode = data.defaultMode ?? GroupUIFilterMode.And;
 
         markRaw(this);
+    }
+
+    /**
+     * All filters of all groups, in the order they are listed.
+     */
+    get builders(): UIFilterBuilder[] {
+        return this.builderGroups.flatMap(group => group.builders);
+    }
+
+    /**
+     * The groups to list when you add a filter: without the filters that can't be created, and without groups that end up empty.
+     */
+    get creatableBuilderGroups(): UIFilterBuilderGroup[] {
+        return this.builderGroups
+            .map(group => ({ title: group.title, builders: group.builders.filter(builder => builder.allowCreation !== false) }))
+            .filter(group => group.builders.length > 0);
+    }
+
+    /**
+     * The filter group (and/or) inside this group: the same filters without the wrapper.
+     * It reads the nested and/or groups of a filter.
+     */
+    get andOrGroupBuilder(): GroupUIFilterBuilder {
+        if (!this.wrapper && !this.wrapFilter) {
+            return this;
+        }
+        this.unwrappedGroupBuilder ??= new GroupUIFilterBuilder({
+            icon: 'category',
+            builderGroups: this.builderGroups,
+            defaultMode: this.defaultMode,
+        });
+        return this.unwrappedGroupBuilder;
     }
 
     create(options: { isInverted?: boolean } = {}): GroupUIFilter {
@@ -203,7 +260,7 @@ export class GroupUIFilterBuilder implements UIFilterBuilder<GroupUIFilter> {
                 break;
             }
 
-            for (const builder of [...this.builders, new UnknownFilterBuilder()]) {
+            for (const builder of [this.andOrGroupBuilder, ...this.builders, new UnknownFilterBuilder()]) {
                 if (builder === this && f === filter) {
                     // would cause recursion
                     continue;

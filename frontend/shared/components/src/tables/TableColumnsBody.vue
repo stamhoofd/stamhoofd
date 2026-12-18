@@ -843,6 +843,11 @@ function getScrollElement(element: HTMLElement): HTMLElement {
 let cachedScrollElement: HTMLElement | null = null;
 let cachedTableYPosition: number | null = 0;
 
+function remeasurePosition() {
+    cachedTableYPosition = 0;
+    updateVisibleRows();
+}
+
 function updateVisibleRows() {
     if (!tableElement.value) {
         return;
@@ -948,7 +953,7 @@ const totalHeight = computed(() => {
     return Math.min(MAX_SCROLLABLE_PX, rowHeight.value * totalFilteredCount.value);
 });
 
-defineExpose({ saveColumnConfiguration });
+defineExpose({ saveColumnConfiguration, remeasurePosition });
 </script>
 
 <style lang="scss">

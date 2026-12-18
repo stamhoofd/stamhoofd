@@ -4,6 +4,7 @@ import { type CountFilteredRequest, isEmptyFilter, isEqualFilter, SortItemDirect
 import { AsyncTableAction, type TableAction, type TableActionSelection } from './classes/TableAction';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
+import { GroupUIFilterBuilder } from '#filters/GroupUIFilter.ts';
 import { StringFilterBuilder } from '#filters/StringUIFilter.ts';
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -22,10 +23,11 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-async function useTestTable(width: number, items: Item[], { routed = false, ios = false, withPrefix = true, extraColumns = [] as Column<Item, string>[], actions = [] as TableAction<Item>[], columnConfigurationId = crypto.randomUUID(), first = items[0] } = {}) {
+async function useTestTable(width: number, items: Item[], { routed = false, ios = false, grouped = false, withPrefix = true, extraColumns = [] as Column<Item, string>[], actions = [] as TableAction<Item>[], columnConfigurationId = crypto.randomUUID(), first = items[0] } = {}) {
     await page.viewport(width, 800);
     const deviceWidth = useDeviceWidth();
     await expect.poll(() => deviceWidth.value).toBe(width);
+    const typeFilter = new StringFilterBuilder({ key: 'type', name: 'Type' });
     const detail = defineComponent({ name: 'Detail' });
     const prefix = new Column<Item, string>({ name: 'Code', getValue: item => item.id, getStyle: () => 'success' });
     const name = new Column<Item, string>({ name: 'Naam', getValue: item => 'Item ' + item.id });
@@ -53,7 +55,7 @@ async function useTestTable(width: number, items: Item[], { routed = false, ios 
             allColumns: [name, prefix, ...extraColumns],
             prefixColumn: withPrefix ? prefix : null,
             tableObjectFetcher,
-            filterBuilders: [new StringFilterBuilder({ key: 'type', name: 'Type' })],
+            filterBuilders: [grouped ? new GroupUIFilterBuilder({ icon: 'category', builders: [typeFilter] }) : typeFilter],
             defaultFilter,
             ...(routed ? { route: { component: async () => detail, objectKey: 'item' } } : { onClick }),
         },
@@ -277,4 +279,27 @@ test.each([true, false])('stacks two mobile columns with the correct height (pre
     expect(rows[0].querySelector('.prefix-column')?.textContent).toBe(withPrefix ? 'A' : undefined);
     expect(Array.from(rows[0].querySelectorAll('.columns > div'), cell => cell.textContent)).toEqual(['Item A', withPrefix ? 'Detail A' : 'A']);
     expect(rows[1].style.transform).toBe('translateY(68px)');
+});
+
+test('switches between a filter dot and pills and remeasures the table when the header changes', async () => {
+    const { table, present, tableObjectFetcher } = await useTestTable(799, [{ id: 'A' }], { grouped: true });
+    const header = document.querySelector<HTMLElement>('.table-view main > .container')!;
+    const pill = () => header.querySelector('[data-testid="filter-pill"]');
+    expect(header.querySelector('.icon.dot')).not.toBeNull();
+    expect(pill()).toBeNull();
+
+    await page.viewport(800, 800);
+    await expect.poll(pill).not.toBeNull();
+    expect(header.querySelector('.icon.dot')).toBeNull();
+    expect(pill()?.textContent).toContain('test');
+    header.querySelector<HTMLButtonElement>('.filter-pills .add button')!.click();
+    await expect.poll(() => present.mock.calls.length).toBe(1);
+
+    const body = table.querySelector<HTMLElement>('.table-body')!;
+    const measure = vi.spyOn(body, 'getBoundingClientRect');
+    header.querySelector<HTMLButtonElement>('.filter-pills .clear button')!.click();
+    await expect.poll(pill).toBeNull();
+    expect(isEmptyFilter(tableObjectFetcher.baseFilter)).toBe(true);
+    await expect.poll(() => measure.mock.calls.length).toBeGreaterThan(0);
+    measure.mockRestore();
 });

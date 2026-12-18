@@ -70,3 +70,18 @@ export const Disabled: Story = {
     },
     render: Selectable.render,
 };
+
+/** The footer sits below the text and the right slot, over the full width of the row. */
+export const WithFooter: Story = {
+    render: args => ({
+        components: { STListItem },
+        setup: () => ({ args }),
+        template: `
+            <STListItem v-bind="args">
+                <h3 class="style-title-list">Welpen</h3>
+                <p class="style-description-small">24 leden</p>
+                <template #right><span class="style-tag">Volzet</span></template>
+                <template #footer><p class="style-description-small">Nog 3 leden op de wachtlijst.</p></template>
+            </STListItem>`,
+    }),
+};

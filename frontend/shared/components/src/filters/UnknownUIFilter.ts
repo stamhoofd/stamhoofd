@@ -39,6 +39,8 @@ export class UnknownUIFilter extends UIFilter<UnknownFilterBuilder> implements U
 }
 
 export class UnknownFilterBuilder implements UIFilterBuilder<UnknownUIFilter> {
+    readonly icon = 'warning';
+
     get name() {
         return $t('%bu');
     }

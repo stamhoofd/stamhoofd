@@ -37,7 +37,7 @@ These API’s don’t support URL based routing. They are sometimes used in Stam
 
 ### **present: Presenting a view**
 
-When presenting view, you need to choose a modalDisplayStyle. This can either be “popup” or “sheet”. A sheet is a smaller version of a popup with a dynamic height (e.g. used in the webshop).
+When presenting view, you need to choose a modalDisplayStyle. This can be “popup”, “sheet” or “bottom-sheet”. A sheet is a smaller version of a popup with a dynamic height (e.g. used in the webshop).
 
 ```typescript
 const present = usePresent();
@@ -55,6 +55,14 @@ async function gotoView() {
 ```
 
 _In the example above, we wrap MyView with NavigationController (**[NavigationController](controllers.md#navigationcontroller)**) - this wraps MyView in a navigation stack so it can ‘show’ other views. These views will be displayed in the same popup._
+
+#### Bottom sheet
+
+`modalDisplayStyle: 'bottom-sheet'` shows the view in a sheet at the bottom of a phone screen (800px wide or less) that the user can swipe away. On wider screens it is a normal sheet. The sheet is as high as its view and animates height changes when the view shows another view. It closes on a downward swipe, a tap next to it, Escape and the back button of the browser, and asks `shouldNavigateAway` first: when the view refuses, the sheet comes back.
+
+This package has no styling for it: the app provides the surface once, with `app.provide('navigation_bottomSheetSurface', STBottomSheet)` (the Stamhoofd apps do this in `VueGlobalHelper.setup`). Without it, a bottom sheet is shown as a sheet. The drag logic is `BottomSheetGesture`; `BottomSheet.vue` measures when a touch starts and only writes the transform of the sheet and the opacity of the backdrop, once per animation frame.
+
+The sheet stays above the virtual keyboard. `BottomSheet.vue` follows `visualViewport` (height and `offsetTop`) and, where the keyboard lies over the page (`navigator.virtualKeyboard.overlaysContent` on Chrome for Android), the height of the keyboard. It handles these events once per animation frame and passes the screen height and the covered parts to the surface as `viewport` (`getBottomSheetViewport`). The surface also stays above the `--keyboard-height` the app sets (the native apps only report the keyboard there). It shrinks to fit, and the sheet scrolls its content so the focused field stays visible. `tests/playwright/src/tests/bottom-sheet.phone.spec.ts` tests dragging in WebKit and Chromium; headless browsers have no virtual keyboard, so its keyboard tests replace `visualViewport`. How the keyboard of a real iPhone or Android phone behaves still needs a check on a device.
 
 ### **dismiss/pop: Going back**
 
