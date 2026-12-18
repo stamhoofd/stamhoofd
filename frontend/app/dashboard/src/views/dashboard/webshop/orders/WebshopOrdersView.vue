@@ -178,6 +178,7 @@ const allColumns = ((): Column<PrivateOrderWithTickets, any>[] => {
 
         new Column<PrivateOrder, string>({
             id: 'email',
+            icon: 'email',
             name: $t('%1FK'),
             getValue: order => order.data.customer.email,
             compare: (a, b) => Sorter.byStringValue(a, b),
@@ -193,6 +194,7 @@ const allColumns = ((): Column<PrivateOrderWithTickets, any>[] => {
         cols.push(
             new Column<PrivateOrder, string>({
                 id: 'phone',
+                icon: 'smartphone',
                 name: $t('%wD'),
                 getValue: order => order.data.customer.phone,
                 compare: (a, b) => Sorter.byStringValue(a, b),
@@ -208,6 +210,7 @@ const allColumns = ((): Column<PrivateOrderWithTickets, any>[] => {
     if (preview.value.meta.paymentMethods.length > 1) {
         cols.push(new Column<PrivateOrder, string[]>({
             id: 'paymentMethod',
+            icon: 'card',
             name: $t('%M7'),
             getValue: (order) => {
                 return Formatter.uniqueArray(order.balanceItems.flatMap(b => b.payments.map(p => p.payment.method))).map(m => PaymentMethodHelper.getNameCapitalized(m, order.data.checkoutMethod?.type ?? null)).sort();
@@ -230,6 +233,7 @@ const allColumns = ((): Column<PrivateOrderWithTickets, any>[] => {
     if (preview.value.meta.checkoutMethods.length > 1) {
         cols.push(new Column<PrivateOrder, CheckoutMethod | null>({
             id: 'checkoutMethod',
+            icon: 'location',
             name: $t('%Zop'),
             getValue: order => order.data.checkoutMethod,
             format: (method: CheckoutMethod | null) => {
@@ -272,6 +276,7 @@ const allColumns = ((): Column<PrivateOrderWithTickets, any>[] => {
         cols.push(
             new Column<PrivateOrder, WebshopTimeSlot | undefined>({
                 id: 'timeSlotDate',
+                icon: 'date-time',
                 name: (hasDelivery && nonDeliveryCount > 0) ? $t('%cC') : (hasDelivery ? $t('%cD') : $t('%cE')),
                 getValue: order => order.data.timeSlot ? order.data.timeSlot : undefined,
                 compare: (a, b) => !a && !b ? 0 : (a && b ? WebshopTimeSlot.sort(a, b) : (a ? 1 : -1)),
@@ -300,6 +305,7 @@ const allColumns = ((): Column<PrivateOrderWithTickets, any>[] => {
         cols.push(
             new Column<PrivateOrder, WebshopTimeSlot | undefined>({
                 id: 'timeSlotTime',
+                icon: 'date-time',
                 name: $t('%1GD'),
                 getValue: order => order.data.timeSlot ? order.data.timeSlot : undefined,
                 compare: (a, b) => !a && !b ? 0 : (a && b ? a.startTime - b.startTime : (a ? 1 : -1)),
@@ -326,6 +332,7 @@ const allColumns = ((): Column<PrivateOrderWithTickets, any>[] => {
     cols.push(
         new Column<PrivateOrder, Date>({
             id: 'validAt',
+            icon: 'calendar',
             name: $t('%cB'),
             getValue: order => order.validAt ?? new Date(1990, 0, 1),
             compare: (a, b) => Sorter.byDateValue(a, b),
@@ -365,6 +372,7 @@ const allColumns = ((): Column<PrivateOrderWithTickets, any>[] => {
     cols.push(
         new Column<PrivateOrder, number>({
             id: 'openBalance',
+            icon: 'warning',
             name: $t('%m0'),
             enabled: preview.value.meta.paymentConfiguration.paymentMethods.includes(PaymentMethod.Transfer) || preview.value.meta.paymentConfiguration.paymentMethods.includes(PaymentMethod.PointOfSale), // keep it available because should be able to enable it when payment methods are changed
             getValue: order => order.openBalance,
