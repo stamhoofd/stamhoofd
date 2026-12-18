@@ -24,21 +24,21 @@ test.each([
 ] as const)('uses the %s token only for the icon', async (variant, token) => {
     const props: InstanceType<typeof STTag>['$props'] = { icon: 'clock', label: 'In behandeling' };
     const screen = render(STTag, { props });
-    const dark = 'rgb(35, 38, 51)';
+    const text = 'rgb(90, 91, 92)';
     const neutral = 'rgb(122, 123, 124)';
     const accent = 'rgb(67, 45, 205)';
-    screen.container.style.setProperty('--color-dark', dark);
+    screen.container.style.setProperty('--color-gray-4', text);
     screen.container.style.setProperty('--color-gray-1', neutral);
     screen.container.style.setProperty(token, accent);
     const icon = screen.container.querySelector('.icon.clock')!;
-    const text = screen.container.querySelector('.text')!;
+    const label = screen.container.querySelector('.text')!;
     expect(getComputedStyle(icon).color).toBe(neutral);
-    expect(getComputedStyle(text).color).toBe(dark);
+    expect(getComputedStyle(label).color).toBe(text);
 
     await screen.rerender({ ...props, variant });
 
     expect(getComputedStyle(icon).color).toBe(accent);
-    expect(getComputedStyle(text).color).toBe(dark);
+    expect(getComputedStyle(label).color).toBe(text);
 });
 
 test.each([[1280, 280], [390, 200]])('truncates the text without shrinking the icon at %i px', async (width, cap) => {

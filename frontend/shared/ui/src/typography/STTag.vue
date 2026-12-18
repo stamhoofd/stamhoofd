@@ -32,7 +32,7 @@ defineProps<{
     padding: 0 9px 0 7px;
     border: 1px solid $color-border;
     border-radius: 12px;
-    color: $color-dark;
+    color: $color-gray-text;
     font-size: 12px;
     font-weight: 500;
     line-height: 16px;
