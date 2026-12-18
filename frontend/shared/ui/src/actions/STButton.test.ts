@@ -161,3 +161,48 @@ test('hides the glyph of an icon button while loading', () => {
     expect(getComputedStyle(button, '::before').opacity).toBe('0');
     expect(button.querySelector('.spinner-container')).not.toBeNull();
 });
+
+test('without a delay the button is the root element', () => {
+    const { container } = render(STButton, { slots: { default: 'Opslaan' } });
+
+    expect(container.firstElementChild?.tagName).toBe('BUTTON');
+    expect(container.querySelector('.progress-outline')).toBeNull();
+});
+
+test('a delay disables the button until the outline is full', async () => {
+    const onClick = vi.fn();
+    const { container } = render(STButton, {
+        props: { variant: 'destructive', delay: 300, onClick },
+        attrs: { 'data-testid': 'remove' },
+        slots: { default: 'Verwijderen' },
+    });
+    const button = container.querySelector('button')!;
+
+    expect(container.firstElementChild?.classList.contains('progress-outline')).toBe(true);
+    expect(button.dataset.testid).toBe('remove');
+    expect(button.disabled).toBe(true);
+    expect(container.querySelector('.progress-outline-svg')).not.toBeNull();
+    button.click();
+    expect(onClick).not.toHaveBeenCalled();
+
+    await expect.poll(() => button.disabled).toBe(false);
+    await expect.poll(() => container.querySelector('.progress-outline-svg')).toBeNull();
+    button.click();
+    expect(onClick).toHaveBeenCalledOnce();
+});
+
+test('a disabled button stays disabled after the delay', async () => {
+    const { container } = render(STButton, { props: { delay: 50, disabled: true }, slots: { default: 'Verwijderen' } });
+
+    await expect.poll(() => container.querySelector('.progress-outline-svg')).toBeNull();
+    expect(container.querySelector('button')!.disabled).toBe(true);
+});
+
+test('a link has no href during the delay', async () => {
+    const { container } = render(STButton, { props: { href: 'https://www.stamhoofd.be', delay: 200 }, slots: { default: 'Website' } });
+    const link = container.querySelector('a')!;
+
+    expect(link.hasAttribute('href')).toBe(false);
+    expect(link.getAttribute('aria-disabled')).toBe('true');
+    await expect.poll(() => link.getAttribute('href')).toBe('https://www.stamhoofd.be');
+});

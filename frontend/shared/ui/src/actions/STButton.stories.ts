@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import { ref } from 'vue';
 import STButton from './STButton.vue';
 
 const variants = ['primary', 'secondary', 'destructive', 'outline', 'text'] as const;
@@ -124,6 +125,25 @@ export const Link: Story = {
                 <STButton variant="primary" href="https://www.stamhoofd.be" target="_blank">Website</STButton>
                 <STButton variant="text" icon="external" href="https://www.stamhoofd.be" target="_blank">Documentatie</STButton>
                 <STButton variant="text" href="https://www.stamhoofd.be" disabled>Uitgeschakeld</STButton>
+            </div>`,
+    }),
+};
+
+/** The button is disabled until the outline is full. Reload the story to see it again. */
+export const Delay: Story = {
+    name: 'With a delay',
+    render: () => ({
+        components: { STButton },
+        setup: () => ({ run: ref(0) }),
+        template: `
+            <div style="display: flex; flex-direction: column; gap: 20px; align-items: flex-start; max-width: 320px;">
+                <STButton variant="text" icon="retry" @click="run++">Opnieuw</STButton>
+                <div :key="run" style="display: flex; gap: 15px; align-items: center; flex-wrap: wrap;">
+                    <STButton variant="destructive" :delay="2000">Verwijderen</STButton>
+                    <STButton variant="primary" :delay="2000">Bevestigen</STButton>
+                    <STButton variant="secondary" :delay="2000">Doorgaan</STButton>
+                </div>
+                <STButton :key="'full' + run" variant="destructive" width="full" icon="trash" :delay="4000">Definitief verwijderen</STButton>
             </div>`,
     }),
 };
