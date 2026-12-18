@@ -1,32 +1,41 @@
 <template>
-    <component
-        :is="href === undefined ? 'button' : 'a'"
-        class="button st-button"
-        :class="classes"
-        :type="href === undefined ? type : undefined"
-        :href="href !== undefined && !disabled ? href : undefined"
-        :disabled="href === undefined ? disabled : undefined"
-        :aria-disabled="href !== undefined && disabled ? 'true' : undefined"
-        :role="href !== undefined && disabled ? 'link' : undefined"
-        :aria-busy="loading ? 'true' : undefined"
-        :aria-label="label || undefined"
-        :data-size="size"
-        @click="onClick"
-    >
-        <template v-if="variant !== 'icon'">
-            <STIcon v-if="icon" :name="icon" :size="iconSize" />
-            <span v-if="$slots.default"><slot /></span>
-        </template>
-        <span v-if="loading" class="st-button-spinner">
-            <STSpinner />
-        </span>
+    <component :is="wrapper" v-bind="wrapperProps">
+        <component
+            :is="href === undefined ? 'button' : 'a'"
+            class="button st-button"
+            v-bind="$attrs"
+            :class="classes"
+            :type="href === undefined ? type : undefined"
+            :href="href !== undefined && !inactive ? href : undefined"
+            :disabled="href === undefined ? inactive : undefined"
+            :aria-disabled="href !== undefined && inactive ? 'true' : undefined"
+            :role="href !== undefined && inactive ? 'link' : undefined"
+            :aria-busy="loading ? 'true' : undefined"
+            :aria-label="label || undefined"
+            :data-size="size"
+            @click="onClick"
+        >
+            <template v-if="variant !== 'icon'">
+                <STIcon v-if="icon" :name="icon" :size="iconSize" />
+                <span v-if="$slots.default"><slot /></span>
+            </template>
+            <span v-if="loading" class="st-button-spinner">
+                <STSpinner />
+            </span>
+        </component>
     </component>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import type { FunctionalComponent } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
+import STProgressOutline from '../feedback/STProgressOutline.vue';
 import STSpinner from '../feedback/STSpinner.vue';
 import STIcon from '../typography/STIcon.vue';
+
+defineOptions({
+    inheritAttrs: false,
+});
 
 const props = withDefaults(defineProps<{
     /**
@@ -52,6 +61,11 @@ const props = withDefaults(defineProps<{
     type?: 'button' | 'submit' | 'reset';
     /** Renders a link instead of a button. */
     href?: string;
+    /**
+     * Milliseconds that the button stays disabled after it is mounted, with an outline that fills up.
+     * For an action that cannot be undone, so the user does not confirm it by reflex.
+     */
+    delay?: number;
 }>(), {
     variant: 'secondary',
     size: 'medium',
@@ -62,6 +76,7 @@ const props = withDefaults(defineProps<{
     loading: false,
     type: 'button',
     href: undefined,
+    delay: undefined,
 });
 
 defineSlots<{
@@ -72,6 +87,46 @@ defineSlots<{
 const emit = defineEmits<{
     click: [event: MouseEvent];
 }>();
+
+// The delay counts from the moment the button is mounted
+const delay = props.delay;
+const availableAt = delay ? Date.now() + delay : 0;
+const now = ref(Date.now());
+let frame: number | undefined;
+
+function tick() {
+    now.value = Date.now();
+    frame = now.value < availableAt ? requestAnimationFrame(tick) : undefined;
+}
+
+if (delay) {
+    tick();
+}
+
+onBeforeUnmount(() => {
+    if (frame !== undefined) {
+        cancelAnimationFrame(frame);
+    }
+});
+
+const progress = computed(() => {
+    if (!delay) {
+        return 100;
+    }
+    const elapsed = Math.min(1, Math.max(0, 1 - (availableAt - now.value) / delay));
+    // Ease out
+    return (1 - Math.pow(1 - elapsed, 3)) * 100;
+});
+
+const waiting = computed(() => !!delay && now.value < availableAt);
+const inactive = computed(() => props.disabled || waiting.value);
+
+// Without a delay the button is the root element, as before
+const WithoutOutline: FunctionalComponent = (_, { slots }) => slots.default?.();
+const wrapper = delay ? STProgressOutline : WithoutOutline;
+const wrapperProps = computed(() => delay
+    ? { 'progress': progress.value, 'radius': 13, 'class': 'st-button-delay', 'data-variant': props.variant, 'data-width': props.width }
+    : {});
 
 // The classes of @stamhoofd/scss, so existing styles keep working
 const variantClasses = {
@@ -89,7 +144,7 @@ const classes = computed(() => [
     {
         small: props.size === 'small',
         full: props.width === 'full',
-        disabled: props.disabled && props.href !== undefined,
+        disabled: inactive.value && props.href !== undefined,
     },
 ]);
 
@@ -105,7 +160,7 @@ const iconSize = computed(() => {
 });
 
 function onClick(event: MouseEvent) {
-    if (props.disabled || props.loading) {
+    if (inactive.value || props.loading) {
         event.preventDefault();
         return;
     }
@@ -157,6 +212,30 @@ function onClick(event: MouseEvent) {
 
     &[data-size='large'] {
         height: 40px;
+    }
+}
+
+// The colors of a disabled button
+.st-button-delay {
+    display: inline-flex;
+    color: $color-gray-2;
+
+    // The button fills the outline when a parent stretches it, e.g. in a column of buttons
+    > .st-button {
+        flex-grow: 1;
+    }
+
+    &[data-width='full'] {
+        display: flex;
+        width: 100%;
+    }
+
+    &[data-variant='destructive'] {
+        color: $color-error;
+
+        :deep(.progress-outline-svg > rect.bar) {
+            opacity: 0.4;
+        }
     }
 }
 
