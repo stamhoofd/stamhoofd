@@ -258,6 +258,26 @@ describe('quick filters for members of an organization on the platform', () => {
         expect(readFilter(root, filter).builder).toBe(quickBuilder);
     });
 
+    test('a Leeftijdsgroep saved with the platform period reads back as a current registration relation filter', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        const organization = Organization.create({ name: 'Scouts Gent' });
+        const { root, builders } = getFilterBuilders({ platform, organization, app: 'dashboard' });
+        const filter: StamhoofdFilter = {
+            registrations: {
+                $elemMatch: {
+                    $and: [
+                        { groupId: { $: '$rel', name: 'Kapoenen', value: 'group-1', type: GroupType.Membership } },
+                        { periodId: platform.period.id },
+                    ],
+                },
+            },
+        };
+
+        const read = readFilter(root, filter);
+        expect(read.builder).toBe(findBuilder(builders, $t('%c0'), GroupUIFilterBuilder));
+        expect(read.build()).toEqual(filter);
+    });
+
     test('list the activities of the current period of the platform', () => {
         TestUtils.setEnvironment('userMode', 'platform');
         const organization = Organization.create({ name: 'Scouts Gent' });
