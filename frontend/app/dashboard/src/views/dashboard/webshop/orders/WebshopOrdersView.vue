@@ -7,11 +7,15 @@
         :column-configuration-id="configurationId"
         :actions="actions"
         :all-columns="allColumns"
+        :list-fields="listFields"
         :prefix-column="allColumns[0]"
         :default-sort-column="preview.privateMeta.numberingType === WebshopNumberingType.Random ? allColumns.find(c => c.id === 'validAt') : allColumns.find(c => c.id === 'number')"
         :default-sort-direction="SortItemDirection.DESC"
         :route="route"
     >
+        <template #list-row="{ row, columns }">
+            <OrderListRow :order="row" :columns="columns" />
+        </template>
         <template #empty>
             {{ $t('%75') }}
         </template>
@@ -30,6 +34,9 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { Column } from '@stamhoofd/components/tables/classes/Column.ts';
 import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import { useTableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher.ts';
+import OrderListRow from '@stamhoofd/components/webshops/OrderListRow.vue';
+import { getOrderRecordColumn } from '@stamhoofd/components/webshops/getOrderRecordColumn';
+import { getOrderListFields } from '@stamhoofd/components/webshops/getOrderListFields';
 import ModernTableView from '@stamhoofd/components/tables/ModernTableView.vue';
 import type { CheckoutMethod, PaymentGeneral, PrivateOrder, TicketPrivate } from '@stamhoofd/structures';
 import { CheckoutMethodType, OrderStatus, OrderStatusHelper, PaymentMethod, PaymentMethodHelper, PrivateOrderWithTickets, SortItemDirection, WebshopNumberingType, WebshopOrderMode, WebshopTimeSlot } from '@stamhoofd/structures';
@@ -534,28 +541,14 @@ const allColumns = ((): Column<PrivateOrderWithTickets, any>[] => {
     // Custom questions
     for (const category of preview.value.meta.allRecordCategories) {
         for (const record of category.getAllRecords()) {
-            cols.push(new Column<PrivateOrder, string | undefined>({
-                name: record.name.toString(),
-                enabled: false,
-                allowSorting: false,
-                getValue: (order) => {
-                    const answer = order.data.recordAnswers.get(record.id);
-                    if (!answer) {
-                        return undefined;
-                    }
-                    return answer.stringValue;
-                },
-                format: v => v ? v : $t('%Rs'),
-                compare: (a, b) => Sorter.byStringValue(b ?? '', a ?? ''),
-                getStyle: price => price === undefined ? 'gray' : '',
-                minimumWidth: 70,
-                recommendedWidth: 150,
-            }));
+            cols.push(getOrderRecordColumn(record));
         }
     }
 
     return cols;
 })();
+
+const listFields = getOrderListFields(allColumns);
 
 function openOrder(order: PrivateOrder) {
     const getCurrentIndex = (order: PrivateOrder): number => {

@@ -43,6 +43,7 @@ export function useTableSelection<Value extends TableListable>(
     const present = usePresent();
     const isIOS = useIsIOS();
     const showSelection = ref(!wrapColumns.value);
+    const selectsOnClick = computed(() => !hasClickListener.value || (wrapColumns.value && showSelection.value));
     const canLeaveSelectionMode = computed(() => wrapColumns.value || !hasClickListener.value);
     const values = computed(() => props.tableObjectFetcher.objects);
     const visibleRows = ref([]) as Ref<VisibleRow<Value>[]>;
@@ -271,7 +272,7 @@ export function useTableSelection<Value extends TableListable>(
             return;
         }
 
-        if (!hasClickListener.value || (wrapColumns.value && showSelection.value)) {
+        if (selectsOnClick.value) {
             // On mobile, tapping a column means selecting it when we are in editing modus
             toggleRow(row);
             return;
@@ -445,7 +446,7 @@ export function useTableSelection<Value extends TableListable>(
     }
 
     return {
-        showSelection, canLeaveSelectionMode, setShowSelection, hasSelection, isAllSelected,
+        showSelection, selectsOnClick, canLeaveSelectionMode, setShowSelection, hasSelection, isAllSelected,
         buildSelectionObject, getExpectedSelectionLength,
         visibleRows, getSelectionValue, isRowFocused, toggleRow, onClickRow, onRightClickRow,
     };

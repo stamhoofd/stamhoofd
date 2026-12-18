@@ -1,0 +1,146 @@
+@use '@stamhoofd/scss/base/variables' as *;
+@use '@stamhoofd/scss/base/text-styles';
+
+@mixin panel {
+    position: fixed;
+    z-index: 10000;
+
+    background: $color-background;
+
+    --color-current-background: #{$color-background};
+    --color-current-background-shade: #{$color-background-shade};
+    --color-current-background-shade-darker: #{$color-background-shade-darker};
+
+    border: $border-width-thin solid $color-border;
+    padding: 8px 15px 8px 15px;
+
+    @extend %style-overlay-shadow;
+    border-radius: $border-radius-modals;
+    box-sizing: border-box;
+    min-width: 230px;
+
+    @media (max-width: 450px) {
+        min-width: 70vw;
+    }
+
+    max-width: min(350px, 100vw);
+    max-width: min(350px, calc(100vw - 30px));
+    overflow: hidden;
+    overflow-y: auto;
+
+    // Hide carret in element below the context menu
+    transform: translate3d(0, 0, 0);
+
+    .context-menu-item {
+        @extend %style-context-menu-item;
+        cursor: pointer;
+        user-select: none;
+        touch-action: manipulation;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
+        color: $color-dark;
+        min-height: 26px;
+        margin-left: -8px;
+        margin-right: -8px;
+        padding: 3px 8px;
+        border-radius: $border-radius;
+
+        .icon {
+            //color: $color-gray-text;
+        }
+
+        // Fix for button width
+        width: 100%;
+        text-align: left;
+        box-sizing: content-box;
+
+        @media (max-width: 450px) {
+            min-height: 38px;
+        }
+
+        &.with-description {
+            min-height: 42px;
+        }
+
+        .description {
+            @extend %style-context-menu-item-description;
+            padding-top: 6px;
+        }
+
+        > .left {
+            &:empty {
+                display: none;
+            }
+            flex-shrink: 0;
+            padding-right: 10px;
+        }
+
+        > .middle {
+            padding: 2px 0;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        //.icon:not(.arrow-right-small):not(.arrow-down-small):not(.arrow-up-small) {
+        //    width: 20px;
+        //    height: 20px;
+        //    font-size: 20px;
+        //
+        //    &:before {
+        //        font-size: 20px;
+        //    }
+        //}
+
+        > .right {
+            &:empty {
+                display: none;
+            }
+            margin-left: auto;
+            flex-shrink: 0;
+            padding-left: 20px;
+        }
+
+        /** Note we use a class, because :disabled also disables hover events */
+        &.disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+
+        &.destructive {
+            color: $color-error;
+        }
+
+        &:not(.disabled) {
+            &.isOpen {
+                background: $color-gray-2;
+            }
+
+            &.hover {
+                background: $color-primary;
+                color: $color-primary-contrast;
+            }
+
+            &:active:not(.disable-active) {
+                background: $color-primary;
+                color: $color-primary-contrast;
+            }
+        }
+    }
+
+    .context-menu-line {
+        background: $color-border-lighter;
+        border: 0;
+        outline: 0;
+        border-radius: $border-width-thin;
+        height: $border-width-thin;
+        margin: 6px -20px;
+
+        @media (max-width: 450px) {
+            margin: 6px -20px;
+        }
+    }
+}

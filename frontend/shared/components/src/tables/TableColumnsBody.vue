@@ -59,6 +59,7 @@ import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, 
 import { type TableListable, type useTableSelection, VisibleRow } from './useTableSelection';
 
 const props = defineProps<{
+    inactive?: boolean;
     tableObjectFetcher: TableObjectFetcher<Value>;
     columnConfigurationId: string;
     prefixColumn: Column<Value, any> | null;
@@ -422,16 +423,21 @@ async function loadColumnConfiguration() {
         if (json !== null) {
             const parsed = new ObjectData(JSON.parse(json), { version: Version });
             const decoded = (new VersionBoxDecoder(ColumnConfiguration as Decoder<ColumnConfiguration>).decode(parsed)).data;
-            let valid = true;
-
-            for (const d of decoded.columns) {
-                // Invalid config, restore to defaults.
-                const v = !!reactiveColumns.find(c => c.id === d.id);
-                if (!v) {
-                    valid = false;
-                    break;
+            // Reserve exact IDs first. Each occurrence of an old name can restore one column.
+            const savedIds = new Set(decoded.columns.map(column => column.id));
+            const remainingIds = new Set(reactiveColumns.map(column => column.id));
+            const valid = decoded.columns.every((saved) => {
+                if (remainingIds.delete(saved.id)) {
+                    return true;
                 }
-            }
+                const match = reactiveColumns.find(column => column.legacyId === saved.id && !savedIds.has(column.id));
+                if (!match) {
+                    return false;
+                }
+                saved.id = match.id;
+                savedIds.add(match.id);
+                return true;
+            });
 
             if (valid) {
                 for (const col of reactiveColumns) {
@@ -501,6 +507,10 @@ function saveColumnConfiguration() {
  * Loop all visible rows, and sets the recommended width of each column to the maximum width of the column.
  */
 function updateRecommendedWidths() {
+    if (props.inactive) {
+        return;
+    }
+
     // console.log("Update recommended width")
     const measureDiv = document.createElement('div');
     measureDiv.style.position = 'absolute';
@@ -804,8 +814,11 @@ watchEffect(() => {
     }
 });
 
-watch(values, () => {
-    console.log('Detected objects changed');
+watch(() => props.inactive ? null : values.value, (current, previous) => {
+    // When columns become visible the post-render watcher measures them after v-show.
+    if (!current || !previous) {
+        return;
+    }
     for (const visibleRow of visibleRows.value) {
         // has this row changed and should it now display a different value? -> clear it and mark it for reuse
         if (visibleRow.currentIndex !== null && (visibleRow.currentIndex >= values.value.length || visibleRow.value !== values.value[visibleRow.currentIndex])) {
@@ -848,8 +861,17 @@ function remeasurePosition() {
     updateVisibleRows();
 }
 
+watch(() => props.inactive, (inactive) => {
+    visibleRows.value = [];
+    if (!inactive) {
+        remeasurePosition();
+        updateRecommendedWidths();
+        onResize();
+    }
+}, { flush: 'post' });
+
 function updateVisibleRows() {
-    if (!tableElement.value) {
+    if (props.inactive || !tableElement.value) {
         return;
     }
 

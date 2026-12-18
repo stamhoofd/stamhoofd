@@ -42,6 +42,7 @@
         "@stamhoofd/structures": "workspace:*",
         "@stamhoofd/ticket-builder": "workspace:*",
         "@stamhoofd/types": "workspace:*",
+        "@stamhoofd/ui": "workspace:*",
         "@stamhoofd/utility": "workspace:*",
         "jszip": "3.10.2",
         "libphonenumber-js": "1.13.18",

@@ -111,7 +111,7 @@ const meta = {
                             :label="'Acties voor ' + row.name" :selection-label="'Selecteer ' + row.name"
                             :tooltip="row.name + ' ' + row.number + ' · ' + row.method" :selected="selected.has(row)" :contextual="context === row.number"
                             @update:selected="toggle(row)" @range="toggle(row, true)"
-                            @click="$event.shiftKey ? toggle(row, true) : (context = row.number, $refs.rowMenu.open($event))"
+                            @click="$event.shiftKey ? toggle(row, true) : (context = row.number, $refs.rowMenu.open($event, 'pointer'))"
                             @contextmenu.prevent="context = row.number; $refs.rowMenu.open($event)">
                             <STTableRowTitle :title="row.name" :suffix="row.number" :value="row.total">
                                 <template v-if="row.warning" #right>

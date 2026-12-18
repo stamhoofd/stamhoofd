@@ -1,0 +1,211 @@
+import { LimitedFilteredRequest } from '@stamhoofd/structures';
+import { expect, test, vi } from 'vitest';
+import { render } from 'vitest-browser-vue';
+import { userEvent } from 'vitest/browser';
+import { defineComponent, type DirectiveBinding, h, nextTick, reactive, ref } from 'vue';
+import { TableObjectFetcher } from './classes/TableObjectFetcher';
+import TableListBody from './TableListBody.vue';
+import { useTableSelection } from './useTableSelection';
+
+type Item = { id: string };
+
+async function mountList(loaded = 10000, mobile = false) {
+    const items = Array.from({ length: 10000 }, (_, i) => ({ id: String(i) }));
+    const fetcher = reactive(new TableObjectFetcher<Item>({
+        objectFetcher: { fetch: async () => ({ results: [] }), fetchCount: async () => items.length },
+    })) as unknown as TableObjectFetcher<Item>;
+    fetcher.objects = items.slice(0, loaded);
+    fetcher.totalFilteredCount = items.length;
+    const setVisible = vi.spyOn(fetcher, 'setVisible').mockImplementation(() => {});
+    const longPress = new WeakMap<HTMLElement, (event: TouchEvent) => void>();
+    const retry = vi.fn();
+    const open = vi.fn();
+    const present = vi.fn();
+    const heights = reactive(new Map<string, number>());
+    render(defineComponent({
+        setup() {
+            const selection = useTableSelection({ tableObjectFetcher: fetcher, actions: [] }, ref(mobile), ref(true), open);
+            return () => h('main', { style: 'height: 400px; width: 500px; overflow: auto' }, [
+                h('header', { style: 'height: 50px' }),
+                h(TableListBody<Item>, { fetcher, selection, name: (row: Item) => row.id }, {
+                    default: ({ row }: { row: Item }) => h('div', { style: { height: (heights.get(row.id) ?? 74) + 'px' } }, row.id),
+                }),
+                fetcher.errorState && h('button', { style: 'height: 60px', onClick: retry }, 'Retry'),
+            ]);
+        },
+    }), {
+        global: {
+            provide: { reactive_navigation_present: present },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            directives: {
+                'long-press': {
+                    beforeMount(element: HTMLElement, binding: DirectiveBinding<(event: TouchEvent) => void>) {
+                        longPress.set(element, binding.value);
+                    },
+                },
+            },
+        },
+    });
+    const list = document.querySelector<HTMLElement>('[data-testid="table-list"]')!;
+    const viewport = list.parentElement!;
+    const rows = () => [...list.querySelectorAll<HTMLElement>('[data-testid="table-row"]')];
+    const find = (id: string) => rows().find(row => row.textContent === id);
+    const top = (id: string) => (find(id)?.getBoundingClientRect().top ?? NaN) - viewport.getBoundingClientRect().top;
+    await expect.poll(() => top('0')).toBe(50);
+    // Let the initial ResizeObserver delivery settle before simulating a user scroll.
+    await afterScroll();
+    return { list, viewport, items, fetcher, setVisible, rows, find, top, heights, open, present, longPress, retry };
+}
+
+test('reuses a bounded window and requests the destination when jumping to unloaded rows', async () => {
+    const { viewport, list, items, rows, setVisible, fetcher, find } = await mountList(20);
+    const initial = rows();
+    expect(initial.length).toBeLessThan(15);
+    viewport.scrollTop = 1050;
+    await expect.poll(() => find('10')).toBeDefined();
+    expect(rows().some(row => initial.includes(row))).toBe(true);
+    viewport.scrollTop = viewport.scrollHeight;
+    await expect.poll(() => setVisible.mock.calls.at(-1)?.[1]).toBe(9999);
+    expect(setVisible.mock.calls.at(-1)![0]).toBeGreaterThan(9985);
+    expect(list.getAttribute('aria-busy')).toBe('true');
+    expect(rows()).toHaveLength(0);
+    expect(list.querySelector('.st-table-row-skeleton')).not.toBeNull();
+    fetcher.objects = items;
+    await expect.poll(() => find('9999')?.getBoundingClientRect().bottom).toBe(viewport.getBoundingClientRect().bottom);
+    expect(list.getAttribute('aria-busy')).toBe('false');
+    expect(rows().length).toBeLessThan(15);
+});
+
+test('anchors by id across late measurements, resize, selection and a reload at a new index', async () => {
+    const { viewport, fetcher, items, heights, find, top } = await mountList();
+    viewport.scrollTop = 1070;
+    await expect.poll(() => top('10')).toBe(-20);
+    heights.set('9', 134);
+    await expect.poll(() => viewport.scrollTop).toBe(1130);
+    expect(top('10')).toBe(-20);
+    viewport.style.height = '320px';
+    viewport.style.width = '300px';
+    heights.set('9', 44);
+    heights.set('11', 114);
+    find('10')!.querySelector('input')!.click();
+    await expect.poll(() => top('12')).toBe(220);
+    expect(top('10')).toBe(-20);
+    expect(find('10')!.querySelector('input')!.checked).toBe(true);
+    fetcher.objects = [];
+    await nextTick();
+    fetcher.objects = [items.at(-1)!, ...items.slice(0, -1)];
+    await expect.poll(() => find('10')?.dataset.index).toBe('11');
+    await expect.poll(() => top('10')).toBe(-20);
+    expect(find('10')!.querySelector('input')!.checked).toBe(true);
+});
+
+test('selects the current mobile row on long press after recycling its element', async () => {
+    const { viewport, rows, find, longPress, open, present } = await mountList(10000, true);
+    const initial = rows();
+    viewport.scrollTop = 5050;
+    await expect.poll(() => find('50')).toBeDefined();
+    const row = rows().find(element => initial.includes(element))!;
+    expect(row.querySelector('input')).toBeNull();
+    const action = row.querySelector('button')!;
+    const name = row.textContent;
+    expect(action.getAttribute('aria-label')).toBe('Open ' + name);
+    longPress.get(row)!({ currentTarget: row } as unknown as TouchEvent);
+    await nextTick();
+    expect(row.querySelector('input')!.checked).toBe(true);
+    expect(open).not.toHaveBeenCalled();
+    expect(present).not.toHaveBeenCalled();
+    expect(action.getAttribute('aria-label')).toBe('Deselecteer ' + name);
+    action.click();
+    await nextTick();
+    expect(action.getAttribute('aria-label')).toBe('Selecteer ' + name);
+    expect(open).not.toHaveBeenCalled();
+});
+
+test('uses the original shift click to select a range across virtual windows', async () => {
+    const { viewport, find, open, present } = await mountList();
+    find('0')!.querySelector('input')!.click();
+    viewport.scrollTop = 2050;
+    await expect.poll(() => find('20')).toBeDefined();
+    const row = find('20')!;
+    row.querySelector('label')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
+    await nextTick();
+    expect(row.querySelector('input')!.checked).toBe(true);
+    row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    const menu = present.mock.calls.at(-1)![0].components[0].properties;
+    expect([...menu.selection.markedRows.keys()]).toEqual(Array.from({ length: 21 }, (_, i) => String(i)));
+    expect(open).not.toHaveBeenCalled();
+});
+
+function afterScroll() {
+    return new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+}
+
+test('keeps the start under the header when reversing ten rows at scroll position zero', async () => {
+    const { viewport, fetcher, top } = await mountList(10);
+    fetcher.totalFilteredCount = 10;
+    await nextTick();
+    fetcher.objects = [...fetcher.objects].reverse();
+    await afterScroll();
+    expect(viewport.scrollTop).toBe(0);
+    expect(top('9')).toBe(50);
+});
+
+test('allows scrolling past the last loaded row to retry a failed next page', async () => {
+    const { viewport, fetcher, setVisible, retry } = await mountList(20);
+    const error = new Error('Second page unavailable');
+    fetcher.totalCount = fetcher.totalFilteredCount;
+    fetcher.nextRequest = new LimitedFilteredRequest({ limit: 20 });
+    const fetch = vi.spyOn(fetcher.objectFetcher, 'fetch').mockRejectedValue(error);
+    setVisible.mockRestore();
+    viewport.scrollTop = 1650;
+    await expect.poll(() => fetch.mock.calls.length).toBe(1);
+    await expect.poll(() => fetcher.errorState).toBe(error);
+    const button = viewport.querySelector<HTMLButtonElement>(':scope > button')!;
+    viewport.scrollTop = viewport.scrollHeight;
+    await afterScroll();
+    const rect = button.getBoundingClientRect();
+    expect(rect.bottom).toBeLessThanOrEqual(viewport.getBoundingClientRect().bottom);
+    expect(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)).toBe(button);
+    button.click();
+    expect(retry).toHaveBeenCalledOnce();
+});
+
+test.each([
+    ['button', '{Enter}'],
+    ['input', '[Space]'],
+])('does not transfer %s focus to another order when scrolling', async (selector, key) => {
+    const { viewport, find, rows, open } = await mountList();
+    const control = find('0')!.querySelector<HTMLElement>(selector)!;
+    control.focus();
+    expect(document.activeElement).toBe(control);
+    viewport.scrollTop = 5050;
+    await expect.poll(() => find('50')).toBeDefined();
+    expect(rows().some(row => row.contains(control))).toBe(true);
+    await userEvent.keyboard(key);
+    expect(document.activeElement).not.toBe(control);
+    expect(open).not.toHaveBeenCalled();
+    expect(rows().some(row => row.querySelector('input')!.checked)).toBe(false);
+});
+
+test('keeps focus for the same order and releases it before a replacement at the same index', async () => {
+    const { fetcher, find, open } = await mountList(10);
+    const action = find('0')!.querySelector('button')!;
+    action.focus();
+    fetcher.objects[0] = { id: '0' };
+    await nextTick();
+    expect(document.activeElement).toBe(action);
+    fetcher.objects[0] = { id: 'replacement' };
+    await nextTick();
+    expect(find('replacement')).toBeDefined();
+    await userEvent.keyboard('{Enter}');
+    expect(open).not.toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(action);
+});
+
+test('positions both occurrences of an order from overlapping pages', async () => {
+    const { fetcher, rows, top } = await mountList(2);
+    fetcher.objects.push({ id: '1' }, { id: '2' });
+    await afterScroll();
+    expect(rows().map(row => row.textContent)).toEqual(['0', '1', '1', '2']);
+    expect(top('2')).toBe(350);
+});
