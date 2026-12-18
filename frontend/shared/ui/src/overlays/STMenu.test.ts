@@ -412,9 +412,9 @@ test('toggles a checkbox item with space while the list has the focus, and only 
     expect(onSubmit).not.toHaveBeenCalled();
 });
 
-test('takes the width of a positionable sheet and at most its height, so the list scrolls', async () => {
+test('takes the width a positionable sheet sets and at most the height of the modal, so the list scrolls', async () => {
     const screen = render(defineComponent({
-        setup: () => () => h('div', { style: '--st-sheet-width: 270px; --vh: 2px' }, [
+        setup: () => () => h('div', { style: '--st-menu-sheet-width: 270px; --popup-height: 200px' }, [
             h(STMenu, { label: 'Filters' }, () => Array.from({ length: 30 }, (_, index) => h(STMenuItem, { key: index, label: `Filter ${index}` }))),
         ]),
     }));
@@ -425,4 +425,18 @@ test('takes the width of a positionable sheet and at most its height, so the lis
     expect(menu.getBoundingClientRect().width).toBe(270);
     expect(menu.getBoundingClientRect().height).toBe(200);
     expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+});
+
+test('ignores the sheet width of the app and the height of the viewport outside a positionable sheet', async () => {
+    const screen = render(defineComponent({
+        // The webshop sets a sheet width on the body
+        setup: () => () => h('div', { style: '--st-sheet-width: 450px; --vh: 10px; width: 300px; height: 150px' }, [
+            h(STMenu, { label: 'Filters' }, () => Array.from({ length: 30 }, (_, index) => h(STMenuItem, { key: index, label: `Filter ${index}` }))),
+        ]),
+    }));
+    await settle();
+    const menu = screen.container.querySelector('.st-menu') as HTMLElement;
+
+    expect(menu.getBoundingClientRect().width).toBe(300);
+    expect(menu.getBoundingClientRect().height).toBe(150);
 });

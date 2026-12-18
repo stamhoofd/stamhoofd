@@ -3,6 +3,7 @@ import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
 import { FilterWrapperMarker } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -42,12 +43,16 @@ const registration = new GroupUIFilterBuilder({
     wrapper: { registrations: { $elemMatch: FilterWrapperMarker } },
 });
 
+const allergies = new StringFilterBuilder({ key: 'allergies', name: 'Allergieën', icon: 'text-style' });
+
 const root = new GroupUIFilterBuilder({
     icon: 'category',
     builderGroups: [
         { builders: [ageGroups, age] },
         { title: 'Contactgegevens', builders: [name, email] },
         { title: 'Geavanceerd', builders: [registration] },
+        // Like the questionnaires of the orders table, a group after the advanced filters
+        { title: 'Vragenlijsten', builders: [allergies] },
     ],
 });
 
@@ -71,7 +76,7 @@ function renderSheet(filter: GroupUIFilter) {
         props: { root: new ComponentWithProperties(Opener) },
         // The editor views use globals that the app registers in VueGlobalHelper
         global: {
-            config: { globalProperties: { $t: (key: string, replacements?: Record<string, string>) => $t(key, replacements) } as any },
+            config: { globalProperties: { $t: (key: string, replacements?: Record<string, string>) => $t(key, replacements), capitalizeFirstLetter: (text: string) => Formatter.capitalizeFirstLetter(text) } as any },
             components: { STErrorsDefault, STNavigationBar },
             directives: { autofocus: {}, tooltip: {} },
         },
@@ -100,9 +105,10 @@ describe('UIFilterSheetRootView', () => {
             { title: undefined, items: ['Leeftijdsgroep', 'Leeftijd'] },
             { title: 'Contactgegevens', items: ['Naam', 'E-mailadres'] },
             { title: 'Geavanceerd', items: ['Filtergroep (en/of)', 'Huidige inschrijving'] },
+            { title: 'Vragenlijsten', items: ['Allergieën'] },
         ]);
         expect(document.querySelector('.st-menu-item .item-icon .st-icon.group')).not.toBeNull();
-        expect(document.querySelectorAll('.st-menu-item .arrow')).toHaveLength(6);
+        expect(document.querySelectorAll('.st-menu-item .arrow')).toHaveLength(7);
     });
 
     test('focuses the search field', async () => {
@@ -179,5 +185,61 @@ describe('UIFilterSheetRootView', () => {
         await page.getByRole('button', { name: 'Toepassen' }).click();
 
         await expect.poll(() => filter.build()).toEqual({ $and: [{ groupId: { $in: ['welpen', 'givers'] } }, { age: { $gte: 7 } }] });
+    });
+
+    test('adds a filter group (en/of) whose filters combine like the table as separate filters', async () => {
+        const filter = readFilter(null);
+        await open(filter);
+
+        await page.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
+        await page.getByRole('heading', { name: 'Leeftijdsgroep' }).click();
+        await page.getByText('Welpen').click();
+        await page.getByRole('button', { name: 'Toepassen' }).click();
+        // Back in the editor of the group
+        await expect.element(page.getByText(/Met een filtergroep/)).toBeVisible();
+        await page.getByRole('button', { name: 'Toepassen' }).click();
+
+        await expect.poll(() => filter.build()).toEqual({ groupId: { $in: ['welpen'] } });
+        expect(filter.filters).toHaveLength(1);
+    });
+
+    test('adds a filter to a table filter that combines with “or” as an extra condition, instead of editing a filter in it', async () => {
+        const filter = readFilter({ $or: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
+        await open(filter);
+
+        await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
+        await page.getByText('Givers').click();
+        await page.getByRole('button', { name: 'Toepassen' }).click();
+
+        await expect.poll(() => filter.build()).toEqual({
+            $and: [
+                { $or: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] },
+                { groupId: { $in: ['givers'] } },
+            ],
+        });
+    });
+
+    test('deletes the filter of the table that is opened', async () => {
+        const filter = readFilter({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
+        await open(filter);
+
+        await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
+        await expect.poll(() => document.querySelector('button.icon.trash')).not.toBeNull();
+        (document.querySelector('button.icon.trash') as HTMLElement).click();
+
+        await expect.poll(() => filter.build()).toEqual({ age: { $gte: 7 } });
+    });
+
+    test('scrolls a long list inside the sheet', async () => {
+        const many = new GroupUIFilterBuilder({
+            icon: 'category',
+            builders: Array.from({ length: 40 }, (_, index) => new StringFilterBuilder({ key: `field${index}`, name: `Veld ${index}`, icon: 'text-style' })),
+        });
+        await open(reactive<object>(many.create()) as GroupUIFilter);
+
+        const body = document.querySelector('.st-menu .body') as HTMLElement;
+        await expect.poll(() => body.scrollHeight > body.clientHeight).toBe(true);
+        // At most the border of the sheet below the screen
+        expect(document.querySelector('.st-menu')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight + 1);
     });
 });

@@ -20,7 +20,7 @@ import { computed, watchEffect } from 'vue';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import type { GroupUIFilter } from '../GroupUIFilter';
 import { GroupUIFilterMode } from '../GroupUIFilter';
-import { replaceFilterInGroup } from '../GroupUIFilterEditing';
+import { combinesWithOr, removeFilterFromGroup, replaceFilterInGroup } from '../GroupUIFilterEditing';
 import type { UIFilter } from '../UIFilter';
 import { getUIFilterPill } from '../UIFilterPillData';
 import { UnknownUIFilter } from '../UnknownUIFilter';
@@ -39,7 +39,7 @@ const emit = defineEmits<{
 const { presentPositionableSheet } = usePositionableSheet();
 
 // A root group with "or" can't be split into pills that are combined with "and", so it is one filter group pill
-const isOrGroup = computed(() => props.filter.mode === GroupUIFilterMode.Or && props.filter.filters.length > 1);
+const isOrGroup = computed(() => combinesWithOr(props.filter));
 const pills = computed(() => isOrGroup.value ? [props.filter] : props.filter.filters);
 
 // One filter or none shows as a normal pill, which reads as "and". Without this, filters added later would be combined with "of".
@@ -77,7 +77,7 @@ async function edit(filter: UIFilter, event: MouseEvent) {
         : AsyncComponent(() => import('../UIFilterEditor.vue'), {
                 filter,
                 saveHandler: (edited: UIFilter) => replaceFilterInGroup(props.filter, filter, edited),
-                deleteHandler: () => remove(props.filter.filters.indexOf(filter)),
+                deleteHandler: () => removeFilterFromGroup(props.filter, filter),
             });
 
     await presentPositionableSheet(event, {

@@ -286,9 +286,9 @@ function onKeydown(event: KeyboardEvent) {
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    // Sized like a view in a positionable sheet: its width, and at most the height of the sheet (--vh), so the list scrolls
-    width: var(--st-sheet-width, auto);
-    max-height: calc(var(--vh, 1vh) * 100);
+    // A positionable sheet sets the width of a menu in it. In a modal, the menu is at most as high as the modal, so the list scrolls.
+    width: var(--st-menu-sheet-width, auto);
+    max-height: var(--popup-height, 100%);
     min-height: 0;
     color: $color-dark;
 

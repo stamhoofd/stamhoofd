@@ -1,5 +1,5 @@
 import type { GroupUIFilterBuilder } from './GroupUIFilter';
-import { GroupUIFilter } from './GroupUIFilter';
+import { GroupUIFilter, GroupUIFilterMode } from './GroupUIFilter';
 import type { UIFilter } from './UIFilter';
 
 /**
@@ -16,10 +16,29 @@ function filtersToInsert(group: GroupUIFilter, filter: UIFilter): UIFilter[] {
 }
 
 /**
- * Adds a new filter at the end of a group. An empty filter is not added.
+ * Whether the filters of a group are combined with "or". The pills show such a group as one filter group.
+ */
+export function combinesWithOr(group: GroupUIFilter) {
+    return group.mode === GroupUIFilterMode.Or && group.filters.length > 1;
+}
+
+/**
+ * Adds a new filter at the end of a group, so it narrows the results. An empty filter is not added.
  */
 export function addFilterToGroup(group: GroupUIFilter, filter: UIFilter) {
-    group.filters.push(...filtersToInsert(group, filter));
+    const flattened = filter.flatten();
+    if (!flattened) {
+        return;
+    }
+    // Added to an "or" group, the filter would show more results: keep the "or" group as one filter instead
+    if (combinesWithOr(group)) {
+        const orGroup = group.builder.andOrGroupBuilder.create();
+        orGroup.mode = GroupUIFilterMode.Or;
+        orGroup.filters = group.filters;
+        group.filters = [orGroup];
+        group.mode = GroupUIFilterMode.And;
+    }
+    group.filters.push(...filtersToInsert(group, flattened));
 }
 
 /**
@@ -31,6 +50,13 @@ export function replaceFilterInGroup(group: GroupUIFilter, filter: UIFilter, edi
         return;
     }
     group.filters.splice(index, 1, ...filtersToInsert(group, edited));
+}
+
+export function removeFilterFromGroup(group: GroupUIFilter, filter: UIFilter) {
+    const index = group.filters.indexOf(filter);
+    if (index !== -1) {
+        group.filters.splice(index, 1);
+    }
 }
 
 /**
