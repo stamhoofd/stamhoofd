@@ -12,7 +12,7 @@
 
 <script lang="ts" setup>
 withDefaults(defineProps<{
-    /** 0 - 100 */
+    /** 0 - 100. The outline fades out at 100. */
     progress: number;
     /** Corner radius of the outline in px */
     radius?: number;
@@ -25,6 +25,11 @@ withDefaults(defineProps<{
     width: 2,
     offset: 2,
 });
+
+defineSlots<{
+    /** The element that gets the outline, e.g. a button. The outline takes the text color of its parent. */
+    default(): any;
+}>();
 </script>
 
 <style lang="scss">
