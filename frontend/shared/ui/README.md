@@ -207,3 +207,18 @@ Use `STListItemDetail` for one secondary text block, with or without a summary.
 - `inputs/STDropdown.vue` uses `label` as its accessible name. The story also shows this label above the control.
 - `overlays/STSheet.vue` uses `v-model:open`, `title`, `closeLabel` and an optional trigger element as `anchor`. Use it for anchored settings with a full-height phone alternative. Use STBottomSheet for shorter, draggable surfaces.
 - In **Overlays/Weergave**, open Weergave beside Filter. Choose Status, change the order, switch between Kolommen and Lijst and compare the independent selections. Smartphone uses the phone viewport.
+
+### List selection and context actions
+
+Use [STSelectableListItem](http://localhost:6006/?path=/story/layout-stselectablelistitem--selected)
+for a list with separate selection and row actions. Place adjacent rows directly next to each other
+inside the same inset as STGroupHeader. Pass non-interactive content through the default slot.
+Bind `v-model:selected`, handle `range` in the parent and pass `contextual` until the menu closes.
+The row emits the original click and contextmenu events. Prevent the native menu when replacing it.
+
+Use `actions/STButton.vue` with `variant="icon"` for a labelled icon-only action. Call `open(event)` on
+`overlays/STContextMenu.vue` from that button or a contextmenu listener. Supply an accessible
+label and actions with stable IDs, translated labels and icons. Handle `select` by ID.
+Set the row’s actions before calling `open(event)`. Only highlight rows with actions and clear
+the highlight on `close`. An empty menu stays hidden and emits no `close` event when opened.
+The examples show fictional orders. Row actions only dismiss the menu.
