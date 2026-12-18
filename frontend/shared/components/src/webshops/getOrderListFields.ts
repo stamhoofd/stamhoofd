@@ -34,7 +34,20 @@ function method(order: PrivateOrderWithTickets) {
     return location && location !== checkout.typeName ? checkout.typeName + ' · ' + location : checkout.typeName;
 }
 
-export function getOrderListFields(columns: readonly OrderColumn[]): OrderColumn[] {
+export function getOrderListFields(columns: readonly OrderColumn[], recordIds: ReadonlyMap<OrderColumn, string> = new Map()): OrderColumn[] {
+    const fields = columns.map((column) => {
+        const recordId = recordIds.get(column);
+        if (recordId === undefined) {
+            return column;
+        }
+        return new Column<PrivateOrderWithTickets, string>({
+            id: 'record:' + recordId,
+            name: column.name,
+            enabled: column.enabled,
+            allowSorting: false,
+            getValue: order => column.getStyleFor(order) === 'gray' ? '' : column.getFormattedValue(order),
+        });
+    });
     const replaced = ['name', 'number', 'openBalance', 'totalPrice', 'status', 'timeSlotDate', 'timeSlotTime', 'checkoutMethod', 'location'];
     return [
         new Column<PrivateOrderWithTickets, number | null>({
@@ -50,12 +63,12 @@ export function getOrderListFields(columns: readonly OrderColumn[]): OrderColumn
         }),
         new Column<PrivateOrderWithTickets, string>({ id: 'articles', name: $t('Artikels'), getValue: articles }),
         new Column<PrivateOrderWithTickets, string>({ id: 'comments', name: $t('Opmerking'), getValue: order => order.data.comments.trim() }),
-        ...columns.filter(column => column.id === 'status'),
+        ...fields.filter(column => column.id === 'status'),
         new Column<PrivateOrderWithTickets, string>({
             id: 'timeSlot', name: $t('Tijdstip'), icon: 'date-time',
             getValue: order => order.data.timeSlot?.toString() ?? '',
         }),
         new Column<PrivateOrderWithTickets, string>({ id: 'checkoutMethod', name: $t('Methode'), icon: 'location', getValue: method }),
-        ...columns.filter(column => !replaced.includes(column.id)),
+        ...fields.filter(column => !replaced.includes(column.id)),
     ];
 }

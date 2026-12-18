@@ -139,6 +139,7 @@ const actions = computed(() => {
     return results;
 });
 
+const recordIds = new Map<Column<PrivateOrderWithTickets, any>, string>();
 const allColumns = ((): Column<PrivateOrderWithTickets, any>[] => {
     const cols: Column<PrivateOrderWithTickets, any>[] = [
         new Column<PrivateOrder, number>({
@@ -540,7 +541,7 @@ const allColumns = ((): Column<PrivateOrderWithTickets, any>[] => {
     // Custom questions
     for (const category of preview.value.meta.allRecordCategories) {
         for (const record of category.getAllRecords()) {
-            cols.push(new Column<PrivateOrder, string | undefined>({
+            const column = new Column<PrivateOrder, string | undefined>({
                 name: record.name.toString(),
                 enabled: false,
                 allowSorting: false,
@@ -556,14 +557,16 @@ const allColumns = ((): Column<PrivateOrderWithTickets, any>[] => {
                 getStyle: price => price === undefined ? 'gray' : '',
                 minimumWidth: 70,
                 recommendedWidth: 150,
-            }));
+            });
+            recordIds.set(column, record.id);
+            cols.push(column);
         }
     }
 
     return cols;
 })();
 
-const listFields = getOrderListFields(allColumns);
+const listFields = getOrderListFields(allColumns, recordIds);
 
 function openOrder(order: PrivateOrder) {
     const getCurrentIndex = (order: PrivateOrder): number => {
