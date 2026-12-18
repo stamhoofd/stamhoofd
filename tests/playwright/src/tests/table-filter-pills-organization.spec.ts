@@ -10,7 +10,7 @@ import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { Organization, User } from '@stamhoofd/models';
 import { MemberFactory, OrganizationFactory, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { Address, appToUri, MemberDetails, Permissions, STPackageBundle, Token as TokenStruct, Version } from '@stamhoofd/structures';
+import { Address, appToUri, MemberDetails, Permissions, PropertyFilter, STPackageBundle, Token as TokenStruct, Version } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
 import { WorkerData } from '../helpers/index.js';
@@ -31,16 +31,20 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
             uri: `filter-pills-${runId}`,
             packages: [STPackageBundle.Members],
         }).create();
+        // The age filter needs the birth date of members
+        organization.meta.recordsConfiguration.birthDay = PropertyFilter.createDefault();
+        await organization.save();
         await STPackageService.updateOrganizationPackages(organization.id);
 
         // Filters that every members table has, regardless of the settings of the organization
-        const members: { firstName: string; lastName: string; street: string; city: string }[] = [
-            { firstName: 'Jan', lastName: 'Peeters', street: 'Kerkstraat', city: 'Gent' },
-            { firstName: 'Piet', lastName: 'Peeters', street: 'Dorpstraat', city: 'Gent' },
-            { firstName: 'An', lastName: 'Peeters', street: 'Kerkstraat', city: 'Antwerpen' },
-            { firstName: 'Jan', lastName: 'Janssens', street: 'Kerkstraat', city: 'Gent' },
+        // Ages are at least a year apart from 7, so a filter on the age gives the same result before and after a birthday
+        const members: { firstName: string; lastName: string; street: string; city: string; age: number }[] = [
+            { firstName: 'Jan', lastName: 'Peeters', street: 'Kerkstraat', city: 'Gent', age: 10 },
+            { firstName: 'Piet', lastName: 'Peeters', street: 'Dorpstraat', city: 'Gent', age: 5 },
+            { firstName: 'An', lastName: 'Peeters', street: 'Kerkstraat', city: 'Antwerpen', age: 12 },
+            { firstName: 'Jan', lastName: 'Janssens', street: 'Kerkstraat', city: 'Gent', age: 3 },
         ];
-        for (const { firstName, lastName, street, city } of members) {
+        for (const { firstName, lastName, street, city, age } of members) {
             await new MemberFactory({
                 organization,
                 details: MemberDetails.create({
@@ -48,6 +52,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
                     lastName,
                     email: `${firstName}@${lastName}.test`.toLowerCase(),
                     address: Address.create({ street, number: '1', postalCode: '9000', city, country: Country.Belgium }),
+                    birthDay: new Date(new Date().getFullYear() - age, 5, 15),
                 }),
                 generateData: false,
             }).create();
@@ -78,15 +83,14 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
     }
 
     /**
-     * Adds a filter with the compact filter sheet, which the add button of the pills opens too.
+     * Adds a text filter with the compact filter sheet, which the add button of the pills opens too. Applying closes the sheet.
      */
-    async function addFilter(page: Page, opener: Locator, name: string, fill: (sheet: Locator) => Promise<void>) {
+    async function addTextFilter(page: Page, opener: Locator, name: string, text: string) {
         await opener.click();
         const sheet = page.locator('.positionable-sheet');
         await sheet.getByRole('option', { name, exact: true }).click();
-        await fill(sheet);
+        await sheet.getByTestId('menu-field').fill(text);
         await sheet.getByRole('button', { name: 'Toepassen' }).click();
-        await page.keyboard.press('Escape');
         await expect(sheet).toHaveCount(0);
     }
 
@@ -103,18 +107,12 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         const filterButton = page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' });
         const addButton = page.getByRole('button', { name: 'Filter toevoegen' });
 
-        await addFilter(page, filterButton, 'Gemeente', async (editor) => {
-            await editor.locator('input.input.option').fill('Gent');
-        });
+        await addTextFilter(page, filterButton, 'Gemeente', 'Gent');
         await expect(pills).toHaveCount(1);
         await expect(count).toHaveText('3 van 4');
 
-        await addFilter(page, addButton, 'E-mailadres lid', async (editor) => {
-            await editor.locator('input.input.option').fill('peeters');
-        });
-        await addFilter(page, addButton, 'Straatnaam', async (editor) => {
-            await editor.locator('input.input.option').fill('Kerkstraat');
-        });
+        await addTextFilter(page, addButton, 'E-mailadres lid', 'peeters');
+        await addTextFilter(page, addButton, 'Straatnaam', 'Kerkstraat');
 
         await expect(pills).toHaveCount(3);
         await expect(pills.nth(0)).toHaveText(/Gemeente\s*bevat\s*Gent/);
@@ -169,14 +167,13 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await search.fill('werkjaar');
         await expect(sheet.getByRole('group', { name: 'Historische inschrijving' }).getByRole('option', { name: 'Werkjaar' })).toBeVisible();
 
-        // Enter opens the first result in the same sheet, applying goes back to the list
+        // Enter opens the first result in the same sheet, with the focus in its field. Enter in the field applies and closes the sheet.
         await search.fill('gemeente');
         await expect(sheet.getByRole('option').first()).toHaveText('Gemeente');
         await search.press('Enter');
-        await sheet.locator('input.input.option').fill('Gent');
-        await sheet.getByRole('button', { name: 'Toepassen' }).click();
-        await expect(search).toBeVisible();
-        await page.keyboard.press('Escape');
+        await expect(sheet.getByTestId('menu-field')).toBeFocused();
+        await page.keyboard.type('Gent');
+        await page.keyboard.press('Enter');
         await expect(sheet).toHaveCount(0);
 
         const pills = page.getByTestId('filter-pill');
@@ -186,12 +183,54 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         // Choosing the same filter again edits its pill instead of adding a second one
         await page.getByRole('button', { name: 'Filter toevoegen' }).click();
         await sheet.getByRole('option', { name: 'Gemeente', exact: true }).click();
-        await expect(sheet.locator('input.input.option')).toHaveValue('Gent');
-        await sheet.locator('input.input.option').fill('Antwerpen');
+        await expect(sheet.getByTestId('menu-field')).toHaveValue('Gent');
+        await sheet.getByTestId('menu-field').fill('Antwerpen');
         await sheet.getByRole('button', { name: 'Toepassen' }).click();
-        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
 
         await expect(pills).toHaveText([/Gemeente\s*bevat\s*Antwerpen/]);
         await expect(count).toHaveText('1 van 4');
+    });
+
+    test('adds a number filter with the field above its operators, and changes the operator with the keyboard', async ({ page }) => {
+        test.setTimeout(90_000);
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await openAllMembers(page, await seed());
+        const count = page.locator('.title-suffix');
+        await expect(count).toHaveText('4');
+
+        await page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }).click();
+        const sheet = page.locator('.positionable-sheet');
+        await sheet.getByRole('option', { name: 'Leeftijd', exact: true }).click();
+
+        // The field has the focus, with the most used operator of the filter checked
+        const field = sheet.getByTestId('menu-field');
+        await expect(field).toBeFocused();
+        await expect(sheet.getByRole('option', { name: 'Groter dan of gelijk aan' })).toHaveAttribute('aria-checked', 'true');
+        await page.keyboard.type('7');
+        await page.keyboard.press('Enter');
+        await expect(sheet).toHaveCount(0);
+
+        const pills = page.getByTestId('filter-pill');
+        await expect(pills).toHaveText([/Leeftijd\s*≥\s*7/]);
+        await expect(count).toHaveText('2 van 4');
+
+        // Arrow down moves from the field through the operators, Enter checks one and Enter on the checked operator applies
+        await page.getByRole('button', { name: 'Filter toevoegen' }).click();
+        await sheet.getByRole('option', { name: 'Leeftijd', exact: true }).click();
+        await expect(field).toHaveValue('7');
+        await expect(field).toBeFocused();
+        for (let i = 0; i < 5; i++) {
+            await page.keyboard.press('ArrowDown');
+        }
+        await expect(sheet.getByRole('option', { name: 'Kleiner dan', exact: true })).toHaveAttribute('aria-selected', 'true');
+        await page.keyboard.press('Enter');
+        await expect(sheet.getByRole('option', { name: 'Kleiner dan', exact: true })).toHaveAttribute('aria-checked', 'true');
+        await page.keyboard.press('Enter');
+        await expect(sheet).toHaveCount(0);
+
+        await expect(pills).toHaveText([/Leeftijd\s*<\s*7/]);
+        await expect(count).toHaveText('2 van 4');
+        await expect(page.getByTestId('table').locator('[data-testid="table-row"]:visible').filter({ hasText: 'Jan Janssens' })).toHaveCount(1);
     });
 });

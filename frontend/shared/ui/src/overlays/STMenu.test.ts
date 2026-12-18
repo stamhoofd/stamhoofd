@@ -349,6 +349,17 @@ test('uses a custom input in the field slot as the first position of the list', 
     expect(onSubmit).toHaveBeenCalledTimes(1);
 });
 
+test('marks the field as invalid', () => {
+    const screen = render(defineComponent({
+        setup: () => () => h(STMenu, null, {
+            prefix: () => h(STMenuField, { label: 'Leeftijd', invalid: true }),
+            default: () => [h(STMenuItem, { label: 'Gelijk aan', check: 'checkmark', checked: true })],
+        }),
+    }));
+
+    expect(screen.container.querySelector('input')!.getAttribute('aria-invalid')).toBe('true');
+});
+
 test('focuses the search field again when the view shows again', async () => {
     const shown = ref(true);
     const Menu = defineComponent({
