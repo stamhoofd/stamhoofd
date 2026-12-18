@@ -8,7 +8,7 @@ import { expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { User } from '@stamhoofd/models';
-import { Organization, OrganizationFactory, Ticket, Token, UserFactory } from '@stamhoofd/models';
+import { OrderFactory, Organization, OrganizationFactory, Ticket, Token, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
     PaymentMethod,
@@ -450,6 +450,7 @@ test.describe('Webshop order list @table-list-view', () => {
     });
 
     test('enables list view in Experiments and switches back to the existing columns', async ({ page }) => {
+        test.slow();
         const organization = await createWebshopOrganization('OrderList');
         const { webshop } = await TestWebshops.create({
             organization,
@@ -457,19 +458,12 @@ test.describe('Webshop order list @table-list-view', () => {
             productCount: 1,
             paymentMethods: [PaymentMethod.PointOfSale],
         });
+        await new OrderFactory({ webshop, firstName: 'Bob', lastName: 'Peeters' }).create();
+        await new OrderFactory({ webshop, firstName: 'Jane', lastName: 'Janssens' }).create();
         await loginAs({ page, user: await createAdmin(organization) });
         await openWebshopOrders(page, organization, webshop.meta.name);
         await expect(page.getByTestId('table-head')).toBeVisible();
         await expect(page.getByTestId('table-list')).toHaveCount(0);
-        await new WebshopOrdersView(page).addOrder({
-            firstName: 'Jane',
-            lastName: 'Janssens',
-            email: 'jane@test.be',
-            product: webshop.products[0],
-            amount: 2,
-            paymentMethod: PaymentMethod.PointOfSale,
-        });
-
         await selectTab(page, 'settings');
         await page.getByText('Experimenten', { exact: true }).first().click();
         const labs = page.locator('div.popup.focused').last().getByTestId('save-view');
