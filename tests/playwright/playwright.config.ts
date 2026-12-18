@@ -1,6 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 import { getWorkerCount } from './src/setup/helpers/WorkerCount.js';
 
+/** Tests for phones, run in WebKit and Chromium only. Playwright runs the compiled .js files from dist. */
+const phoneTests = /\.phone\.spec\.[jt]s$/;
+
 /**
  * See https://playwright.dev/docs/test-configuration.
  */
@@ -58,8 +61,29 @@ export default defineConfig({
     projects: [
         {
             name: 'chromium',
+            testIgnore: phoneTests,
             use: {
                 ...devices['Desktop Chrome'],
+                channel: 'chromium',
+            },
+        },
+        // Phone tests (*.phone.spec.ts) run in the engines of iOS Safari and Chrome on Android, with touch
+        {
+            name: 'phone-webkit',
+            testMatch: phoneTests,
+            use: {
+                ...devices['iPhone 15'],
+                // The Chromium flags above are unknown to WebKit
+                launchOptions: {},
+                // WebKit does not read the NSS database that trusts the local Caddy certificate on CI
+                ignoreHTTPSErrors: true,
+            },
+        },
+        {
+            name: 'phone-chromium',
+            testMatch: phoneTests,
+            use: {
+                ...devices['Pixel 7'],
                 channel: 'chromium',
             },
         },

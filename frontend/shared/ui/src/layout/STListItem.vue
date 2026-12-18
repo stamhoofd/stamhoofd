@@ -25,6 +25,9 @@
                     <slot name="right" />
                 </div>
             </div>
+            <div v-if="$slots.footer" class="footer">
+                <slot name="footer" />
+            </div>
             <hr>
         </div>
     </component>
@@ -55,6 +58,14 @@ const props = withDefaults(
 
 const dynamicElementName = computed(() => (props.elementName === 'article' && props.selectable && !props.disabled) ? 'button' : props.elementName);
 const hoverable = computed(() => dynamicElementName.value === 'button' || dynamicElementName.value === 'label');
+defineSlots<{
+    default?(): any;
+    left?(): any;
+    right?(): any;
+    /** Below the text and the right slot, over the full width of the row. On a phone with `smartphone-wrap`, it stays below the right slot. */
+    footer?(): any;
+}>();
+
 const emit = defineEmits(['click', 'contextmenu']);
 const instance = getCurrentInstance();
 
@@ -260,6 +271,13 @@ button.st-list-item {
                 display: none;
                 }
             }
+        }
+
+        > .footer {
+            display: block;
+            flex-grow: 0;
+            min-width: 0;
+            padding-bottom: var(--st-list-padding-bottom, var(--st-list-padding, 15px));
         }
 
         > hr {

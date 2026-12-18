@@ -1,4 +1,12 @@
 import type { WebEnvironment } from '@stamhoofd/web-environment/WebEnvironment';
+import type { App } from 'vue';
+
+let appId = 0;
+
+/** Inline Docs stories and browser tests can mount multiple Vue apps in the same document. */
+export function setAppIdPrefix(app: App) {
+    app.config.idPrefix = `ui-${++appId}`;
+}
 
 export type Platform = 'web' | 'iOS' | 'android';
 

@@ -30,6 +30,7 @@ export function useEventGroupsRelationFetcher() {
             filter,
             getName: event => event.name,
             getValue: event => getGroup(event).id,
+            getImage: event => event.meta.coverPhoto,
             getDescription: (event) => {
                 if (!organization.value) {
                     const organizationName = event.meta.organizationCache?.name;
