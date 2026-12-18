@@ -8,15 +8,16 @@
         :aria-expanded="open"
         @click="show"
     />
-    <component
-        :is="mobile ? STBottomSheet : STSheet"
+    <STSheet
         v-if="open && preferences.mode.value"
-        v-bind="mobile ? { label: $t('Weergave') } : { open: true, anchor, title: $t('Weergave'), closeLabel: $t('Klaar'), variant: 'menu' }"
-        @update:open="open = $event"
-        @close="open = false"
-        @keydown.esc="open = false"
+        v-model:open="open"
+        :anchor="anchor"
+        :title="$t('Weergave')"
+        :close-label="$t('Klaar')"
+        variant="menu"
+        @keydown.esc.stop.prevent="open = false"
     >
-        <STMenu :title="$t('Weergave')" :submit-label="$t('Klaar')" @submit="open = false">
+        <STMenu disable-pop :title="$t('Weergave')" :submit-label="$t('Klaar')" @submit="open = false">
             <template #prefix>
                 <div ref="settings" class="display-settings">
                     <STSegmentedControl
@@ -56,7 +57,7 @@
                 />
             </STMenuSection>
         </STMenu>
-    </component>
+    </STSheet>
 </template>
 
 <script lang="ts" setup generic="T">
@@ -66,7 +67,6 @@ import { SortItemDirection } from '@stamhoofd/structures';
 import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
 import STDropdown from '@stamhoofd/ui/inputs/STDropdown.vue';
 import STSegmentedControl from '@stamhoofd/ui/inputs/STSegmentedControl.vue';
-import STBottomSheet from '@stamhoofd/ui/overlays/STBottomSheet.vue';
 import STMenu from '@stamhoofd/ui/overlays/STMenu.vue';
 import STMenuItem from '@stamhoofd/ui/overlays/STMenuItem.vue';
 import STMenuSection from '@stamhoofd/ui/overlays/STMenuSection.vue';

@@ -7,7 +7,7 @@
                 v-long-press="onLongPress"
                 data-testid="table-row"
                 :data-index="row.currentIndex"
-                :label="$t('Open') + ' ' + name(row.value)"
+                :label="(selectsOnClick ? (row.cachedSelectionValue ? $t('Deselecteer') : $t('Selecteer')) : $t('Open')) + ' ' + name(row.value)"
                 :selection-label="showSelection ? $t('Selecteer') + ' ' + name(row.value) : undefined"
                 :selected="row.cachedSelectionValue" :contextual="isRowFocused(row)"
                 @update:selected="toggleRow(row, $event)"
@@ -36,7 +36,7 @@ const props = defineProps<{
     selection: ReturnType<typeof useTableSelection<Value>>;
     name: (row: Value) => string;
 }>();
-const { showSelection, getSelectionValue, isRowFocused, toggleRow, onClickRow, onRightClickRow } = props.selection;
+const { showSelection, selectsOnClick, getSelectionValue, isRowFocused, toggleRow, onClickRow, onRightClickRow } = props.selection;
 const list = useTemplateRef<{ $el: HTMLElement }>('list');
 const { layout, estimate } = useTableListScroll(list, () => props.fetcher);
 const rows = computed(() => layout.value.indices.map(({ index, key }) => {

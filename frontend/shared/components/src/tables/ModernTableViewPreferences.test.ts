@@ -190,3 +190,17 @@ test('reloads a single list result after sorting', async () => {
     await expect.poll(() => fetch.mock.calls.length).toBeGreaterThan(0);
     await expect.poll(() => document.querySelector('[data-testid=table-list]')?.textContent).toContain('existing row');
 });
+
+test('only tracks nested order changes for column widths while columns are visible', async () => {
+    const { tableObjectFetcher, table } = await useTable(true, { enabled: true });
+    const readDetails = vi.fn(() => 'details');
+    const order = { id: 'new order', get details() { return readDetails(); } };
+    tableObjectFetcher.objects = [order];
+    await flushPromises();
+    expect(document.querySelector('[data-testid=table-list]')?.textContent).toContain('new order');
+    expect(readDetails).not.toHaveBeenCalled();
+
+    mountedPreferences().setMode('columns');
+    await expect.poll(() => table().querySelector('.table-row')?.textContent).toContain('new order');
+    expect(readDetails).toHaveBeenCalled();
+});

@@ -106,11 +106,19 @@ test('selects the current mobile row on long press after recycling its element',
     await expect.poll(() => find('50')).toBeDefined();
     const row = rows().find(element => initial.includes(element))!;
     expect(row.querySelector('input')).toBeNull();
+    const action = row.querySelector('button')!;
+    const name = row.textContent;
+    expect(action.getAttribute('aria-label')).toBe('Open ' + name);
     longPress.get(row)!({ currentTarget: row } as unknown as TouchEvent);
     await nextTick();
     expect(row.querySelector('input')!.checked).toBe(true);
     expect(open).not.toHaveBeenCalled();
     expect(present).not.toHaveBeenCalled();
+    expect(action.getAttribute('aria-label')).toBe('Deselecteer ' + name);
+    action.click();
+    await nextTick();
+    expect(action.getAttribute('aria-label')).toBe('Selecteer ' + name);
+    expect(open).not.toHaveBeenCalled();
 });
 
 test('uses the original shift click to select a range across virtual windows', async () => {

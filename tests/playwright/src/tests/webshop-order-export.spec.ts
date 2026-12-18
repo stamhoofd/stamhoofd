@@ -531,6 +531,18 @@ test.describe('Webshop order list @table-list-view', () => {
             const jane = rows.filter({ hasText: 'Jane Janssens' });
             const bob = rows.filter({ hasText: 'Bob Peeters' });
             await expect(bob).toBeVisible();
+            await expect(jane).toContainText(/#\d+/);
+            await page.getByRole('button', { name: 'Weergave', exact: true }).tap();
+            const display = page.getByRole('dialog', { name: 'Weergave' });
+            await expect(display.getByRole('button', { name: 'Terug' })).toHaveCount(0);
+            const number = display.getByRole('listbox').getByRole('option', { name: 'Nummer', exact: true });
+            await number.tap();
+            await expect(number).toHaveAttribute('aria-checked', 'false');
+            await display.getByRole('button', { name: 'Klaar' }).tap();
+            await expect(display).toHaveCount(0);
+            await expect(jane).not.toContainText(/#\d+/);
+            await expect(page.getByTestId('order-view')).toHaveCount(0);
+
             await jane.scrollIntoViewIfNeeded();
             await jane.evaluate((target) => {
                 const rect = target.getBoundingClientRect();

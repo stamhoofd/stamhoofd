@@ -1,4 +1,4 @@
-import { Address, BalanceItemWithPrivatePayments, CartItem, OrderData, OrderStatus, PrivateOrderWithTickets, Product, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, BalanceItemWithPrivatePayments, CartItem, OrderData, OrderStatus, PrivateOrderWithTickets, Product, RecordSettings, RecordTextAnswer, RecordType, TranslatedString, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import STTableRowFooter from '@stamhoofd/ui/layout/STTableRowFooter.vue';
 import STTableRowTitle from '@stamhoofd/ui/layout/STTableRowTitle.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
@@ -9,6 +9,7 @@ import { afterEach, expect, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { Column } from '#tables/classes/Column';
 import { getOrderListFields } from './getOrderListFields';
+import { getOrderRecordColumn } from './getOrderRecordColumn';
 import OrderListRow from './OrderListRow.vue';
 
 enableAutoUnmount(afterEach);
@@ -87,17 +88,18 @@ test('omits empty details and the fallback date of the table column', () => {
 test('keeps question IDs independent of built-in fields and duplicate names', async () => {
     const order = createOrder(460000);
     order.data.comments = 'Apart verpakken';
-    const questions = ['comments', 'name', 'Kleur', 'Kleur'].map((name, index) => new Column<PrivateOrderWithTickets, string>({
-        name, enabled: false, getValue: () => 'Antwoord ' + index,
-    }));
-    const records = new Map(questions.map((column, index) => [column, 'id-' + index]));
-    const columns = getOrderListFields(questions, records);
+    const questions = ['comments', 'name', 'Kleur', 'Kleur'].map((name, index) => {
+        const settings = RecordSettings.create({ id: 'id-' + index, name: TranslatedString.create(name), type: RecordType.Textarea });
+        order.data.recordAnswers.set(settings.id, RecordTextAnswer.create({ settings, value: 'Antwoord ' + index }));
+        return getOrderRecordColumn(settings);
+    });
+    const columns = getOrderListFields(questions);
     const wrapper = mount(OrderListRow, { props: { order, columns } });
     expect(wrapper.getComponent(STSecondaryText).props('label')).toBe(order.data.comments);
     expect(wrapper.findAllComponents(STTag).map(tag => tag.props('label'))).toEqual([
         'comments: Antwoord 0', 'name: Antwoord 1', 'Kleur: Antwoord 2', 'Kleur: Antwoord 3',
     ]);
-    expect(questions.map(column => column.id)).toEqual(['comments', 'name', 'Kleur', 'Kleur']);
+    expect(questions.map(column => column.legacyId)).toEqual(['comments', 'name', 'Kleur', 'Kleur']);
     expect(columns.filter(column => !column.enabled).map(column => column.id)).toEqual([
         'record:id-0', 'record:id-1', 'record:id-2', 'record:id-3',
     ]);

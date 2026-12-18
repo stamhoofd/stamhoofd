@@ -24,6 +24,7 @@ async function showMenu(mobile = false, extraColumns: Column<string, string>[] =
         group: { getName: key => key, getFilter: key => ({ status: { $eq: key } }) },
     });
     const onSort = vi.fn();
+    const pop = vi.fn();
     render(defineComponent({
         setup() {
             const listFields = [status];
@@ -35,13 +36,17 @@ async function showMenu(mobile = false, extraColumns: Column<string, string>[] =
         },
     }), {
         global: {
-            provide: { $context: { platform: { config: { featureFlags: ['table-list-view'] } }, organization: null } },
+            provide: {
+                $context: { platform: { config: { featureFlags: ['table-list-view'] } }, organization: null },
+                reactive_navigation_can_pop: true,
+                reactive_navigation_pop: pop,
+            },
             config: { globalProperties: { $t: (globalThis as any).$t } as any },
         },
     });
     const trigger = page.getByRole('button', { name: 'Weergave' });
     await trigger.click();
-    return { trigger, onSort, name, number };
+    return { trigger, onSort, name, number, pop };
 }
 
 const field = (name: string) => page.getByRole('listbox').getByRole('option', { name });
@@ -67,12 +72,21 @@ test('keeps list fields independent of column visibility when switching and reop
     await expect.element(field('Status')).toHaveAttribute('aria-checked', 'false');
 });
 
-test('keeps the mobile list and restores focus on Escape', async () => {
-    const { trigger } = await showMenu(true);
+test('does not expose navigation back from the display menu', async () => {
+    const { pop } = await showMenu();
+    expect(page.getByRole('button', { name: 'Terug' }).query()).toBeNull();
+    await page.getByRole('button', { name: 'Klaar' }).click();
+    expect(pop).not.toHaveBeenCalled();
+});
+
+test('opens above the mobile list and restores focus on Escape without navigating', async () => {
+    const { trigger, pop } = await showMenu(true);
+    expect(page.getByRole('dialog', { name: 'Weergave' }).element().matches(':modal')).toBe(true);
     expect(page.getByRole('radiogroup').query()).toBeNull();
     await expect.element(field('Status')).toHaveAttribute('aria-checked', 'true');
     await userEvent.keyboard('{Escape}');
     await expect.element(trigger).toHaveFocus();
+    expect(pop).not.toHaveBeenCalled();
 });
 
 function question(name: string, enabled: boolean) {
