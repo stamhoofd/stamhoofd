@@ -316,8 +316,8 @@ function onKeydown(event: KeyboardEvent) {
 @use '@stamhoofd/scss/base/text-styles';
 
 .st-menu {
-    // Like ContextMenuView: the rows are 7px from the edge with a radius of 9px, so they follow the 16px corners of
-    // the sheet (16 - 7 = 9). STMenuSection uses the padding to draw its line from edge to edge.
+    // Same inset and spacing as ContextMenuView, with STMenuItem using the same radius. STMenuSection uses the
+    // padding to draw its line from edge to edge.
     --st-menu-list-padding: 7px;
 
     display: flex;
@@ -399,7 +399,7 @@ function onKeydown(event: KeyboardEvent) {
 
     > .footer {
         flex: none;
-        padding: 4px 8px 8px;
+        padding: 0 8px 8px;
     }
 }
 </style>

@@ -265,11 +265,11 @@ describe('UIFilterSheetRootView', () => {
         expect(document.querySelector('.st-menu')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight + 1);
     });
 
-    test('rounds the selected row like a context menu, so its corners follow the corners of the sheet', async () => {
+    test('insets and rounds the highlighted row like a context menu', async () => {
         await open(readFilter(null));
 
+        await expect.poll(() => document.querySelector('.st-menu-item[data-active]')).not.toBeNull();
         const row = document.querySelector('.st-menu-item[data-active]')!;
-        await expect.poll(() => row.getBoundingClientRect().height).toBe(32);
 
         const sheet = document.querySelector('.st-menu')!.closest('.positionable-sheet > div')!;
         const sheetStyle = getComputedStyle(sheet);
@@ -278,7 +278,8 @@ describe('UIFilterSheetRootView', () => {
         const sheetRadius = parseFloat(sheetStyle.borderTopLeftRadius);
         const rowRadius = parseFloat(getComputedStyle(row).borderTopLeftRadius);
 
-        expect({ sheetRadius, inset, rowRadius }).toEqual({ sheetRadius: 16, inset: 7, rowRadius: sheetRadius - inset });
+        // The values of ContextMenuView
+        expect({ sheetRadius, inset, rowRadius, rowHeight: row.getBoundingClientRect().height }).toEqual({ sheetRadius: 16, inset: 7, rowRadius: 9, rowHeight: 32 });
     });
 });
 
