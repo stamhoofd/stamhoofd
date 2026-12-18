@@ -1,5 +1,5 @@
 <template>
-    <div class="st-bottom-sheet">
+    <div class="st-bottom-sheet" :style="viewportStyle">
         <div class="backdrop" :style="{ opacity: backdropOpacity }" data-testid="bottom-sheet-backdrop" @click="emit('close')" />
         <div
             ref="surface"
@@ -29,10 +29,17 @@ const props = withDefaults(defineProps<{
      * Only changes the transform of the sheet and the opacity of the backdrop, so it can change every frame while dragging.
      */
     offset?: number;
+    /**
+     * The screen in pixels: its height (the layout viewport), and the parts at the top and bottom that the sheet stays
+     * out of, such as the virtual keyboard or the part of the page iOS scrolled away to show a field. The sheet and its
+     * content shrink to fit. Without it, the sheet uses `--vh` and the `--keyboard-height` of the app.
+     */
+    viewport?: { height: number; top: number; bottom: number } | null;
     /** Name of the dialog for screen readers, e.g. the title of the content. */
     label?: string;
 }>(), {
     offset: 0,
+    viewport: null,
     label: undefined,
 });
 
@@ -51,6 +58,17 @@ const surface = useTemplateRef('surface');
 // Measured by a ResizeObserver when the sheet changes size, not when the offset changes
 const { height } = useElementSize(surface);
 
+const viewportStyle = computed(() => {
+    if (!props.viewport || props.viewport.height <= 0) {
+        return {};
+    }
+    return {
+        '--st-bottom-sheet-viewport-height': `${props.viewport.height}px`,
+        '--st-bottom-sheet-viewport-top': `${props.viewport.top}px`,
+        '--st-bottom-sheet-viewport-bottom': `${props.viewport.bottom}px`,
+    };
+});
+
 const backdropOpacity = computed(() => {
     if (props.offset <= 0 || height.value <= 0) {
         return 1;
@@ -68,19 +86,40 @@ defineExpose({
 @use '@stamhoofd/scss/base/variables' as *;
 
 .st-bottom-sheet {
+    // The part of the screen the virtual keyboard covers. The native apps only report it in --keyboard-height, which
+    // ViewportHelper and env(keyboard-inset-height) also set on the web, measured from the top of the screen.
+    --st-bottom-sheet-keyboard: max(
+        var(--st-bottom-sheet-viewport-bottom, 0px),
+        calc(var(--keyboard-height, 0px) - var(--st-bottom-sheet-viewport-top, 0px))
+    );
+
+    // Covers the visible part of the screen: above the virtual keyboard
     position: fixed;
-    inset: 0;
+    left: 0;
+    right: 0;
+    top: var(--st-bottom-sheet-viewport-top, 0px);
+    bottom: var(--st-bottom-sheet-keyboard);
     overflow: hidden;
     overflow: clip;
 
     // Fixed space above the sheet, below the top safe area. Resolved here, before the sheet resets the safe area.
-    --st-bottom-sheet-space-top: calc(var(--st-safe-area-top, 0px) + 40px);
+    --st-bottom-sheet-space-top: max(
+        40px,
+        calc(var(--st-safe-area-top, 0px) + 40px - var(--st-bottom-sheet-viewport-top, 0px))
+    );
     --st-bottom-sheet-handle-band: 20px;
-    --st-bottom-sheet-safe-area-bottom: var(--st-safe-area-bottom, 0px);
+    // The keyboard covers the bottom safe area
+    --st-bottom-sheet-safe-area-bottom: max(
+        0px,
+        calc(var(--st-safe-area-bottom, 0px) - var(--st-bottom-sheet-keyboard))
+    );
     --st-bottom-sheet-max-height: calc(100% - var(--st-bottom-sheet-space-top));
-    // Height the content can use: the screen minus the space above, the handle band and the bottom safe area
+    // Height the content can use: the visible part of the screen minus the space above, the handle band and the
+    // bottom safe area. The height of the screen comes from the viewport prop: without dvh, --vh already leaves out
+    // the keyboard.
     --st-bottom-sheet-content-max-height: calc(
-        var(--vh, 1vh) * 100 - var(--st-bottom-sheet-space-top) - var(--st-bottom-sheet-handle-band) -
+        var(--st-bottom-sheet-viewport-height, calc(var(--vh, 1vh) * 100)) - var(--st-bottom-sheet-viewport-top, 0px) -
+            var(--st-bottom-sheet-keyboard) - var(--st-bottom-sheet-space-top) - var(--st-bottom-sheet-handle-band) -
             var(--st-bottom-sheet-safe-area-bottom)
     );
 
@@ -149,6 +188,9 @@ defineExpose({
             overscroll-behavior: contain;
             padding-bottom: var(--st-bottom-sheet-safe-area-bottom);
             --st-safe-area-bottom: 0px;
+            // The sheet already stays above the keyboard: views inside it should not make room for it again
+            --keyboard-height: 0px;
+            --bottom-padding: 0px;
             // Views size themselves with --vh: they get the height the sheet has room for
             --vh: calc(var(--st-bottom-sheet-content-max-height) / 100);
 

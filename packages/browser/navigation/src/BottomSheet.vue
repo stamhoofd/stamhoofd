@@ -4,6 +4,7 @@
         ref="sheet"
         class="bottom-sheet"
         :offset="offset"
+        :viewport="viewport"
         :inert="closing"
         @close="onBackdropClose"
         @touchstart.passive="onTouchStart"
@@ -16,10 +17,11 @@
 </template>
 
 <script setup lang="ts">
-import { inject, onActivated, onBeforeUnmount, onDeactivated, onMounted, provide, ref, shallowRef, useTemplateRef } from 'vue';
+import { inject, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, provide, ref, shallowRef, useTemplateRef } from 'vue';
 
 import { BottomSheetGesture } from './BottomSheetGesture.js';
 import { bottomSheetSurfaceKey, type BottomSheetSurface, type BottomSheetSurfaceInstance } from './BottomSheetSurface.js';
+import { getBottomSheetViewport, type BottomSheetViewport } from './BottomSheetViewport.js';
 import { type ComponentWithProperties, useCurrentComponent } from './ComponentWithProperties';
 import ComponentWithPropertiesInstance from './ComponentWithPropertiesInstance.js';
 import type { PopOptions } from './PopOptions';
@@ -46,6 +48,9 @@ const animated = props.root.animated && !reducedMotion;
 /** Off screen until the sheet is measured for the enter animation. */
 const offset = ref(animated ? window.innerHeight : 0);
 const closing = ref(false);
+/** Keeps the sheet above the virtual keyboard. */
+const viewport = ref<BottomSheetViewport>(readViewport());
+let viewportFrameRequest: number | null = null;
 
 const gesture = new BottomSheetGesture();
 let frameRequest: number | null = null;
@@ -103,7 +108,65 @@ function renderFrame(time: number) {
     }
 }
 
+type VirtualKeyboard = EventTarget & { boundingRect: DOMRectReadOnly };
+
+function getVirtualKeyboard() {
+    return (navigator as Navigator & { virtualKeyboard?: VirtualKeyboard }).virtualKeyboard ?? null;
+}
+
+function readViewport() {
+    return getBottomSheetViewport(window.innerHeight, window.visualViewport ?? null, getVirtualKeyboard()?.boundingRect.height ?? 0);
+}
+
+/** The keyboard opened, closed or iOS moved the visible part of the page. Handled once per animation frame. */
+function onViewportChange() {
+    if (viewportFrameRequest === null) {
+        viewportFrameRequest = requestAnimationFrame(updateViewport);
+    }
+}
+
+function updateViewport() {
+    viewportFrameRequest = null;
+    const next = readViewport();
+    const current = viewport.value;
+    if (next.height === current.height && next.top === current.top && next.bottom === current.bottom) {
+        return;
+    }
+    viewport.value = next;
+    // The sheet shrinks in the same frame; keep the field the user is typing in visible
+    nextTick(keepFocusVisible).catch(console.error);
+}
+
+/** Scrolls the content so the focused field lies inside it again. Only when no finger is on the sheet. */
+function keepFocusVisible() {
+    const surfaceElement = getSurfaceElement();
+    const field = document.activeElement;
+    if (touchId !== null || !surfaceElement || !(field instanceof HTMLElement) || !surfaceElement.contains(field)) {
+        return;
+    }
+    const container = findScroller(field.parentElement, surfaceElement);
+    if (!container) {
+        return;
+    }
+    const fieldRect = field.getBoundingClientRect();
+    const containerRect = container.getBoundingClientRect();
+    const margin = 16;
+    if (fieldRect.bottom + margin > containerRect.bottom) {
+        container.scrollTop += Math.min(fieldRect.bottom + margin - containerRect.bottom, fieldRect.top - containerRect.top);
+    } else if (fieldRect.top < containerRect.top) {
+        container.scrollTop -= containerRect.top - fieldRect.top + margin;
+    }
+}
+
+function listenToViewport(listen: boolean) {
+    const method = listen ? 'addEventListener' : 'removeEventListener';
+    window.visualViewport?.[method]('resize', onViewportChange, { passive: true });
+    window.visualViewport?.[method]('scroll', onViewportChange, { passive: true });
+    getVirtualKeyboard()?.[method]('geometrychange', onViewportChange, { passive: true });
+}
+
 onMounted(() => {
+    listenToViewport(true);
     if (!animated) {
         return;
     }
@@ -292,6 +355,11 @@ onDeactivated(() => {
 
 onBeforeUnmount(() => {
     document.removeEventListener('keydown', onKey);
+    listenToViewport(false);
+    if (viewportFrameRequest !== null) {
+        cancelAnimationFrame(viewportFrameRequest);
+        viewportFrameRequest = null;
+    }
     if (frameRequest !== null) {
         cancelAnimationFrame(frameRequest);
         frameRequest = null;
