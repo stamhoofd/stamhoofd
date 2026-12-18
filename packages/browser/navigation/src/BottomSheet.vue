@@ -15,6 +15,7 @@
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
         @pointercancel="onPointerCancel"
+        @lostpointercapture="onPointerCancel"
     >
         <ComponentWithPropertiesInstance :key="root.key" :component="root" />
     </component>
@@ -302,6 +303,9 @@ function onPointerDown(event: PointerEvent) {
     event.preventDefault();
     handle.setPointerCapture(event.pointerId);
     pointerId = event.pointerId;
+    // The handle never scrolls the content: forget the scroller of an earlier touch
+    scroller = null;
+    ownsScroll = false;
     gesture.start({
         x: event.clientX,
         y: event.clientY,
@@ -314,6 +318,11 @@ function onPointerDown(event: PointerEvent) {
 
 function onPointerMove(event: PointerEvent) {
     if (event.pointerId !== pointerId) {
+        return;
+    }
+    if ((event.buttons & 1) === 0) {
+        // The button was released where we did not hear it, e.g. outside the window
+        onPointerUp(event);
         return;
     }
     if (gesture.move({ x: event.clientX, y: event.clientY, time: event.timeStamp }) === 'drag') {

@@ -49,7 +49,9 @@ defineSlots<{
      * The content of the sheet. It scrolls when it is higher than the sheet. Views inside it are as high as their content.
      * The handle lies over the top of the content, which gets its height as `--st-safe-area-top`: a view pads it like
      * the safe area of a screen, so its navigation bar continues below the handle. The content also pads the bottom
-     * itself, with `max(var(--st-safe-area-bottom), var(--keyboard-height))` like views do.
+     * itself, with `max(var(--st-safe-area-bottom), var(--keyboard-height))` like views do. A sheet shorter than the
+     * screen grows by that padding when the keyboard opens, so its last field can still scroll above the keyboard; a
+     * sheet at its full height does not move.
      */
     default(): any;
 }>();
@@ -97,10 +99,11 @@ defineExpose({
 .st-bottom-sheet {
     // The part of the sheet the virtual keyboard covers. The sheet moves down as far as iOS scrolled the page up
     // (viewport top), so the keyboard covers that part too. The native apps only report the keyboard in
-    // --keyboard-height, which ViewportHelper and env(keyboard-inset-height) also set on the web.
+    // --keyboard-height, which ViewportHelper and env(keyboard-inset-height) also set on the web. ViewportHelper
+    // measures it from the top of the page, which can include the part iOS scrolled away.
     --st-bottom-sheet-keyboard: max(
         calc(var(--st-bottom-sheet-viewport-top, 0px) + var(--st-bottom-sheet-viewport-bottom, 0px)),
-        var(--keyboard-height, 0px)
+        calc(var(--keyboard-height, 0px) - var(--st-bottom-sheet-viewport-top, 0px))
     );
 
     // Covers the whole screen and stays in place on it when the keyboard opens: it runs on below the keyboard, and

@@ -168,8 +168,10 @@ test.describe('Bottom sheet on a phone @bottom-sheet', () => {
         await expect(sheet.getByRole('checkbox', { name: 'Adjunct' })).toBeVisible();
         await expect.poll(async () => (await sheet.boundingBox())!.height).toBeLessThan(heightBefore);
         await page.waitForTimeout(400);
-        let frames = await stopRecording(page);
-        expect(frames.length).toBeGreaterThan(10);
+        let { frames, transitions } = await stopRecording(page);
+        // The height animated: it started and ran to its end
+        expect(transitions).toEqual(expect.arrayContaining(['transitionrun:height', 'transitionend:height']));
+        expect(frames.length).toBeGreaterThan(2);
         expect(frames.filter(frame => frame.scrollbars)).toEqual([]);
         expect(frames.every(frame => frame.offset === 0)).toBe(true);
         // The sheet gets shorter: its top only moves down
@@ -180,7 +182,9 @@ test.describe('Bottom sheet on a phone @bottom-sheet', () => {
         await expect(sheet.getByRole('checkbox', { name: 'Kapoenen' })).toBeVisible();
         await expect.poll(async () => (await sheet.boundingBox())!.height).toBe(heightBefore);
         await page.waitForTimeout(400);
-        frames = await stopRecording(page);
+        ({ frames, transitions } = await stopRecording(page));
+        expect(transitions).toEqual(expect.arrayContaining(['transitionrun:height', 'transitionend:height']));
+        expect(frames.length).toBeGreaterThan(2);
         expect(frames.filter(frame => frame.scrollbars)).toEqual([]);
         expect(frames.every(frame => frame.offset === 0)).toBe(true);
         expectMonotonic(frames.map(frame => frame.top), -1);
@@ -207,7 +211,7 @@ test.describe('Bottom sheet on a phone @bottom-sheet', () => {
         await finger.up();
         await waitForOffset(page, 0);
         await nextFrame(page);
-        const offsets = (await stopRecording(page)).map(frame => frame.offset!);
+        const offsets = (await stopRecording(page)).frames.map(frame => frame.offset!);
 
         // Back into place from where the finger let go: no drop at the release, no bounce below its place
         expect(offsets[0]).toBeLessThanOrEqual(released * 0.8);
@@ -312,12 +316,25 @@ async function waitForOffset(page: Page, expected: number) {
 }
 
 type FrameSample = { top: number; offset: number | null; scrollbars: boolean };
-type RecordingWindow = Window & { stopRecording?: () => FrameSample[] };
+type Recording = { frames: FrameSample[]; transitions: string[] };
+type RecordingWindow = Window & { stopRecording?: () => Recording };
 
-/** Measures the sheet in every animation frame in the page, until stopRecording. */
+/**
+ * Measures the sheet in every animation frame in the page, until stopRecording. Headless WebKit on CI only runs a few
+ * frames per second, so it also records the size transitions of the navigation controller: those show that the
+ * animation ran, however many frames were measured.
+ */
 async function recordFrames(page: Page) {
     await page.evaluate(() => {
         const frames: FrameSample[] = [];
+        const transitions: string[] = [];
+        const onTransition = (event: TransitionEvent) => {
+            if (event.target instanceof HTMLElement && event.target.classList.contains('navigation-controller')) {
+                transitions.push(`${event.type}:${event.propertyName}`);
+            }
+        };
+        document.addEventListener('transitionrun', onTransition, true);
+        document.addEventListener('transitionend', onTransition, true);
         let request = 0;
         const sample = () => {
             const sheet = document.querySelector<HTMLElement>('[role=dialog]');
@@ -335,7 +352,9 @@ async function recordFrames(page: Page) {
         request = requestAnimationFrame(sample);
         (window as RecordingWindow).stopRecording = () => {
             cancelAnimationFrame(request);
-            return frames;
+            document.removeEventListener('transitionrun', onTransition, true);
+            document.removeEventListener('transitionend', onTransition, true);
+            return { frames, transitions };
         };
     });
 }
@@ -344,7 +363,7 @@ async function stopRecording(page: Page) {
     return await page.evaluate(() => (window as RecordingWindow).stopRecording!());
 }
 
-/** Every value moves in one direction (1: up, -1: down), allowing for subpixel rounding. */
+/** The values only increase (1) or only decrease (-1), allowing for subpixel rounding. */
 function expectMonotonic(values: number[], direction: 1 | -1) {
     for (let i = 1; i < values.length; i++) {
         expect((values[i] - values[i - 1]) * direction, `frame ${i} of ${values.map(value => value.toFixed(1)).join(', ')}`).toBeGreaterThanOrEqual(-0.5);

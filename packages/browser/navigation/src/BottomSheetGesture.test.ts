@@ -149,11 +149,26 @@ describe('BottomSheetGesture', () => {
         expect(animate(gesture, up.time + 16).positions.at(-1)).toBe(0);
     });
 
-    test('settles after a quick flick that turns back up at the end', () => {
+    test('settles after a quick pull down that turns back up at the end', () => {
         const gesture = begin();
-        const down = drag(gesture, sheet, 90, 8);
-        const up = drag(gesture, down, -12, 8);
-        expect(gesture.end({ x: 100, y: up.y, time: up.time + 8 }).decision).toBe('settle');
+        // Fast down, then one move back up: over the whole velocity window the finger still moved down quickly
+        const moves = [330, 360, 390, 420, 450, 440];
+        let time = 0;
+        for (const y of moves) {
+            time += 16;
+            gesture.move({ x: 100, y, time });
+        }
+        const release = gesture.end({ x: 100, y: 440, time: time + 4 });
+        expect(release.velocity).toBeGreaterThan(defaultBottomSheetGestureOptions.closeVelocity);
+        expect(release.decision).toBe('settle');
+    });
+
+    test('closes on a flick with a single move past the slop', () => {
+        const gesture = begin();
+        gesture.move({ x: 100, y: 360, time: 30 });
+        const release = gesture.end({ x: 100, y: 360, time: 34 });
+        expect(release.velocity).toBeGreaterThan(defaultBottomSheetGestureOptions.closeVelocity);
+        expect(release.decision).toBe('close');
     });
 
     test('does not close on the speed of scrolling back to the top', () => {

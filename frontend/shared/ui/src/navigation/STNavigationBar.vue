@@ -206,8 +206,9 @@ function onScroll() {
  * by that height once the animation ends.
  */
 function measureNow() {
-    if (barElement.value) {
-        height.value = barElement.value.getBoundingClientRect().height;
+    // offsetHeight ignores transforms, such as a popup that scales in
+    if (barElement.value && height.value === 0) {
+        height.value = barElement.value.offsetHeight;
     }
 }
 

@@ -77,6 +77,9 @@ type Animation = {
 const rubberBand = 0.55;
 /** A release moving up faster than this (px/s) never closes. Slower is the finger resting with a little jitter. */
 const upwardVelocity = 50;
+/** A release that moved back up more than this (px) in the last `directionWindow` ms never closes. */
+const upwardDistance = 3;
+const directionWindow = 40;
 /** The animation stops once it cannot move further than this from its target (px). */
 const restDistance = 0.5;
 
@@ -243,8 +246,10 @@ export class BottomSheetGesture {
         }
         if (this.position !== 0 && !this.captured) {
             this.captured = true;
-            // The release speed is the speed of the sheet, not of the scrolling content before it
-            this.samples = [{ time: sample.time, y: sample.y }];
+            if (this.scrolled) {
+                // The release speed is the speed of the sheet, not of the scrolling content before it
+                this.samples = [{ time: sample.time, y: sample.y }];
+            }
         }
         return this.captured ? 'drag' : 'scroll';
     }
@@ -255,14 +260,18 @@ export class BottomSheetGesture {
         }
         this.move(sample);
         const velocity = this.velocityAt(sample.time);
+        // A quick pull down that turns back up at the end still has a downward speed over the whole window
+        const endsUpward = velocity < -upwardVelocity || this.turnedUp(sample);
         const dragged = this.captured && this.axis !== 'horizontal';
         const offset = this.offset;
-        const close = dragged && offset > 0 && velocity >= -upwardVelocity && (
+        const close = dragged && offset > 0 && !endsUpward && (
             (velocity >= this.options.closeVelocity && !this.scrolled)
             || offset >= this.options.closeDistance * this.sheetHeight
         );
         this.closed = close;
-        this.release(sample.time, close, offset > 0 ? velocity : 0);
+        // Settling never moves further down first, also not after a quick pull down that turned back up
+        const releaseVelocity = offset > 0 ? (close ? velocity : Math.min(0, velocity)) : 0;
+        this.release(sample.time, close, releaseVelocity);
         return { decision: close ? 'close' : 'settle', dragged, velocity };
     }
 
@@ -360,6 +369,13 @@ export class BottomSheetGesture {
             spring = { ...spring, dampingRatio: Math.max(1, spring.dampingRatio) };
         }
         this.animation = { startTime: time, from, target, velocity, spring };
+    }
+
+    /** The finger moved back up at the end, from the lowest point of the last part of the movement. */
+    private turnedUp(release: BottomSheetTouchSample) {
+        const recent = this.samples.filter(sample => sample.time >= release.time - directionWindow);
+        const lowest = Math.max(...recent.map(sample => sample.y), release.y);
+        return lowest - release.y > upwardDistance;
     }
 
     private velocityAt(time: number) {

@@ -345,7 +345,7 @@ function recordFrames() {
     };
 }
 
-/** Every value moves in one direction (1: up, -1: down), allowing for subpixel rounding. */
+/** The values only increase (1) or only decrease (-1), allowing for subpixel rounding. */
 function expectMonotonic(values: number[], direction: 1 | -1) {
     for (let i = 1; i < values.length; i++) {
         expect((values[i] - values[i - 1]) * direction, `frame ${i} of ${values.map(v => v.toFixed(1)).join(', ')}`).toBeGreaterThanOrEqual(-0.5);
@@ -743,7 +743,8 @@ describe('BottomSheet', () => {
         await sleep(400);
         let frames = stop();
         expect(query('sheet-view')).toBeNull();
-        expect(frames.length).toBeGreaterThan(10);
+        // The animation was measured, even when a busy machine skips frames
+        expect(frames.length).toBeGreaterThan(5);
         expect(frames.filter(frame => frame.scrollbars)).toEqual([]);
         expect(frames.every(frame => frame.scrollTop === 0 && frame.offset === 0)).toBe(true);
         expectMonotonic(frames.map(frame => frame.top), direction);

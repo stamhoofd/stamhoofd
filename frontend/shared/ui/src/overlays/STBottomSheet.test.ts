@@ -249,3 +249,27 @@ test('gives its content the keyboard the app reports in --keyboard-height', () =
     expect(surface.getBoundingClientRect().bottom).toBe(viewport.height);
     expect(resolveLength(scroller, '--keyboard-height')).toBe('320px');
 });
+
+test('grows a sheet shorter than the screen by the keyboard, so its last element lies above the keyboard', async () => {
+    addViewStyle();
+    const view = () => h('div', { class: 'st-view' }, [h('main', [h('div', { style: { height: '280px' } }), h('div', { 'data-testid': 'last', 'style': { height: '20px' } })])]);
+    const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep', viewport: { height: viewport.height, top: 0, bottom: 0 } }, slots: { default: view } });
+    const { surface } = getParts(screen.container);
+    expect(surface.getBoundingClientRect().height).toBe(300);
+
+    await screen.rerender({ label: 'Leeftijdsgroep', viewport: { height: viewport.height, top: 0, bottom: 300 } });
+
+    // The bottom stays at the bottom of the screen; the padding for the keyboard makes it higher
+    expect(surface.getBoundingClientRect().bottom).toBe(viewport.height);
+    expect(surface.getBoundingClientRect().height).toBe(600);
+    expect(screen.container.querySelector<HTMLElement>('[data-testid=last]')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(viewport.height - 300);
+});
+
+test('does not count the part iOS scrolled away twice when the app also reports the keyboard', () => {
+    const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep', viewport: { height: viewport.height, top: 100, bottom: 200 } }, slots: { default: content(2000) } });
+    // ViewportHelper measures from the top of the page: the 100px scrolled away, the visible part and the keyboard
+    screen.container.style.setProperty('--keyboard-height', '400px');
+    const { scroller } = getParts(screen.container);
+
+    expect(resolveLength(scroller, '--keyboard-height')).toBe('300px');
+});

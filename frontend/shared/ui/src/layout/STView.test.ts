@@ -68,6 +68,6 @@ test('knows the height of its navigation bar as soon as it is mounted', async ()
 
     const view = screen.container.querySelector<HTMLElement>('.st-view')!;
     const bar = screen.container.querySelector<HTMLElement>('.st-navigation-bar')!;
-    expect(bar.getBoundingClientRect().height).toBeGreaterThan(0);
-    expect(view.style.getPropertyValue('--st-navigation-bar-height')).toBe(`${bar.getBoundingClientRect().height.toFixed(2)}px`);
+    expect(bar.offsetHeight).toBeGreaterThan(0);
+    expect(view.style.getPropertyValue('--st-navigation-bar-height')).toBe(`${bar.offsetHeight.toFixed(2)}px`);
 });
