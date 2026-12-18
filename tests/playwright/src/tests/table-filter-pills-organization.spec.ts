@@ -10,8 +10,9 @@ import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { Organization, User } from '@stamhoofd/models';
 import { MemberFactory, OrganizationFactory, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { appToUri, Gender, MemberDetails, Permissions, STPackageBundle, Token as TokenStruct, Version } from '@stamhoofd/structures';
+import { Address, appToUri, MemberDetails, Permissions, STPackageBundle, Token as TokenStruct, Version } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
+import { Country } from '@stamhoofd/types/Country';
 import { WorkerData } from '../helpers/index.js';
 
 test.describe('Active filters as pills below the search bar of a table @filter-pills', () => {
@@ -32,16 +33,22 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         }).create();
         await STPackageService.updateOrganizationPackages(organization.id);
 
-        const members: [string, string, Gender][] = [
-            ['Jan', 'Peeters', Gender.Male],
-            ['Piet', 'Peeters', Gender.Male],
-            ['An', 'Peeters', Gender.Female],
-            ['Jan', 'Janssens', Gender.Male],
+        // Filters that every members table has, regardless of the settings of the organization
+        const members: { firstName: string; lastName: string; street: string; city: string }[] = [
+            { firstName: 'Jan', lastName: 'Peeters', street: 'Kerkstraat', city: 'Gent' },
+            { firstName: 'Piet', lastName: 'Peeters', street: 'Dorpstraat', city: 'Gent' },
+            { firstName: 'An', lastName: 'Peeters', street: 'Kerkstraat', city: 'Antwerpen' },
+            { firstName: 'Jan', lastName: 'Janssens', street: 'Kerkstraat', city: 'Gent' },
         ];
-        for (const [firstName, lastName, gender] of members) {
+        for (const { firstName, lastName, street, city } of members) {
             await new MemberFactory({
                 organization,
-                details: MemberDetails.create({ firstName, lastName, gender }),
+                details: MemberDetails.create({
+                    firstName,
+                    lastName,
+                    email: `${firstName}@${lastName}.test`.toLowerCase(),
+                    address: Address.create({ street, number: '1', postalCode: '9000', city, country: Country.Belgium }),
+                }),
                 generateData: false,
             }).create();
         }
@@ -96,23 +103,23 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         const filterButton = page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' });
         const addButton = page.getByRole('button', { name: 'Filter toevoegen' });
 
-        await addFilter(page, filterButton, 'Gender', async (editor) => {
-            await editor.getByText('Man', { exact: true }).click();
+        await addFilter(page, filterButton, 'Gemeente', async (editor) => {
+            await editor.locator('input.input.option').fill('Gent');
         });
         await expect(pills).toHaveCount(1);
         await expect(count).toHaveText('3 van 4');
 
-        await addFilter(page, addButton, 'Voornaam', async (editor) => {
-            await editor.locator('input.input.option').fill('Jan');
+        await addFilter(page, addButton, 'E-mailadres lid', async (editor) => {
+            await editor.locator('input.input.option').fill('peeters');
         });
-        await addFilter(page, addButton, 'Achternaam', async (editor) => {
-            await editor.locator('input.input.option').fill('Peeters');
+        await addFilter(page, addButton, 'Straatnaam', async (editor) => {
+            await editor.locator('input.input.option').fill('Kerkstraat');
         });
 
         await expect(pills).toHaveCount(3);
-        await expect(pills.nth(0)).toHaveText(/Gender\s*is\s*Man/);
-        await expect(pills.nth(1)).toHaveText(/Voornaam\s*bevat\s*Jan/);
-        await expect(pills.nth(2)).toHaveText(/Achternaam\s*bevat\s*Peeters/);
+        await expect(pills.nth(0)).toHaveText(/Gemeente\s*bevat\s*Gent/);
+        await expect(pills.nth(1)).toHaveText(/E-mailadres lid\s*bevat\s*peeters/);
+        await expect(pills.nth(2)).toHaveText(/Straatnaam\s*bevat\s*Kerkstraat/);
         await expect(count).toHaveText('1 van 4');
         await expect(rows).toHaveCount(1);
         // The pills replace the dot on the filter button, except on small screens
@@ -124,20 +131,20 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await page.setViewportSize({ width: 1280, height: 900 });
         await expect(pills).toHaveCount(3);
 
-        await page.getByRole('button', { name: 'Achternaam verwijderen' }).click();
+        await page.getByRole('button', { name: 'Straatnaam verwijderen' }).click();
         await expect(pills).toHaveCount(2);
         await expect(count).toHaveText('2 van 4');
-        await expect(rows.filter({ hasText: 'Janssens' })).toHaveCount(1);
+        await expect(rows.filter({ hasText: 'Piet Peeters' })).toHaveCount(1);
 
         // A click on a pill opens the editor of that filter
-        await pills.nth(1).getByRole('button', { name: 'Voornaam', exact: true }).click();
+        await pills.nth(1).getByRole('button', { name: 'E-mailadres lid', exact: true }).click();
         const sheet = page.locator('.positionable-sheet');
-        await sheet.locator('input.input.option').fill('Piet');
+        await sheet.locator('input.input.option').fill('janssens');
         await sheet.getByRole('button', { name: 'Toepassen' }).click();
         await expect(sheet).toHaveCount(0);
-        await expect(pills.nth(1)).toHaveText(/Voornaam\s*bevat\s*Piet/);
+        await expect(pills.nth(1)).toHaveText(/E-mailadres lid\s*bevat\s*janssens/);
         await expect(count).toHaveText('1 van 4');
-        await expect(rows.filter({ hasText: 'Piet' })).toHaveCount(1);
+        await expect(rows.filter({ hasText: 'Jan Janssens' })).toHaveCount(1);
 
         await page.getByRole('button', { name: 'Wissen' }).click();
         await expect(pills).toHaveCount(0);
