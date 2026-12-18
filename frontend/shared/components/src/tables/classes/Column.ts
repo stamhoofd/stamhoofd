@@ -1,4 +1,14 @@
+import type { StamhoofdFilter } from '@stamhoofd/structures';
+
+export interface ColumnGroup<Key> {
+    getName: (key: Key) => string;
+    getFilter: (key: Key) => StamhoofdFilter;
+    getStyle?: (key: Key) => { icon?: string; color?: string };
+}
+
 export class Column<T, ValueType> {
+    readonly icon?: string;
+    readonly group?: ColumnGroup<ValueType> & { getKey: (row: T) => ValueType };
     name: string;
     description?: string;
     enabled = true;
@@ -41,13 +51,14 @@ export class Column<T, ValueType> {
      * Compare values using the return value of getValue
      * This is more performant because we can use caching
      */
-    private compare: ((a: ValueType, b: ValueType) => number) | null;
+    readonly compare: ((a: ValueType, b: ValueType) => number) | null;
 
     private getStyleForObject: ((val: T, isPrefix: boolean) => string) | null = null;
     private getStyle: ((val: ValueType, isPrefix: boolean) => string) | null = null;
 
     constructor(settings: {
         name: string;
+        icon?: string;
         description?: string;
         id?: string;
         index?: number;
@@ -56,14 +67,30 @@ export class Column<T, ValueType> {
         getValue: (val: T) => ValueType;
         format?: (val: ValueType, width: number) => string;
         compareObjects?: (a: T, b: T) => number;
-        compare?: (a: ValueType, b: ValueType) => number;
         getStyle?: (val: ValueType, isPrefix: boolean) => string;
         getStyleForObject?: (val: T, isPrefix: boolean) => string;
         grow?: boolean;
         minimumWidth?: number;
         recommendedWidth?: number;
         allowSorting?: boolean;
-    }) {
+    } & ({
+        group: ColumnGroup<ValueType>;
+        compare: (a: ValueType, b: ValueType) => number;
+    } | {
+        group?: undefined;
+        compare?: (a: ValueType, b: ValueType) => number;
+    })) {
+        this.icon = settings.icon;
+        // A collapsed group's key must sort exactly like the values of its rows.
+        const group = settings.group;
+        if (group) {
+            this.group = {
+                getKey: row => this.getValue(row),
+                getName: key => group.getName(key),
+                getFilter: key => group.getFilter(key),
+                getStyle: group.getStyle?.bind(group),
+            };
+        }
         this.enabled = settings.enabled ?? true;
         this.index = settings.index ?? 100;
         this.name = settings.name;
