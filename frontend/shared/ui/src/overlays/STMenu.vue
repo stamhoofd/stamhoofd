@@ -316,8 +316,9 @@ function onKeydown(event: KeyboardEvent) {
 @use '@stamhoofd/scss/base/text-styles';
 
 .st-menu {
-    // Horizontal padding of the list, also used by STMenuSection to draw its line from edge to edge
-    --st-menu-list-padding: 6px;
+    // Like ContextMenuView: the rows are 7px from the edge with a radius of 9px, so they follow the 16px corners of
+    // the sheet (16 - 7 = 9). STMenuSection uses the padding to draw its line from edge to edge.
+    --st-menu-list-padding: 7px;
 
     display: flex;
     flex-direction: column;
@@ -335,12 +336,12 @@ function onKeydown(event: KeyboardEvent) {
         gap: 4px;
         box-sizing: border-box;
         height: 40px;
-        padding: 0 14px 0 9px;
+        padding: 0 15px 0 10px;
         border-bottom: $border-width-thin solid $color-border-lighter;
 
         // Without back arrow or icon, the title lines up with the labels of the items
         &[data-plain] {
-            padding-left: 14px;
+            padding-left: 15px;
         }
 
         > .header-icon {
@@ -375,7 +376,7 @@ function onKeydown(event: KeyboardEvent) {
         overscroll-behavior: contain;
 
         > .list {
-            padding: 4px var(--st-menu-list-padding);
+            padding: 8px var(--st-menu-list-padding);
             outline: none;
 
             &:empty {
@@ -385,7 +386,7 @@ function onKeydown(event: KeyboardEvent) {
 
         > .empty {
             @extend %style-context-menu-item;
-            padding: 10px 14px;
+            padding: 10px 15px;
             color: $color-gray-1;
         }
 

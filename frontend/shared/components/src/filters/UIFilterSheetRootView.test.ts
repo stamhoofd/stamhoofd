@@ -264,6 +264,22 @@ describe('UIFilterSheetRootView', () => {
         // At most the border of the sheet below the screen
         expect(document.querySelector('.st-menu')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight + 1);
     });
+
+    test('rounds the selected row like a context menu, so its corners follow the corners of the sheet', async () => {
+        await open(readFilter(null));
+
+        const row = document.querySelector('.st-menu-item[data-active]')!;
+        await expect.poll(() => row.getBoundingClientRect().height).toBe(32);
+
+        const sheet = document.querySelector('.st-menu')!.closest('.positionable-sheet > div')!;
+        const sheetStyle = getComputedStyle(sheet);
+        const sheetInnerLeft = sheet.getBoundingClientRect().left + parseFloat(sheetStyle.borderLeftWidth);
+        const inset = row.getBoundingClientRect().left - sheetInnerLeft;
+        const sheetRadius = parseFloat(sheetStyle.borderTopLeftRadius);
+        const rowRadius = parseFloat(getComputedStyle(row).borderTopLeftRadius);
+
+        expect({ sheetRadius, inset, rowRadius }).toEqual({ sheetRadius: 16, inset: 7, rowRadius: sheetRadius - inset });
+    });
 });
 
 type Activity = { id: string; name: string; count: number | null };

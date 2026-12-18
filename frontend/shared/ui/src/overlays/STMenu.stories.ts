@@ -154,7 +154,7 @@ const meta = {
         docs: {
             description: {
                 component: [
-                    'Een compacte view in een `presentPositionableSheet`, die eruitziet als een contextmenu: smal, weinig padding en rijen van 30 px. In plaats van een submenu ernaast schuift een keuze het hele venster door naar de volgende view in dezelfde `NavigationController`. Het compacte filtervenster gebruikt dit.',
+                    'Een compacte view in een `presentPositionableSheet`, die eruitziet als een contextmenu: smal, weinig padding en rijen van 32 px, met dezelfde marges en afronding als een contextmenu. In plaats van een submenu ernaast schuift een keuze het hele venster door naar de volgende view in dezelfde `NavigationController`. Het compacte filtervenster gebruikt dit.',
                     '',
                     '- `title` toont een kleine kop. Is er een view om naar terug te gaan, dan staat er een terugpijl voor de titel; anders het `icon`.',
                     '- In `#prefix` staat een [STMenuSearch](/docs/overlays-stmenusearch--docs) of een [STMenuField](/docs/overlays-stmenufield--docs). Dat deel scrolt niet mee.',

@@ -86,7 +86,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `overlays/STMenuSearch.vue`                  | New: the search field at the top of an `STMenu`                                                                                              |
 | `overlays/STMenuField.vue`                   | New: an input field above the options of an `STMenu`                                                                                         |
 | `overlays/STMenuSection.vue`                 | New: a group of items in an `STMenu`, with an optional title                                                                                 |
-| `overlays/STMenuItem.vue`                    | New: a row of at least 30 px in an `STMenu`, with an optional description line, based on the rows of `ContextMenuView`                       |
+| `overlays/STMenuItem.vue`                    | New: a row of at least 32 px in an `STMenu`, with an optional description line, based on the rows of `ContextMenuView`                       |
 | `inputs/STConditionList.vue`                 | New: the conditions of a relation or filter group, with en/of and an add button                                                              |
 
 Use `STCheckbox` beside a button when they perform different actions. The existing `Checkbox` wrapper keeps

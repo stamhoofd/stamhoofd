@@ -153,9 +153,9 @@ onBeforeUnmount(() => {
     align-items: center;
     gap: 9px;
     box-sizing: border-box;
-    min-height: 30px;
-    padding: 4px 8px;
-    border-radius: 6px;
+    min-height: 32px;
+    padding: 3px 8px;
+    border-radius: $border-radius;
     color: $color-dark;
     cursor: pointer;
     user-select: none;
