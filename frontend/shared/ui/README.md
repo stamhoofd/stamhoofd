@@ -87,8 +87,13 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `overlays/STMenuSearch.vue`                  | New: the search field at the top of an `STMenu`                                                                                              |
 | `overlays/STMenuField.vue`                   | New: an input field above the options of an `STMenu`                                                                                         |
 | `overlays/STMenuSection.vue`                 | New: a group of items in an `STMenu`, with an optional title                                                                                 |
-| `overlays/STMenuItem.vue`                    | New: a row of at least 32 px in an `STMenu`, with an optional description line, based on the rows of `ContextMenuView`                       |
+| `overlays/STMenuItem.vue`                    | New: a row of at least 30 px in an `STMenu`, with an optional description line, based on the rows of `ContextMenuView`                       |
 | `inputs/STConditionList.vue`                 | New: the conditions of a relation or filter group, with en/of and an add button                                                              |
+| `typography/STText.vue`                      | `<p class="style-description">`, `style-description-small` and `style-description-large`                                                     |
+| `typography/STIconContainer.vue`             | `IconContainer` with an icon: the tinted square left in a list row, with an optional badge                                                   |
+| `feedback/STMessageBox.vue`                  | `<p class="info-box">`, `warning-box`, `error-box` and `success-box`                                                                         |
+| `inputs/STInputBox.vue`                      | The label and error around a field; `STInputBox` of `@stamhoofd/components` wraps it for `ErrorBox`                                          |
+| `overlays/STDialog.vue`                      | The look of `CenteredMessage.confirm()`, as a component in the template of the view                                                          |
 
 Use `STCheckbox` beside a button when they perform different actions. The existing `Checkbox` wrapper keeps
 legacy row and menu buttons as the sole focus targets. A direct re-export would add nested focusable inputs,
