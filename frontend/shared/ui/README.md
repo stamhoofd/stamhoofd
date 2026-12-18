@@ -9,10 +9,12 @@ belongs here, the order to add components in, the process for new components, an
 Run the Storybook to browse the components:
 
 ```bash
-cd frontend/shared/ui && pnpm storybook
+pnpm stam storybook
 ```
 
-It opens on http://localhost:6006 and uses the static test environment, so it needs no running services.
+It serves on http://localhost:6006 and uses the static test environment, so it needs no running services.
+When that port is taken, for example by the Storybook of another worktree, it uses the next free port and prints the address.
+The Storybook links in this document assume the default port.
 Use the Platform toolbar button to switch between web, iOS and Android, and the Viewport button to switch between
 phone, tablet and desktop. Combine both for a device: iOS on a phone viewport behaves like an iPhone.
 
