@@ -59,12 +59,17 @@ type CaddyPrepared = {
 let configLockDepth = 0;
 
 /**
- * Serialize everything that renders the shared Caddy config.
+ * Serialize everything that renders the shared Caddy config, and starting or stopping the shared
+ * container.
  *
  * The config is a full rewrite of the routing table of every active manifest, and the container
  * watches the file, so writing it is what applies it. Without this lock two processes (a dev
  * session starting while an e2e run in another worktree configures its routes) can each render a
  * config from the manifests they saw and the last write silently drops the routes of the other.
+ * Likewise one process could recreate or remove a container another process just started.
+ *
+ * Keep slow work such as building the image outside the lock: other processes take the lock over
+ * after a minute.
  */
 async function withConfigLock<T>(context: CliContext, handler: () => Promise<T>): Promise<T> {
     if (configLockDepth > 0) {
@@ -118,6 +123,7 @@ export class CaddyService extends SharedDockerService<CaddyPrepared> {
         _prepared: CaddyPrepared,
         status: ServiceStatus,
     ): Promise<boolean> {
+        this.recreatedBecauseHttpsPortSilent = false;
         if (!status.running) {
             return false;
         }
@@ -132,19 +138,32 @@ export class CaddyService extends SharedDockerService<CaddyPrepared> {
         if (await CaddyService.httpsPortAnswers(profile.caddyHttpsHostPort)) {
             return true;
         }
-        console.warn(
-            `Caddy is running, but its HTTPS port ${profile.caddyHttpsHostPort} does not answer. Recreating the container.`,
-        );
+        this.recreatedBecauseHttpsPortSilent = true;
         return false;
+    }
+
+    private recreatedBecauseHttpsPortSilent = false;
+
+    override startedMessage(): string {
+        if (this.recreatedBecauseHttpsPortSilent) {
+            return `${this.name} recreated: its HTTPS port did not answer`;
+        }
+        return `${this.name} started`;
     }
 
     /**
      * Holds the config lock while deciding whether to reuse the container and while recreating
      * it. Other worktrees start the same shared container: without the lock, one could recreate a
-     * Caddy another one just started, or two could recreate it at the same time.
+     * Caddy another one just started, or two could recreate it at the same time. The image is
+     * built before taking the lock, because a build can take longer than the lock is held for.
      */
     override async start(context: CliContext, options: void): Promise<ServiceStartResult> {
+        await CaddyService.ensureImage(context);
         return await withConfigLock(context, async () => await super.start(context, options));
+    }
+
+    override async stop(context: CliContext): Promise<string> {
+        return await withConfigLock(context, async () => await super.stop(context));
     }
 
     /**
@@ -158,7 +177,9 @@ export class CaddyService extends SharedDockerService<CaddyPrepared> {
      */
     private static async httpsPortAnswers(port: number): Promise<boolean> {
         const startedAt = await CaddyService.containerStartedAt();
-        const bootingUntil = (startedAt ?? 0) + bootGraceMs;
+        // Capped from now as well: StartedAt comes from the clock of the Docker VM, which can run
+        // ahead of the host.
+        const bootingUntil = Math.min((startedAt ?? 0) + bootGraceMs, Date.now() + bootGraceMs);
 
         for (let attempt = 0; ; attempt += 1) {
             if (await answersHttp(port)) {
@@ -173,11 +194,17 @@ export class CaddyService extends SharedDockerService<CaddyPrepared> {
 
     private static async containerStartedAt(): Promise<number | undefined> {
         const result = await docker.run(
-            ['inspect', '-f', '{{.State.StartedAt}}', CaddyService.container],
+            ['inspect', '-f', '{{json .State.StartedAt}}', CaddyService.container],
             { capture: true, allowFailure: true },
         );
-        const startedAt = Date.parse(result.stdout.trim());
-        return Number.isFinite(startedAt) ? startedAt : undefined;
+        // JSON gives an RFC 3339 time on both Docker and Podman. Podman prints Go's own time
+        // format without it, which Date.parse cannot read.
+        try {
+            const startedAt = Date.parse(JSON.parse(result.stdout.trim()) as string);
+            return Number.isFinite(startedAt) ? startedAt : undefined;
+        } catch {
+            return undefined;
+        }
     }
 
     async getDockerArgs(
@@ -196,9 +223,9 @@ export class CaddyService extends SharedDockerService<CaddyPrepared> {
      * Render the config of every active manifest and apply it to the running container.
      */
     static async reload(context: CliContext): Promise<void> {
+        await CaddyService.ensureImage(context);
         await withConfigLock(context, async () => {
             const config = await CaddyService.writeRuntimeConfig(context);
-            await CaddyService.ensureImage(context);
             await CaddyService.validateConfig(config, context);
             if (await docker.containerIsRunning(CaddyService.container)) {
                 await docker.run(

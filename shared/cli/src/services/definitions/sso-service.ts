@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { buildDomains } from '../../config/build-config.js';
 import { buildPorts } from '../../context/ports.js';
 import {
@@ -197,7 +198,7 @@ function describeFetchError(error: unknown): string {
     if (cause instanceof Error) {
         return `${error.message}: ${(cause as Error & { code?: string }).code ?? cause.message}`;
     }
-    return `${error.message}: ${JSON.stringify(cause)}`;
+    return `${error.message}: ${inspect(cause)}`;
 }
 
 function parseIssuer(body: string): string | undefined {
