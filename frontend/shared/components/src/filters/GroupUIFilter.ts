@@ -229,6 +229,22 @@ export class GroupUIFilterBuilder implements UIFilterBuilder<GroupUIFilter> {
         return filter;
     }
 
+    /**
+     * A builder can wrap its filter in an $and, such as a product group in the cart.
+     * Splitting that $and would leave its parts as unknown filters, so that builder reads it as a whole.
+     */
+    private isAndWrapperOfBuilder(filter: StamhoofdFilter): boolean {
+        for (const builder of this.builders) {
+            if (typeof builder.wrapper !== 'object' || builder.wrapper === null || !('$and' in builder.wrapper)) {
+                continue;
+            }
+            if (unwrapFilterForBuilder(builder, filter).match) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     fromFilter(filter: StamhoofdFilter): UIFilter | null {
         const result = unwrapFilterForBuilder(this, filter);
         if (!result.match) {
@@ -238,7 +254,7 @@ export class GroupUIFilterBuilder implements UIFilterBuilder<GroupUIFilter> {
         }
 
         let mode = GroupUIFilterMode.And;
-        if (typeof filter === 'object' && filter !== null && ('$and' in filter)) {
+        if (typeof filter === 'object' && filter !== null && ('$and' in filter) && !this.isAndWrapperOfBuilder(filter)) {
             filter = filter.$and;
             mode = GroupUIFilterMode.And;
         }
