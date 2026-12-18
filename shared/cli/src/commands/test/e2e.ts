@@ -1,7 +1,6 @@
 import { Flags } from '@oclif/core';
 import { BaseCommand } from '../../base-command.js';
-import { ciFlag } from '../../command-flags.js';
-import { defaultLocalMysqlPort, e2eMysqlPortVariable } from '../../config/test-database-config.js';
+import { ciFlag, mysqlFlag, mysqlTargetFromFlag } from '../../command-flags.js';
 import { testE2e } from '../../runtime/monorepo-runner.js';
 import { RunVerbosity } from '../../runtime/command-runner.js';
 
@@ -18,7 +17,7 @@ export default class TestE2e extends BaseCommand {
         'stam test e2e --extra',
         'stam test e2e --workers 2',
         'stam test e2e --shard 1/4 --workers 2',
-        'stam test e2e --local-db',
+        'stam test e2e --mysql shared',
         'stam test e2e --ui',
     ];
 
@@ -27,7 +26,8 @@ export default class TestE2e extends BaseCommand {
         ci: ciFlag,
         clear: Flags.boolean({
             default: false,
-            description: 'Clear the persistent e2e database before running tests',
+            description:
+                'Clear the persistent e2e databases before running tests (the data volume, or the worker databases of this worktree)',
         }),
         extra: Flags.boolean({
             default: false,
@@ -37,10 +37,7 @@ export default class TestE2e extends BaseCommand {
             char: 'g',
             description: 'Only run tests matching this pattern/tag (passed to playwright --grep)',
         }),
-        'local-db': Flags.boolean({
-            allowNo: true,
-            description: `Connect to the MySQL already running on 127.0.0.1 instead of starting an e2e MySQL container (port ${e2eMysqlPortVariable}, default ${defaultLocalMysqlPort})`,
-        }),
+        mysql: mysqlFlag,
         'skip-build': Flags.boolean({
             default: false,
             description:
@@ -76,7 +73,7 @@ export default class TestE2e extends BaseCommand {
             clear: flags.clear,
             extra: flags.extra,
             grep: flags.grep,
-            localDb: flags['local-db'],
+            mysql: mysqlTargetFromFlag(flags.mysql),
             skipBuild: flags['skip-build'],
             ui: flags.ui,
             workers: flags.workers,

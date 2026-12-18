@@ -16,6 +16,13 @@ import {
 } from './monorepo-runner.js';
 import { isPortListening } from './port-probe.js';
 import { CaddyService } from '../services/definitions/caddy-service.js';
+import { MysqlMode } from '../config/mysql-mode.js';
+import type { MysqlTarget } from '../config/mysql-mode.js';
+import { mysqlServiceFor } from '../services/registry.js';
+import { startSharedServices } from '../services/shared-services.js';
+import { runMysqlStatements } from './mysql-client.js';
+import { mysqlSettingsWarning } from './mysql-settings.js';
+import { warning } from './ux.js';
 
 vi.mock('./command-runner.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('./command-runner.js')>()),
@@ -24,6 +31,23 @@ vi.mock('./command-runner.js', async (importOriginal) => ({
 vi.mock('./port-probe.js', () => ({ isPortListening: vi.fn() }));
 vi.mock('../services/shared-services.js', () => ({ startSharedServices: vi.fn() }));
 vi.mock('../services/definitions/caddy-service.js', () => ({ CaddyService: { reload: vi.fn() } }));
+vi.mock('../services/registry.js', () => ({ mysqlServiceFor: vi.fn() }));
+vi.mock('./mysql-client.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('./mysql-client.js')>()),
+    runMysqlStatements: vi.fn(),
+}));
+vi.mock('./mysql-settings.js', () => ({ mysqlSettingsWarning: vi.fn() }));
+vi.mock('./ux.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('./ux.js')>()),
+    warning: vi.fn(),
+}));
+
+const localMysql: MysqlTarget = {
+    mode: MysqlMode.Local,
+    port: 3310,
+    user: 'tests',
+    password: '',
+};
 
 const context: CliContext = {
     rootDir: '/repo',
@@ -86,7 +110,7 @@ describe('shared build orchestration', () => {
                 clear: false,
                 ui: false,
                 skipBuild: true,
-                localDb: true,
+                mysql: localMysql,
                 workers: 2,
                 shard,
             });
@@ -117,7 +141,7 @@ describe('shared build orchestration', () => {
 
             await testE2e(
                 { ...context, verbose },
-                { ci: false, clear: false, ui: false, skipBuild: true, localDb: true },
+                { ci: false, clear: false, ui: false, skipBuild: true, mysql: localMysql },
             );
 
             expect(run).toHaveBeenCalledWith(
@@ -142,7 +166,7 @@ describe('shared build orchestration', () => {
             await expect(
                 testE2e(
                     { ...context, verbose: false, verbosity },
-                    { ci: false, clear: false, ui: false, skipBuild: true, localDb: true },
+                    { ci: false, clear: false, ui: false, skipBuild: true, mysql: localMysql },
                 ),
             ).rejects.toThrow('[Migration] Running broken.sql\nInvalid SQL');
 
@@ -379,5 +403,148 @@ describe('shared build orchestration', () => {
         expect(watch).toContain(
             "--ignore './packages/*/*/dist/' --ignore './packages/*/*/dist-types/'",
         );
+    });
+});
+
+describe('test databases on a MySQL shared with other worktrees', () => {
+    const databasePackage = unitTestPackages.find((pkg) => pkg.name === 'database')!;
+    const secondary: CliContext = {
+        ...context,
+        instance: { name: 'stamhoofd-feature', prefix: 'feature', primary: false, portOffset: 100 },
+    };
+    const start = vi.fn();
+
+    beforeEach(() => {
+        vi.resetAllMocks();
+        vi.mocked(mysqlServiceFor).mockReturnValue({ start } as never);
+    });
+
+    it('gives the unit tests of a worktree their own databases on the shared container', async () => {
+        await runUnitTests(secondary, {
+            packages: [databasePackage],
+            skipBuild: true,
+            mysql: { mode: MysqlMode.Shared },
+        });
+
+        expect(mysqlServiceFor).toHaveBeenCalledWith({ mode: MysqlMode.Shared });
+        expect(start).toHaveBeenCalled();
+        expect(runMysqlStatements).toHaveBeenCalledExactlyOnceWith(
+            { kind: 'container', container: 'stamhoofd-mysql' },
+            [
+                'CREATE DATABASE IF NOT EXISTS `stamhoofd-tests-stamhoofd-feature` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;',
+            ],
+            expect.anything(),
+        );
+        // Started (which waits until MySQL answers) before the statements run.
+        expect(start.mock.invocationCallOrder[0]).toBeLessThan(
+            vi.mocked(runMysqlStatements).mock.invocationCallOrder[0],
+        );
+        // Only the test run itself: the shared container is not removed afterwards.
+        expect(run).toHaveBeenCalledExactlyOnceWith(
+            'pnpm',
+            expect.arrayContaining(['exec', 'vitest', 'run']),
+            expect.objectContaining({
+                env: expect.objectContaining({
+                    DB_PORT: '3307',
+                    STAMHOOFD_TEST_DB_DATABASE: 'stamhoofd-tests-stamhoofd-feature',
+                    STAMHOOFD_TEST_STATISTICS_DB_DATABASE: 'statistics-tests-stamhoofd-feature',
+                }),
+            }),
+        );
+    });
+
+    it('drops the databases of this worktree on a local MySQL with --clear', async () => {
+        await runUnitTests(context, {
+            packages: [databasePackage],
+            skipBuild: true,
+            clear: true,
+            mysql: localMysql,
+        });
+
+        expect(runMysqlStatements).toHaveBeenCalledExactlyOnceWith(
+            { kind: 'host', port: 3310, user: 'tests', password: '' },
+            [
+                'DROP DATABASE IF EXISTS `stamhoofd-tests`;',
+                'DROP DATABASE IF EXISTS `statistics-tests`;',
+                'CREATE DATABASE IF NOT EXISTS `stamhoofd-tests` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;',
+            ],
+            expect.anything(),
+        );
+        expect(run).toHaveBeenCalledExactlyOnceWith(
+            'pnpm',
+            expect.any(Array),
+            expect.objectContaining({
+                env: expect.objectContaining({
+                    DB_PORT: '3310',
+                    STAMHOOFD_TEST_DB_DATABASE: 'stamhoofd-tests',
+                    STAMHOOFD_TEST_DB_USER: 'tests',
+                    STAMHOOFD_TEST_DB_PASS: '',
+                }),
+            }),
+        );
+    });
+
+    it('runs the e2e tests against the shared container', async () => {
+        await testE2e(secondary, {
+            ci: false,
+            clear: true,
+            ui: false,
+            skipBuild: true,
+            mysql: { mode: MysqlMode.Shared },
+        });
+
+        expect(startSharedServices).toHaveBeenCalledWith(secondary, {
+            mysql: { mode: MysqlMode.Shared },
+        });
+        expect(run).toHaveBeenCalledExactlyOnceWith(
+            'pnpm',
+            expect.any(Array),
+            expect.objectContaining({
+                env: expect.objectContaining({
+                    DB_PORT: '3307',
+                    PLAYWRIGHT_DB_PREFIX: 'stamhoofd-playwright-stamhoofd-feature',
+                    PLAYWRIGHT_CLEAR_DATABASES: 'true',
+                }),
+            }),
+        );
+    });
+
+    it('warns, without failing, when the local MySQL still has binary logging on', async () => {
+        vi.mocked(mysqlSettingsWarning).mockResolvedValue(
+            'The local MySQL on 127.0.0.1:3310: binary logging is on.',
+        );
+
+        await runUnitTests(context, {
+            packages: [databasePackage],
+            skipBuild: true,
+            mysql: localMysql,
+        });
+
+        expect(mysqlSettingsWarning).toHaveBeenCalledWith(localMysql);
+        expect(warning).toHaveBeenCalledWith(
+            'The local MySQL on 127.0.0.1:3310: binary logging is on.',
+        );
+        expect(run).toHaveBeenCalledWith('pnpm', expect.any(Array), expect.anything());
+    });
+
+    it('does not check the settings of the shared container before a test run', async () => {
+        await runUnitTests(secondary, {
+            packages: [databasePackage],
+            skipBuild: true,
+            mysql: { mode: MysqlMode.Shared },
+        });
+
+        expect(mysqlSettingsWarning).not.toHaveBeenCalled();
+    });
+
+    it('stops before building when the local MySQL does not answer', async () => {
+        vi.mocked(isPortListening).mockResolvedValue(false);
+
+        await expect(
+            testE2e(context, { ci: false, clear: false, ui: false, mysql: localMysql }),
+        ).rejects.toThrow('No MySQL is listening on 127.0.0.1:3310');
+
+        expect(run).not.toHaveBeenCalled();
+        expect(startSharedServices).not.toHaveBeenCalled();
     });
 });

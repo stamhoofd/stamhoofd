@@ -52,7 +52,7 @@ describe('SsoStart command', () => {
 
         await command.run();
 
-        expect(startServices).toHaveBeenCalledWith(createContext(), sharedServiceDefinitions);
+        expect(startServices).toHaveBeenCalledWith(createContext(), sharedServiceDefinitions());
         expect(ssoService.start).toHaveBeenCalledWith(createContext(), {
             redirectUris: [redirectUri],
             background: true,

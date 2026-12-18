@@ -3,6 +3,7 @@ import { BaseCommand } from '../../base-command.js';
 import {
     backupExists,
     resolveBackupOption,
+    requireMysqlContainer,
     restoreBackup,
 } from '../../runtime/db-backup-helpers.js';
 import { confirm, warning } from '../../runtime/ux.js';
@@ -20,6 +21,7 @@ export default class DbRestore extends BaseCommand {
 
     async run(): Promise<void> {
         const { flags, context } = await this.parseWithContext(DbRestore);
+        requireMysqlContainer('stam db restore');
         const name = await resolveBackupOption({
             context,
             flag: flags.name,

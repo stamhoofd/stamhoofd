@@ -766,13 +766,14 @@ describe('Database.beginTransaction', () => {
 describe('Database query errors', () => {
     test('A failing query has the stack of the code that ran it', async () => {
         async function selectFromMissingTable() {
-            await Database.select('SELECT * FROM missingTableForStackTest');
+            // Lowercase: a MySQL on macOS (lower_case_table_names=2) reports the name in lowercase.
+            await Database.select('SELECT * FROM missing_table_for_stack_test');
         }
 
         const error = await selectFromMissingTable().catch((e: unknown) => e);
 
         expect(error).toBeInstanceOf(Error);
-        expect((error as Error).message).toContain('missingTableForStackTest');
+        expect((error as Error).message).toContain('missing_table_for_stack_test');
         expect((error as Error).stack).toContain('selectFromMissingTable');
     });
 });

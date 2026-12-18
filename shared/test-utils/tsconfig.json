@@ -7,6 +7,9 @@
     "references": [
         {
             "path": "./tsconfig.types.json"
+        },
+        {
+            "path": "./tsconfig.test.json"
         }
     ]
 }

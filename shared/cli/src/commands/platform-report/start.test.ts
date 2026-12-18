@@ -27,10 +27,11 @@ vi.mock('../../services/definitions/caddy-service.js', () => ({
 }));
 
 vi.mock('../../services/registry.js', () => ({
-    sharedServiceDefinitions: [],
+    sharedServiceDefinitions: () => [],
 }));
 
 vi.mock('../../services/definitions/metabase-service.js', () => ({
+    assertMetabaseSupported: vi.fn(),
     metabaseService: {
         start: vi.fn(async () => ({ message: 'Metabase started' })),
         provision: vi.fn(),

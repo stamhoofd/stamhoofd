@@ -16,6 +16,11 @@ vi.mock('../../runtime/command-runner.js', async (importOriginal) => ({
     run: vi.fn(),
 }));
 
+// The context points at a /repo that does not exist; starting MySQL takes a lock file there.
+vi.mock('../../runtime/file-lock.js', () => ({
+    withFileLock: async (_path: string, handler: () => Promise<unknown>) => await handler(),
+}));
+
 describe('database management commands', () => {
     let mysqlRunning: boolean;
     let databases: string[];
@@ -86,7 +91,7 @@ describe('database management commands', () => {
                 'stamhoofd-mysql',
                 'sh',
                 '-c',
-                "mysqldump -h'127.0.0.1' -u'root' -p'root' --single-transaction --routines --triggers --events 'source-db' | mysql -h'127.0.0.1' -u'root' -p'root' 'target-db'",
+                "set -o pipefail; 'mysqldump' '-h127.0.0.1' '-uroot' '-proot' '--single-transaction' '--routines' '--triggers' '--events' 'source-db' | 'mysql' '-h127.0.0.1' '-uroot' '-proot' 'target-db'",
             ],
             expect.anything(),
         );

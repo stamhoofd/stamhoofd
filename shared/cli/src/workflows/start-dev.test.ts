@@ -61,6 +61,7 @@ vi.mock('../services/stripe.js', () => ({
 
 vi.mock('../runtime/ux.js', () => ({
     openUrl: vi.fn(),
+    warning: vi.fn(),
 }));
 
 const context = {

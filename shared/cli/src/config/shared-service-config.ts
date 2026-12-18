@@ -63,27 +63,56 @@ export const defaultInnodbBufferPoolInstances = '4';
 export const defaultMysqlSortBufferSize = '2M';
 
 /**
- * Build the MySQL server arguments passed to the Docker container.
- *
- * The InnoDB buffer pool and sort buffer sizes can be tuned through the
- * STAMHOOFD_MYSQL_INNODB_BUFFER_POOL_SIZE and STAMHOOFD_MYSQL_SORT_BUFFER_SIZE
- * environment variables (e.g. "512M", "1G"), falling back to safe defaults.
+ * A MySQL server option, named as in an option file (`my.cnf`). Without a value it is a flag.
  */
-export function mysqlServerArgs(): string[] {
-    const innodbBufferPoolSize =
-        process.env.STAMHOOFD_MYSQL_INNODB_BUFFER_POOL_SIZE ?? defaultMysqlInnodbBufferPoolSize;
-    const bufferPoolInstances =
-        process.env.STAMHOOFD_MYSQL_INNODB_BUFFER_POOL_INSTANCES ??
-        defaultInnodbBufferPoolInstances;
-    const sortBufferSize =
-        process.env.STAMHOOFD_MYSQL_SORT_BUFFER_SIZE ?? defaultMysqlSortBufferSize;
+export type MysqlServerOption = { name: string; value?: string };
 
+/**
+ * The server settings of every MySQL that holds Stamhoofd development or test data: the MySQL
+ * containers and, after `stam setup mysql`, a local MySQL. The data is rebuildable, so transactions
+ * and redo stay, but commits are not synced to disk one by one and there is no binary log. A host
+ * crash can lose the last writes.
+ *
+ * The buffer sizes can be tuned with STAMHOOFD_MYSQL_INNODB_BUFFER_POOL_SIZE,
+ * STAMHOOFD_MYSQL_INNODB_BUFFER_POOL_INSTANCES and STAMHOOFD_MYSQL_SORT_BUFFER_SIZE (e.g. "512M").
+ */
+export function mysqlServerOptions(env: NodeJS.ProcessEnv = process.env): MysqlServerOption[] {
+    return [
+        {
+            name: 'innodb_buffer_pool_size',
+            value: env.STAMHOOFD_MYSQL_INNODB_BUFFER_POOL_SIZE ?? defaultMysqlInnodbBufferPoolSize,
+        },
+        {
+            name: 'innodb_buffer_pool_instances',
+            value:
+                env.STAMHOOFD_MYSQL_INNODB_BUFFER_POOL_INSTANCES ??
+                defaultInnodbBufferPoolInstances,
+        },
+        {
+            name: 'sort_buffer_size',
+            value: env.STAMHOOFD_MYSQL_SORT_BUFFER_SIZE ?? defaultMysqlSortBufferSize,
+        },
+        { name: 'innodb_flush_log_at_trx_commit', value: '2' },
+        { name: 'skip-log-bin' },
+    ];
+}
+
+/** The MySQL server arguments of the MySQL containers. */
+export function mysqlServerArgs(env: NodeJS.ProcessEnv = process.env): string[] {
     return [
         '--mysql-native-password=ON',
-        `--innodb-buffer-pool-size=${innodbBufferPoolSize}`,
-        `--innodb-buffer-pool-instances=${bufferPoolInstances}`,
-        `--sort-buffer-size=${sortBufferSize}`,
+        ...mysqlServerOptions(env).map(({ name, value }) => {
+            const option = `--${name.replaceAll('_', '-')}`;
+            return value === undefined ? option : `${option}=${value}`;
+        }),
     ];
+}
+
+/** The same settings as lines for the `[mysqld]` section of an option file. */
+export function mysqlOptionFileLines(env: NodeJS.ProcessEnv = process.env): string[] {
+    return mysqlServerOptions(env).map(({ name, value }) =>
+        value === undefined ? name : `${name} = ${value}`,
+    );
 }
 
 export const mysqlInternalPort = 3306;
