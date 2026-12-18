@@ -1,4 +1,4 @@
-import STSelectableListItem from '#layout/STSelectableListItem.vue';
+import STTableRow from '#layout/STTableRow.vue';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -262,7 +262,7 @@ test.each([true, false])('clears the retained row only when unmounting an open m
         contextual.value = false;
     });
     const screen = render(() => h('div', [
-        h(STSelectableListItem, {
+        h(STTableRow, {
             label: 'Acties',
             selectionLabel: 'Selecteer Sofie',
             selected: false,

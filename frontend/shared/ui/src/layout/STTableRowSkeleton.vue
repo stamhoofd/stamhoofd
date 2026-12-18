@@ -1,15 +1,15 @@
 <template>
-    <STListItem aria-hidden="true">
-        <div class="st-list-item-skeleton">
+    <STTableRow aria-hidden="true">
+        <div class="st-table-row-skeleton">
             <span class="style-placeholder-skeleton heading" />
             <span class="style-placeholder-skeleton value" />
             <span v-for="line in details" :key="line" class="style-placeholder-skeleton detail" />
         </div>
-    </STListItem>
+    </STTableRow>
 </template>
 
 <script setup lang="ts">
-import STListItem from './STListItem.vue';
+import STTableRow from './STTableRow.vue';
 
 withDefaults(defineProps<{
     /** Estimated number of detail lines below the heading. */
@@ -18,7 +18,7 @@ withDefaults(defineProps<{
 </script>
 
 <style scoped lang="scss">
-.st-list-item-skeleton {
+.st-table-row-skeleton {
     display: grid;
     grid-template-columns: minmax(0, 1fr) min(25%, 64px);
     gap: 10px 12px;

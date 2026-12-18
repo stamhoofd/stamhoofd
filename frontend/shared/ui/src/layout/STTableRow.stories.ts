@@ -1,16 +1,17 @@
 import STButton from '#actions/STButton.vue';
 import STSearchBar from '#inputs/STSearchBar.vue';
 import STContextMenu from '#overlays/STContextMenu.vue';
-import STListItemDetail from '#typography/STListItemDetail.vue';
+import STSecondaryText from '#typography/STSecondaryText.vue';
 import STTag from '#typography/STTag.vue';
 import STTitle from '#typography/STTitle.vue';
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { expect, fireEvent, userEvent, within } from 'storybook/test';
 import { computed, ref } from 'vue';
-import STGroupHeader from './STGroupHeader.vue';
-import STListItemSummary from './STListItemSummary.vue';
-import './STSelectableListItem.stories.scss';
-import STSelectableListItem from './STSelectableListItem.vue';
+import STTableGroupHeader from './STTableGroupHeader.vue';
+import STTableRowFooter from './STTableRowFooter.vue';
+import STTableRowTitle from './STTableRowTitle.vue';
+import './STTableRow.stories.scss';
+import STTableRow from './STTableRow.vue';
 import STView from './STView.vue';
 
 const rows = [
@@ -37,12 +38,12 @@ const selectionActions = [
 ];
 
 const meta = {
-    title: 'Layout/STSelectableListItem',
+    title: 'Layout/STTableRow',
     parameters: { layout: 'fullscreen' },
     args: { grouped: true, initialSelection: false },
     argTypes: { initialSelection: { control: false } },
     render: args => ({
-        components: { STView, STTitle, STButton, STSearchBar, STGroupHeader, STSelectableListItem, STListItemSummary, STListItemDetail, STTag, STContextMenu },
+        components: { STView, STTitle, STButton, STSearchBar, STTableGroupHeader, STTableRow, STTableRowTitle, STTableRowFooter, STSecondaryText, STTag, STContextMenu },
         setup() {
             const groups = [
                 { label: 'Nieuw', icon: 'new', variant: 'primary', rows: rows.slice(0, 3) },
@@ -102,29 +103,29 @@ const meta = {
                 </template>
                 <STSearchBar v-model="query" />
                 <section v-for="group in sections" :key="group.label" class="selection-example">
-                    <STGroupHeader v-if="args.grouped"
+                    <STTableGroupHeader v-if="args.grouped"
                         v-model:expanded="expanded[group.index]" :label="group.label" :icon="group.icon" :variant="group.variant"
                         :count="group.rows.length" />
                     <template v-if="!args.grouped || expanded[group.index]">
-                        <STSelectableListItem v-for="row in group.rows" :key="row.number"
+                        <STTableRow v-for="row in group.rows" :key="row.number"
                             :label="'Acties voor ' + row.name" :selection-label="'Selecteer ' + row.name"
                             :tooltip="row.name + ' ' + row.number + ' · ' + row.method" :selected="selected.has(row)" :contextual="context === row.number"
                             @update:selected="toggle(row)" @range="toggle(row, true)"
                             @click="$event.shiftKey ? toggle(row, true) : (context = row.number, $refs.rowMenu.open($event))"
                             @contextmenu.prevent="context = row.number; $refs.rowMenu.open($event)">
-                            <STListItemSummary :title="row.name" :suffix="row.number" :value="row.total">
+                            <STTableRowTitle :title="row.name" :suffix="row.number" :value="row.total">
                                 <template v-if="row.warning" #right>
-                                    <STListItemDetail icon="warning" variant="warning" :label="row.warning" />
+                                    <STSecondaryText icon="warning" variant="warning" :label="row.warning" />
                                 </template>
-                                <STListItemDetail :label="row.lines" />
-                                <STListItemDetail v-if="row.note" icon="feedback-line" :label="row.note" />
-                                <template #footer>
-                                    <STTag v-if="!args.grouped" :icon="row.status.icon" :variant="row.status.variant" :label="row.status.label" />
-                                    <STTag icon="date-time" :label="row.late ? 'za 14 dec, 19:30 – 20:00' : 'za 14 dec, 18:00 – 18:30'" />
-                                    <STTag icon="location" :label="row.method" />
-                                </template>
-                            </STListItemSummary>
-                        </STSelectableListItem>
+                            </STTableRowTitle>
+                            <STSecondaryText :label="row.lines" />
+                            <STSecondaryText v-if="row.note" icon="feedback-line" :label="row.note" />
+                            <STTableRowFooter>
+                                <STTag v-if="!args.grouped" :icon="row.status.icon" :variant="row.status.variant" :label="row.status.label" />
+                                <STTag icon="date-time" :label="row.late ? 'za 14 dec, 19:30 – 20:00' : 'za 14 dec, 18:00 – 18:30'" />
+                                <STTag icon="location" :label="row.method" />
+                            </STTableRowFooter>
+                        </STTableRow>
                     </template>
                 </section>
                 <STContextMenu ref="selection" label="Selectie" :actions="selectionActions" @select="select" />

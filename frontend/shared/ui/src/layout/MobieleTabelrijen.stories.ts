@@ -3,14 +3,15 @@ import { expect, within } from 'storybook/test';
 import { computed, ref } from 'vue';
 import STFilterButton from '#actions/STFilterButton.vue';
 import STSearchBar from '#inputs/STSearchBar.vue';
-import STListItemDetail from '#typography/STListItemDetail.vue';
+import STSecondaryText from '#typography/STSecondaryText.vue';
 import STTag from '#typography/STTag.vue';
 import STTitle from '#typography/STTitle.vue';
-import STGroupHeader from './STGroupHeader.vue';
+import STTableGroupHeader from './STTableGroupHeader.vue';
 import STList from './STList.vue';
-import STListItem from './STListItem.vue';
-import STListItemColumns from './STListItemColumns.vue';
-import STListItemSummary from './STListItemSummary.vue';
+import STTableRow from './STTableRow.vue';
+import STTableRowAutoColumns from './STTableRowAutoColumns.vue';
+import STTableRowFooter from './STTableRowFooter.vue';
+import STTableRowTitle from './STTableRowTitle.vue';
 import STView from './STView.vue';
 
 const members = [
@@ -53,7 +54,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Automatisch: Story = {
     render: () => ({
-        components: { STView, STTitle, STSearchBar, STFilterButton, STList, STListItem, STListItemColumns },
+        components: { STView, STTitle, STSearchBar, STFilterButton, STList, STTableRow, STTableRowAutoColumns },
         setup() {
             const query = ref('');
             const outstanding = ref(false);
@@ -67,9 +68,9 @@ export const Automatisch: Story = {
                     <STFilterButton :active="outstanding" :aria-pressed="outstanding" title="Alleen openstaand saldo" @click="outstanding = !outstanding" />
                 </STSearchBar>
                 <STList style="--st-list-padding-top: 15px; --st-list-padding-bottom: calc(17px - var(--border-width-thin, 1px))">
-                    <STListItem v-for="row in rows" :key="row[0]">
-                        <STListItemColumns :columns="row" />
-                    </STListItem>
+                    <STTableRow v-for="row in rows" :key="row[0]">
+                        <STTableRowAutoColumns :columns="row" />
+                    </STTableRow>
                 </STList>
             </STView>`,
     }),
@@ -87,7 +88,7 @@ export const Automatisch: Story = {
 
 export const EigenRij: Story = {
     render: () => ({
-        components: { STView, STTitle, STSearchBar, STFilterButton, STGroupHeader, STList, STListItem, STListItemSummary, STListItemDetail, STTag },
+        components: { STView, STTitle, STSearchBar, STFilterButton, STTableGroupHeader, STList, STTableRow, STTableRowTitle, STTableRowFooter, STSecondaryText, STTag },
         setup() {
             const query = ref('');
             const outstanding = ref(false);
@@ -100,18 +101,18 @@ export const EigenRij: Story = {
                 <STSearchBar v-model="query">
                     <STFilterButton :active="outstanding" :aria-pressed="outstanding" title="Alleen onbetaalde bestellingen" @click="outstanding = !outstanding" />
                 </STSearchBar>
-                <STGroupHeader v-if="rows.length" v-model:expanded="expanded" style="margin-top: 10px" label="Nieuw" icon="new" variant="primary" :count="rows.length" />
+                <STTableGroupHeader v-if="rows.length" v-model:expanded="expanded" style="margin-top: 10px" label="Nieuw" icon="new" variant="primary" :count="rows.length" />
                 <STList v-if="expanded">
-                    <STListItem v-for="row in rows" :key="row.number">
-                        <STListItemSummary :title="row.name" :suffix="row.number" :value="row.total">
+                    <STTableRow v-for="row in rows" :key="row.number">
+                        <STTableRowTitle :title="row.name" :suffix="row.number" :value="row.total">
                             <template v-if="row.warning" #right>
-                                <STListItemDetail icon="warning" variant="warning" :label="row.warning" />
+                                <STSecondaryText icon="warning" variant="warning" :label="row.warning" />
                             </template>
-                            <STListItemDetail :label="row.lines" />
-                            <STListItemDetail v-if="row.note" icon="feedback-line" :label="row.note" />
-                            <template #footer><STTag icon="date-time" :label="row.time" /></template>
-                        </STListItemSummary>
-                    </STListItem>
+                        </STTableRowTitle>
+                        <STSecondaryText :label="row.lines" />
+                        <STSecondaryText v-if="row.note" icon="feedback-line" :label="row.note" />
+                        <STTableRowFooter><STTag icon="date-time" :label="row.time" /></STTableRowFooter>
+                    </STTableRow>
                 </STList>
             </STView>`,
     }),

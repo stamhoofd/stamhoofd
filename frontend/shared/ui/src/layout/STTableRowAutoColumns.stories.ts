@@ -1,18 +1,18 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import STListItem from './STListItem.vue';
-import STListItemColumns from './STListItemColumns.vue';
+import STTableRow from './STTableRow.vue';
+import STTableRowAutoColumns from './STTableRowAutoColumns.vue';
 
 const meta = {
-    title: 'Layout/STListItemColumns',
-    component: STListItemColumns,
+    title: 'Layout/STTableRowAutoColumns',
+    component: STTableRowAutoColumns,
     tags: ['autodocs'],
     args: { columns: ['Lotte Peeters', 'Kapoenen', '8 jaar', '€ 0,00'] },
     render: args => ({
-        components: { STListItem, STListItemColumns },
+        components: { STTableRow, STTableRowAutoColumns },
         setup: () => ({ args }),
-        template: '<STListItem><STListItemColumns v-bind="args" /></STListItem>',
+        template: '<STTableRow><STTableRowAutoColumns v-bind="args" /></STTableRow>',
     }),
-} satisfies Meta<typeof STListItemColumns>;
+} satisfies Meta<typeof STTableRowAutoColumns>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;

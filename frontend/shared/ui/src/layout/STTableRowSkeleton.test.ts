@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
-import STListItemSkeleton from './STListItemSkeleton.vue';
+import STTableRowSkeleton from './STTableRowSkeleton.vue';
 
 test('keeps the placeholder out of the accessibility tree and tab order', () => {
-    const { container } = render(STListItemSkeleton);
+    const { container } = render(STTableRowSkeleton);
     const row = container.querySelector('article')!;
     expect(row.getAttribute('aria-hidden')).toBe('true');
     expect(row.querySelector('button, input, [tabindex]')).toBeNull();
@@ -11,7 +11,7 @@ test('keeps the placeholder out of the accessibility tree and tab order', () => 
 });
 
 test('reserves space for extra details without overflowing a narrow list', async () => {
-    const { container, rerender } = render(STListItemSkeleton, { props: { details: 0 } });
+    const { container, rerender } = render(STTableRowSkeleton, { props: { details: 0 } });
     container.style.width = '280px';
     const row = container.querySelector('article')!;
     const compact = row.clientHeight;

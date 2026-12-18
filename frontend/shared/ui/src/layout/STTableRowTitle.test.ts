@@ -1,19 +1,18 @@
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
-import STTag from '#typography/STTag.vue';
-import STListItemSummary from './STListItemSummary.vue';
+import STTableRowTitle from './STTableRowTitle.vue';
 
 test('omits empty metadata and values', () => {
-    const { container } = render(STListItemSummary, { props: { title: 'Activiteit' } });
+    const { container } = render(STTableRowTitle, { props: { title: 'Activiteit' } });
     expect(container.textContent).toBe('Activiteit');
-    expect(container.querySelector('.footer, .value, .suffix')).toBeNull();
+    expect(container.querySelector('.value, .suffix')).toBeNull();
 });
 
-test('keeps context next to the value and metadata after the details', () => {
-    const { container } = render(STListItemSummary, {
+test('keeps context next to the value', () => {
+    const { container } = render(STTableRowTitle, {
         props: { title: 'Activiteit', suffix: '#12', value: '12/20' },
-        slots: { right: () => h('span', { class: 'context' }, 'Open'), default: 'Zaterdag', footer: 'Gent' },
+        slots: { right: () => h('span', { class: 'context' }, 'Open') },
     });
     container.style.width = '360px';
     const title = container.querySelector('.title strong')!;
@@ -29,27 +28,12 @@ test('keeps context next to the value and metadata after the details', () => {
     expect(value.right).toBeCloseTo(container.getBoundingClientRect().right);
 
     expect(container.querySelector('.title')?.getAttribute('title')).toBe('Activiteit #12');
-    expect(container.textContent?.replace(/\s/g, '')).toBe('Activiteit#12Open12/20ZaterdagGent');
-});
-
-test('wraps metadata onto another line when the tags do not fit together', () => {
-    const { container } = render(STListItemSummary, {
-        props: { title: 'Activiteit' },
-        slots: {
-            footer: () => [
-                h(STTag, { icon: 'location', label: 'Ontmoetingscentrum' }),
-                h(STTag, { icon: 'date-time', label: 'Zaterdag 14 december' }),
-            ],
-        },
-    });
-    container.style.width = '200px';
-    const [first, second] = container.querySelectorAll('.st-tag');
-    expect(second!.getBoundingClientRect().top).toBeGreaterThanOrEqual(first!.getBoundingClientRect().bottom);
+    expect(container.textContent?.replace(/\s/g, '')).toBe('Activiteit#12Open12/20');
 });
 
 test('truncates a long title inside its own box and keeps the full value visible', () => {
     const props = { title: 'Kookatelier voor kinderen en hun grootouders', suffix: 'Groep B', value: '€ 134,00' };
-    const { container } = render(STListItemSummary, { props });
+    const { container } = render(STTableRowTitle, { props });
     container.style.width = '240px';
     const title = container.querySelector('.title')!;
     const value = container.querySelector('.value')!;

@@ -1,7 +1,7 @@
 <template>
     <component
         :is="expanded === null ? 'h2' : 'button'"
-        class="st-group-header"
+        class="st-table-group-header"
         :type="expanded === null ? undefined : 'button'"
         :aria-expanded="expanded"
         :data-variant="variant"
@@ -46,7 +46,7 @@ function toggle() {
 <style scoped lang="scss">
 @use '@stamhoofd/scss/base/variables' as *;
 
-.st-group-header {
+.st-table-group-header {
     display: flex;
     align-items: center;
     box-sizing: border-box;

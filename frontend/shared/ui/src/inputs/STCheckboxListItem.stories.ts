@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
 import STList from '../layout/STList.vue';
-import STListItemDetail from '../typography/STListItemDetail.vue';
+import STSecondaryText from '../typography/STSecondaryText.vue';
 import { conditionsPlaceholder, defaultPillsPlaceholder } from '../../tests/conditionPlaceholders.ts';
 import STCheckboxListItem from './STCheckboxListItem.vue';
 
@@ -54,12 +54,12 @@ export const WithoutDescription: Story = {
 export const WithRight: Story = {
     args: { modelValue: true, title: 'Leiding', description: 'Krijgt een melding bij elke nieuwe inschrijving.' },
     render: args => ({
-        components: { STList, STCheckboxListItem, STListItemDetail },
+        components: { STList, STCheckboxListItem, STSecondaryText },
         setup: () => ({ args, checked: ref(args.modelValue) }),
         template: `
             <STList>
                 <STCheckboxListItem v-bind="args" v-model="checked">
-                    <template #right><STListItemDetail label="12 leden" /></template>
+                    <template #right><STSecondaryText label="12 leden" /></template>
                     ${conditionsPlaceholder}
                 </STCheckboxListItem>
             </STList>`,

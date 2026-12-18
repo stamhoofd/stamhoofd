@@ -1,19 +1,19 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import STListItemSkeleton from './STListItemSkeleton.vue';
+import STTableRowSkeleton from './STTableRowSkeleton.vue';
 
 const meta = {
-    title: 'Layout/STListItemSkeleton',
-    component: STListItemSkeleton,
+    title: 'Layout/STTableRowSkeleton',
+    component: STTableRowSkeleton,
     tags: ['autodocs'],
     argTypes: { details: { control: 'radio', options: [0, 1, 2] } },
     parameters: {
         docs: {
             description: {
-                component: 'Vervangt een volledige STListItem tijdens het laden. Geef de lijst aria-busy en kies met details hoeveel tekstregels je onder de titel verwacht. Zie Laden en scrollen voor een volledige lijst.',
+                component: 'Vervangt een volledige STTableRow tijdens het laden. Geef de lijst aria-busy en kies met details hoeveel tekstregels je onder de titel verwacht. Zie Laden en scrollen voor een volledige lijst.',
             },
         },
     },
-} satisfies Meta<typeof STListItemSkeleton>;
+} satisfies Meta<typeof STTableRowSkeleton>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;

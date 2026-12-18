@@ -9,11 +9,12 @@ import STDropdown from '#inputs/STDropdown.vue';
 import STSearchBar from '#inputs/STSearchBar.vue';
 import STSegmentedControl from '#inputs/STSegmentedControl.vue';
 import STView from '#layout/STView.vue';
-import STGroupHeader from '#layout/STGroupHeader.vue';
+import STTableGroupHeader from '#layout/STTableGroupHeader.vue';
 import STList from '#layout/STList.vue';
-import STListItem from '#layout/STListItem.vue';
-import STListItemSummary from '#layout/STListItemSummary.vue';
-import STListItemDetail from '#typography/STListItemDetail.vue';
+import STTableRow from '#layout/STTableRow.vue';
+import STTableRowFooter from '#layout/STTableRowFooter.vue';
+import STTableRowTitle from '#layout/STTableRowTitle.vue';
+import STSecondaryText from '#typography/STSecondaryText.vue';
 import STTag from '#typography/STTag.vue';
 import STTitle from '#typography/STTitle.vue';
 import STSheet from './STSheet.vue';
@@ -82,7 +83,7 @@ const meta = {
     argTypes: { grouped: { control: false }, columnsSelected: { control: false } },
     args: { grouped: false, columnsOnly: false, columnsSelected: false },
     render: (args: Example) => ({
-        components: { STView, STSheet, STFilterButton, STSearchBar, WeergaveDropdown, STSegmentedControl, STList, STListItem, STCheckbox, STCheckboxListItem, STTitle, STListItemSummary, STListItemDetail, STTag, STGroupHeader },
+        components: { STView, STSheet, STFilterButton, STSearchBar, WeergaveDropdown, STSegmentedControl, STList, STTableRow, STCheckbox, STCheckboxListItem, STTitle, STTableRowTitle, STTableRowFooter, STSecondaryText, STTag, STTableGroupHeader },
         setup() {
             const phone = useIsPhone();
             const anchor = ref<HTMLElement>();
@@ -134,24 +135,24 @@ const meta = {
                     </div>
                 </STSearchBar>
                 <template v-for="section in groups" :key="section.name">
-                    <STGroupHeader v-if="grouped" :label="section.name" :count="section.rows.length"
+                    <STTableGroupHeader v-if="grouped" :label="section.name" :count="section.rows.length"
                         v-bind="group === 'Status' ? statusStyles[section.name] : {}" />
                     <STList v-if="list">
-                        <STListItem v-for="row in section.rows" :key="row['#']">
+                        <STTableRow v-for="row in section.rows" :key="row['#']">
                             <template v-if="!phone" #left><STCheckbox v-model="selected[row['#']]" :aria-label="row.Naam" /></template>
-                            <STListItemSummary :title="row.Naam" :suffix="'#' + row['#']" :value="current.visible.Totaal ? row.Totaal : ''">
+                            <STTableRowTitle :title="row.Naam" :suffix="'#' + row['#']" :value="current.visible.Totaal ? row.Totaal : ''">
                                 <template v-if="current.visible['Te betalen'] && row['Te betalen']" #right>
-                                    <STListItemDetail icon="warning" variant="warning" :label="row['Te betalen']" />
+                                    <STSecondaryText icon="warning" variant="warning" :label="row['Te betalen']" />
                                 </template>
-                                <STListItemDetail v-if="current.visible.Artikels" :label="row.Artikels" />
-                                <STListItemDetail v-if="current.visible.Opmerking && row.Opmerking" :label="row.Opmerking" />
-                                <template v-if="tagFields.some(field => current.visible[field])" #footer>
-                                    <template v-for="field in tagFields" :key="field">
-                                        <STTag v-if="current.visible[field]" v-bind="field === 'Status' ? statusStyles[row.Status] : { icon: icons[field] }" :label="row[field]" />
-                                    </template>
+                            </STTableRowTitle>
+                            <STSecondaryText v-if="current.visible.Artikels" :label="row.Artikels" />
+                            <STSecondaryText v-if="current.visible.Opmerking && row.Opmerking" :label="row.Opmerking" />
+                            <STTableRowFooter v-if="tagFields.some(field => current.visible[field])">
+                                <template v-for="field in tagFields" :key="field">
+                                    <STTag v-if="current.visible[field]" v-bind="field === 'Status' ? statusStyles[row.Status] : { icon: icons[field] }" :label="row[field]" />
                                 </template>
-                            </STListItemSummary>
-                        </STListItem>
+                            </STTableRowFooter>
+                        </STTableRow>
                     </STList>
                     <div v-else style="overflow: auto">
                         <table style="width: 100%; text-align: left; border-collapse: separate; border-spacing: 12px 20px; font-size: 14px">

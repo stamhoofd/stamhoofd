@@ -1,5 +1,5 @@
 <template>
-    <div v-if="columns.length" class="st-list-item-columns">
+    <div v-if="columns.length" class="st-table-row-auto-columns">
         <div v-for="(value, index) in columns" :key="index" :title="value">
             {{ value }}
         </div>
@@ -16,7 +16,7 @@ defineProps<{
 <style scoped lang="scss">
 @use '@stamhoofd/scss/base/variables' as *;
 
-.st-list-item-columns {
+.st-table-row-auto-columns {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 6px;
