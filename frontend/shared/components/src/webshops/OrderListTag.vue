@@ -21,7 +21,7 @@ const style = computed(() => {
         return orderStatusGroup.getStyle(props.order.status);
     }
     if (props.column.id === 'openBalance') {
-        return { icon: props.column.getValue(props.order) > 0 ? props.column.icon : undefined, color: 'warning' as const };
+        return { icon: props.order.openBalance > 0 ? props.column.icon : undefined, color: 'warning' as const };
     }
     return { icon: props.column.icon, color: undefined };
 });
