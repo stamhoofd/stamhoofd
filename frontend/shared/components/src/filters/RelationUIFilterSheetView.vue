@@ -1,7 +1,7 @@
 <template>
     <STMenu :title="title" :loading="loading" @reach-end="infiniteObjectFetcher.setReachedEnd($event)">
         <template v-if="searchEnabled || errorBox" #prefix>
-            <STMenuSearch v-if="searchEnabled" v-model="query" />
+            <STMenuSearch v-if="searchEnabled" v-model="query" server-search />
             <STErrorsDefault v-if="errorBox" :error-box="errorBox" />
         </template>
         <STMenuItem

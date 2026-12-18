@@ -44,7 +44,7 @@
 </template>
 
 <script setup lang="ts">
-import { useCanPop, usePop } from '@stamhoofd/browser-navigation';
+import { useCanPop, useFocused, usePop } from '@stamhoofd/browser-navigation';
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
 import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, shallowRef, useId, useSlots, useTemplateRef, watch } from 'vue';
 import STButton from '../actions/STButton.vue';
@@ -58,7 +58,7 @@ const props = defineProps<{
     title?: string;
     /** Icon before the title when there is no view to go back to. */
     icon?: string;
-    /** Hides the back arrow, also when there is a view to go back to. */
+    /** Hides the back arrow, also when there is a view to go back to. Escape then closes the sheet around the menu, and Backspace never goes back. */
     disablePop?: boolean;
     /** Text of the primary button below the list. Without it, the menu has no button. */
     submitLabel?: string;
@@ -90,6 +90,8 @@ const loadingText = $t('%v1');
 const canPop = useCanPop();
 const pop = usePop();
 const showBack = computed(() => canPop.value && !props.disablePop);
+// False while something covers the menu, such as the calendar of a date field: Escape closes that first
+const isFocused = useFocused();
 
 const titleId = useId();
 const listId = useId();
@@ -253,13 +255,18 @@ function selectChosen() {
             move(item);
         }
     }).catch(console.error);
+    chosen = null;
 }
+
+// Backspace that is still held down after going back to this menu would delete its search query
+let ignoreHeldBackspace = false;
 
 onMounted(() => {
     keepSelectionValid();
     focusListWithoutField();
 });
 onActivated(() => {
+    ignoreHeldBackspace = true;
     focusListWithoutField();
     selectChosen();
 });
@@ -278,7 +285,8 @@ function isFromMenu(target: EventTarget | null) {
  * selected item has no checkbox or checkmark, or when an item continues with a space after the query, like "Jong Givers".
  */
 function spaceIsText(active: MenuItemRegistration, available: MenuItemRegistration[], query: string) {
-    if (!active.checkable()) {
+    // The server can match other words or another order, so the loaded items say nothing about the next word
+    if (!active.checkable() || search.value?.serverSearch()) {
         return true;
     }
     const text = (query + ' ').toLocaleLowerCase();
@@ -300,7 +308,7 @@ function isPrintable(event: KeyboardEvent) {
 
 /** Escape anywhere in the menu, and Backspace when there is no text to delete, go back to the previous view. */
 function goesBack(event: KeyboardEvent) {
-    if (!showBack.value) {
+    if (!showBack.value || !isFocused.value) {
         // Without a view to go back to, Escape closes the sheet or popup around the menu
         return false;
     }
@@ -313,6 +321,14 @@ function goesBack(event: KeyboardEvent) {
 function onKeydown(event: KeyboardEvent) {
     if (event.isComposing || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) {
         return;
+    }
+
+    if (event.key === 'Backspace' && event.repeat && ignoreHeldBackspace) {
+        event.preventDefault();
+        return;
+    }
+    if (!event.repeat) {
+        ignoreHeldBackspace = false;
     }
 
     if (goesBack(event)) {
@@ -331,7 +347,7 @@ function onKeydown(event: KeyboardEvent) {
 
     // Typing while an operator is selected continues in the field above the list
     if (event.target === listElement.value && field.value && (isPrintable(event) || event.key === 'Backspace')) {
-        select(null);
+        // The browser types the key in the field that has the focus after this keydown
         field.value.focus();
         return;
     }

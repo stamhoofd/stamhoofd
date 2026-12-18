@@ -43,9 +43,11 @@ function focus() {
     element.value?.querySelector<HTMLElement>('input, textarea, [contenteditable]')?.focus({ preventScroll: true });
 }
 
-// A custom input, such as a date, can have several inputs
+// A custom input, such as a date, can have several inputs. Checkboxes have no text to delete.
 function isEmpty() {
-    return [...element.value?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea') ?? []].every(input => input.value === '');
+    const inputs = [...element.value?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type=checkbox]):not([type=radio]), textarea') ?? []];
+    const editables = [...element.value?.querySelectorAll('[contenteditable]:not([contenteditable=false])') ?? []];
+    return inputs.every(input => input.value === '') && editables.every(editable => !editable.textContent);
 }
 
 let unregister: ((hadFocus: boolean) => void) | null = null;

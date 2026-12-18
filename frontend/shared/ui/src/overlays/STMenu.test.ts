@@ -1,6 +1,7 @@
 import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import { expect, test, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import STMenu from './STMenu.vue';
@@ -596,18 +597,19 @@ test('keeps Backspace in the first view, where there is nothing to go back to', 
 test('continues typing in the field when a key is pressed while an operator is selected', async () => {
     const { screen, input } = await renderOperatorMenu();
 
-    await press('ArrowDown');
+    // Real key presses: the browser types the key in the element that has the focus after the keydown
+    await userEvent.keyboard('{ArrowDown}');
     expect(document.activeElement?.getAttribute('role')).toBe('listbox');
     expect(selectedLabel(screen.container)).toBe('Gelijk aan');
 
-    // The browser types the key in the element that has the focus after the keydown
-    expect(await press('8')).toBe(false);
+    await userEvent.keyboard('8');
     expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('78');
     expect(selectedLabel(screen.container)).toBeNull();
 
-    await press('ArrowDown');
-    expect(await press('Backspace')).toBe(false);
+    await userEvent.keyboard('{ArrowDown}{Backspace}');
     expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('7');
 });
 
 test('ticks the selected value with a space after a search query, unless a value continues with a space after it', async () => {
@@ -669,4 +671,110 @@ test('selects the item that opened the next view again when the menu shows again
     await settle();
 
     expect(selectedLabel(screen.container)).toBe('Givers');
+});
+
+test('leaves Escape and Backspace to what covers the menu, such as the calendar of a date field', async () => {
+    const pop = vi.fn();
+    await renderFocused(defineComponent({
+        setup: () => () => h(STMenu, { title: 'Geboortedatum' }, {
+            prefix: () => h(STMenuField, { label: 'Geboortedatum' }),
+            default: () => h(STMenuItem, { label: 'Gelijk aan', check: 'checkmark' }),
+        }),
+    }), { global: { provide: { reactive_navigation_can_pop: true, reactive_navigation_pop: pop, reactive_navigation_focused: false } } });
+
+    expect(await press('Escape')).toBe(false);
+    expect(await press('Backspace')).toBe(false);
+    expect(pop).not.toHaveBeenCalled();
+});
+
+test('keeps a space after the query as text when the server searches the items', async () => {
+    const clicks: string[] = [];
+    await renderFocused(defineComponent({
+        setup: () => () => h(STMenu, { title: 'Leden' }, {
+            prefix: () => h(STMenuSearch, { serverSearch: true }),
+            default: () => h(STMenuItem, { label: 'Jan Peeters', check: 'checkbox', onClick: () => clicks.push('Jan Peeters') }),
+        }),
+    }));
+
+    await type('peeters');
+    expect(await press(' ')).toBe(false);
+    expect(clicks).toEqual([]);
+});
+
+test('ignores Backspace that is still held down after going back, so the search query of the menu stays', async () => {
+    const shown = ref(true);
+    const Menu = defineComponent({
+        name: 'ExampleMenu',
+        setup: () => () => h(STMenu, { label: 'Filters' }, {
+            prefix: () => h(STMenuSearch),
+            default: () => groups.map(name => h(STMenuItem, { key: name, label: name })),
+        }),
+    });
+    const screen = render(defineComponent({
+        setup: () => () => h(KeepAlive, null, shown.value ? h(Menu) : h('p', 'Andere view')),
+    }));
+    await settle();
+    screen.container.querySelector('input')!.focus();
+    await type('straat');
+
+    shown.value = false;
+    await settle();
+    shown.value = true;
+    await settle();
+    const input = screen.container.querySelector('input')!;
+    input.focus();
+
+    const held = () => !input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', repeat: true, bubbles: true, cancelable: true }));
+    expect(held()).toBe(true);
+    // A new press deletes again
+    expect(await press('Backspace')).toBe(false);
+    expect(held()).toBe(false);
+});
+
+test('selects the item that opened the next view again by its id when it has no value', async () => {
+    const shown = ref(true);
+    const Menu = defineComponent({
+        name: 'ExampleMenu',
+        setup: () => () => h(STMenu, { label: 'Filters' }, {
+            prefix: () => h(STMenuSearch),
+            default: () => groups.map(name => h(STMenuItem, { key: name, label: name, onClick: () => { shown.value = false; } })),
+        }),
+    });
+    const screen = render(defineComponent({
+        setup: () => () => h(KeepAlive, null, shown.value ? h(Menu) : h('p', 'Andere view')),
+    }));
+    await settle();
+    screen.container.querySelector('input')!.focus();
+
+    await press('ArrowDown');
+    await press('ArrowDown');
+    await press('Enter');
+    await press('ArrowUp');
+    shown.value = true;
+    await settle();
+    await settle();
+
+    expect(selectedLabel(screen.container)).toBe('Jonggivers');
+});
+
+test('counts a custom field as empty without text in its inputs and editable text, ignoring checkboxes', async () => {
+    const pop = vi.fn();
+    const text = ref('Gent');
+    await renderFocused(defineComponent({
+        setup: () => () => h(STMenu, { title: 'Gemeente' }, {
+            prefix: () => h(STMenuField, null, () => [
+                h('div', { contenteditable: 'true', textContent: text.value }),
+                h('input', { 'type': 'checkbox', 'aria-label': 'Exact' }),
+            ]),
+            default: () => h(STMenuItem, { label: 'Bevat', check: 'checkmark' }),
+        }),
+    }), { global: { provide: { reactive_navigation_can_pop: true, reactive_navigation_pop: pop } } });
+    const editable = document.querySelector<HTMLElement>('[contenteditable]')!;
+    editable.focus();
+
+    expect(await press('Backspace')).toBe(false);
+    text.value = '';
+    await settle();
+    expect(await press('Backspace')).toBe(true);
+    expect(pop).toHaveBeenCalledTimes(1);
 });
