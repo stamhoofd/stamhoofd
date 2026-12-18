@@ -124,20 +124,7 @@ describe('UIFilterPills', () => {
         const filter = readFilter({ registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } });
         const screen = renderPills(filter);
 
-        expect(pillTexts(screen)).toEqual([['Heeft huidige inschrijving', 'Leeftijdsgroep is Welpen']]);
-    });
-
-    test('switches a relation between “Heeft” and “Heeft geen” with its name', async () => {
-        const filter = readFilter({ registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } });
-        const screen = renderPills(filter);
-
-        await screen.getByRole('button', { name: 'Heeft huidige inschrijving', exact: true }).click();
-
-        expect(pillTexts(screen)).toEqual([['Heeft geen huidige inschrijving', 'Leeftijdsgroep is Welpen']]);
-        expect(filter.build()).toEqual({ $not: { registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } } });
-
-        await screen.getByRole('button', { name: 'Heeft geen huidige inschrijving', exact: true }).click();
-        expect(filter.build()).toEqual({ registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } });
+        expect(pillTexts(screen)).toEqual([['Heeft', 'huidige inschrijving', 'Leeftijdsgroep is Welpen']]);
     });
 
     test('shows a filter it can not read as an unknown filter that can only be removed', async () => {
@@ -240,6 +227,33 @@ describe('UIFilterPills', () => {
             await expect.poll(() => filter.build()).toEqual({ $and: [{ groupId: { $in: ['welpen', 'kapoenen'] } }, { age: { $gte: 7 } }] });
         });
 
+        test('chooses between “Heeft” and “Heeft geen” with the operator of a relation', async () => {
+            await page.viewport(1000, 800);
+            const filter = readFilter({ registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } });
+            renderInApp(filter);
+
+            await page.getByRole('button', { name: 'Heeft', exact: true }).click();
+            await expect.element(page.getByRole('heading', { name: 'Huidige inschrijving' }), { timeout: 5000 }).toBeVisible();
+            await expect.element(page.getByRole('option', { name: 'Heeft', exact: true })).toHaveAttribute('aria-checked', 'true');
+            await page.getByRole('option', { name: 'Heeft geen' }).click();
+
+            await expect.poll(() => filter.build()).toEqual({ $not: { registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } } });
+            await expect.element(page.getByRole('button', { name: 'Heeft geen', exact: true })).toBeVisible();
+            // The choice closes the menu
+            await expect.poll(() => document.querySelector('.st-menu')).toBeNull();
+        });
+
+        test('opens the conditions of a relation in a popover with its name', async () => {
+            await page.viewport(1000, 800);
+            const filter = readFilter({ registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } });
+            renderInApp(filter);
+
+            await page.getByRole('button', { name: 'huidige inschrijving', exact: true }).click();
+
+            await expect.element(page.getByTestId('condition-pill'), { timeout: 5000 }).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);
+            expect(filter.isInverted).toBe(false);
+        });
+
         test('opens the conditions of a relation in a popover', async () => {
             await page.viewport(1000, 800);
             const filter = readFilter({ $and: [{ age: { $gte: 7 } }, { registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } }] });
@@ -248,7 +262,7 @@ describe('UIFilterPills', () => {
             await page.getByRole('button', { name: 'Leeftijdsgroep is Welpen' }).click();
 
             const condition = page.getByTestId('condition-pill');
-            await expect.element(condition).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);
+            await expect.element(condition, { timeout: 5000 }).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);
             await expect.element(page.getByRole('button', { name: 'Filter', exact: true })).toBeVisible();
         });
 

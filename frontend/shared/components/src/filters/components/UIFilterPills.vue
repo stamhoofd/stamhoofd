@@ -71,7 +71,7 @@ async function edit(filter: UIFilter, segment: FilterPillSegment, event: MouseEv
     if (filter instanceof UnknownUIFilter) {
         return;
     }
-    // A relation switches between “Heeft” and “Heeft geen” and opens the popover with its conditions
+    // A relation opens the choice between “Heeft” and “Heeft geen”, or the popover with its conditions
     if (!isOrGroup.value && filter instanceof GroupUIFilter && filter.builder.isRelation) {
         await editFilterInGroup(props.filter, filter, segment, event);
         return;
