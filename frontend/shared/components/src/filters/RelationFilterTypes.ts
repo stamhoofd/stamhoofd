@@ -7,6 +7,8 @@ export type RelationFilterOption<T extends string | number | Date | null | boole
     name: string;
     description?: string;
     value: T;
+    /** How many results the option has, when the fetcher already knows it. */
+    count?: number;
 } & FilterOptionVisual;
 
 export type RelationFetcherSubFilterOption = { filter: StamhoofdFilter; name: string };

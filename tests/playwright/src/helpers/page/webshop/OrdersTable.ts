@@ -161,10 +161,19 @@ export class OrdersTable extends TableHelper {
 
     async addChoiceFilter(filterName: string, choices: string[]) {
         await this.openFilterEditor(filterName);
+        // The compact filter sheet ticks values live, the filter editor on small screens applies them with Toepassen
+        const compactItems = this.page.locator('.positionable-sheet .st-menu-item');
         for (const choice of choices) {
-            await this.page.locator('label').filter({ hasText: exactText(choice) }).click();
+            const compactItem = compactItems.filter({ has: this.page.locator('.label').filter({ hasText: exactText(choice) }) });
+            const listItem = this.page.locator('label').filter({ hasText: exactText(choice) });
+            await compactItem.or(listItem).click();
         }
-        await this.applyFilterEditor();
+        if (await this.page.getByRole('button', { name: 'Toepassen' }).isVisible()) {
+            await this.applyFilterEditor();
+            return;
+        }
+        await this.page.keyboard.press('Escape');
+        await expect(this.page.locator('.positionable-sheet')).toHaveCount(0);
     }
 
     /**

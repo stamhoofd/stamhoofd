@@ -58,6 +58,15 @@ describe('addFilterToGroup', () => {
         expect(group.build()).toEqual({ age: { $gte: 7 } });
     });
 
+    test('adds a filter at a position and returns the filters it added', () => {
+        const group = read({ $and: [{ age: { $gte: 7 } }, { name: { $contains: 'Peeters' } }] });
+        const added = read({ age: { $lt: 12 } }).filters[0];
+
+        expect(addFilterToGroup(group, added, 1)).toEqual([added]);
+        expect(group.build()).toEqual({ $and: [{ age: { $gte: 7 } }, { age: { $lt: 12 } }, { name: { $contains: 'Peeters' } }] });
+        expect(addFilterToGroup(group, root.create())).toEqual([]);
+    });
+
     test('wraps a filter in a relation', () => {
         const group = root.create();
         const child = age.create();
@@ -76,10 +85,10 @@ describe('replaceFilterInGroup', () => {
         const edited = first.clone() as NumberUIFilter;
         edited.value = 9;
 
-        replaceFilterInGroup(group, first, edited);
+        expect(replaceFilterInGroup(group, first, edited)).toEqual([edited]);
         expect(group.build()).toEqual({ $and: [{ age: { $gte: 9 } }, { name: { $contains: 'Peeters' } }] });
 
-        replaceFilterInGroup(group, second, root.create());
+        expect(replaceFilterInGroup(group, second, root.create())).toEqual([]);
         expect(group.build()).toEqual({ age: { $gte: 9 } });
     });
 });

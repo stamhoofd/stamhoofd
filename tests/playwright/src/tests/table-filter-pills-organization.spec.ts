@@ -6,11 +6,12 @@ setup();
 import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
+import { GroupService } from '@stamhoofd/backend/services/GroupService';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
-import type { Organization, User } from '@stamhoofd/models';
-import { MemberFactory, OrganizationFactory, UserFactory } from '@stamhoofd/models';
+import type { Member, Organization, User } from '@stamhoofd/models';
+import { GroupFactory, MemberFactory, OrganizationFactory, RegistrationFactory, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { Address, appToUri, MemberDetails, Permissions, PropertyFilter, STPackageBundle, Token as TokenStruct, Version } from '@stamhoofd/structures';
+import { Address, appToUri, MemberDetails, Permissions, PropertyFilter, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
 import { WorkerData } from '../helpers/index.js';
@@ -24,7 +25,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await WorkerData.resetDatabase();
     });
 
-    async function seed(): Promise<{ organization: Organization; user: User }> {
+    async function seed(): Promise<{ organization: Organization; user: User; members: Member[] }> {
         const runId = `${WorkerData.id}-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
         const organization = await new OrganizationFactory({
             name: `Filter Pills ${runId}`,
@@ -44,8 +45,9 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
             { firstName: 'An', lastName: 'Peeters', street: 'Kerkstraat', city: 'Antwerpen', age: 12 },
             { firstName: 'Jan', lastName: 'Janssens', street: 'Kerkstraat', city: 'Gent', age: 3 },
         ];
+        const created: Member[] = [];
         for (const { firstName, lastName, street, city, age } of members) {
-            await new MemberFactory({
+            created.push(await new MemberFactory({
                 organization,
                 details: MemberDetails.create({
                     firstName,
@@ -55,7 +57,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
                     birthDay: new Date(new Date().getFullYear() - age, 5, 15),
                 }),
                 generateData: false,
-            }).create();
+            }).create());
         }
 
         const user = await new UserFactory({
@@ -66,7 +68,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
             permissions: Permissions.create({ level: PermissionLevel.Full }),
         }).create();
 
-        return { organization, user };
+        return { organization, user, members: created };
     }
 
     async function openAllMembers(page: Page, { organization, user }: { organization: Organization; user: User }) {
@@ -148,6 +150,69 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(pills).toHaveCount(0);
         await expect(count).toHaveText('4');
         await expect(rows).toHaveCount(4);
+    });
+
+    test('ticks the values of a choice filter, which updates the table and its pill right away', async ({ page }) => {
+        test.setTimeout(90_000);
+        await page.setViewportSize({ width: 1280, height: 900 });
+        const seeded = await seed();
+        const [janPeeters, pietPeeters, anPeeters] = seeded.members;
+        const groups = {
+            Kapoenen: [janPeeters, pietPeeters],
+            Welpen: [anPeeters],
+        };
+        for (const [name, members] of Object.entries(groups)) {
+            const group = await new GroupFactory({ organization: seeded.organization, name: new TranslatedString(name) }).create();
+            for (const member of members) {
+                await new RegistrationFactory({ member, group }).create();
+            }
+            await GroupService.refreshOccupancy(group);
+            await group.save();
+        }
+        await openAllMembers(page, seeded);
+
+        const count = page.locator('.title-suffix');
+        await expect(count).toHaveText('4');
+        const pills = page.getByTestId('filter-pill');
+
+        await page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }).click();
+        const sheet = page.locator('.positionable-sheet');
+        await sheet.getByRole('option', { name: 'Leeftijdsgroep', exact: true }).click();
+        await expect(sheet.getByRole('heading', { name: 'Leeftijdsgroep' })).toBeVisible();
+
+        // Each value shows how many members its group has
+        const kapoenen = sheet.getByRole('option', { name: /Kapoenen/ });
+        const welpen = sheet.getByRole('option', { name: /Welpen/ });
+        await expect(kapoenen).toHaveText(/Kapoenen\s*2/);
+        await expect(welpen).toHaveText(/Welpen\s*1/);
+
+        // A tick filters the table and adds the pill, without Toepassen
+        await kapoenen.click();
+        await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Kapoenen/]);
+        await expect(count).toHaveText('2 van 4');
+        await expect(sheet.getByRole('button', { name: 'Toepassen' })).toHaveCount(0);
+
+        const search = sheet.getByRole('combobox', { name: 'Zoeken' });
+        await search.fill('wel');
+        await expect(kapoenen).toHaveCount(0);
+        await welpen.click();
+        await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Kapoenen, Welpen/]);
+        await expect(count).toHaveText('3 van 4');
+
+        // Unticking every value removes the pill
+        await search.fill('');
+        await kapoenen.click();
+        await welpen.click();
+        await expect(pills).toHaveCount(0);
+        await expect(count).toHaveText('4');
+
+        await welpen.click();
+        await sheet.getByRole('button', { name: 'Terug' }).click();
+        await expect(sheet.getByRole('combobox', { name: 'Filter op…' })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+        await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Welpen/]);
+        await expect(count).toHaveText('1 van 4');
     });
 
     test('searches the compact filter sheet, also inside relations, and edits a filter that already has a pill', async ({ page }) => {

@@ -23,12 +23,13 @@ export function combinesWithOr(group: GroupUIFilter) {
 }
 
 /**
- * Adds a new filter at the end of a group, so it narrows the results. An empty filter is not added.
+ * Adds a new filter to a group, so it narrows the results: at the end, or at `index`. An empty filter is not added.
+ * Returns the filters that were added.
  */
-export function addFilterToGroup(group: GroupUIFilter, filter: UIFilter) {
+export function addFilterToGroup(group: GroupUIFilter, filter: UIFilter, index?: number): UIFilter[] {
     const flattened = filter.flatten();
     if (!flattened) {
-        return;
+        return [];
     }
     // Added to an "or" group, the filter would show more results: keep the "or" group as one filter instead
     if (combinesWithOr(group)) {
@@ -37,19 +38,25 @@ export function addFilterToGroup(group: GroupUIFilter, filter: UIFilter) {
         orGroup.filters = group.filters;
         group.filters = [orGroup];
         group.mode = GroupUIFilterMode.And;
+        index = undefined;
     }
-    group.filters.push(...filtersToInsert(group, flattened));
+    const inserted = filtersToInsert(group, flattened);
+    group.filters.splice(index ?? group.filters.length, 0, ...inserted);
+    return inserted;
 }
 
 /**
  * Replaces a filter of a group with its edited version, at the same position. An edited filter that became empty is removed.
+ * Returns the filters that took its place.
  */
-export function replaceFilterInGroup(group: GroupUIFilter, filter: UIFilter, edited: UIFilter) {
+export function replaceFilterInGroup(group: GroupUIFilter, filter: UIFilter, edited: UIFilter): UIFilter[] {
     const index = group.filters.indexOf(filter);
     if (index === -1) {
-        return;
+        return [];
     }
-    group.filters.splice(index, 1, ...filtersToInsert(group, edited));
+    const inserted = filtersToInsert(group, edited);
+    group.filters.splice(index, 1, ...inserted);
+    return inserted;
 }
 
 export function removeFilterFromGroup(group: GroupUIFilter, filter: UIFilter) {

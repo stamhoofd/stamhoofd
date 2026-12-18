@@ -451,3 +451,44 @@ test('ignores the sheet width of the app and the height of the viewport outside 
     expect(menu.getBoundingClientRect().width).toBe(300);
     expect(menu.getBoundingClientRect().height).toBe(150);
 });
+
+test('shows a spinner instead of the empty message while loading, and reports when the spinner scrolls into view', async () => {
+    const reached: boolean[] = [];
+    const loading = ref(true);
+    const count = ref(0);
+    const screen = render(defineComponent({
+        setup: () => () => h('div', { style: '--popup-height: 200px' }, [
+            h(STMenu, { 'label': 'Activiteiten', 'loading': loading.value, 'onReach-end': (value: boolean) => reached.push(value) }, {
+                prefix: () => h(STMenuSearch),
+                default: () => Array.from({ length: count.value }, (_, index) => h(STMenuItem, { key: index, label: `Activiteit ${index}` })),
+            }),
+        ]),
+    }));
+    await settle();
+
+    await expect.element(screen.getByRole('status', { name: 'Bezig met laden...' })).toBeVisible();
+    expect(screen.container.querySelector('.empty')).toBeNull();
+    await expect.poll(() => reached).toEqual([true]);
+
+    // A full page pushes the spinner out of view
+    count.value = 30;
+    await expect.poll(() => reached).toEqual([true, false]);
+
+    const body = screen.container.querySelector('.st-menu .body') as HTMLElement;
+    body.scrollTop = body.scrollHeight;
+    await expect.poll(() => reached).toEqual([true, false, true]);
+
+    // Everything loaded
+    loading.value = false;
+    await expect.poll(() => reached).toEqual([true, false, true, false]);
+    expect(screen.container.querySelector('.loader')).toBeNull();
+});
+
+test('shows the empty message when nothing matches after loading', async () => {
+    const screen = render(defineComponent({
+        setup: () => () => h(STMenu, { label: 'Activiteiten', loading: false }, { prefix: () => h(STMenuSearch) }),
+    }));
+    await settle();
+
+    await expect.element(screen.getByText('Geen resultaten')).toBeVisible();
+});

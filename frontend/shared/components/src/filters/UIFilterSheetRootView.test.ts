@@ -2,15 +2,18 @@ import '@stamhoofd/scss/components/buttons.scss';
 import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { FilterWrapperMarker } from '@stamhoofd/structures';
+import { FilterWrapperMarker, LimitedFilteredRequest } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { reactive } from 'vue';
 import { openFilterSheet } from '../../tests/helpers/openFilterSheet';
+import type { ObjectFetcher } from '../tables/classes/ObjectFetcher';
 import type { GroupUIFilter } from './GroupUIFilter';
 import { GroupUIFilterBuilder } from './GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilter';
 import { NumberFilterBuilder } from './NumberUIFilter';
+import { RelationFetcher, RelationFetcherSubFilter } from './RelationFetcher';
+import { RelationFilterBuilder } from './RelationUIFilter';
 import { StringFilterBuilder } from './StringUIFilter';
 
 const ageGroups = new MultipleChoiceFilterBuilder({
@@ -105,25 +108,41 @@ describe('UIFilterSheetRootView', () => {
         await expect.element(page.getByText('Geen resultaten')).toBeVisible();
     });
 
-    test('slides to the editor of a chosen filter, goes back with the back arrow and adds the filter', async () => {
+    test('slides to the values of a choice filter and edits the table live while ticking, without Toepassen', async () => {
         const filter = readFilter(null);
         await open(filter);
 
         await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
-        // The editor loads asynchronously
-        await expect.element(page.getByText('Kapoenen'), { timeout: 5000 }).toBeVisible();
+        // The view loads asynchronously
+        await expect.element(page.getByRole('heading', { name: 'Leeftijdsgroep' }), { timeout: 5000 }).toBeVisible();
+        expect(filter.filters).toHaveLength(0);
+        expect(document.querySelector('.st-menu-item .checkbox')).not.toBeNull();
+
+        await page.getByRole('option', { name: 'Kapoenen' }).click();
+        await expect.poll(() => filter.build()).toEqual({ groupId: { $in: ['kapoenen'] } });
+        await page.getByRole('option', { name: 'Welpen' }).click();
+        await expect.poll(() => filter.build()).toEqual({ groupId: { $in: ['kapoenen', 'welpen'] } });
+        expect(filter.filters).toHaveLength(1);
+        await expect.element(page.getByRole('option', { name: 'Welpen' })).toHaveAttribute('aria-checked', 'true');
+        expect(page.getByRole('button', { name: 'Toepassen' }).query()).toBeNull();
+
+        // Unticking every value removes the filter, so the table shows all rows again
+        await page.getByRole('option', { name: 'Kapoenen' }).click();
+        await page.getByRole('option', { name: 'Welpen' }).click();
+        await expect.poll(() => filter.filters).toHaveLength(0);
 
         await page.getByRole('button', { name: 'Terug' }).click();
         await expect.element(page.getByRole('option', { name: 'Leeftijd', exact: true })).toBeVisible();
-        expect(filter.filters).toHaveLength(0);
+    });
+
+    test('searches the values of a choice filter', async () => {
+        await open(readFilter(null));
 
         await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
-        await page.getByText('Welpen').click();
-        await page.getByRole('button', { name: 'Toepassen' }).click();
+        await page.getByRole('combobox', { name: 'Zoeken' }).fill('wel');
 
-        await expect.poll(() => filter.build()).toEqual({ groupId: { $in: ['welpen'] } });
-        // Back in the list to add another filter
-        await expect.element(page.getByRole('option', { name: 'Leeftijd', exact: true })).toBeVisible();
+        expect([...document.querySelectorAll('.st-menu-item .label')].map(label => label.textContent)).toEqual(['Welpen']);
+        expect([...document.querySelectorAll('.st-menu-item mark')].map(mark => mark.textContent)).toEqual(['Wel']);
     });
 
     test('adds a filter found inside a relation wrapped in that relation', async () => {
@@ -132,15 +151,16 @@ describe('UIFilterSheetRootView', () => {
 
         await userEvent.keyboard('standaard');
         await page.getByRole('option', { name: 'Standaard leeftijdsgroep' }).click();
-        await page.getByText('Kapoenen').click();
-        await page.getByRole('button', { name: 'Toepassen' }).click();
+        await page.getByRole('option', { name: 'Kapoenen' }).click();
+        await page.getByRole('option', { name: 'Welpen' }).click();
 
         await expect.poll(() => filter.build()).toEqual({
             $and: [
                 { age: { $gte: 7 } },
-                { registrations: { $elemMatch: { defaultAgeGroupId: { $in: ['kapoenen'] } } } },
+                { registrations: { $elemMatch: { defaultAgeGroupId: { $in: ['kapoenen', 'welpen'] } } } },
             ],
         });
+        expect(filter.filters).toHaveLength(2);
     });
 
     test('edits the filter of the table instead of adding a second one', async () => {
@@ -148,10 +168,22 @@ describe('UIFilterSheetRootView', () => {
         await open(filter);
 
         await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
-        await page.getByText('Givers').click();
-        await page.getByRole('button', { name: 'Toepassen' }).click();
+        await expect.element(page.getByRole('option', { name: 'Welpen' }), { timeout: 5000 }).toHaveAttribute('aria-checked', 'true');
+        await page.getByRole('option', { name: 'Givers' }).click();
 
         await expect.poll(() => filter.build()).toEqual({ $and: [{ groupId: { $in: ['welpen', 'givers'] } }, { age: { $gte: 7 } }] });
+    });
+
+    test('a filter of the table that is unticked and ticked again keeps its position', async () => {
+        const filter = readFilter({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
+        await open(filter);
+
+        await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
+        await page.getByRole('option', { name: 'Welpen' }).click();
+        await expect.poll(() => filter.build()).toEqual({ age: { $gte: 7 } });
+
+        await page.getByRole('option', { name: 'Givers' }).click();
+        await expect.poll(() => filter.build()).toEqual({ $and: [{ groupId: { $in: ['givers'] } }, { age: { $gte: 7 } }] });
     });
 
     test('adds a filter group (en/of) whose filters combine like the table as separate filters', async () => {
@@ -175,26 +207,49 @@ describe('UIFilterSheetRootView', () => {
         await open(filter);
 
         await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
-        await page.getByText('Givers').click();
-        await page.getByRole('button', { name: 'Toepassen' }).click();
+        await page.getByRole('option', { name: 'Givers' }).click();
+        await page.getByRole('option', { name: 'Kapoenen' }).click();
 
         await expect.poll(() => filter.build()).toEqual({
             $and: [
                 { $or: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] },
-                { groupId: { $in: ['givers'] } },
+                { groupId: { $in: ['givers', 'kapoenen'] } },
             ],
         });
+    });
+
+    test('selects and deselects all values, and hides that row while searching', async () => {
+        const statuses = new MultipleChoiceFilterBuilder({
+            name: 'Status',
+            icon: 'flag',
+            options: ['Actief', 'Gestopt'].map(name => new MultipleChoiceUIFilterOption(name, name.toLowerCase())),
+            wrapper: { status: { $in: FilterWrapperMarker } },
+            multipleChoiceConfiguration: { showOptionSelectAll: true },
+        });
+        const filter = reactive<object>(new GroupUIFilterBuilder({ builders: [statuses] }).create()) as GroupUIFilter;
+        await open(filter);
+
+        await page.getByRole('option', { name: 'Status' }).click();
+        await page.getByRole('option', { name: 'Selecteer alles' }).click();
+        await expect.poll(() => filter.build()).toEqual({ status: { $in: ['actief', 'gestopt'] } });
+
+        await page.getByRole('option', { name: 'Selecteer alles' }).click();
+        await expect.poll(() => filter.filters).toHaveLength(0);
+
+        await page.getByRole('combobox', { name: 'Zoeken' }).fill('act');
+        await expect.poll(() => [...document.querySelectorAll('.st-menu-item .label')].map(label => label.textContent)).toEqual(['Actief']);
     });
 
     test('deletes the filter of the table that is opened', async () => {
         const filter = readFilter({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
         await open(filter);
 
-        await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
-        await expect.poll(() => document.querySelector('button.icon.trash')).not.toBeNull();
-        (document.querySelector('button.icon.trash') as HTMLElement).click();
+        await page.getByRole('option', { name: 'Leeftijd', exact: true }).click();
+        // A cleared field removes a number filter that is already in the table
+        await page.getByRole('textbox', { name: 'Leeftijd' }).fill('');
+        await userEvent.keyboard('{Enter}');
 
-        await expect.poll(() => filter.build()).toEqual({ age: { $gte: 7 } });
+        await expect.poll(() => filter.build()).toEqual({ groupId: { $in: ['welpen'] } });
     });
 
     test('scrolls a long list inside the sheet', async () => {
@@ -208,5 +263,111 @@ describe('UIFilterSheetRootView', () => {
         await expect.poll(() => body.scrollHeight > body.clientHeight).toBe(true);
         // At most the border of the sheet below the screen
         expect(document.querySelector('.st-menu')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight + 1);
+    });
+});
+
+type Activity = { id: string; name: string; count: number | null };
+
+const activities: Activity[] = ['Weekend', 'Kamp', 'Bivak', 'Dagtocht', 'Spaghettiavond'].map((name, index) => ({
+    id: name.toLowerCase(),
+    name,
+    count: index === 0 ? null : index * 10,
+}));
+
+/** Returns the activities that match the search, two per page. Like the API, a full page always has a next page. */
+function createActivitiesFetcher(): ObjectFetcher<Activity> {
+    return {
+        fetch: async (data) => {
+            const search = data.search?.toLocaleLowerCase() ?? '';
+            const matches = activities.filter(activity => activity.name.toLocaleLowerCase().includes(search));
+            const offset = (data.pageFilter as { offset: number } | null)?.offset ?? 0;
+            const results = matches.slice(offset, offset + data.limit);
+            const next = results.length === data.limit
+                ? new LimitedFilteredRequest({ filter: data.filter, pageFilter: { offset: offset + data.limit }, sort: data.sort, limit: data.limit, search: data.search })
+                : undefined;
+            return { results, next };
+        },
+        fetchCount: async () => activities.length,
+    };
+}
+
+function createActivityBuilder({ name = 'Activiteit', subFilter, withDescription }: { name?: string; subFilter?: RelationFetcherSubFilter; withDescription?: boolean } = {}) {
+    return new RelationFilterBuilder<string>({
+        key: 'activityId',
+        name,
+        icon: 'event',
+        relationFetcher: new RelationFetcher<Activity, string>({
+            fetcher: createActivitiesFetcher(),
+            getName: activity => activity.name,
+            getValue: activity => activity.id,
+            getCount: activity => activity.count,
+            getDescription: withDescription ? activity => `Beschrijving ${activity.name}` : undefined,
+            limit: 2,
+            subFilter,
+        }),
+        defaultOptions: [{ name: 'Geen activiteit', value: null as unknown as string }],
+    });
+}
+
+const relationRoot = new GroupUIFilterBuilder({
+    icon: 'category',
+    builders: [
+        createActivityBuilder(),
+        createActivityBuilder({ name: 'Activiteit per werkjaar', subFilter: new RelationFetcherSubFilter({ getOptions: () => [{ name: '2025-2026', filter: { periodId: '2025' } }] }) }),
+        createActivityBuilder({ name: 'Activiteit met datum', withDescription: true }),
+    ],
+});
+
+function optionLabels() {
+    return [...document.querySelectorAll('.st-menu-item')].map(item => [item.querySelector('.label')!.textContent, item.querySelector('.count')?.textContent ?? null]);
+}
+
+describe('UIFilterSheetRootView with a relation filter', () => {
+    test('loads the values page by page, with their count, and edits the table live', async () => {
+        const filter = reactive<object>(relationRoot.create()) as GroupUIFilter;
+        await open(filter);
+
+        await page.getByRole('option', { name: 'Activiteit', exact: true }).click();
+
+        // The spinner stays visible in the short list, so every page loads
+        await expect.poll(() => optionLabels(), { timeout: 5000 }).toEqual([
+            ['Geen activiteit', null],
+            ['Weekend', null],
+            ['Kamp', '10'],
+            ['Bivak', '20'],
+            ['Dagtocht', '30'],
+            ['Spaghettiavond', '40'],
+        ]);
+        await expect.poll(() => document.querySelector('.st-menu .loader')).toBeNull();
+
+        await page.getByRole('option', { name: 'Kamp' }).click();
+        await expect.poll(() => filter.build()).toEqual({ activityId: { $: '$rel', name: 'Kamp', value: 'kamp' } });
+        await page.getByRole('option', { name: 'Bivak' }).click();
+        await expect.poll(() => filter.build()).toEqual({
+            activityId: { $in: [{ $: '$rel', name: 'Kamp', value: 'kamp' }, { $: '$rel', name: 'Bivak', value: 'bivak' }] },
+        });
+    });
+
+    test('searches the values on the server and keeps selected values that match', async () => {
+        const filter = reactive<object>(relationRoot.fromFilter({ activityId: { $: '$rel', name: 'Kamp', value: 'kamp' } })!) as GroupUIFilter;
+        await open(filter);
+
+        await page.getByRole('option', { name: 'Activiteit', exact: true }).click();
+        await page.getByRole('combobox', { name: 'Zoeken' }).fill('a');
+        // Search is debounced
+        await expect.poll(() => optionLabels().map(([label]) => label), { timeout: 5000 }).toEqual(['Geen activiteit', 'Kamp', 'Bivak', 'Dagtocht', 'Spaghettiavond']);
+        await expect.element(page.getByRole('option', { name: 'Kamp' })).toHaveAttribute('aria-checked', 'true');
+
+        // A selected value that is not in the results only shows while it matches the search
+        await page.getByRole('combobox', { name: 'Zoeken' }).fill('weekend');
+        await expect.poll(() => optionLabels().map(([label]) => label), { timeout: 5000 }).toEqual(['Weekend']);
+    });
+
+    test.each(['Activiteit per werkjaar', 'Activiteit met datum'])('a relation with a sub filter or descriptions keeps the editor with Toepassen (%s)', async (name) => {
+        await open(reactive<object>(relationRoot.create()) as GroupUIFilter);
+
+        await page.getByRole('option', { name }).click();
+
+        await expect.element(page.getByRole('button', { name: 'Toepassen' }), { timeout: 5000 }).toBeVisible();
     });
 });

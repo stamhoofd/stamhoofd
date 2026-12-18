@@ -137,30 +137,46 @@ function findExistingFilter(item: FilterSheetItem): UIFilter | undefined {
     return props.filter.filters.find(f => toRaw(f.builder) === toRaw(item.builder));
 }
 
+/**
+ * Saves an edited filter in the table. A live editor saves after every change: the first save adds the filter and
+ * later saves replace it. A filter that became empty is removed, and a next save puts it back at the same position.
+ */
+function createHandlers(item: FilterSheetItem, existing: UIFilter | undefined): UIFilterSheetHandlers {
+    // An en/of group that combines like the table is saved as several filters
+    let current: UIFilter[] = existing ? [existing] : [];
+    let position: number | undefined;
+    const group = props.filter;
+    return {
+        saveHandler: (edited: UIFilter) => {
+            const next = item.relation ? wrapFilterInRelation(item.relation, edited) : edited;
+            for (const filter of current.slice(1)) {
+                removeFilterFromGroup(group, filter);
+            }
+            const index = current.length ? group.filters.indexOf(current[0]) : -1;
+            if (index === -1) {
+                current = addFilterToGroup(group, next, position);
+            } else {
+                current = replaceFilterInGroup(group, group.filters[index], next);
+                position = index;
+            }
+            // Back in the list, all filters show again to add the next one
+            query.value = '';
+        },
+        deleteHandler: existing
+            ? () => {
+                    for (const filter of current) {
+                        removeFilterFromGroup(group, filter);
+                    }
+                    query.value = '';
+                }
+            : null,
+    };
+}
+
 async function choose(item: FilterSheetItem) {
     const existing = findExistingFilter(item);
-    // Back in the list after applying, all filters show again to add the next one
-    const applied = () => {
-        query.value = '';
-    };
     const filter = existing ?? item.builder.create();
-    const handlers: UIFilterSheetHandlers = existing
-        ? {
-                saveHandler: (edited: UIFilter) => {
-                    replaceFilterInGroup(props.filter, existing, edited);
-                    applied();
-                },
-                deleteHandler: () => {
-                    removeFilterFromGroup(props.filter, existing);
-                    applied();
-                },
-            }
-        : {
-                saveHandler: (created: UIFilter) => {
-                    addFilterToGroup(props.filter, item.relation ? wrapFilterInRelation(item.relation, created) : created);
-                    applied();
-                },
-            };
+    const handlers = createHandlers(item, existing);
     const editor = filter.getSheetComponent(handlers) ?? AsyncComponent(() => import('./UIFilterEditor.vue'), { filter, ...handlers });
     await show({ components: [editor] });
 }
