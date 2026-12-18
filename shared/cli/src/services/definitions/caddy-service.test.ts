@@ -7,14 +7,26 @@ import {
     caddyBuilderImage,
     caddyImage,
 } from '../../config/shared-service-config.js';
+import {
+    buildCaddyServiceProfile,
+    SharedServiceCaddyRunMode,
+} from '../../config/shared-service-profile.js';
 import type { CliContext } from '../../context/create-context.js';
+import { answersHttp } from '../../runtime/port-probe.js';
 import * as docker from '../docker.js';
-import { CaddyService } from './caddy-service.js';
+import { CaddyService, caddyService } from './caddy-service.js';
 
 vi.mock('../docker.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../docker.js')>()),
     imageExists: vi.fn(),
     buildImage: vi.fn(),
+    containerIsRunning: vi.fn(),
+    run: vi.fn(),
+}));
+
+vi.mock('../../runtime/port-probe.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../runtime/port-probe.js')>()),
+    answersHttp: vi.fn(),
 }));
 
 function context(generatedDir: string): CliContext {
@@ -65,5 +77,57 @@ describe('CaddyService.ensureImage', () => {
         await CaddyService.ensureImage(context(generatedDir));
 
         expect(docker.buildImage).not.toHaveBeenCalled();
+    });
+});
+
+describe('CaddyService.canReuse', () => {
+    const running = { name: 'Caddy', running: true, detail: '' };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.useFakeTimers();
+        const networkMode =
+            buildCaddyServiceProfile().caddyRunMode === SharedServiceCaddyRunMode.Bridge
+                ? 'bridge'
+                : 'host';
+        vi.mocked(docker.containerIsRunning).mockResolvedValue(true);
+        vi.mocked(docker.run).mockResolvedValue({ stdout: `${networkMode}\n` } as Awaited<
+            ReturnType<typeof docker.run>
+        >);
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    async function canReuse(): Promise<boolean> {
+        const result = caddyService.canReuse(
+            context(''),
+            undefined,
+            { config: '', dataDir: '' },
+            running,
+        );
+        await vi.runAllTimersAsync();
+        return await result;
+    }
+
+    it('reuses a running container whose HTTPS port answers', async () => {
+        vi.mocked(answersHttp).mockResolvedValue(true);
+
+        expect(await canReuse()).toBe(true);
+        expect(answersHttp).toHaveBeenCalledWith(buildCaddyServiceProfile().caddyHttpsHostPort);
+    });
+
+    it('recreates a running container whose HTTPS port no longer forwards connections', async () => {
+        vi.mocked(answersHttp).mockResolvedValue(false);
+
+        expect(await canReuse()).toBe(false);
+        expect(answersHttp).toHaveBeenCalledTimes(3);
+    });
+
+    it('reuses a container that only answered after it finished booting', async () => {
+        vi.mocked(answersHttp).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+
+        expect(await canReuse()).toBe(true);
     });
 });

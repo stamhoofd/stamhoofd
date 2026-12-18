@@ -29,6 +29,7 @@ import type {
     RouteManifestInput,
 } from '../../runtime/manifest-store.js';
 import { sharedDir } from '../../runtime/manifest-store.js';
+import { answersHttp } from '../../runtime/port-probe.js';
 import type {
     ReserveRouteManifestOptions,
     RouteManifestConflict,
@@ -118,10 +119,33 @@ export class CaddyService extends SharedDockerService<CaddyPrepared> {
             return false;
         }
         const profile = buildCaddyServiceProfile();
-        if (profile.caddyRunMode === SharedServiceCaddyRunMode.Bridge) {
-            return !(await CaddyService.runsInHostNetwork());
+        const networkModeMatches =
+            profile.caddyRunMode === SharedServiceCaddyRunMode.Bridge
+                ? !(await CaddyService.runsInHostNetwork())
+                : await CaddyService.runsInHostNetwork();
+        if (!networkModeMatches) {
+            return false;
         }
-        return await CaddyService.runsInHostNetwork();
+        return await CaddyService.httpsPortAnswers(profile.caddyHttpsHostPort);
+    }
+
+    /**
+     * Docker Desktop sometimes stops forwarding the published HTTPS port of a running container:
+     * the host port still accepts connections but resets each one, while Caddy itself and the
+     * other ports keep working. Every HTTPS request (and so every e2e run) then fails with a bare
+     * `fetch failed`. Recreating the container restores the forward. Probed a few times so a
+     * Caddy that another process started a moment ago is not recreated while it boots.
+     */
+    static async httpsPortAnswers(port: number): Promise<boolean> {
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+            if (attempt > 0) {
+                await new Promise((resolve) => setTimeout(resolve, 500));
+            }
+            if (await answersHttp(port)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     async getDockerArgs(

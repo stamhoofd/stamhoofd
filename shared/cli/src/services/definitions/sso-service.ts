@@ -138,7 +138,7 @@ export class SsoService extends DockerService<SsoStartOptions, SsoPrepared> {
                             : `discovery document reports issuer ${discovered}`;
                 }
             } catch (error) {
-                lastError = error instanceof Error ? error.message : String(error);
+                lastError = describeFetchError(error);
             }
             await new Promise((resolve) => setTimeout(resolve, 500));
         }
@@ -182,6 +182,20 @@ export class SsoService extends DockerService<SsoStartOptions, SsoPrepared> {
 }
 
 export const ssoService = new SsoService();
+
+/**
+ * `fetch` only says "fetch failed": the reason (DNS, TLS, a reset connection) is in its cause.
+ */
+function describeFetchError(error: unknown): string {
+    if (!(error instanceof Error)) {
+        return String(error);
+    }
+    const cause = error.cause as (Error & { code?: string }) | undefined;
+    if (!cause) {
+        return error.message;
+    }
+    return `${error.message}: ${cause.code ?? cause.message}`;
+}
 
 function parseIssuer(body: string): string | undefined {
     try {
