@@ -159,22 +159,24 @@ test.describe('Bottom sheet on a phone @bottom-sheet', () => {
         expect((await field.boundingBox())!.y).toBeGreaterThanOrEqual(100);
     });
 
-    test('pushes and pops a view without scrollbars or jumps', async ({ page }, testInfo) => {
-        // Headless WebKit on CI starts no height transition during push/pop: STA-1796
-        // (https://linear.app/stamhoofd/issue/STA-1796)
-        test.fixme(testInfo.project.name === 'phone-webkit', 'Height animation does not run in WebKit on CI (STA-1796)');
+    test('pushes and pops a view without scrollbars or jumps', async ({ page }) => {
+        // NavigationController does not animate with reduced motion, and this test is about the animation
+        expect(await prefersReducedMotion(page)).toBe(false);
         const sheet = page.getByRole('dialog');
+        const height = await innerHeight(page);
         const heightBefore = (await sheet.boundingBox())!.height;
 
         await recordFrames(page);
         await sheet.getByRole('button', { name: 'Kies de groepsleiding' }).click();
-        await expect(sheet.getByRole('checkbox', { name: 'Adjunct' })).toBeVisible();
-        await expect.poll(async () => (await sheet.boundingBox())!.height).toBeLessThan(heightBefore);
-        await page.waitForTimeout(400);
+        await waitForNavigationAnimation(page);
         let { frames, transitions } = await stopRecording(page);
-        // The height animated: it started and ran to its end
+        await expect(sheet.getByRole('checkbox', { name: 'Adjunct' })).toBeVisible();
+        const heightAfterPush = (await sheet.boundingBox())!.height;
+        // The views have different heights, so the height of the sheet has to animate between them
+        expect(heightAfterPush).toBeLessThan(heightBefore - 50);
         expect(transitions).toEqual(expect.arrayContaining(['transitionrun:height', 'transitionend:height']));
-        expect(frames.length).toBeGreaterThan(2);
+        expect(frames.at(0)!.top).toBeCloseTo(height - heightBefore, 0);
+        expect(frames.at(-1)!.top).toBeCloseTo(height - heightAfterPush, 0);
         expect(frames.filter(frame => frame.scrollbars)).toEqual([]);
         expect(frames.every(frame => frame.offset === 0)).toBe(true);
         // The sheet gets shorter: its top only moves down
@@ -182,12 +184,13 @@ test.describe('Bottom sheet on a phone @bottom-sheet', () => {
 
         await recordFrames(page);
         await sheet.getByRole('button', { name: 'Terug' }).click();
-        await expect(sheet.getByRole('checkbox', { name: 'Kapoenen' })).toBeVisible();
-        await expect.poll(async () => (await sheet.boundingBox())!.height).toBe(heightBefore);
-        await page.waitForTimeout(400);
+        await waitForNavigationAnimation(page);
         ({ frames, transitions } = await stopRecording(page));
+        await expect(sheet.getByRole('checkbox', { name: 'Kapoenen' })).toBeVisible();
+        expect((await sheet.boundingBox())!.height).toBe(heightBefore);
         expect(transitions).toEqual(expect.arrayContaining(['transitionrun:height', 'transitionend:height']));
-        expect(frames.length).toBeGreaterThan(2);
+        expect(frames.at(0)!.top).toBeCloseTo(height - heightAfterPush, 0);
+        expect(frames.at(-1)!.top).toBeCloseTo(height - heightBefore, 0);
         expect(frames.filter(frame => frame.scrollbars)).toEqual([]);
         expect(frames.every(frame => frame.offset === 0)).toBe(true);
         expectMonotonic(frames.map(frame => frame.top), -1);
@@ -320,7 +323,7 @@ async function waitForOffset(page: Page, expected: number) {
 
 type FrameSample = { top: number; offset: number | null; scrollbars: boolean };
 type Recording = { frames: FrameSample[]; transitions: string[] };
-type RecordingWindow = Window & { stopRecording?: () => Recording };
+type RecordingWindow = Window & { recording?: Recording; stopRecording?: () => Recording };
 
 /**
  * Measures the sheet in every animation frame in the page, until stopRecording. Headless WebKit on CI only runs a few
@@ -331,6 +334,7 @@ async function recordFrames(page: Page) {
     await page.evaluate(() => {
         const frames: FrameSample[] = [];
         const transitions: string[] = [];
+        (window as RecordingWindow).recording = { frames, transitions };
         const onTransition = (event: TransitionEvent) => {
             if (event.target instanceof HTMLElement && event.target.classList.contains('navigation-controller')) {
                 transitions.push(`${event.type}:${event.propertyName}`);
@@ -359,6 +363,25 @@ async function recordFrames(page: Page) {
             document.removeEventListener('transitionend', onTransition, true);
             return { frames, transitions };
         };
+    });
+}
+
+async function prefersReducedMotion(page: Page) {
+    return await page.evaluate(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+
+/**
+ * Waits until the push or pop in the sheet is over: its height transition ended and the navigation controller
+ * removed the classes of the animation. Needs a running recordFrames.
+ */
+async function waitForNavigationAnimation(page: Page) {
+    const state = () => page.evaluate(() => ({
+        transitions: (window as RecordingWindow).recording?.transitions ?? [],
+        classes: [...document.querySelectorAll('[role=dialog] .navigation-controller > *')].map(element => element.className),
+    }));
+    await expect.poll(state, { timeout: 5_000 }).toEqual({
+        transitions: expect.arrayContaining(['transitionend:height']),
+        classes: [''],
     });
 }
 
