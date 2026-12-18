@@ -33,7 +33,7 @@
         </STNavigationBar>
 
         <main>
-            <div class="container">
+            <div ref="headerElement" class="container">
                 <h1 class="style-navigation-title with-icons">
                     <span>{{ title }}</span>
                     <button v-if="props.tableObjectFetcher.totalCount !== null && props.tableObjectFetcher.objectFetcher.isOffline" v-tooltip="$t('%17b')" type="button" class="button icon earth-off red" data-testid="offline-icon" @click="refreshOnline" />
@@ -53,9 +53,13 @@
                         <button type="button" class="button text" @click="editFilter">
                             <span class="icon filter" />
                             <span class="hide-small">{{ $t('%2J') }}</span>
-                            <span v-if="!isEmptyFilter(tableObjectFetcher.baseFilter)" class="icon dot primary" />
+                            <span v-if="!(showFilterPills && selectedGroupUIFilter) && !isEmptyFilter(tableObjectFetcher.baseFilter)" class="icon dot primary" />
                         </button>
                     </div>
+                </div>
+
+                <div v-if="showFilterPills && selectedGroupUIFilter?.filters.length" class="filter-pills">
+                    <UIFilterPills :filter="selectedGroupUIFilter" @add="editFilter" />
                 </div>
             </div>
 
@@ -146,10 +150,13 @@
 
 <script lang="ts" setup generic="Value extends TableListable">
 import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
+import UIFilterPills from '#filters/components/UIFilterPills.vue';
+import { GroupUIFilter } from '#filters/GroupUIFilter.ts';
 import type { UIFilter, UIFilterBuilders } from '#filters/UIFilter.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
 import { useIsIOS } from '#hooks/useIsIOS.ts';
 import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
+import { useResizeObserver } from '@stamhoofd/ui/hooks/useResizeObserver.ts';
 import Checkbox from '#inputs/Checkbox.vue';
 import BackButton from '#navigation/BackButton.vue';
 import STButtonToolbar from '#navigation/STButtonToolbar.vue';
@@ -1653,6 +1660,10 @@ const canFilter = computed(() => {
     return !!props.filterBuilders;
 });
 
+// Below this width the active filters stay hidden behind the dot on the filter button, until phones get their own view
+const showFilterPills = computed(() => canFilter.value && deviceWidth.value >= 800);
+const selectedGroupUIFilter = computed(() => selectedUIFilter.value instanceof GroupUIFilter ? selectedUIFilter.value : null);
+
 async function editFilter(event: MouseEvent) {
     if (!props.filterBuilders) {
         return;
@@ -1843,6 +1854,18 @@ function getScrollElement(element: HTMLElement): HTMLElement {
 let cachedScrollElement: HTMLElement | null = null;
 let cachedTableYPosition: number | null = 0;
 
+// The filter pills above the table appear, wrap and disappear, which moves the table: measure its position again
+const headerElement = ref(null) as Ref<HTMLElement | null>;
+let lastHeaderHeight: number | null = null;
+useResizeObserver(headerElement, (entry) => {
+    const height = entry?.contentRect.height ?? null;
+    if (lastHeaderHeight !== null && height !== lastHeaderHeight) {
+        cachedTableYPosition = 0;
+        updateVisibleRows();
+    }
+    lastHeaderHeight = height;
+});
+
 function updateVisibleRows() {
     if (!tableElement.value) {
         return;
@@ -2002,6 +2025,10 @@ defineExpose({
 
         > h1 + p {
             padding-bottom: 15px;
+        }
+
+        > .filter-pills {
+            padding-top: 12px;
         }
     }
 }

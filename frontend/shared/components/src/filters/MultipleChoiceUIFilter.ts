@@ -30,6 +30,13 @@ export class MultipleChoiceUIFilter extends UIFilter<MultipleChoiceFilterBuilder
         return this.selectedOptions.map(o => o.value);
     }
 
+    clone(): MultipleChoiceUIFilter {
+        const c = super.clone() as MultipleChoiceUIFilter;
+        // The editor changes this array in place, so a clone needs its own
+        c.selectedOptions = [...this.selectedOptions];
+        return c;
+    }
+
     flatten() {
         if (this.selectedOptions.length === 0) {
             return null;
