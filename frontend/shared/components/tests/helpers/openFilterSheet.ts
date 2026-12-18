@@ -30,7 +30,7 @@ export async function openFilterSheet(filter: GroupUIFilter) {
         props: { root: new ComponentWithProperties(Opener) },
         // The editor views use globals that the app registers in VueGlobalHelper
         global: {
-            config: { globalProperties: { $t: (key: string, replacements?: Record<string, string>) => $t(key, replacements), capitalizeFirstLetter: (text: string) => Formatter.capitalizeFirstLetter(text) } as any },
+            config: { globalProperties: { $t: (key: string, replacements?: Record<string, string>) => $t(key, replacements), capitalizeFirstLetter: (text: string) => Formatter.capitalizeFirstLetter(text), STAMHOOFD } as any },
             components: { STErrorsDefault, STNavigationBar },
             directives: { autofocus: {}, tooltip: {} },
         },

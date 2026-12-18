@@ -298,4 +298,56 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(count).toHaveText('2 van 4');
         await expect(page.getByTestId('table').locator('[data-testid="table-row"]:visible').filter({ hasText: 'Jan Janssens' })).toHaveCount(1);
     });
+
+    test('adds a date filter by typing the date, and changes the operator with the keyboard', async ({ page }) => {
+        test.setTimeout(90_000);
+        await page.setViewportSize({ width: 1280, height: 900 });
+        const seeded = await seed();
+        // Jan and Piet Peeters were added in 2020, the others today
+        for (const member of seeded.members.slice(0, 2)) {
+            member.createdAt = new Date(2020, 0, 10, 12);
+            await member.save();
+        }
+        await openAllMembers(page, seeded);
+        const count = page.locator('.title-suffix');
+        await expect(count).toHaveText('4');
+
+        await page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }).click();
+        const sheet = page.locator('.positionable-sheet');
+        await sheet.getByRole('option', { name: 'Aanmaakdatum', exact: true }).click();
+
+        // The day has the focus and the calendar stays closed, so it does not cover the operators
+        const day = sheet.getByRole('textbox', { name: 'Dag', exact: true });
+        await expect(day).toBeFocused();
+        await expect(page.locator('.date-selection-view')).toHaveCount(0);
+        await expect(sheet.getByRole('option', { name: 'Later dan' })).toHaveAttribute('aria-checked', 'true');
+
+        // The focus stays in the year after a complete date, so Enter applies
+        await page.keyboard.type('01062020');
+        await expect(sheet.getByRole('textbox', { name: 'Jaar', exact: true })).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(sheet).toHaveCount(0);
+
+        const pills = page.getByTestId('filter-pill');
+        await expect(pills).toHaveText([/Aanmaakdatum\s*na\s*1 juni 2020/]);
+        await expect(count).toHaveText('2 van 4');
+
+        // Arrow down moves from the field through the operators, Enter checks one and Enter on the checked operator applies
+        await page.getByRole('button', { name: 'Filter toevoegen' }).click();
+        await sheet.getByRole('option', { name: 'Aanmaakdatum', exact: true }).click();
+        await expect(day).toBeFocused();
+        await expect(day).toHaveValue('1');
+        for (let i = 0; i < 4; i++) {
+            await page.keyboard.press('ArrowDown');
+        }
+        await expect(sheet.getByRole('option', { name: 'Vroeger dan', exact: true })).toHaveAttribute('aria-selected', 'true');
+        await page.keyboard.press('Enter');
+        await expect(sheet.getByRole('option', { name: 'Vroeger dan', exact: true })).toHaveAttribute('aria-checked', 'true');
+        await page.keyboard.press('Enter');
+        await expect(sheet).toHaveCount(0);
+
+        await expect(pills).toHaveText([/Aanmaakdatum\s*voor\s*1 juni 2020/]);
+        await expect(count).toHaveText('2 van 4');
+        await expect(page.getByTestId('table').locator('[data-testid="table-row"]:visible').filter({ hasText: 'Piet Peeters' })).toHaveCount(1);
+    });
 });

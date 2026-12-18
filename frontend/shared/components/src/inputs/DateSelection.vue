@@ -7,6 +7,7 @@
         :min="toCalendarDate(min)"
         :max="toCalendarDate(max)"
         :keep-focus="keepFocus"
+        :invalid="invalid"
         :owns-focus="isInCalendar"
         @focus="onFocus"
         @blur="hideDisplayedComponent"
@@ -54,6 +55,9 @@ const props = withDefaults(defineProps<{
 
     /** Keeps the focus after a complete date, so Enter reaches the parent. See STDateInput. */
     keepFocus?: boolean;
+
+    /** Shows the error border. */
+    invalid?: boolean;
 }>(), {
     required: true,
     placeholder: () => $t('%yx'),
@@ -65,6 +69,7 @@ const props = withDefaults(defineProps<{
     adjustInitialTime: true,
     calendar: 'focus',
     keepFocus: false,
+    invalid: false,
 });
 
 const defaultLocalTime: ComputedRef<{ hour: number; minute: number; second: number; millisecond: number }> = computed(() => {
@@ -102,9 +107,7 @@ function toCalendarDate(date: Date): CalendarDate {
 const calendarDate = computed({
     get: () => model.value ? toCalendarDate(model.value) : null,
     set: (value: CalendarDate | null) => {
-        if (value) {
-            emitDateTime(DateTime.fromObject({ ...value, ...defaultLocalTime.value }, { zone: Formatter.timezone }));
-        }
+        emitDateTime(value ? DateTime.fromObject({ ...value, ...defaultLocalTime.value }, { zone: Formatter.timezone }) : null);
     },
 });
 

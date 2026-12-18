@@ -1,21 +1,21 @@
 <template>
     <div ref="el" class="date-selection-container input-icon-container right icon arrow-down-small gray" @keydown.enter="onEnter">
-        <div v-if="isMobile" class="input selectable" :class="{placeholder: model === null}" @click="emit('click')">
+        <div v-if="isMobile" class="input selectable" :class="{placeholder: model === null, error: invalid }" @click="emit('click')">
             <div data-testid="mobile-text">
                 {{ dateText }}
             </div>
         </div>
-        <div v-else class="input selectable" :class="{placeholder: model === null }" role="group" :aria-label="label" @click="onClick" @mousedown.prevent>
+        <div v-else class="input selectable" :class="{placeholder: model === null, error: invalid }" role="group" :aria-label="label" @click="onClick" @mousedown.prevent>
             <span class="placeholder">{{ placeholderText }}</span>
             <div @click.prevent @mouseup.prevent>
-                <input ref="dayInput" v-model="dayText" inputmode="numeric" autocomplete="off" :placeholder="dayPlaceholder" :aria-label="dayPlaceholder" @focus.prevent="onFocus(0)" @click.prevent @mouseup.prevent @mousedown.prevent="onFocus(0)" @input="onTyping">
+                <input ref="dayInput" v-model="dayText" inputmode="numeric" autocomplete="off" :placeholder="dayPlaceholder" :aria-label="dayPlaceholder" :aria-invalid="invalid || undefined" @focus.prevent="onFocus(0)" @click.prevent @mouseup.prevent @mousedown.prevent="onFocus(0)" @input="onTyping">
                 <span>{{ dayText || dayPlaceholder }}</span>
             </div>
 
             <span :class="{sep: true, hide: !hasFocus}">/</span>
 
             <div @click.prevent @mouseup.prevent>
-                <input ref="monthInput" v-model="monthText" inputmode="numeric" :placeholder="monthPlaceholder" :aria-label="monthPlaceholder" autocomplete="off" @focus.prevent="onFocus(1)" @click.prevent @mouseup.prevent @mousedown.prevent="onFocus(1)" @input="onTyping">
+                <input ref="monthInput" v-model="monthText" inputmode="numeric" :placeholder="monthPlaceholder" :aria-label="monthPlaceholder" :aria-invalid="invalid || undefined" autocomplete="off" @focus.prevent="onFocus(1)" @click.prevent @mouseup.prevent @mousedown.prevent="onFocus(1)" @input="onTyping">
                 <span v-if="hasFocus">{{ monthText || monthPlaceholder }}</span>
                 <span v-else>{{ monthTextLong || monthPlaceholder }}</span>
             </div>
@@ -23,7 +23,7 @@
             <span :class="{sep: true, hide: !hasFocus}">/</span>
 
             <div @click.prevent @mouseup.prevent>
-                <input ref="yearInput" v-model="yearText" :placeholder="yearPlaceholder" :aria-label="yearPlaceholder" inputmode="numeric" autocomplete="off" @focus.prevent="onFocus(2)" @click.prevent @mouseup.prevent @mousedown.prevent="onFocus(2)" @input="onTyping">
+                <input ref="yearInput" v-model="yearText" :placeholder="yearPlaceholder" :aria-label="yearPlaceholder" :aria-invalid="invalid || undefined" inputmode="numeric" autocomplete="off" @focus.prevent="onFocus(2)" @click.prevent @mouseup.prevent @mousedown.prevent="onFocus(2)" @input="onTyping">
                 <span>{{ yearText || yearPlaceholder }}</span>
             </div>
         </div>
@@ -60,9 +60,12 @@ const props = withDefaults(defineProps<{
     max?: CalendarDate;
     /**
      * Keeps the focus in the year after a complete date, instead of leaving the field.
-     * The date is saved right away and on Enter, so Enter reaches the parent with the new date.
+     * The date is saved right away and on Enter, so Enter reaches the parent with the new date. Enter in an empty
+     * field clears the date. Enter with an incomplete date is prevented (`defaultPrevented`) and keeps the old date.
      */
     keepFocus?: boolean;
+    /** Shows the error border. The parent shows the error message. */
+    invalid?: boolean;
     /**
      * Whether a focused element outside the field still counts as focus in the field,
      * such as a calendar that the parent opened for it.
@@ -74,6 +77,7 @@ const props = withDefaults(defineProps<{
     min: () => ({ year: 1900, month: 1, day: 1 }),
     max: () => ({ year: 2100, month: 1, day: 1 }),
     keepFocus: false,
+    invalid: false,
     ownsFocus: undefined,
 });
 
@@ -442,11 +446,23 @@ function selectNext(index: number) {
     }
 }
 
-function onEnter() {
-    // Save the typed date before the parent handles Enter
-    if (props.keepFocus) {
-        updateText();
+function onEnter(event: KeyboardEvent) {
+    if (!props.keepFocus) {
+        return;
     }
+
+    // Save the typed date before the parent handles Enter: an empty field clears the date
+    if (dayText.value.length === 0 && monthText.value.length === 0 && yearText.value.length === 0) {
+        model.value = null;
+        return;
+    }
+    const date = getTextInputDate();
+    if (!date) {
+        // An incomplete date: the parent gets a handled Enter instead of the previous date
+        event.preventDefault();
+        return;
+    }
+    emitDate(date);
 }
 
 function onClick() {
