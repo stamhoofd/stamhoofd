@@ -159,7 +159,10 @@ test.describe('Bottom sheet on a phone @bottom-sheet', () => {
         expect((await field.boundingBox())!.y).toBeGreaterThanOrEqual(100);
     });
 
-    test('pushes and pops a view without scrollbars or jumps', async ({ page }) => {
+    test('pushes and pops a view without scrollbars or jumps', async ({ page }, testInfo) => {
+        // Headless WebKit on CI starts no height transition during push/pop: STA-1796
+        // (https://linear.app/stamhoofd/issue/STA-1796)
+        test.fixme(testInfo.project.name === 'phone-webkit', 'Height animation does not run in WebKit on CI (STA-1796)');
         const sheet = page.getByRole('dialog');
         const heightBefore = (await sheet.boundingBox())!.height;
 
