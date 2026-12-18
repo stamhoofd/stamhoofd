@@ -4,7 +4,7 @@
         ref="sheet"
         class="bottom-sheet"
         :offset="offset"
-        :viewport-inset="viewportInset"
+        :viewport="viewport"
         :inert="closing"
         @close="onBackdropClose"
         @touchstart.passive="onTouchStart"
@@ -21,7 +21,7 @@ import { inject, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounte
 
 import { BottomSheetGesture } from './BottomSheetGesture.js';
 import { bottomSheetSurfaceKey, type BottomSheetSurface, type BottomSheetSurfaceInstance } from './BottomSheetSurface.js';
-import { getBottomSheetViewportInset, type BottomSheetViewportInset } from './BottomSheetViewport.js';
+import { getBottomSheetViewport, type BottomSheetViewport } from './BottomSheetViewport.js';
 import { type ComponentWithProperties, useCurrentComponent } from './ComponentWithProperties';
 import ComponentWithPropertiesInstance from './ComponentWithPropertiesInstance.js';
 import type { PopOptions } from './PopOptions';
@@ -49,7 +49,7 @@ const animated = props.root.animated && !reducedMotion;
 const offset = ref(animated ? window.innerHeight : 0);
 const closing = ref(false);
 /** Keeps the sheet above the virtual keyboard. */
-const viewportInset = ref<BottomSheetViewportInset>(readViewportInset());
+const viewport = ref<BottomSheetViewport>(readViewport());
 let viewportFrameRequest: number | null = null;
 
 const gesture = new BottomSheetGesture();
@@ -114,24 +114,25 @@ function getVirtualKeyboard() {
     return (navigator as Navigator & { virtualKeyboard?: VirtualKeyboard }).virtualKeyboard ?? null;
 }
 
-function readViewportInset() {
-    return getBottomSheetViewportInset(window.innerHeight, window.visualViewport ?? null, getVirtualKeyboard()?.boundingRect.height ?? 0);
+function readViewport() {
+    return getBottomSheetViewport(window.innerHeight, window.visualViewport ?? null, getVirtualKeyboard()?.boundingRect.height ?? 0);
 }
 
 /** The keyboard opened, closed or iOS moved the visible part of the page. Handled once per animation frame. */
 function onViewportChange() {
     if (viewportFrameRequest === null) {
-        viewportFrameRequest = requestAnimationFrame(updateViewportInset);
+        viewportFrameRequest = requestAnimationFrame(updateViewport);
     }
 }
 
-function updateViewportInset() {
+function updateViewport() {
     viewportFrameRequest = null;
-    const inset = readViewportInset();
-    if (inset.top === viewportInset.value.top && inset.bottom === viewportInset.value.bottom) {
+    const next = readViewport();
+    const current = viewport.value;
+    if (next.height === current.height && next.top === current.top && next.bottom === current.bottom) {
         return;
     }
-    viewportInset.value = inset;
+    viewport.value = next;
     // The sheet shrinks in the same frame; keep the field the user is typing in visible
     nextTick(keepFocusVisible).catch(console.error);
 }

@@ -30,15 +30,16 @@ const props = withDefaults(defineProps<{
      */
     offset?: number;
     /**
-     * The parts of the screen at the top and bottom, in pixels, that the sheet stays out of: the virtual keyboard, or the
-     * part of the page iOS scrolled away to show a field. The sheet and its content shrink to fit.
+     * The screen in pixels: its height (the layout viewport), and the parts at the top and bottom that the sheet stays
+     * out of, such as the virtual keyboard or the part of the page iOS scrolled away to show a field. The sheet and its
+     * content shrink to fit. Without it, the sheet uses `--vh` and the `--keyboard-height` of the app.
      */
-    viewportInset?: { top: number; bottom: number };
+    viewport?: { height: number; top: number; bottom: number } | null;
     /** Name of the dialog for screen readers, e.g. the title of the content. */
     label?: string;
 }>(), {
     offset: 0,
-    viewportInset: () => ({ top: 0, bottom: 0 }),
+    viewport: null,
     label: undefined,
 });
 
@@ -57,10 +58,16 @@ const surface = useTemplateRef('surface');
 // Measured by a ResizeObserver when the sheet changes size, not when the offset changes
 const { height } = useElementSize(surface);
 
-const viewportStyle = computed(() => ({
-    '--st-bottom-sheet-viewport-top': `${props.viewportInset.top}px`,
-    '--st-bottom-sheet-viewport-bottom': `${props.viewportInset.bottom}px`,
-}));
+const viewportStyle = computed(() => {
+    if (!props.viewport || props.viewport.height <= 0) {
+        return {};
+    }
+    return {
+        '--st-bottom-sheet-viewport-height': `${props.viewport.height}px`,
+        '--st-bottom-sheet-viewport-top': `${props.viewport.top}px`,
+        '--st-bottom-sheet-viewport-bottom': `${props.viewport.bottom}px`,
+    };
+});
 
 const backdropOpacity = computed(() => {
     if (props.offset <= 0 || height.value <= 0) {
@@ -79,12 +86,19 @@ defineExpose({
 @use '@stamhoofd/scss/base/variables' as *;
 
 .st-bottom-sheet {
+    // The part of the screen the virtual keyboard covers. The native apps only report it in --keyboard-height, which
+    // ViewportHelper and env(keyboard-inset-height) also set on the web, measured from the top of the screen.
+    --st-bottom-sheet-keyboard: max(
+        var(--st-bottom-sheet-viewport-bottom, 0px),
+        calc(var(--keyboard-height, 0px) - var(--st-bottom-sheet-viewport-top, 0px))
+    );
+
     // Covers the visible part of the screen: above the virtual keyboard
     position: fixed;
     left: 0;
     right: 0;
     top: var(--st-bottom-sheet-viewport-top, 0px);
-    bottom: var(--st-bottom-sheet-viewport-bottom, 0px);
+    bottom: var(--st-bottom-sheet-keyboard);
     overflow: hidden;
     overflow: clip;
 
@@ -97,14 +111,15 @@ defineExpose({
     // The keyboard covers the bottom safe area
     --st-bottom-sheet-safe-area-bottom: max(
         0px,
-        calc(var(--st-safe-area-bottom, 0px) - var(--st-bottom-sheet-viewport-bottom, 0px))
+        calc(var(--st-safe-area-bottom, 0px) - var(--st-bottom-sheet-keyboard))
     );
     --st-bottom-sheet-max-height: calc(100% - var(--st-bottom-sheet-space-top));
     // Height the content can use: the visible part of the screen minus the space above, the handle band and the
-    // bottom safe area
+    // bottom safe area. The height of the screen comes from the viewport prop: without dvh, --vh already leaves out
+    // the keyboard.
     --st-bottom-sheet-content-max-height: calc(
-        var(--vh, 1vh) * 100 - var(--st-bottom-sheet-viewport-top, 0px) - var(--st-bottom-sheet-viewport-bottom, 0px) -
-            var(--st-bottom-sheet-space-top) - var(--st-bottom-sheet-handle-band) -
+        var(--st-bottom-sheet-viewport-height, calc(var(--vh, 1vh) * 100)) - var(--st-bottom-sheet-viewport-top, 0px) -
+            var(--st-bottom-sheet-keyboard) - var(--st-bottom-sheet-space-top) - var(--st-bottom-sheet-handle-band) -
             var(--st-bottom-sheet-safe-area-bottom)
     );
 

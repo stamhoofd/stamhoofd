@@ -20,14 +20,14 @@ let host: HTMLElement | null = null;
 const TestSurface = defineComponent({
     props: {
         offset: { type: Number, default: 0 },
-        viewportInset: { type: Object as PropType<{ top: number; bottom: number }>, default: () => ({ top: 0, bottom: 0 }) },
+        viewport: { type: Object as PropType<{ height: number; top: number; bottom: number }>, required: true },
         label: { type: String, default: undefined },
     },
     emits: ['close'],
     setup(props, { emit, slots, expose }) {
         const surface = ref<HTMLElement | null>(null);
         expose({ surface });
-        return () => h('div', { 'data-testid': 'bottom-sheet', 'style': { position: 'fixed', left: '0', right: '0', top: `${props.viewportInset.top}px`, bottom: `${props.viewportInset.bottom}px` } }, [
+        return () => h('div', { 'data-testid': 'bottom-sheet', 'style': { position: 'fixed', left: '0', right: '0', top: `${props.viewport.top}px`, bottom: `${props.viewport.bottom}px` } }, [
             h('div', {
                 'data-testid': 'backdrop',
                 'style': { position: 'absolute', inset: '0', background: 'rgba(0, 0, 0, 0.25)', touchAction: 'none', opacity: String(Math.max(0, 1 - Math.max(0, props.offset) / sheetHeight)) },
@@ -102,6 +102,8 @@ afterEach(async () => {
     await touch('touchEnd').catch(() => undefined);
     restoreVisualViewport?.();
     restoreVisualViewport = null;
+    restoreVirtualKeyboard?.();
+    restoreVirtualKeyboard = null;
     app?.unmount();
     host?.remove();
     app = null;
@@ -109,6 +111,27 @@ afterEach(async () => {
 });
 
 let restoreVisualViewport: (() => void) | null = null;
+let restoreVirtualKeyboard: (() => void) | null = null;
+
+/** Stands in for navigator.virtualKeyboard of Chrome on Android, where the keyboard lies over the page. */
+function fakeVirtualKeyboard() {
+    const original = Object.getOwnPropertyDescriptor(navigator, 'virtualKeyboard');
+    const keyboard = Object.assign(new EventTarget(), { boundingRect: new DOMRect(0, 0, 0, 0), overlaysContent: true });
+    Object.defineProperty(navigator, 'virtualKeyboard', { configurable: true, get: () => keyboard });
+    restoreVirtualKeyboard = () => {
+        if (original) {
+            Object.defineProperty(navigator, 'virtualKeyboard', original);
+        } else {
+            delete (navigator as { virtualKeyboard?: unknown }).virtualKeyboard;
+        }
+    };
+    return {
+        open(height: number) {
+            keyboard.boundingRect = new DOMRect(0, window.innerHeight - height, window.innerWidth, height);
+            keyboard.dispatchEvent(new Event('geometrychange'));
+        },
+    };
+}
 
 /**
  * Stands in for window.visualViewport, because a headless browser has no virtual keyboard. Must be installed before
@@ -507,6 +530,25 @@ describe('BottomSheet', () => {
         expect(query('surface')!.getBoundingClientRect().bottom).toBe(visibleBottom);
         await expect.poll(() => query('field')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(visibleBottom);
         expect(query('field')!.getBoundingClientRect().top).toBeGreaterThanOrEqual(100);
+    });
+
+    test('stays above a keyboard that lies over the page (VirtualKeyboard API)', async () => {
+        const keyboard = fakeVirtualKeyboard();
+        const stack = await mount();
+        await stack.present({ components: [new ComponentWithProperties(FormView)], modalDisplayStyle: 'bottom-sheet' });
+        await nextTick();
+        await waitForOffset(0);
+        const field = query('field')!;
+        field.focus();
+
+        keyboard.open(300);
+
+        const visibleBottom = phone.height - 300;
+        await expect.poll(() => query('surface')!.getBoundingClientRect().bottom).toBe(visibleBottom);
+        await expect.poll(() => field.getBoundingClientRect().bottom).toBeLessThanOrEqual(visibleBottom);
+
+        keyboard.open(0);
+        await expect.poll(() => query('surface')!.getBoundingClientRect().bottom).toBe(phone.height);
     });
 
     test('handles all viewport events of a frame at once', async () => {

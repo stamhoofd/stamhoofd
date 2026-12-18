@@ -1,8 +1,9 @@
 /**
- * How much of the screen a bottom sheet has to stay out of, in pixels from the top and the bottom of the layout
- * viewport (the area `position: fixed` uses). The bottom is mostly the virtual keyboard.
+ * The screen a bottom sheet lies on, in pixels: the height of the layout viewport (the area `position: fixed` uses), and
+ * how much of it at the top and the bottom is not visible. The bottom is mostly the virtual keyboard.
  */
-export type BottomSheetViewportInset = {
+export type BottomSheetViewport = {
+    height: number;
     top: number;
     bottom: number;
 };
@@ -20,14 +21,14 @@ export type BottomSheetVisualViewport = {
  * - with `navigator.virtualKeyboard.overlaysContent` (Chrome on Android, set by the apps) the keyboard lies over the
  *   page without resizing anything: only `keyboardHeight` tells how high it is.
  */
-export function getBottomSheetViewportInset(layoutHeight: number, visual: BottomSheetVisualViewport | null, keyboardHeight = 0): BottomSheetViewportInset {
-    if (!(layoutHeight > 0)) {
-        return { top: 0, bottom: 0 };
+export function getBottomSheetViewport(layoutHeight: number, visual: BottomSheetVisualViewport | null, keyboardHeight = 0): BottomSheetViewport {
+    if (!(layoutHeight > 0) || !Number.isFinite(layoutHeight)) {
+        return { height: 0, top: 0, bottom: 0 };
     }
     const top = visual ? clamp(visual.offsetTop, 0, layoutHeight) : 0;
     const visibleBottom = visual && Number.isFinite(visual.height) ? clamp(top + visual.height, top, layoutHeight) : layoutHeight;
     const bottom = Math.max(layoutHeight - visibleBottom, clamp(keyboardHeight, 0, layoutHeight - top));
-    return { top: Math.round(top), bottom: Math.round(bottom) };
+    return { height: Math.round(layoutHeight), top: Math.round(top), bottom: Math.round(bottom) };
 }
 
 function clamp(value: number, min: number, max: number) {

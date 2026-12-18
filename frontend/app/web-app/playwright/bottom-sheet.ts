@@ -1,4 +1,4 @@
-// Test page for the bottom sheet, only built for the Playwright tests (tests/playwright/src/tests/bottom-sheet.spec.ts).
+// Test page for the bottom sheet, only built for the Playwright tests (tests/playwright/src/tests/bottom-sheet.phone.spec.ts).
 // The apps do not use a bottom sheet yet, so the tests open one here, with the same surface and history handling as the apps.
 import 'virtual:vite-svg-2-webfont.css';
 

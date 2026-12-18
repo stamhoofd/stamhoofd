@@ -171,7 +171,7 @@ test('stays above the virtual keyboard: the sheet and a view inside it shrink', 
     document.head.append(style);
     onTestFinished(() => style.remove());
     const view = () => h('div', { class: 'st-view' }, [h('main', [h('div', { style: { height: '3000px' } })])]);
-    const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep', viewportInset: { top: 0, bottom: 300 } }, slots: { default: view } });
+    const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep', viewport: { height: viewport.height, top: 0, bottom: 300 } }, slots: { default: view } });
     screen.container.style.setProperty('--st-safe-area-bottom', '34px');
     const { surface, scroller } = getParts(screen.container);
 
@@ -183,17 +183,39 @@ test('stays above the virtual keyboard: the sheet and a view inside it shrink', 
     expect(getComputedStyle(scroller).paddingBottom).toBe('0px');
     expect(getComputedStyle(scroller).getPropertyValue('--keyboard-height')).toBe('0px');
 
-    await screen.rerender({ label: 'Leeftijdsgroep', viewportInset: { top: 0, bottom: 0 } });
+    await screen.rerender({ label: 'Leeftijdsgroep', viewport: { height: viewport.height, top: 0, bottom: 0 } });
     expect(surface.getBoundingClientRect().bottom).toBe(viewport.height);
     expect(getComputedStyle(scroller).paddingBottom).toBe('34px');
 });
 
 test('follows the visible part of the screen when it is scrolled down', () => {
-    const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep', viewportInset: { top: 100, bottom: 200 } }, slots: { default: content(2000) } });
+    const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep', viewport: { height: viewport.height, top: 100, bottom: 200 } }, slots: { default: content(2000) } });
     const { surface, backdrop } = getParts(screen.container);
 
     expect(surface.getBoundingClientRect().top).toBe(100 + spaceTop);
     expect(surface.getBoundingClientRect().bottom).toBe(viewport.height - 200);
     expect(backdrop.getBoundingClientRect().top).toBe(100);
     expect(backdrop.getBoundingClientRect().bottom).toBe(viewport.height - 200);
+});
+
+test('uses the screen height it gets, not --vh, which leaves out the keyboard in browsers without dvh', () => {
+    const style = document.createElement('style');
+    style.textContent = '.st-view { display: flex; flex-direction: column; contain: strict; height: calc(var(--vh, 1vh) * 100); } .st-view > main { min-height: 0; overflow-y: auto; }';
+    document.head.append(style);
+    onTestFinished(() => style.remove());
+    const view = () => h('div', { class: 'st-view' }, [h('main', [h('div', { style: { height: '3000px' } })])]);
+    const screen = render(STBottomSheet, { props: { viewport: { height: viewport.height, top: 0, bottom: 300 } }, slots: { default: view } });
+    // ViewportHelper sets --vh from visualViewport.height when the browser has no dvh
+    screen.container.style.setProperty('--vh', `${(viewport.height - 300) / 100}px`);
+
+    expect(screen.container.querySelector<HTMLElement>('.st-view')!.getBoundingClientRect().height).toBe(viewport.height - 300 - spaceTop - handleBand);
+});
+
+test('stays above the keyboard the app reports in --keyboard-height', () => {
+    const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep' }, slots: { default: content(2000) } });
+    screen.container.style.setProperty('--keyboard-height', '320px');
+    const { surface, scroller } = getParts(screen.container);
+
+    expect(surface.getBoundingClientRect().bottom).toBe(viewport.height - 320);
+    expect(getComputedStyle(scroller).getPropertyValue('--keyboard-height')).toBe('0px');
 });

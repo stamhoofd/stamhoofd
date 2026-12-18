@@ -111,8 +111,11 @@ test.describe('Bottom sheet on a phone @bottom-sheet', () => {
         expect(await getOffset(page)).toBe(0);
 
         // Typing does not move anything
-        await field.fill('Kampteam');
-        expect(bottomOf((await field.boundingBox())!)).toBeLessThanOrEqual(visibleBottom);
+        const content = sheet.getByRole('main');
+        const before = { sheet: await sheet.boundingBox(), scrollTop: await content.evaluate(element => element.scrollTop) };
+        await field.pressSequentially('Kampteam');
+        await expect(field).toHaveValue('Kampteam');
+        expect({ sheet: await sheet.boundingBox(), scrollTop: await content.evaluate(element => element.scrollTop) }).toEqual(before);
 
         // Closing the keyboard gives the sheet the whole height again, without an animation
         await openKeyboard(page, 0);

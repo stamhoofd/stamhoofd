@@ -102,7 +102,7 @@ const meta = {
                     '',
                     '`offset` schuift de sheet naar beneden met enkel `transform`, en laat de achtergrond mee vervagen. Zo kan de sleeplogica die waarde elk frame aanpassen zonder layout-werk. Een tik op de achtergrond stuurt `close`.',
                     '',
-                    '`viewportInset` houdt de sheet uit de delen van het scherm boven en onder die niet zichtbaar zijn, zoals het virtuele toetsenbord. De sheet en haar inhoud krimpen dan.',
+                    '`viewport` geeft de hoogte van het scherm en de delen boven en onder die niet zichtbaar zijn, zoals het virtuele toetsenbord. De sheet blijft erbuiten en haar inhoud krimpt. Zonder `viewport` volgt de sheet `--keyboard-height` van de app.',
                     '',
                     'De component sleept, animeert en sluit niet zelf. Dat doet `BottomSheet.vue` in `@stamhoofd/browser-navigation`, met `modalDisplayStyle: \'bottom-sheet\'`. Probeer het in de story Slepen in de navigatie, met aanraken (of aanraken nabootsen in de ontwikkelaarstools).',
                 ].join('\n'),
@@ -115,7 +115,7 @@ const meta = {
     },
     argTypes: {
         offset: { control: { type: 'range', min: -60, max: 600, step: 1 } },
-        viewportInset: { control: { type: 'object' } },
+        viewport: { control: { type: 'object' } },
     },
     decorators: [withPage],
 } satisfies Meta<typeof STBottomSheet>;
@@ -172,8 +172,8 @@ export const FocusedField: Story = {
 export const WithKeyboard: Story = {
     name: 'Boven het toetsenbord',
     args: {
-        // As BottomSheet.vue passes it when a keyboard of 300px is open
-        viewportInset: { top: 0, bottom: 300 },
+        // As BottomSheet.vue passes it when a keyboard of 300px is open on the phone viewport
+        viewport: { height: 844, top: 0, bottom: 300 },
     },
     render: FocusedField.render,
 };
