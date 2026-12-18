@@ -9,7 +9,7 @@ export { RelationFetcher, RelationFetcherSubFilter } from './RelationFetcher';
 export type { RelationFetcherSubFilterOption } from './RelationFetcher';
 export type { RelationFilterOption, RelationUIFilterViewProperties } from './RelationFilterTypes';
 
-import type { UIFilterBuilder, UIFilterUnwrapper, UIFilterWrapper } from './UIFilter';
+import type { UIFilterBuilder, UIFilterSheetHandlers, UIFilterUnwrapper, UIFilterWrapper } from './UIFilter';
 import { UIFilter, unwrapFilterForBuilder } from './UIFilter';
 
 type RelationUIFilterViewOptions<T extends string | number | Date | null | boolean> = Pick<RelationUIFilterViewProperties<T>, 'searchEnabled'>;
@@ -76,6 +76,21 @@ export class RelationUIFilter<T extends string | number | Date | null | boolean>
         return AsyncComponent(() => import('./RelationUIFilterView.vue'), {
             ...this.viewProperties,
             filter: this,
+        });
+    }
+
+    /**
+     * The compact editor has no place for a sub filter (such as the period of a group) or a description (such as the
+     * date of an event, to tell events with the same name apart), so those relations keep UIFilterEditor.
+     */
+    override getSheetComponent({ saveHandler }: UIFilterSheetHandlers): ComponentWithProperties | null {
+        if (this.relationFetcher.subFilter || this.relationFetcher.hasDescriptions) {
+            return null;
+        }
+        return AsyncComponent(() => import('./RelationUIFilterSheetView.vue'), {
+            ...this.viewProperties,
+            filter: this,
+            saveHandler,
         });
     }
 

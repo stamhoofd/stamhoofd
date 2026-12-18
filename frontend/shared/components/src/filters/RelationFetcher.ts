@@ -61,18 +61,21 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
     private readonly getDescription?: (object: OBJECT) => string;
     private readonly getValue: (object: OBJECT) => T;
     private readonly getImage?: (object: OBJECT) => Image | null;
+    private readonly getCount?: (object: OBJECT) => number | null;
     readonly filter?: StamhoofdFilter;
     private readonly limit?: number;
     private readonly sort?: SortList;
     readonly subFilter?: RelationFetcherSubFilter;
 
-    constructor({ fetcher, getName, getDescription, getValue, getImage, filter, limit, sort, subFilter }: {
+    constructor({ fetcher, getName, getDescription, getValue, getImage, getCount, filter, limit, sort, subFilter }: {
         fetcher: ObjectFetcher<OBJECT>;
         getName: (object: OBJECT) => string;
         getValue: (object: OBJECT) => T;
         getDescription?: (object: OBJECT) => string;
         /** Small image shown before the name of an option. */
         getImage?: (object: OBJECT) => Image | null;
+        /** Number shown after the name of an option, only when the object already has it (no request per option). */
+        getCount?: (object: OBJECT) => number | null;
         filter?: StamhoofdFilter;
         limit?: number;
         sort?: SortList;
@@ -83,10 +86,16 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
         this.getDescription = getDescription;
         this.getValue = getValue;
         this.getImage = getImage;
+        this.getCount = getCount;
         this.filter = filter;
         this.limit = limit;
         this.sort = sort;
         this.subFilter = subFilter;
+    }
+
+    /** Whether options have a description, such as the date of an event. */
+    get hasDescriptions() {
+        return !!this.getDescription;
     }
 
     configureInfiniteObjectFetcher(infiniteObjectFetcher: InfiniteObjectFetcher<OBJECT>) {
@@ -110,6 +119,10 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
             const image = this.getImage?.(object);
             if (image) {
                 option.image = image;
+            }
+            const count = this.getCount?.(object);
+            if (count !== undefined && count !== null) {
+                option.count = count;
             }
             return option;
         });

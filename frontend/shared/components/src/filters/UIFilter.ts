@@ -211,6 +211,7 @@ export abstract class UIFilter<Builder extends BaseUIFilterBuilder = BaseUIFilte
 
     /**
      * The view that edits this filter in the compact filter sheet of a table, or null to use UIFilterEditor there.
+     * A live editor can call `saveHandler` after every change.
      */
     getSheetComponent(_handlers: UIFilterSheetHandlers): ComponentWithProperties | null {
         return null;

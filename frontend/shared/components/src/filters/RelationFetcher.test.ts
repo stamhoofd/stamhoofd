@@ -35,6 +35,20 @@ describe('RelationFetcher', () => {
         ]);
     });
 
+    test('adds the count of an object to its option, only when the object has one', () => {
+        const relationFetcher = new RelationFetcher<Item & { count: number | null }, string>({
+            fetcher: {} as ObjectFetcher<Item & { count: number | null }>,
+            getName: item => item.name,
+            getValue: item => item.id,
+            getCount: item => item.count,
+        });
+
+        expect(relationFetcher.resultsToOptions([{ ...items[0], count: 24 }, { ...items[1], count: null }])).toEqual([
+            { name: 'Kapoenen', value: 'kapoenen', count: 24 },
+            { name: 'Welpen', value: 'welpen' },
+        ]);
+    });
+
     test('the built filter only stores the name and value of an option', () => {
         const relationFetcher = createRelationFetcher();
         const builder = new RelationFilterBuilder({ key: 'groupId', name: 'Leeftijdsgroep', relationFetcher });

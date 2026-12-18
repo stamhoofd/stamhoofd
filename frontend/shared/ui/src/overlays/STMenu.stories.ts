@@ -161,6 +161,7 @@ const meta = {
                     '- De rijen zijn [STMenuItem](/docs/overlays-stmenuitem--docs), eventueel in een [STMenuSection](/docs/overlays-stmenusection--docs).',
                     '- `submitLabel` toont een primaire knop onder de lijst en stuurt `submit`.',
                     '- Zonder `title` geeft `label` de lijst een toegankelijke naam.',
+                    '- `loading` toont een spinner onder de rijen in plaats van \'Geen resultaten\', en stuurt `reach-end` (`true`/`false`) wanneer die spinner in of uit beeld scrolt, om de volgende pagina te laden.',
                     '',
                     '### Toetsenbord',
                     '',
@@ -253,6 +254,38 @@ export const ChoicesWithIcons: Story = {
                         <STIcon :name="status.icon" :variant="status.variant" size="small" />
                     </template>
                 </STMenuItem>
+            </STMenu>`,
+    }),
+};
+
+export const ChoicesLoading: Story = {
+    name: 'Choices loading the next page',
+    render: () => ({
+        components: { STMenu, STMenuSearch, STMenuItem, STThumbnail },
+        setup: () => ({ groups: ageGroups.slice(0, 3) }),
+        template: `
+            <STMenu title="Leeftijdsgroep" icon="group" loading>
+                <template #prefix>
+                    <STMenuSearch />
+                </template>
+                <STMenuItem v-for="group of groups" :key="group.id" :label="group.name" check="checkbox" :count="group.count">
+                    <template #left>
+                        <STThumbnail :src="group.image" />
+                    </template>
+                </STMenuItem>
+            </STMenu>`,
+    }),
+};
+
+export const SearchLoading: Story = {
+    name: 'Search while the first results load',
+    render: () => ({
+        components: { STMenu, STMenuSearch },
+        template: `
+            <STMenu title="Activiteit" icon="event" loading>
+                <template #prefix>
+                    <STMenuSearch model-value="kamp" />
+                </template>
             </STMenu>`,
     }),
 };

@@ -4,7 +4,7 @@ import type { StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
 import { isEqualFilter } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
-import type { StyledDescription, UIFilterBuilder, UiFilterOptions, UIFilterUnwrapper, UIFilterWrapper } from './UIFilter';
+import type { StyledDescription, UIFilterBuilder, UiFilterOptions, UIFilterSheetHandlers, UIFilterUnwrapper, UIFilterWrapper } from './UIFilter';
 import { UIFilter, unwrapFilterForBuilder } from './UIFilter';
 import { MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilterTypes';
 import type { MultipleChoiceUIFilterEditor } from './MultipleChoiceUIFilterTypes';
@@ -48,6 +48,13 @@ export class MultipleChoiceUIFilter extends UIFilter<MultipleChoiceFilterBuilder
     getComponent(): ComponentWithProperties {
         return AsyncComponent(() => import('./MultipleChoiceUIFilterView.vue'), {
             filter: this,
+        });
+    }
+
+    override getSheetComponent({ saveHandler }: UIFilterSheetHandlers): ComponentWithProperties {
+        return AsyncComponent(() => import('./MultipleChoiceUIFilterSheetView.vue'), {
+            filter: this,
+            saveHandler,
         });
     }
 
