@@ -5,7 +5,7 @@ import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { FilterWrapperMarker } from '@stamhoofd/structures';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { describe, expect, test } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import TestAppWithModalStackComponent from '../../../tests/helpers/TestAppWithModalStackComponent.vue';
 import STErrorsDefault from '../../errors/STErrorsDefault.vue';
@@ -124,7 +124,7 @@ describe('UIFilterPills', () => {
         const filter = readFilter({ registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } });
         const screen = renderPills(filter);
 
-        expect(pillTexts(screen)).toEqual([['Heeft huidige inschrijving', 'Leeftijdsgroep is Welpen']]);
+        expect(pillTexts(screen)).toEqual([['Heeft', 'huidige inschrijving', 'Leeftijdsgroep is Welpen']]);
     });
 
     test('shows a filter it can not read as an unknown filter that can only be removed', async () => {
@@ -225,6 +225,60 @@ describe('UIFilterPills', () => {
             await page.getByRole('button', { name: 'Toepassen' }).click();
 
             await expect.poll(() => filter.build()).toEqual({ $and: [{ groupId: { $in: ['welpen', 'kapoenen'] } }, { age: { $gte: 7 } }] });
+        });
+
+        test('chooses between “Heeft” and “Heeft geen” with the operator of a relation', async () => {
+            await page.viewport(1000, 800);
+            const filter = readFilter({ registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } });
+            renderInApp(filter);
+
+            await page.getByRole('button', { name: 'Heeft', exact: true }).click();
+            await expect.element(page.getByRole('heading', { name: 'Huidige inschrijving' }), { timeout: 5000 }).toBeVisible();
+            await expect.element(page.getByRole('option', { name: 'Heeft', exact: true })).toHaveAttribute('aria-checked', 'true');
+            await page.getByRole('option', { name: 'Heeft geen' }).click();
+
+            await expect.poll(() => filter.build()).toEqual({ $not: { registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } } });
+            await expect.element(page.getByRole('button', { name: 'Heeft geen', exact: true })).toBeVisible();
+            // The choice closes the menu
+            await expect.poll(() => document.querySelector('.st-menu')).toBeNull();
+        });
+
+        test('opens the conditions of a relation in a popover with its name', async () => {
+            await page.viewport(1000, 800);
+            const filter = readFilter({ registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } });
+            renderInApp(filter);
+
+            await page.getByRole('button', { name: 'huidige inschrijving', exact: true }).click();
+
+            await expect.element(page.getByTestId('condition-pill'), { timeout: 5000 }).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);
+            expect(filter.isInverted).toBe(false);
+        });
+
+        test('opens the conditions of a relation in a popover', async () => {
+            await page.viewport(1000, 800);
+            const filter = readFilter({ $and: [{ age: { $gte: 7 } }, { registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } }] });
+            renderInApp(filter);
+
+            await page.getByRole('button', { name: 'Leeftijdsgroep is Welpen' }).click();
+
+            const condition = page.getByTestId('condition-pill');
+            await expect.element(condition, { timeout: 5000 }).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);
+            await expect.element(page.getByRole('button', { name: 'Filter', exact: true })).toBeVisible();
+        });
+
+        test('removes a relation whose popover closes without conditions', async () => {
+            await page.viewport(1000, 800);
+            const filter = readFilter({ $and: [{ age: { $gte: 7 } }, { registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } }] });
+            renderInApp(filter);
+
+            await page.getByRole('button', { name: 'Leeftijdsgroep is Welpen' }).click();
+            await page.getByTestId('condition-pill').getByRole('button', { name: 'Leeftijdsgroep verwijderen' }).click();
+            // The relation stays until its popover closes
+            expect(filter.filters).toHaveLength(2);
+
+            await userEvent.keyboard('{Escape}');
+
+            await expect.poll(() => filter.build()).toEqual({ age: { $gte: 7 } });
         });
 
         test('removes the filter that is deleted in the editor', async () => {

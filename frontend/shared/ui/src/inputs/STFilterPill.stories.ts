@@ -21,7 +21,7 @@ const meta = {
                     'Een pill heeft vier delen met elk een eigen klikzone: icoon + naam, operator, waarde en ×. Een klik op een deel geeft `click` met dat deel (`name`, `operator` of `value`); open het venster onder `event.currentTarget` en zet `open` op dat deel zolang het open is. × geeft `remove`.',
                     '',
                     '- **Waarden**: zet het icoon of de afbeelding van een waarde in de slot `value-prefix`: een [STIcon](/docs/typography-sticon--docs) met een `variant` voor een status, een [STThumbnailStack](/docs/typography-stthumbnailstack--docs) met [STThumbnail](/docs/typography-stthumbnail--docs) voor afbeeldingen. Iconen krijgen de maat van de pill en staan 2 px uit elkaar. Toon maximaal twee waarden voluit, daarna een aantal (“4 groepen”).',
-                    '- **Relatie**: `name` (“Heeft een inschrijving”) met `conditions` in plaats van `operator` en `value`. De voorwaarden zijn de klikzone `value`.',
+                    '- **Relatie**: `operator` (“Heeft” of “Heeft geen”), `name` (“historische inschrijving”) en `conditions` in plaats van `value`. Met `conditions` staat de operator vooraan, zodat de pill leest als een zin. De voorwaarden zijn de klikzone `value`.',
                     '- **Filtergroep**: enkel `conditions` en `connector` (“en” of “of”), zonder naam. Een subgroep is één voorwaarde met de naam “(…)”.',
                     '- **Vragen**: `namePrefix` zet de vragenlijst grijs voor de naam (“Medische fiche › Allergieën”).',
                     '- **Maten**: `small` (24 px) met `readonly` in lijsten, `medium` (28 px, standaard) onder een zoekbalk, `large` (40 px) met `width="full"` op een smartphone.',
@@ -177,15 +177,17 @@ export const Relation: Story = {
             <div style="display: grid; gap: 12px; justify-items: start">
                 <STFilterPill
                     icon="links"
-                    name="Heeft een inschrijving"
+                    operator="Heeft"
+                    name="historische inschrijving"
                     connector="en"
-                    :conditions="[{ name: 'werkjaar', operator: 'is', value: '2025-2026' }, { name: 'prijs', operator: '>', value: '€ 10,00' }]"
+                    :conditions="[{ name: 'werkjaar', operator: 'is', value: '2025-2026' }, { name: 'leeftijdsgroep', operator: 'is', value: 'Givers' }]"
                 />
                 <STFilterPill
                     icon="links"
-                    name="Heeft een inschrijving"
+                    operator="Heeft geen"
+                    name="huidige inschrijving"
                     connector="en"
-                    open="value"
+                    open="operator"
                     :conditions="[{ name: 'werkjaar', operator: 'is', value: '2025-2026' }]"
                 />
             </div>`,
@@ -267,7 +269,7 @@ export const FullWidth: Story = {
                 </STFilterPill>
                 <STFilterPill size="large" width="full" icon="history" name="Leeftijd" operator="≥" value="7" />
                 <STFilterPill size="large" width="full" icon="warning" name="Ontbrekende gegevens" operator="is" value="Adres" />
-                <STFilterPill size="large" width="full" icon="links" name="Heeft een inschrijving" connector="en" :conditions="[{ name: 'werkjaar', operator: 'is', value: '2025-2026' }]" />
+                <STFilterPill size="large" width="full" icon="links" operator="Heeft" name="historische inschrijving" connector="en" :conditions="[{ name: 'werkjaar', operator: 'is', value: '2025-2026' }]" />
             </div>`,
     }),
 };
