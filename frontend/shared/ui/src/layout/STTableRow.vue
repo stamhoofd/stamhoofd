@@ -47,7 +47,7 @@ const emit = defineEmits<{
     click: [event: MouseEvent];
     contextmenu: [event: MouseEvent];
     /** Shift-click asks the parent to select a range in list order. */
-    range: [];
+    range: [event: MouseEvent];
 }>();
 
 defineSlots<{
@@ -60,7 +60,7 @@ defineSlots<{
 function onSelectionClick(event: MouseEvent) {
     if (event.shiftKey) {
         event.preventDefault();
-        emit('range');
+        emit('range', event);
     } else if (event.ctrlKey || event.metaKey) {
         event.preventDefault();
         selected.value = !selected.value;

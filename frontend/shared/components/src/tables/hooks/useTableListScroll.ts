@@ -1,0 +1,145 @@
+import { computed, nextTick, onBeforeUnmount, onMounted, type Ref, shallowRef, watch } from 'vue';
+import type { TableObjectFetcher } from '../classes/TableObjectFetcher';
+import { TableScroll } from '../classes/TableScroll';
+import type { TableListable } from '../useTableSelection';
+
+const estimate = 100;
+const overscan = 3;
+
+export function useTableListScroll<Value extends TableListable>(list: Readonly<Ref<{ $el: HTMLElement } | null>>, fetcher: () => TableObjectFetcher<Value>) {
+    const scroll = new TableScroll([], 0);
+    const heights = new Map<string, number>();
+    const layout = shallowRef({
+        indices: [] as { index: number; key: string }[],
+        style: { height: '0px', paddingTop: '0px' },
+    });
+    let nextKey = 0;
+    const items = computed(() => {
+        const { objects, totalFilteredCount, errorState } = fetcher();
+        const count = errorState ? objects.length : totalFilteredCount ?? objects.length + 20;
+        return Array.from({ length: count }, (_, index) => ({
+            id: objects[index] ? 'row:' + objects[index].id : 'loading:' + index,
+            estimatedHeight: estimate,
+        }));
+    });
+
+    let viewport: HTMLElement;
+    let observer: ResizeObserver;
+    let observed = new Set<Element>();
+    let apply = scroll.beginFrame();
+
+    function renderWindow() {
+        const visible = scroll.visible;
+        const first = visible[0];
+        const last = visible.at(-1);
+        const start = first ? Math.max(0, first.index - overscan) : 0;
+        const end = last ? Math.min(items.value.length, last.index + overscan + 1) : 0;
+        let padding = first?.top ?? 0;
+        for (let i = start; first && i < first.index; i++) {
+            padding -= heights.get(items.value[i].id) ?? estimate;
+        }
+
+        // Keep overlapping nodes in place and recycle the ones leaving the window.
+        const previous = layout.value.indices;
+        const spare = previous.filter(({ index }) => index < start || index >= end);
+        const indices = Array.from({ length: end - start }, (_, offset) => {
+            const index = start + offset;
+            const key = previous.find(row => row.index === index)?.key ?? spare.pop()?.key ?? String(nextKey++);
+            return { index, key };
+        });
+        layout.value = { indices, style: { height: scroll.totalHeight + 'px', paddingTop: Math.max(0, padding) + 'px' } };
+        if (end > start && !fetcher().errorState) {
+            fetcher().setVisible(start, end - 1);
+        }
+        void nextTick(() => {
+            const root = list.value?.$el;
+            if (!root || indices !== layout.value.indices) {
+                return;
+            }
+            const elements = new Set(root.querySelectorAll('[data-index]'));
+            for (const element of observed) {
+                if (!elements.has(element)) {
+                    observer.unobserve(element);
+                }
+            }
+            for (const element of elements) {
+                if (!observed.has(element)) {
+                    observer.observe(element, { box: 'border-box' });
+                }
+            }
+            observed = elements;
+            const top = root.getBoundingClientRect().top - viewport.getBoundingClientRect().top - viewport.clientTop;
+            if (top < 0 || scroll.scrollTop > 0) {
+                viewport.scrollTop += top + scroll.scrollTop;
+            }
+            measure();
+        });
+    }
+
+    function measure() {
+        const measurements = new Map<string, number>();
+        for (const element of observed) {
+            const index = Number(element.getAttribute('data-index'));
+            const id = items.value[index]?.id;
+            const height = element.getBoundingClientRect().height;
+            if (id && height > 0 && heights.get(id) !== height) {
+                measurements.set(id, height);
+                heights.set(id, height);
+            }
+        }
+        if (measurements.size) {
+            apply({ measurements });
+            renderWindow();
+        }
+    }
+
+    function onScroll() {
+        const root = list.value?.$el;
+        if (!root) {
+            return;
+        }
+        const offset = viewport.getBoundingClientRect().top + viewport.clientTop - root.getBoundingClientRect().top;
+        if (Math.abs(Math.max(0, offset) - scroll.scrollTop) > 0.5) {
+            apply = scroll.beginFrame(offset);
+            renderWindow();
+        }
+    }
+
+    function reload() {
+        // Keep the frame's original anchor while a reset temporarily shows skeletons.
+        if (scroll.visible[0]?.id.startsWith('row:')) {
+            apply = scroll.beginFrame();
+        }
+        const ids = new Set(items.value.map(item => item.id));
+        for (const id of heights.keys()) {
+            if (!ids.has(id)) {
+                heights.delete(id);
+            }
+        }
+        apply({ items: items.value, viewportHeight: viewport.clientHeight, measurements: heights });
+        renderWindow();
+    }
+
+    onMounted(() => {
+        const root = list.value!.$el;
+        viewport = root.parentElement!;
+        observer = new ResizeObserver((entries) => {
+            if (entries.some(entry => entry.target === viewport)) {
+                apply({ viewportHeight: viewport.clientHeight });
+                renderWindow();
+            } else {
+                measure();
+            }
+        });
+        observer.observe(viewport);
+        viewport.addEventListener('scroll', onScroll, { passive: true });
+        watch(items, reload, { immediate: true });
+    });
+
+    onBeforeUnmount(() => {
+        observer.disconnect();
+        viewport.removeEventListener('scroll', onScroll);
+    });
+
+    return { layout, estimate };
+}

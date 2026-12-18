@@ -59,6 +59,7 @@ import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, 
 import { type TableListable, type useTableSelection, VisibleRow } from './useTableSelection';
 
 const props = defineProps<{
+    inactive?: boolean;
     tableObjectFetcher: TableObjectFetcher<Value>;
     columnConfigurationId: string;
     prefixColumn: Column<Value, any> | null;
@@ -848,8 +849,16 @@ function remeasurePosition() {
     updateVisibleRows();
 }
 
+watch(() => props.inactive, (inactive) => {
+    visibleRows.value = [];
+    if (!inactive) {
+        remeasurePosition();
+        onResize();
+    }
+}, { flush: 'post' });
+
 function updateVisibleRows() {
-    if (!tableElement.value) {
+    if (props.inactive || !tableElement.value) {
         return;
     }
 

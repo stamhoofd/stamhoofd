@@ -443,3 +443,49 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
         await adminContext.close();
     });
 });
+
+test.describe('Webshop order list @table-list-view', () => {
+    test.beforeAll(() => {
+        TestUtils.setPermanentEnvironment('userMode', 'organization');
+    });
+
+    test('enables list view in Experiments and switches back to the existing columns', async ({ page }) => {
+        const organization = await createWebshopOrganization('OrderList');
+        const { webshop } = await TestWebshops.create({
+            organization,
+            name: `Order list ${WorkerData.id}`,
+            productCount: 1,
+            paymentMethods: [PaymentMethod.PointOfSale],
+        });
+        await loginAs({ page, user: await createAdmin(organization) });
+        await openWebshopOrders(page, organization, webshop.meta.name);
+        await expect(page.getByTestId('table-head')).toBeVisible();
+        await expect(page.getByTestId('table-list')).toHaveCount(0);
+        await new WebshopOrdersView(page).addOrder({
+            firstName: 'Jane',
+            lastName: 'Janssens',
+            email: 'jane@test.be',
+            product: webshop.products[0],
+            amount: 2,
+            paymentMethod: PaymentMethod.PointOfSale,
+        });
+
+        await selectTab(page, 'settings');
+        await page.getByText('Experimenten', { exact: true }).first().click();
+        const labs = page.locator('div.popup.focused').last().getByTestId('save-view');
+        await labs.getByTestId('table-list-view-checkbox').getByText('Lijstweergave voor bestellingen').click();
+        await labs.getByTestId('save-button').click();
+        await expect(labs).toHaveCount(0);
+
+        await openWebshopOrders(page, organization, webshop.meta.name);
+        const list = page.getByTestId('table-list');
+        await expect(list).toContainText('Jane Janssens');
+        await expect(page.getByTestId('table-head')).toBeHidden();
+        await page.getByRole('button', { name: 'Weergave', exact: true }).click();
+        await page.getByRole('radio', { name: 'Kolommen' }).click();
+        await page.getByRole('button', { name: 'Klaar' }).click();
+        await expect(list).toHaveCount(0);
+        await expect(page.getByTestId('table-head')).toBeVisible();
+        await expect(page.getByTestId('table-row').filter({ hasText: 'Jane Janssens' })).toBeVisible();
+    });
+});

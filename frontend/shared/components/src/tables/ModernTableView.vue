@@ -56,6 +56,13 @@
                             <span v-if="!(showFilterPills && selectedGroupUIFilter) && !isEmptyFilter(tableObjectFetcher.baseFilter)" class="icon dot primary" />
                         </button>
                     </div>
+                    <div v-if="preferences && slots['list-row'] && preferences.mode.value">
+                        <TableDisplayMenu
+                            :preferences="preferences" :columns="reactiveColumns" :mobile="isMobile"
+                            :has-list-row="!!slots['list-row']" :list-fields="listFields"
+                            :sort-by="sortBy" :sort-direction="sortDirection" @sort="setSort"
+                        />
+                    </div>
                 </div>
 
                 <div v-if="showFilterPills && selectedGroupUIFilter?.filters.length" class="filter-pills">
@@ -63,7 +70,19 @@
                 </div>
             </div>
 
+            <TableListBody
+                v-if="list && preferences"
+                :fetcher="tableObjectFetcher"
+                :selection="selection"
+                :name="rowName"
+            >
+                <template #default="{ row }">
+                    <slot name="list-row" :row="row" :columns="preferences.listColumns.value" />
+                </template>
+            </TableListBody>
             <TableColumnsBody
+                v-show="!list"
+                :inactive="list"
                 ref="columnsBody"
                 :table-object-fetcher="tableObjectFetcher"
                 :column-configuration-id="columnConfigurationId"
@@ -146,6 +165,8 @@ import ColumnSelectorContextMenu from './ColumnSelectorContextMenu.vue';
 import ColumnSortingContextMenu from './ColumnSortingContextMenu.vue';
 import TableActionsContextMenu from './TableActionsContextMenu.vue';
 import TableColumnsBody from './TableColumnsBody.vue';
+import TableDisplayMenu from './TableDisplayMenu.vue';
+import TableListBody from './TableListBody.vue';
 import { type TableListable, useTableSelection } from './useTableSelection';
 
 export type { TableListable } from './useTableSelection';
@@ -162,6 +183,8 @@ const props = withDefaults(
 
         // warning: do not use as these are not reactive
         allColumns: Column<Value, any>[];
+        /** Configurable fields of the custom row, independent of the legacy column configuration. */
+        listFields?: readonly Column<Value, any>[];
         prefixColumn?: Column<Value, any> | null;
         defaultSortColumn?: Column<Value, any> | null;
         defaultSortDirection?: SortItemDirection | null;
@@ -262,8 +285,11 @@ const { presentPositionableSheet } = usePositionableSheet();
 const deviceWidth = useDeviceWidth();
 const isMobile = computed(() => deviceWidth.value < 600);
 const slots = defineSlots<TableSlots<Value>>();
-if (useContext().value) {
-    useTableViewPreferences(props.columnConfigurationId, reactiveColumns, isMobile, slots);
+const listFields = props.listFields ?? reactiveColumns;
+const preferences = useContext().value ? useTableViewPreferences(props.columnConfigurationId, listFields, isMobile, slots) : null;
+const list = computed(() => !!slots['list-row'] && preferences?.mode.value === 'list');
+function rowName(row: Value) {
+    return reactiveColumns.find(column => column.id === 'name')?.getFormattedValue(row) || row.id;
 }
 
 const wrapColumns = isMobile;
@@ -338,16 +364,18 @@ function getColumnContextMenu() {
     });
 }
 
+function setSort(column: Column<Value, any>, direction: SortItemDirection) {
+    sortBy.value = column;
+    sortDirection.value = direction;
+    columnsBody.value?.saveColumnConfiguration();
+}
+
 function getSortingContextMenu() {
     return new ComponentWithProperties(ColumnSortingContextMenu, {
         columns: reactiveColumns,
         sortBy: sortBy.value,
         sortDirection: sortDirection.value,
-        setSort: (column: Column<Value, any>, direction: SortItemDirection) => {
-            sortBy.value = column;
-            sortDirection.value = direction;
-            columnsBody.value?.saveColumnConfiguration();
-        },
+        setSort,
     });
 }
 
