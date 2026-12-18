@@ -52,37 +52,37 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 
 ## Components
 
-| Component                                    | Replaces                                                                                      |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `layout/STView.vue`                          | `<div class="st-view">` + `STNavigationBar` + `<main>` + `STToolbar`                          |
-| `layout/STList.vue`, `layout/STListItem.vue` | moved from `@stamhoofd/components`                                                            |
-| `navigation/STNavigationBar.vue`             | moved from `@stamhoofd/components`                                                            |
-| `navigation/STToolbar.vue`                   | moved from `@stamhoofd/components`                                                            |
-| `navigation/STBackButton.vue`                | `BackButton`, moved from `@stamhoofd/components`                                              |
-| `containers/STInheritComponent.vue`          | `InheritComponent`, moved from `@stamhoofd/components`                                        |
-| `typography/STIcon.vue`                      | Standalone `span.icon` glyphs, and colored status icons (`variant`)                           |
-| `typography/STTag.vue`                       | Outlined alternative for suitable read-only `style-tag` uses                                  |
-| `typography/STThumbnail.vue`                 | New: the small image of a value beside its name, with an optional fallback icon               |
-| `typography/STThumbnailStack.vue`            | New: the thumbnails of several values, slightly overlapping                                   |
-| `typography/STTitle.vue`                     | `<h1>`, `<h2>`, `<aside class="style-title-prefix">`, `.title-suffix`, `h2.style-with-button` |
-| `inputs/STCheckbox.vue`                      | `Checkbox` remains a legacy wrapper in `@stamhoofd/components`                                |
-| `inputs/STInput.vue`                         | `<input class="input">` for text; numbers use `inputmode`, `variant="borderless"` in menus    |
-| `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                     |
-| `inputs/STDropdown.vue`                      | `Dropdown`, moved from `@stamhoofd/components`                                                |
-| `inputs/STCheckboxListItem.vue`              | `STListItem` with an `STCheckbox`, title, description, content when checked and a footer      |
-| `inputs/STCheckboxListItemDropdown.vue`      | `STCheckboxListItem` with an `STDropdown` that moves below the text on phones                 |
-| `actions/STFilterButton.vue`                 | the filter button next to a search field                                                      |
-| `actions/STButton.vue`                       | `.button` with `primary`, `secundary`, `destructive`, `secundary overlay`, `text` or `icon`   |
-| `feedback/STSpinner.vue`                     | `Spinner`, moved from `@stamhoofd/components`                                                 |
-| `overlays/STBottomSheet.vue`                 | new: the surface of `modalDisplayStyle: 'bottom-sheet'` on phones                             |
-| `inputs/STFilterPill.vue`                    | New: one active filter with click zones for name, operator, value and remove                  |
-| `inputs/STFilterPillBar.vue`                 | New: the active filters below a search field, with + and Wissen                               |
-| `overlays/STMenu.vue`                        | New: a compact view in a positionable sheet that looks like a context menu                    |
-| `overlays/STMenuSearch.vue`                  | New: the search field at the top of an `STMenu`                                               |
-| `overlays/STMenuField.vue`                   | New: an input field above the options of an `STMenu`                                          |
-| `overlays/STMenuSection.vue`                 | New: a group of items in an `STMenu`, with an optional title                                  |
-| `overlays/STMenuItem.vue`                    | New: a 30 px row in an `STMenu`, based on the rows of `ContextMenuView`                       |
-| `inputs/STConditionList.vue`                 | New: the conditions of a relation or filter group, with en/of and an add button               |
+| Component                                    | Replaces                                                                                                                                     |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `layout/STView.vue`                          | `<div class="st-view">` + `STNavigationBar` + `<main>` + `STToolbar`                                                                         |
+| `layout/STList.vue`, `layout/STListItem.vue` | moved from `@stamhoofd/components`                                                                                                           |
+| `navigation/STNavigationBar.vue`             | moved from `@stamhoofd/components`                                                                                                           |
+| `navigation/STToolbar.vue`                   | moved from `@stamhoofd/components`                                                                                                           |
+| `navigation/STBackButton.vue`                | `BackButton`, moved from `@stamhoofd/components`                                                                                             |
+| `containers/STInheritComponent.vue`          | `InheritComponent`, moved from `@stamhoofd/components`                                                                                       |
+| `typography/STIcon.vue`                      | Standalone `span.icon` glyphs, and colored status icons (`variant`)                                                                          |
+| `typography/STTag.vue`                       | Outlined alternative for suitable read-only `style-tag` uses                                                                                 |
+| `typography/STThumbnail.vue`                 | New: the small image of a value beside its name, with an optional fallback icon                                                              |
+| `typography/STThumbnailStack.vue`            | New: the thumbnails of several values, slightly overlapping                                                                                  |
+| `typography/STTitle.vue`                     | `<h1>`, `<h2>`, `<aside class="style-title-prefix">`, `.title-suffix`, `h2.style-with-button`                                                |
+| `inputs/STCheckbox.vue`                      | `Checkbox` remains a legacy wrapper in `@stamhoofd/components`                                                                               |
+| `inputs/STInput.vue`                         | `<input class="input">` for text; numbers use `inputmode`, `variant="borderless"` in menus                                                   |
+| `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                                                                    |
+| `inputs/STDropdown.vue`                      | `Dropdown`, moved from `@stamhoofd/components`                                                                                               |
+| `inputs/STCheckboxListItem.vue`              | `STListItem` with an `STCheckbox`, title, description, content when checked and a footer                                                     |
+| `inputs/STCheckboxListItemDropdown.vue`      | `STCheckboxListItem` with an `STDropdown` that moves below the text on phones                                                                |
+| `actions/STFilterButton.vue`                 | the filter button next to a search field                                                                                                     |
+| `actions/STButton.vue`                       | `.button` with `primary`, `secundary`, `destructive`, `text` or `icon`; `outline` replaces `secundary overlay` with the look of `STDropdown` |
+| `feedback/STSpinner.vue`                     | `Spinner`, moved from `@stamhoofd/components`                                                                                                |
+| `overlays/STBottomSheet.vue`                 | new: the surface of `modalDisplayStyle: 'bottom-sheet'` on phones                                                                            |
+| `inputs/STFilterPill.vue`                    | New: one active filter with click zones for name, operator, value and remove                                                                 |
+| `inputs/STFilterPillBar.vue`                 | New: the active filters below a search field, with + and Wissen                                                                              |
+| `overlays/STMenu.vue`                        | New: a compact view in a positionable sheet that looks like a context menu                                                                   |
+| `overlays/STMenuSearch.vue`                  | New: the search field at the top of an `STMenu`                                                                                              |
+| `overlays/STMenuField.vue`                   | New: an input field above the options of an `STMenu`                                                                                         |
+| `overlays/STMenuSection.vue`                 | New: a group of items in an `STMenu`, with an optional title                                                                                 |
+| `overlays/STMenuItem.vue`                    | New: a 30 px row in an `STMenu`, based on the rows of `ContextMenuView`                                                                      |
+| `inputs/STConditionList.vue`                 | New: the conditions of a relation or filter group, with en/of and an add button                                                              |
 
 Use `STCheckbox` beside a button when they perform different actions. The existing `Checkbox` wrapper keeps
 legacy row and menu buttons as the sole focus targets. A direct re-export would add nested focusable inputs,

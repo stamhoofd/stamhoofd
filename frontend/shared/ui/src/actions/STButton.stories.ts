@@ -19,11 +19,11 @@ const meta = {
                     '| `primary` | `button primary` |',
                     '| `secondary` | `button secundary` |',
                     '| `destructive` | `button destructive` |',
-                    '| `outline` | `button secundary overlay` |',
+                    '| `outline` | `button secundary overlay`, with the border, radius and shadow of an `STDropdown` |',
                     '| `text` | `button text` |',
                     '| `icon` | `button icon <name>` |',
                     '',
-                    '`size="small"` adds `small` (text and icon buttons only), `width="full"` adds `full`. While `loading`, the spinner replaces the `LoadingButton` wrapper: it is shown inside the button with the color of its text, instead of over a faded button, so the button keeps its focus and layout.',
+                    '`size="small"` adds `small` (text, icon and outline buttons). Outline buttons also have `size="large"` (40 px). `width="full"` adds `full`. While `loading`, the spinner replaces the `LoadingButton` wrapper: it is shown inside the button with the color of its text, instead of over a faded button, so the button keeps its focus and layout.',
                 ].join('\n'),
             },
         },
@@ -38,7 +38,7 @@ const meta = {
     },
     argTypes: {
         variant: { control: 'select', options: [...variants, 'icon'] },
-        size: { control: 'inline-radio', options: ['small', 'medium'] },
+        size: { control: 'inline-radio', options: ['small', 'medium', 'large'] },
         width: { control: 'inline-radio', options: ['auto', 'full'] },
     },
     render: args => ({
@@ -85,7 +85,7 @@ export const VariantsOnPhone: Story = {
     render: () => overview,
 };
 
-/** Only text and icon buttons have a small size. */
+/** Text, icon and outline buttons have a small size. Outline buttons also have a large size, to match the filter pills next to them. */
 export const Sizes: Story = {
     render: () => ({
         components: { STButton },
@@ -95,6 +95,11 @@ export const Sizes: Story = {
                 <STButton variant="text" size="small" icon="add">Small</STButton>
                 <STButton variant="icon" icon="add" label="Medium" />
                 <STButton variant="icon" size="small" icon="add" label="Small" />
+            </div>
+            <div style="display: flex; gap: 30px; align-items: center; flex-wrap: wrap; margin-top: 30px;">
+                <STButton variant="outline" size="small" icon="plus">Small</STButton>
+                <STButton variant="outline" icon="plus">Medium</STButton>
+                <STButton variant="outline" size="large" icon="plus">Large</STButton>
             </div>`,
     }),
 };

@@ -6,6 +6,7 @@ import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
 import { setTestDevice } from '../../tests/environment.ts';
+import { loadLegacyStylesLast } from '../../tests/legacyStyles.ts';
 import STConditionList from './STConditionList.vue';
 import STDropdown from './STDropdown.vue';
 import STFilterPill from './STFilterPill.vue';
@@ -162,6 +163,32 @@ test('updates the size of its pills when the variant changes', async () => {
     await screen.rerender({ variant: 'list' });
     expect(pill().getAttribute('data-size')).toBe('large');
     expect(pill().getAttribute('data-width')).toBe('full');
+});
+
+test.each([
+    { variant: 'popover', height: 28 },
+    { variant: 'embedded', height: 28 },
+    { variant: 'list', height: 40 },
+] as const)('gives the add button of a $variant list the height of its pills', ({ variant, height }) => {
+    setTestDevice({ platform: 'web', phone: false, width: 1280 });
+    const { container } = renderList({ variant }, 2, 360);
+    const [pill, , button] = rows(container).map(({ pill }) => pill.getBoundingClientRect());
+
+    expect(pill.height).toBe(height);
+    expect(button.height).toBe(height);
+});
+
+test('gives the pills and the add button the border, radius, background and shadow of the dropdown', () => {
+    expect(loadLegacyStylesLast()).toBeGreaterThan(0);
+    const { container } = renderList({ variant: 'popover' }, 2);
+    const select = getComputedStyle(container.querySelector('.mode select')!);
+
+    for (const element of [container.querySelector('.st-filter-pill')!, container.querySelector('.st-button')!]) {
+        const style = getComputedStyle(element);
+        for (const property of ['border-top-color', 'border-top-width', 'border-radius', 'background-color', 'box-shadow']) {
+            expect(style.getPropertyValue(property), `${element.className} ${property}`).toBe(select.getPropertyValue(property));
+        }
+    }
 });
 
 test('keeps a pill outside a condition list medium and as wide as its content', () => {
