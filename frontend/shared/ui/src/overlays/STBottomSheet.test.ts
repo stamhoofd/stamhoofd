@@ -8,6 +8,16 @@ const viewport = { width: 390, height: 844 };
 const handleBand = 20;
 const spaceTop = 40;
 const original = { width: window.innerWidth, height: window.innerHeight };
+// The parts of .st-view in @stamhoofd/scss that matter here: a full height without the sheet, main scrolls and pads the
+// bottom safe area or the keyboard at its end
+const viewStyle = '.st-view { display: flex; flex-direction: column; contain: strict; height: calc(var(--vh, 1vh) * 100); } .st-view > main { min-height: 0; overflow-y: auto; padding-bottom: max(var(--st-safe-area-bottom, 0px), var(--keyboard-height, 0px)); }';
+
+function addViewStyle() {
+    const style = document.createElement('style');
+    style.textContent = viewStyle;
+    document.head.append(style);
+    onTestFinished(() => style.remove());
+}
 
 beforeEach(async () => {
     await page.viewport(viewport.width, viewport.height);
@@ -19,6 +29,17 @@ afterEach(async () => {
 
 function content(height: number) {
     return () => h('div', { 'style': { height: `${height}px` }, 'data-testid': 'content' }, 'Inhoud');
+}
+
+/** The length a custom property resolves to inside `element`. Unregistered properties keep their calc() as text. */
+function resolveLength(element: HTMLElement, property: string) {
+    const probe = document.createElement('div');
+    probe.style.position = 'absolute';
+    probe.style.height = `var(${property})`;
+    element.append(probe);
+    const height = probe.getBoundingClientRect().height;
+    probe.remove();
+    return `${height}px`;
 }
 
 function getParts(container: HTMLElement) {
@@ -44,24 +65,33 @@ test('has no label when none is given', () => {
     expect(getParts(screen.container).surface.hasAttribute('aria-label')).toBe(false);
 });
 
-test('rests at the bottom of the screen and is as high as short content plus the handle band', () => {
+test('rests at the bottom of the screen and is as high as short content', () => {
     const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep' }, slots: { default: content(200) } });
     const rect = getParts(screen.container).surface.getBoundingClientRect();
 
     expect(rect.bottom).toBe(viewport.height);
-    expect(rect.height).toBe(200 + handleBand);
+    expect(rect.height).toBe(200);
     expect(rect.width).toBe(viewport.width);
 });
 
-test('puts the handle in its own band above the content', () => {
+test('lays the handle over the top of the content, which pads it as its top safe area', () => {
     const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep' }, slots: { default: content(200) } });
+    screen.container.style.setProperty('--st-safe-area-top', '47px');
     const { surface, scroller } = getParts(screen.container);
+    const inner = scroller.querySelector<HTMLElement>('[data-testid=content]')!;
     const handle = surface.querySelector<HTMLElement>('.handle')!.getBoundingClientRect();
     const band = surface.querySelector<HTMLElement>('.handle-band')!;
 
+    // The content starts at the top of the sheet, so the navigation bar of a view continues below the handle
+    expect(scroller.getBoundingClientRect().top).toBe(surface.getBoundingClientRect().top);
     expect(handle.top - surface.getBoundingClientRect().top).toBe(7);
-    expect(handle.bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().top);
+    expect(band.getBoundingClientRect().height).toBe(handleBand);
+    expect(getComputedStyle(inner).getPropertyValue('--st-safe-area-top')).toBe(`${handleBand}px`);
+    expect(document.elementFromPoint(handle.left + 1, handle.top + 1)?.closest('.handle-band')).toBe(band);
     expect(getComputedStyle(band).touchAction).toBe('none');
+    expect(getComputedStyle(band).userSelect).toBe('none');
+    expect(getComputedStyle(band).cursor).toBe('grab');
+    expect(getComputedStyle(scroller).borderTopLeftRadius).toBe(getComputedStyle(surface).borderTopLeftRadius);
 });
 
 test('leaves a fixed space below the top safe area above long content, which scrolls', () => {
@@ -83,12 +113,12 @@ test('draws the offset with a transform, without changing the layout', async () 
     await screen.rerender({ label: 'Leeftijdsgroep', offset: 120 });
 
     expect(surface.style.transform).toBe('translate3d(0px, 120px, 0px)');
-    expect(surface.getBoundingClientRect().top).toBe(viewport.height - 300 - handleBand + 120);
+    expect(surface.getBoundingClientRect().top).toBe(viewport.height - 300 + 120);
     expect({ top: surface.offsetTop, height: surface.offsetHeight }).toEqual(before);
 });
 
 test('fades the backdrop while the sheet moves down, and keeps it when pulled up', async () => {
-    const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep', offset: 0 }, slots: { default: content(400 - handleBand) } });
+    const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep', offset: 0 }, slots: { default: content(400) } });
     const { backdrop } = getParts(screen.container);
     expect(Number(getComputedStyle(backdrop).opacity)).toBe(1);
 
@@ -123,35 +153,33 @@ test('emits close on a tap next to the sheet, not on a tap in the sheet', async 
     expect(screen.emitted('close')).toHaveLength(1);
 });
 
-test('pads the bottom safe area once, in the scrolling content', () => {
+test('leaves the bottom safe area to the content, like a screen does', () => {
     const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep' }, slots: { default: content(100) } });
     screen.container.style.setProperty('--st-safe-area-bottom', '34px');
     screen.container.style.setProperty('--st-safe-area-top', '47px');
     const { surface, scroller } = getParts(screen.container);
     const inner = scroller.querySelector<HTMLElement>('[data-testid=content]')!;
 
-    expect(getComputedStyle(scroller).paddingBottom).toBe('34px');
-    expect(getComputedStyle(inner).getPropertyValue('--st-safe-area-bottom')).toBe('0px');
-    expect(getComputedStyle(inner).getPropertyValue('--st-safe-area-top')).toBe('0px');
-    expect(surface.getBoundingClientRect().height).toBe(134 + handleBand);
+    expect(getComputedStyle(scroller).paddingBottom).toBe('0px');
+    expect(getComputedStyle(inner).getPropertyValue('--st-safe-area-bottom')).toBe('34px');
+    expect(resolveLength(inner, '--keyboard-height')).toBe('0px');
+    expect(getComputedStyle(inner).getPropertyValue('--st-safe-area-top')).toBe(`${handleBand}px`);
+    expect(surface.getBoundingClientRect().height).toBe(100);
 });
 
-test('exposes the moving surface for the drag logic', () => {
-    const exposed = ref<{ surface: HTMLElement | null } | null>(null);
+test('exposes the moving surface and the handle for the drag logic', () => {
+    const exposed = ref<{ surface: HTMLElement | null; handle: HTMLElement | null } | null>(null);
     const Host = defineComponent({
         setup: () => () => h(STBottomSheet, { ref: exposed, label: 'Leeftijdsgroep' }, { default: content(100) }),
     });
     const screen = render(Host);
 
     expect(exposed.value?.surface).toBe(getParts(screen.container).surface);
+    expect(exposed.value?.handle).toBe(screen.container.querySelector('.handle-band'));
 });
 
 test('sizes a view inside it to its content, up to the room the sheet has', async () => {
-    // The parts of .st-view in @stamhoofd/scss that matter here: a full height without the sheet
-    const style = document.createElement('style');
-    style.textContent = '.st-view { display: flex; flex-direction: column; contain: strict; height: calc(var(--vh, 1vh) * 100); } .st-view > main { min-height: 0; overflow-y: auto; }';
-    document.head.append(style);
-    onTestFinished(() => style.remove());
+    addViewStyle();
     const view = (height: number) => () => h('div', { class: 'st-view' }, [
         h('main', [h('div', { style: { height: `${height}px` } })]),
     ]);
@@ -162,60 +190,62 @@ test('sizes a view inside it to its content, up to the room the sheet has', asyn
     const long = render(STBottomSheet, { slots: { default: view(3000) } });
     const surface = getParts(long.container).surface.getBoundingClientRect();
     expect(surface.top).toBe(spaceTop);
-    expect(long.container.querySelector<HTMLElement>('.st-view')!.getBoundingClientRect().height).toBe(viewport.height - spaceTop - handleBand);
+    expect(long.container.querySelector<HTMLElement>('.st-view')!.getBoundingClientRect().height).toBe(viewport.height - spaceTop);
 });
 
-test('stays above the virtual keyboard: the sheet and a view inside it shrink', async () => {
-    const style = document.createElement('style');
-    style.textContent = '.st-view { display: flex; flex-direction: column; contain: strict; height: calc(var(--vh, 1vh) * 100); } .st-view > main { min-height: 0; overflow-y: auto; }';
-    document.head.append(style);
-    onTestFinished(() => style.remove());
-    const view = () => h('div', { class: 'st-view' }, [h('main', [h('div', { style: { height: '3000px' } })])]);
-    const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep', viewport: { height: viewport.height, top: 0, bottom: 300 } }, slots: { default: view } });
+test('stays in place when the virtual keyboard opens: a view inside it pads the keyboard like a safe area', async () => {
+    addViewStyle();
+    const view = () => h('div', { class: 'st-view' }, [h('main', [h('div', { style: { height: '3000px' } }), h('div', { 'data-testid': 'last', 'style': { height: '20px' } })])]);
+    const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep', viewport: { height: viewport.height, top: 0, bottom: 0 } }, slots: { default: view } });
     screen.container.style.setProperty('--st-safe-area-bottom', '34px');
     const { surface, scroller } = getParts(screen.container);
+    const before = surface.getBoundingClientRect().toJSON();
+    const main = screen.container.querySelector<HTMLElement>('main')!;
+    expect(getComputedStyle(main).paddingBottom).toBe('34px');
 
-    const visibleBottom = viewport.height - 300;
-    expect(surface.getBoundingClientRect().bottom).toBe(visibleBottom);
-    expect(surface.getBoundingClientRect().top).toBe(spaceTop);
-    expect(screen.container.querySelector<HTMLElement>('.st-view')!.getBoundingClientRect().height).toBe(visibleBottom - spaceTop - handleBand);
-    // The keyboard covers the bottom safe area, and views inside should not make room for the keyboard again
-    expect(getComputedStyle(scroller).paddingBottom).toBe('0px');
-    expect(getComputedStyle(scroller).getPropertyValue('--keyboard-height')).toBe('0px');
+    await screen.rerender({ label: 'Leeftijdsgroep', viewport: { height: viewport.height, top: 0, bottom: 300 } });
+
+    // The sheet runs on below the keyboard; the view gets the keyboard as --keyboard-height and can scroll further
+    expect(surface.getBoundingClientRect().toJSON()).toEqual(before);
+    expect(screen.container.querySelector<HTMLElement>('.st-view')!.getBoundingClientRect().height).toBe(viewport.height - spaceTop);
+    expect(resolveLength(scroller, '--keyboard-height')).toBe('300px');
+    expect(getComputedStyle(main).paddingBottom).toBe('300px');
+    main.scrollTop = main.scrollHeight;
+    expect(screen.container.querySelector<HTMLElement>('[data-testid=last]')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(viewport.height - 300);
 
     await screen.rerender({ label: 'Leeftijdsgroep', viewport: { height: viewport.height, top: 0, bottom: 0 } });
-    expect(surface.getBoundingClientRect().bottom).toBe(viewport.height);
-    expect(getComputedStyle(scroller).paddingBottom).toBe('34px');
+    expect(surface.getBoundingClientRect().toJSON()).toEqual(before);
+    expect(getComputedStyle(main).paddingBottom).toBe('34px');
 });
 
-test('follows the visible part of the screen when it is scrolled down', () => {
+test('stays in place on the screen when iOS scrolls the page up to show a field', () => {
     const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep', viewport: { height: viewport.height, top: 100, bottom: 200 } }, slots: { default: content(2000) } });
-    const { surface, backdrop } = getParts(screen.container);
+    const { surface, backdrop, scroller } = getParts(screen.container);
 
+    // Moves down as far as the page moved up, and runs on below the keyboard
     expect(surface.getBoundingClientRect().top).toBe(100 + spaceTop);
-    expect(surface.getBoundingClientRect().bottom).toBe(viewport.height - 200);
+    expect(surface.getBoundingClientRect().bottom).toBe(viewport.height + 100);
     expect(backdrop.getBoundingClientRect().top).toBe(100);
-    expect(backdrop.getBoundingClientRect().bottom).toBe(viewport.height - 200);
+    expect(backdrop.getBoundingClientRect().bottom).toBe(viewport.height + 100);
+    // The keyboard covers the 200px below the visible part and the 100px the sheet moved down
+    expect(resolveLength(scroller, '--keyboard-height')).toBe('300px');
 });
 
 test('uses the screen height it gets, not --vh, which leaves out the keyboard in browsers without dvh', () => {
-    const style = document.createElement('style');
-    style.textContent = '.st-view { display: flex; flex-direction: column; contain: strict; height: calc(var(--vh, 1vh) * 100); } .st-view > main { min-height: 0; overflow-y: auto; }';
-    document.head.append(style);
-    onTestFinished(() => style.remove());
+    addViewStyle();
     const view = () => h('div', { class: 'st-view' }, [h('main', [h('div', { style: { height: '3000px' } })])]);
     const screen = render(STBottomSheet, { props: { viewport: { height: viewport.height, top: 0, bottom: 300 } }, slots: { default: view } });
     // ViewportHelper sets --vh from visualViewport.height when the browser has no dvh
     screen.container.style.setProperty('--vh', `${(viewport.height - 300) / 100}px`);
 
-    expect(screen.container.querySelector<HTMLElement>('.st-view')!.getBoundingClientRect().height).toBe(viewport.height - 300 - spaceTop - handleBand);
+    expect(screen.container.querySelector<HTMLElement>('.st-view')!.getBoundingClientRect().height).toBe(viewport.height - spaceTop);
 });
 
-test('stays above the keyboard the app reports in --keyboard-height', () => {
+test('gives its content the keyboard the app reports in --keyboard-height', () => {
     const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep' }, slots: { default: content(2000) } });
     screen.container.style.setProperty('--keyboard-height', '320px');
     const { surface, scroller } = getParts(screen.container);
 
-    expect(surface.getBoundingClientRect().bottom).toBe(viewport.height - 320);
-    expect(getComputedStyle(scroller).getPropertyValue('--keyboard-height')).toBe('0px');
+    expect(surface.getBoundingClientRect().bottom).toBe(viewport.height);
+    expect(resolveLength(scroller, '--keyboard-height')).toBe('320px');
 });

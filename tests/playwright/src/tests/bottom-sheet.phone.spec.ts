@@ -9,7 +9,8 @@ import { WorkerData } from '../helpers/index.js';
 
 /**
  * The bottom sheet of @stamhoofd/browser-navigation with the surface of @stamhoofd/ui, on a phone in WebKit and
- * Chromium (projects phone-webkit and phone-chromium). No view uses it yet, so the tests open it on a test page of the
+ * Chromium (projects phone-webkit and phone-chromium). Animations are measured in every frame: the sheet must move in
+ * one direction, without scrollbars. No view uses it yet, so the tests open it on a test page of the
  * Playwright build of the web app (frontend/app/web-app/playwright).
  *
  * Playwright has no touch gestures, so the tests dispatch touch events. They do not scroll the page natively like a
@@ -29,12 +30,7 @@ test.describe('Bottom sheet on a phone @bottom-sheet', () => {
         expect(box.y + box.height).toBe(await innerHeight(page));
         expect(box.y).toBeGreaterThanOrEqual(40);
 
-        const finger = new Finger(page, sheet, { x: box.x + box.width / 2, y: box.y + 10 });
-        await finger.down();
-        for (let step = 0; step < 4; step++) {
-            await finger.move(30);
-        }
-        await finger.up();
+        await flick(sheet, { x: box.x + box.width / 2, y: box.y + 10 }, 120);
 
         await expect(sheet).toHaveCount(0);
         await expect(page.getByRole('button', { name: 'Open de bottom sheet' })).toBeVisible();
@@ -93,49 +89,130 @@ test.describe('Bottom sheet on a phone @bottom-sheet', () => {
         await expect(page.getByRole('button', { name: 'Open de bottom sheet' })).toBeVisible();
     });
 
-    test('shrinks above the virtual keyboard and keeps the focused field visible', async ({ page }) => {
+    test('stays in place when the keyboard opens and scrolls the focused field above it', async ({ page }) => {
         const sheet = page.getByRole('dialog');
         const field = sheet.getByRole('textbox', { name: 'Andere groep' });
         await field.focus();
         const height = await innerHeight(page);
         const visibleBottom = height - 300;
-        // Without the sheet following the keyboard, the keyboard would cover the field
+        const before = await sheet.boundingBox();
+        // Without scrolling, the keyboard would cover the field
         expect(bottomOf((await field.boundingBox())!)).toBeGreaterThan(visibleBottom);
 
         await openKeyboard(page, 300);
 
-        await expect.poll(async () => bottomOf((await sheet.boundingBox())!)).toBe(visibleBottom);
+        // The sheet runs on below the keyboard; the field scrolls above it
         await expect.poll(async () => bottomOf((await field.boundingBox())!)).toBeLessThanOrEqual(visibleBottom);
+        expect(await sheet.boundingBox()).toEqual(before);
         expect((await field.boundingBox())!.y).toBeGreaterThan(0);
         await expect(field).toBeFocused();
         expect(await getOffset(page)).toBe(0);
 
         // Typing does not move anything
         const content = sheet.getByRole('main');
-        const before = { sheet: await sheet.boundingBox(), scrollTop: await content.evaluate(element => element.scrollTop) };
+        const scrollTop = await content.evaluate(element => element.scrollTop);
         await field.pressSequentially('Kampteam');
         await expect(field).toHaveValue('Kampteam');
-        expect({ sheet: await sheet.boundingBox(), scrollTop: await content.evaluate(element => element.scrollTop) }).toEqual(before);
+        expect(await sheet.boundingBox()).toEqual(before);
+        expect(await content.evaluate(element => element.scrollTop)).toBe(scrollTop);
 
-        // Closing the keyboard gives the sheet the whole height again, without an animation
+        // Closing the keyboard does not move the sheet either
         await openKeyboard(page, 0);
-        await expect.poll(async () => bottomOf((await sheet.boundingBox())!)).toBe(height);
+        await page.waitForTimeout(100);
+        expect(await sheet.boundingBox()).toEqual(before);
         expect(await getOffset(page)).toBe(0);
     });
 
-    test('follows the visible part of the page when iOS scrolls it to show the field', async ({ page }) => {
+    test('shows the last element above the keyboard after scrolling to the end', async ({ page }) => {
+        const sheet = page.getByRole('dialog');
+        const content = sheet.getByRole('main');
+        const before = await sheet.boundingBox();
+        const visibleBottom = await innerHeight(page) - 300;
+
+        await openKeyboard(page, 300);
+        // The content pads the keyboard like a bottom safe area: it can scroll further, the sheet stays in place
+        await expect.poll(() => content.evaluate(element => parseFloat(getComputedStyle(element).paddingBottom))).toBeGreaterThanOrEqual(300);
+        expect(await sheet.boundingBox()).toEqual(before);
+
+        await content.evaluate((element) => {
+            element.scrollTop = element.scrollHeight;
+        });
+        const last = sheet.getByRole('textbox', { name: 'Andere groep' });
+        expect(bottomOf((await last.boundingBox())!)).toBeLessThanOrEqual(visibleBottom);
+        expect((await last.boundingBox())!.y).toBeGreaterThan((await sheet.boundingBox())!.y);
+    });
+
+    test('stays in place on the screen when iOS scrolls the page to show the field', async ({ page }) => {
         const sheet = page.getByRole('dialog');
         const field = sheet.getByRole('textbox', { name: 'Andere groep' });
         await field.focus();
         const height = await innerHeight(page);
+        const before = (await sheet.boundingBox())!;
 
         await openKeyboard(page, 300, 100);
 
+        // iOS moves the page up by 100px: the sheet moves down as much, so it stays in place on the screen
+        await expect.poll(async () => (await sheet.boundingBox())!.y).toBe(before.y + 100);
+        expect((await sheet.boundingBox())!.height).toBe(before.height);
         const visibleBottom = height - 300;
-        await expect.poll(async () => bottomOf((await sheet.boundingBox())!)).toBe(visibleBottom);
-        expect((await sheet.boundingBox())!.y).toBeGreaterThanOrEqual(100 + 40);
         await expect.poll(async () => bottomOf((await field.boundingBox())!)).toBeLessThanOrEqual(visibleBottom);
         expect((await field.boundingBox())!.y).toBeGreaterThanOrEqual(100);
+    });
+
+    test('pushes and pops a view without scrollbars or jumps', async ({ page }) => {
+        const sheet = page.getByRole('dialog');
+        const heightBefore = (await sheet.boundingBox())!.height;
+
+        await recordFrames(page);
+        await sheet.getByRole('button', { name: 'Kies de groepsleiding' }).click();
+        await expect(sheet.getByRole('checkbox', { name: 'Adjunct' })).toBeVisible();
+        await expect.poll(async () => (await sheet.boundingBox())!.height).toBeLessThan(heightBefore);
+        await page.waitForTimeout(400);
+        let frames = await stopRecording(page);
+        expect(frames.length).toBeGreaterThan(10);
+        expect(frames.filter(frame => frame.scrollbars)).toEqual([]);
+        expect(frames.every(frame => frame.offset === 0)).toBe(true);
+        // The sheet gets shorter: its top only moves down
+        expectMonotonic(frames.map(frame => frame.top), 1);
+
+        await recordFrames(page);
+        await sheet.getByRole('button', { name: 'Terug' }).click();
+        await expect(sheet.getByRole('checkbox', { name: 'Kapoenen' })).toBeVisible();
+        await expect.poll(async () => (await sheet.boundingBox())!.height).toBe(heightBefore);
+        await page.waitForTimeout(400);
+        frames = await stopRecording(page);
+        expect(frames.filter(frame => frame.scrollbars)).toEqual([]);
+        expect(frames.every(frame => frame.offset === 0)).toBe(true);
+        expectMonotonic(frames.map(frame => frame.top), -1);
+    });
+
+    test('springs back from a stretch at the end of the content without a jump', async ({ page }) => {
+        const sheet = page.getByRole('dialog');
+        const content = sheet.getByRole('main');
+        await content.evaluate((element) => {
+            element.scrollTop = element.scrollHeight;
+        });
+        const box = (await content.boundingBox())!;
+
+        const finger = new Finger(page, content, { x: box.x + box.width / 2, y: box.y + box.height - 50 });
+        await finger.down();
+        for (let step = 0; step < 15; step++) {
+            await finger.move(-10);
+            await nextFrame(page);
+        }
+        const released = (await getOffset(page))!;
+        expect(released).toBeLessThan(-10);
+
+        await recordFrames(page);
+        await finger.up();
+        await waitForOffset(page, 0);
+        await nextFrame(page);
+        const offsets = (await stopRecording(page)).map(frame => frame.offset!);
+
+        // Back into place from where the finger let go: no drop at the release, no bounce below its place
+        expect(offsets[0]).toBeLessThanOrEqual(released * 0.8);
+        expectMonotonic(offsets, 1);
+        expect(offsets.every(offset => offset <= 0)).toBe(true);
     });
 });
 
@@ -170,6 +247,47 @@ class Finger {
     }
 }
 
+/**
+ * A quick swipe of 64ms, dispatched inside the page. The speed of the sheet comes from the time between the events:
+ * each call through Playwright can take longer than a frame, and headless pages delay timers, so it waits in the page.
+ */
+async function flick(target: Locator, start: { x: number; y: number }, distance: number) {
+    await target.evaluate((element, { start, distance }) => {
+        // WebKit only creates touches with the legacy document.createTouch, like Playwright does
+        const legacy = document as Document & {
+            createTouch?: (view: Window, target: EventTarget, identifier: number, pageX: number, pageY: number, screenX: number, screenY: number) => Touch;
+            createTouchList?: (...touches: Touch[]) => TouchList;
+        };
+        const createTouch = (y: number) => legacy.createTouch
+            ? legacy.createTouch(window, element, 1, start.x, y, start.x, y)
+            : new Touch({ identifier: 1, target: element, clientX: start.x, clientY: y });
+        const list = (touches: Touch[]) => (legacy.createTouchList ? legacy.createTouchList(...touches) : touches) as Touch[];
+        const dispatch = (type: string, y: number, onScreen: boolean) => {
+            const point = createTouch(y);
+            element.dispatchEvent(new TouchEvent(type, {
+                bubbles: true,
+                cancelable: true,
+                touches: list(onScreen ? [point] : []),
+                targetTouches: list(onScreen ? [point] : []),
+                changedTouches: list([point]),
+            }));
+        };
+        const wait = (ms: number) => {
+            const until = performance.now() + ms;
+            while (performance.now() < until) {
+                // Events get the time they are created as timestamp
+            }
+        };
+        dispatch('touchstart', start.y, true);
+        for (let step = 1; step <= 4; step++) {
+            wait(16);
+            dispatch('touchmove', start.y + distance * step / 4, true);
+        }
+        wait(16);
+        dispatch('touchend', start.y + distance, false);
+    }, { start, distance });
+}
+
 function bottomOf(box: { y: number; height: number }) {
     return Math.round(box.y + box.height);
 }
@@ -191,6 +309,46 @@ async function getOffset(page: Page) {
 
 async function waitForOffset(page: Page, expected: number) {
     await expect.poll(() => getOffset(page)).toBe(expected);
+}
+
+type FrameSample = { top: number; offset: number | null; scrollbars: boolean };
+type RecordingWindow = Window & { stopRecording?: () => FrameSample[] };
+
+/** Measures the sheet in every animation frame in the page, until stopRecording. */
+async function recordFrames(page: Page) {
+    await page.evaluate(() => {
+        const frames: FrameSample[] = [];
+        let request = 0;
+        const sample = () => {
+            const sheet = document.querySelector<HTMLElement>('[role=dialog]');
+            const content = sheet?.querySelector<HTMLElement>('.content');
+            if (sheet && content) {
+                const match = /translate3d\(0px, ([\d.e-]+)px, 0px\)/.exec(sheet.style.transform);
+                frames.push({
+                    top: sheet.getBoundingClientRect().top,
+                    offset: match ? Number(match[1]) : null,
+                    scrollbars: content.scrollHeight > content.clientHeight || content.scrollWidth > content.clientWidth,
+                });
+            }
+            request = requestAnimationFrame(sample);
+        };
+        request = requestAnimationFrame(sample);
+        (window as RecordingWindow).stopRecording = () => {
+            cancelAnimationFrame(request);
+            return frames;
+        };
+    });
+}
+
+async function stopRecording(page: Page) {
+    return await page.evaluate(() => (window as RecordingWindow).stopRecording!());
+}
+
+/** Every value moves in one direction (1: up, -1: down), allowing for subpixel rounding. */
+function expectMonotonic(values: number[], direction: 1 | -1) {
+    for (let i = 1; i < values.length; i++) {
+        expect((values[i] - values[i - 1]) * direction, `frame ${i} of ${values.map(value => value.toFixed(1)).join(', ')}`).toBeGreaterThanOrEqual(-0.5);
+    }
 }
 
 type KeyboardWindow = Window & { openKeyboard(height: number, offsetTop: number): void };

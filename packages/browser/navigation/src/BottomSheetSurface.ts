@@ -14,14 +14,18 @@ export const bottomSheetSurfaceKey = 'navigation_bottomSheetSurface';
 /**
  * What `BottomSheet.vue` needs from its surface:
  * - prop `offset`: how far the sheet is pushed down in px (negative pulls it up), drawn with a transform only;
- * - prop `viewport`: the height of the screen and the parts at the top and bottom the sheet stays out of, such as the
- *   virtual keyboard. The sheet and its content shrink to fit;
+ * - prop `viewport`: the height of the screen, how far the browser scrolled the page up to show a focused field
+ *   (`top`) and the part at the bottom the virtual keyboard covers (`bottom`). The sheet stays in place on the screen:
+ *   it moves down by `top` and runs on below the keyboard. Its content gets the part the keyboard covers (`top + bottom`)
+ *   as `--keyboard-height`, which views pad like a bottom safe area, so everything can scroll above the keyboard;
  * - event `close`: a tap next to the sheet;
  * - default slot: the content;
- * - exposed `surface`: the element that moves, measured when a touch starts.
+ * - exposed `surface`: the element that moves, measured when a touch starts;
+ * - exposed `handle`: the drag handle. A mouse or pen drags the sheet by it.
  */
 export type BottomSheetSurface = Component<{ offset: number; viewport: BottomSheetViewport; label?: string }>;
 
 export type BottomSheetSurfaceInstance = {
     surface: HTMLElement | null;
+    handle: HTMLElement | null;
 };

@@ -11,6 +11,10 @@
         @touchmove="onTouchMove"
         @touchend.passive="onTouchEnd"
         @touchcancel.passive="onTouchCancel"
+        @pointerdown="onPointerDown"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerCancel"
     >
         <ComponentWithPropertiesInstance :key="root.key" :component="root" />
     </component>
@@ -48,7 +52,9 @@ const animated = props.root.animated && !reducedMotion;
 /** Off screen until the sheet is measured for the enter animation. */
 const offset = ref(animated ? window.innerHeight : 0);
 const closing = ref(false);
-/** Keeps the sheet above the virtual keyboard. */
+/** The view is asked whether it may close, e.g. with a dialog about unsaved changes. */
+let asking = false;
+/** Where the virtual keyboard is. The surface pads its content for it. */
 const viewport = ref<BottomSheetViewport>(readViewport());
 let viewportFrameRequest: number | null = null;
 
@@ -62,6 +68,8 @@ let scroller: HTMLElement | null = null;
 let scrollerOverscroll = '';
 let scrollerOverflow: string | null = null;
 let ownsScroll = false;
+/** A mouse or pen that drags the handle. Touches use the touch events, which can also scroll the content. */
+let pointerId: number | null = null;
 
 provide('reactive_navigation_dismiss', async (options?: PopOptions) => {
     return await dismiss(options);
@@ -98,13 +106,9 @@ function renderFrame(time: number) {
         requestFrame();
         return;
     }
-    if (gesture.isClosed && !gesture.isTouching) {
-        if (closeAnimationDone) {
-            closeAnimationDone();
-            closeAnimationDone = null;
-        } else if (!closing.value) {
-            closeAfterSwipe().catch(reportFailure);
-        }
+    if (closeAnimationDone && gesture.isClosed && !gesture.isTouching) {
+        closeAnimationDone();
+        closeAnimationDone = null;
     }
 }
 
@@ -137,7 +141,10 @@ function updateViewport() {
     nextTick(keepFocusVisible).catch(console.error);
 }
 
-/** Scrolls the content so the focused field lies inside it again. Only when no finger is on the sheet. */
+/**
+ * Scrolls the content so the focused field lies above the keyboard again. The sheet runs on below the keyboard, and its
+ * content pads the part the keyboard covers, so it can scroll far enough. Only when no finger is on the sheet.
+ */
 function keepFocusVisible() {
     const surfaceElement = getSurfaceElement();
     const field = document.activeElement;
@@ -150,11 +157,14 @@ function keepFocusVisible() {
     }
     const fieldRect = field.getBoundingClientRect();
     const containerRect = container.getBoundingClientRect();
+    const { height, top, bottom } = viewport.value;
+    const visibleTop = Math.max(containerRect.top, top);
+    const visibleBottom = height > 0 ? Math.min(containerRect.bottom, height - bottom) : containerRect.bottom;
     const margin = 16;
-    if (fieldRect.bottom + margin > containerRect.bottom) {
-        container.scrollTop += Math.min(fieldRect.bottom + margin - containerRect.bottom, fieldRect.top - containerRect.top);
-    } else if (fieldRect.top < containerRect.top) {
-        container.scrollTop -= containerRect.top - fieldRect.top + margin;
+    if (fieldRect.bottom + margin > visibleBottom) {
+        container.scrollTop += Math.min(fieldRect.bottom + margin - visibleBottom, fieldRect.top - visibleTop);
+    } else if (fieldRect.top < visibleTop) {
+        container.scrollTop -= visibleTop - fieldRect.top + margin;
     }
 }
 
@@ -203,6 +213,9 @@ function findScroller(target: Element | null, surfaceElement: HTMLElement) {
 }
 
 function onTouchStart(event: TouchEvent) {
+    if (pointerId !== null) {
+        return;
+    }
     if (touchId !== null) {
         // A second finger: give the sheet back its resting position
         onTouchCancel(event);
@@ -260,8 +273,11 @@ function onTouchEnd(event: TouchEvent) {
     if (!touch) {
         return;
     }
-    gesture.end({ x: touch.clientX, y: touch.clientY, time: event.timeStamp });
+    const release = gesture.end({ x: touch.clientX, y: touch.clientY, time: event.timeStamp });
     endTouch();
+    if (release.decision === 'close') {
+        closeAfterSwipe().catch(reportFailure);
+    }
 }
 
 function onTouchCancel(event: TouchEvent) {
@@ -272,8 +288,63 @@ function onTouchCancel(event: TouchEvent) {
     endTouch();
 }
 
+/** A mouse or pen drags the sheet by its handle, with the same rules as a finger. Wheel scrolling is left alone. */
+function onPointerDown(event: PointerEvent) {
+    const handle = sheet.value?.handle;
+    const surfaceElement = getSurfaceElement();
+    if (event.pointerType === 'touch' || event.button !== 0 || touchId !== null || pointerId !== null || closing.value) {
+        return;
+    }
+    if (!handle || !surfaceElement || !handle.contains(event.target as Node)) {
+        return;
+    }
+    // No text selection or focus change while dragging
+    event.preventDefault();
+    handle.setPointerCapture(event.pointerId);
+    pointerId = event.pointerId;
+    gesture.start({
+        x: event.clientX,
+        y: event.clientY,
+        time: event.timeStamp,
+        sheetHeight: surfaceElement.offsetHeight,
+        scrollTop: 0,
+        maxScrollTop: 0,
+    });
+}
+
+function onPointerMove(event: PointerEvent) {
+    if (event.pointerId !== pointerId) {
+        return;
+    }
+    if (gesture.move({ x: event.clientX, y: event.clientY, time: event.timeStamp }) === 'drag') {
+        requestFrame();
+    }
+}
+
+function onPointerUp(event: PointerEvent) {
+    if (event.pointerId !== pointerId) {
+        return;
+    }
+    pointerId = null;
+    const release = gesture.end({ x: event.clientX, y: event.clientY, time: event.timeStamp });
+    requestFrame();
+    if (release.decision === 'close') {
+        closeAfterSwipe().catch(reportFailure);
+    }
+}
+
+function onPointerCancel(event: PointerEvent) {
+    if (event.pointerId !== pointerId) {
+        return;
+    }
+    pointerId = null;
+    gesture.cancel(event.timeStamp);
+    requestFrame();
+}
+
 /** The sheet closes while a finger is still on it: forget the touch. */
 function cancelTouch() {
+    pointerId = null;
     if (touchId !== null) {
         touchId = null;
         if (scroller) {
@@ -291,13 +362,57 @@ function endTouch() {
     requestFrame();
 }
 
+/**
+ * The swipe already started the close animation. A view that asks for confirmation first shows a dialog: the sheet
+ * comes back up while it is open, and only closes once the user confirms.
+ */
 async function closeAfterSwipe() {
-    const dismissed = await dismiss({ animated: false });
-    if (dismissed === false) {
-        // The view refused to close (e.g. unsaved changes): bring the sheet back
+    if (closing.value || asking) {
+        return;
+    }
+    asking = true;
+    let answered = false;
+    let allowed: boolean;
+    try {
+        const question = props.root.shouldNavigateAway().finally(() => {
+            answered = true;
+        });
+        // Views without a confirmation answer at once, so they keep the speed of the swipe
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        if (!answered) {
+            gesture.reopen(performance.now());
+            requestFrame();
+        }
+        allowed = await question;
+    } finally {
+        asking = false;
+    }
+
+    if (!allowed) {
         gesture.reopen(performance.now());
         requestFrame();
+        return;
     }
+    if (gesture.isClosed) {
+        await finishClose();
+        await pop({ animated: false });
+        return;
+    }
+    await dismiss({ force: true });
+}
+
+/** Marks the sheet as closing and waits for the close animation that is already running. */
+async function finishClose() {
+    closing.value = true;
+    component!.isDismissing.value = true;
+    cancelTouch();
+    if (!gesture.isAnimating) {
+        return;
+    }
+    await new Promise<void>((resolve) => {
+        closeAnimationDone = resolve;
+        requestFrame();
+    });
 }
 
 function reportFailure(error: unknown) {
@@ -311,26 +426,29 @@ function onBackdropClose() {
 
 /** Returns false when the view refused to close. */
 async function dismiss(options?: PopOptions) {
-    if (closing.value) {
+    if (closing.value || asking) {
         return;
     }
 
     if (!options?.force) {
-        const allowed = await props.root.shouldNavigateAway();
-        if (!allowed) {
-            return false;
+        // The sheet stays open while the view asks, e.g. with a dialog. A second tap or Escape does not ask again.
+        asking = true;
+        try {
+            const allowed = await props.root.shouldNavigateAway();
+            if (!allowed) {
+                return false;
+            }
+        } finally {
+            asking = false;
         }
     }
 
-    closing.value = true;
-    component!.isDismissing.value = true;
     const height = getSurfaceElement()?.offsetHeight ?? 0;
     if (options?.animated !== false && !reducedMotion && height > 0 && gesture.close(performance.now(), height)) {
-        cancelTouch();
-        await new Promise<void>((resolve) => {
-            closeAnimationDone = resolve;
-            requestFrame();
-        });
+        await finishClose();
+    } else {
+        closing.value = true;
+        component!.isDismissing.value = true;
     }
     await pop(options);
 }
@@ -390,6 +508,11 @@ defineExpose({
         transition:
             height 0.25s cubic-bezier(0.4, 0, 0.2, 1),
             width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        // During a push or pop the views slide sideways and the leaving view keeps its height while the controller
+        // animates to the new one. Without clipping they overflow into the scrolling content of the sheet, which then
+        // shows scrollbars and can change its scroll position halfway through the animation.
+        overflow: hidden;
+        overflow: clip;
     }
 }
 </style>

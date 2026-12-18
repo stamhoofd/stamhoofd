@@ -8,7 +8,10 @@ export type BottomSheetSpring = {
 export type BottomSheetGestureOptions = {
     /** Part of the sheet height (0 to 1) the sheet has to be pulled down to close on release. */
     closeDistance: number;
-    /** Downward speed in px/s that closes the sheet on release, regardless of the distance. */
+    /**
+     * Downward speed in px/s that closes the sheet on release, regardless of the distance. Only when the touch did not
+     * scroll the content first: scrolling back to the top and running into the sheet should not close it.
+     */
     closeVelocity: number;
     /** Movement in px before the gesture picks a direction. Shorter touches are taps. */
     slop: number;
@@ -67,10 +70,13 @@ type Animation = {
     from: number;
     target: number;
     velocity: number;
+    spring: BottomSheetSpring;
 };
 
 /** iOS rubber band constant. */
 const rubberBand = 0.55;
+/** A release moving up faster than this (px/s) never closes. Slower is the finger resting with a little jitter. */
+const upwardVelocity = 50;
 /** The animation stops once it cannot move further than this from its target (px). */
 const restDistance = 0.5;
 
@@ -101,6 +107,8 @@ export class BottomSheetGesture {
     private startTravel = 0;
     private axis: 'unknown' | 'vertical' | 'horizontal' = 'unknown';
     private captured = false;
+    /** The content scrolled during this touch. */
+    private scrolled = false;
     private closed = false;
     private samples: { time: number; y: number }[] = [];
     private animation: Animation | null = null;
@@ -191,6 +199,7 @@ export class BottomSheetGesture {
         this.startY = touch.y;
         this.axis = 'unknown';
         this.captured = this.position !== 0;
+        this.scrolled = false;
         this.samples = [{ time: touch.time, y: touch.y }];
     }
 
@@ -218,6 +227,7 @@ export class BottomSheetGesture {
         }
 
         const travel = Math.min(this.startTravel + sample.y - this.startY, this.sheetHeight);
+        const content = this.content;
         if (travel > 0) {
             this.position = travel;
             this.content = 0;
@@ -228,8 +238,13 @@ export class BottomSheetGesture {
             this.position = -this.stretchFor(-travel - this.maxScrollTop);
             this.content = this.maxScrollTop;
         }
-        if (this.position !== 0) {
+        if (this.content !== content) {
+            this.scrolled = true;
+        }
+        if (this.position !== 0 && !this.captured) {
             this.captured = true;
+            // The release speed is the speed of the sheet, not of the scrolling content before it
+            this.samples = [{ time: sample.time, y: sample.y }];
         }
         return this.captured ? 'drag' : 'scroll';
     }
@@ -242,9 +257,9 @@ export class BottomSheetGesture {
         const velocity = this.velocityAt(sample.time);
         const dragged = this.captured && this.axis !== 'horizontal';
         const offset = this.offset;
-        const close = dragged && offset > 0 && (
-            velocity >= this.options.closeVelocity
-            || (offset >= this.options.closeDistance * this.sheetHeight && velocity > -this.options.closeVelocity)
+        const close = dragged && offset > 0 && velocity >= -upwardVelocity && (
+            (velocity >= this.options.closeVelocity && !this.scrolled)
+            || offset >= this.options.closeDistance * this.sheetHeight
         );
         this.closed = close;
         this.release(sample.time, close, offset > 0 ? velocity : 0);
@@ -271,7 +286,7 @@ export class BottomSheetGesture {
             return false;
         }
         const seconds = Math.max(0, time - animation.startTime) / 1000;
-        const { displacement, bound } = springAt(animation.from - animation.target, animation.velocity, this.options.spring, seconds);
+        const { displacement, bound } = springAt(animation.from - animation.target, animation.velocity, animation.spring, seconds);
         const position = animation.target + displacement;
         const closing = animation.target > 0;
         if (bound < restDistance || (closing && position >= animation.target)) {
@@ -335,7 +350,16 @@ export class BottomSheetGesture {
             return;
         }
         this.phase = 'animate';
-        this.animation = { startTime: time, from: this.position, target, velocity };
+        let from = this.position;
+        let spring = this.options.spring;
+        if (from < 0) {
+            // The spring runs without resistance; `frame` adds it to positions above the top. Starting from the
+            // stretch as it is drawn would apply the resistance twice and drop the sheet at the first frame.
+            from = -this.unstretch(-from);
+            // Like a rubber band on iOS: back into place without bouncing past it
+            spring = { ...spring, dampingRatio: Math.max(1, spring.dampingRatio) };
+        }
+        this.animation = { startTime: time, from, target, velocity, spring };
     }
 
     private velocityAt(time: number) {

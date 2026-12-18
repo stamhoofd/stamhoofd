@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
-import { h } from 'vue';
+import { h, nextTick } from 'vue';
 import STTitle from '../typography/STTitle.vue';
 import STView from './STView.vue';
 
@@ -53,4 +53,21 @@ test('passes navigation slots to the navigation bar and supports the full width'
     expect(screen.container.querySelector('.st-view.full-width')).not.toBeNull();
     expect(screen.container.querySelector('.st-navigation-bar .right .button.add')).not.toBeNull();
     expect(screen.container.querySelector('.st-navigation-bar .footer input[type=search]')).not.toBeNull();
+});
+
+test('knows the height of its navigation bar as soon as it is mounted', async () => {
+    // A NavigationController measures a pushed view in the first frame, before a ResizeObserver reports any size
+    const screen = render(STView, {
+        props: { title: 'Groepsleiding' },
+        slots: {
+            'navigation-right': () => h('button', { type: 'button', class: 'button navigation' }, 'Opslaan'),
+        },
+    });
+
+    await nextTick();
+
+    const view = screen.container.querySelector<HTMLElement>('.st-view')!;
+    const bar = screen.container.querySelector<HTMLElement>('.st-navigation-bar')!;
+    expect(bar.getBoundingClientRect().height).toBeGreaterThan(0);
+    expect(view.style.getPropertyValue('--st-navigation-bar-height')).toBe(`${bar.getBoundingClientRect().height.toFixed(2)}px`);
 });

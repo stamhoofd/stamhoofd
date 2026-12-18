@@ -9,11 +9,11 @@
             :aria-label="label"
             :style="{ transform: `translate3d(0, ${offset}px, 0)` }"
         >
-            <div class="handle-band" aria-hidden="true">
-                <div class="handle" />
-            </div>
             <div class="content">
                 <slot />
+            </div>
+            <div ref="handle" class="handle-band" aria-hidden="true">
+                <div class="handle" />
             </div>
         </div>
     </div>
@@ -30,9 +30,10 @@ const props = withDefaults(defineProps<{
      */
     offset?: number;
     /**
-     * The screen in pixels: its height (the layout viewport), and the parts at the top and bottom that the sheet stays
-     * out of, such as the virtual keyboard or the part of the page iOS scrolled away to show a field. The sheet and its
-     * content shrink to fit. Without it, the sheet uses `--vh` and the `--keyboard-height` of the app.
+     * The screen in pixels: its height (the layout viewport), how far iOS scrolled the page up to show a focused field
+     * (`top`) and the part at the bottom the virtual keyboard covers (`bottom`). The sheet stays in place on the screen
+     * and runs on below the keyboard. Its content gets the part the keyboard covers as `--keyboard-height`, which views
+     * pad like a bottom safe area. Without it, the sheet uses `--vh` and the `--keyboard-height` of the app.
      */
     viewport?: { height: number; top: number; bottom: number } | null;
     /** Name of the dialog for screen readers, e.g. the title of the content. */
@@ -44,7 +45,12 @@ const props = withDefaults(defineProps<{
 });
 
 defineSlots<{
-    /** The content of the sheet. It scrolls when it is higher than the sheet. Views inside it are as high as their content. */
+    /**
+     * The content of the sheet. It scrolls when it is higher than the sheet. Views inside it are as high as their content.
+     * The handle lies over the top of the content, which gets its height as `--st-safe-area-top`: a view pads it like
+     * the safe area of a screen, so its navigation bar continues below the handle. The content also pads the bottom
+     * itself, with `max(var(--st-safe-area-bottom), var(--keyboard-height))` like views do.
+     */
     default(): any;
 }>();
 
@@ -54,6 +60,7 @@ const emit = defineEmits<{
 }>();
 
 const surface = useTemplateRef('surface');
+const handle = useTemplateRef('handle');
 
 // Measured by a ResizeObserver when the sheet changes size, not when the offset changes
 const { height } = useElementSize(surface);
@@ -79,6 +86,8 @@ const backdropOpacity = computed(() => {
 defineExpose({
     /** The element that moves with `offset`. Drag logic measures its height when a touch starts. */
     surface,
+    /** The drag handle. A mouse or pen drags the sheet by it. */
+    handle,
 });
 </script>
 
@@ -86,41 +95,33 @@ defineExpose({
 @use '@stamhoofd/scss/base/variables' as *;
 
 .st-bottom-sheet {
-    // The part of the screen the virtual keyboard covers. The native apps only report it in --keyboard-height, which
-    // ViewportHelper and env(keyboard-inset-height) also set on the web, measured from the top of the screen.
+    // The part of the sheet the virtual keyboard covers. The sheet moves down as far as iOS scrolled the page up
+    // (viewport top), so the keyboard covers that part too. The native apps only report the keyboard in
+    // --keyboard-height, which ViewportHelper and env(keyboard-inset-height) also set on the web.
     --st-bottom-sheet-keyboard: max(
-        var(--st-bottom-sheet-viewport-bottom, 0px),
-        calc(var(--keyboard-height, 0px) - var(--st-bottom-sheet-viewport-top, 0px))
+        calc(var(--st-bottom-sheet-viewport-top, 0px) + var(--st-bottom-sheet-viewport-bottom, 0px)),
+        var(--keyboard-height, 0px)
     );
 
-    // Covers the visible part of the screen: above the virtual keyboard
+    // Covers the whole screen and stays in place on it when the keyboard opens: it runs on below the keyboard, and
+    // moves down as far as iOS scrolls the page up to show a focused field.
     position: fixed;
     left: 0;
     right: 0;
     top: var(--st-bottom-sheet-viewport-top, 0px);
-    bottom: var(--st-bottom-sheet-keyboard);
+    bottom: calc(-1 * var(--st-bottom-sheet-viewport-top, 0px));
     overflow: hidden;
     overflow: clip;
 
     // Fixed space above the sheet, below the top safe area. Resolved here, before the sheet resets the safe area.
-    --st-bottom-sheet-space-top: max(
-        40px,
-        calc(var(--st-safe-area-top, 0px) + 40px - var(--st-bottom-sheet-viewport-top, 0px))
-    );
+    --st-bottom-sheet-space-top: calc(var(--st-safe-area-top, 0px) + 40px);
     --st-bottom-sheet-handle-band: 20px;
-    // The keyboard covers the bottom safe area
-    --st-bottom-sheet-safe-area-bottom: max(
-        0px,
-        calc(var(--st-safe-area-bottom, 0px) - var(--st-bottom-sheet-keyboard))
-    );
     --st-bottom-sheet-max-height: calc(100% - var(--st-bottom-sheet-space-top));
-    // Height the content can use: the visible part of the screen minus the space above, the handle band and the
-    // bottom safe area. The height of the screen comes from the viewport prop: without dvh, --vh already leaves out
-    // the keyboard.
+    // Height the content can use: the screen minus the space above. The handle band lies over the content, which pads
+    // the bottom safe area and the keyboard itself. The height of the screen comes from the viewport prop: without
+    // dvh, --vh leaves out the keyboard.
     --st-bottom-sheet-content-max-height: calc(
-        var(--st-bottom-sheet-viewport-height, calc(var(--vh, 1vh) * 100)) - var(--st-bottom-sheet-viewport-top, 0px) -
-            var(--st-bottom-sheet-keyboard) - var(--st-bottom-sheet-space-top) - var(--st-bottom-sheet-handle-band) -
-            var(--st-bottom-sheet-safe-area-bottom)
+        var(--st-bottom-sheet-viewport-height, calc(var(--vh, 1vh) * 100)) - var(--st-bottom-sheet-space-top)
     );
 
     > .backdrop {
@@ -149,7 +150,7 @@ defineExpose({
         box-shadow: 0 -10px 30px rgba(black, 0.12);
         will-change: transform;
 
-        // The sheet does not reach the top of the screen. Its content pads the bottom safe area itself.
+        // The sheet does not reach the top of the screen
         --st-safe-area-top: 0px;
 
         // Fills the gap below the sheet when it is pulled up (negative offset)
@@ -163,14 +164,24 @@ defineExpose({
             background: inherit;
         }
 
-        // The handle has its own band, so it never lies over the scrolling content.
-        // Touches on it always move the sheet, never the page.
+        // The handle lies over the top of the content, in the part the content pads as its top safe area. So the
+        // navigation bar of a view continues below it. Touches on it always move the sheet, never the page.
         > .handle-band {
-            flex: 0 0 auto;
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 1;
             height: var(--st-bottom-sheet-handle-band);
             box-sizing: border-box;
             padding-top: 7px;
             touch-action: none;
+            user-select: none;
+            cursor: grab;
+
+            &:active {
+                cursor: grabbing;
+            }
 
             > .handle {
                 width: 36px;
@@ -186,10 +197,12 @@ defineExpose({
             min-height: 0;
             overflow-y: auto;
             overscroll-behavior: contain;
-            padding-bottom: var(--st-bottom-sheet-safe-area-bottom);
-            --st-safe-area-bottom: 0px;
-            // The sheet already stays above the keyboard: views inside it should not make room for it again
-            --keyboard-height: 0px;
+            // A navigation bar at the top of the content follows the rounded corners
+            border-radius: inherit;
+            --st-safe-area-top: var(--st-bottom-sheet-handle-band);
+            // The keyboard is a bottom safe area: views pad it at the end of what they scroll, so everything can scroll
+            // above the keyboard while the sheet stays in place
+            --keyboard-height: var(--st-bottom-sheet-keyboard);
             --bottom-padding: 0px;
             // Views size themselves with --vh: they get the height the sheet has room for
             --vh: calc(var(--st-bottom-sheet-content-max-height) / 100);
