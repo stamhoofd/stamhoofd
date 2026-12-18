@@ -8,7 +8,7 @@ import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 import ModernTableView from '#tables/ModernTableView.vue';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { Version } from '@stamhoofd/structures';
+import { SortItemDirection, Version } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -28,11 +28,11 @@ afterEach(async () => {
     await Promise.all([modeKey, visibilityKey, legacyKey].map(key => Storage.keyValue.removeItem(key)));
 });
 
-async function useTable(hasSlot: boolean, context = true) {
-    await page.viewport(1000, 800);
+async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000, enabled = false } = {}) {
+    await page.viewport(initialWidth, 800);
     const width = useDeviceWidth();
-    await expect.poll(() => width.value).toBe(1000);
-    const flags = reactive<string[]>([]);
+    await expect.poll(() => width.value).toBe(initialWidth);
+    const flags = reactive<string[]>(enabled ? ['table-list-view'] : []);
     const present = vi.fn();
     const row = vi.fn(() => []);
     const fetch = vi.fn(async () => ({ results: [{ id: 'existing row' }] }));
@@ -44,6 +44,7 @@ async function useTable(hasSlot: boolean, context = true) {
     render(ModernTableView<Item>, {
         props: {
             title: 'Items',
+            onClick: vi.fn(),
             allColumns: [column, extra],
             columnConfigurationId: id,
             tableObjectFetcher,
@@ -63,18 +64,28 @@ async function useTable(hasSlot: boolean, context = true) {
     const table = () => document.querySelector<HTMLElement>('.table-with-columns')!;
     await expect.poll(() => table().querySelector('.table-row')?.textContent).toContain('existing row');
 
+    const calls = fetch.mock.calls.length;
     function expectColumnBody(mobile: boolean) {
+        expect(tableObjectFetcher.sort).toEqual([{ key: column.id, order: SortItemDirection.ASC }]);
+        expect(tableObjectFetcher.searchQuery).toBe('');
+        expect(tableObjectFetcher.baseFilter).toBeNull();
+        expect(fetch).toHaveBeenCalledTimes(calls);
         expect(table().classList.contains('wrap')).toBe(mobile);
         expect(table().querySelector('.table-head .columns')?.textContent?.trim()).toBe('name');
         expect(table().querySelector('.table-row .columns')?.textContent?.trim()).toBe('existing row');
         document.querySelector<HTMLButtonElement>('[data-testid="more-button"]')!.click();
         const actions: TableAction<Item>[] = present.mock.calls.at(-1)![0].components[0].properties.actions;
-        expect(actions.map(action => action.childMenu?.component)).toEqual(expect.arrayContaining([ColumnSelectorContextMenu, ColumnSortingContextMenu]));
+        expect(actions.map(action => [action.priority, action.childMenu?.component])).toEqual([
+            ...(initialWidth < 600 ? [[10, undefined]] : []),
+            [9, undefined],
+            [8, ColumnSelectorContextMenu],
+            [7, ColumnSortingContextMenu],
+        ]);
         present.mockClear();
         expect(row).not.toHaveBeenCalled();
     }
 
-    return { flags, fetch, table, column, extra, tableObjectFetcher, expectColumnBody };
+    return { flags, table, column, extra, expectColumnBody };
 }
 
 function mountedPreferences() {
@@ -100,10 +111,8 @@ test('captures list defaults before restoring a different desktop selection', as
 
 test.each([true, false])('connects preferences without changing the table body (slot %s)', async (slot) => {
     await Storage.keyValue.setItem(visibilityKey, JSON.stringify(['extra']));
-    const { flags, fetch, column, extra, tableObjectFetcher, expectColumnBody } = await useTable(slot);
+    const { flags, column, extra, expectColumnBody } = await useTable(slot);
     const preferences = mountedPreferences();
-    const calls = fetch.mock.calls.length;
-    const sort = [...tableObjectFetcher.sort];
     expect(preferences.mode.value).toBeNull();
     expectColumnBody(false);
     flags.push('table-list-view');
@@ -127,12 +136,24 @@ test.each([true, false])('connects preferences without changing the table body (
     await expect.poll(() => width.value).toBe(1000);
     expectColumnBody(false);
     expect(await Storage.keyValue.getItem(modeKey)).toBe(slot ? JSON.stringify('columns') : null);
-    expect(tableObjectFetcher.sort).toEqual(sort);
-    expect(fetch).toHaveBeenCalledTimes(calls);
 });
 
 test('keeps standalone tables usable without a session provider', async () => {
-    const { expectColumnBody } = await useTable(false, false);
+    const { expectColumnBody } = await useTable(false, { context: false });
     expectColumnBody(false);
     expect(useTableViewPreferences).not.toHaveBeenCalled();
+});
+
+test('starts on mobile with list preferences and the existing unselected table', async () => {
+    await Storage.keyValue.setItem(modeKey, JSON.stringify('columns'));
+    const { flags, table, expectColumnBody } = await useTable(true, { initialWidth: 390, enabled: true });
+    const preferences = mountedPreferences();
+    await expect.poll(() => preferences.mode.value).toBe('list');
+    expect(table().querySelector('.table-row input')).toBeNull();
+    expectColumnBody(true);
+    flags.pop();
+    await flushPromises();
+    expect(preferences.mode.value).toBeNull();
+    expectColumnBody(true);
+    expect(await Storage.keyValue.getItem(modeKey)).toBe(JSON.stringify('columns'));
 });
