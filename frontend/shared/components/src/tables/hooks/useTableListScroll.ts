@@ -16,9 +16,10 @@ export function useTableListScroll<Value extends TableListable>(list: Readonly<R
     let nextKey = 0;
     const items = computed(() => {
         const { objects, totalFilteredCount, errorState } = fetcher();
-        const count = errorState ? objects.length : totalFilteredCount ?? objects.length + 20;
+        const loaded = objects.length;
+        const count = errorState ? loaded : totalFilteredCount ?? loaded + 20;
         return Array.from({ length: count }, (_, index) => ({
-            id: objects[index] ? 'row:' + objects[index].id : 'loading:' + index,
+            id: index < loaded ? 'row:' + objects[index].id : 'loading:' + index,
             estimatedHeight: estimate,
         }));
     });
@@ -56,7 +57,7 @@ export function useTableListScroll<Value extends TableListable>(list: Readonly<R
             if (!root || indices !== layout.value.indices) {
                 return;
             }
-            const elements = new Set(root.querySelectorAll('[data-index]'));
+            const elements = new Set(root.querySelectorAll(':scope > [data-index]'));
             for (const element of observed) {
                 if (!elements.has(element)) {
                     observer.unobserve(element);
@@ -110,13 +111,15 @@ export function useTableListScroll<Value extends TableListable>(list: Readonly<R
         if (scroll.visible[0]?.id.startsWith('row:')) {
             apply = scroll.beginFrame();
         }
-        const ids = new Set(items.value.map(item => item.id));
-        for (const id of heights.keys()) {
-            if (!ids.has(id)) {
-                heights.delete(id);
+        if (fetcher().objects.length >= items.value.length) {
+            const ids = new Set(items.value.map(item => item.id));
+            for (const id of heights.keys()) {
+                if (!ids.has(id)) {
+                    heights.delete(id);
+                }
             }
         }
-        apply({ items: items.value, viewportHeight: viewport.clientHeight, measurements: heights });
+        apply({ items: items.value, viewportHeight: viewport.clientHeight || window.innerHeight, measurements: heights });
         renderWindow();
     }
 
