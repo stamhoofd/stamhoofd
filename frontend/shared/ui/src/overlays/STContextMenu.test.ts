@@ -392,3 +392,16 @@ test.each([true, false])('opens with fresh row actions and respects focus moved 
         expect(document.activeElement).toBe(destination.value);
     }
 });
+
+test('opens at the pointer for an ordinary row click', async () => {
+    const menu = ref<InstanceType<typeof STContextMenu>>();
+    const screen = render(() => h('div', [
+        h('button', { onClick: (event: MouseEvent) => menu.value!.open(event, 'pointer') }, 'Rij'),
+        h(STContextMenu, { ref: menu, label: 'Acties', actions: [{ id: 'view', label: 'Bekijk', icon: 'eye' }] }),
+    ]));
+    screen.getByRole('button', { name: 'Rij' }).element().dispatchEvent(new MouseEvent('click', { clientX: 92, clientY: 72, detail: 1 }));
+    await nextTick();
+    const rect = getPanel().getBoundingClientRect();
+    expect(rect.left).toBe(92);
+    expect(rect.top).toBe(76);
+});
