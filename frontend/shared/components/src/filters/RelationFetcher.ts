@@ -93,11 +93,6 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
         this.subFilter = subFilter;
     }
 
-    /** Whether options have a description, such as the date of an event. */
-    get hasDescriptions() {
-        return !!this.getDescription;
-    }
-
     configureInfiniteObjectFetcher(infiniteObjectFetcher: InfiniteObjectFetcher<OBJECT>) {
         if (this.filter) {
             infiniteObjectFetcher.baseFilter = this.filter;

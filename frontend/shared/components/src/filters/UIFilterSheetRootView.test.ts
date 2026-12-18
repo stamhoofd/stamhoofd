@@ -318,8 +318,9 @@ const relationRoot = new GroupUIFilterBuilder({
     ],
 });
 
-function optionLabels() {
-    return [...document.querySelectorAll('.st-menu-item')].map(item => [item.querySelector('.label')!.textContent, item.querySelector('.count')?.textContent ?? null]);
+/** The label of every option, with the text of its count or of another part such as the description. */
+function optionLabels(detail = '.count') {
+    return [...document.querySelectorAll('.st-menu-item')].map(item => [item.querySelector('.label')!.textContent, item.querySelector(detail)?.textContent ?? null]);
 }
 
 describe('UIFilterSheetRootView with a relation filter', () => {
@@ -363,10 +364,30 @@ describe('UIFilterSheetRootView with a relation filter', () => {
         await expect.poll(() => optionLabels().map(([label]) => label), { timeout: 5000 }).toEqual(['Weekend']);
     });
 
-    test.each(['Activiteit per werkjaar', 'Activiteit met datum'])('a relation with a sub filter or descriptions keeps the editor with Toepassen (%s)', async (name) => {
+    test('shows the description of each value in the compact view', async () => {
+        const filter = reactive<object>(relationRoot.create()) as GroupUIFilter;
+        await open(filter);
+
+        await page.getByRole('option', { name: 'Activiteit met datum' }).click();
+
+        await expect.poll(() => optionLabels('.description'), { timeout: 5000 }).toEqual([
+            ['Geen activiteit', null],
+            ['Weekend', 'Beschrijving Weekend'],
+            ['Kamp', 'Beschrijving Kamp'],
+            ['Bivak', 'Beschrijving Bivak'],
+            ['Dagtocht', 'Beschrijving Dagtocht'],
+            ['Spaghettiavond', 'Beschrijving Spaghettiavond'],
+        ]);
+        expect(page.getByRole('button', { name: 'Toepassen' }).query()).toBeNull();
+
+        await page.getByRole('option', { name: 'Kamp Beschrijving Kamp' }).click();
+        await expect.poll(() => filter.build()).toEqual({ activityId: { $: '$rel', name: 'Kamp', value: 'kamp' } });
+    });
+
+    test('a relation with a sub filter keeps the editor with Toepassen', async () => {
         await open(reactive<object>(relationRoot.create()) as GroupUIFilter);
 
-        await page.getByRole('option', { name }).click();
+        await page.getByRole('option', { name: 'Activiteit per werkjaar' }).click();
 
         await expect.element(page.getByRole('button', { name: 'Toepassen' }), { timeout: 5000 }).toBeVisible();
     });

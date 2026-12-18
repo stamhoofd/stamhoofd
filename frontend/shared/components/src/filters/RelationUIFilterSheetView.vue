@@ -8,6 +8,7 @@
             v-for="option of options"
             :key="String(option.value)"
             :label="option.name"
+            :description="option.description"
             :highlight="query"
             check="checkbox"
             :checked="isSelected(option)"
