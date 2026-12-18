@@ -5,10 +5,11 @@ import { installTranslate } from '@stamhoofd/web-environment/Translate';
 import { installWebEnvironment } from '@stamhoofd/web-environment/WebEnvironment';
 import { config } from '@vue/test-utils';
 import { afterEach, beforeAll } from 'vitest';
-import { setTestDevice, testEnvironment } from './environment.ts';
+import { setAppIdPrefix, setTestDevice, testEnvironment } from './environment.ts';
 
 config.global.plugins.push({
     install: (app) => {
+        setAppIdPrefix(app);
         installWebEnvironment(app, testEnvironment);
         installTranslate(app, (key, replace) => I18nController.getI18n().$t(key, replace));
     },

@@ -3,7 +3,7 @@
 ## What `@stamhoofd/ui` is
 
 `@stamhoofd/ui` is the Stamhoofd design system: the Vue components that decide how Stamhoofd looks and behaves,
-with a story for every component in its Storybook (`cd frontend/shared/ui && pnpm storybook`). A view should be built
+with a story for every component in its Storybook (`pnpm stam storybook`). A view should be built
 (almost) only from these components.
 
 It holds presentational components only. They get data through props and slots, report changes through events and

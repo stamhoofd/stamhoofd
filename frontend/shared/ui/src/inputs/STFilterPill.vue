@@ -1,0 +1,332 @@
+<template>
+    <span
+        class="st-filter-pill"
+        :data-size="pillSize"
+        :data-width="pillWidth"
+        :data-readonly="readonly ? '' : undefined"
+        :style="{ gridTemplateColumns: columns }"
+    >
+        <component
+            :is="segmentTag"
+            v-if="showName"
+            v-bind="segmentAttributes('name')"
+            class="segment name-segment"
+            @click="select('name', $event)"
+        >
+            <STIcon v-if="icon" class="pill-icon" :name="icon" />
+            <span class="text" :title="fullName">
+                <span v-if="namePrefix" class="muted">{{ namePrefix }} › </span>{{ name }}
+            </span>
+        </component>
+
+        <component
+            :is="segmentTag"
+            v-if="showOperator"
+            v-bind="segmentAttributes('operator')"
+            class="segment operator-segment"
+            @click="select('operator', $event)"
+        >
+            <span class="text">{{ operator }}</span>
+        </component>
+
+        <component
+            :is="segmentTag"
+            v-if="showValue"
+            v-bind="segmentAttributes('value')"
+            class="segment value-segment"
+            :data-conditions="conditions ? '' : undefined"
+            @click="select('value', $event)"
+        >
+            <span v-if="!conditions && $slots['value-prefix']" class="value-prefix">
+                <slot name="value-prefix" />
+            </span>
+            <span class="text" :title="fullValue">
+                <template v-if="conditions">
+                    <span v-for="(token, index) in conditionTokens" :key="index" :class="{ muted: token.muted }">{{ token.text }}</span>
+                </template>
+                <template v-else>{{ value }}</template>
+            </span>
+        </component>
+
+        <button
+            v-if="showRemove"
+            type="button"
+            class="segment remove-segment"
+            :aria-label="removeLabel"
+            @click="emit('remove', $event)"
+        >
+            <STIcon class="pill-icon" name="close" />
+        </button>
+    </span>
+</template>
+
+<script setup lang="ts">
+import { useTranslate } from '@stamhoofd/web-environment/Translate';
+import { computed, inject } from 'vue';
+import STIcon from '../typography/STIcon.vue';
+import type { FilterPillCondition, FilterPillSegment } from './FilterPill.ts';
+import { filterPillLayoutKey } from './FilterPill.ts';
+
+const props = withDefaults(defineProps<{
+    /** Gray icon of the filter, before the name. */
+    icon?: string;
+    /** Name of the filter. Omit for a filter group, which shows only its conditions. */
+    name?: string;
+    /** Gray text before the name, such as the questionnaire of a question: “Medische fiche › Allergieën”. */
+    namePrefix?: string;
+    /** Short operator, such as “is” or “≥”. */
+    operator?: string;
+    /** Value text. With more than two values, pass a count such as “4 groepen”. */
+    value?: string;
+    /** Conditions of a relation or group pill, shown as one text instead of the operator and value. */
+    conditions?: FilterPillCondition[];
+    /** Gray word between the conditions, such as “en” or “of”. */
+    connector?: string;
+    /** The part whose popover is open. It stays light gray while open. */
+    open?: FilterPillSegment | null;
+    /** Small (24 px, read-only lists), medium (28 px, the default, below a search bar) or large (40 px, on a phone). Defaults to the size an STConditionList around it chooses. */
+    size?: 'small' | 'medium' | 'large';
+    /** Auto (as wide as the content) or full (the width of the parent, the value fills the space). Defaults to the width an STConditionList around it chooses. */
+    width?: 'auto' | 'full';
+    /** Shows the pill as text only: no click zones and no remove button. */
+    readonly?: boolean;
+}>(), {
+    icon: undefined,
+    name: undefined,
+    namePrefix: undefined,
+    operator: undefined,
+    value: undefined,
+    conditions: undefined,
+    connector: undefined,
+    open: null,
+    size: undefined,
+    width: undefined,
+    readonly: false,
+});
+
+const emit = defineEmits<{
+    /** A part of the pill was clicked. Open its popover below the clicked element (`event.currentTarget`). */
+    click: [segment: FilterPillSegment, event: MouseEvent];
+    /** The remove button was clicked. */
+    remove: [event: MouseEvent];
+}>();
+
+defineSlots<{
+    /** Icons or thumbnails of the values, before the value text. Icons inherit the size of the pill and sit 2 px apart. */
+    'value-prefix'?(): any;
+}>();
+
+const $t = useTranslate();
+const removeLabel = computed(() => props.name ? $t('{filter} verwijderen', { filter: props.name }) : $t('Filter verwijderen'));
+
+const layout = inject(filterPillLayoutKey, null);
+const pillSize = computed(() => props.size ?? layout?.value.size ?? 'medium');
+const pillWidth = computed(() => props.width ?? layout?.value.width ?? 'auto');
+
+const segmentTag = computed(() => props.readonly ? 'span' : 'button');
+
+function segmentAttributes(segment: FilterPillSegment) {
+    if (props.readonly) {
+        return {};
+    }
+    return {
+        'type': 'button',
+        'aria-expanded': props.open === segment,
+    };
+}
+
+function select(segment: FilterPillSegment, event: MouseEvent) {
+    if (props.readonly) {
+        return;
+    }
+    emit('click', segment, event);
+}
+
+// Name and value share the free space equally, so a short value stays complete while a long name is truncated.
+// At full width the value also takes the space that is left.
+const showName = computed(() => !!props.name);
+const showOperator = computed(() => !!props.operator && !props.conditions);
+const showValue = computed(() => !!props.value || !!props.conditions);
+const showRemove = computed(() => !props.readonly);
+
+const columns = computed(() => {
+    const columns: string[] = [];
+    if (showName.value) {
+        columns.push('minmax(0, max-content)');
+    }
+    if (showOperator.value) {
+        columns.push('max-content');
+    }
+    if (showValue.value) {
+        columns.push(pillWidth.value === 'full' ? 'minmax(0, auto)' : 'minmax(0, max-content)');
+    }
+    if (showRemove.value) {
+        columns.push('var(--pill-height)');
+    }
+    return columns.join(' ');
+});
+
+const fullName = computed(() => props.namePrefix ? `${props.namePrefix} › ${props.name}` : props.name);
+
+const conditionTokens = computed(() => {
+    const tokens: { text: string; muted: boolean }[] = [];
+    for (const condition of props.conditions ?? []) {
+        if (tokens.length && props.connector) {
+            tokens.push({ text: ` ${props.connector}`, muted: true });
+        }
+        tokens.push({ text: (tokens.length ? ' ' : '') + condition.name, muted: false });
+        if (condition.operator) {
+            tokens.push({ text: ` ${condition.operator}`, muted: true });
+        }
+        if (condition.value) {
+            tokens.push({ text: ` ${condition.value}`, muted: false });
+        }
+    }
+    return tokens;
+});
+
+const fullValue = computed(() => props.conditions ? conditionTokens.value.map(token => token.text).join('') : props.value);
+</script>
+
+<style lang="scss" scoped>
+@use '@stamhoofd/scss/base/variables' as *;
+@use '@stamhoofd/scss/base/text-styles';
+
+// The border, radius, background and shadow of an STDropdown, so the pill and the dropdown next to it look alike
+.st-filter-pill {
+    --pill-height: 28px;
+    --pill-padding: 8px;
+    --pill-icon-size: 14px;
+
+    display: inline-grid;
+    box-sizing: border-box;
+    max-width: 100%;
+    height: var(--pill-height);
+    border: $border-width solid $color-border-shade;
+    border-radius: $border-radius;
+    overflow: hidden;
+    background: $color-background;
+    background: var(--color-input-background, #{$color-background});
+    @extend %style-input-shadow;
+    color: $color-dark;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 18px;
+    vertical-align: middle;
+
+    &[data-size='small'] {
+        --pill-height: 24px;
+        --pill-padding: 7px;
+        font-size: 13px;
+        line-height: 16px;
+    }
+
+    &[data-size='large'] {
+        --pill-height: 40px;
+        --pill-padding: 12px;
+        --pill-icon-size: 16px;
+        font-size: 15px;
+        line-height: 20px;
+    }
+
+    &[data-width='full'] {
+        display: grid;
+        width: 100%;
+    }
+}
+
+.segment {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    min-width: 0;
+    margin: 0;
+    padding: 0 var(--pill-padding);
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+
+    & + .segment {
+        border-left: 1px solid $color-border;
+    }
+}
+
+button.segment {
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+
+    // Touch screens keep hover on the last tapped element, which would look like an open part
+    @media (hover: hover) {
+        &:hover {
+            background: $color-background-shade;
+        }
+    }
+
+    &[aria-expanded='true'] {
+        background: $color-background-shade;
+    }
+
+    &:active {
+        background: $color-background-shade-darker;
+    }
+
+    &:focus-visible {
+        outline: none;
+        box-shadow: inset 0 0 0 2px $color-primary;
+    }
+}
+
+.name-segment > .text {
+    max-width: 240px;
+}
+
+.value-segment > .text {
+    max-width: 320px;
+}
+
+.value-segment[data-conditions] > .text {
+    max-width: 480px;
+}
+
+.operator-segment {
+    color: $color-gray-4;
+}
+
+.text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.muted {
+    color: $color-gray-1;
+}
+
+.pill-icon {
+    --st-icon-size: var(--pill-icon-size);
+    color: $color-gray-1;
+}
+
+.value-prefix {
+    --st-icon-size: var(--pill-icon-size);
+    display: inline-flex;
+    color: $color-gray-1;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+}
+
+.remove-segment {
+    justify-content: center;
+    padding: 0;
+}
+
+.st-filter-pill[data-width='full'] .segment > .text {
+    max-width: none;
+}
+</style>

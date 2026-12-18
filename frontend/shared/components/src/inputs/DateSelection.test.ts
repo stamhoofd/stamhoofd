@@ -4,7 +4,7 @@ import { enableAutoUnmount, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { userEvent } from 'vitest/browser';
-import { ref } from 'vue';
+import { defineComponent, h, ref } from 'vue';
 import TestAppWithModalStackComponent from '../../tests/helpers/TestAppWithModalStackComponent.vue';
 import DateSelection from './DateSelection.vue';
 
@@ -103,6 +103,77 @@ describe('DateSelection', async () => {
         expect(Formatter.year(emitted)).toBe(2023);
         expect(Formatter.monthNumber(emitted)).toBe(3);
         expect(Formatter.day(emitted)).toBe('20');
+    });
+
+    async function renderInModalStack(props: Record<string, unknown>) {
+        const modelValue = ref<Date | null>(new Date(Date.UTC(2024, 7, 3, 12, 0)));
+        const onUpdate = vi.fn((value: Date | null) => {
+            modelValue.value = value;
+        });
+        const screen = await render(TestAppWithModalStackComponent, {
+            props: {
+                root: new ComponentWithProperties(DateSelection, {
+                    modelValue,
+                    ...props,
+                    'onUpdate:modelValue': onUpdate,
+                }),
+            },
+            global: {
+                config: {
+                    globalProperties: {
+                        $t,
+                        STAMHOOFD,
+                    } as any,
+                },
+            },
+        });
+        return { screen, modelValue, onUpdate };
+    }
+
+    test('calendar click opens the calendar on a click, not on focus', async () => {
+        Formatter.timezone = 'UTC';
+        const { screen } = await renderInModalStack({ calendar: 'click' });
+
+        const day = screen.locator.getByRole('textbox').first();
+        (day.element() as HTMLInputElement).focus();
+        await new Promise(resolve => setTimeout(resolve, 100));
+        expect(document.querySelector('.date-selection-view')).toBeNull();
+
+        await day.click();
+        await expect.element(screen.locator.getByRole('complementary')).toBeVisible();
+    });
+
+    test('keepFocus saves a typed date right away and returns the focus after picking a day', async () => {
+        Formatter.timezone = 'UTC';
+        const { screen, modelValue } = await renderInModalStack({ calendar: 'click', keepFocus: true });
+
+        const [day, , year] = screen.locator.getByRole('textbox').all();
+        await day.click();
+        await userEvent.keyboard('20032023');
+        expect(modelValue.value).toEqual(new Date(Date.UTC(2023, 2, 20, 12, 0)));
+        expect(document.activeElement).toBe(year.element());
+
+        await screen.locator.getByRole('complementary').getByRole('button', { name: '14', exact: true }).click();
+        expect(modelValue.value).toEqual(new Date(Date.UTC(2023, 2, 14, 12, 0)));
+        await expect.poll(() => document.activeElement).toBe(day.element());
+    });
+
+    test('closes the calendar when the field disappears', async () => {
+        Formatter.timezone = 'UTC';
+        const show = ref(true);
+        const Parent = defineComponent({
+            setup: () => () => show.value ? h(DateSelection, { modelValue: new Date(Date.UTC(2024, 7, 3, 12, 0)), calendar: 'click' }) : null,
+        });
+        const screen = await render(TestAppWithModalStackComponent, {
+            props: { root: new ComponentWithProperties(Parent, {}) },
+            global: { config: { globalProperties: { $t, STAMHOOFD } as any } },
+        });
+
+        await screen.locator.getByRole('textbox').first().click();
+        await expect.element(screen.locator.getByRole('complementary')).toBeVisible();
+
+        show.value = false;
+        await expect.poll(() => document.querySelector('.date-selection-view')).toBeNull();
     });
 
     describe('props.time with props.min and props.max', () => {

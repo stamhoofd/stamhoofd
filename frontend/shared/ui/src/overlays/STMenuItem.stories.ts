@@ -1,0 +1,88 @@
+import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import { menuSurface } from '../../tests/menuExamples.ts';
+import { kapoenen } from '../../tests/sampleImages.ts';
+import STThumbnail from '../typography/STThumbnail.vue';
+import STMenu from './STMenu.vue';
+import STMenuItem from './STMenuItem.vue';
+
+const meta = {
+    title: 'Overlays/STMenuItem',
+    component: STMenuItem,
+    tags: ['autodocs'],
+    decorators: [
+        () => ({ components: { STMenu }, template: '<STMenu label="Voorbeeld"><story /></STMenu>' }),
+        menuSurface,
+    ],
+    parameters: {
+        layout: 'fullscreen',
+        docs: {
+            description: {
+                component: [
+                    'Een rij van 30 px in een [STMenu](/docs/overlays-stmenu--docs). Links een icoon, checkbox, waarde-icoon of afbeelding; in het midden de tekst; rechts een aantal, vinkje of pijl.',
+                    '',
+                    '- `icon`: het grijze icoon van bv. een filter. Een waarde met een eigen icoon of afbeelding gaat in `#left` (een [STThumbnail](/docs/typography-stthumbnail--docs) of een gekleurde [STIcon](/docs/typography-sticon--docs)).',
+                    '- `check="checkbox"`: meerdere keuzes. `check="checkmark"`: één keuze, met een vinkje rechts.',
+                    '- `highlight` markeert de zoekopdracht in de tekst.',
+                    '- De grijze selectie volgt de muis en het toetsenbord; STMenu beheert ze.',
+                ].join('\n'),
+            },
+        },
+    },
+    args: { label: 'Leeftijdsgroep' },
+} satisfies Meta<typeof STMenuItem>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const WithIconAndArrow: Story = {
+    args: { icon: 'group', arrow: true },
+};
+
+export const Checkbox: Story = {
+    render: args => ({
+        components: { STMenuItem, STThumbnail },
+        setup: () => ({ args, kapoenen }),
+        template: `
+            <STMenuItem v-bind="args">
+                <template #left>
+                    <STThumbnail :src="kapoenen" />
+                </template>
+            </STMenuItem>`,
+    }),
+    args: { label: 'Kapoenen', check: 'checkbox', checked: true, count: 24 },
+};
+
+export const Checkmark: Story = {
+    args: { label: 'Groter dan of gelijk aan', check: 'checkmark', checked: true },
+};
+
+export const Highlight: Story = {
+    args: { label: 'Standaard leeftijdsgroep', icon: 'group', highlight: 'leef', arrow: true },
+};
+
+export const Disabled: Story = {
+    args: { label: 'Wachtlijst', icon: 'hourglass', arrow: true, disabled: true },
+};
+
+export const LongLabel: Story = {
+    args: { label: 'Heeft een inschrijving waarvoor het werkjaar het huidige werkjaar is', icon: 'links', count: 1280, arrow: true },
+};
+
+export const States: Story = {
+    name: 'All rows together',
+    render: () => ({
+        components: { STMenuItem, STThumbnail },
+        setup: () => ({ kapoenen }),
+        template: `
+            <STMenuItem label="Leeftijdsgroep" icon="group" arrow />
+            <STMenuItem label="Kapoenen" check="checkbox" checked :count="24">
+                <template #left>
+                    <STThumbnail :src="kapoenen" />
+                </template>
+            </STMenuItem>
+            <STMenuItem label="Welpen" check="checkbox" :count="31" />
+            <STMenuItem label="Groter dan" check="checkmark" checked />
+            <STMenuItem label="Kleiner dan" check="checkmark" />
+            <STMenuItem label="Wachtlijst" icon="hourglass" arrow disabled />`,
+    }),
+};

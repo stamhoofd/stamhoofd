@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { buildDomains } from '../../config/build-config.js';
 import { buildPorts } from '../../context/ports.js';
 import {
@@ -138,7 +139,7 @@ export class SsoService extends DockerService<SsoStartOptions, SsoPrepared> {
                             : `discovery document reports issuer ${discovered}`;
                 }
             } catch (error) {
-                lastError = error instanceof Error ? error.message : String(error);
+                lastError = describeFetchError(error);
             }
             await new Promise((resolve) => setTimeout(resolve, 500));
         }
@@ -182,6 +183,23 @@ export class SsoService extends DockerService<SsoStartOptions, SsoPrepared> {
 }
 
 export const ssoService = new SsoService();
+
+/**
+ * `fetch` only says "fetch failed": the reason (DNS, TLS, a reset connection) is in its cause.
+ */
+function describeFetchError(error: unknown): string {
+    if (!(error instanceof Error)) {
+        return String(error);
+    }
+    const cause = error.cause;
+    if (cause === undefined) {
+        return error.message;
+    }
+    if (cause instanceof Error) {
+        return `${error.message}: ${(cause as Error & { code?: string }).code ?? cause.message}`;
+    }
+    return `${error.message}: ${inspect(cause)}`;
+}
 
 function parseIssuer(body: string): string | undefined {
     try {

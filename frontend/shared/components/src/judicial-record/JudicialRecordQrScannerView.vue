@@ -226,8 +226,8 @@ async function deliver(url: string) {
 
         // The spinner draws a vector, so it stays sharp at twice its size
         .spinner-container,
-        .spinner-container > div.spinner,
-        .spinner-container > div.spinner > svg {
+        .spinner-container > span.spinner,
+        .spinner-container > span.spinner > svg {
             width: 48px;
             height: 48px;
         }

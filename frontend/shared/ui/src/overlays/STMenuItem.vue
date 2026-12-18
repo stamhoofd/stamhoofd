@@ -1,0 +1,205 @@
+<template>
+    <div
+        :id="id"
+        ref="element"
+        class="st-menu-item"
+        role="option"
+        :aria-selected="active"
+        :aria-checked="check ? checked : undefined"
+        :aria-disabled="disabled || undefined"
+        :data-active="active ? '' : undefined"
+        :data-disabled="disabled ? '' : undefined"
+        @mousedown.prevent
+        @mousemove="onHover"
+        @click="onClick"
+    >
+        <span v-if="check === 'checkbox'" class="checkbox" inert>
+            <STCheckbox :model-value="checked" :disabled="disabled" size="small" />
+        </span>
+        <span v-if="icon" class="item-icon">
+            <STIcon :name="icon" size="small" />
+        </span>
+        <slot name="left" />
+        <span class="label">
+            <template v-for="(part, index) of labelParts" :key="index">
+                <mark v-if="part.match">{{ part.text }}</mark>
+                <template v-else>{{ part.text }}</template>
+            </template>
+        </span>
+        <span v-if="count !== undefined" class="count">{{ count }}</span>
+        <STIcon v-if="check === 'checkmark' && checked" class="checkmark" name="success-line" size="small" variant="primary" />
+        <span v-if="arrow" class="arrow">
+            <STIcon name="arrow-right-small" size="small" />
+        </span>
+    </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, useId, useTemplateRef, watch } from 'vue';
+import STCheckbox from '../inputs/STCheckbox.vue';
+import STIcon from '../typography/STIcon.vue';
+import { useMenu } from './useMenu.ts';
+
+const props = defineProps<{
+    label: string;
+    /** Marks every occurrence of this text in the label, e.g. the search query. */
+    highlight?: string;
+    /** Gray icon on the left, e.g. the icon of a filter. */
+    icon?: string;
+    /** checkbox: a checkbox on the left, to choose several items. checkmark: a checkmark on the right when checked, to choose one item. */
+    check?: 'checkbox' | 'checkmark';
+    checked?: boolean;
+    /** Number on the right, e.g. how many results the item has. */
+    count?: number;
+    /** An arrow on the right: the item opens another view. */
+    arrow?: boolean;
+    disabled?: boolean;
+}>();
+
+const emit = defineEmits<{
+    /** A click, or Enter or space while the item is selected. A checkmark item that is already checked submits the STMenu instead. */
+    click: [];
+}>();
+
+defineSlots<{
+    /** Before the label, after the checkbox: an STThumbnail or a colored STIcon of a value. */
+    left?(): any;
+}>();
+
+const id = useId();
+const element = useTemplateRef('element');
+const menu = useMenu();
+const active = computed(() => menu?.activeId.value === id);
+
+const labelParts = computed(() => splitHighlight(props.label, props.highlight));
+
+function splitHighlight(label: string, query: string | undefined) {
+    const search = query?.trim();
+    if (!search) {
+        return [{ text: label, match: false }];
+    }
+    // Positions come from the label itself: lowercasing can change the length of a string
+    const pattern = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
+    const parts: { text: string; match: boolean }[] = [];
+    let start = 0;
+    for (const match of label.matchAll(pattern)) {
+        if (match.index > start) {
+            parts.push({ text: label.slice(start, match.index), match: false });
+        }
+        parts.push({ text: match[0], match: true });
+        start = match.index + match[0].length;
+    }
+    if (start < label.length) {
+        parts.push({ text: label.slice(start), match: false });
+    }
+    return parts;
+}
+
+function activate() {
+    if (!props.disabled) {
+        emit('click');
+    }
+}
+
+function onClick() {
+    if (props.disabled) {
+        return;
+    }
+    if (menu) {
+        menu.choose(id);
+    } else {
+        emit('click');
+    }
+}
+
+function onHover() {
+    if (!props.disabled && !active.value) {
+        menu?.select(id);
+    }
+}
+
+// A selected item that becomes disabled can no longer be selected
+watch(() => props.disabled, () => {
+    menu?.refresh();
+});
+
+let unregister: (() => void) | null = null;
+onMounted(() => {
+    unregister = menu?.registerItem({
+        id,
+        element: () => element.value,
+        disabled: () => props.disabled,
+        submits: () => props.check === 'checkmark' && props.checked,
+        activate,
+    }) ?? null;
+});
+onBeforeUnmount(() => {
+    unregister?.();
+});
+</script>
+
+<style lang="scss" scoped>
+@use '@stamhoofd/scss/base/variables' as *;
+@use '@stamhoofd/scss/base/text-styles';
+
+.st-menu-item {
+    @extend %style-context-menu-item;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    box-sizing: border-box;
+    min-height: 30px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    color: $color-dark;
+    cursor: pointer;
+    user-select: none;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
+
+    &[data-active] {
+        background: $color-background-shade-darker;
+    }
+
+    &[data-disabled] {
+        opacity: 0.4;
+        cursor: not-allowed;
+    }
+
+    > .checkbox {
+        display: flex;
+        flex: none;
+        // The item handles the click, so the checkbox only shows the state
+        pointer-events: none;
+    }
+
+    > .item-icon,
+    > .arrow {
+        display: flex;
+        flex: none;
+        color: $color-gray-4;
+    }
+
+    > .label {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        line-height: 20px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+
+        > mark {
+            border-radius: 2px;
+            background: color-mix(in srgb, $color-warning 30%, transparent);
+            color: inherit;
+        }
+    }
+
+    > .count {
+        flex: none;
+        color: $color-gray-1;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+    }
+}
+</style>

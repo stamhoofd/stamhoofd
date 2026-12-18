@@ -9,10 +9,12 @@ belongs here, the order to add components in, the process for new components, an
 Run the Storybook to browse the components:
 
 ```bash
-cd frontend/shared/ui && pnpm storybook
+pnpm stam storybook
 ```
 
-It opens on http://localhost:6006 and uses the static test environment, so it needs no running services.
+It serves on http://localhost:6006 and uses the static test environment, so it needs no running services.
+When that port is taken, for example by the Storybook of another worktree, it uses the next free port and prints the address.
+The Storybook links in this document assume the default port.
 Use the Platform toolbar button to switch between web, iOS and Android, and the Viewport button to switch between
 phone, tablet and desktop. Combine both for a device: iOS on a phone viewport behaves like an iPhone.
 
@@ -50,28 +52,47 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 
 ## Components
 
-| Component                                    | Replaces                                                                                      |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `layout/STView.vue`                          | `<div class="st-view">` + `STNavigationBar` + `<main>` + `STToolbar`                          |
-| `layout/STList.vue`, `layout/STListItem.vue` | moved from `@stamhoofd/components`                                                            |
-| `navigation/STNavigationBar.vue`             | moved from `@stamhoofd/components`                                                            |
-| `navigation/STToolbar.vue`                   | moved from `@stamhoofd/components`                                                            |
-| `navigation/STBackButton.vue`                | `BackButton`, moved from `@stamhoofd/components`                                              |
-| `containers/STInheritComponent.vue`          | `InheritComponent`, moved from `@stamhoofd/components`                                        |
-| `typography/STIcon.vue`                      | Standalone `span.icon` glyphs, and colored status icons (`variant`)                           |
-| `typography/STTag.vue`                       | Outlined alternative for suitable read-only `style-tag` uses                                  |
-| `typography/STThumbnail.vue`                 | New: the small image of a value beside its name, with an optional fallback icon               |
-| `typography/STThumbnailStack.vue`            | New: the thumbnails of several values, slightly overlapping                                   |
-| `typography/STTitle.vue`                     | `<h1>`, `<h2>`, `<aside class="style-title-prefix">`, `.title-suffix`, `h2.style-with-button` |
-| `inputs/STCheckbox.vue`                      | `Checkbox` remains a legacy wrapper in `@stamhoofd/components`                                |
-| `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                     |
-| `actions/STFilterButton.vue`                 | the filter button next to a search field                                                      |
-| `overlays/STBottomSheet.vue`                 | new: the surface of a bottom sheet on phones                                                  |
+| Component                                    | Replaces                                                                                                                                     |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `layout/STView.vue`                          | `<div class="st-view">` + `STNavigationBar` + `<main>` + `STToolbar`                                                                         |
+| `layout/STList.vue`, `layout/STListItem.vue` | moved from `@stamhoofd/components`                                                                                                           |
+| `navigation/STNavigationBar.vue`             | moved from `@stamhoofd/components`                                                                                                           |
+| `navigation/STToolbar.vue`                   | moved from `@stamhoofd/components`                                                                                                           |
+| `navigation/STBackButton.vue`                | `BackButton`, moved from `@stamhoofd/components`                                                                                             |
+| `containers/STInheritComponent.vue`          | `InheritComponent`, moved from `@stamhoofd/components`                                                                                       |
+| `typography/STIcon.vue`                      | Standalone `span.icon` glyphs, and colored status icons (`variant`)                                                                          |
+| `typography/STTag.vue`                       | Outlined alternative for suitable read-only `style-tag` uses                                                                                 |
+| `typography/STThumbnail.vue`                 | New: the small image of a value beside its name, with an optional fallback icon                                                              |
+| `typography/STThumbnailStack.vue`            | New: the thumbnails of several values, slightly overlapping                                                                                  |
+| `typography/STTitle.vue`                     | `<h1>`, `<h2>`, `<aside class="style-title-prefix">`, `.title-suffix`, `h2.style-with-button`                                                |
+| `inputs/STCheckbox.vue`                      | `Checkbox` remains a legacy wrapper in `@stamhoofd/components`                                                                               |
+| `inputs/STInput.vue`                         | `<input class="input">` for text; numbers use `inputmode`, `variant="borderless"` in menus                                                   |
+| `inputs/STDateInput.vue`                     | The field of `DateSelection`; `DateSelection` stays the wrapper with a `Date` and the calendar                                               |
+| `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                                                                    |
+| `inputs/STDropdown.vue`                      | `Dropdown`, moved from `@stamhoofd/components`                                                                                               |
+| `inputs/STCheckboxListItem.vue`              | `STListItem` with an `STCheckbox`, title, description, content when checked and a footer                                                     |
+| `inputs/STCheckboxListItemDropdown.vue`      | `STCheckboxListItem` with an `STDropdown` that moves below the text on phones                                                                |
+| `actions/STFilterButton.vue`                 | the filter button next to a search field                                                                                                     |
+| `actions/STButton.vue`                       | `.button` with `primary`, `secundary`, `destructive`, `text` or `icon`; `outline` replaces `secundary overlay` with the look of `STDropdown` |
+| `feedback/STSpinner.vue`                     | `Spinner`, moved from `@stamhoofd/components`                                                                                                |
+| `overlays/STBottomSheet.vue`                 | new: the surface of `modalDisplayStyle: 'bottom-sheet'` on phones                                                                            |
+| `inputs/STFilterPill.vue`                    | New: one active filter with click zones for name, operator, value and remove                                                                 |
+| `inputs/STFilterPillBar.vue`                 | New: the active filters below a search field, with + and Wissen                                                                              |
+| `overlays/STMenu.vue`                        | New: a compact view in a positionable sheet that looks like a context menu                                                                   |
+| `overlays/STMenuSearch.vue`                  | New: the search field at the top of an `STMenu`                                                                                              |
+| `overlays/STMenuField.vue`                   | New: an input field above the options of an `STMenu`                                                                                         |
+| `overlays/STMenuSection.vue`                 | New: a group of items in an `STMenu`, with an optional title                                                                                 |
+| `overlays/STMenuItem.vue`                    | New: a 30 px row in an `STMenu`, based on the rows of `ContextMenuView`                                                                      |
+| `inputs/STConditionList.vue`                 | New: the conditions of a relation or filter group, with en/of and an add button                                                              |
 
 Use `STCheckbox` beside a button when they perform different actions. The existing `Checkbox` wrapper keeps
 legacy row and menu buttons as the sole focus targets. A direct re-export would add nested focusable inputs,
 including decorative check marks. [STA-1776](https://linear.app/stamhoofd/issue/STA-1776/maak-zelfstandige-checkboxacties-in-bestaande-rijbuttons-bereikbaar)
 tracks separate keyboard access to the existing row actions.
+
+`STCheckbox` is reachable with Tab, toggles with space and shows a primary focus ring around the box.
+`STMenuItem` marks its checkbox `inert`: the menu selects rows with the arrow keys, so the checkbox only shows the state
+and is no extra tab stop.
 
 ### Group headers
 
@@ -108,6 +129,10 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   metadata and statuses. Use it for `style-tag` only when the outlined design with a 14 px icon fits.
   The whole tag is 24 px high and at most 280 px wide (200 px for viewports up to 550 px).
   Overflowing text ends in an ellipsis. Keep filled, branded and discount tags when their appearance matters.
+- [Actions/STButton](http://localhost:6006/?path=/docs/actions-stbutton--docs) replaces `<button class="button ...">`
+  and `<a class="button ...">` with the classes in the table of its Docs tab. Replace `LoadingButton` around a
+  button with the `loading` prop: the spinner shows inside the button instead of over a faded button. Modifiers without a prop (`selected`, `danger`, `limit-space`...) stay on the
+  legacy markup until the component gets a variant for them.
 
 1. Make every common pattern available here. Components that moved keep a deprecated re-export in
    `@stamhoofd/components`, so existing imports and global registrations keep working.
@@ -182,3 +207,25 @@ Use `STListItemDetail` for one secondary text block, with or without a summary.
 - [Bestelrij](http://localhost:6006/?path=/story/layout-bestelrij--alle-gegevens) demonstrates the composition.
   Toggle **gegevens** in Controls or open **Compact** or **Alleen naam**. The examples use preformatted fictional strings.
   When migrating, keep field selection, formatting and item counts in the caller. Omit empty slots.
+
+### Display preferences
+
+- `actions/STFilterButton.vue` accepts a translated `label` and an `icon`. Omit both for Filter. For other actions, describe the active dot with a translated `activeDescription`.
+- `inputs/STDropdown.vue` uses `label` as its accessible name. The story also shows this label above the control.
+- `overlays/STSheet.vue` uses `v-model:open`, `title`, `closeLabel` and an optional trigger element as `anchor`. Use it for anchored settings with a full-height phone alternative. Use STBottomSheet for shorter, draggable surfaces.
+- In **Overlays/Weergave**, open Weergave beside Filter. Choose Status, change the order, switch between Kolommen and Lijst and compare the independent selections. Smartphone uses the phone viewport.
+
+### List selection and context actions
+
+Use [STSelectableListItem](http://localhost:6006/?path=/story/layout-stselectablelistitem--selected)
+for a list with separate selection and row actions. Place adjacent rows directly next to each other
+inside the same inset as STGroupHeader. Pass non-interactive content through the default slot.
+Bind `v-model:selected`, handle `range` in the parent and pass `contextual` until the menu closes.
+The row emits the original click and contextmenu events. Prevent the native menu when replacing it.
+
+Use `actions/STButton.vue` with `variant="icon"` for a labelled icon-only action. Call `open(event)` on
+`overlays/STContextMenu.vue` from that button or a contextmenu listener. Supply an accessible
+label and actions with stable IDs, translated labels and icons. Handle `select` by ID.
+Set the row’s actions before calling `open(event)`. Only highlight rows with actions and clear
+the highlight on `close`. An empty menu stays hidden and emits no `close` event when opened.
+The examples show fictional orders. Row actions only dismiss the menu.

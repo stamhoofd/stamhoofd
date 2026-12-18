@@ -4,7 +4,7 @@ import type { WrapperFilter } from '@stamhoofd/structures';
 import { FilterWrapperMarker, PaymentMethod, PaymentMethodHelper, PaymentStatus, PaymentStatusHelper, PaymentType, PaymentTypeHelper, getApplicableBalanceItemTypes, getBalanceItemTypeName } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { DateFilterBuilder } from '../DateUIFilter';
-import { getCustomerUIFilterBuilders, useBalanceItemRelationFilterBuilders } from '../filterBuilders';
+import { getCustomerUIFilterBuilder, useBalanceItemRelationFilterBuilders } from '../filterBuilders';
 import { GroupUIFilterBuilder } from '../GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from '../MultipleChoiceUIFilter';
 import { NumberFilterBuilder } from '../NumberUIFilter';
@@ -20,6 +20,7 @@ export class PaymentFilterBuilders {
     static get method() {
         return new MultipleChoiceFilterBuilder({
             name: $t('%M7'),
+            icon: 'card',
             options: Object.values(PaymentMethod).filter(m => m !== PaymentMethod.AccountDeductions).map((method) => {
                 return new MultipleChoiceUIFilterOption(PaymentMethodHelper.getNameCapitalized(method), method);
             }),
@@ -34,6 +35,7 @@ export class PaymentFilterBuilders {
     static get methodForMembershipOrganization() {
         return new MultipleChoiceFilterBuilder({
             name: $t('%M7'),
+            icon: 'card',
             options: Object.values(PaymentMethod).map((method) => {
                 return new MultipleChoiceUIFilterOption(PaymentMethodHelper.getNameCapitalized(method), method);
             }),
@@ -48,6 +50,7 @@ export class PaymentFilterBuilders {
     static get status() {
         return new MultipleChoiceFilterBuilder({
             name: $t('%1A'),
+            icon: 'flag',
             options: Object.values(PaymentStatus).map((method) => {
                 return new MultipleChoiceUIFilterOption(PaymentStatusHelper.getNameCapitalized(method), method);
             }),
@@ -62,6 +65,7 @@ export class PaymentFilterBuilders {
     static get invoiced() {
         return new MultipleChoiceFilterBuilder({
             name: $t('%1JO'),
+            icon: 'receipt',
             options: [
                 new MultipleChoiceUIFilterOption($t('%1JB'), null),
             ],
@@ -74,6 +78,7 @@ export class PaymentFilterBuilders {
     static get settlements() {
         return new MultipleChoiceFilterBuilder({
             name: $t('%ZkA'),
+            icon: 'bank',
             options: [
                 new MultipleChoiceUIFilterOption($t('%ZkA'), {
                     settlements: {
@@ -95,6 +100,7 @@ export class PaymentFilterBuilders {
     static get type() {
         return new MultipleChoiceFilterBuilder({
             name: $t('%1LP'),
+            icon: 'label',
             options: Object.values(PaymentType).map((method) => {
                 return new MultipleChoiceUIFilterOption(Formatter.capitalizeFirstLetter(PaymentTypeHelper.getName(method)), method);
             }),
@@ -109,6 +115,7 @@ export class PaymentFilterBuilders {
     static get price() {
         return new NumberFilterBuilder({
             name: $t('%1IP'),
+            icon: 'card',
             type: NumberFilterFormat.Currency,
             key: 'price',
         });
@@ -117,6 +124,7 @@ export class PaymentFilterBuilders {
     static get paidAt() {
         return new DateFilterBuilder({
             name: $t('%1Jb'),
+            icon: 'calendar',
             key: 'paidAt',
         });
     }
@@ -124,6 +132,7 @@ export class PaymentFilterBuilders {
     static get createdAt() {
         return new DateFilterBuilder({
             name: $t('%1Jc'),
+            icon: 'calendar',
             key: 'createdAt',
         });
     }
@@ -131,6 +140,7 @@ export class PaymentFilterBuilders {
     static get transferDescription() {
         return new StringFilterBuilder({
             name: $t('%ox'),
+            icon: 'text-style',
             key: 'transferDescription',
         });
     }
@@ -141,7 +151,7 @@ export function usePaymentsUIFilterBuilders() {
     const platform = usePlatform();
     const getRelationFilterBuilders = useBalanceItemRelationFilterBuilders();
     const organizationsRelationFetcher = useOrganizationsRelationFetcher();
-    const { getOrganizationUIFilterBuilders } = useGetOrganizationUIFilterBuilders({ onlyBaseFilters: true });
+    const { getOrganizationUIFilterBuilderGroups } = useGetOrganizationUIFilterBuilders({ onlyBaseFilters: true });
     const hasSettlementsFlag = useFeatureFlag()('settlements');
 
     const balanceItemRegistrationWrapper: WrapperFilter = {
@@ -155,72 +165,86 @@ export function usePaymentsUIFilterBuilders() {
         },
     };
 
-    const balanceItemBuilders: UIFilterBuilders = [
-        new MultipleChoiceFilterBuilder({
-            name: $t('%1B'),
-            options: getApplicableBalanceItemTypes(organization.value, platform.value).map(type => new MultipleChoiceUIFilterOption(getBalanceItemTypeName(type), type)),
-            wrapper: {
-                balanceItem: {
-                    type: {
-                        $in: FilterWrapperMarker,
-                    },
-                },
+    const balanceItemRelation = new GroupUIFilterBuilder({
+        name: $t('%Ly'),
+        icon: 'links',
+        description: $t('%1dk'),
+        builderGroups: [
+            {
+                builders: [
+                    new MultipleChoiceFilterBuilder({
+                        name: $t('%1B'),
+                        icon: 'label',
+                        options: getApplicableBalanceItemTypes(organization.value, platform.value).map(type => new MultipleChoiceUIFilterOption(getBalanceItemTypeName(type), type)),
+                        wrapper: {
+                            balanceItem: {
+                                type: {
+                                    $in: FilterWrapperMarker,
+                                },
+                            },
+                        },
+                    }),
+                ],
             },
-        }),
-        ...getRelationFilterBuilders({ registrationWrapper: balanceItemRegistrationWrapper, orderWrapper: balanceItemOrderWrapper }),
-    ];
+            { builders: getRelationFilterBuilders({ registrationWrapper: balanceItemRegistrationWrapper, orderWrapper: balanceItemOrderWrapper }) },
+        ],
+        wrapper: { balanceItemPayments: FilterWrapperMarker } as WrapperFilter,
+    });
 
-    balanceItemBuilders.unshift(new GroupUIFilterBuilder({ builders: balanceItemBuilders }));
-
-    const builders: UIFilterBuilders = [
+    const statusBuilders: UIFilterBuilders = [
         (!organization.value || organization.value.id === platform.value.membershipOrganizationId) && STAMHOOFD.userMode === 'organization' ? PaymentFilterBuilders.methodForMembershipOrganization : PaymentFilterBuilders.method,
         PaymentFilterBuilders.status,
         PaymentFilterBuilders.type,
-        PaymentFilterBuilders.price,
-        PaymentFilterBuilders.paidAt,
-        PaymentFilterBuilders.createdAt,
-        PaymentFilterBuilders.transferDescription,
-        getCustomerUIFilterBuilders()[0],
-        new GroupUIFilterBuilder({
-            name: $t('%Ly'),
-            description: $t('%1dk'),
-            builders: balanceItemBuilders,
-            wrapper: { balanceItemPayments: FilterWrapperMarker } as WrapperFilter,
-        }),
+    ];
+
+    if (organization.value && organization.value.meta.invoicesEnabled) {
+        statusBuilders.push(PaymentFilterBuilders.invoiced);
+    }
+
+    if (hasSettlementsFlag) {
+        statusBuilders.push(PaymentFilterBuilders.settlements);
+    }
+
+    const relations: UIFilterBuilders = [
+        getCustomerUIFilterBuilder(),
+        balanceItemRelation,
     ];
 
     if (!organization.value || organization.value.id === platform.value.membershipOrganizationId) {
-        const payingOrganizationBuilders = getOrganizationUIFilterBuilders();
-
         // Also allow to specifically select organizations
         const organizationRelationFilter = new RelationFilterBuilder({
             name: $t('%1PI'),
+            icon: 'company',
             key: 'id',
             wrapper: FilterWrapperMarker,
             relationFetcher: organizationsRelationFetcher,
         });
-        payingOrganizationBuilders.splice(1, 0, organizationRelationFilter);
 
-        builders.push(new GroupUIFilterBuilder({
+        relations.push(new GroupUIFilterBuilder({
             name: $t('%ZZv'),
-            builders: payingOrganizationBuilders,
+            icon: 'links',
+            builderGroups: [
+                { builders: [organizationRelationFilter] },
+                ...getOrganizationUIFilterBuilderGroups(),
+            ],
             wrapper: { payingOrganization: FilterWrapperMarker } as WrapperFilter,
         }));
     }
 
-    if (organization.value && organization.value.meta.invoicesEnabled) {
-        builders.push(PaymentFilterBuilders.invoiced);
-    }
-
-    if (hasSettlementsFlag) {
-        builders.push(PaymentFilterBuilders.settlements);
-    }
-
-    builders.unshift(
-        new GroupUIFilterBuilder({
-            builders,
-        }),
-    );
-
-    return builders;
+    const root = new GroupUIFilterBuilder({
+        icon: 'category',
+        builderGroups: [
+            { builders: statusBuilders },
+            {
+                builders: [
+                    PaymentFilterBuilders.price,
+                    PaymentFilterBuilders.paidAt,
+                    PaymentFilterBuilders.createdAt,
+                ],
+            },
+            { builders: [PaymentFilterBuilders.transferDescription] },
+            { title: $t('%HQ'), builders: relations },
+        ],
+    });
+    return [root, ...root.builders];
 };

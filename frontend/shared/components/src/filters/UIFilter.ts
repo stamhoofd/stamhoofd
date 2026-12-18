@@ -8,6 +8,11 @@ export type UIFilterWrapper = ((value: StamhoofdFilter) => StamhoofdFilter);
 export type UIFilterUnwrapper = ((value: StamhoofdFilter) => StamhoofdFilter | null);
 
 export type UIFilterBuilders = UIFilterBuilder[];
+
+/**
+ * Separates `namePrefix` from the rest of the name of a filter builder.
+ */
+export const filterNamePrefixSeparator = ' → ';
 export interface BaseUIFilterBuilder {
     /**
      * Create a new default filter
@@ -18,6 +23,17 @@ export interface BaseUIFilterBuilder {
      * Hide in creation
      */
     allowCreation?: boolean;
+
+    /**
+     * Name of an icon from the icon set (frontend/shared/assets/images/icons), shown next to the filter name.
+     */
+    icon?: string;
+
+    /**
+     * Context shown gray before the name in a filter pill, such as the questionnaire of a question ("Medische fiche").
+     * `name` starts with this prefix and `filterNamePrefixSeparator`, so lists and descriptions keep the full name.
+     */
+    namePrefix?: string;
 
     wrapper?: WrapperFilter;
     additionalUnwrappers?: WrapperFilter[];
@@ -103,6 +119,13 @@ export type StyledDescriptionChoice = {
 export type StyledDescription = { text: string; style: string; choices?: StyledDescriptionChoice[] }[];
 export type UiFilterOptions = { isInverted?: boolean };
 
+export type UIFilterSheetHandlers = {
+    /** Adds the edited copy of the filter to the table, or replaces the filter that was opened. */
+    saveHandler: (filter: UIFilter) => void;
+    /** Only for a filter that is already in the table: removes it. */
+    deleteHandler?: (() => void) | null;
+};
+
 export abstract class UIFilter<Builder extends BaseUIFilterBuilder = BaseUIFilterBuilder> {
     id = uuidv4();
     builder!: Builder;
@@ -185,6 +208,14 @@ export abstract class UIFilter<Builder extends BaseUIFilterBuilder = BaseUIFilte
      * Return the Vue component to edit this filter
      */
     abstract getComponent(): ComponentWithProperties;
+
+    /**
+     * The view that edits this filter in the compact filter sheet of a table, or null to use UIFilterEditor there.
+     * A live editor can call `saveHandler` after every change.
+     */
+    getSheetComponent(_handlers: UIFilterSheetHandlers): ComponentWithProperties | null {
+        return null;
+    }
 
     get description(): string {
         return this.styledDescription.map((s) => {

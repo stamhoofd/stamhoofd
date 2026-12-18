@@ -42,7 +42,7 @@
         "@opentelemetry/api": "1.10.0",
         "@stamhoofd/common-encoding": "workspace:*",
         "@stamhoofd/common-errors": "workspace:*",
-        "mysql2": "3.26.5",
+        "mysql2": "3.26.6",
         "tslib": "2.9.1"
     },
     "devDependencies": {
@@ -50,7 +50,7 @@
         "@opentelemetry/context-async-hooks": "3.1.2",
         "@opentelemetry/sdk-trace": "3.1.2",
         "oxlint-plugin-stamhoofd": "workspace:*",
-        "tsdown": "0.23.9",
+        "tsdown": "0.23.10",
         "eslint-plugin-stamhoofd": "workspace:*",
         "vitest": "4.1.12"
     },

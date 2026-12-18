@@ -95,6 +95,23 @@ export class OrderStatusHelper {
         }
         return 'error';
     }
+
+    static getIcon(status: OrderStatus): string {
+        switch (status) {
+            case OrderStatus.Created:
+                return 'new';
+            case OrderStatus.Prepared:
+                return 'clock';
+            case OrderStatus.Collect:
+                return 'box';
+            case OrderStatus.Completed:
+                return 'success';
+            case OrderStatus.Canceled:
+                return 'canceled';
+            case OrderStatus.Deleted:
+                return 'trash';
+        }
+    }
 }
 
 export class OrderData extends Checkout {

@@ -24,25 +24,13 @@
                 <Checkbox v-model="property.value.enabled" v-tooltip="property.value.locked ? $t('%jE') : ''" :disabled="property.value.locked" />
             </template>
 
-            <p v-if="property.value.configuration" class="style-title-prefix-list">
-                {{ propertyFilterToString(property.value.configuration, filterBuilder) }}
-
-                <template v-if="property.value.parentConfiguration && propertyFilterToString(property.value.parentConfiguration, filterBuilder) !== propertyFilterToString(property.value.configuration, filterBuilder)">
-                    (aangepast vanaf standaardinstelling)
-                </template>
-            </p>
-
             <p class="style-title-list">
                 {{ property.value.title }}
-
-                <span
-                    v-if="property.value.configuration && property.value.parentConfiguration && propertyFilterToString(property.value.parentConfiguration, filterBuilder) !== propertyFilterToString(property.value.configuration, filterBuilder)" v-tooltip="$t('%1It')"
-                    class="icon dot primary small"
-                />
             </p>
             <p v-if="property.value.description" class="style-description-small">
                 {{ property.value.description }}
             </p>
+            <PropertyFilterPills v-if="property.value.configuration" :filter="property.value.configuration" :builder="filterBuilder" :customized="isCustomized(property.value.configuration, property.value.parentConfiguration)" />
 
             <p v-if="!groupLevel && property.value.configuration && property.value.configuration.isAlwaysEnabledAndRequired && property.value.options?.preventAlways" class="error-box">
                 {{ property.value.options?.warning ?? $t('%jG') }}
@@ -58,13 +46,11 @@
                 <Checkbox v-model="getRefForInheritedCategory(category.id).value.enabled" v-tooltip="getRefForInheritedCategory(category.id).value.locked ? $t('%jE') : ''" :disabled="getRefForInheritedCategory(category.id).value.locked" />
             </template>
 
-            <p v-if="getRefForInheritedCategory(category.id).value.configuration" class="style-title-prefix-list">
-                {{ propertyFilterToString(getRefForInheritedCategory(category.id).value.configuration!, filterBuilder) }}
-            </p>
             <p class="style-title-list">
                 {{ getRefForInheritedCategory(category.id).value.title }}
                 <span v-if="getRefForInheritedCategory(category.id).value.requiresDataPermissions" v-tooltip="$t('%jF')" class="gray icon privacy text-size" />
             </p>
+            <PropertyFilterPills v-if="getRefForInheritedCategory(category.id).value.configuration" :filter="getRefForInheritedCategory(category.id).value.configuration!" :builder="filterBuilder" />
             <template #right>
                 <button class="button gray icon eye" type="button" @click.stop="previewCategory(category)" />
                 <button v-if="!getRefForInheritedCategory(category.id).value.locked && getRefForInheritedCategory(category.id).value.enabled" class="button gray icon settings" type="button" @click.stop="getRefForInheritedCategory(category.id).value.edit" />
@@ -80,14 +66,14 @@ import type { NavigationActions } from '#types/NavigationActions.ts';
 import { PatchMap } from '@stamhoofd/common-encoding';
 import { usePresent } from '@stamhoofd/browser-navigation';
 
-import { propertyFilterToString } from '#filters/UIFilter.ts';
+import PropertyFilterPills from '#filters/components/PropertyFilterPills.vue';
 import { useFinancialSupportSettings } from '#groups/hooks/useFinancialSupportSettings.ts';
 import { useEmitPatch } from '#hooks/useEmitPatch.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { MemberPropertyWithFilter, Organization, OrganizationRecordsConfiguration, PatchAnswers, RecordCategory } from '@stamhoofd/structures';
-import { BooleanStatus, MemberDetails, MemberWithRegistrationsBlob, PlatformFamily, PlatformMember, PropertyFilter } from '@stamhoofd/structures';
+import { BooleanStatus, isEqualFilter, MemberDetails, MemberWithRegistrationsBlob, PlatformFamily, PlatformMember, PropertyFilter } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
 import { getMemberFilterBuildersForInheritedRecords } from '../../filters/filter-builders/members';
 
@@ -275,6 +261,10 @@ function buildBooleanPropertyRefs(property: 'taxCertificates', title: string, de
         parentConfiguration: computed(() => null),
         edit: null,
     });
+}
+
+function isCustomized(configuration: PropertyFilter, parentConfiguration: PropertyFilter | null) {
+    return !!parentConfiguration && (!isEqualFilter(parentConfiguration.enabledWhen, configuration.enabledWhen) || !isEqualFilter(parentConfiguration.requiredWhen, configuration.requiredWhen));
 }
 
 function getFilterConfiguration(property: MemberPropertyWithFilter): PropertyFilter | null {

@@ -1,0 +1,171 @@
+import { EncodeMedium } from '@stamhoofd/common-encoding';
+import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
+import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
+import { Address, LimitedFilteredRequest, OrderStatus, PaymentMethod, PrivateOrder, SortItemDirection, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { describe, expect, it, vi } from 'vitest';
+import { WebshopManager } from './WebshopManager';
+import { createPrivateOrderIndexBox, splitIndexFilter } from './ordersIndexedDBSorters';
+import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
+import { OrdersStore } from './repositories/WebshopOrdersRepo';
+
+const { ASC, DESC } = SortItemDirection;
+
+describe('Local webshop order sorting', () => {
+    const excluded = { $not: { status: OrderStatus.Completed } };
+
+    it('can evaluate a negated status on the stored index values', () => {
+        expect(splitIndexFilter(excluded, null)).toEqual({ indexFilter: excluded, coversFilter: true });
+    });
+
+    it('resumes between two missing number keys and keeps the id order', async () => {
+        const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+        const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'syncAll').mockResolvedValue();
+        try {
+            // The current writer requires a number. Seed records with absent index keys directly.
+            const db = await manager.database.get();
+            const transaction = db.transaction(OrdersStore.storeName, 'readwrite');
+            for (const id of ['c', 'a', 'b']) {
+                const order = PrivateOrder.create({ id, number: 1, status: OrderStatus.Created, webshopId: preview.id });
+                const box = createPrivateOrderIndexBox(order).encode({ version: Version, medium: EncodeMedium.Database });
+                if (id !== 'c') {
+                    Object.assign(box.indexes!, { number: null });
+                    Object.assign(box.value!, { number: null });
+                }
+                transaction.objectStore(OrdersStore.storeName).put(box);
+            }
+            await new Promise<void>((resolve, reject) => {
+                transaction.oncomplete = () => resolve();
+                transaction.onerror = () => reject(transaction.error);
+            });
+            const fetcher = useOrdersObjectFetcher(manager, {}, flag => flag === 'table-list-view');
+            const sort = fetcher.extendSort!([{ key: 'status', order: ASC }, { key: 'number', order: ASC }]);
+            const page = await fetcher.fetch(new LimitedFilteredRequest({ limit: 2, sort }));
+            expect(page.results.map(order => order.id)).toEqual(['c', 'a']);
+            const next = await fetcher.fetch(page.next!);
+            expect(next.results.map(order => order.id)).toEqual(['b']);
+            expect(next.next).toBeUndefined();
+        } finally {
+            await manager.database.delete();
+        }
+    });
+
+    it.each(['checkoutMethod', 'paymentMethod', 'timeSlotTime'])('groups by %s with equal row values across pages', async (key) => {
+        const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+        const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'syncAll').mockResolvedValue();
+        const store = new OrdersStore({ database: manager.database });
+        try {
+            const first = PrivateOrder.create({ id: 'b', number: 2, webshopId: preview.id });
+            const last = PrivateOrder.create({ id: 'a', number: 1, webshopId: preview.id });
+            if (key === 'checkoutMethod') {
+                first.data.checkoutMethod = WebshopOnSiteMethod.create({ address: Address.create({}) });
+                last.data.checkoutMethod = WebshopTakeoutMethod.create({ address: Address.create({}) });
+            } else if (key === 'paymentMethod') {
+                first.data.paymentMethod = PaymentMethod.Bancontact;
+                last.data.paymentMethod = PaymentMethod.Transfer;
+            } else {
+                const date = new Date();
+                first.data.timeSlot = WebshopTimeSlot.create({ date, startTime: 480 });
+                last.data.timeSlot = WebshopTimeSlot.create({ date, startTime: 540 });
+            }
+            await store.putAll([last, first]);
+
+            const fetcher = useOrdersObjectFetcher(manager, {}, flag => flag === 'table-list-view');
+            const sort = fetcher.extendSort!([{ key, order: ASC }, { key: 'validAt', order: ASC }]);
+            const page = await fetcher.fetch(new LimitedFilteredRequest({ limit: 1, sort }));
+            expect(page.results.map(order => order.id)).toEqual(['b']);
+            const next = await fetcher.fetch(page.next!);
+            expect(next.results.map(order => order.id)).toEqual(['a']);
+        } finally {
+            await manager.database.delete();
+        }
+    });
+
+    it('resumes after the stored cursor when another store inserts orders between pages', async () => {
+        const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+        const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'syncAll').mockResolvedValue();
+        const store = new OrdersStore({ database: manager.database });
+        const order = (id: string) => PrivateOrder.create({ id, webshopId: preview.id, status: OrderStatus.Created, number: 1 });
+        try {
+            await store.putAll([order('b'), order('c'), order('e'), order('f')]);
+            const fetcher = useOrdersObjectFetcher(manager, {}, flag => flag === 'table-list-view');
+            const sort = fetcher.extendSort!([{ key: 'status', order: ASC }, { key: 'number', order: ASC }]);
+            const first = await fetcher.fetch(new LimitedFilteredRequest({ limit: 2, sort }));
+            expect(first.results.map(item => item.id)).toEqual(['b', 'c']);
+
+            await store.putAll([order('a'), order('d')]);
+            const second = await fetcher.fetch(first.next!);
+            expect(second.results.map(item => item.id)).toEqual(['d', 'e']);
+            const last = await fetcher.fetch(second.next!);
+            expect(last.results.map(item => item.id)).toEqual(['f']);
+            expect(last.next).toBeUndefined();
+        } finally {
+            await manager.database.delete();
+        }
+    });
+
+    it('pages by group, row and id only while table-list-view is enabled', async () => {
+        const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+        const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'syncAll').mockResolvedValue();
+        const store = new OrdersStore({ database: manager.database });
+        const { Created, Prepared, Collect, Completed, Canceled } = OrderStatus;
+        try {
+            await store.putAll([Canceled, Created, Collect, Prepared, Completed, Created, Created].map((status, i) => PrivateOrder.create({
+                id: String(i),
+                webshopId: preview.id,
+                status,
+                number: i === 5 ? 2 : 1,
+            })));
+
+            const flags = new Set<string>();
+            const fetcher = useOrdersObjectFetcher(manager, {}, flag => flags.has(flag));
+            async function read(sort: SortList, filter: StamhoofdFilter | null = null) {
+                let request: LimitedFilteredRequest | undefined = new LimitedFilteredRequest({ limit: 2, sort: fetcher.extendSort!(sort), filter });
+                const ids: string[] = [];
+                while (request) {
+                    const page = await fetcher.fetch(request);
+                    ids.push(...page.results.map(order => order.id));
+                    expect(ids.length).toBeLessThanOrEqual(7);
+                    request = page.next;
+                }
+                return ids;
+            }
+
+            const ascending = [{ key: 'status', order: ASC }, { key: 'number', order: DESC }];
+            const legacy = [{ key: 'status', order: ASC }];
+            async function checkUngrouped() {
+                expect(await read(legacy)).toEqual(['0', '2', '4', '1', '5', '6', '3']);
+                expect(await read(legacy, excluded)).toEqual(['0', '2', '1', '5', '6', '3']);
+            }
+
+            await checkUngrouped();
+            await expect(read(ascending)).rejects.toThrow('Too many sort items');
+            flags.add('table-list-view');
+            manager.orders.reset();
+            const reads = vi.spyOn(IDBObjectStore.prototype, 'get');
+            const cursor = vi.spyOn(IDBIndex.prototype, 'openKeyCursor');
+            try {
+                expect(await read(ascending, { number: { $eq: 99 } })).toEqual([]);
+                expect(await read(ascending, { number: { $eq: 2 } })).toEqual(['5']);
+                expect(cursor).not.toHaveBeenCalled();
+                // One read for both sort values and one to decode the matching order.
+                expect(reads.mock.calls.filter(([id]) => id === '5')).toHaveLength(2);
+            } finally {
+                cursor.mockRestore();
+                reads.mockRestore();
+            }
+            expect(await read(ascending)).toEqual(['5', '6', '1', '3', '2', '4', '0']);
+            expect(await read([{ key: 'status', order: DESC }, { key: 'number', order: ASC }], excluded)).toEqual(['0', '2', '3', '1', '6', '5']);
+            expect(await read([...legacy, { key: 'status', order: DESC }])).toEqual(['1', '5', '6', '3', '2', '4', '0']);
+            await checkUngrouped();
+            flags.clear();
+            await checkUngrouped();
+            await expect(read(ascending)).rejects.toThrow('Too many sort items');
+        } finally {
+            await manager.database.delete();
+        }
+    });
+});

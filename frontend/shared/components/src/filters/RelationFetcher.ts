@@ -1,6 +1,6 @@
 import type { InfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import type { ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
-import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
+import type { Image, SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import type { RelationFilterOption, RelationFetcherSubFilterOption, RelationFetcherContract, RelationFetcherSubFilterContract } from './RelationFilterTypes';
 
 export type { RelationFetcherSubFilterOption } from './RelationFilterTypes';
@@ -60,16 +60,22 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
     private readonly getName: (object: OBJECT) => string;
     private readonly getDescription?: (object: OBJECT) => string;
     private readonly getValue: (object: OBJECT) => T;
+    private readonly getImage?: (object: OBJECT) => Image | null;
+    private readonly getCount?: (object: OBJECT) => number | null;
     readonly filter?: StamhoofdFilter;
     private readonly limit?: number;
     private readonly sort?: SortList;
     readonly subFilter?: RelationFetcherSubFilter;
 
-    constructor({ fetcher, getName, getDescription, getValue, filter, limit, sort, subFilter }: {
+    constructor({ fetcher, getName, getDescription, getValue, getImage, getCount, filter, limit, sort, subFilter }: {
         fetcher: ObjectFetcher<OBJECT>;
         getName: (object: OBJECT) => string;
         getValue: (object: OBJECT) => T;
         getDescription?: (object: OBJECT) => string;
+        /** Small image shown before the name of an option. */
+        getImage?: (object: OBJECT) => Image | null;
+        /** Number shown after the name of an option, only when the object already has it (no request per option). */
+        getCount?: (object: OBJECT) => number | null;
         filter?: StamhoofdFilter;
         limit?: number;
         sort?: SortList;
@@ -79,10 +85,17 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
         this.getName = getName;
         this.getDescription = getDescription;
         this.getValue = getValue;
+        this.getImage = getImage;
+        this.getCount = getCount;
         this.filter = filter;
         this.limit = limit;
         this.sort = sort;
         this.subFilter = subFilter;
+    }
+
+    /** Whether options have a description, such as the date of an event. */
+    get hasDescriptions() {
+        return !!this.getDescription;
     }
 
     configureInfiniteObjectFetcher(infiniteObjectFetcher: InfiniteObjectFetcher<OBJECT>) {
@@ -98,10 +111,20 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
     }
 
     resultsToOptions(results: OBJECT[]): RelationFilterOption<T>[] {
-        const getDescription = this.getDescription;
-        if (getDescription) {
-            return results.map(object => ({ name: this.getName(object), description: getDescription(object), value: this.getValue(object) }));
-        }
-        return results.map(object => ({ name: this.getName(object), value: this.getValue(object) }));
+        return results.map((object) => {
+            const option: RelationFilterOption<T> = { name: this.getName(object), value: this.getValue(object) };
+            if (this.getDescription) {
+                option.description = this.getDescription(object);
+            }
+            const image = this.getImage?.(object);
+            if (image) {
+                option.image = image;
+            }
+            const count = this.getCount?.(object);
+            if (count !== undefined && count !== null) {
+                option.count = count;
+            }
+            return option;
+        });
     }
 }

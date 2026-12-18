@@ -5,7 +5,7 @@ import { unwrapFilterByPath } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { NumberFilterFormat } from './NumberFilterFormat.ts';
 
-import type { StyledDescriptionChoice, UIFilterBuilder, UIFilterUnwrapper, UIFilterWrapper } from './UIFilter';
+import type { StyledDescriptionChoice, UIFilterBuilder, UIFilterUnwrapper, UIFilterWrapper, UIFilterSheetHandlers } from './UIFilter';
 import { UIFilter, unwrapFilterForBuilder } from './UIFilter';
 import { UINumberFilterMode } from './UINumberFilterMode.ts';
 import type { NumberUIFilterEditor } from './NumberUIFilterTypes.ts';
@@ -64,6 +64,13 @@ export class NumberUIFilter extends UIFilter<NumberFilterBuilder> implements Num
     getComponent(): ComponentWithProperties {
         return AsyncComponent(() => import('./NumberUIFilterView.vue'), {
             filter: this,
+        });
+    }
+
+    getSheetComponent(handlers: UIFilterSheetHandlers): ComponentWithProperties {
+        return AsyncComponent(() => import('./NumberUIFilterSheetView.vue'), {
+            filter: this,
+            ...handlers,
         });
     }
 
@@ -141,6 +148,7 @@ export class NumberFilterBuilder implements UIFilterBuilder<NumberUIFilter> {
     unwrapFilter?: UIFilterUnwrapper | null;
     wrapper?: WrapperFilter;
     additionalUnwrappers?: WrapperFilter[];
+    icon?: string;
 
     floatingPoint = false;
     type = NumberFilterFormat.Number;
@@ -150,13 +158,14 @@ export class NumberFilterBuilder implements UIFilterBuilder<NumberUIFilter> {
      */
     defaultMode: UINumberFilterMode;
 
-    constructor(data: { key: string; name: string; type?: NumberFilterFormat; defaultMode?: UINumberFilterMode; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; additionalUnwrappers?: WrapperFilter[] }) {
+    constructor(data: { key: string; name: string; icon?: string; type?: NumberFilterFormat; defaultMode?: UINumberFilterMode; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; additionalUnwrappers?: WrapperFilter[] }) {
         this.key = data.key;
         this.wrapFilter = data.wrapFilter;
         this.unwrapFilter = data.unwrapFilter;
         this.name = data.name;
         this.wrapper = data.wrapper;
         this.additionalUnwrappers = data.additionalUnwrappers;
+        this.icon = data.icon;
         if (data.type !== undefined) {
             this.type = data.type;
         }

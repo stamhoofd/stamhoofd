@@ -270,3 +270,50 @@ test('updates the accessible name when a parent switches to icon-only mode', asy
         await page.viewport(innerWidth, innerHeight);
     }
 });
+
+test.each([['medium', 18], ['small', 16]] as const)('renders a %s box and click area of %i px', async (size, pixels) => {
+    await import('@stamhoofd/scss/components/checkbox.scss');
+    const screen = render(STCheckbox, { props: { size, ariaLabel: 'Kapoenen' } });
+    const box = screen.container.querySelector('label > div > div:first-child')!.getBoundingClientRect();
+    const input = screen.getByRole('checkbox', { name: 'Kapoenen' }).element().getBoundingClientRect();
+    expect([box.width, box.height, input.width, input.height]).toEqual([pixels, pixels, pixels, pixels]);
+});
+
+test('sets the id on the input so a label elsewhere toggles it', async () => {
+    const selected = ref(false);
+    const screen = render(() => h('div', [
+        h(STCheckbox, { 'id': 'consent', 'ariaLabel': 'Toestemming', 'modelValue': selected.value, 'onUpdate:modelValue': (value: boolean) => {
+            selected.value = value;
+        } }),
+        h('label', { for: 'consent' }, 'Ik geef toestemming'),
+    ]));
+    const input = screen.getByRole('checkbox', { name: 'Toestemming' }).element() as HTMLInputElement;
+    expect(input.id).toBe('consent');
+    (screen.getByText('Ik geef toestemming').element() as HTMLElement).click();
+    await nextTick();
+    expect(selected.value).toBe(true);
+});
+
+test.each([{ onlyLine: false }, { onlyLine: true }])('shows the primary focus ring when %o is reached with Tab, and toggles with space', async (props) => {
+    await import('@stamhoofd/scss/components/checkbox.scss');
+    const selected = ref(false);
+    const screen = render(() => h('div', { style: { '--color-primary': 'rgb(10, 120, 30)' } }, [
+        h('button', 'Vorige'),
+        h(STCheckbox, { ...props, 'modelValue': selected.value, 'onUpdate:modelValue': (value: boolean) => {
+            selected.value = value;
+        } }, () => 'Telefoonnummer'),
+    ]));
+    const input = screen.getByRole('checkbox', { name: 'Telefoonnummer' }).element() as HTMLInputElement;
+    const box = screen.container.querySelector('label > div > div:first-child')!;
+
+    screen.container.querySelector('button')!.focus();
+    await userEvent.keyboard('[Tab]');
+    expect(document.activeElement).toBe(input);
+    const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(box);
+    expect([outlineStyle, outlineWidth, outlineColor]).toEqual(['solid', '2px', 'rgb(10, 120, 30)']);
+
+    await userEvent.keyboard('[Space]');
+    expect(selected.value).toBe(true);
+    await userEvent.keyboard('[Space]');
+    expect(selected.value).toBe(false);
+});

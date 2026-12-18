@@ -26,10 +26,10 @@
         "@stamhoofd/utility": "workspace:*",
         "@stamhoofd/common-encoding": "workspace:*",
         "pino": "10.4.0",
-        "mysql2": "3.26.5"
+        "mysql2": "3.26.6"
     },
     "devDependencies": {
-        "@playwright/test": "1.65.2",
+        "@playwright/test": "1.66.0",
         "@stamhoofd/test-utils": "workspace:*",
         "eslint-plugin-stamhoofd": "workspace:*",
         "nock": "14.0.17",

@@ -653,9 +653,10 @@ jobs:
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.cache/ms-playwright
-                  key: playwright-v2-${{ runner.os }}-${{ runner.arch }}-chromium-no-shell-${{ steps.playwright-version.outputs.version }}
+                  key: playwright-v2-${{ runner.os }}-${{ runner.arch }}-chromium-no-shell-webkit-${{ steps.playwright-version.outputs.version }}
+            # WebKit runs the phone tests (*.phone.spec.ts), see playwright.config.ts
             - name: Install Playwright Browsers
-              run: pnpm --dir tests/playwright exec playwright install --with-deps --no-shell chromium
+              run: pnpm --dir tests/playwright exec playwright install --with-deps --no-shell chromium webkit
             - name: Cache Caddy
               id: caddy-cache
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

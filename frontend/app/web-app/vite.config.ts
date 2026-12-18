@@ -7,18 +7,35 @@ import { FrontendApp } from '@stamhoofd/types/FrontendApp';
 process.env.TZ = 'UTC';
 
 // https://vitejs.dev/config/
+const config = await buildConfig({
+    webExceptionDelivery: true,
+    name: FrontendApp.WebApp,
+    port: 8080,
+    frontendDir: resolve(import.meta.dirname, '../..'),
+    clientFiles: [
+        './main.ts',
+        './src/App.vue',
+    ],
+});
+
+// The Playwright build also gets the test pages in ./playwright, e.g. for the bottom sheet that no view uses yet.
+// The development server serves them too, at /playwright/<name>.html.
+if (process.env.STAMHOOFD_ENV === 'playwright') {
+    config.build = {
+        ...config.build,
+        rollupOptions: {
+            ...config.build?.rollupOptions,
+            input: {
+                main: resolve(import.meta.dirname, 'index.html'),
+                bottomSheet: resolve(import.meta.dirname, 'playwright/bottom-sheet.html'),
+            },
+        },
+    };
+}
+
 // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
 export default defineConfig({
-    ...await buildConfig({
-        webExceptionDelivery: true,
-        name: FrontendApp.WebApp,
-        port: 8080,
-        frontendDir: resolve(import.meta.dirname, '../..'),
-        clientFiles: [
-            './main.ts',
-            './src/App.vue',
-        ],
-    }),
+    ...config,
     html: {
         // Placeholder nonce for the web-app's strict-dynamic Content-Security-Policy.
         // Vite injects this value into a <meta property="csp-nonce"> tag and onto every

@@ -3,6 +3,7 @@ import { injectHooks, useCurrentComponent, useUrl } from '@stamhoofd/browser-nav
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { installWebEnvironment, isSmallViewport } from '@stamhoofd/web-environment/WebEnvironment';
 import { CountryHelper } from '@stamhoofd/structures';
+import STBottomSheet from '@stamhoofd/ui/overlays/STBottomSheet.vue';
 import { Formatter } from '@stamhoofd/utility';
 import type { App, ComponentPublicInstance } from 'vue';
 
@@ -141,6 +142,9 @@ export class VueGlobalHelper {
             // Shorter error message because the trace is complete garbage
             console.warn(msg, instance);
         };
+
+        // Surface for modalDisplayStyle 'bottom-sheet' (browser-navigation cannot import @stamhoofd/ui itself)
+        app.provide('navigation_bottomSheetSurface', STBottomSheet);
 
         // Register shared components
         app.component('STList', STList);
