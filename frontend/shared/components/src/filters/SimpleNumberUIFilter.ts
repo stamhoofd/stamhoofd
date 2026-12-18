@@ -5,7 +5,7 @@ import type { StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { NumberFilterFormat } from './NumberFilterFormat';
 
-import type { UIFilterBuilder } from './UIFilter';
+import type { UIFilterBuilder, UIFilterSheetHandlers } from './UIFilter';
 import { UIFilter, unwrapFilterForBuilder } from './UIFilter';
 
 export class SimpleNumberUIFilter extends UIFilter<SimpleNumberFilterBuilder> {
@@ -23,6 +23,13 @@ export class SimpleNumberUIFilter extends UIFilter<SimpleNumberFilterBuilder> {
     getComponent(): ComponentWithProperties {
         return AsyncComponent(() => import('./SimpleNumberUIFilterView.vue'), {
             filter: this,
+        });
+    }
+
+    getSheetComponent(handlers: UIFilterSheetHandlers): ComponentWithProperties {
+        return AsyncComponent(() => import('./NumberUIFilterSheetView.vue'), {
+            filter: this,
+            ...handlers,
         });
     }
 

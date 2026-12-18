@@ -3,8 +3,8 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
 import { FilterWrapperMarker, unwrapFilter, unwrapFilterByPath } from '@stamhoofd/structures';
 
-import { StringFilterMode } from './StringFilterMode';
-import type { StyledDescriptionChoice, UIFilterBuilder, UIFilterUnwrapper, UIFilterWrapper } from './UIFilter';
+import { StringFilterMode, stringFilterModeIgnoresValue } from './StringFilterMode';
+import type { StyledDescriptionChoice, UIFilterBuilder, UIFilterUnwrapper, UIFilterWrapper, UIFilterSheetHandlers } from './UIFilter';
 import { UIFilter, unwrapFilterForBuilder } from './UIFilter';
 
 export { StringFilterMode } from './StringFilterMode';
@@ -105,16 +105,19 @@ export class StringUIFilter extends UIFilter<StringFilterBuilder> {
         });
     }
 
+    getSheetComponent(handlers: UIFilterSheetHandlers): ComponentWithProperties {
+        return AsyncComponent(() => import('./StringUIFilterSheetView.vue'), {
+            filter: this,
+            ...handlers,
+        });
+    }
+
     get combinationWord(): string {
         return this.createCominationWord(this.mode);
     }
 
     get ignoreValue(): boolean {
-        switch (this.mode) {
-            case StringFilterMode.Empty: return true;
-            case StringFilterMode.NotEmpty: return true;
-        }
-        return false;
+        return stringFilterModeIgnoresValue(this.mode);
     }
 
     get styledDescription() {

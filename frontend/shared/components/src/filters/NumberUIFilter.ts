@@ -5,7 +5,7 @@ import { unwrapFilterByPath } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { NumberFilterFormat } from './NumberFilterFormat.ts';
 
-import type { StyledDescriptionChoice, UIFilterBuilder, UIFilterUnwrapper, UIFilterWrapper } from './UIFilter';
+import type { StyledDescriptionChoice, UIFilterBuilder, UIFilterUnwrapper, UIFilterWrapper, UIFilterSheetHandlers } from './UIFilter';
 import { UIFilter, unwrapFilterForBuilder } from './UIFilter';
 import { UINumberFilterMode } from './UINumberFilterMode.ts';
 import type { NumberUIFilterEditor } from './NumberUIFilterTypes.ts';
@@ -64,6 +64,13 @@ export class NumberUIFilter extends UIFilter<NumberFilterBuilder> implements Num
     getComponent(): ComponentWithProperties {
         return AsyncComponent(() => import('./NumberUIFilterView.vue'), {
             filter: this,
+        });
+    }
+
+    getSheetComponent(handlers: UIFilterSheetHandlers): ComponentWithProperties {
+        return AsyncComponent(() => import('./NumberUIFilterSheetView.vue'), {
+            filter: this,
+            ...handlers,
         });
     }
 

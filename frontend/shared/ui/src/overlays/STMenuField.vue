@@ -6,6 +6,7 @@
                 :inputmode="inputmode"
                 :placeholder="placeholder"
                 :label="label"
+                :invalid="invalid"
                 enterkeyhint="done"
                 autocomplete="off"
                 data-testid="menu-field"
@@ -25,6 +26,8 @@ defineProps<{
     placeholder?: string;
     /** Keyboard on touch devices. */
     inputmode?: 'text' | 'numeric' | 'decimal';
+    /** Shows the error border, e.g. when the text is not a number. */
+    invalid?: boolean;
 }>();
 
 defineSlots<{

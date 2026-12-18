@@ -14,6 +14,7 @@ import { useErrors } from '../errors/useErrors';
 import { useValidation } from '../errors/useValidation';
 import type { Validator } from '../errors/Validator';
 import STInputBox from './STInputBox.vue';
+import { parseTimeMinutes } from './parseTimeMinutes';
 
 const props = withDefaults(defineProps<{
     title?: string;
@@ -81,9 +82,9 @@ function validate(): boolean {
         return true;
     }
 
-    const regex = /^(?:\d{1,2}:)?\d{1,2}$/;
+    const time = parseTimeMinutes(timeValue);
 
-    if (!regex.test(timeValue)) {
+    if (time === null) {
         errors.errorBox = new ErrorBox(new SimpleError({
             code: 'invalid_field',
             message: $t('%zF'),
@@ -94,20 +95,6 @@ function validate(): boolean {
         }
         return false;
     } else {
-        const split = timeValue.split(':');
-        let hours = parseInt(split[0]);
-        let minutes = parseInt(split[1] ?? '0');
-
-        if (isNaN(hours)) {
-            hours = 0;
-        }
-
-        if (isNaN(minutes)) {
-            minutes = 0;
-        }
-
-        const time = Math.max(0, Math.min(hours * 60 + minutes, 24 * 60 - 1));
-
         if (time !== model.value) {
             model.value = time;
         }

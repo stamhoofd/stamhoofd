@@ -29,7 +29,7 @@ import { computed, ref, toRaw } from 'vue';
 import type { GroupUIFilter } from './GroupUIFilter';
 import { GroupUIFilterBuilder } from './GroupUIFilter';
 import { addFilterToGroup, combinesWithOr, removeFilterFromGroup, replaceFilterInGroup, wrapFilterInRelation } from './GroupUIFilterEditing';
-import type { UIFilter, UIFilterBuilder } from './UIFilter';
+import type { UIFilter, UIFilterBuilder, UIFilterSheetHandlers } from './UIFilter';
 
 const props = defineProps<{
     /** The root filter of a table. A chosen filter is added to it, or edited when it already has one. */
@@ -143,9 +143,9 @@ async function choose(item: FilterSheetItem) {
     const applied = () => {
         query.value = '';
     };
-    const editor = existing
-        ? AsyncComponent(() => import('./UIFilterEditor.vue'), {
-                filter: existing,
+    const filter = existing ?? item.builder.create();
+    const handlers: UIFilterSheetHandlers = existing
+        ? {
                 saveHandler: (edited: UIFilter) => {
                     replaceFilterInGroup(props.filter, existing, edited);
                     applied();
@@ -154,14 +154,14 @@ async function choose(item: FilterSheetItem) {
                     removeFilterFromGroup(props.filter, existing);
                     applied();
                 },
-            })
-        : AsyncComponent(() => import('./UIFilterEditor.vue'), {
-                filter: item.builder.create(),
+            }
+        : {
                 saveHandler: (created: UIFilter) => {
                     addFilterToGroup(props.filter, item.relation ? wrapFilterInRelation(item.relation, created) : created);
                     applied();
                 },
-            });
+            };
+    const editor = filter.getSheetComponent(handlers) ?? AsyncComponent(() => import('./UIFilterEditor.vue'), { filter, ...handlers });
     await show({ components: [editor] });
 }
 </script>

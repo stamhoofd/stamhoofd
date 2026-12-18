@@ -1,24 +1,17 @@
 import '@stamhoofd/scss/components/buttons.scss';
 import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
-import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { Formatter } from '@stamhoofd/utility';
 import { FilterWrapperMarker } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { render } from 'vitest-browser-vue';
-import { defineComponent, h, reactive } from 'vue';
-import TestAppWithModalStackComponent from '../../tests/helpers/TestAppWithModalStackComponent.vue';
-import STErrorsDefault from '../errors/STErrorsDefault.vue';
-import STNavigationBar from '../navigation/STNavigationBar.vue';
-import { usePositionableSheet } from '../tables/usePositionableSheet';
+import { reactive } from 'vue';
+import { openFilterSheet } from '../../tests/helpers/openFilterSheet';
 import type { GroupUIFilter } from './GroupUIFilter';
 import { GroupUIFilterBuilder } from './GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilter';
 import { NumberFilterBuilder } from './NumberUIFilter';
 import { StringFilterBuilder } from './StringUIFilter';
-import UIFilterSheetRootView from './UIFilterSheetRootView.vue';
 
 const ageGroups = new MultipleChoiceFilterBuilder({
     name: 'Leeftijdsgroep',
@@ -60,34 +53,8 @@ function readFilter(filter: StamhoofdFilter | null) {
     return reactive<object>(filter ? root.fromFilter(filter)! : root.create()) as GroupUIFilter;
 }
 
-/** Opens the root view in a positionable sheet with a navigation controller, like the filter button of a table. */
-function renderSheet(filter: GroupUIFilter) {
-    const Opener = defineComponent({
-        setup() {
-            const { presentPositionableSheet } = usePositionableSheet();
-            const openSheet = (event: MouseEvent) => presentPositionableSheet(event, {
-                components: [new ComponentWithProperties(NavigationController, { root: new ComponentWithProperties(UIFilterSheetRootView, { filter }) })],
-            }, { width: 270 });
-            return () => h('button', { type: 'button', onClick: openSheet }, 'Open');
-        },
-    });
-
-    return render(TestAppWithModalStackComponent, {
-        props: { root: new ComponentWithProperties(Opener) },
-        // The editor views use globals that the app registers in VueGlobalHelper
-        global: {
-            config: { globalProperties: { $t: (key: string, replacements?: Record<string, string>) => $t(key, replacements), capitalizeFirstLetter: (text: string) => Formatter.capitalizeFirstLetter(text) } as any },
-            components: { STErrorsDefault, STNavigationBar },
-            directives: { autofocus: {}, tooltip: {} },
-        },
-    });
-}
-
 async function open(filter: GroupUIFilter) {
-    await page.viewport(1000, 800);
-    renderSheet(filter);
-    await page.getByRole('button', { name: 'Open' }).click();
-    await expect.element(page.getByRole('combobox', { name: 'Filter op…' })).toBeInTheDocument();
+    await openFilterSheet(filter);
 }
 
 function sections() {
