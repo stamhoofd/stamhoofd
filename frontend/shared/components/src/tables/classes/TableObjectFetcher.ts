@@ -3,6 +3,7 @@ import { Request } from '@stamhoofd/common-networking';
 import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import { CountFilteredRequest, LimitedFilteredRequest, isEmptyFilter, isEqualFilter, mergeFilters } from '@stamhoofd/structures';
 import { onBeforeUnmount, reactive } from 'vue';
+import type { TableGrouping } from '#tables/hooks/useTableViewPreferences';
 import type { ObjectFetcher } from './ObjectFetcher';
 import { reportPageFetchFailure } from './ObjectFetcher';
 import { AutoEncoder } from '@stamhoofd/common-encoding';
@@ -19,6 +20,17 @@ export function useTableObjectFetcher<O extends { id: string }, OF extends Objec
     });
 
     return fetcher;
+}
+
+/**
+ * Pass the active grouping from useTableViewPreferences. Keep both positions even for
+ * the same column so extendSort can distinguish grouped queries and append a stable id.
+ */
+export function getTableSort<T>(rowSort: SortList, grouping: TableGrouping<T> | null = null): SortList {
+    if (!grouping?.column.group || rowSort.length !== 1 || rowSort[0].key === 'id') {
+        return rowSort;
+    }
+    return [{ key: grouping.column.id, order: grouping.direction }, ...rowSort];
 }
 
 export class TableObjectFetcher<O extends { id: string }> {
@@ -206,7 +218,8 @@ export class TableObjectFetcher<O extends { id: string }> {
         this.reset(false, true);
     }
 
-    setSort(sort: SortList) {
+    setSort(rowSort: SortList, grouping: TableGrouping<O> | null = null) {
+        const sort = getTableSort(rowSort, grouping);
         if (JSON.stringify(this.sort) == JSON.stringify(sort)) {
             return;
         }

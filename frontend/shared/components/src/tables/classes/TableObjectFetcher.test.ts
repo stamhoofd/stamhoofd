@@ -1,6 +1,12 @@
+import type { SortList } from '@stamhoofd/structures';
+import { assertSort, SortItemDirection } from '@stamhoofd/structures';
+import { flushPromises } from '@vue/test-utils';
+import { createApp, effectScope, reactive, ref } from 'vue';
+import { Column } from '#tables/classes/Column';
+import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { ObjectFetcher } from './ObjectFetcher';
-import { TableObjectFetcher } from './TableObjectFetcher';
+import { getTableSort, TableObjectFetcher } from './TableObjectFetcher';
 
 type Item = { id: string };
 
@@ -98,5 +104,118 @@ describe('TableObjectFetcher', () => {
         fetcher.setSearchQuery('  abc ');
         expect(fetcher.searchQuery).toBe('abc');
         fetcher.destroy();
+    });
+});
+
+describe('grouped table sort', () => {
+    const { ASC, DESC } = SortItemDirection;
+    const column = new Column<Item, string>({
+        id: 'status',
+        name: 'Status',
+        getValue: item => item.id,
+        compare: (a, b) => a.localeCompare(b),
+        group: {
+            getName: key => key,
+            getFilter: key => ({ status: key }),
+        },
+    });
+
+    test('only active list grouping reaches the query and changing direction resets pagination', async () => {
+        const scope = effectScope();
+        const flags = reactive<string[]>([]);
+        const app = createApp({});
+        app.provide('$context', { platform: { config: { featureFlags: flags } }, organization: null });
+        const preferences = scope.run(() => app.runWithContext(() => useTableViewPreferences('sort-test', [column], ref(true), {})))!;
+        const row = [{ key: 'number', order: DESC }];
+        const requests: SortList[] = [];
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: {
+                extendSort: sort => assertSort(sort, [{ key: 'id', order: sort.at(-1)?.order }]),
+                fetchCount: async () => 1,
+                fetch: async (request) => {
+                    requests.push(request.sort);
+                    return { results: [{ id: '1' }] };
+                },
+            },
+        });
+
+        async function query() {
+            table.setSort(row, preferences.grouping.value);
+            table.delayFetchUntil = null;
+            table.currentEndIndex = 1;
+            await table.fetchIfNeeded();
+        }
+
+        try {
+            await query();
+            flags.push('table-list-view');
+            await flushPromises();
+            preferences.setGrouping({ column, direction: ASC });
+            await query();
+            const generation = table._clearIndex;
+            table.setSort(row, preferences.grouping.value);
+            expect(table._clearIndex).toBe(generation);
+            preferences.setGrouping({ column, direction: DESC });
+            await query();
+            flags.pop();
+            await query();
+
+            const ungrouped = [{ key: 'number', order: DESC }, { key: 'id', order: DESC }];
+            expect(requests).toEqual([
+                ungrouped,
+                [{ key: 'status', order: ASC }, ...ungrouped],
+                [{ key: 'status', order: DESC }, ...ungrouped],
+                ungrouped,
+            ]);
+            expect(row).toEqual([{ key: 'number', order: DESC }]);
+        } finally {
+            table.destroy();
+            scope.stop();
+        }
+    });
+
+    test('only adds a group to a single row field before extending the sort', () => {
+        const grouping = { column, direction: ASC };
+        const row = [{ key: 'number', order: DESC }];
+        const id = { key: 'id', order: DESC };
+        const plain = new Column<Item, string>({ name: 'name', getValue: item => item.id });
+
+        expect(getTableSort([], grouping)).toEqual([]);
+        expect(getTableSort([id], grouping)).toEqual([id]);
+        expect(getTableSort([...row, id], grouping)).toEqual([...row, id]);
+        expect(getTableSort(row, { column: plain, direction: ASC })).toEqual(row);
+        expect(getTableSort(row, null)).toEqual(row);
+    });
+
+    test('passes identical group and row sorts to extendSort before appending the id', async () => {
+        const status = { key: 'status', order: DESC };
+        const extendSort = vi.fn((sort: SortList) => assertSort(sort, [{ key: 'id' }]));
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>().mockResolvedValue({ results: [{ id: '1' }] });
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: { extendSort, fetch, fetchCount: async () => 1 },
+        });
+
+        try {
+            table.setSort([status], { column, direction: DESC });
+            table.delayFetchUntil = null;
+            table.currentEndIndex = 1;
+            await table.fetchIfNeeded();
+
+            expect(extendSort).toHaveBeenCalledExactlyOnceWith([status, status]);
+            expect(fetch.mock.calls[0][0].sort).toEqual([status, status, { key: 'id', order: DESC }]);
+        } finally {
+            table.destroy();
+        }
+    });
+
+    test('keeps the group direction first even when sorting rows on the same column', () => {
+        const { objectFetcher } = controllableFetcher();
+        const table = new TableObjectFetcher<Item>({ objectFetcher });
+        const row = [{ key: 'status', order: DESC }];
+        table.setSort(row, { column, direction: ASC });
+        expect(table.sort).toEqual([{ key: 'status', order: ASC }, ...row]);
+        table.setSort(row);
+        expect(table.sort).toEqual(row);
+        table.destroy();
     });
 });
