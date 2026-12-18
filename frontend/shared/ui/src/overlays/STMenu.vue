@@ -20,7 +20,7 @@
                 ref="list"
                 class="list"
                 role="listbox"
-                tabindex="-1"
+                :tabindex="$slots.prefix && !hasSearch && !field ? 0 : -1"
                 :aria-labelledby="title ? titleId : undefined"
                 :aria-label="title ? undefined : label"
                 :aria-activedescendant="activeId ?? undefined"
@@ -46,7 +46,7 @@
 <script setup lang="ts">
 import { useCanPop, usePop } from '@stamhoofd/browser-navigation';
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, useId, useSlots, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, shallowRef, useId, useSlots, useTemplateRef, watch } from 'vue';
 import STButton from '../actions/STButton.vue';
 import STSpinner from '../feedback/STSpinner.vue';
 import STIcon from '../typography/STIcon.vue';
@@ -125,7 +125,7 @@ onBeforeUnmount(() => {
 
 const items: MenuItemRegistration[] = [];
 const itemCount = ref(0);
-let field: MenuFieldRegistration | null = null;
+const field = shallowRef<MenuFieldRegistration | null>(null);
 const hasSearch = ref(false);
 const activeId = ref<string | null>(null);
 
@@ -156,7 +156,7 @@ function move(item: MenuItemRegistration) {
 /** Without a field, an item is always selected, so Enter works right after typing a search query. */
 function selectFirst() {
     nextTick(() => {
-        select(field ? null : (getItems()[0]?.id ?? null));
+        select(field.value ? null : (getItems()[0]?.id ?? null));
     }).catch(console.error);
 }
 
@@ -172,7 +172,7 @@ function keepSelectionValid() {
         if (activeId.value !== null && available.some(item => item.id === activeId.value)) {
             return;
         }
-        select(field ? null : (available[0]?.id ?? null));
+        select(field.value ? null : (available[0]?.id ?? null));
     }).catch(console.error);
 }
 
@@ -190,13 +190,13 @@ provideMenu({
         };
     },
     registerField: (registration) => {
-        field = registration;
+        field.value = registration;
         select(null);
         return (hadFocus) => {
-            if (field !== registration) {
+            if (field.value !== registration) {
                 return;
             }
-            field = null;
+            field.value = null;
             // Keep the keys working when the focused field disappears, e.g. for an operator without a value
             if (hadFocus) {
                 nextTick(() => listElement.value?.focus({ preventScroll: true })).catch(console.error);
@@ -237,12 +237,12 @@ onMounted(() => {
 onActivated(focusListWithoutField);
 
 function isInField(target: EventTarget | null) {
-    return !!field && target instanceof Node && !!prefixElement.value?.contains(target);
+    return !!field.value && target instanceof Node && !!prefixElement.value?.contains(target);
 }
 
 /** Only keys in the field or search field above the list and in the list itself: buttons handle their own keys. */
 function isFromMenu(target: EventTarget | null) {
-    return target instanceof Node && (target === listElement.value || !!prefixElement.value?.contains(target));
+    return target === listElement.value || ((hasSearch.value || !!field.value) && target instanceof Node && !!prefixElement.value?.contains(target));
 }
 
 function isTypingInText(target: EventTarget | null) {
@@ -282,9 +282,9 @@ function onKeydown(event: KeyboardEvent) {
         }
         case 'ArrowUp': {
             event.preventDefault();
-            if (index <= 0 && field) {
+            if (index <= 0 && field.value) {
                 select(null);
-                field.focus();
+                field.value.focus();
             } else if (index > 0) {
                 move(available[index - 1]);
             }

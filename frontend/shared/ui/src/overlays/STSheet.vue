@@ -1,6 +1,7 @@
 <template>
-    <dialog ref="dialog" class="st-sheet" :class="{ phone }" :aria-label="title" @close="syncClose" @cancel.prevent="open = false" @pointerdown.capture="onPointerDown" @click.self="dismiss">
-        <div class="content">
+    <dialog ref="dialog" class="st-sheet" :class="{ phone, menu: variant === 'menu' }" :aria-label="title" @close="syncClose" @cancel.prevent="open = false" @pointerdown.capture="onPointerDown" @click.self="dismiss">
+        <slot v-if="variant === 'menu'" />
+        <div v-else class="content">
             <div class="sheet-close">
                 <STButton v-if="phone" variant="text" @click="open = false">
                     {{ closeLabel }}
@@ -23,6 +24,8 @@ import STTitle from '#typography/STTitle.vue';
 
 const props = defineProps<{
     title: string;
+    /** A menu supplies its own header and dismissal action. */
+    variant?: 'default' | 'menu';
     closeLabel: string;
     /** Align the sheet below the trailing edge of this element on desktop. */
     anchor?: HTMLElement | null;
@@ -111,13 +114,14 @@ function dismiss(event: MouseEvent) {
 .st-sheet {
     --st-horizontal-padding: 20px;
     --sheet-viewport-height: calc(100 * var(--vh, min(1dvh, 1lvh)));
+    --sheet-width: 400px;
     --sheet-top: max(12px, var(--anchor-top, 16px));
     position: fixed;
-    inset: var(--sheet-top) clamp(12px, var(--anchor-right, 16px), 100% - 412px) auto auto;
+    inset: var(--sheet-top) clamp(12px, var(--anchor-right, 16px), 100% - var(--sheet-width) - 12px) auto auto;
     margin: 0;
     box-sizing: border-box;
     padding: 0;
-    width: min(400px, 100% - 24px);
+    width: min(var(--sheet-width), 100% - 24px);
     max-width: none;
     max-height: calc(var(--sheet-viewport-height) - 24px);
     // Shift only the part that would overflow, using the dialog's own height.
@@ -128,6 +132,11 @@ function dismiss(event: MouseEvent) {
     border: 1px solid $color-border;
     border-radius: 16px;
     box-shadow: 0 16px 25px rgba(0, 0, 0, 0.15);
+
+    &.menu {
+        --sheet-width: 320px;
+        border-radius: $border-radius;
+    }
 
     &::backdrop {
         background: transparent;

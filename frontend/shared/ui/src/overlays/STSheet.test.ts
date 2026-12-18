@@ -248,3 +248,15 @@ test('restores the modal when the parent rejects a native form dismissal', async
     await expect.element(screen.getByRole('dialog')).toBeVisible();
     expect(screen.getByRole('dialog').element().matches(':modal')).toBe(true);
 });
+
+test('lets a compact menu own its header and dismissal action', async () => {
+    const screen = render(STSheet, {
+        props: { open: true, variant: 'menu', title: 'Weergave', closeLabel: 'Sluiten' },
+        slots: { default: 'Zichtbare gegevens' },
+    });
+    const dialog = screen.getByRole('dialog', { name: 'Weergave' }).element();
+    expect(dialog.textContent).toBe('Zichtbare gegevens');
+    expect(dialog.querySelector('button')).toBeNull();
+    expect(dialog.getBoundingClientRect().width).toBeLessThanOrEqual(320);
+    await userEvent.keyboard('{Escape}');
+});
