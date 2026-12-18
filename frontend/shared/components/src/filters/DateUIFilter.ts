@@ -4,7 +4,7 @@ import type { StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
 import { unwrapFilterByPath } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
-import type { StyledDescriptionChoice, UIFilterBuilder, UIFilterUnwrapper, UIFilterWrapper } from './UIFilter';
+import type { StyledDescriptionChoice, UIFilterBuilder, UIFilterSheetHandlers, UIFilterUnwrapper, UIFilterWrapper } from './UIFilter';
 import { UIFilter, unwrapFilterForBuilder } from './UIFilter';
 import { UIDateFilterMode, type DateUIFilterEditor } from './DateUIFilterTypes';
 
@@ -83,6 +83,17 @@ export class DateUIFilter extends UIFilter<DateFilterBuilder> implements DateUIF
     getComponent(): ComponentWithProperties {
         return AsyncComponent(() => import('./DateUIFilterView.vue'), {
             filter: this,
+        });
+    }
+
+    getSheetComponent(handlers: UIFilterSheetHandlers): ComponentWithProperties | null {
+        // The sheet has no operators for an inverted filter or a filter without a date (nullable builders): those keep the old editor
+        if (this.isInverted || this.value === null) {
+            return null;
+        }
+        return AsyncComponent(() => import('./DateUIFilterSheetView.vue'), {
+            filter: this,
+            ...handlers,
         });
     }
 

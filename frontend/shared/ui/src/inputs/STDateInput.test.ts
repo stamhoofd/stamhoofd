@@ -193,6 +193,44 @@ test('Enter reaches the parent with the typed date', async () => {
     expect(value.value).toEqual({ year: 2024, month: 6, day: 1 });
 });
 
+test('keepFocus: Enter in an erased field clears the date', async () => {
+    const { year, value, onKeydown } = renderDateInput({ keepFocus: true }, { year: 2024, month: 6, day: 15 });
+    await userEvent.click(year);
+    await userEvent.keyboard('{Backspace}{Backspace}{Backspace}{Backspace}{Backspace}');
+    await userEvent.keyboard('{Enter}');
+
+    expect(value.value).toBeNull();
+    expect(onKeydown).toHaveLastReturnedWith(expect.objectContaining({ key: 'Enter', value: null }));
+});
+
+test('keepFocus: Enter with an incomplete date is prevented and keeps the date', async () => {
+    const value = ref<CalendarDate | null>({ year: 2024, month: 6, day: 15 });
+    let prevented: boolean | null = null;
+    const screen = render(() => h('div', { onKeydown: (event: KeyboardEvent) => {
+        prevented = event.defaultPrevented;
+    } }, [
+        h(STDateInput, { 'modelValue': value.value, 'keepFocus': true, 'onUpdate:modelValue': (newValue: CalendarDate | null) => {
+            value.value = newValue;
+        } }),
+    ]));
+    const day = screen.container.querySelector('input')!;
+    await userEvent.click(day);
+    await userEvent.keyboard('{Backspace}{Enter}');
+
+    expect(prevented).toBe(true);
+    expect(value.value).toEqual({ year: 2024, month: 6, day: 15 });
+});
+
+test('invalid shows the error border', async () => {
+    const { screen, day } = renderDateInput({ invalid: true });
+    expect(screen.container.querySelector('.input.error')).not.toBeNull();
+    expect(day.getAttribute('aria-invalid')).toBe('true');
+
+    setTestDevice({ platform: 'iOS', phone: true, width: 390, height: 844 });
+    const phone = renderDateInput({ invalid: true });
+    expect(phone.screen.container.querySelector('.input.error')).not.toBeNull();
+});
+
 test('on phones the field shows the date as text and emits click', async () => {
     setTestDevice({ platform: 'iOS', phone: true, width: 390, height: 844 });
     const onClick = vi.fn();

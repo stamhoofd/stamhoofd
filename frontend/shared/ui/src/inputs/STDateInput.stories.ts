@@ -47,6 +47,15 @@ export const Filled: Story = {
     }),
 };
 
+export const Invalid: Story = {
+    args: { invalid: true },
+    render: args => ({
+        components: { STDateInput },
+        setup: () => ({ args, value: ref<CalendarDate | null>(null) }),
+        template: '<div style="max-width: 315px"><STDateInput v-bind="args" v-model="value" /></div>',
+    }),
+};
+
 export const Focus: Story = {
     render: args => ({
         components: { STDateInput },
