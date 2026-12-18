@@ -1,3 +1,4 @@
+import { LimitedFilteredRequest } from '@stamhoofd/structures';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, type DirectiveBinding, h, nextTick, reactive, ref } from 'vue';
@@ -16,6 +17,7 @@ async function mountList(loaded = 10000, mobile = false) {
     fetcher.totalFilteredCount = items.length;
     const setVisible = vi.spyOn(fetcher, 'setVisible').mockImplementation(() => {});
     const longPress = new WeakMap<HTMLElement, (event: TouchEvent) => void>();
+    const retry = vi.fn();
     const open = vi.fn();
     const present = vi.fn();
     const heights = reactive(new Map<string, number>());
@@ -27,6 +29,7 @@ async function mountList(loaded = 10000, mobile = false) {
                 h(TableListBody<Item>, { fetcher, selection, name: (row: Item) => row.id }, {
                     default: ({ row }: { row: Item }) => h('div', { style: { height: (heights.get(row.id) ?? 74) + 'px' } }, row.id),
                 }),
+                fetcher.errorState && h('button', { style: 'height: 60px', onClick: retry }, 'Retry'),
             ]);
         },
     }), {
@@ -48,7 +51,7 @@ async function mountList(loaded = 10000, mobile = false) {
     const find = (id: string) => rows().find(row => row.textContent === id);
     const top = (id: string) => (find(id)?.getBoundingClientRect().top ?? NaN) - viewport.getBoundingClientRect().top;
     await expect.poll(() => top('0')).toBe(50);
-    return { list, viewport, items, fetcher, setVisible, rows, find, top, heights, open, present, longPress };
+    return { list, viewport, items, fetcher, setVisible, rows, find, top, heights, open, present, longPress, retry };
 }
 
 test('reuses a bounded window and requests the destination when jumping to unloaded rows', async () => {
@@ -120,4 +123,37 @@ test('uses the original shift click to select a range across virtual windows', a
     const menu = present.mock.calls.at(-1)![0].components[0].properties;
     expect([...menu.selection.markedRows.keys()]).toEqual(Array.from({ length: 21 }, (_, i) => String(i)));
     expect(open).not.toHaveBeenCalled();
+});
+
+function afterScroll() {
+    return new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+}
+
+test('keeps the start under the header when reversing ten rows at scroll position zero', async () => {
+    const { viewport, fetcher, top } = await mountList(10);
+    fetcher.totalFilteredCount = 10;
+    await nextTick();
+    fetcher.objects = [...fetcher.objects].reverse();
+    await afterScroll();
+    expect(viewport.scrollTop).toBe(0);
+    expect(top('9')).toBe(50);
+});
+
+test('allows scrolling past the last loaded row to retry a failed next page', async () => {
+    const { viewport, fetcher, setVisible, retry } = await mountList(20);
+    const error = new Error('Second page unavailable');
+    fetcher.totalCount = fetcher.totalFilteredCount;
+    fetcher.nextRequest = new LimitedFilteredRequest({ limit: 20 });
+    vi.spyOn(fetcher.objectFetcher, 'fetch').mockRejectedValue(error);
+    setVisible.mockRestore();
+    viewport.scrollTop = 1650;
+    await expect.poll(() => fetcher.errorState).toBe(error);
+    const button = viewport.querySelector<HTMLButtonElement>(':scope > button')!;
+    viewport.scrollTop = viewport.scrollHeight;
+    await afterScroll();
+    const rect = button.getBoundingClientRect();
+    expect(rect.bottom).toBeLessThanOrEqual(viewport.getBoundingClientRect().bottom);
+    expect(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)).toBe(button);
+    button.click();
+    expect(retry).toHaveBeenCalledOnce();
 });

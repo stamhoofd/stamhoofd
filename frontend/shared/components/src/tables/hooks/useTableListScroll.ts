@@ -29,6 +29,12 @@ export function useTableListScroll<Value extends TableListable>(list: Readonly<R
     let observed = new Set<Element>();
     let apply = scroll.beginFrame();
 
+    // The header and the retry button share the viewport with the list.
+    function listOffset(root: HTMLElement) {
+        const offset = viewport.getBoundingClientRect().top + viewport.clientTop - root.getBoundingClientRect().top;
+        return Math.max(0, Math.min(offset, scroll.totalHeight - viewport.clientHeight));
+    }
+
     function renderWindow() {
         const visible = scroll.visible;
         const first = visible[0];
@@ -69,9 +75,9 @@ export function useTableListScroll<Value extends TableListable>(list: Readonly<R
                 }
             }
             observed = elements;
-            const top = root.getBoundingClientRect().top - viewport.getBoundingClientRect().top - viewport.clientTop;
-            if (top < 0 || scroll.scrollTop > 0) {
-                viewport.scrollTop += top + scroll.scrollTop;
+            const correction = scroll.scrollTop - listOffset(root);
+            if (Math.abs(correction) > 0.5) {
+                viewport.scrollTop += correction;
             }
             measure();
         });
@@ -99,16 +105,17 @@ export function useTableListScroll<Value extends TableListable>(list: Readonly<R
         if (!root) {
             return;
         }
-        const offset = viewport.getBoundingClientRect().top + viewport.clientTop - root.getBoundingClientRect().top;
-        if (Math.abs(Math.max(0, offset) - scroll.scrollTop) > 0.5) {
+        const offset = listOffset(root);
+        if (Math.abs(offset - scroll.scrollTop) > 0.5) {
             apply = scroll.beginFrame(offset);
             renderWindow();
         }
     }
 
     function reload() {
+        const atStart = scroll.scrollTop === 0;
         // Keep the frame's original anchor while a reset temporarily shows skeletons.
-        if (scroll.visible[0]?.id.startsWith('row:')) {
+        if (!atStart && scroll.visible[0]?.id.startsWith('row:')) {
             apply = scroll.beginFrame();
         }
         if (fetcher().objects.length >= items.value.length) {
@@ -120,6 +127,9 @@ export function useTableListScroll<Value extends TableListable>(list: Readonly<R
             }
         }
         apply({ items: items.value, viewportHeight: viewport.clientHeight || window.innerHeight, measurements: heights });
+        if (atStart) {
+            apply = scroll.beginFrame(0);
+        }
         renderWindow();
     }
 
