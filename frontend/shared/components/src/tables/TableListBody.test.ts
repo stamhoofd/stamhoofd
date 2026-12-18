@@ -1,6 +1,7 @@
 import { LimitedFilteredRequest } from '@stamhoofd/structures';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
+import { userEvent } from 'vitest/browser';
 import { defineComponent, type DirectiveBinding, h, nextTick, reactive, ref } from 'vue';
 import { TableObjectFetcher } from './classes/TableObjectFetcher';
 import TableListBody from './TableListBody.vue';
@@ -51,6 +52,8 @@ async function mountList(loaded = 10000, mobile = false) {
     const find = (id: string) => rows().find(row => row.textContent === id);
     const top = (id: string) => (find(id)?.getBoundingClientRect().top ?? NaN) - viewport.getBoundingClientRect().top;
     await expect.poll(() => top('0')).toBe(50);
+    // Let the initial ResizeObserver delivery settle before simulating a user scroll.
+    await afterScroll();
     return { list, viewport, items, fetcher, setVisible, rows, find, top, heights, open, present, longPress, retry };
 }
 
@@ -144,9 +147,10 @@ test('allows scrolling past the last loaded row to retry a failed next page', as
     const error = new Error('Second page unavailable');
     fetcher.totalCount = fetcher.totalFilteredCount;
     fetcher.nextRequest = new LimitedFilteredRequest({ limit: 20 });
-    vi.spyOn(fetcher.objectFetcher, 'fetch').mockRejectedValue(error);
+    const fetch = vi.spyOn(fetcher.objectFetcher, 'fetch').mockRejectedValue(error);
     setVisible.mockRestore();
     viewport.scrollTop = 1650;
+    await expect.poll(() => fetch.mock.calls.length).toBe(1);
     await expect.poll(() => fetcher.errorState).toBe(error);
     const button = viewport.querySelector<HTMLButtonElement>(':scope > button')!;
     viewport.scrollTop = viewport.scrollHeight;
@@ -156,4 +160,44 @@ test('allows scrolling past the last loaded row to retry a failed next page', as
     expect(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)).toBe(button);
     button.click();
     expect(retry).toHaveBeenCalledOnce();
+});
+
+test.each([
+    ['button', '{Enter}'],
+    ['input', '[Space]'],
+])('does not transfer %s focus to another order when scrolling', async (selector, key) => {
+    const { viewport, find, rows, open } = await mountList();
+    const control = find('0')!.querySelector<HTMLElement>(selector)!;
+    control.focus();
+    expect(document.activeElement).toBe(control);
+    viewport.scrollTop = 5050;
+    await expect.poll(() => find('50')).toBeDefined();
+    expect(rows().some(row => row.contains(control))).toBe(true);
+    await userEvent.keyboard(key);
+    expect(document.activeElement).not.toBe(control);
+    expect(open).not.toHaveBeenCalled();
+    expect(rows().some(row => row.querySelector('input')!.checked)).toBe(false);
+});
+
+test('keeps focus for the same order and releases it before a replacement at the same index', async () => {
+    const { fetcher, find, open } = await mountList(10);
+    const action = find('0')!.querySelector('button')!;
+    action.focus();
+    fetcher.objects[0] = { id: '0' };
+    await nextTick();
+    expect(document.activeElement).toBe(action);
+    fetcher.objects[0] = { id: 'replacement' };
+    await nextTick();
+    expect(find('replacement')).toBeDefined();
+    await userEvent.keyboard('{Enter}');
+    expect(open).not.toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(action);
+});
+
+test('positions both occurrences of an order from overlapping pages', async () => {
+    const { fetcher, rows, top } = await mountList(2);
+    fetcher.objects.push({ id: '1' }, { id: '2' });
+    await afterScroll();
+    expect(rows().map(row => row.textContent)).toEqual(['0', '1', '1', '2']);
+    expect(top('2')).toBe(350);
 });

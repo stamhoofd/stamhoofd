@@ -18,13 +18,21 @@ export function useTableListScroll<Value extends TableListable>(list: Readonly<R
         const { objects, totalFilteredCount, errorState } = fetcher();
         const loaded = objects.length;
         const count = errorState ? loaded : totalFilteredCount ?? loaded + 20;
-        return Array.from({ length: count }, (_, index) => ({
-            id: index < loaded ? 'row:' + objects[index].id : 'loading:' + index,
-            estimatedHeight: estimate,
-        }));
+        // Pages can overlap. Keep the first occurrence stable as later pages arrive.
+        const occurrences = new Map<string, number>();
+        return Array.from({ length: count }, (_, index) => {
+            if (index >= loaded) {
+                return { id: 'loading:' + index, estimatedHeight: estimate };
+            }
+            const id = objects[index].id;
+            const occurrence = occurrences.get(id) ?? 0;
+            occurrences.set(id, occurrence + 1);
+            return { id: 'row:' + occurrence + ':' + id, estimatedHeight: estimate };
+        });
     });
 
     let viewport: HTMLElement;
+    let viewportHeight = 0;
     let observer: ResizeObserver;
     let observed = new Set<Element>();
     let apply = scroll.beginFrame();
@@ -126,7 +134,8 @@ export function useTableListScroll<Value extends TableListable>(list: Readonly<R
                 }
             }
         }
-        apply({ items: items.value, viewportHeight: viewport.clientHeight || window.innerHeight, measurements: heights });
+        viewportHeight = viewport.clientHeight || window.innerHeight;
+        apply({ items: items.value, viewportHeight, measurements: heights });
         if (atStart) {
             apply = scroll.beginFrame(0);
         }
@@ -137,8 +146,9 @@ export function useTableListScroll<Value extends TableListable>(list: Readonly<R
         const root = list.value!.$el;
         viewport = root.parentElement!;
         observer = new ResizeObserver((entries) => {
-            if (entries.some(entry => entry.target === viewport)) {
-                apply({ viewportHeight: viewport.clientHeight });
+            if (entries.some(entry => entry.target === viewport) && viewport.clientHeight !== viewportHeight) {
+                viewportHeight = viewport.clientHeight;
+                apply({ viewportHeight });
                 renderWindow();
             } else {
                 measure();

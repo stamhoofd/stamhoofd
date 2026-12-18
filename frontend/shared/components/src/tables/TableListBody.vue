@@ -3,6 +3,7 @@
         <template v-for="row in rows" :key="row.id">
             <STTableRow
                 v-if="row.value"
+                v-blur-on-reuse="row.value.id"
                 v-long-press="onLongPress"
                 data-testid="table-row"
                 :data-index="row.currentIndex"
@@ -25,10 +26,10 @@
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STTableRow from '@stamhoofd/ui/layout/STTableRow.vue';
 import STTableRowSkeleton from '@stamhoofd/ui/layout/STTableRowSkeleton.vue';
-import { computed, useTemplateRef } from 'vue';
+import { computed, type ObjectDirective, useTemplateRef } from 'vue';
 import type { TableObjectFetcher } from './classes/TableObjectFetcher';
 import { useTableListScroll } from './hooks/useTableListScroll';
-import { type TableListable, type useTableSelection, VisibleRow } from './useTableSelection';
+import type { TableListable, useTableSelection, VisibleRow } from './useTableSelection';
 
 const props = defineProps<{
     fetcher: TableObjectFetcher<Value>;
@@ -39,13 +40,28 @@ const { showSelection, getSelectionValue, isRowFocused, toggleRow, onClickRow, o
 const list = useTemplateRef<{ $el: HTMLElement }>('list');
 const { layout, estimate } = useTableListScroll(list, () => props.fetcher);
 const rows = computed(() => layout.value.indices.map(({ index, key }) => {
-    const row = new VisibleRow<Value>();
-    row.id = key;
-    row.currentIndex = index;
-    row.value = props.fetcher.objects[index] ?? null;
+    const row: VisibleRow<Value> = {
+        id: key,
+        currentIndex: index,
+        value: props.fetcher.objects[index] ?? null,
+        cachedSelectionValue: false,
+        y: 0,
+        skeletonPercentage: 1,
+    };
     row.cachedSelectionValue = getSelectionValue(row);
     return row;
 }));
+
+const vBlurOnReuse: ObjectDirective<HTMLElement, string> = {
+    beforeUpdate(element, { value, oldValue }) {
+        if (value !== oldValue) {
+            const active = element.ownerDocument.activeElement;
+            if (active instanceof HTMLElement && element.contains(active)) {
+                active.blur();
+            }
+        }
+    },
+};
 
 // The directive retains its mount callback when Vue reuses a row.
 function onLongPress(event: TouchEvent) {
