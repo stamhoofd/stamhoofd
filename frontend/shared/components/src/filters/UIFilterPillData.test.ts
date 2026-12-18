@@ -1,5 +1,6 @@
 import { FilterWrapperMarker } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
+import { GroupUIFilterBuilder } from './GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterMode, MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilter';
 import type { RelationFilterBuilder } from './RelationUIFilter';
 import { RelationUIFilter } from './RelationUIFilter';
@@ -40,6 +41,33 @@ describe('getUIFilterPill', () => {
         filter.selectedOptions = builder.multipleChoiceOptions;
 
         expect(getUIFilterPill(filter).name).toBe('Inschrijvingsgroep');
+    });
+
+    test('starts a relation with its operator, followed by its lowercase name and its conditions', () => {
+        const condition = multipleChoice(MultipleChoiceUIFilterMode.Or, 1);
+        const relation = new GroupUIFilterBuilder({
+            name: 'historische inschrijving',
+            icon: 'links',
+            builders: [condition.builder],
+            wrapper: { registrations: { $elemMatch: FilterWrapperMarker } },
+        });
+        const filter = relation.create();
+        filter.filters = [condition];
+
+        expect(getUIFilterPill(filter)).toMatchObject({
+            icon: 'links',
+            operator: 'Heeft',
+            name: 'historische inschrijving',
+            conditions: [{ name: 'Stappen', operator: 'is', value: 'Aanmelden' }],
+        });
+
+        filter.isInverted = true;
+        expect(getUIFilterPill(filter).operator).toBe('Heeft geen');
+
+        // Inside the conditions of another group, a relation is one short condition
+        const group = new GroupUIFilterBuilder({ builders: [relation] }).create();
+        group.filters = [filter];
+        expect(getUIFilterPill(group).conditions).toEqual([{ name: 'Heeft geen historische inschrijving' }]);
     });
 
     test('shows the values of a relation filter with their images and icons', () => {

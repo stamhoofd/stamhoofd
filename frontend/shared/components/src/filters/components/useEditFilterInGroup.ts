@@ -15,8 +15,8 @@ const groupPopoverWidth = 480;
 
 /**
  * Edits a filter of a relation or filter group from its pill, below the clicked part:
- * - the name of a relation pill switches between “Heeft” and “Heeft geen”;
- * - a relation or filter group opens the popover with its conditions;
+ * - the operator of a relation pill opens the choice between “Heeft” and “Heeft geen”;
+ * - the rest of a relation or filter group pill opens the popover with its conditions;
  * - another filter opens its editor in the compact filter sheet.
  */
 export function useEditFilterInGroup() {
@@ -29,8 +29,14 @@ export function useEditFilterInGroup() {
         }
 
         if (filter instanceof GroupUIFilter) {
-            if (segment === 'name' && filter.builder.isRelation) {
-                filter.isInverted = !filter.isInverted;
+            if (segment === 'operator' && filter.builder.isRelation) {
+                await presentPositionableSheet(event, {
+                    components: [
+                        new ComponentWithProperties(NavigationController, {
+                            root: AsyncComponent(() => import('../RelationOperatorSheetView.vue'), { filter }),
+                        }),
+                    ],
+                }, { width: filterSheetWidth });
                 return;
             }
             await presentPositionableSheet(event, {

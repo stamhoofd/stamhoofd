@@ -98,23 +98,33 @@ function summarizeValues(names: string[], separator: string) {
 }
 
 /**
- * A relation pill (“Heeft inschrijving”) or a filter group without a name, with its filters as conditions.
+ * A relation pill (“Heeft” · historische inschrijving · conditions) or a filter group without a name, with its filters as conditions.
  */
 function getGroupPill(filter: GroupUIFilter): UIFilterPillData {
+    const relation = filter.builder.isRelation;
     return {
         icon: filter.builder.icon,
-        name: filter.builder.isRelation ? `${filter.isInverted ? $t('%bO') : $t('%bN')} ${filter.builder.name}` : undefined,
+        // The operator comes first, so the lowercase name of the relation reads as a sentence
+        operator: relation ? getRelationOperator(filter) : undefined,
+        name: relation ? filter.builder.name : undefined,
         conditions: filter.filters.map(getCondition),
         connector: filter.mode === GroupUIFilterMode.And ? $t('%M1') : $t('%GT'),
         visuals: [],
     };
 }
 
+/**
+ * “Heeft” or “Heeft geen”: whether the members need a related object that matches the conditions, or must not have one.
+ */
+function getRelationOperator(filter: GroupUIFilter) {
+    return filter.isInverted ? $t('%bO') : $t('%bN');
+}
+
 function getCondition(filter: UIFilter): FilterPillCondition {
     const pill = getUIFilterPill(filter);
     if (pill.conditions) {
         // A nested group or relation is too long to show inside the text of a pill
-        return { name: pill.name ?? '(…)' };
+        return { name: pill.name ? `${pill.operator} ${pill.name}` : '(…)' };
     }
     return { name: pill.name ?? '', operator: pill.operator, value: pill.value };
 }

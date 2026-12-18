@@ -305,7 +305,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
 
         // The relation gets its pill with the first condition
         const relation = pills.nth(1);
-        await expect(relation).toHaveText(/Heeft historische inschrijving\s*Werkjaar is Werkjaar 2022 - 2023/);
+        await expect(relation).toHaveText(/Heeft\s*historische inschrijving\s*Werkjaar is Werkjaar 2022 - 2023/);
         await expect(count).toHaveText('2 van 4');
         await page.keyboard.press('Escape');
         await expect(sheet).toHaveCount(0);
@@ -328,15 +328,19 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await page.keyboard.press('Escape');
         await page.keyboard.press('Escape');
         await expect(sheet).toHaveCount(0);
-        await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Jins/, /Heeft historische inschrijving\s*Werkjaar is Werkjaar 2022 - 2023 en Inschrijvingsgroep is Givers/]);
+        await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Jins/, /Heeft\s*historische inschrijving\s*Werkjaar is Werkjaar 2022 - 2023 en Inschrijvingsgroep is Givers/]);
 
-        // “Heeft” and “Heeft geen” switch with a click on the name of the relation
-        await relation.getByRole('button', { name: 'Heeft historische inschrijving', exact: true }).click();
-        await expect(relation).toHaveText(/Heeft geen historische inschrijving/);
+        // The operator of the relation chooses between “Heeft” and “Heeft geen”
+        await relation.getByRole('button', { name: 'Heeft', exact: true }).click();
+        await expect(sheet.getByRole('option', { name: 'Heeft', exact: true })).toHaveAttribute('aria-checked', 'true');
+        await sheet.getByRole('option', { name: 'Heeft geen' }).click();
+        await expect(sheet).toHaveCount(0);
+        await expect(relation).toHaveText(/Heeft geen\s*historische inschrijving/);
         await expect(count).toHaveText('1 van 4');
         await expect(rows).toHaveText([/Jan Peeters/]);
 
-        await relation.getByRole('button', { name: 'Heeft geen historische inschrijving', exact: true }).click();
+        await relation.getByRole('button', { name: 'Heeft geen', exact: true }).click();
+        await sheet.getByRole('option', { name: 'Heeft', exact: true }).click();
         await expect(rows).toHaveText([/An Peeters/]);
     });
 

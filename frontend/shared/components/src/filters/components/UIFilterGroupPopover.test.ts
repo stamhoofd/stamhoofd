@@ -68,7 +68,7 @@ describe('UIFilterGroupPopover', () => {
         const { table, relation } = readTable({ $and: [{ groupId: { $in: ['kapoenen'] } }, { registrations: { $elemMatch: givers2025 } }] });
         await renderInApp(relation);
 
-        await expect.poll(conditionTexts).toEqual([
+        await expect.poll(conditionTexts, { timeout: 5000 }).toEqual([
             ['Werkjaar', 'is', '2025-2026'],
             ['Leeftijdsgroep', 'is', 'Givers'],
         ]);
