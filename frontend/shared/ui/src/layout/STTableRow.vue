@@ -125,7 +125,7 @@ function onSelectionClick(event: MouseEvent) {
     }
 
     @media (hover: hover) {
-        &:not(.contextual):hover { background: $color-background-shade; }
+        &:not(.selected, .contextual):hover { background: $color-background-shade; }
     }
 
     &.selected {

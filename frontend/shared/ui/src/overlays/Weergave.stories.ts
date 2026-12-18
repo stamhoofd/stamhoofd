@@ -231,8 +231,10 @@ export const ZonderEigenRij: Story = {
         await expect(sheet.getByRole('combobox', { name: 'Volgorde groepen' })).toBeDisabled();
         await userEvent.click(sheet.getByRole('button', { name: 'Klaar' }));
         await expect(canvas.getByRole('table')).toBeVisible();
-        const cell = canvas.getAllByRole('cell')[0]!;
-        await expect(getComputedStyle(cell).borderTopStyle).toBe('solid');
+        for (const row of canvas.getAllByRole('row').slice(1, 3)) {
+            const cell = within(row).getAllByRole('cell')[0]!;
+            await expect(getComputedStyle(cell).borderTopStyle).toBe('solid');
+        }
     },
 };
 export const Smartphone: Story = {
@@ -243,8 +245,14 @@ export const Smartphone: Story = {
         const first = within(canvas.getAllByRole('article')[0]!);
         await expect(canvas.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent?.replace(/\s/g, ''))).toEqual(['Nieuw3', 'Inbehandeling2', 'Voltooid2']);
         await expect(first.getByText('Afhalen')).toBeVisible();
+        const trigger = canvas.getByRole('button', { name: 'Weergave' });
+        await userEvent.click(trigger);
+        await expect(canvas.getByRole('combobox', { name: 'Groeperen op' })).toHaveFocus();
+        await userEvent.keyboard('{Escape}');
+        await expect(canvas.queryByRole('dialog')).toBeNull();
+        await expect(trigger).toHaveFocus();
         for (const visible of [true, false]) {
-            await userEvent.click(canvas.getByRole('button', { name: 'Weergave' }));
+            await userEvent.click(trigger);
             const sheet = within(canvas.getByRole('dialog', { name: 'Weergave' }));
             await expect(sheet.queryByRole('radiogroup')).toBeNull();
             await expect(within(sheet.getByRole('listbox')).getAllByRole('option')).toHaveLength(fields.length);

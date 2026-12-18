@@ -195,3 +195,14 @@ test('highlights a static row while its context menu is open without moving the 
     expect(getComputedStyle(row).backgroundColor).toBe(original);
     expect(getComputedStyle(row).boxShadow).toBe('none');
 });
+
+test.each(['selected', 'contextual'] as const)('keeps the %s background on hover', async (state) => {
+    const screen = render(STTableRow, {
+        props: { label: 'Open Lotte', [state]: true },
+        slots: { default: 'Lotte' },
+    });
+    const row = screen.getByRole('article');
+    const before = getComputedStyle(row.element()).backgroundColor;
+    await row.hover();
+    expect(getComputedStyle(row.element()).backgroundColor).toBe(before);
+});
