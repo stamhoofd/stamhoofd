@@ -186,6 +186,45 @@ describe('UIFilterSheetRootView', () => {
         await expect.poll(() => filter.build()).toEqual({ $and: [{ groupId: { $in: ['givers'] } }, { age: { $gte: 7 } }] });
     });
 
+    test('slides to the filters of a relation and adds the relation with its first condition', async () => {
+        const filter = readFilter({ age: { $gte: 7 } });
+        await open(filter);
+
+        await page.getByRole('option', { name: 'Huidige inschrijving' }).click();
+        await expect.element(page.getByRole('heading', { name: 'Huidige inschrijving' }), { timeout: 5000 }).toBeVisible();
+        expect(sections()).toEqual([
+            { title: undefined, items: ['Filtergroep (en/of)'] },
+            { title: undefined, items: ['Standaard leeftijdsgroep'] },
+        ]);
+        expect(page.getByRole('button', { name: 'Toepassen' }).query()).toBeNull();
+
+        await page.getByRole('option', { name: 'Standaard leeftijdsgroep' }).click();
+        await page.getByRole('option', { name: 'Kapoenen' }).click();
+        await expect.poll(() => filter.build()).toEqual({ $and: [{ age: { $gte: 7 } }, { registrations: { $elemMatch: { defaultAgeGroupId: { $in: ['kapoenen'] } } } }] });
+
+        // Later changes edit the same relation
+        await page.getByRole('option', { name: 'Welpen' }).click();
+        await expect.poll(() => filter.build()).toEqual({ $and: [{ age: { $gte: 7 } }, { registrations: { $elemMatch: { defaultAgeGroupId: { $in: ['kapoenen', 'welpen'] } } } }] });
+        expect(filter.filters).toHaveLength(2);
+
+        // A relation that loses its last condition is removed
+        await page.getByRole('option', { name: 'Kapoenen' }).click();
+        await page.getByRole('option', { name: 'Welpen' }).click();
+        await expect.poll(() => filter.build()).toEqual({ age: { $gte: 7 } });
+    });
+
+    test('does not add a relation that gets no conditions', async () => {
+        const filter = readFilter(null);
+        await open(filter);
+
+        await page.getByRole('option', { name: 'Huidige inschrijving' }).click();
+        await expect.element(page.getByRole('heading', { name: 'Huidige inschrijving' }), { timeout: 5000 }).toBeVisible();
+        await page.getByRole('button', { name: 'Terug' }).click();
+
+        await expect.element(page.getByRole('option', { name: 'Leeftijd', exact: true })).toBeVisible();
+        expect(filter.filters).toHaveLength(0);
+    });
+
     test('adds a filter group (en/of) whose filters combine like the table as separate filters', async () => {
         const filter = readFilter(null);
         await open(filter);

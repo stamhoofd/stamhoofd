@@ -30,6 +30,18 @@ describe('getUIFilterPill', () => {
         expect(getUIFilterPill(multipleChoice(MultipleChoiceUIFilterMode.Or, 4)).value).toBe('Aanmelden, Betalen +2');
     });
 
+    test('starts the name with a capital letter, like in the list of filters', () => {
+        const builder = new MultipleChoiceFilterBuilder({
+            name: 'inschrijvingsgroep',
+            options: [new MultipleChoiceUIFilterOption('Givers', 'givers')],
+            wrapper: { groupId: { $in: FilterWrapperMarker } },
+        });
+        const filter = builder.create();
+        filter.selectedOptions = builder.multipleChoiceOptions;
+
+        expect(getUIFilterPill(filter).name).toBe('Inschrijvingsgroep');
+    });
+
     test('shows the values of a relation filter with their images and icons', () => {
         const builder = { name: 'Leeftijdsgroep', icon: 'group' } as RelationFilterBuilder<string>;
         const filter = new RelationUIFilter<string>({
