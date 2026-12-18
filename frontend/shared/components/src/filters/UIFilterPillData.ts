@@ -3,7 +3,7 @@ import { isEmptyFilter } from '@stamhoofd/structures';
 import type { FilterPillCondition } from '@stamhoofd/ui/inputs/FilterPill.ts';
 import type { FilterOptionVisual } from './FilterOptionVisual';
 import { GroupUIFilter, GroupUIFilterMode } from './GroupUIFilter';
-import { MultipleChoiceUIFilter } from './MultipleChoiceUIFilter';
+import { MultipleChoiceUIFilter, MultipleChoiceUIFilterMode } from './MultipleChoiceUIFilter';
 import { RelationUIFilter } from './RelationUIFilter';
 import type { UIFilter, UIFilterBuilder } from './UIFilter';
 import { filterNamePrefixSeparator } from './UIFilter';
@@ -59,7 +59,9 @@ export function getUIFilterPill(filter: UIFilter): UIFilterPillData {
     const selectedOperator = operatorPart?.choices?.find(choice => choice.isSelected());
     const operator = selectedOperator ? (selectedOperator.short ?? selectedOperator.text) : operatorPart?.text;
     const options = getSelectedOptions(filter);
-    const value = options ? summarizeValues(options.map(option => option.name)) : valueParts.map(part => part.text).join('');
+    // A filter that needs all of its values ("zijn A en B") says so; otherwise a comma reads as "of"
+    const needsAll = filter instanceof MultipleChoiceUIFilter && filter.configuration.mode === MultipleChoiceUIFilterMode.And;
+    const value = options ? summarizeValues(options.map(option => option.name), needsAll ? ` ${$t('%M1')} ` : ', ') : valueParts.map(part => part.text).join('');
 
     return {
         icon: filter.builder.icon,
@@ -88,8 +90,8 @@ function getSelectedOptions(filter: UIFilter): ({ name: string } & FilterOptionV
  */
 const maxVisibleValues = 2;
 
-function summarizeValues(names: string[]) {
-    const visible = names.slice(0, maxVisibleValues).join(', ');
+function summarizeValues(names: string[], separator: string) {
+    const visible = names.slice(0, maxVisibleValues).join(separator);
     const hidden = names.length - maxVisibleValues;
     return hidden > 0 ? `${visible} +${hidden}` : visible;
 }

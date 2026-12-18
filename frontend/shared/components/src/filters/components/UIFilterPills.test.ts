@@ -11,7 +11,7 @@ import TestAppWithModalStackComponent from '../../../tests/helpers/TestAppWithMo
 import STErrorsDefault from '../../errors/STErrorsDefault.vue';
 import STNavigationBar from '../../navigation/STNavigationBar.vue';
 import { h, nextTick, reactive } from 'vue';
-import { GroupUIFilter, GroupUIFilterBuilder } from '../GroupUIFilter';
+import { GroupUIFilter, GroupUIFilterBuilder, GroupUIFilterMode } from '../GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from '../MultipleChoiceUIFilter';
 import { NumberFilterBuilder } from '../NumberUIFilter';
 import UIFilterPills from './UIFilterPills.vue';
@@ -187,6 +187,16 @@ describe('UIFilterPills', () => {
         await add.click();
 
         expect(added).toEqual([add.element()]);
+    });
+
+    test('combines filters added after an “of” group with “and” once one filter is left', async () => {
+        const filter = readFilter({ $or: [{ groupId: { $in: ['givers'] } }, { age: { $gt: 16 } }] });
+        filter.filters.splice(1, 1);
+        renderPills(filter);
+        await nextTick();
+
+        filter.filters.push(age.create());
+        expect(filter.mode).toBe(GroupUIFilterMode.And);
     });
 
     describe('editing a filter', () => {

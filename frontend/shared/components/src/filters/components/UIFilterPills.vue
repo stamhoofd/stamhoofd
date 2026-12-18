@@ -16,7 +16,7 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import type { FilterPillSegment } from '@stamhoofd/ui/inputs/FilterPill.ts';
 import STFilterPillBar from '@stamhoofd/ui/inputs/STFilterPillBar.vue';
-import { computed } from 'vue';
+import { computed, watchEffect } from 'vue';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { GroupUIFilter, GroupUIFilterMode } from '../GroupUIFilter';
 import type { UIFilter } from '../UIFilter';
@@ -39,6 +39,13 @@ const { presentPositionableSheet } = usePositionableSheet();
 // A root group with "or" can't be split into pills that are combined with "and", so it is one filter group pill
 const isOrGroup = computed(() => props.filter.mode === GroupUIFilterMode.Or && props.filter.filters.length > 1);
 const pills = computed(() => isOrGroup.value ? [props.filter] : props.filter.filters);
+
+// One filter or none shows as a normal pill, which reads as "and". Without this, filters added later would be combined with "of".
+watchEffect(() => {
+    if (props.filter.mode === GroupUIFilterMode.Or && props.filter.filters.length <= 1) {
+        props.filter.mode = GroupUIFilterMode.And;
+    }
+});
 
 function remove(index: number) {
     if (isOrGroup.value) {

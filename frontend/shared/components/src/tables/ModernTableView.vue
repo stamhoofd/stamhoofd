@@ -33,7 +33,7 @@
         </STNavigationBar>
 
         <main>
-            <div class="container">
+            <div ref="headerElement" class="container">
                 <h1 class="style-navigation-title with-icons">
                     <span>{{ title }}</span>
                     <button v-if="props.tableObjectFetcher.totalCount !== null && props.tableObjectFetcher.objectFetcher.isOffline" v-tooltip="$t('%17b')" type="button" class="button icon earth-off red" data-testid="offline-icon" @click="refreshOnline" />
@@ -156,6 +156,7 @@ import type { UIFilter, UIFilterBuilders } from '#filters/UIFilter.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
 import { useIsIOS } from '#hooks/useIsIOS.ts';
 import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
+import { useResizeObserver } from '@stamhoofd/ui/hooks/useResizeObserver.ts';
 import Checkbox from '#inputs/Checkbox.vue';
 import BackButton from '#navigation/BackButton.vue';
 import STButtonToolbar from '#navigation/STButtonToolbar.vue';
@@ -1852,6 +1853,18 @@ function getScrollElement(element: HTMLElement): HTMLElement {
 
 let cachedScrollElement: HTMLElement | null = null;
 let cachedTableYPosition: number | null = 0;
+
+// The filter pills above the table appear, wrap and disappear, which moves the table: measure its position again
+const headerElement = ref(null) as Ref<HTMLElement | null>;
+let lastHeaderHeight: number | null = null;
+useResizeObserver(headerElement, (entry) => {
+    const height = entry?.contentRect.height ?? null;
+    if (lastHeaderHeight !== null && height !== lastHeaderHeight) {
+        cachedTableYPosition = 0;
+        updateVisibleRows();
+    }
+    lastHeaderHeight = height;
+});
 
 function updateVisibleRows() {
     if (!tableElement.value) {
