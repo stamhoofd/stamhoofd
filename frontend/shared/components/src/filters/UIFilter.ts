@@ -119,6 +119,13 @@ export type StyledDescriptionChoice = {
 export type StyledDescription = { text: string; style: string; choices?: StyledDescriptionChoice[] }[];
 export type UiFilterOptions = { isInverted?: boolean };
 
+export type UIFilterSheetHandlers = {
+    /** Adds the edited copy of the filter to the table, or replaces the filter that was opened. */
+    saveHandler: (filter: UIFilter) => void;
+    /** Only for a filter that is already in the table: removes it. */
+    deleteHandler?: (() => void) | null;
+};
+
 export abstract class UIFilter<Builder extends BaseUIFilterBuilder = BaseUIFilterBuilder> {
     id = uuidv4();
     builder!: Builder;
@@ -201,6 +208,14 @@ export abstract class UIFilter<Builder extends BaseUIFilterBuilder = BaseUIFilte
      * Return the Vue component to edit this filter
      */
     abstract getComponent(): ComponentWithProperties;
+
+    /**
+     * The view that edits this filter in the compact filter sheet of a table, or null to use UIFilterEditor there.
+     * A live editor can call `saveHandler` after every change.
+     */
+    getSheetComponent(_handlers: UIFilterSheetHandlers): ComponentWithProperties | null {
+        return null;
+    }
 
     get description(): string {
         return this.styledDescription.map((s) => {

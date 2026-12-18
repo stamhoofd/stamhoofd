@@ -10,6 +10,7 @@
         :role="href !== undefined && disabled ? 'link' : undefined"
         :aria-busy="loading ? 'true' : undefined"
         :aria-label="label || undefined"
+        :data-size="size"
         @click="onClick"
     >
         <template v-if="variant !== 'icon'">
@@ -29,12 +30,16 @@ import STIcon from '../typography/STIcon.vue';
 
 const props = withDefaults(defineProps<{
     /**
-     * Look of the button. `outline` is the small bordered button of `button secundary overlay`.
+     * Look of the button. `outline` is the small bordered button of `button secundary overlay`, with the border,
+     * radius and shadow of an STDropdown.
      * `icon` shows only the icon, and needs a `label`.
      */
     variant?: 'primary' | 'secondary' | 'destructive' | 'outline' | 'text' | 'icon';
-    /** Only text and icon buttons have a small size. */
-    size?: 'small' | 'medium';
+    /**
+     * Text and icon buttons have a small size. Outline buttons are 28 px (small), 36 px (medium) or 40 px (large),
+     * to match the height of the filter pills next to them. Only outline buttons have a large size.
+     */
+    size?: 'small' | 'medium' | 'large';
     /** `full` stretches primary, secondary and destructive buttons to the width of their parent. */
     width?: 'auto' | 'full';
     /** Icon name from the Stamhoofd icon set, shown before the text. */
@@ -90,7 +95,7 @@ const classes = computed(() => [
 
 // The icon sizes that icons.scss gives a span.icon inside these buttons
 const iconSize = computed(() => {
-    if (props.variant === 'text' && props.size === 'small') {
+    if ((props.variant === 'text' || props.variant === 'outline') && props.size === 'small') {
         return 'small';
     }
     if (props.variant === 'destructive') {
@@ -109,6 +114,52 @@ function onClick(event: MouseEvent) {
 </script>
 
 <style lang="scss" scoped>
+@use '@stamhoofd/scss/base/variables' as *;
+@use '@stamhoofd/scss/base/text-styles';
+
+// Looks like an STDropdown, so it fits between dropdowns and filter pills.
+// .button makes it more specific than .button.secundary.overlay, whatever order the stylesheets load in.
+.button.st-button.overlay {
+    padding: 0 15px;
+    border-radius: $border-radius;
+
+    &:not(:disabled, .disabled) {
+        @extend %style-input-shadow;
+    }
+
+    // The focus ring of the secondary button, which the shadow above would replace
+    @media (any-hover: hover) and (any-pointer: fine) {
+        &.focus-visible:not(:disabled),
+        &:focus-visible {
+            box-shadow:
+                0 0 0 2px var(--color-current-background, #{$color-background}),
+                0 0 0 4px $color-gray-1;
+        }
+    }
+
+    &[data-size='small'] {
+        height: 28px;
+        padding: 0 10px;
+
+        // Overrides the 20 px icon of .button.secundary
+        > .icon:first-child {
+            width: 16px;
+            height: 16px;
+            margin-right: 6px;
+            margin-left: -2px;
+            font-size: 16px;
+
+            &::before {
+                font-size: 16px;
+            }
+        }
+    }
+
+    &[data-size='large'] {
+        height: 40px;
+    }
+}
+
 .st-button[aria-busy='true'] {
     position: relative;
     --st-spinner-color: currentColor;

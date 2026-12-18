@@ -61,3 +61,18 @@ export const WithPlaceholder: Story = {
     }),
     args: { label: 'Naam', placeholder: 'Bv. Peeters', inputmode: 'text' },
 };
+
+export const Invalid: Story = {
+    render: args => ({
+        components: { STMenu, STMenuField, STMenuItem },
+        setup: () => ({ args, value: ref('zeven'), operators: numberOperators, checked: ref('gte') }),
+        template: `
+            <STMenu title="Leeftijd" submit-label="Toepassen">
+                <template #prefix>
+                    <STMenuField v-bind="args" v-model="value" />
+                </template>
+                <STMenuItem v-for="operator of operators" :key="operator.id" :label="operator.label" check="checkmark" :checked="checked === operator.id" @click="checked = operator.id" />
+            </STMenu>`,
+    }),
+    args: { invalid: true },
+};

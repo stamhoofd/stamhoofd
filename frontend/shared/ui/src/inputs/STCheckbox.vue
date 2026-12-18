@@ -144,6 +144,8 @@ function handleClick(e: MouseEvent) {
 </script>
 
 <style scoped lang="scss">
+    @use '@stamhoofd/scss/base/variables' as *;
+
     .checkbox,
     .checkbox-line {
         position: relative;
@@ -169,8 +171,9 @@ function handleClick(e: MouseEvent) {
             pointer-events: none;
         }
 
+        // Primary focus ring, like STSelectableListItem and STGroupHeader
         &:focus-visible + div > div:first-child {
-            outline: 2px solid currentColor;
+            outline: 2px solid $color-primary;
             outline-offset: 2px;
         }
     }

@@ -14,7 +14,7 @@
             <slot name="prefix" />
         </div>
 
-        <div class="body">
+        <div ref="body" class="body">
             <div
                 :id="listId"
                 ref="list"
@@ -27,7 +27,10 @@
             >
                 <slot />
             </div>
-            <p v-if="itemCount === 0 && hasSearch" class="empty" role="status">
+            <p v-if="loading" ref="loader" class="loader" role="status" :aria-label="loadingText">
+                <STSpinner />
+            </p>
+            <p v-else-if="itemCount === 0 && hasSearch" class="empty" role="status">
                 {{ emptyText }}
             </p>
         </div>
@@ -43,8 +46,9 @@
 <script setup lang="ts">
 import { useCanPop, usePop } from '@stamhoofd/browser-navigation';
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { computed, nextTick, onActivated, onMounted, ref, useId, useSlots, useTemplateRef } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, useId, useSlots, useTemplateRef, watch } from 'vue';
 import STButton from '../actions/STButton.vue';
+import STSpinner from '../feedback/STSpinner.vue';
 import STIcon from '../typography/STIcon.vue';
 import type { MenuFieldRegistration, MenuItemRegistration } from './useMenu.ts';
 import { provideMenu } from './useMenu.ts';
@@ -60,11 +64,15 @@ const props = defineProps<{
     submitLabel?: string;
     /** Accessible name of the list when there is no title, e.g. "Filters". */
     label?: string;
+    /** More items are on their way: a spinner below the items, instead of the text that nothing matches. */
+    loading?: boolean;
 }>();
 
 const emit = defineEmits<{
     /** The button below the list, Enter in the field above the list, or a click or Enter on a checkmark item that is already checked. */
-    submit: [];
+    'submit': [];
+    /** The spinner of `loading` scrolled into view (true) or out of view (false): load the next items while it is visible. */
+    'reach-end': [reached: boolean];
 }>();
 
 defineSlots<{
@@ -77,6 +85,7 @@ defineSlots<{
 const $t = useTranslate();
 const backLabel = $t('%Vz');
 const emptyText = $t('%1XB');
+const loadingText = $t('%v1');
 
 const canPop = useCanPop();
 const pop = usePop();
@@ -86,6 +95,33 @@ const titleId = useId();
 const listId = useId();
 const listElement = useTemplateRef('list');
 const prefixElement = useTemplateRef('prefix');
+const bodyElement = useTemplateRef('body');
+const loaderElement = useTemplateRef('loader');
+
+let reachedEnd = false;
+function setReachedEnd(reached: boolean) {
+    if (reached !== reachedEnd) {
+        reachedEnd = reached;
+        emit('reach-end', reached);
+    }
+}
+
+let observer: IntersectionObserver | null = null;
+watch(loaderElement, (loader) => {
+    observer?.disconnect();
+    observer = null;
+    if (!loader) {
+        setReachedEnd(false);
+        return;
+    }
+    observer = new IntersectionObserver((entries) => {
+        setReachedEnd(entries.some(entry => entry.isIntersecting));
+    }, { root: bodyElement.value });
+    observer.observe(loader);
+});
+onBeforeUnmount(() => {
+    observer?.disconnect();
+});
 
 const items: MenuItemRegistration[] = [];
 const itemCount = ref(0);
@@ -286,7 +322,9 @@ function onKeydown(event: KeyboardEvent) {
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    max-height: 100%;
+    // A positionable sheet sets the width of a menu in it. In a modal, the menu is at most as high as the modal, so the list scrolls.
+    width: var(--st-menu-sheet-width, auto);
+    max-height: var(--popup-height, 100%);
     min-height: 0;
     color: $color-dark;
 
@@ -349,6 +387,12 @@ function onKeydown(event: KeyboardEvent) {
             @extend %style-context-menu-item;
             padding: 10px 14px;
             color: $color-gray-1;
+        }
+
+        > .loader {
+            display: flex;
+            justify-content: center;
+            padding: 8px 0 12px;
         }
     }
 

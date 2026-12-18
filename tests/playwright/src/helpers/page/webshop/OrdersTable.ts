@@ -161,10 +161,19 @@ export class OrdersTable extends TableHelper {
 
     async addChoiceFilter(filterName: string, choices: string[]) {
         await this.openFilterEditor(filterName);
+        // The compact filter sheet ticks values live, the filter editor on small screens applies them with Toepassen
+        const compactItems = this.page.locator('.positionable-sheet .st-menu-item');
         for (const choice of choices) {
-            await this.page.locator('label').filter({ hasText: exactText(choice) }).click();
+            const compactItem = compactItems.filter({ has: this.page.locator('.label').filter({ hasText: exactText(choice) }) });
+            const listItem = this.page.locator('label').filter({ hasText: exactText(choice) });
+            await compactItem.or(listItem).click();
         }
-        await this.applyFilterEditor();
+        if (await this.page.getByRole('button', { name: 'Toepassen' }).isVisible()) {
+            await this.applyFilterEditor();
+            return;
+        }
+        await this.page.keyboard.press('Escape');
+        await expect(this.page.locator('.positionable-sheet')).toHaveCount(0);
     }
 
     /**
@@ -230,7 +239,10 @@ export class OrdersTable extends TableHelper {
 
     private async openFilterEditor(filterName: string) {
         await this.page.getByTestId('table').locator('button.button.text').filter({ hasText: exactText('Filter') }).click();
-        await this.page.locator('h3.style-title-list').filter({ hasText: exactText(filterName) }).click();
+        // Next to the filter pills the compact filter sheet opens, on small screens the filter editor with its list
+        const compactItem = this.page.getByRole('option', { name: filterName, exact: true });
+        const listItem = this.page.locator('h3.style-title-list').filter({ hasText: exactText(filterName) });
+        await compactItem.or(listItem).click();
     }
 
     private async applyFilterEditor() {

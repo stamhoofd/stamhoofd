@@ -72,6 +72,7 @@ export function useGroupsRelationFetcher() {
             getValue: group => group.id,
             getDescription,
             getImage: group => group.settings.squarePhoto,
+            getCount: group => group.getMemberCount(),
             filter,
             subFilter,
             sort: [{ key: 'name', order: SortItemDirection.ASC }, { key: 'periodId', order: SortItemDirection.ASC }],

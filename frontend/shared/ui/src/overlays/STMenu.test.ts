@@ -349,6 +349,17 @@ test('uses a custom input in the field slot as the first position of the list', 
     expect(onSubmit).toHaveBeenCalledTimes(1);
 });
 
+test('marks the field as invalid', () => {
+    const screen = render(defineComponent({
+        setup: () => () => h(STMenu, null, {
+            prefix: () => h(STMenuField, { label: 'Leeftijd', invalid: true }),
+            default: () => [h(STMenuItem, { label: 'Gelijk aan', check: 'checkmark', checked: true })],
+        }),
+    }));
+
+    expect(screen.container.querySelector('input')!.getAttribute('aria-invalid')).toBe('true');
+});
+
 test('focuses the search field again when the view shows again', async () => {
     const shown = ref(true);
     const Menu = defineComponent({
@@ -410,4 +421,74 @@ test('toggles a checkbox item with space while the list has the focus, and only 
     await press(' ');
     expect(clicks).toEqual(['Kapoenen', 'Groter dan']);
     expect(onSubmit).not.toHaveBeenCalled();
+});
+
+test('takes the width a positionable sheet sets and at most the height of the modal, so the list scrolls', async () => {
+    const screen = render(defineComponent({
+        setup: () => () => h('div', { style: '--st-menu-sheet-width: 270px; --popup-height: 200px' }, [
+            h(STMenu, { label: 'Filters' }, () => Array.from({ length: 30 }, (_, index) => h(STMenuItem, { key: index, label: `Filter ${index}` }))),
+        ]),
+    }));
+    await settle();
+    const menu = screen.container.querySelector('.st-menu') as HTMLElement;
+    const body = screen.container.querySelector('.st-menu .body') as HTMLElement;
+
+    expect(menu.getBoundingClientRect().width).toBe(270);
+    expect(menu.getBoundingClientRect().height).toBe(200);
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+});
+
+test('ignores the sheet width of the app and the height of the viewport outside a positionable sheet', async () => {
+    const screen = render(defineComponent({
+        // The webshop sets a sheet width on the body
+        setup: () => () => h('div', { style: '--st-sheet-width: 450px; --vh: 10px; width: 300px; height: 150px' }, [
+            h(STMenu, { label: 'Filters' }, () => Array.from({ length: 30 }, (_, index) => h(STMenuItem, { key: index, label: `Filter ${index}` }))),
+        ]),
+    }));
+    await settle();
+    const menu = screen.container.querySelector('.st-menu') as HTMLElement;
+
+    expect(menu.getBoundingClientRect().width).toBe(300);
+    expect(menu.getBoundingClientRect().height).toBe(150);
+});
+
+test('shows a spinner instead of the empty message while loading, and reports when the spinner scrolls into view', async () => {
+    const reached: boolean[] = [];
+    const loading = ref(true);
+    const count = ref(0);
+    const screen = render(defineComponent({
+        setup: () => () => h('div', { style: '--popup-height: 200px' }, [
+            h(STMenu, { 'label': 'Activiteiten', 'loading': loading.value, 'onReach-end': (value: boolean) => reached.push(value) }, {
+                prefix: () => h(STMenuSearch),
+                default: () => Array.from({ length: count.value }, (_, index) => h(STMenuItem, { key: index, label: `Activiteit ${index}` })),
+            }),
+        ]),
+    }));
+    await settle();
+
+    await expect.element(screen.getByRole('status', { name: 'Bezig met laden...' })).toBeVisible();
+    expect(screen.container.querySelector('.empty')).toBeNull();
+    await expect.poll(() => reached).toEqual([true]);
+
+    // A full page pushes the spinner out of view
+    count.value = 30;
+    await expect.poll(() => reached).toEqual([true, false]);
+
+    const body = screen.container.querySelector('.st-menu .body') as HTMLElement;
+    body.scrollTop = body.scrollHeight;
+    await expect.poll(() => reached).toEqual([true, false, true]);
+
+    // Everything loaded
+    loading.value = false;
+    await expect.poll(() => reached).toEqual([true, false, true, false]);
+    expect(screen.container.querySelector('.loader')).toBeNull();
+});
+
+test('shows the empty message when nothing matches after loading', async () => {
+    const screen = render(defineComponent({
+        setup: () => () => h(STMenu, { label: 'Activiteiten', loading: false }, { prefix: () => h(STMenuSearch) }),
+    }));
+    await settle();
+
+    await expect.element(screen.getByText('Geen resultaten')).toBeVisible();
 });

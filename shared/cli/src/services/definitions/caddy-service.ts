@@ -29,6 +29,7 @@ import type {
     RouteManifestInput,
 } from '../../runtime/manifest-store.js';
 import { sharedDir } from '../../runtime/manifest-store.js';
+import { answersHttp } from '../../runtime/port-probe.js';
 import type {
     ReserveRouteManifestOptions,
     RouteManifestConflict,
@@ -39,7 +40,10 @@ import {
 } from '../../runtime/route-reservation.js';
 import { SharedDockerService } from '../docker-service.js';
 import * as docker from '../docker.js';
-import type { ServiceStatus } from '../service.js';
+import type { ServiceStartResult, ServiceStatus } from '../service.js';
+
+/** How long after its start a Caddy container may still be booting and not answer yet. */
+const bootGraceMs = 15_000;
 
 type CaddyPrepared = {
     config: string;
@@ -55,12 +59,17 @@ type CaddyPrepared = {
 let configLockDepth = 0;
 
 /**
- * Serialize everything that renders the shared Caddy config.
+ * Serialize everything that renders the shared Caddy config, and starting or stopping the shared
+ * container.
  *
  * The config is a full rewrite of the routing table of every active manifest, and the container
  * watches the file, so writing it is what applies it. Without this lock two processes (a dev
  * session starting while an e2e run in another worktree configures its routes) can each render a
  * config from the manifests they saw and the last write silently drops the routes of the other.
+ * Likewise one process could recreate or remove a container another process just started.
+ *
+ * Keep slow work such as building the image outside the lock: other processes take the lock over
+ * after a minute.
  */
 async function withConfigLock<T>(context: CliContext, handler: () => Promise<T>): Promise<T> {
     if (configLockDepth > 0) {
@@ -114,14 +123,88 @@ export class CaddyService extends SharedDockerService<CaddyPrepared> {
         _prepared: CaddyPrepared,
         status: ServiceStatus,
     ): Promise<boolean> {
+        this.recreatedBecauseHttpsPortSilent = false;
         if (!status.running) {
             return false;
         }
         const profile = buildCaddyServiceProfile();
-        if (profile.caddyRunMode === SharedServiceCaddyRunMode.Bridge) {
-            return !(await CaddyService.runsInHostNetwork());
+        const networkModeMatches =
+            profile.caddyRunMode === SharedServiceCaddyRunMode.Bridge
+                ? !(await CaddyService.runsInHostNetwork())
+                : await CaddyService.runsInHostNetwork();
+        if (!networkModeMatches) {
+            return false;
         }
-        return await CaddyService.runsInHostNetwork();
+        if (await CaddyService.httpsPortAnswers(profile.caddyHttpsHostPort)) {
+            return true;
+        }
+        this.recreatedBecauseHttpsPortSilent = true;
+        return false;
+    }
+
+    private recreatedBecauseHttpsPortSilent = false;
+
+    override startedMessage(): string {
+        if (this.recreatedBecauseHttpsPortSilent) {
+            return `${this.name} recreated: its HTTPS port did not answer`;
+        }
+        return `${this.name} started`;
+    }
+
+    /**
+     * Holds the config lock while deciding whether to reuse the container and while recreating
+     * it. Other worktrees start the same shared container: without the lock, one could recreate a
+     * Caddy another one just started, or two could recreate it at the same time. The image is
+     * built before taking the lock, because a build can take longer than the lock is held for.
+     */
+    override async start(context: CliContext, options: void): Promise<ServiceStartResult> {
+        await CaddyService.ensureImage(context);
+        return await withConfigLock(context, async () => await super.start(context, options));
+    }
+
+    override async stop(context: CliContext): Promise<string> {
+        return await withConfigLock(context, async () => await super.stop(context));
+    }
+
+    /**
+     * Docker Desktop sometimes stops forwarding the published HTTPS port of a running container:
+     * the host port still accepts connections but resets each one, while Caddy itself and the
+     * other ports keep working. Every HTTPS request (and so every e2e run) then fails with a bare
+     * `fetch failed`. Recreating the container restores the forward.
+     *
+     * Probed at least a few times, and for as long as the container is still booting, so a Caddy
+     * that was started a moment ago is not recreated before it listens.
+     */
+    private static async httpsPortAnswers(port: number): Promise<boolean> {
+        const startedAt = await CaddyService.containerStartedAt();
+        // Capped from now as well: StartedAt comes from the clock of the Docker VM, which can run
+        // ahead of the host.
+        const bootingUntil = Math.min((startedAt ?? 0) + bootGraceMs, Date.now() + bootGraceMs);
+
+        for (let attempt = 0; ; attempt += 1) {
+            if (await answersHttp(port)) {
+                return true;
+            }
+            if (attempt >= 2 && Date.now() >= bootingUntil) {
+                return false;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+    }
+
+    private static async containerStartedAt(): Promise<number | undefined> {
+        const result = await docker.run(
+            ['inspect', '-f', '{{json .State.StartedAt}}', CaddyService.container],
+            { capture: true, allowFailure: true },
+        );
+        // JSON gives an RFC 3339 time on both Docker and Podman. Podman prints Go's own time
+        // format without it, which Date.parse cannot read.
+        try {
+            const startedAt = Date.parse(JSON.parse(result.stdout.trim()) as string);
+            return Number.isFinite(startedAt) ? startedAt : undefined;
+        } catch {
+            return undefined;
+        }
     }
 
     async getDockerArgs(
@@ -140,9 +223,9 @@ export class CaddyService extends SharedDockerService<CaddyPrepared> {
      * Render the config of every active manifest and apply it to the running container.
      */
     static async reload(context: CliContext): Promise<void> {
+        await CaddyService.ensureImage(context);
         await withConfigLock(context, async () => {
             const config = await CaddyService.writeRuntimeConfig(context);
-            await CaddyService.ensureImage(context);
             await CaddyService.validateConfig(config, context);
             if (await docker.containerIsRunning(CaddyService.container)) {
                 await docker.run(
