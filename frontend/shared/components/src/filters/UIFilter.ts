@@ -124,6 +124,12 @@ export type UIFilterSheetHandlers = {
     saveHandler: (filter: UIFilter) => void;
     /** Only for a filter that is already in the table: removes it. */
     deleteHandler?: (() => void) | null;
+    /**
+     * Only in the filter sheet on a phone, where the table is hidden behind the sheet. Choice filters then save once,
+     * with Toepassen, instead of after every change. After Toepassen the editor calls this instead of closing the
+     * sheet, to go back to the list of active filters.
+     */
+    appliedHandler?: (() => Promise<void>) | null;
 };
 
 export abstract class UIFilter<Builder extends BaseUIFilterBuilder = BaseUIFilterBuilder> {

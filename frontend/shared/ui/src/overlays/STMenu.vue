@@ -419,9 +419,14 @@ function onKeydown(event: KeyboardEvent) {
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    // A positionable sheet sets the width of a menu in it. In a modal, the menu is at most as high as the modal, so the list scrolls.
+    // In a bottom sheet: below its handle, which lies over the top of its content, and above the home indicator and
+    // the keyboard. Positionable sheets set these to 0.
+    padding-top: var(--st-safe-area-top, 0px);
+    padding-bottom: max(var(--st-safe-area-bottom, 0px), var(--keyboard-height, 0px));
+    // A positionable sheet sets the width of a menu in it. The menu is at most as high as the modal, or as the room an
+    // STBottomSheet gives its content, so the list scrolls and the header and button stay in place.
     width: var(--st-menu-sheet-width, auto);
-    max-height: var(--popup-height, 100%);
+    max-height: var(--popup-height, var(--st-bottom-sheet-content-max-height, 100%));
     min-height: 0;
     color: $color-dark;
 

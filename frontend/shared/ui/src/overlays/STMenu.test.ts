@@ -793,4 +793,30 @@ test('counts a custom field as empty without text in its inputs and editable tex
     await settle();
     expect(await press('Backspace')).toBe(true);
     expect(pop).toHaveBeenCalledTimes(1);
+test('starts below the top safe area, such as the handle of a bottom sheet', async () => {
+    const screen = render(defineComponent({
+        setup: () => () => h('div', { style: '--st-safe-area-top: 20px' }, [
+            h(STMenu, { title: 'Leeftijdsgroep' }, { default: () => groups.map(name => h(STMenuItem, { key: name, label: name })) }),
+        ]),
+    }));
+    const menu = screen.container.querySelector<HTMLElement>('.st-menu')!;
+    const header = menu.querySelector<HTMLElement>('.header')!;
+
+    expect(header.getBoundingClientRect().top - menu.getBoundingClientRect().top).toBe(20);
+});
+
+test('fits the room of a bottom sheet: the list scrolls, and the bottom stays above the keyboard', async () => {
+    const many = Array.from({ length: 40 }, (_, index) => `Groep ${index}`);
+    const screen = render(defineComponent({
+        setup: () => () => h('div', { style: '--st-bottom-sheet-content-max-height: 300px; --keyboard-height: 30px; --st-safe-area-bottom: 10px' }, [
+            h(STMenu, { title: 'Leeftijdsgroep', submitLabel: 'Toepassen' }, { default: () => many.map(name => h(STMenuItem, { key: name, label: name })) }),
+        ]),
+    }));
+    const menu = screen.container.querySelector<HTMLElement>('.st-menu')!;
+    const body = menu.querySelector<HTMLElement>('.body')!;
+    const footer = menu.querySelector<HTMLElement>('.footer')!;
+
+    expect(menu.getBoundingClientRect().height).toBe(300);
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+    expect(menu.getBoundingClientRect().bottom - footer.getBoundingClientRect().bottom).toBe(30);
 });

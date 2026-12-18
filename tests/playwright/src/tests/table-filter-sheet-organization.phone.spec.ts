@@ -1,0 +1,153 @@
+// test should always be imported first
+import { setup, test } from '../test-fixtures/base.js';
+setup();
+
+// other imports
+import type { Page } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { GroupService } from '@stamhoofd/backend/services/GroupService';
+import { SessionService } from '@stamhoofd/backend/services/SessionService';
+import { STPackageService } from '@stamhoofd/backend/tests/helpers';
+import type { Organization, User } from '@stamhoofd/models';
+import { GroupFactory, MemberFactory, OrganizationFactory, RegistrationFactory, UserFactory } from '@stamhoofd/models';
+import { Address, appToUri, MemberDetails, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
+import { TestUtils } from '@stamhoofd/test-utils';
+import { Country } from '@stamhoofd/types/Country';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { WorkerData } from '../helpers/index.js';
+
+/**
+ * On a phone a table shows no filter pills, only a dot on its filter button. The filter button opens the active filters
+ * in a bottom sheet, where filters are added, edited and removed.
+ */
+test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', () => {
+    test.beforeAll(() => {
+        TestUtils.setPermanentEnvironment('userMode', 'organization');
+    });
+
+    test.afterEach(async () => {
+        await WorkerData.resetDatabase();
+    });
+
+    async function seed(): Promise<{ organization: Organization; user: User }> {
+        const runId = `${WorkerData.id}-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
+        const organization = await new OrganizationFactory({
+            name: `Filter Sheet ${runId}`,
+            uri: `filter-sheet-${runId}`,
+            packages: [STPackageBundle.Members],
+        }).create();
+        await STPackageService.updateOrganizationPackages(organization.id);
+
+        const members = [
+            { firstName: 'Jan', lastName: 'Peeters', street: 'Kerkstraat', group: 'Kapoenen' },
+            { firstName: 'Piet', lastName: 'Peeters', street: 'Dorpstraat', group: 'Kapoenen' },
+            { firstName: 'An', lastName: 'Peeters', street: 'Kerkstraat', group: 'Welpen' },
+            { firstName: 'Jan', lastName: 'Janssens', street: 'Kerkstraat', group: null },
+        ];
+        const groups = new Map<string, Awaited<ReturnType<GroupFactory['create']>>>();
+        for (const name of ['Kapoenen', 'Welpen']) {
+            groups.set(name, await new GroupFactory({ organization, name: new TranslatedString(name) }).create());
+        }
+        for (const { firstName, lastName, street, group } of members) {
+            const member = await new MemberFactory({
+                organization,
+                details: MemberDetails.create({
+                    firstName,
+                    lastName,
+                    address: Address.create({ street, number: '1', postalCode: '9000', city: 'Gent', country: Country.Belgium }),
+                }),
+                generateData: false,
+            }).create();
+            if (group) {
+                await new RegistrationFactory({ member, group: groups.get(group)! }).create();
+            }
+        }
+        for (const group of groups.values()) {
+            await GroupService.refreshOccupancy(group);
+            await group.save();
+        }
+
+        const user = await new UserFactory({
+            firstName: 'Filter',
+            lastName: 'Admin',
+            email: `filter-sheet-${runId}@test.be`,
+            organization,
+            permissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+
+        return { organization, user };
+    }
+
+    async function openAllMembers(page: Page, { organization, user }: { organization: Organization; user: User }) {
+        const token = await SessionService.createSession(user);
+        const tokenString = JSON.stringify(new TokenStruct(token).encode({ version: Version }));
+        await page.addInitScript(({ organizationId, tokenString }) => {
+            window.localStorage.setItem('token-' + organizationId, tokenString);
+        }, { organizationId: organization.id, tokenString });
+
+        await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}`);
+        const membersMenu = page.getByTestId('members-menu');
+        await membersMenu.locator('button.menu-button', { hasText: 'Meer' }).click();
+        await page.getByTestId('context-menu-item-title').filter({ hasText: 'Alle leden (alle werkjaren)' }).click();
+    }
+
+    test('adds, edits and removes filters in the bottom sheet, with Toepassen for choice filters', async ({ page }) => {
+        test.setTimeout(90_000);
+        await openAllMembers(page, await seed());
+
+        const count = page.locator('.title-suffix');
+        await expect(count).toHaveText('4');
+
+        const filterButton = page.locator('.input-with-buttons button:has(.icon.filter)');
+        const dot = filterButton.locator('.icon.dot');
+        await expect(dot).toHaveCount(0);
+
+        await filterButton.click();
+        const sheet = page.getByRole('dialog');
+        await expect(sheet.getByRole('group', { name: 'Filters' })).toBeVisible();
+        const pills = sheet.getByTestId('filter-pill');
+        await expect(pills).toHaveCount(0);
+
+        // A choice filter only changes the table with Toepassen, which comes back to the list of filters
+        await sheet.getByRole('button', { name: 'Filter', exact: true }).click();
+        await sheet.getByRole('option', { name: 'Leeftijdsgroep', exact: true }).click();
+        await sheet.getByRole('option', { name: /Kapoenen/ }).click();
+        await expect(sheet.getByRole('option', { name: /Kapoenen/ })).toHaveAttribute('aria-checked', 'true');
+        await expect(count).toHaveText('4');
+        await sheet.getByRole('button', { name: 'Toepassen' }).click();
+
+        await expect(sheet.getByRole('group', { name: 'Filters' })).toBeVisible();
+        await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Kapoenen/]);
+        await expect(count).toHaveText('2 van 4');
+
+        await sheet.getByRole('button', { name: 'Filter', exact: true }).click();
+        await sheet.getByRole('option', { name: 'Straatnaam', exact: true }).click();
+        await sheet.getByTestId('menu-field').fill('Kerkstraat');
+        await sheet.getByRole('button', { name: 'Toepassen' }).click();
+
+        await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Kapoenen/, /Straatnaam\s*bevat\s*Kerkstraat/]);
+        await expect(count).toHaveText('1 van 4');
+
+        // A pill opens the editor of its filter
+        await pills.nth(0).getByRole('button', { name: 'Leeftijdsgroep', exact: true }).click();
+        await sheet.getByRole('option', { name: /Welpen/ }).click();
+        await sheet.getByRole('button', { name: 'Toepassen' }).click();
+        await expect(pills.nth(0)).toHaveText(/Leeftijdsgroep\s*is\s*Kapoenen, Welpen/);
+        await expect(count).toHaveText('2 van 4');
+
+        await sheet.getByRole('button', { name: 'Straatnaam verwijderen' }).click();
+        await expect(pills).toHaveCount(1);
+        await expect(count).toHaveText('3 van 4');
+
+        // Done: a tap next to the sheet closes it. The table shows the dot instead of pills.
+        await page.getByTestId('bottom-sheet-backdrop').click({ position: { x: 20, y: 20 } });
+        await expect(sheet).toHaveCount(0);
+        await expect(dot).toHaveCount(1);
+        await expect(page.getByTestId('filter-pill')).toHaveCount(0);
+
+        await filterButton.click();
+        await sheet.getByRole('button', { name: 'Wissen' }).click();
+        await expect(pills).toHaveCount(0);
+        await expect(count).toHaveText('4');
+    });
+});

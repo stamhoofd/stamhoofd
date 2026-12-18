@@ -64,6 +64,10 @@ async function apply() {
 
 async function close() {
     await nextTick();
+    if (props.appliedHandler) {
+        await props.appliedHandler();
+        return;
+    }
     await dismiss({ force: true });
 }
 </script>

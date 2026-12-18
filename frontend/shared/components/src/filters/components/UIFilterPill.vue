@@ -33,10 +33,11 @@ import FilterOptionIcon from './FilterOptionIcon.vue';
  */
 const props = withDefaults(defineProps<{
     pill: UIFilterPillData;
+    /** Defaults to the size an STConditionList around it chooses, or medium. */
     size?: 'small' | 'medium' | 'large';
     readonly?: boolean;
 }>(), {
-    size: 'medium',
+    size: undefined,
     readonly: false,
 });
 
