@@ -13,7 +13,6 @@ export {
     buildSharedServiceProfile,
 } from './config/shared-service-profile.js';
 export {
-    playwrightDatabaseCredentials,
     playwrightDatabaseName,
     shouldClearPlaywrightDatabases,
 } from './config/test-database-config.js';

@@ -23,8 +23,6 @@ export default async function globalSetup() {
         );
     }
 
-    DatabaseHelper.applyCredentials();
-
     const frontendBuilder = new FrontendBuilder();
     const caddyHelper = new CaddyHelper();
     const workerCount = getWorkerCount();

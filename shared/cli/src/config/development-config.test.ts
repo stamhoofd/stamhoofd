@@ -29,6 +29,40 @@ function context(partial: Partial<CliContext> = {}): CliContext {
 }
 
 describe('buildDevelopmentConfig', () => {
+    it('connects to the local MySQL in the local MySQL mode', () => {
+        vi.stubEnv('STAMHOOFD_MYSQL_MODE', 'local');
+        vi.stubEnv('STAMHOOFD_LOCAL_MYSQL_PORT', '3310');
+        vi.stubEnv('STAMHOOFD_LOCAL_MYSQL_USER', 'me');
+        vi.stubEnv('STAMHOOFD_LOCAL_MYSQL_PASSWORD', '');
+        vi.stubEnv('DB_PORT', undefined);
+        try {
+            const config = buildDevelopmentConfig(context());
+
+            expect(config.backendEnv).toMatchObject({
+                DB_PORT: '3310',
+                DB_USER: 'me',
+                DB_PASS: '',
+                DB_DATABASE: 'stamhoofd-development',
+            });
+        } finally {
+            vi.unstubAllEnvs();
+        }
+    });
+
+    it('connects to the shared MySQL container in the other modes', () => {
+        vi.stubEnv('STAMHOOFD_MYSQL_MODE', 'shared');
+        vi.stubEnv('DB_PORT', undefined);
+        try {
+            expect(buildDevelopmentConfig(context()).backendEnv).toMatchObject({
+                DB_PORT: '3307',
+                DB_USER: 'root',
+                DB_PASS: 'root',
+            });
+        } finally {
+            vi.unstubAllEnvs();
+        }
+    });
+
     it('builds the primary Stamhoofd config', () => {
         const config = buildDevelopmentConfig(context());
 

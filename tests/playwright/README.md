@@ -10,7 +10,7 @@ The CLI and Playwright global setup own shared builds, the API build, migrations
 
 API startup clears each worker database once, including the initial organization-index rebuild. Every test group still resets its database and login state; fully parallel groups do not share fixture data.
 
-Use `--grep @tag` to select tests, and add `--skip-build` only when the application build is still current (for example, only test files changed since the last run). Use `--local-db` to connect to an already running MySQL; see [databases](#databases).
+Use `--grep @tag` to select tests, and add `--skip-build` only when the application build is still current (for example, only test files changed since the last run). Use `--mysql <per-run|shared|local>` to override where MySQL runs for one run; see [databases](#databases).
 
 Database names and successful migration logs are hidden by default, including on CI. Use `stam test e2e --verbose` to show them (`PLAYWRIGHT_VERBOSE=1` when CI invokes the package directly). Failures show their errors and captured migration output. This does not change manual or production migration logging.
 
@@ -80,9 +80,10 @@ another branch migrates its own databases. The prefix is passed in by `stam test
 (`PLAYWRIGHT_DB_PREFIX`), the databases are created and migrated in the global setup, and they are
 kept between runs so the migrations don't have to run again.
 
-By default `stam test e2e` starts a MySQL container for the run. With `--local-db` (or
-`STAMHOOFD_E2E_MYSQL_PORT`) it connects to a MySQL that is already running on `127.0.0.1` instead;
-see the CLI README. Only the connection changes: the databases and their names stay the same.
+Which MySQL the run uses follows the MySQL mode of the computer (see the CLI README): by default
+`stam test e2e` starts a MySQL container for the run; in the `shared` and `local` modes it connects
+to the shared `stamhoofd-mysql` container or a MySQL running on this machine. Only the connection
+changes: the databases and their names stay the same.
 
 ## Test file naming
 

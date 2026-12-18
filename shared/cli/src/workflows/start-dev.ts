@@ -20,10 +20,15 @@ import { removeInstanceManifest, writeInstanceManifest } from '../runtime/manife
 import { sharedBuildReadyCommand, sharedBuildWatchCommand } from '../runtime/monorepo-runner.js';
 import { OutputStream, setActiveOutputTarget } from '../runtime/output-target.js';
 import { RunVerbosity } from '../runtime/verbosity.js';
-import { openUrl } from '../runtime/ux.js';
+import { openUrl, warning } from '../runtime/ux.js';
+import { MysqlMode, resolveMysqlTarget } from '../config/mysql-mode.js';
+import { mysqlSettingsWarning } from '../runtime/mysql-settings.js';
 import { CaddyService } from '../services/definitions/caddy-service.js';
 import { startServices, stopServices } from '../services/manager.js';
-import { sharedServiceDefinitions } from '../services/registry.js';
+import {
+    sharedServiceDefinitions,
+    sharedServicesStoppedWithDevSession,
+} from '../services/registry.js';
 import { setupDevelopmentS3Buckets } from '../services/s3-buckets.js';
 import { sharedServicesRunning } from '../services/shared-services.js';
 import { startStripe, stopStripe } from '../services/stripe.js';
@@ -164,7 +169,7 @@ export async function runDev(
                 const shouldStartServices = options.services && !servicesAreRunning;
                 if (shouldStartServices) {
                     try {
-                        const result = await startServices(context, sharedServiceDefinitions);
+                        const result = await startServices(context, sharedServiceDefinitions());
                         startedServices = result.started.length > 0;
                         servicesState = PrerequisiteState.Ready;
                     } catch (error) {
@@ -198,6 +203,13 @@ export async function runDev(
             { label: options.services ? 'Preparing shared services' : undefined },
         );
         if (!servicesReady) return;
+
+        // A MySQL on this machine keeps the settings it has: say so when they slow it down.
+        const mysql = resolveMysqlTarget();
+        if (options.services && mysql.mode === MysqlMode.Local) {
+            const message = await mysqlSettingsWarning(mysql);
+            if (message) warning(message);
+        }
 
         await withSpan(
             'dev.routes',
@@ -331,9 +343,9 @@ export async function runDev(
                 if (startedStripe) await stopStripe(context);
                 if (manifestWritten && options.services) await CaddyService.reload(context);
                 if (startedServices) {
-                    await stopServices(context, sharedServiceDefinitions);
+                    await stopServices(context, sharedServicesStoppedWithDevSession());
                     output.log(
-                        `${successSymbol} Shared services stopped because this session started them`,
+                        `${successSymbol} Shared services stopped because this session started them; MySQL keeps running`,
                     );
                 }
                 if (manifestWritten) output.log(`${successSymbol} Development session stopped`);
