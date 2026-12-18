@@ -4,7 +4,7 @@ setup();
 
 // other imports
 import type { Download, Locator, Page } from '@playwright/test';
-import { expect } from '@playwright/test';
+import { devices, expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { User } from '@stamhoofd/models';
@@ -504,5 +504,47 @@ test.describe('Webshop order list @table-list-view', () => {
         }).toBeLessThan(3);
         await menu.getByText('Openen', { exact: true }).click();
         await expect(page.getByTestId('order-view')).toContainText('Jane Janssens');
+    });
+
+    test.describe('iPhone', () => {
+        test.use({ ...devices['iPhone 13'] });
+
+        test('selects one order through long press and then selects all orders', async ({ page }) => {
+            test.slow();
+            const organization = await createWebshopOrganization('OrderListPhone');
+            organization.privateMeta.featureFlags = [...organization.privateMeta.featureFlags, 'table-list-view'];
+            await organization.save();
+            const { webshop } = await TestWebshops.create({
+                organization,
+                name: `Mobile orders ${WorkerData.id}`,
+                productCount: 1,
+                paymentMethods: [PaymentMethod.PointOfSale],
+            });
+            await new OrderFactory({ webshop, firstName: 'Bob', lastName: 'Peeters' }).create();
+            await new OrderFactory({ webshop, firstName: 'Jane', lastName: 'Janssens' }).create();
+            await loginAs({ page, user: await createAdmin(organization) });
+            await openWebshopOrders(page, organization, webshop.meta.name);
+
+            const list = page.getByTestId('table-list');
+            const rows = list.getByTestId('table-row');
+            const jane = rows.filter({ hasText: 'Jane Janssens' });
+            const bob = rows.filter({ hasText: 'Bob Peeters' });
+            await expect(bob).toBeVisible();
+            await jane.scrollIntoViewIfNeeded();
+            await jane.evaluate((target) => {
+                const rect = target.getBoundingClientRect();
+                const touch = new Touch({ identifier: 1, target, clientX: rect.x + 80, clientY: rect.y + 20 });
+                target.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [touch], changedTouches: [touch] }));
+            });
+            const select = page.locator('.context-menu').getByText('Selecteer', { exact: true });
+            await expect(select).toBeVisible();
+            await jane.dispatchEvent('touchend');
+            await select.tap();
+            await expect(jane.getByRole('checkbox')).toBeChecked();
+            await expect(bob.getByRole('checkbox')).not.toBeChecked();
+            await page.getByRole('button', { name: 'Selecteer alles', exact: true }).tap();
+            await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(2);
+            await expect(page.getByTestId('order-view')).toHaveCount(0);
+        });
     });
 });
