@@ -15,6 +15,10 @@ pnpm stam storybook
 It serves on http://localhost:6006 and uses the static test environment, so it needs no running services.
 When that port is taken, for example by the Storybook of another worktree, it uses the next free port and prints the address.
 The Storybook links in this document assume the default port.
+
+Add `--lan` to open Storybook on a phone or tablet in the same network: it then listens on all network interfaces and
+prints the network address. Only use it on a network you trust.
+
 Use the Platform toolbar button to switch between web, iOS and Android, and the Viewport button to switch between
 phone, tablet and desktop. Combine both for a device: iOS on a phone viewport behaves like an iPhone.
 
