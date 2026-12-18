@@ -36,6 +36,7 @@ export * from './addresses/SearchRegions.js';
 export * from './Company.js';
 export * from './DefaultAgeGroup.js';
 export * from './Document.js';
+export * from './FiscalOrganiser.js';
 export * from './Event.js';
 export * from './ReduceablePrice.js';
 export * from './EventNotification.js';
