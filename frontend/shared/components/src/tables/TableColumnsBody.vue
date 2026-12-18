@@ -425,8 +425,9 @@ async function loadColumnConfiguration() {
             const decoded = (new VersionBoxDecoder(ColumnConfiguration as Decoder<ColumnConfiguration>).decode(parsed)).data;
             // Reserve exact IDs first. Each occurrence of an old name can restore one column.
             const savedIds = new Set(decoded.columns.map(column => column.id));
+            const remainingIds = new Set(reactiveColumns.map(column => column.id));
             const valid = decoded.columns.every((saved) => {
-                if (reactiveColumns.some(column => column.id === saved.id)) {
+                if (remainingIds.delete(saved.id)) {
                     return true;
                 }
                 const match = reactiveColumns.find(column => column.legacyId === saved.id && !savedIds.has(column.id));

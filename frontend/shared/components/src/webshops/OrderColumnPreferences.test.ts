@@ -16,11 +16,11 @@ afterEach(async () => {
     await Storage.keyValue.removeItem(key);
 });
 
-async function openOrders() {
+async function openOrders(questionName = 'Kleur') {
     const order = PrivateOrderWithTickets.create({});
     const columns = reactive([new Column<PrivateOrderWithTickets, string>({ name: 'name', getValue: () => 'Lotte' })]) as Column<PrivateOrderWithTickets, any>[];
     for (const [recordId, value] of [['first', 'Blauw'], ['second', 'Rood']]) {
-        const settings = RecordSettings.create({ id: recordId, name: TranslatedString.create('Kleur'), type: RecordType.Textarea });
+        const settings = RecordSettings.create({ id: recordId, name: TranslatedString.create(questionName), type: RecordType.Textarea });
         order.data.recordAnswers.set(recordId, RecordTextAnswer.create({ settings, value }));
         columns.push(getOrderRecordColumn(settings));
     }
@@ -66,4 +66,20 @@ test('legacy question names restore in order without losing the saved sort', asy
     expect(row()).not.toContain('Rood');
     expect(row()!.indexOf('Blauw')).toBeLessThan(row()!.indexOf('Lotte'));
     expect(tableObjectFetcher.sort).toEqual([{ key: 'name', order: SortItemDirection.DESC }]);
+});
+
+test('restores a legacy question sharing the built-in name ID after remount', async () => {
+    await Storage.keyValue.setItem(key, JSON.stringify({
+        version: Version,
+        data: { columns: [{ id: 'name', width: 200 }, { id: 'name', width: 150 }] },
+    }));
+    const first = await openOrders('name');
+    expect(first.columns.map(column => column.enabled)).toEqual([true, true, false]);
+    await expect.poll(async () => (await Storage.keyValue.getItem(key)) ?? '').toContain('record:first');
+    await first.table.unmount();
+
+    const reopened = await openOrders('name');
+    await expect.poll(reopened.row).toContain('Blauw');
+    expect(reopened.row()!.indexOf('Lotte')).toBeLessThan(reopened.row()!.indexOf('Blauw'));
+    expect(reopened.row()).not.toContain('Rood');
 });
