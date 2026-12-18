@@ -112,6 +112,8 @@ export class DatabaseHelper {
         await Database.delete('DELETE FROM `webshops`');
         await this.clearGroups();
         await Database.delete('DELETE FROM `email_addresses`');
+        await Database.delete('DELETE FROM `encrypted_data`');
+        await Database.delete('DELETE FROM `encryption_keys`');
 
         // invoiced_balance_items restricts deletion of balance_items, which blocks the organizations delete cascade
         await Database.delete('DELETE FROM `invoiced_balance_items`');

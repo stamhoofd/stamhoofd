@@ -42,6 +42,15 @@
             </STList>
         </template>
 
+        <template v-if="auth.hasFullAccess()">
+            <hr>
+            <h2>{{ $t('Versleuteling') }}</h2>
+
+            <STList class="illustration-list">
+                <SecurityKeysListItem />
+            </STList>
+        </template>
+
         <hr>
         <h2>{{ $t('%NN') }}</h2>
 
@@ -380,6 +389,7 @@ import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import LoadingButton from '@stamhoofd/components/navigation/LoadingButton.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
+import SecurityKeysListItem from '@stamhoofd/components/security-keys/SecurityKeysListItem.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { useTwoFactorEnabled } from '@stamhoofd/components/hooks/useTwoFactorEnabled.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';

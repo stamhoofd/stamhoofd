@@ -66,6 +66,15 @@
             </STListItem>
         </STList>
 
+        <template v-if="auth.hasPlatformFullAccess()">
+            <hr>
+            <h2>{{ $t('Versleuteling') }}</h2>
+
+            <STList class="illustration-list">
+                <SecurityKeysListItem />
+            </STList>
+        </template>
+
         <hr>
         <h2>{{ $t('%HJ') }}</h2>
 
@@ -152,6 +161,7 @@ import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.
 
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
+import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
 import { usePatchPlatform } from '@stamhoofd/components/hooks/usePatchPlatform.ts';
@@ -159,6 +169,7 @@ import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import IconContainer from '@stamhoofd/components/icons/IconContainer.vue';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import CheckboxListItem from '@stamhoofd/components/inputs/CheckboxListItem.vue';
+import SecurityKeysListItem from '@stamhoofd/components/security-keys/SecurityKeysListItem.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
@@ -174,6 +185,7 @@ const errors = useErrors();
 const pop = usePop();
 
 const present = usePresent();
+const auth = useAuth();
 
 const { patched, patch, hasChanges, addPatch } = usePatch(platform);
 const saving = ref(false);

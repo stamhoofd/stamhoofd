@@ -5,6 +5,11 @@ import {
     BalanceItemFactory,
     Email,
     EmailRecipient,
+    EncryptedData,
+    EncryptedDataFactory,
+    EncryptedDataKey,
+    EncryptionKey,
+    EncryptionKeyFactory,
     Invoice,
     Member,
     MemberFactory,
@@ -275,6 +280,36 @@ describe('OrganizationAnonymizationService', () => {
         const balanceItem = (await BalanceItem.getByID(otherData.balanceItem.id))!;
         expect(balanceItem.relations.has(BalanceItemRelationType.Member)).toBe(true);
         expect((await OrganizationModel.getByID(other.id))!.active).toBe(true);
+    });
+
+    test('removes the security keys and encrypted data of the organization only', async () => {
+        async function createEncryptedData(organization: Organization | null) {
+            const key = await new EncryptionKeyFactory({ organization }).create();
+            const data = await new EncryptedDataFactory({ organization, keys: [key] }).create();
+            return { key, data };
+        }
+
+        async function countWraps(data: EncryptedData) {
+            return await EncryptedDataKey.select().where('dataId', data.id).count();
+        }
+
+        const organization = await new OrganizationFactory({}).create();
+        const other = await new OrganizationFactory({}).create();
+        const own = await createEncryptedData(organization);
+        const ofOther = await createEncryptedData(other);
+        const ofPlatform = await createEncryptedData(null);
+
+        await OrganizationAnonymizationService.anonymize(organization);
+
+        expect(await EncryptionKey.getByID(own.key.id)).toBeUndefined();
+        expect(await EncryptedData.getByID(own.data.id)).toBeUndefined();
+        expect(await countWraps(own.data)).toBe(0);
+
+        for (const kept of [ofOther, ofPlatform]) {
+            expect(await EncryptionKey.getByID(kept.key.id)).toBeDefined();
+            expect(await EncryptedData.getByID(kept.data.id)).toBeDefined();
+            expect(await countWraps(kept.data)).toBe(1);
+        }
     });
 
     test('keeps what the organization owes and paid to the selling organization', async () => {
