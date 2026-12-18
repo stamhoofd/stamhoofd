@@ -147,6 +147,7 @@
 <script lang="ts" setup generic="Value extends TableListable">
 import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import type { UIFilter, UIFilterBuilders } from '#filters/UIFilter.ts';
+import { useContext } from '#hooks/useContext.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
 import { useIsIOS } from '#hooks/useIsIOS.ts';
 import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
@@ -159,6 +160,8 @@ import type { Column } from '#tables/classes/Column.ts';
 import type { TableAction, TableActionSelection } from '#tables/classes/TableAction.ts';
 import { AsyncTableAction, MenuTableAction } from '#tables/classes/TableAction.ts';
 import type { TableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
+import type { TableSlots } from '#tables/hooks/useTableViewPreferences';
+import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, AutoEncoder, BooleanDecoder, EnumDecoder, field, NumberDecoder, ObjectData, StringDecoder, VersionBox, VersionBoxDecoder } from '@stamhoofd/common-encoding';
@@ -338,6 +341,11 @@ const { presentPositionableSheet } = usePositionableSheet();
 
 const deviceWidth = useDeviceWidth();
 const isMobile = computed(() => deviceWidth.value < 600);
+const slots = defineSlots<TableSlots<Value>>();
+if (useContext().value) {
+    useTableViewPreferences(props.columnConfigurationId, reactiveColumns, isMobile, slots);
+}
+
 const wrapColumns = isMobile;
 
 const showSelection = ref(!isMobile.value);
