@@ -97,12 +97,14 @@ describe('quick filters for members of an organization', () => {
         expect(builders.slice(1, 5).map(b => b.name)).toEqual([$t('%wH'), $t('%1IQ'), $t('%1IR'), $t('%H2')]);
     });
 
-    test.each([
+    const groupQuickFilters = [
         { label: 'Leeftijdsgroep', quickName: '%wH', relationName: '%14Z', type: GroupType.Membership },
         { label: 'Wachtlijst', quickName: '%1IQ', relationName: '%1IQ', type: GroupType.WaitingList },
         { label: 'Activiteit', quickName: '%1IR', relationName: '%1IR', type: GroupType.EventRegistration },
-    ])('$label builds the same filter as the current registration relation filter and reads back', ({ quickName, relationName, type }) => {
-        const { root, builders, currentRegistration } = setup();
+    ];
+
+    test.each(groupQuickFilters)('$label filters on a registration in the group without a period and reads back', ({ quickName, relationName, type }) => {
+        const { root, builders } = setup();
         const values = [{ name: 'Kapoenen', value: 'group-1' }];
 
         const quickBuilder = findBuilder(builders, $t(quickName), RelationFilterBuilder);
@@ -113,16 +115,15 @@ describe('quick filters for members of an organization', () => {
         expect(filter).toEqual({
             registrations: {
                 $elemMatch: {
-                    $and: [
-                        { groupId: { $: '$rel', name: 'Kapoenen', value: 'group-1', type } },
-                        { periodId },
-                    ],
+                    groupId: { $: '$rel', name: 'Kapoenen', value: 'group-1', type },
                 },
             },
         });
 
-        const relationFilter = currentRegistration.create();
-        const groupFilter = findBuilder(currentRegistration.builders, $t(relationName), RelationFilterBuilder).create();
+        // Same filter as a relation filter on a registration in any period with only this group
+        const anyRegistration = findBuilder(builders, $t('%BU'), GroupUIFilterBuilder);
+        const relationFilter = anyRegistration.create();
+        const groupFilter = findBuilder(anyRegistration.builders, $t(relationName), RelationFilterBuilder).create();
         groupFilter.values = values;
         relationFilter.filters = [groupFilter];
         expect(relationFilter.build()).toEqual(filter);
@@ -131,6 +132,27 @@ describe('quick filters for members of an organization', () => {
         expect(read.builder).toBe(quickBuilder);
         expect(read.isInverted).toBe(false);
         expect(read.values).toEqual(values);
+        expect(read.build()).toEqual(filter);
+    });
+
+    test.each(groupQuickFilters)('$label saved with the current period reads back as a current registration relation filter', ({ relationName, type }) => {
+        const { root, currentRegistration } = setup();
+        // The form the quick filter had before: a registration in the current period
+        const filter: StamhoofdFilter = {
+            registrations: {
+                $elemMatch: {
+                    $and: [
+                        { groupId: { $: '$rel', name: 'Kapoenen', value: 'group-1', type } },
+                        { periodId },
+                    ],
+                },
+            },
+        };
+
+        const read = readFilter(root, filter) as GroupUIFilter;
+        expect(read.builder).toBe(currentRegistration);
+        expect(read.filters.map(f => f.builder.name)).toEqual([$t(relationName)]);
+        expect((read.filters[0] as RelationUIFilter<string>).values).toEqual([{ name: 'Kapoenen', value: 'group-1' }]);
         expect(read.build()).toEqual(filter);
     });
 
@@ -144,13 +166,20 @@ describe('quick filters for members of an organization', () => {
         quickFilter.values = [{ name: 'Kapoenen', value: 'group-1' }, { name: 'Welpen', value: 'group-2' }];
         const filter = quickFilter.build()!;
 
-        expect(filter).toHaveProperty('$not.registrations.$elemMatch.$and.0.groupId.$in');
+        expect(filter).toHaveProperty('$not.registrations.$elemMatch.groupId.$in');
 
         const read = readFilter(root, filter) as RelationUIFilter<string>;
         expect(read.builder).toBe(quickBuilder);
         expect(read.isInverted).toBe(true);
         expect(read.values).toEqual(quickFilter.values);
         expect(read.build()).toEqual(filter);
+    });
+
+    test('Leeftijdsgroep and Wachtlijst list the groups of the current period', () => {
+        const { builders } = setup();
+        for (const name of ['%wH', '%1IQ']) {
+            expect(findBuilder(builders, $t(name), RelationFilterBuilder).relationFetcher.filter).toHaveProperty('periodId', periodId);
+        }
     });
 
     test('a group filter outside a registration is not read as a quick filter', () => {
@@ -203,16 +232,58 @@ describe('quick filters for members of an organization', () => {
 describe('quick filters for members of an organization on the platform', () => {
     const platform = createPlatform();
 
-    test('use the groups of the organization in the current period of the platform', () => {
+    test('list the groups of the period of the organization, also when it differs from the platform period', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        const organization = Organization.create({ name: 'Scouts Gent' });
+        const organizationPeriodId = organization.period.period.id;
+        expect(organizationPeriodId).not.toBe(platform.period.id);
+
+        const { root, builders } = getFilterBuilders({ platform, organization, app: 'dashboard' });
+        expect(builders.slice(1, 6).map(b => b.name)).toEqual([$t('%wH'), $t('%1IQ'), $t('%1IR'), $t('%H2'), $t('%1Ny')]);
+
+        const quickBuilder = findBuilder(builders, $t('%wH'), RelationFilterBuilder);
+        expect(quickBuilder.relationFetcher.filter).toHaveProperty('periodId', organizationPeriodId);
+        expect(findBuilder(builders, $t('%1IQ'), RelationFilterBuilder).relationFetcher.filter).toHaveProperty('periodId', organizationPeriodId);
+
+        const quickFilter = quickBuilder.create();
+        quickFilter.values = [{ name: 'Kapoenen', value: 'group-1' }];
+        const filter = quickFilter.build()!;
+        expect(filter).toEqual({
+            registrations: {
+                $elemMatch: {
+                    groupId: { $: '$rel', name: 'Kapoenen', value: 'group-1', type: GroupType.Membership },
+                },
+            },
+        });
+        expect(readFilter(root, filter).builder).toBe(quickBuilder);
+    });
+
+    test('a Leeftijdsgroep saved with the platform period reads back as a current registration relation filter', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        const organization = Organization.create({ name: 'Scouts Gent' });
+        const { root, builders } = getFilterBuilders({ platform, organization, app: 'dashboard' });
+        const filter: StamhoofdFilter = {
+            registrations: {
+                $elemMatch: {
+                    $and: [
+                        { groupId: { $: '$rel', name: 'Kapoenen', value: 'group-1', type: GroupType.Membership } },
+                        { periodId: platform.period.id },
+                    ],
+                },
+            },
+        };
+
+        const read = readFilter(root, filter);
+        expect(read.builder).toBe(findBuilder(builders, $t('%c0'), GroupUIFilterBuilder));
+        expect(read.build()).toEqual(filter);
+    });
+
+    test('list the activities of the current period of the platform', () => {
         TestUtils.setEnvironment('userMode', 'platform');
         const organization = Organization.create({ name: 'Scouts Gent' });
         const { builders } = getFilterBuilders({ platform, organization, app: 'dashboard' });
-        expect(builders.slice(1, 6).map(b => b.name)).toEqual([$t('%wH'), $t('%1IQ'), $t('%1IR'), $t('%H2'), $t('%1Ny')]);
-
-        const quickFilter = findBuilder(builders, $t('%wH'), RelationFilterBuilder).create();
-        quickFilter.values = [{ name: 'Kapoenen', value: 'group-1' }];
-        // Same period as the current registration relation filter
-        expect(quickFilter.build()).toHaveProperty('registrations.$elemMatch.$and.1', { periodId: platform.period.id });
+        const eventFilter = findBuilder(builders, $t('%1IR'), RelationFilterBuilder).relationFetcher.filter;
+        expect(eventFilter).toEqual({ group: { $elemMatch: { periodId: platform.period.id } } });
     });
 
     test('hide responsibility for an organization admin without platform permissions', () => {

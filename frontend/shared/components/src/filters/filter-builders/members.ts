@@ -72,6 +72,15 @@ function currentRegistrationWrapper(periodId: string, filter: WrapperFilter): Wr
     };
 }
 
+/**
+ * Matches members with an active registration in any period that matches the filter at the marker.
+ */
+const registrationWrapper: WrapperFilter = {
+    registrations: {
+        $elemMatch: FilterWrapperMarker,
+    },
+};
+
 export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organization, $user, $platform, financialSupportSettings, auth, getRegistrationFilters, membershipFilters, groupsRelationFetcher, eventGroupsRelationFetcher }: { organization: Ref<Organization | null, Organization | null>; $platform: ReturnType<typeof usePlatform>; $user: ReturnType<typeof useUser>; financialSupportSettings: ReturnType<typeof useFinancialSupportSettings>; auth: ReturnType<typeof useAuth>; getRegistrationFilters: RegistrationFilterBuilderFactory; membershipFilters: ComputedRef<UIFilterBuilderGroup[]>; groupsRelationFetcher: ReturnType<typeof useGroupsRelationFetcher>; eventGroupsRelationFetcher: ReturnType<typeof useEventGroupsRelationFetcher> }): UIFilterBuilderGroup[] {
     const platform = $platform.value;
     const user = $user.value;
@@ -109,15 +118,20 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
 
     // Quick filters are read before the relation filters below, so a relation filter
     // that matches a quick filter exactly is shown as that quick filter.
+    // A group (age group, waiting list or activity) belongs to one period, so the quick filters
+    // on a group have no period condition.
     if (currentPeriodId) {
         if (organization.value) {
+            // The groups of the period the organization uses, which can differ from the platform period
+            const organizationPeriodId = organization.value.period.period.id;
+
             quickFilters.push(new RelationFilterBuilder({
                 name: $t('%wH'),
                 icon: 'group',
                 type: GroupType.Membership,
                 key: 'groupId',
-                wrapper: currentRegistrationWrapper(currentPeriodId, FilterWrapperMarker),
-                relationFetcher: groupsRelationFetcher({ periodId: currentPeriodId, type: GroupType.Membership }),
+                wrapper: registrationWrapper,
+                relationFetcher: groupsRelationFetcher({ periodId: organizationPeriodId, type: GroupType.Membership }),
             }));
 
             quickFilters.push(new RelationFilterBuilder({
@@ -125,10 +139,11 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
                 icon: 'hourglass',
                 type: GroupType.WaitingList,
                 key: 'groupId',
-                wrapper: currentRegistrationWrapper(currentPeriodId, FilterWrapperMarker),
-                relationFetcher: groupsRelationFetcher({ periodId: currentPeriodId, type: GroupType.WaitingList }),
+                wrapper: registrationWrapper,
+                relationFetcher: groupsRelationFetcher({ periodId: organizationPeriodId, type: GroupType.WaitingList }),
             }));
         } else if (isPlatform && platform.config.defaultAgeGroups.length > 0) {
+            // A default age group is used in every period, so this one keeps the period condition
             quickFilters.push(new MultipleChoiceFilterBuilder({
                 name: $t('%wI'),
                 icon: 'group',
@@ -150,7 +165,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
             icon: 'event',
             type: GroupType.EventRegistration,
             key: 'groupId',
-            wrapper: currentRegistrationWrapper(currentPeriodId, FilterWrapperMarker),
+            wrapper: registrationWrapper,
             relationFetcher: eventGroupsRelationFetcher({ periodId: currentPeriodId }),
         }));
     }
@@ -712,11 +727,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
                 icon: 'links',
                 description: $t('%8U'),
                 builderGroups: getRegistrationFilters().value,
-                wrapper: {
-                    registrations: {
-                        $elemMatch: FilterWrapperMarker,
-                    },
-                },
+                wrapper: registrationWrapper,
             }),
         );
 
