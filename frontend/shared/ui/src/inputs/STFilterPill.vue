@@ -190,7 +190,9 @@ const fullValue = computed(() => props.conditions ? conditionTokens.value.map(to
 
 <style lang="scss" scoped>
 @use '@stamhoofd/scss/base/variables' as *;
+@use '@stamhoofd/scss/base/text-styles';
 
+// The border, radius, background and shadow of an STDropdown, so the pill and the dropdown next to it look alike
 .st-filter-pill {
     --pill-height: 28px;
     --pill-padding: 8px;
@@ -200,10 +202,12 @@ const fullValue = computed(() => props.conditions ? conditionTokens.value.map(to
     box-sizing: border-box;
     max-width: 100%;
     height: var(--pill-height);
-    border: 1px solid $color-border;
-    border-radius: 6px;
+    border: $border-width solid $color-border-shade;
+    border-radius: $border-radius;
     overflow: hidden;
     background: $color-background;
+    background: var(--color-input-background, #{$color-background});
+    @extend %style-input-shadow;
     color: $color-dark;
     font-size: 14px;
     font-weight: 500;
@@ -213,7 +217,6 @@ const fullValue = computed(() => props.conditions ? conditionTokens.value.map(to
     &[data-size='small'] {
         --pill-height: 24px;
         --pill-padding: 7px;
-        border-radius: 5px;
         font-size: 13px;
         line-height: 16px;
     }
@@ -222,7 +225,6 @@ const fullValue = computed(() => props.conditions ? conditionTokens.value.map(to
         --pill-height: 40px;
         --pill-padding: 12px;
         --pill-icon-size: 16px;
-        border-radius: 8px;
         font-size: 15px;
         line-height: 20px;
     }
