@@ -1,27 +1,6 @@
-<template>
-    <FloatInput v-bind="props" v-model="model" :suffix="currency" :fraction-digits="4" :round-fraction-digits="2" />
-</template>
+<script lang="ts">
+/** @deprecated Import from `@stamhoofd/ui/inputs/STPriceInput.vue` instead. */
+import STPriceInput from '@stamhoofd/ui/inputs/STPriceInput.vue';
 
-<script lang="ts" setup generic="T extends number | null">
-import FloatInput from './FloatInput.vue';
-
-const props = withDefaults(defineProps<{
-    min?: number | null;
-    max?: number | null;
-    placeholder?: string;
-    currency?: string;
-    disabled?: boolean;
-    required?: boolean;
-}>(), {
-    min: null,
-    max: null,
-    placeholder: '',
-    currency: 'euro',
-    disabled: false,
-    required: true,
-});
-
-const model = defineModel<T>('modelValue', {
-    required: true,
-});
+export default STPriceInput;
 </script>

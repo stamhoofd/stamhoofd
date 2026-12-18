@@ -1,0 +1,62 @@
+<template>
+    <STNumberInput ref="input" v-bind="numberProps" v-model="model" :suffix="currency" :fraction-digits="4" :round-fraction-digits="2">
+        <template v-if="$slots.right" #right>
+            <slot name="right" />
+        </template>
+    </STNumberInput>
+</template>
+
+<script lang="ts" setup generic="T extends number | null">
+import { computed, useTemplateRef } from 'vue';
+import STNumberInput from './STNumberInput.vue';
+
+const props = withDefaults(defineProps<{
+    /** Smallest allowed price, in 1/10,000 euro (1 euro is 10000). */
+    min?: number | null;
+    /** Largest allowed price, in 1/10,000 euro (1 euro is 10000). */
+    max?: number | null;
+    placeholder?: string;
+    /** Text after the amount. */
+    currency?: string;
+    disabled?: boolean;
+    /** An empty field sets the model to `min` (or 0) instead of null. */
+    required?: boolean;
+    /** Accessible name. Omit when a surrounding label element already names the field. */
+    label?: string;
+    /** Shows the error border, e.g. when the parent rejects the value. Out of range or invalid text always shows it. */
+    invalid?: boolean;
+    /** Leaves arrow up and down to the parent instead of stepping 1 euro, e.g. in an `STMenu` that moves to its options. */
+    ignoreArrowKeys?: boolean;
+}>(), {
+    min: null,
+    max: null,
+    placeholder: '',
+    currency: 'euro',
+    disabled: false,
+    required: true,
+    label: undefined,
+    invalid: false,
+    ignoreArrowKeys: false,
+});
+
+defineSlots<{
+    /** Content at the right of the field, e.g. a button. */
+    right?(): any;
+}>();
+
+/** Price in 1/10,000 euro, like `Formatter.price`. */
+const model = defineModel<T>('modelValue', {
+    required: true,
+});
+
+const numberProps = computed(() => {
+    const { currency: _, ...rest } = props;
+    return rest;
+});
+
+const input = useTemplateRef('input');
+
+defineExpose({
+    focus: (options?: FocusOptions) => input.value?.focus(options),
+});
+</script>
