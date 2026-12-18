@@ -1,6 +1,7 @@
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
+import { isEqualFilter } from '@stamhoofd/structures';
 
 import { markRaw } from 'vue';
 
@@ -245,6 +246,20 @@ export class GroupUIFilterBuilder implements UIFilterBuilder<GroupUIFilter> {
         return false;
     }
 
+    /**
+     * Some filters build an $and or $or by themselves, such as a date filter on one day.
+     * Splitting it would turn it into two filters, so a builder that builds exactly this filter gets it as a whole.
+     */
+    private isReadAsOneFilter(filter: StamhoofdFilter): boolean {
+        return this.builders.some((builder) => {
+            if (builder instanceof GroupUIFilterBuilder) {
+                return false;
+            }
+            const decoded = builder.fromFilter(filter);
+            return decoded !== null && isEqualFilter(decoded.build(), filter);
+        });
+    }
+
     fromFilter(filter: StamhoofdFilter): UIFilter | null {
         const result = unwrapFilterForBuilder(this, filter);
         if (!result.match) {
@@ -254,12 +269,12 @@ export class GroupUIFilterBuilder implements UIFilterBuilder<GroupUIFilter> {
         }
 
         let mode = GroupUIFilterMode.And;
-        if (typeof filter === 'object' && filter !== null && ('$and' in filter) && !this.isAndWrapperOfBuilder(filter)) {
+        if (typeof filter === 'object' && filter !== null && ('$and' in filter) && !this.isAndWrapperOfBuilder(filter) && !this.isReadAsOneFilter(filter)) {
             filter = filter.$and;
             mode = GroupUIFilterMode.And;
         }
 
-        if (typeof filter === 'object' && filter !== null && ('$or' in filter)) {
+        if (typeof filter === 'object' && filter !== null && ('$or' in filter) && !this.isReadAsOneFilter(filter)) {
             filter = filter.$or;
             mode = GroupUIFilterMode.Or;
         }

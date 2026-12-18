@@ -1,7 +1,7 @@
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
-import { unwrapFilterByPath } from '@stamhoofd/structures';
+import { isEqualFilter, unwrapFilterByPath } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
 import type { StyledDescriptionChoice, UIFilterBuilder, UIFilterSheetHandlers, UIFilterUnwrapper, UIFilterWrapper } from './UIFilter';
@@ -182,6 +182,26 @@ export class DateFilterBuilder implements UIFilterBuilder<DateUIFilter> {
             return null;
         }
 
+        const day = this.readDay(unwrapped, '$and', '$gte', '$lte');
+
+        if (day) {
+            return new DateUIFilter({
+                builder: this,
+                value: day,
+                mode: UIDateFilterMode.Equals,
+            }, { isInverted });
+        }
+
+        const notDay = this.readDay(unwrapped, '$or', '$lt', '$gt');
+
+        if (notDay) {
+            return new DateUIFilter({
+                builder: this,
+                value: notDay,
+                mode: UIDateFilterMode.NotEquals,
+            }, { isInverted });
+        }
+
         const equals = unwrapFilterByPath(unwrapped, [this.key, '$eq']);
 
         if (equals instanceof Date || (equals === null && this.nullable)) {
@@ -223,6 +243,25 @@ export class DateFilterBuilder implements UIFilterBuilder<DateUIFilter> {
         }
 
         return null;
+    }
+
+    /**
+     * Reads the day that DateUIFilter.doBuild compares with for Equals and NotEquals:
+     * a start and end of the same day, combined with $and or $or.
+     */
+    private readDay(filter: StamhoofdFilter, combinator: '$and' | '$or', startOperator: '$gte' | '$lt', endOperator: '$lte' | '$gt'): Date | null {
+        const start = unwrapFilterByPath(filter, [combinator, 0, this.key, startOperator]);
+        if (!(start instanceof Date)) {
+            return null;
+        }
+
+        const day = {
+            [combinator]: [
+                { [this.key]: { [startOperator]: getBeginningOfDay(start) } },
+                { [this.key]: { [endOperator]: getEndOfDay(start) } },
+            ],
+        };
+        return isEqualFilter(filter, day) ? start : null;
     }
 
     create(options: { isInverted?: boolean } = {}): DateUIFilter {
