@@ -507,7 +507,8 @@ test.describe('Webshop order list @table-list-view', () => {
     });
 
     test.describe('iPhone', () => {
-        test.use({ ...devices['iPhone 13'] });
+        const { viewport, userAgent, isMobile, hasTouch } = devices['iPhone 13'];
+        test.use({ viewport, userAgent, isMobile, hasTouch });
 
         test('selects one order through long press and then selects all orders', async ({ page }) => {
             test.slow();
