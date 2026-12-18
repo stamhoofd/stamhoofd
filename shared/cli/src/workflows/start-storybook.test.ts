@@ -41,6 +41,33 @@ describe('runStorybook', () => {
         expect(startedPort()).toBe('6008');
     });
 
+    it('skips a port that is only taken on all interfaces', async () => {
+        vi.mocked(isPortAvailable).mockImplementation(
+            async (port, host) => port > 6006 || host !== '0.0.0.0',
+        );
+
+        await runStorybook(context);
+
+        expect(startedPort()).toBe('6007');
+    });
+
+    it('listens on localhost only by default', async () => {
+        vi.mocked(isPortAvailable).mockResolvedValue(true);
+
+        await runStorybook(context);
+
+        expect(startedArgs()).not.toContain('--host');
+    });
+
+    it('listens on all interfaces with the lan option', async () => {
+        vi.mocked(isPortAvailable).mockResolvedValue(true);
+
+        await runStorybook(context, { lan: true });
+
+        const args = startedArgs();
+        expect(args[args.indexOf('--host') + 1]).toBe('0.0.0.0');
+    });
+
     it('fails when Storybook exits with an error', async () => {
         vi.mocked(isPortAvailable).mockResolvedValue(true);
         vi.mocked(execResult).mockResolvedValueOnce(processResult({ code: 1 }));
@@ -63,8 +90,12 @@ describe('runStorybook', () => {
     });
 });
 
+function startedArgs(): string[] {
+    return vi.mocked(execResult).mock.calls[0][1];
+}
+
 function startedPort(): string {
-    const args = vi.mocked(execResult).mock.calls[0][1];
+    const args = startedArgs();
     return args[args.indexOf('--port') + 1];
 }
 

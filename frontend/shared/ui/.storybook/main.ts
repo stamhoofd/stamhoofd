@@ -15,6 +15,9 @@ const config: StorybookConfig = {
     addons: ['@storybook/addon-docs', '@storybook/addon-a11y'],
     core: {
         disableTelemetry: true,
+        // Keeps host validation on when Storybook listens on all interfaces (stam storybook --lan).
+        // Requests to the IP addresses of this machine stay allowed.
+        allowedHosts: ['localhost'],
     },
 };
 

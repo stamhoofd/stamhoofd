@@ -385,7 +385,7 @@ The CLI uses an always-on local sampler; remote export remains opt-in.
 | Development  | `pnpm stam dev backend`                | Start backend apps for the current instance.                               |
 | Development  | `pnpm stam dev frontend`               | Start frontend apps only.                                                  |
 | Development  | `pnpm stam dev instance`               | Start this workspace instance using shared services.                       |
-| Development  | `pnpm stam storybook`                  | Run the `@stamhoofd/ui` Storybook on the next free port from 6006.         |
+| Development  | `pnpm stam storybook`                  | Run the `@stamhoofd/ui` Storybook; `--lan` opens it to phones on the LAN.  |
 | Services     | `pnpm stam services up`                | Start shared Docker services.                                              |
 | Services     | `pnpm stam services status`            | Show shared service status.                                                |
 | Services     | `pnpm stam services logs`              | Tail shared service logs.                                                  |
