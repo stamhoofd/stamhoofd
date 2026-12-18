@@ -9,10 +9,11 @@ import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { GroupService } from '@stamhoofd/backend/services/GroupService';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { Member, Organization, User } from '@stamhoofd/models';
-import { GroupFactory, MemberFactory, OrganizationFactory, RegistrationFactory, UserFactory } from '@stamhoofd/models';
+import { EventFactory, GroupFactory, MemberFactory, OrganizationFactory, RegistrationFactory, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { Address, appToUri, MemberDetails, Permissions, PropertyFilter, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
+import { Address, appToUri, GroupType, MemberDetails, Permissions, PropertyFilter, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
+import { Formatter } from '@stamhoofd/utility';
 import { Country } from '@stamhoofd/types/Country';
 import { WorkerData } from '../helpers/index.js';
 
@@ -213,6 +214,48 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(sheet).toHaveCount(0);
         await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Welpen/]);
         await expect(count).toHaveText('1 van 4');
+    });
+
+    test('tells events with the same name apart by their date in the compact filter sheet', async ({ page }) => {
+        test.setTimeout(90_000);
+        await page.setViewportSize({ width: 1280, height: 900 });
+        const seeded = await seed();
+        const [janPeeters, pietPeeters, anPeeters] = seeded.members;
+        const day = 24 * 60 * 60 * 1000;
+        const weekends = [
+            { startDate: new Date(Date.now() + 10 * day), endDate: new Date(Date.now() + 12 * day), members: [janPeeters] },
+            { startDate: new Date(Date.now() + 40 * day), endDate: new Date(Date.now() + 42 * day), members: [pietPeeters, anPeeters] },
+        ];
+        for (const { startDate, endDate, members } of weekends) {
+            const group = await new GroupFactory({ organization: seeded.organization, type: GroupType.EventRegistration, name: new TranslatedString('Weekend') }).create();
+            await new EventFactory({ organization: seeded.organization, group, name: 'Weekend', startDate, endDate }).create();
+            for (const member of members) {
+                await new RegistrationFactory({ member, group }).create();
+            }
+            await GroupService.refreshOccupancy(group);
+            await group.save();
+        }
+        await openAllMembers(page, seeded);
+
+        const count = page.locator('.title-suffix');
+        await expect(count).toHaveText('4');
+
+        await page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }).click();
+        const sheet = page.locator('.positionable-sheet');
+        await sheet.getByRole('option', { name: 'Activiteit', exact: true }).click();
+        await expect(sheet.getByRole('heading', { name: 'Activiteit' })).toBeVisible();
+
+        // Each row shows the date of its event below the name, without Toepassen
+        const [first, second] = weekends.map(({ startDate, endDate }) => sheet.getByRole('option', { name: `Weekend ${Formatter.dateRange(startDate, endDate)}` }));
+        await expect(first.locator('.description')).toHaveText(Formatter.dateRange(weekends[0].startDate, weekends[0].endDate));
+        await expect(second.locator('.description')).toHaveText(Formatter.dateRange(weekends[1].startDate, weekends[1].endDate));
+        await expect(second.locator('.count')).toHaveText('2');
+        await expect(sheet.getByRole('button', { name: 'Toepassen' })).toHaveCount(0);
+
+        await second.click();
+        await expect(page.getByTestId('filter-pill')).toHaveText([/Activiteit\s*is\s*Weekend/]);
+        await expect(count).toHaveText('2 van 4');
+        await expect(first).toHaveAttribute('aria-checked', 'false');
     });
 
     test('searches the compact filter sheet, also inside relations, and edits a filter that already has a pill', async ({ page }) => {

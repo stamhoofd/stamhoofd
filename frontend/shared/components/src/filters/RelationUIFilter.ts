@@ -80,11 +80,11 @@ export class RelationUIFilter<T extends string | number | Date | null | boolean>
     }
 
     /**
-     * The compact editor has no place for a sub filter (such as the period of a group) or a description (such as the
-     * date of an event, to tell events with the same name apart), so those relations keep UIFilterEditor.
+     * The compact editor has no place for a sub filter (such as the period of a group), so those relations keep
+     * UIFilterEditor.
      */
     override getSheetComponent({ saveHandler }: UIFilterSheetHandlers): ComponentWithProperties | null {
-        if (this.relationFetcher.subFilter || this.relationFetcher.hasDescriptions) {
+        if (this.relationFetcher.subFilter) {
             return null;
         }
         return AsyncComponent(() => import('./RelationUIFilterSheetView.vue'), {
