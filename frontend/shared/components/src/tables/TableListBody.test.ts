@@ -1,0 +1,123 @@
+import { expect, test, vi } from 'vitest';
+import { render } from 'vitest-browser-vue';
+import { defineComponent, type DirectiveBinding, h, nextTick, reactive, ref } from 'vue';
+import { TableObjectFetcher } from './classes/TableObjectFetcher';
+import TableListBody from './TableListBody.vue';
+import { useTableSelection } from './useTableSelection';
+
+type Item = { id: string };
+
+async function mountList(loaded = 10000, mobile = false) {
+    const items = Array.from({ length: 10000 }, (_, i) => ({ id: String(i) }));
+    const fetcher = reactive(new TableObjectFetcher<Item>({
+        objectFetcher: { fetch: async () => ({ results: [] }), fetchCount: async () => items.length },
+    })) as unknown as TableObjectFetcher<Item>;
+    fetcher.objects = items.slice(0, loaded);
+    fetcher.totalFilteredCount = items.length;
+    const setVisible = vi.spyOn(fetcher, 'setVisible').mockImplementation(() => {});
+    const longPress = new WeakMap<HTMLElement, (event: TouchEvent) => void>();
+    const open = vi.fn();
+    const present = vi.fn();
+    const heights = reactive(new Map<string, number>());
+    render(defineComponent({
+        setup() {
+            const selection = useTableSelection({ tableObjectFetcher: fetcher, actions: [] }, ref(mobile), ref(true), open);
+            return () => h('main', { style: 'height: 400px; width: 500px; overflow: auto' }, [
+                h('header', { style: 'height: 50px' }),
+                h(TableListBody<Item>, { fetcher, selection, name: (row: Item) => row.id }, {
+                    default: ({ row }: { row: Item }) => h('div', { style: { height: (heights.get(row.id) ?? 74) + 'px' } }, row.id),
+                }),
+            ]);
+        },
+    }), {
+        global: {
+            provide: { reactive_navigation_present: present },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            directives: {
+                'long-press': {
+                    beforeMount(element: HTMLElement, binding: DirectiveBinding<(event: TouchEvent) => void>) {
+                        longPress.set(element, binding.value);
+                    },
+                },
+            },
+        },
+    });
+    const list = document.querySelector<HTMLElement>('[data-testid="table-list"]')!;
+    const viewport = list.parentElement!;
+    const rows = () => [...list.querySelectorAll<HTMLElement>('[data-testid="table-row"]')];
+    const find = (id: string) => rows().find(row => row.textContent === id);
+    const top = (id: string) => (find(id)?.getBoundingClientRect().top ?? NaN) - viewport.getBoundingClientRect().top;
+    await expect.poll(() => top('0')).toBe(50);
+    return { list, viewport, items, fetcher, setVisible, rows, find, top, heights, open, present, longPress };
+}
+
+test('reuses a bounded window and requests the destination when jumping to unloaded rows', async () => {
+    const { viewport, list, items, rows, setVisible, fetcher, find } = await mountList(20);
+    const initial = rows();
+    expect(initial.length).toBeLessThan(15);
+    viewport.scrollTop = 1050;
+    await expect.poll(() => find('10')).toBeDefined();
+    expect(rows().some(row => initial.includes(row))).toBe(true);
+    viewport.scrollTop = viewport.scrollHeight;
+    await expect.poll(() => setVisible.mock.calls.at(-1)?.[1]).toBe(9999);
+    expect(setVisible.mock.calls.at(-1)![0]).toBeGreaterThan(9985);
+    expect(list.getAttribute('aria-busy')).toBe('true');
+    expect(rows()).toHaveLength(0);
+    expect(list.querySelector('.st-table-row-skeleton')).not.toBeNull();
+    fetcher.objects = items;
+    await expect.poll(() => find('9999')?.getBoundingClientRect().bottom).toBe(viewport.getBoundingClientRect().bottom);
+    expect(list.getAttribute('aria-busy')).toBe('false');
+    expect(rows().length).toBeLessThan(15);
+});
+
+test('anchors by id across late measurements, resize, selection and a reload at a new index', async () => {
+    const { viewport, fetcher, items, heights, find, top } = await mountList();
+    viewport.scrollTop = 1070;
+    await expect.poll(() => top('10')).toBe(-20);
+    heights.set('9', 134);
+    await expect.poll(() => viewport.scrollTop).toBe(1130);
+    expect(top('10')).toBe(-20);
+    viewport.style.height = '320px';
+    viewport.style.width = '300px';
+    heights.set('9', 44);
+    heights.set('11', 114);
+    find('10')!.querySelector('input')!.click();
+    await expect.poll(() => top('12')).toBe(220);
+    expect(top('10')).toBe(-20);
+    expect(find('10')!.querySelector('input')!.checked).toBe(true);
+    fetcher.objects = [];
+    await nextTick();
+    fetcher.objects = [items.at(-1)!, ...items.slice(0, -1)];
+    await expect.poll(() => find('10')?.dataset.index).toBe('11');
+    await expect.poll(() => top('10')).toBe(-20);
+    expect(find('10')!.querySelector('input')!.checked).toBe(true);
+});
+
+test('selects the current mobile row on long press after recycling its element', async () => {
+    const { viewport, rows, find, longPress, open, present } = await mountList(10000, true);
+    const initial = rows();
+    viewport.scrollTop = 5050;
+    await expect.poll(() => find('50')).toBeDefined();
+    const row = rows().find(element => initial.includes(element))!;
+    expect(row.querySelector('input')).toBeNull();
+    longPress.get(row)!({ currentTarget: row } as unknown as TouchEvent);
+    await nextTick();
+    expect(row.querySelector('input')!.checked).toBe(true);
+    expect(open).not.toHaveBeenCalled();
+    expect(present).not.toHaveBeenCalled();
+});
+
+test('uses the original shift click to select a range across virtual windows', async () => {
+    const { viewport, find, open, present } = await mountList();
+    find('0')!.querySelector('input')!.click();
+    viewport.scrollTop = 2050;
+    await expect.poll(() => find('20')).toBeDefined();
+    const row = find('20')!;
+    row.querySelector('label')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
+    await nextTick();
+    expect(row.querySelector('input')!.checked).toBe(true);
+    row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    const menu = present.mock.calls.at(-1)![0].components[0].properties;
+    expect([...menu.selection.markedRows.keys()]).toEqual(Array.from({ length: 21 }, (_, i) => String(i)));
+    expect(open).not.toHaveBeenCalled();
+});

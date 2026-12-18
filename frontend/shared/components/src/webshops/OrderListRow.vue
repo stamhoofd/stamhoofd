@@ -47,7 +47,7 @@ const fields = computed(() => {
         } else if (id === 'status') {
             const style = orderStatusGroup.getStyle(order.status);
             tags.push({ id, icon: style.icon, variant: style.color, label });
-        } else if (label !== $t('%1FW') && label !== $t('%Rs') && label !== '-') {
+        } else if (column.getStyleFor(order) !== 'gray') {
             tags.push({ id, icon: column.icon ?? 'label', label: column.icon ? label : column.name + ': ' + label });
         }
     }
