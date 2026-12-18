@@ -1,8 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 import { getWorkerCount } from './src/setup/helpers/WorkerCount.js';
 
-/** Tests for phones, run in WebKit and Chromium only. */
-const phoneTests = /\.phone\.spec\.ts$/;
+/** Tests for phones, run in WebKit and Chromium only. Playwright runs the compiled .js files from dist. */
+const phoneTests = /\.phone\.spec\.[jt]s$/;
 
 /**
  * See https://playwright.dev/docs/test-configuration.
