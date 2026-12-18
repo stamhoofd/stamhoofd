@@ -80,7 +80,24 @@ export class OrderStatusHelper {
         }
     }
 
-    static getColor(status: OrderStatus): string {
+    static getIcon(status: OrderStatus) {
+        switch (status) {
+            case OrderStatus.Created:
+                return 'new';
+            case OrderStatus.Prepared:
+                return 'clock';
+            case OrderStatus.Collect:
+                return 'box';
+            case OrderStatus.Completed:
+                return 'success';
+            case OrderStatus.Canceled:
+                return 'canceled';
+            case OrderStatus.Deleted:
+                return undefined;
+        }
+    }
+
+    static getColor(status: OrderStatus): 'success' | 'secundary' | 'tertiary' | 'error' | 'info' {
         switch (status) {
             case OrderStatus.Completed:
                 return 'success';
