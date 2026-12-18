@@ -58,7 +58,6 @@ export class EmailPreviewService {
             await fillRecipientReplacements(virtualRecipient, {
                 organization,
                 from: email.getFromAddress(),
-                replyTo: null,
                 forPreview: true,
                 forceRefresh: !email.sentAt,
                 allowedLanguages,
@@ -213,7 +212,6 @@ export class EmailPreviewService {
             await fillRecipientReplacements(struct, {
                 organization,
                 from: email.getFromAddress(),
-                replyTo: null,
                 forPreview: actingUser !== undefined && actingUser.id !== user.id,
                 forceRefresh: true,
                 allowedLanguages: email.getLanguages(),
