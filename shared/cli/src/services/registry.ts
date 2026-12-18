@@ -26,15 +26,10 @@ export function sharedServiceDefinitions(
 }
 
 /**
- * The shared services a `stam dev` session stops when it started them. In the shared MySQL mode the
- * MySQL container keeps running, because tests in other worktrees use it.
+ * The shared services a `stam dev` session stops when it started them: all but MySQL. Tests and dev
+ * sessions of other worktrees can use the MySQL container in any mode (`--mysql shared` overrides
+ * the mode of this computer for one run), so only `stam services down` stops it.
  */
-export function sharedServicesStoppedWithDevSession(
-    target: MysqlTarget = resolveMysqlTarget(),
-): SharedServiceDefinition[] {
-    const services = sharedServiceDefinitions(target);
-    if (target.mode !== MysqlMode.Shared) {
-        return services;
-    }
-    return services.filter((service) => service.key !== mysqlService.key);
+export function sharedServicesStoppedWithDevSession(): SharedServiceDefinition[] {
+    return [corednsService, caddyService, maildevService, rustfsService];
 }

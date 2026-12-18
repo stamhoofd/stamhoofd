@@ -30,7 +30,8 @@ export type TuneLocalMysqlOptions = {
 /**
  * Give a local MySQL the settings of the MySQL containers (`mysqlServerOptions`). A Homebrew MySQL
  * gets them in a marked block in its option file, after which its binary logs are deleted and it is
- * restarted. For any other MySQL this prints the lines to add.
+ * restarted. For any other MySQL this prints the lines to add. The plan is always printed before
+ * anything changes, also with `yes`.
  */
 export async function tuneLocalMysql(
     connection: MysqlConnection,
@@ -72,38 +73,36 @@ export async function tuneLocalMysql(
         current = '';
     }
     const next = withStamhoofdMysqlOptions(current, lines);
-    const resetStatement = resetBinaryLogsStatement(state.version);
     const plan = [
         `write these settings to the [mysqld] section of ${homebrew.optionFile}, between "${optionFileBlockStart}" and "${optionFileBlockEnd}":`,
         ...lines.map((line) => `    ${line}`),
-        ...(state.logBin ? [`delete the existing binary logs (${resetStatement})`] : []),
+        ...(state.logBin ? [`delete the existing binary logs (${resetBinaryLogsStatement})`] : []),
         homebrew.service
             ? `restart MySQL with: brew services restart ${homebrew.formula}`
             : `restart MySQL yourself: brew services does not run ${homebrew.formula}`,
     ];
 
+    const willApply = !options.dryRun && (options.yes || options.interactive);
+    info([willApply ? 'This will:' : 'Would:', ...plan.map((line) => `  ${line}`)].join('\n'));
     if (options.dryRun) {
-        info(['Would:', ...plan.map((line) => `  ${line}`)].join('\n'));
         warning('Dry run: MySQL was not changed.');
         return;
     }
-    if (!options.yes) {
-        if (!options.interactive) {
-            info(
-                `Run ${command('stam setup mysql --yes')} to apply the Stamhoofd settings to ${homebrew.formula}.`,
-            );
-            return;
-        }
-        info(['This will:', ...plan.map((line) => `  ${line}`)].join('\n'));
-        if (
-            !(await confirm(
-                `Apply? The restart interrupts tests and dev servers that use this MySQL.`,
-                { default: true },
-            ))
-        ) {
-            warning('MySQL settings not changed.');
-            return;
-        }
+    if (!willApply) {
+        info(
+            `Run ${command('stam setup mysql --yes')} to apply the Stamhoofd settings to ${homebrew.formula}.`,
+        );
+        return;
+    }
+    if (
+        !options.yes &&
+        !(await confirm(
+            `Apply? The restart interrupts tests and dev servers that use this MySQL.`,
+            { default: true },
+        ))
+    ) {
+        warning('MySQL settings not changed.');
+        return;
     }
 
     await fs.writeFile(homebrew.optionFile, next);
@@ -112,7 +111,7 @@ export async function tuneLocalMysql(
     if (state.logBin) {
         // Still on until the restart, so this is the moment they can be deleted.
         try {
-            await runMysqlStatements(server, [`${resetStatement};`]);
+            await runMysqlStatements(server, [`${resetBinaryLogsStatement};`]);
             success('Deleted the binary logs.');
         } catch (error) {
             warning(
@@ -128,7 +127,7 @@ export async function tuneLocalMysql(
     await run('brew', ['services', 'restart', homebrew.formula], {
         verbosity: RunVerbosity.Command,
     });
-    const restarted = await waitForMysqlState(server);
+    const restarted = await waitForMysqlSettings(server);
     if (!restarted) {
         warning(
             `The ${where} did not answer after the restart. Check ${command(`brew services info ${homebrew.formula}`)}.`,
@@ -196,20 +195,8 @@ function removeStamhoofdBlock(lines: string[]): string[] {
     return [...lines.slice(0, start), ...lines.slice(end + 1)];
 }
 
-/**
- * MySQL 8.4 replaced `RESET MASTER` (and removed it); older servers and MariaDB only know that.
- */
-export function resetBinaryLogsStatement(version: string): string {
-    const match = /^(\d+)\.(\d+)/.exec(version);
-    const isMariaDb = version.toLowerCase().includes('mariadb');
-    if (match && !isMariaDb) {
-        const [major, minor] = [Number(match[1]), Number(match[2])];
-        if (major > 8 || (major === 8 && minor >= 4)) {
-            return 'RESET BINARY LOGS AND GTIDS';
-        }
-    }
-    return 'RESET MASTER';
-}
+/** Deletes the binary logs on MySQL 8.4. */
+export const resetBinaryLogsStatement = 'RESET BINARY LOGS AND GTIDS';
 
 /**
  * A server whose base directory is in the Homebrew prefix, such as
@@ -249,17 +236,32 @@ export async function detectHomebrewMysql(basedir: string): Promise<HomebrewMysq
     return { formula, optionFile: path.join(prefix, 'etc', 'my.cnf'), service };
 }
 
-/** The settings of the server once it answers again, or undefined after a minute. */
-async function waitForMysqlState(server: MysqlServer): Promise<MysqlServerState | undefined> {
-    for (let attempt = 0; attempt < 60; attempt++) {
+/**
+ * The settings of the server once they are the Stamhoofd ones. Right after `brew services restart`
+ * the old server can still answer, so this keeps reading until they match or the attempts run out,
+ * and then returns what the last attempt read: undefined when the server did not answer.
+ */
+export async function waitForMysqlSettings(
+    server: MysqlServer,
+    options: { attempts: number; intervalMs: number } = { attempts: 60, intervalMs: 1000 },
+): Promise<MysqlServerState | undefined> {
+    let state: MysqlServerState | undefined;
+    for (let attempt = 0; attempt < options.attempts; attempt++) {
+        if (attempt > 0) {
+            await new Promise((resolve) => setTimeout(resolve, options.intervalMs));
+        }
         try {
-            return await readMysqlServerState(server);
+            state = await readMysqlServerState(server);
         } catch {
             // Still restarting.
-            await new Promise((resolve) => setTimeout(resolve, 1000));
+            state = undefined;
+            continue;
+        }
+        if (mysqlSettingsProblems(state).length === 0) {
+            return state;
         }
     }
-    return undefined;
+    return state;
 }
 
 function printManualInstructions(lines: string[], state: MysqlServerState): void {
@@ -272,7 +274,7 @@ function printManualInstructions(lines: string[], state: MysqlServerState): void
             '',
             ...(state.logBin
                 ? [
-                      `Delete the existing binary logs while they are still on with: ${resetBinaryLogsStatement(state.version)};`,
+                      `Delete the existing binary logs while they are still on with: ${resetBinaryLogsStatement};`,
                   ]
                 : []),
             'Then restart MySQL (for example: sudo systemctl restart mysql).',

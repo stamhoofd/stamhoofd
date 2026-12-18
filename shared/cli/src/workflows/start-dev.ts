@@ -345,7 +345,7 @@ export async function runDev(
                 if (startedServices) {
                     await stopServices(context, sharedServicesStoppedWithDevSession());
                     output.log(
-                        `${successSymbol} Shared services stopped because this session started them`,
+                        `${successSymbol} Shared services stopped because this session started them; MySQL keeps running`,
                     );
                 }
                 if (manifestWritten) output.log(`${successSymbol} Development session stopped`);

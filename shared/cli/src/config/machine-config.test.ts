@@ -67,4 +67,25 @@ describe('machine config file', () => {
 
         expect((await fs.stat(file)).mode & 0o777).toBe(0o600);
     });
+
+    it('replaces the file instead of writing into the readable one', async () => {
+        await fs.mkdir(path.dirname(file), { recursive: true });
+        await fs.writeFile(file, '{}', { mode: 0o644 });
+        const before = await fs.stat(file);
+
+        await writeMachineConfig({ mysql: { password: 'secret' } }, file);
+
+        expect((await fs.stat(file)).ino).not.toBe(before.ino);
+        expect(await fs.readdir(path.dirname(file))).toEqual(['cli.json']);
+    });
+
+    it('removes its temporary file when the config cannot be replaced', async () => {
+        // A directory in the place of the file makes the rename fail.
+        await fs.mkdir(file, { recursive: true });
+
+        await expect(writeMachineConfig({ mysql: {} }, file)).rejects.toThrow();
+
+        expect(await fs.readdir(path.dirname(file))).toEqual(['cli.json']);
+        expect((await fs.stat(file)).isDirectory()).toBe(true);
+    });
 });

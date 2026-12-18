@@ -21,8 +21,9 @@ import type { MysqlTarget } from '../config/mysql-mode.js';
 import { mysqlServiceFor } from '../services/registry.js';
 import { startSharedServices } from '../services/shared-services.js';
 import { runMysqlStatements } from './mysql-client.js';
-import { mysqlSettingsWarning } from './mysql-settings.js';
+import { mysqlSettingsWarning, removeLeftoverBinaryLogs } from './mysql-settings.js';
 import { warning } from './ux.js';
+import * as docker from '../services/docker.js';
 
 vi.mock('./command-runner.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('./command-runner.js')>()),
@@ -36,7 +37,18 @@ vi.mock('./mysql-client.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('./mysql-client.js')>()),
     runMysqlStatements: vi.fn(),
 }));
-vi.mock('./mysql-settings.js', () => ({ mysqlSettingsWarning: vi.fn() }));
+vi.mock('./mysql-settings.js', () => ({
+    mysqlSettingsWarning: vi.fn(),
+    removeLeftoverBinaryLogs: vi.fn(),
+}));
+vi.mock('../services/docker.js', () => ({
+    containerIsRunning: vi.fn(),
+    createVolume: vi.fn(),
+    removeContainer: vi.fn(),
+    removeVolume: vi.fn(),
+    run: vi.fn(),
+    waitForMysql: vi.fn(),
+}));
 vi.mock('./ux.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('./ux.js')>()),
     warning: vi.fn(),
@@ -546,5 +558,50 @@ describe('test databases on a MySQL shared with other worktrees', () => {
 
         expect(run).not.toHaveBeenCalled();
         expect(startSharedServices).not.toHaveBeenCalled();
+    });
+});
+
+describe('the per-run test MySQL', () => {
+    const databasePackage = unitTestPackages.find((pkg) => pkg.name === 'database')!;
+
+    beforeEach(() => {
+        vi.resetAllMocks();
+        vi.mocked(docker.run).mockResolvedValue({
+            stdout: '127.0.0.1:55001\n',
+            stderr: '',
+            status: 0,
+        } as never);
+    });
+
+    it('deletes the binary logs an older container left in its volume', async () => {
+        vi.mocked(docker.containerIsRunning).mockResolvedValue(false);
+
+        await runUnitTests(context, {
+            packages: [databasePackage],
+            skipBuild: true,
+            mysql: { mode: MysqlMode.PerRun },
+        });
+
+        expect(removeLeftoverBinaryLogs).toHaveBeenCalledExactlyOnceWith('stamhoofd-test-mysql');
+        expect(vi.mocked(docker.waitForMysql).mock.invocationCallOrder[0]).toBeLessThan(
+            vi.mocked(removeLeftoverBinaryLogs).mock.invocationCallOrder[0],
+        );
+        expect(run).toHaveBeenCalledWith(
+            'pnpm',
+            expect.arrayContaining(['exec', 'vitest', 'run']),
+            expect.objectContaining({ env: expect.objectContaining({ DB_PORT: '55001' }) }),
+        );
+    });
+
+    it('does not look again in a container that was already running', async () => {
+        vi.mocked(docker.containerIsRunning).mockResolvedValue(true);
+
+        await runUnitTests(context, {
+            packages: [databasePackage],
+            skipBuild: true,
+            mysql: { mode: MysqlMode.PerRun },
+        });
+
+        expect(removeLeftoverBinaryLogs).not.toHaveBeenCalled();
     });
 });

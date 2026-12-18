@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MysqlMode } from '../config/mysql-mode.js';
-import { containerIsRunning } from '../services/docker.js';
+import { containerIsRunning, run } from '../services/docker.js';
 import { queryMysql } from './mysql-client.js';
 import type { MysqlServerState } from './mysql-settings.js';
 import {
@@ -9,6 +9,7 @@ import {
     mysqlSettingsProblems,
     mysqlSettingsWarning,
     parseMysqlSize,
+    removeLeftoverBinaryLogs,
 } from './mysql-settings.js';
 import { isPortListening } from './port-probe.js';
 
@@ -17,7 +18,7 @@ vi.mock('./mysql-client.js', async (importOriginal) => ({
     queryMysql: vi.fn(),
 }));
 vi.mock('./port-probe.js', () => ({ isPortListening: vi.fn() }));
-vi.mock('../services/docker.js', () => ({ containerIsRunning: vi.fn() }));
+vi.mock('../services/docker.js', () => ({ containerIsRunning: vi.fn(), run: vi.fn() }));
 
 const tuned: MysqlServerState = {
     version: '8.4.5',
@@ -173,5 +174,53 @@ describe('checks of the running server', () => {
             details: 'stamhoofd-mysql: innodb_flush_log_at_trx_commit is 1 instead of 2',
             manualFix: 'pnpm stam services restart',
         });
+    });
+});
+
+describe('removeLeftoverBinaryLogs', () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+    });
+
+    it('deletes the binary log files once binary logging is off', async () => {
+        serverReports(tuned);
+        vi.mocked(run).mockResolvedValue({
+            stdout: "removed '/var/lib/mysql/binlog.000001'\nremoved '/var/lib/mysql/binlog.index'\n",
+            stderr: '',
+            status: 0,
+        } as never);
+
+        await expect(removeLeftoverBinaryLogs('stamhoofd-mysql')).resolves.toBe(true);
+        expect(run).toHaveBeenCalledExactlyOnceWith(
+            [
+                'exec',
+                'stamhoofd-mysql',
+                'sh',
+                '-c',
+                'rm -fv /var/lib/mysql/binlog.[0-9]* /var/lib/mysql/binlog.index',
+            ],
+            expect.objectContaining({ capture: true, allowFailure: true }),
+        );
+    });
+
+    it('reports nothing deleted when there were no files', async () => {
+        serverReports(tuned);
+        vi.mocked(run).mockResolvedValue({ stdout: '', stderr: '', status: 0 } as never);
+
+        await expect(removeLeftoverBinaryLogs('stamhoofd-mysql')).resolves.toBe(false);
+    });
+
+    it('leaves the files of a server that still writes binary logs alone', async () => {
+        serverReports({ ...tuned, logBin: true });
+
+        await expect(removeLeftoverBinaryLogs('stamhoofd-mysql')).resolves.toBe(false);
+        expect(run).not.toHaveBeenCalled();
+    });
+
+    it('never throws when the server cannot be read', async () => {
+        vi.mocked(queryMysql).mockRejectedValue(new Error('no such container'));
+
+        await expect(removeLeftoverBinaryLogs('stamhoofd-mysql')).resolves.toBe(false);
+        expect(run).not.toHaveBeenCalled();
     });
 });

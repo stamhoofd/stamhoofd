@@ -726,7 +726,13 @@ settings: binary logging off, `innodb_flush_log_at_trx_commit=2`, and the buffer
 `STAMHOOFD_MYSQL_*` variables above. A
 container that is already running keeps the settings it was started with. `stam services status` and
 `stam setup` say so when `stamhoofd-mysql` still has binary logging on, a smaller buffer pool, or a
-disk sync per commit; `stam services restart` recreates it with the current settings.
+disk sync per commit; `stam services restart` recreates it with the current settings. After it
+creates a MySQL container, the CLI deletes the binary logs (`binlog.*`) that an older container left
+in its data volume.
+
+`stam dev` stops the shared services it started when it ends, except `stamhoofd-mysql`: tests of
+other worktrees can use it in any mode (`--mysql shared`). `stam services down` stops it. In the
+`shared` mode, `stam db backup` and `stam db restore` warn that they stop it for every worktree.
 
 In the `local` mode the CLI never starts or stops MySQL. `stam services up` and `stam dev` only check
 that it listens, and fail with instructions when it does not. Development connects with the
@@ -739,10 +745,10 @@ which keeps its data on that container.
 them between `# BEGIN stamhoofd` and `# END stamhoofd` lines at the end of the `[mysqld]` section of
 `$(brew --prefix)/etc/my.cnf` (replacing that block on a later run and leaving the rest of the file
 alone), deletes the existing binary logs (`RESET BINARY LOGS AND GTIDS`) and runs
-`brew services restart <formula>`. Pass `--yes` to skip the question and `--dry-run` to only print
-what it would do. For any other MySQL it prints the lines to add and leaves the file alone. `stam
-setup` lists the settings under **Optional**, and `stam test`, `stam test e2e` and `stam dev` print a
-warning while the local MySQL still has binary logging on or a smaller buffer pool.
+`brew services restart <formula>`. It prints this plan first; pass `--yes` to skip the question and
+`--dry-run` to only print it. For any other MySQL it prints the lines to add and leaves the file
+alone. `stam setup` lists the settings under **Optional**, and `stam test`, `stam test e2e` and
+`stam dev` print a warning while the local MySQL still has binary logging on or a smaller buffer pool.
 
 The CLI reaches a local MySQL through the `mysql2` driver, so the MySQL client tools are only needed
 by `stam db shell` (`mysql`) and `stam db copy` / `stam db move` (`mysql` and `mysqldump`). Homebrew

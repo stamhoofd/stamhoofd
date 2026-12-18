@@ -47,7 +47,7 @@ import {
     dropDatabaseStatement,
     runMysqlStatements,
 } from './mysql-client.js';
-import { mysqlSettingsWarning } from './mysql-settings.js';
+import { mysqlSettingsWarning, removeLeftoverBinaryLogs } from './mysql-settings.js';
 import { runValidation } from './validation.js';
 import { step, warning } from './ux.js';
 import { isPortListening } from './port-probe.js';
@@ -624,7 +624,8 @@ async function ensureTestMysql(
         await docker.removeVolume(volume, context.verbose);
     }
 
-    if (!(await docker.containerIsRunning(container))) {
+    const created = !(await docker.containerIsRunning(container));
+    if (created) {
         await docker.removeContainer(container, context.verbose);
         await docker.createVolume(volume, context.verbose);
         await docker.run(
@@ -652,6 +653,10 @@ async function ensureTestMysql(
     }
 
     await docker.waitForMysql(container);
+    if (created) {
+        // Volumes from before binary logging was turned off still hold its logs.
+        await removeLeftoverBinaryLogs(container);
+    }
     await runMysqlStatements(
         { kind: 'container', container },
         [createDatabaseStatement(unitTestDatabaseBaseNames.main)],

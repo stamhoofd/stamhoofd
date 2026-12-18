@@ -39,8 +39,7 @@ export type SetupMysqlOptions = {
  */
 export async function setupMysql(options: SetupMysqlOptions): Promise<void> {
     const file = machineConfigPath();
-    const config = readMachineConfig(file);
-    const mysqlConfig = readMysqlConfig(config, file);
+    const { config, mysqlConfig } = readConfigToFix(file);
     const configured = mysqlConfig.mode;
 
     if (options.onlyIfUnset && configured !== undefined) {
@@ -133,6 +132,25 @@ export async function setupMysql(options: SetupMysqlOptions): Promise<void> {
 
     if (local) {
         await tuneLocalMysql(local, { yes: false, dryRun: options.dryRun, interactive: true });
+    }
+}
+
+/**
+ * The machine config, with an invalid `mysql` section left out: this command is the way to fix it,
+ * so it continues as if no mode were set, and the choice replaces that section.
+ */
+function readConfigToFix(file: string): { config: MachineConfig; mysqlConfig: MysqlConfig } {
+    const config = readMachineConfig(file);
+    try {
+        return { config, mysqlConfig: readMysqlConfig(config, file) };
+    } catch (error) {
+        // The message names the file.
+        warning(
+            `${error instanceof Error ? error.message : String(error)} Ignoring its "mysql" section: what you choose now replaces it.`,
+        );
+        const rest = { ...config };
+        delete rest.mysql;
+        return { config: rest, mysqlConfig: {} };
     }
 }
 

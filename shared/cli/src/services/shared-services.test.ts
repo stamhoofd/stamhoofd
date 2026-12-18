@@ -260,17 +260,12 @@ describe('shared service Docker args', () => {
         ).toBeInstanceOf(LocalMysqlService);
     });
 
-    it('keeps the shared MySQL container running when a dev session stops in the shared mode', () => {
-        expect(
-            sharedServicesStoppedWithDevSession({ mode: MysqlMode.Shared }).map(
-                (service) => service.key,
-            ),
-        ).toEqual(['coredns', 'caddy', 'maildev', 'rustfs']);
-        expect(
-            sharedServicesStoppedWithDevSession({ mode: MysqlMode.PerRun }).map(
-                (service) => service.key,
-            ),
-        ).toEqual(['coredns', 'caddy', 'mysql', 'maildev', 'rustfs']);
+    it('never stops MySQL when a dev session stops', () => {
+        expect(sharedServicesStoppedWithDevSession().map((service) => service.key)).toEqual(
+            sharedServiceDefinitions({ mode: MysqlMode.PerRun })
+                .map((service) => service.key)
+                .filter((key) => key !== 'mysql'),
+        );
     });
 
     it('tails all shared service logs through concurrently', async () => {

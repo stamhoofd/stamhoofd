@@ -13,6 +13,7 @@ import {
     localhostPortMapping,
 } from '../../config/shared-service-config.js';
 import { withFileLock } from '../../runtime/file-lock.js';
+import { removeLeftoverBinaryLogs } from '../../runtime/mysql-settings.js';
 import { sharedDir } from '../../runtime/manifest-store.js';
 import * as docker from '../docker.js';
 import { SharedDockerService } from '../docker-service.js';
@@ -76,8 +77,13 @@ export class MysqlService extends SharedDockerService {
         await docker.createVolume(mysqlDataVolume, context.verbose);
     }
 
+    /**
+     * A container recreated without binary logging (see `mysqlServerOptions`) leaves the binary
+     * logs of its predecessor in the data volume: they are deleted here.
+     */
     async afterRun(context: CliContext): Promise<void> {
         await docker.waitForMysql(MysqlService.container, context.verbose);
+        await removeLeftoverBinaryLogs(MysqlService.container);
     }
 
     override alreadyRunningMessage(status: ServiceStatus): string {
