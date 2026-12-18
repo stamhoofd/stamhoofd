@@ -1,6 +1,6 @@
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
-import type { StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
+import type { StamhoofdFilter, StamhoofdNotFilter, WrapperFilter } from '@stamhoofd/structures';
 import { isEqualFilter } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
@@ -62,7 +62,7 @@ export class GroupUIFilter extends UIFilter<GroupUIFilterBuilder> {
         let flattened = this.builder.isRelation ? this.filters.slice() : this.filters.map(f => f?.flatten()).filter(f => !!f);
 
         flattened = flattened.flatMap((f) => {
-            if (f instanceof GroupUIFilter && f.mode === this.mode && !f.builder.isRelation) {
+            if (f instanceof GroupUIFilter && f.mode === this.mode && !f.isInverted && !f.builder.isRelation) {
                 return f.filters;
             }
             return f;
@@ -72,7 +72,8 @@ export class GroupUIFilter extends UIFilter<GroupUIFilterBuilder> {
             return null;
         }
 
-        if (flattened.length === 1 && !this.builder.isRelation) {
+        // A group “Niet” keeps its filter: without the group, the filter would lose its “niet”
+        if (flattened.length === 1 && !this.isInverted && !this.builder.isRelation) {
             return flattened[0];
         }
 
@@ -122,6 +123,10 @@ export class GroupUIFilter extends UIFilter<GroupUIFilterBuilder> {
         }
 
         flattened.push(...last);
+
+        if (this.isInverted && !this.builder.isRelation) {
+            flattened.unshift({ text: $t('Niet') + ': ', style: 'gray' });
+        }
 
         if (this.builder.wrapper) {
             const prefix: typeof flattened = [];
@@ -292,6 +297,26 @@ export class GroupUIFilterBuilder implements UIFilterBuilder<GroupUIFilter> {
         });
     }
 
+    /**
+     * Reads “niet X” that no filter reads by itself (such as a number filter, or several filters) as a filter group “Niet”
+     * with the filters of X. A filter that has an opposite operator, such as “is niet”, reads it before this.
+     */
+    private readInvertedGroup(filter: StamhoofdFilter): GroupUIFilter | null {
+        if (typeof filter !== 'object' || filter === null || Array.isArray(filter)) {
+            return null;
+        }
+        const keys = Object.keys(filter);
+        if (keys.length !== 1 || keys[0] !== '$not') {
+            return null;
+        }
+        const group = this.andOrGroupBuilder.fromFilter((filter as StamhoofdNotFilter).$not);
+        if (!(group instanceof GroupUIFilter) || group.filters.length === 0 || group.filters.every(f => f instanceof UnknownUIFilter)) {
+            return null;
+        }
+        group.isInverted = !group.isInverted;
+        return group;
+    }
+
     fromFilter(filter: StamhoofdFilter): UIFilter | null {
         const result = unwrapFilterForBuilder(this, filter);
         if (!result.match) {
@@ -327,6 +352,14 @@ export class GroupUIFilterBuilder implements UIFilterBuilder<GroupUIFilter> {
                 if (builder === this && f === filter) {
                     // would cause recursion
                     continue;
+                }
+
+                if (builder instanceof UnknownFilterBuilder) {
+                    const inverted = this.readInvertedGroup(f);
+                    if (inverted) {
+                        subfilters.push(inverted);
+                        break;
+                    }
                 }
                 const decoded = builder.fromFilter(f);
 

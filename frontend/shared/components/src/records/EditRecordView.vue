@@ -218,9 +218,12 @@
 
         <div v-if="hasFilters" class="container">
             <hr>
-            <h2>{{ $t('%iK') }}</h2>
+            <STTitle :level="2">
+                {{ $t('Wanneer vragen we dit?') }}
+            </STTitle>
+            <p>{{ propertyFilterTexts.intro }}</p>
 
-            <PropertyFilterInput v-model="filter" :allow-optional="false" :builder="filterBuilder" />
+            <PropertyFilterInput v-model="filter" :allow-optional="false" :builder="filterBuilder" :texts="propertyFilterTexts" />
         </div>
     </SaveView>
 </template>
@@ -252,9 +255,11 @@ import { FileType, PropertyFilter, RecordAnswerDecoder, RecordChoice, RecordSett
 
 import { computed } from 'vue';
 
+import { getPropertyFilterTexts } from '#filters/PropertyFilterTexts.ts';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import type { RecordEditorSettings } from './RecordEditorSettings';
 import { createDefaultRecordChoices, getRecordTypeGroups, isRecordTypeRequiredByDefault } from './recordTypes';
-import { RecordEditorType } from './RecordEditorSettings';
+import { getPropertyFilterAudience, RecordEditorType } from './RecordEditorSettings';
 
 import RecordChoiceRow from './components/RecordChoiceRow.vue';
 
@@ -279,6 +284,7 @@ const present = usePresent();
 const editorType = computed(() => props.settings.type);
 
 const filterBuilder = computed(() => props.settings.filterBuilder(props.rootCategories));
+const propertyFilterTexts = getPropertyFilterTexts('question', getPropertyFilterAudience(props.settings.type));
 
 const hasFilters = computed(() => {
     return filterBuilder.value instanceof GroupUIFilterBuilder && filterBuilder.value.builders.length > 0;

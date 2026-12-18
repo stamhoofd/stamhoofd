@@ -98,7 +98,7 @@ function summarizeValues(names: string[], separator: string) {
 }
 
 /**
- * A relation pill (“Heeft” · historische inschrijving · conditions) or a filter group without a name, with its filters as conditions.
+ * A relation pill (“Heeft” · historische inschrijving · conditions), a filter group “Niet”, or a filter group without a name, with its filters as conditions.
  */
 function getGroupPill(filter: GroupUIFilter): UIFilterPillData {
     const relation = filter.builder.isRelation;
@@ -106,7 +106,7 @@ function getGroupPill(filter: GroupUIFilter): UIFilterPillData {
         icon: filter.builder.icon,
         // The operator comes first, so the lowercase name of the relation reads as a sentence
         operator: relation ? getRelationOperator(filter) : undefined,
-        name: relation ? filter.builder.name : undefined,
+        name: relation ? filter.builder.name : (filter.isInverted ? $t('Niet') : undefined),
         conditions: filter.filters.map(getCondition),
         connector: filter.mode === GroupUIFilterMode.And ? $t('%M1') : $t('%GT'),
         visuals: [],
@@ -124,7 +124,7 @@ function getCondition(filter: UIFilter): FilterPillCondition {
     const pill = getUIFilterPill(filter);
     if (pill.conditions) {
         // A nested group or relation is too long to show inside the text of a pill
-        return { name: pill.name ? `${pill.operator} ${pill.name}` : '(…)' };
+        return { name: pill.name ? [pill.operator, pill.name].filter(Boolean).join(' ') : '(…)' };
     }
     return { name: pill.name ?? '', operator: pill.operator, value: pill.value };
 }
