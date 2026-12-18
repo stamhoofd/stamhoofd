@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CliContext } from '../../context/create-context.js';
+import { removeLeftoverBinaryLogs } from '../../runtime/mysql-settings.js';
 import * as docker from '../docker.js';
 import { MysqlService } from './mysql-service.js';
 
@@ -15,6 +16,7 @@ vi.mock('../docker.js', () => ({
     waitForMysql: vi.fn(),
     getContainerLogs: vi.fn(async () => ''),
 }));
+vi.mock('../../runtime/mysql-settings.js', () => ({ removeLeftoverBinaryLogs: vi.fn() }));
 
 describe('MysqlService.start', () => {
     let generatedDir: string;
@@ -44,6 +46,23 @@ describe('MysqlService.start', () => {
         expect(docker.waitForMysql).toHaveBeenCalledWith('stamhoofd-mysql', false);
         expect(docker.run).not.toHaveBeenCalled();
         expect(docker.removeContainer).not.toHaveBeenCalled();
+        expect(removeLeftoverBinaryLogs).not.toHaveBeenCalled();
+    });
+
+    it('deletes the binary logs an earlier container left once a new one answers', async () => {
+        let running = false;
+        vi.mocked(docker.containerIsRunning).mockImplementation(async () => running);
+        vi.mocked(docker.run).mockImplementation(async () => {
+            running = true;
+        });
+
+        await expect(service.start(context)).resolves.toEqual({
+            message: 'MySQL started on 127.0.0.1:3307',
+        });
+        expect(removeLeftoverBinaryLogs).toHaveBeenCalledExactlyOnceWith('stamhoofd-mysql');
+        expect(vi.mocked(docker.waitForMysql).mock.invocationCallOrder[0]).toBeLessThan(
+            vi.mocked(removeLeftoverBinaryLogs).mock.invocationCallOrder[0],
+        );
     });
 
     it('reuses the container another process started when its own start loses the race', async () => {

@@ -8,7 +8,7 @@ import { queryMysql } from '../runtime/mysql-client.js';
 import { mysqlSettingsWarning } from '../runtime/mysql-settings.js';
 import { isPortListening } from '../runtime/port-probe.js';
 import { input, password, select } from '../runtime/prompts.js';
-import { confirm, info } from '../runtime/ux.js';
+import { confirm, info, warning } from '../runtime/ux.js';
 import { containerIsRunning, removeContainer } from '../services/docker.js';
 import { setupMysql } from './setup-mysql.js';
 import { tuneLocalMysql } from './tune-local-mysql.js';
@@ -101,6 +101,33 @@ describe('setupMysql', () => {
             mysql: { mode: 'shared', port: 3310 },
             other: true,
         });
+    });
+
+    it('lets the user choose again when the mysql section is invalid', async () => {
+        await fs.mkdir(path.dirname(file), { recursive: true });
+        await fs.writeFile(
+            file,
+            JSON.stringify({ mysql: { mode: 'docker', port: 'x' }, other: true }),
+        );
+        vi.mocked(select).mockResolvedValue(MysqlMode.Shared);
+
+        await setupMysql({ yes: false, dryRun: false, onlyIfUnset: true });
+
+        expect(warning).toHaveBeenCalledWith(expect.stringContaining(`Invalid ${file}`));
+        expect(select).toHaveBeenCalledOnce();
+        expect(readMachineConfig(file)).toEqual({ mysql: { mode: 'shared' }, other: true });
+    });
+
+    it('reports an invalid mysql section with --yes instead of failing', async () => {
+        await fs.mkdir(path.dirname(file), { recursive: true });
+        await fs.writeFile(file, JSON.stringify({ mysql: 'shared' }));
+        vi.stubEnv('STAMHOOFD_MYSQL_MODE', undefined);
+
+        await setupMysql({ yes: true, dryRun: false });
+
+        expect(warning).toHaveBeenCalledWith(expect.stringContaining(`Invalid ${file}`));
+        expect(info).toHaveBeenCalledWith(expect.stringContaining('MySQL mode: per-run'));
+        expect(select).not.toHaveBeenCalled();
     });
 
     it('writes nothing in a dry run', async () => {

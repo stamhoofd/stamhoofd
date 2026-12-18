@@ -32,7 +32,7 @@ beforeEach(() => {
 function mockPodman(stdout = '') {
     vi.mocked(run).mockImplementation(async (_command, args) => {
         if (args[0] === '--version') {
-            return { stdout: 'podman version 5.0.0', stderr: '', status: 0 };
+            return { stdout: 'podman version 5.0.0', stderr: '', status: 0 } as never;
         }
         return { stdout, stderr: '', status: 0 } as never;
     });
@@ -211,11 +211,14 @@ describe('pipeCommands', () => {
 
 describe('missingHostToolError', () => {
     it('names a client tool that is not on the PATH', async () => {
-        vi.mocked(run).mockImplementation(async (_command, args) => ({
-            stdout: '',
-            stderr: '',
-            status: args[1].includes('mysqldump') ? 1 : 0,
-        }));
+        vi.mocked(run).mockImplementation(
+            async (_command, args) =>
+                ({
+                    stdout: '',
+                    stderr: '',
+                    status: args[1].includes('mysqldump') ? 1 : 0,
+                }) as never,
+        );
 
         const error = await missingHostToolError(['mysql', 'mysqldump']);
 
@@ -224,7 +227,11 @@ describe('missingHostToolError', () => {
     });
 
     it('returns nothing when every tool is there', async () => {
-        vi.mocked(run).mockResolvedValue({ stdout: '/usr/bin/mysql', stderr: '', status: 0 });
+        vi.mocked(run).mockResolvedValue({
+            stdout: '/usr/bin/mysql',
+            stderr: '',
+            status: 0,
+        } as never);
 
         await expect(missingHostToolError(['mysql'])).resolves.toBeUndefined();
     });

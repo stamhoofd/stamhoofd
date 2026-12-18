@@ -10,8 +10,8 @@ import { readMysqlServerState } from '../runtime/mysql-settings.js';
 import { confirm, info } from '../runtime/ux.js';
 import {
     detectHomebrewMysql,
-    resetBinaryLogsStatement,
     tuneLocalMysql,
+    waitForMysqlSettings,
     withStamhoofdMysqlOptions,
 } from './tune-local-mysql.js';
 
@@ -107,17 +107,6 @@ describe('withStamhoofdMysqlOptions', () => {
     });
 });
 
-describe('resetBinaryLogsStatement', () => {
-    it.each([
-        ['8.4.5', 'RESET BINARY LOGS AND GTIDS'],
-        ['9.1.0', 'RESET BINARY LOGS AND GTIDS'],
-        ['8.0.40', 'RESET MASTER'],
-        ['10.11.6-MariaDB', 'RESET MASTER'],
-    ])('uses the statement MySQL %s knows', (version, statement) => {
-        expect(resetBinaryLogsStatement(version)).toBe(statement);
-    });
-});
-
 describe('a Homebrew MySQL', () => {
     let prefix: string;
     let optionFile: string;
@@ -150,10 +139,10 @@ describe('a Homebrew MySQL', () => {
         ];
         vi.mocked(run).mockImplementation(async (command, args) => {
             if (command === 'brew' && args[0] === '--prefix') {
-                return { stdout: `${prefix}\n`, stderr: '', status: 0 };
+                return { stdout: `${prefix}\n`, stderr: '', status: 0 } as never;
             }
             if (command === 'brew' && args.join(' ') === 'services list --json') {
-                return { stdout: JSON.stringify(servicesList), stderr: '', status: 0 };
+                return { stdout: JSON.stringify(servicesList), stderr: '', status: 0 } as never;
             }
             return undefined as never;
         });
@@ -200,6 +189,28 @@ describe('a Homebrew MySQL', () => {
         expect(vi.mocked(runMysqlStatements).mock.invocationCallOrder[0]).toBeLessThan(
             vi.mocked(run).mock.invocationCallOrder.at(-1)!,
         );
+    });
+
+    it('prints the plan before it changes anything with --yes', async () => {
+        vi.mocked(readMysqlServerState)
+            .mockResolvedValueOnce(untuned())
+            .mockResolvedValueOnce(tuned());
+
+        await tuneLocalMysql(
+            { port: 3306, user: 'root', password: '' },
+            { yes: true, dryRun: false, interactive: false },
+        );
+
+        expect(confirm).not.toHaveBeenCalled();
+        const planCall = vi
+            .mocked(info)
+            .mock.calls.findIndex(([message]) => String(message).startsWith('This will:'));
+        expect(planCall).not.toBe(-1);
+        expect(vi.mocked(info).mock.calls[planCall][0]).toContain(optionFile);
+        expect(vi.mocked(info).mock.invocationCallOrder[planCall]).toBeLessThan(
+            vi.mocked(runMysqlStatements).mock.invocationCallOrder[0],
+        );
+        expect(await fs.readFile(optionFile, 'utf8')).toContain(mysqlOptionFileLines().join('\n'));
     });
 
     it('changes nothing in a dry run', async () => {
@@ -276,5 +287,56 @@ describe('a Homebrew MySQL', () => {
             expect.anything(),
         );
         expect(await fs.readFile(optionFile, 'utf8')).toBe('[mysqld]\nbind-address = 127.0.0.1\n');
+    });
+});
+
+describe('waitForMysqlSettings', () => {
+    const server = { kind: 'host' as const, port: 3306, user: 'root', password: '' };
+    const state = (tuned: boolean): MysqlServerState => ({
+        version: '8.4.5',
+        basedir: '/opt/homebrew/Cellar/mysql@8.4/8.4.5/',
+        logBin: !tuned,
+        bufferPoolSize: tuned ? 4 * 1024 ** 3 : 128 * 1024 ** 2,
+        flushLogAtTrxCommit: tuned ? 2 : 1,
+    });
+
+    beforeEach(() => {
+        vi.resetAllMocks();
+        vi.stubEnv('STAMHOOFD_MYSQL_INNODB_BUFFER_POOL_SIZE', undefined);
+    });
+
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
+
+    it('keeps reading while the old server still answers after the restart', async () => {
+        vi.mocked(readMysqlServerState)
+            .mockResolvedValueOnce(state(false))
+            .mockRejectedValueOnce(new Error('connect ECONNREFUSED'))
+            .mockResolvedValueOnce(state(true));
+
+        await expect(waitForMysqlSettings(server, { attempts: 5, intervalMs: 0 })).resolves.toEqual(
+            state(true),
+        );
+        expect(readMysqlServerState).toHaveBeenCalledTimes(3);
+    });
+
+    it('returns the last settings it read when they never match', async () => {
+        vi.mocked(readMysqlServerState).mockResolvedValue(state(false));
+
+        await expect(waitForMysqlSettings(server, { attempts: 3, intervalMs: 0 })).resolves.toEqual(
+            state(false),
+        );
+        expect(readMysqlServerState).toHaveBeenCalledTimes(3);
+    });
+
+    it('returns undefined when the last attempt got no answer', async () => {
+        vi.mocked(readMysqlServerState)
+            .mockResolvedValueOnce(state(false))
+            .mockRejectedValue(new Error('connect ECONNREFUSED'));
+
+        await expect(
+            waitForMysqlSettings(server, { attempts: 3, intervalMs: 0 }),
+        ).resolves.toBeUndefined();
     });
 });

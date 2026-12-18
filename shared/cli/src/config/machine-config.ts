@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import fsPromises from 'node:fs/promises';
 import os from 'node:os';
@@ -44,15 +45,30 @@ export function readMachineConfig(file: string = machineConfigPath()): MachineCo
     return parsed;
 }
 
-/** Only readable by the user: the file can hold the password of a local MySQL. */
+/**
+ * Only readable by the user: the file can hold the password of a local MySQL. The content goes to a
+ * new file that has that mode from the start, which then replaces the config in one step, so a
+ * reader never sees a half-written file.
+ */
 export async function writeMachineConfig(
     config: MachineConfig,
     file: string = machineConfigPath(),
 ): Promise<void> {
     await fsPromises.mkdir(path.dirname(file), { recursive: true });
-    await fsPromises.writeFile(file, `${JSON.stringify(config, null, 4)}\n`, { mode: 0o600 });
-    // The mode above only applies to a new file.
-    await fsPromises.chmod(file, 0o600);
+    const temporary = path.join(
+        path.dirname(file),
+        `.${path.basename(file)}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`,
+    );
+    try {
+        await fsPromises.writeFile(temporary, `${JSON.stringify(config, null, 4)}\n`, {
+            mode: 0o600,
+            flag: 'wx',
+        });
+        await fsPromises.rename(temporary, file);
+    } catch (error) {
+        await fsPromises.rm(temporary, { force: true });
+        throw error;
+    }
 }
 
 export function isObject(value: unknown): value is Record<string, unknown> {

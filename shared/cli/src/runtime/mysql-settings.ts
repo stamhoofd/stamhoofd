@@ -7,6 +7,7 @@ import {
 } from '../config/shared-service-config.js';
 import * as docker from '../services/docker.js';
 import type { MysqlServer } from './mysql-client.js';
+import { RunVerbosity } from './command-runner.js';
 import { developmentMysqlServer, queryMysql } from './mysql-client.js';
 import { isPortListening } from './port-probe.js';
 
@@ -35,6 +36,36 @@ export async function readMysqlServerState(server: MysqlServer): Promise<MysqlSe
         bufferPoolSize: Number(bufferPoolSize),
         flushLogAtTrxCommit: Number(flushLogAtTrxCommit),
     };
+}
+
+/** Where the mysql image keeps its data, and with it the binary logs (basename `binlog`). */
+const containerDataDir = '/var/lib/mysql';
+
+/**
+ * Delete the binary logs that a MySQL container left in its data volume while it still ran with
+ * binary logging on. Only once the server runs without it, so the files are unused. Returns whether
+ * files were deleted; never throws, so it cannot stop a container start.
+ */
+export async function removeLeftoverBinaryLogs(container: string): Promise<boolean> {
+    try {
+        const state = await readMysqlServerState({ kind: 'container', container });
+        if (state.logBin) {
+            return false;
+        }
+        const result = await docker.run(
+            [
+                'exec',
+                container,
+                'sh',
+                '-c',
+                `rm -fv ${containerDataDir}/binlog.[0-9]* ${containerDataDir}/binlog.index`,
+            ],
+            { capture: true, allowFailure: true, verbosity: RunVerbosity.Quiet },
+        );
+        return result.status === 0 && result.stdout.trim() !== '';
+    } catch {
+        return false;
+    }
 }
 
 /**
