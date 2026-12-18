@@ -193,15 +193,14 @@ test.describe('Webshops admin', () => {
         // Choosing Status opens the existing 'Status is Open' filter instead of adding a second one
         await page.locator('.positionable-sheet').getByRole('option', { name: 'Status', exact: true }).click();
 
-        // The status options appear – deselect 'Open' and select 'Gesloten'
-        await page.locator('label').filter({ hasText: /^Open$/ }).click();
-        await page.locator('label').filter({ hasText: /^Gesloten$/ }).click();
-
-        // Apply the updated filter
-        await page.getByRole('button', { name: 'Toepassen' }).click();
+        // The status options appear – deselect 'Open' and select 'Gesloten', which changes the filter right away
+        const sheet = page.locator('.positionable-sheet');
+        await sheet.getByRole('option', { name: /Open$/ }).click();
+        await sheet.getByRole('option', { name: /Gesloten$/ }).click();
 
         // Close the filter panel
         await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
 
         // The closed webshop should appear
         await table.getRow(closedName).waitFor({ timeout: 10000 });
