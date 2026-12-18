@@ -78,7 +78,39 @@ test('shows content of the left slot between the checkbox and the label', () => 
     });
 
     const children = [...screen.container.querySelector('.st-menu-item')!.children].map(child => child.className);
-    expect(children.slice(0, 3)).toEqual(['checkbox', 'value-image', 'label']);
+    expect(children.slice(0, 3)).toEqual(['checkbox', 'value-image', 'text']);
+});
+
+test('shows the description below the label and includes it in the name of the option', () => {
+    const screen = render(STMenuItem, { props: { label: 'Weekend', description: 'vr 14 – zo 16 maart', check: 'checkbox', count: 12, highlight: 'week' } });
+
+    const option = screen.getByRole('option', { name: 'Weekend vr 14 – zo 16 maart' }).element();
+    const label = option.querySelector('.label')!;
+    const description = option.querySelector('.description')!;
+    expect(description.textContent).toBe('vr 14 – zo 16 maart');
+    expect(description.getBoundingClientRect().top).toBeGreaterThanOrEqual(label.getBoundingClientRect().bottom);
+    // The highlight only marks the label
+    expect([...option.querySelectorAll('mark')].map(mark => mark.textContent)).toEqual(['Week']);
+    expect(option.querySelector('.count')?.textContent).toBe('12');
+});
+
+test('has no description element without a description', () => {
+    const screen = render(STMenuItem, { props: { label: 'Kapoenen' } });
+    expect(screen.container.querySelector('.description')).toBeNull();
+});
+
+test('cuts off a long description on one line', () => {
+    const description = 'ma 21 juli – do 31 juli 2025 · Scouts en Gidsen Sint-Jan Berchmans uit Antwerpen';
+    const screen = render({
+        components: { STMenuItem },
+        setup: () => ({ description }),
+        template: '<div style="width: 200px"><STMenuItem label="Groot kamp" :description="description" check="checkbox" :count="1280" /></div>',
+    });
+
+    const element = screen.container.querySelector('.description') as HTMLElement;
+    expect(element.scrollWidth).toBeGreaterThan(element.clientWidth);
+    expect(element.getBoundingClientRect().height).toBe(16);
+    expect(screen.container.querySelector('.count')!.getBoundingClientRect().right).toBeLessThanOrEqual(200);
 });
 
 test('is 30 px high', () => {

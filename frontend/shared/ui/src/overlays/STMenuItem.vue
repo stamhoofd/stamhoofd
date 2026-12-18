@@ -20,11 +20,14 @@
             <STIcon :name="icon" size="small" />
         </span>
         <slot name="left" />
-        <span class="label">
-            <template v-for="(part, index) of labelParts" :key="index">
-                <mark v-if="part.match">{{ part.text }}</mark>
-                <template v-else>{{ part.text }}</template>
-            </template>
+        <span class="text">
+            <span class="label">
+                <template v-for="(part, index) of labelParts" :key="index">
+                    <mark v-if="part.match">{{ part.text }}</mark>
+                    <template v-else>{{ part.text }}</template>
+                </template>
+            </span>
+            <span v-if="description" class="description">{{ description }}</span>
         </span>
         <span v-if="count !== undefined" class="count">{{ count }}</span>
         <STIcon v-if="check === 'checkmark' && checked" class="checkmark" name="success-line" size="small" variant="primary" />
@@ -42,6 +45,8 @@ import { useMenu } from './useMenu.ts';
 
 const props = defineProps<{
     label: string;
+    /** Smaller gray line below the label, e.g. the date of an event. Cut off when it is too long. */
+    description?: string;
     /** Marks every occurrence of this text in the label, e.g. the search query. */
     highlight?: string;
     /** Gray icon on the left, e.g. the icon of a filter. */
@@ -180,18 +185,34 @@ onBeforeUnmount(() => {
         color: $color-gray-4;
     }
 
-    > .label {
+    > .text {
+        display: flex;
         flex: 1 1 auto;
+        flex-direction: column;
         min-width: 0;
-        overflow: hidden;
-        line-height: 20px;
-        text-overflow: ellipsis;
-        white-space: nowrap;
 
-        > mark {
-            border-radius: 2px;
-            background: color-mix(in srgb, $color-warning 30%, transparent);
-            color: inherit;
+        > .label,
+        > .description {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        > .label {
+            line-height: 20px;
+
+            > mark {
+                border-radius: 2px;
+                background: color-mix(in srgb, $color-warning 30%, transparent);
+                color: inherit;
+            }
+        }
+
+        > .description {
+            color: $color-gray-text;
+            font-size: 12px;
+            font-weight: $font-weight-default;
+            line-height: 16px;
         }
     }
 

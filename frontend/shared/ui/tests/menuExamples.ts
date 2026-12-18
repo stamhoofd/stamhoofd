@@ -117,3 +117,11 @@ export const textOperators: ExampleOperator[] = [
     { id: 'empty', label: 'Is leeg', withoutValue: true },
     { id: 'not-empty', label: 'Is niet leeg', withoutValue: true },
 ];
+
+/** Events with a date as description: two have the same name. */
+export const events = [
+    { id: 'weekend-1', name: 'Weekend', description: 'vr 14 – zo 16 maart 2025' },
+    { id: 'weekend-2', name: 'Weekend', description: 'vr 9 – zo 11 mei 2025' },
+    { id: 'kamp', name: 'Groot kamp voor alle takken samen', description: 'ma 21 juli – do 31 juli 2025 · Scouts en Gidsen Sint-Jan Berchmans' },
+    { id: 'quiz', name: 'Quiz', description: 'za 22 november 2025' },
+];

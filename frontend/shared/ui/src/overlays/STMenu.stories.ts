@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import type { PropType } from 'vue';
 import { computed, defineComponent, markRaw, onMounted, ref } from 'vue';
 import type { ExampleFilter, ExampleOperator } from '../../tests/menuExamples.ts';
-import { ageGroups, dateOperators, menuSurface, numberOperators, orderStatuses, searchFilters, textOperators } from '../../tests/menuExamples.ts';
+import { ageGroups, dateOperators, events, menuSurface, numberOperators, orderStatuses, searchFilters, textOperators } from '../../tests/menuExamples.ts';
 import STIcon from '../typography/STIcon.vue';
 import STThumbnail from '../typography/STThumbnail.vue';
 import STMenu from './STMenu.vue';
@@ -254,6 +254,29 @@ export const ChoicesWithIcons: Story = {
                         <STIcon :name="status.icon" :variant="status.variant" size="small" />
                     </template>
                 </STMenuItem>
+            </STMenu>`,
+    }),
+};
+
+export const ChoicesWithDescriptions: Story = {
+    name: 'Choices with a description',
+    render: () => ({
+        components: { STMenu, STMenuSearch, STMenuItem },
+        setup: () => ({ events, checked: ref(new Set(['weekend-2'])) }),
+        template: `
+            <STMenu title="Activiteit" icon="event">
+                <template #prefix>
+                    <STMenuSearch />
+                </template>
+                <STMenuItem
+                    v-for="event of events"
+                    :key="event.id"
+                    :label="event.name"
+                    :description="event.description"
+                    check="checkbox"
+                    :checked="checked.has(event.id)"
+                    @click="checked.has(event.id) ? checked.delete(event.id) : checked.add(event.id)"
+                />
             </STMenu>`,
     }),
 };

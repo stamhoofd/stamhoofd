@@ -22,6 +22,7 @@ const meta = {
                     '',
                     '- `icon`: het grijze icoon van bv. een filter. Een waarde met een eigen icoon of afbeelding gaat in `#left` (een [STThumbnail](/docs/typography-stthumbnail--docs) of een gekleurde [STIcon](/docs/typography-sticon--docs)).',
                     '- `check="checkbox"`: meerdere keuzes. `check="checkmark"`: één keuze, met een vinkje rechts.',
+                    '- `description`: een kleinere grijze regel onder de tekst, bv. de datum van een activiteit. Te lange tekst wordt afgekapt.',
                     '- `highlight` markeert de zoekopdracht in de tekst.',
                     '- De grijze selectie volgt de muis en het toetsenbord; STMenu beheert ze.',
                 ].join('\n'),
@@ -68,6 +69,33 @@ export const LongLabel: Story = {
     args: { label: 'Heeft een inschrijving waarvoor het werkjaar het huidige werkjaar is', icon: 'links', count: 1280, arrow: true },
 };
 
+export const WithDescription: Story = {
+    args: { label: 'Weekend', description: 'vr 14 – zo 16 maart 2025', check: 'checkbox', checked: true },
+};
+
+export const DescriptionWithImageAndCount: Story = {
+    render: args => ({
+        components: { STMenuItem, STThumbnail },
+        setup: () => ({ args, kapoenen }),
+        template: `
+            <STMenuItem v-bind="args">
+                <template #left>
+                    <STThumbnail :src="kapoenen" />
+                </template>
+            </STMenuItem>`,
+    }),
+    args: { label: 'Kapoenen', description: '6 tot 8 jaar', check: 'checkbox', checked: false, count: 24 },
+};
+
+export const LongDescription: Story = {
+    args: {
+        label: 'Groot kamp voor alle takken samen in de Ardennen',
+        description: 'ma 21 juli – do 31 juli 2025 · Scouts en Gidsen Sint-Jan Berchmans',
+        check: 'checkbox',
+        count: 1280,
+    },
+};
+
 export const States: Story = {
     name: 'All rows together',
     render: () => ({
@@ -81,6 +109,7 @@ export const States: Story = {
                 </template>
             </STMenuItem>
             <STMenuItem label="Welpen" check="checkbox" :count="31" />
+            <STMenuItem label="Weekend" description="vr 14 – zo 16 maart 2025" check="checkbox" checked />
             <STMenuItem label="Groter dan" check="checkmark" checked />
             <STMenuItem label="Kleiner dan" check="checkmark" />
             <STMenuItem label="Wachtlijst" icon="hourglass" arrow disabled />`,
