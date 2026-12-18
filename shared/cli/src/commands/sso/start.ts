@@ -36,8 +36,8 @@ export default class SsoStart extends BaseCommand {
             this.error('Expected an HTTPS /openid/callback URL copied from the SSO settings view.');
         }
         this.log(buildSsoConfigOutput(buildDomains(context), args.redirectUri));
-        if (!(await allRunning(context, sharedServiceDefinitions))) {
-            await startServices(context, sharedServiceDefinitions);
+        if (!(await allRunning(context, sharedServiceDefinitions()))) {
+            await startServices(context, sharedServiceDefinitions());
         }
         await CaddyService.reload(context);
         await ssoService.start(context, {

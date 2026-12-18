@@ -15,6 +15,25 @@ describe('e2e shard selection', () => {
         await expect(Parser.parse(['--verbose', '--quiet'], TestE2e)).rejects.toThrow();
     });
 
+    it('accepts a known --mysql mode', async () => {
+        expect((await Parser.parse(['--mysql', 'shared'], TestE2e)).flags.mysql).toBe('shared');
+    });
+
+    it('rejects an unknown --mysql mode', async () => {
+        await expect(Parser.parse(['--mysql', 'docker'], TestE2e)).rejects.toThrow();
+    });
+
+    it('runs against the MySQL chosen with --mysql', async () => {
+        const command = createCommand(undefined, 'shared');
+
+        await command.run();
+
+        expect(testE2e).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ mysql: { mode: 'shared' } }),
+        );
+    });
+
     it.each([undefined, '1/1', '1/4', '4/4'])(
         'forwards shard %s and the worker count',
         async (shard) => {
@@ -49,9 +68,9 @@ describe('e2e shard selection', () => {
     });
 });
 
-function createCommand(shard: string | undefined): TestE2e {
+function createCommand(shard: string | undefined, mysql?: string): TestE2e {
     const command = new TestE2e([], {} as any);
-    (command as any).parse = vi.fn(async () => ({ flags: { shard, workers: 2 } }));
+    (command as any).parse = vi.fn(async () => ({ flags: { shard, workers: 2, mysql } }));
     (command as any).parseWithContext = vi.fn(async () => ({ context: { rootDir: '/repo' } }));
     return command;
 }

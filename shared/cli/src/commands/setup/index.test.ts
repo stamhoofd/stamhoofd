@@ -14,6 +14,7 @@ import {
     printNodeVersionStatus,
     setupNodeVersion,
 } from '../../workflows/setup-node.js';
+import { setupMysql } from '../../workflows/setup-mysql.js';
 import { setupPackageManager } from '../../workflows/setup-package-manager.js';
 import { setupShellShortcut } from '../../workflows/setup-shell.js';
 import { setupVcs } from '../../workflows/setup-vcs.js';
@@ -37,6 +38,10 @@ vi.mock('../../workflows/setup-node.js', () => ({
     checkNodeVersion: vi.fn(),
     printNodeVersionStatus: vi.fn(),
     setupNodeVersion: vi.fn(),
+}));
+
+vi.mock('../../workflows/setup-mysql.js', () => ({
+    setupMysql: vi.fn(),
 }));
 
 vi.mock('../../workflows/setup-package-manager.js', () => ({
@@ -66,11 +71,14 @@ describe('Setup command', () => {
 
         await command.run();
 
-        expect(runSetup).toHaveBeenCalledWith({
-            context: 'setup',
-            rootDir: '/repo',
-            verbose: false,
-        });
+        expect(runSetup).toHaveBeenCalledWith(
+            {
+                context: 'setup',
+                rootDir: '/repo',
+                verbose: false,
+            },
+            { yes: false, dryRun: false },
+        );
         expect(setupDns).not.toHaveBeenCalled();
         expect(setupCert).not.toHaveBeenCalled();
     });
@@ -141,6 +149,19 @@ describe('Setup command', () => {
             { context: 'setup', rootDir: '/repo', verbose: false },
             { yes: true, dryRun: true },
         );
+        expect(runSetup).not.toHaveBeenCalled();
+    });
+
+    it('chooses the MySQL mode without creating development context', async () => {
+        const command = createCommand({
+            args: { action: SetupAction.Mysql },
+            flags: { yes: true, 'dry-run': true, verbose: false },
+        });
+
+        await command.run();
+
+        expect(setupMysql).toHaveBeenCalledWith({ yes: true, dryRun: true });
+        expect((command as any).createContext).not.toHaveBeenCalled();
         expect(runSetup).not.toHaveBeenCalled();
     });
 

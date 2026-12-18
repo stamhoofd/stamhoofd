@@ -45,6 +45,9 @@ import { checkNodeVersion, setupNodeVersion } from './setup-node.js';
 import { checkPackageManager, setupPackageManager } from './setup-package-manager.js';
 import { checkVcs, setupVcs } from './setup-vcs.js';
 import { checkShellShortcut } from './setup-shell.js';
+import { setupMysql } from './setup-mysql.js';
+import { resolveMysqlTarget } from '../config/mysql-mode.js';
+import { checkMysqlSettings } from '../runtime/mysql-settings.js';
 import { getOptionalDevopsSetupChecks } from '../runtime/devops-plugin.js';
 import { checkTrustNpm } from '../runtime/release-trust.js';
 
@@ -61,6 +64,7 @@ export type SetupReport = {
     dns: CheckResult;
     cert: CheckResult;
     shell: CheckResult;
+    mysql: CheckResult;
     devops?: { label: string; result: CheckResult }[];
 };
 
@@ -201,6 +205,22 @@ function setupCheckDefinitions(context: CliContext): {
                 return optionalManualCheck({ ...result, manualFix: 'pnpm stam setup shortcut' });
             },
         },
+        {
+            key: 'mysql',
+            label: 'MySQL settings',
+            optional: true,
+            check: async () => {
+                try {
+                    return optionalManualCheck(await checkMysqlSettings(resolveMysqlTarget()));
+                } catch (error) {
+                    return optionalManualCheck({
+                        ok: false,
+                        details: error instanceof Error ? error.message : String(error),
+                        manualFix: 'pnpm stam setup mysql',
+                    });
+                }
+            },
+        },
     ];
 }
 
@@ -292,6 +312,7 @@ export function printSetupReport(report: SetupReport): void {
         [`DNS .${process.env.STAMHOOFD_DOMAIN ?? defaultDomain}`, report.dns],
         ['Caddy local CA', report.cert],
         ['Binary shortcut', report.shell],
+        ['MySQL settings', report.mysql],
     ];
     const optional = checks.filter(([, result]) => result.optional);
     table(
@@ -309,7 +330,17 @@ export function printSetupReport(report: SetupReport): void {
     );
 }
 
-export async function runSetup(context: CliContext): Promise<void> {
+export async function runSetup(
+    context: CliContext,
+    options: { yes?: boolean; dryRun?: boolean } = {},
+): Promise<void> {
+    // Asked once: the MySQL mode decides whether the shared services include a MySQL container.
+    await setupMysql({
+        yes: options.yes ?? false,
+        dryRun: options.dryRun ?? false,
+        onlyIfUnset: true,
+    });
+
     const attemptedFixes = new Set<SetupAutomaticFixKey>();
     while (true) {
         const report = await checkSetupWithTable(context, { live: true });
@@ -388,6 +419,7 @@ function setupChecks(report: SetupReport): CheckResult[] {
         report.dns,
         report.cert,
         report.shell,
+        report.mysql,
     ];
 }
 

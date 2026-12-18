@@ -377,6 +377,7 @@ The CLI uses an always-on local sampler; remote export remains opt-in.
 | Setup        | `pnpm stam setup node`                 | Install the Node.js version from `.nvmrc` using fnm or nvm.                |
 | Setup        | `pnpm stam setup pnpm`                 | Repair the pinned pnpm runtime through Corepack.                           |
 | Setup        | `pnpm stam setup vcs`                  | Validate and repair Git and existing JJ repositories.                      |
+| Setup        | `pnpm stam setup mysql`                | Choose where MySQL runs on this computer (see MySQL mode).                 |
 | Setup        | `pnpm stam setup dns`                  | Configure local `.stamhoofd` DNS.                                          |
 | Setup        | `pnpm stam setup privileged-ports`     | Configure Linux privileged port redirects with iptables.                   |
 | Setup        | `pnpm stam setup caddy`                | Install Caddy with Homebrew on macOS.                                      |
@@ -597,11 +598,11 @@ Useful environment variables:
 - `STAMHOOFD_PORT_OFFSET` overrides the deterministic port offset.
 - `STAMHOOFD_DOMAIN` overrides the shared local domain, defaulting to `stamhoofd`.
 - `MYSQL_PORT` overrides the local MySQL host port, defaulting to `3307`.
-- `STAMHOOFD_E2E_MYSQL_PORT` runs the e2e tests against a MySQL that is already running on `127.0.0.1` instead of starting a container for them (see Tests).
-- `STAMHOOFD_E2E_MYSQL_USER` and `STAMHOOFD_E2E_MYSQL_PASSWORD` override the credentials of that MySQL, defaulting to `root` / `root`.
-- `STAMHOOFD_MYSQL_INNODB_BUFFER_POOL_SIZE` tunes the MySQL container InnoDB buffer pool size (e.g. `512M`, `1G`), defaulting to `4G`.
-- `STAMHOOFD_MYSQL_INNODB_BUFFER_POOL_INSTANCES` tunes the MySQL container InnoDB buffer pool instances defaulting to `4`.
-- `STAMHOOFD_MYSQL_SORT_BUFFER_SIZE` tunes the MySQL container sort buffer size (e.g. `8M`), defaulting to `2M`.
+- `STAMHOOFD_MYSQL_MODE` (`per-run`, `shared` or `local`) overrides the MySQL mode of this computer (see MySQL mode).
+- `STAMHOOFD_LOCAL_MYSQL_PORT`, `STAMHOOFD_LOCAL_MYSQL_USER` and `STAMHOOFD_LOCAL_MYSQL_PASSWORD` override the connection to the MySQL of the `local` mode, defaulting to `3306` and `root` / `root`.
+- `STAMHOOFD_MYSQL_INNODB_BUFFER_POOL_SIZE` tunes the InnoDB buffer pool size (e.g. `512M`, `1G`) of the MySQL containers and of a local MySQL configured by `stam setup mysql`, defaulting to `4G`.
+- `STAMHOOFD_MYSQL_INNODB_BUFFER_POOL_INSTANCES` tunes the InnoDB buffer pool instances of the same servers, defaulting to `4`.
+- `STAMHOOFD_MYSQL_SORT_BUFFER_SIZE` tunes the sort buffer size (e.g. `8M`) of the same servers, defaulting to `2M`.
 - `METABASE_PORT` overrides the local Metabase host port, defaulting to `3030`.
 - `METABASE_ADMIN_EMAIL` and `METABASE_ADMIN_PASSWORD` override the Metabase admin account the CLI signs in with, for an instance that was set up by hand (see Local Metabase).
 - `PUBLIC_IP`: Publish DNS records to your computers public IP address, and make Caddy listen on 0.0.0.0 instead of localhost. Useful for testing on local devices. E.g. `PUBLIC_IP=192.168.1.7 stam services restart` `PUBLIC_IP=192.168.1.7 stam dev all` See Testing On A Phone Or Another Device for the device-side setup.
@@ -688,6 +689,65 @@ Stop them with:
 ```bash
 pnpm stam services down
 ```
+
+#### MySQL mode
+
+Where MySQL runs is a setting per computer, shared by every worktree. It decides which MySQL
+development, unit tests and e2e tests use:
+
+| Mode      | MySQL                                                                                                                                                  |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `per-run` | Default, and what CI uses. Development uses `stamhoofd-mysql`; every test run starts a container of its own per worktree and test kind (unit and e2e). |
+| `shared`  | Development and the tests of every worktree use `stamhoofd-mysql`. Worktrees are isolated by database name instead of by container.                    |
+| `local`   | A MySQL you run on this machine, for example `brew install mysql@8.4 && brew services start mysql@8.4`. No MySQL container at all.                     |
+
+Every test container has its own 4 GB InnoDB buffer pool, so `per-run` uses a lot of memory when
+several worktrees run tests at the same time. `shared` is the recommended mode on macOS.
+
+`stam setup` asks for the mode once, when none is set. Change it later with:
+
+```bash
+pnpm stam setup mysql
+```
+
+The choice is stored in `~/.config/stamhoofd/cli.json` (or below `XDG_CONFIG_HOME`), outside the
+repository, so it survives `pnpm clear`. Only you can read the file (mode `600`), as it can hold the
+password of a local MySQL:
+
+```json
+{ "mysql": { "mode": "local", "port": 3306, "user": "root", "password": "root" } }
+```
+
+`STAMHOOFD_MYSQL_MODE` overrides the file, and `--mysql <mode>` on `stam test`, `stam test e2e` and
+`stam test all` overrides both for one run.
+
+Every MySQL container (`stamhoofd-mysql` and the test containers) starts with the same server
+settings: binary logging off, `innodb_flush_log_at_trx_commit=2`, and the buffer sizes of the
+`STAMHOOFD_MYSQL_*` variables above. A
+container that is already running keeps the settings it was started with. `stam services status` and
+`stam setup` say so when `stamhoofd-mysql` still has binary logging on, a smaller buffer pool, or a
+disk sync per commit; `stam services restart` recreates it with the current settings.
+
+In the `local` mode the CLI never starts or stops MySQL. `stam services up` and `stam dev` only check
+that it listens, and fail with instructions when it does not. Development connects with the
+configured port and credentials. `stam db backup` and `stam db restore` copy the data volume of the
+MySQL container and do not work in this mode, and neither does Metabase (`stam platform-report`),
+which keeps its data on that container.
+
+`stam setup mysql` gives a local MySQL the same settings as the containers. For a Homebrew MySQL
+(recognised by its base directory, such as `/opt/homebrew/Cellar/mysql@8.4/…`) it asks, then writes
+them between `# BEGIN stamhoofd` and `# END stamhoofd` lines at the end of the `[mysqld]` section of
+`$(brew --prefix)/etc/my.cnf` (replacing that block on a later run and leaving the rest of the file
+alone), deletes the existing binary logs (`RESET BINARY LOGS AND GTIDS`) and runs
+`brew services restart <formula>`. Pass `--yes` to skip the question and `--dry-run` to only print
+what it would do. For any other MySQL it prints the lines to add and leaves the file alone. `stam
+setup` lists the settings under **Optional**, and `stam test`, `stam test e2e` and `stam dev` print a
+warning while the local MySQL still has binary logging on or a smaller buffer pool.
+
+The CLI reaches a local MySQL through the `mysql2` driver, so the MySQL client tools are only needed
+by `stam db shell` (`mysql`) and `stam db copy` / `stam db move` (`mysql` and `mysqldump`). Homebrew
+installs `mysql@8.4` keg-only: for those commands, add `$(brew --prefix mysql@8.4)/bin` to your
+`PATH`. The password goes to them through `MYSQL_PWD`, not on the command line.
 
 ### Local SSO
 
@@ -824,9 +884,12 @@ Networking uses `pnpm stam test common-networking`; `networking` selects the fro
 The integrated libraries are standalone, published packages under `packages/common`,
 `packages/node`, and `packages/browser`.
 
-`pnpm stam test` runs `build:shared` first and only starts a MySQL container when a selected package needs one. That container runs off a data volume that persists between runs (so the data dir + migrations are reused, mapped `DB_PORT`), and it is shut down after the run. Both the container and volume are namespaced per worktree so runs don't collide:
+`pnpm stam test` runs `build:shared` first and only prepares MySQL when a selected package needs one. Which MySQL depends on the [MySQL mode](#mysql-mode):
 
-CLI-managed test MySQL disables binary logging and uses `innodb_flush_log_at_trx_commit=2` to avoid syncing every fixture write to disk. Transactions, redo recovery, constraints, and collations are unchanged, but a host failure can lose recent test writes. Test data is rebuildable; use `--clear` if necessary. Shared development MySQL and servers selected with `--local-db` keep their own durability settings.
+- `per-run`: a MySQL container that runs off a data volume that persists between runs (so the data dir + migrations are reused, mapped `DB_PORT`), and is shut down after the run. Both the container and volume are namespaced per worktree so runs don't collide.
+- `shared` and `local`: the shared container or your local MySQL, which keep running afterwards. Each worktree uses its own databases: `stamhoofd-tests` and `statistics-tests` in the primary worktree, `stamhoofd-tests-<instance>` and `statistics-tests-<instance>` in the others. `stam test` passes them to the tests as `STAMHOOFD_TEST_DB_DATABASE` and `STAMHOOFD_TEST_STATISTICS_DB_DATABASE` (plus `STAMHOOFD_TEST_DB_USER` / `STAMHOOFD_TEST_DB_PASS` for a local MySQL); without them the tests keep the defaults of `shared/test-utils`.
+
+Every CLI-managed MySQL container, including the shared development container `stamhoofd-mysql`, disables binary logging and uses `innodb_flush_log_at_trx_commit=2` to avoid syncing every write to disk. Transactions, redo recovery, constraints, and collations are unchanged, but a host failure can lose recent writes, also in the development database: use `stam db backup` for data you want to keep. Test data is rebuildable; use `--clear` if necessary. A local MySQL keeps its own settings until `stam setup mysql` applies these (see [MySQL mode](#mysql-mode)).
 
 ```bash
 pnpm stam test unit                                 # every unit package (excludes Playwright)
@@ -839,7 +902,8 @@ pnpm stam test structures -t 'partial test name'     # package + test-name filte
 pnpm stam test api --skip-build                      # skip the automatic build:shared step
 pnpm stam test api --shard 1/2                        # one API shard, on a separate machine/worktree
 pnpm stam test api --json-report /reports/api.json    # keep console output and write per-file timings
-pnpm stam test api --clear                           # reset the test database (drop its volume) before running
+pnpm stam test api --clear                           # reset the test databases before running
+pnpm stam test api --mysql shared                    # use the shared stamhoofd-mysql container for this run
 pnpm stam test components ImageComponent             # frontend browser tests (vitest browser mode)
 pnpm stam test platform                              # browser/native platform metadata
 pnpm stam test session                               # session infrastructure
@@ -876,7 +940,7 @@ pnpm stam test e2e --grep @tag                       # only tests matching a nam
 pnpm stam test e2e --grep @tag --skip-build          # skip build:shared + API/frontend rebuild (only test files changed)
 ```
 
-Like the unit runs, the e2e command keeps its data volume between runs (so migrated worker databases are reused) and shuts the container down afterward. Reset that persistent e2e database with:
+Like the unit runs, the e2e command keeps its databases between runs (so migrated worker databases are reused). In the `per-run` mode it keeps a data volume and shuts the container down afterward. Reset the persistent e2e databases with:
 
 ```bash
 pnpm stam test e2e --clear
@@ -889,19 +953,9 @@ Database names and successful migration messages are hidden by default, locally 
 
 Use `--shard <index>/<total>` to run one part of the suite on a separate machine, for example `pnpm stam test e2e --shard 1/4 --workers 2`. Shard indices start at 1. Locally, prefer a single run with `--workers 4` or another explicit worker count; multiple shards in the same checkout share report paths and other run resources. The local default remains half the available logical CPUs, with a minimum of one worker.
 
-#### Running e2e tests without a MySQL container
+In the `shared` and `local` modes, `--clear` drops the databases of this worktree instead of a data volume (the e2e worker databases are dropped by the Playwright global setup).
 
-A MySQL that is already running on this machine can serve the e2e tests instead, which skips both the e2e MySQL container and the shared `stamhoofd-mysql` container (the e2e tests never use the development database):
-
-```bash
-pnpm stam test e2e --local-db                          # MySQL on 127.0.0.1:3306
-STAMHOOFD_E2E_MYSQL_PORT=3307 pnpm stam test e2e       # the shared stamhoofd-mysql container
-STAMHOOFD_E2E_MYSQL_PORT=3306 STAMHOOFD_E2E_MYSQL_USER=tests STAMHOOFD_E2E_MYSQL_PASSWORD=secret pnpm stam test e2e
-```
-
-Set `STAMHOOFD_E2E_MYSQL_PORT` in your shell profile to make this the default, and pass `--no-local-db` for a single run that should use a container after all. The server has to be reachable already: the CLI never starts or stops it, and `--clear` drops the worker databases of the run instead of a data volume.
-
-The worker databases are named `stamhoofd-playwright[-<instance>]-<slot>`, after the slot a worker runs on. Since a run reserves a block of slots no other run on this machine uses, several runs can share one MySQL server without sharing a database. Unit tests still always use a container: they all use the same `stamhoofd-tests` database.
+The worker databases are named `stamhoofd-playwright[-<instance>]-<slot>`, after the slot a worker runs on. Since a run reserves a block of slots no other run on this machine uses, several runs can share one MySQL server without sharing a database.
 
 `stam check all` runs format, lint, and typecheck in order, even if an earlier check fails. It exits nonzero if any check fails. To run the unit and E2E tests after the static checks pass:
 
@@ -1104,6 +1158,10 @@ If that does not tell you enough, use the first matching case below.
   Check whether `STAMHOOFD_PORT_OFFSET` is forcing the same offset in multiple clones. Otherwise rerun the command and let automatic port allocation pick another bucket.
 - Local database state is broken:
   Use `pnpm stam clean db` for the selected instance or `pnpm stam clean all` if generated state is broadly stale.
+- Docker runs out of memory while several worktrees run tests:
+  Switch to the `shared` or `local` MySQL mode with `pnpm stam setup mysql` (see MySQL mode).
+- `stam` reports that no MySQL is listening in the `local` MySQL mode:
+  Start it (`brew services start mysql@8.4`), or switch mode with `pnpm stam setup mysql`.
 - Shared services state is broken:
   Use `pnpm stam services restart`, or `pnpm stam clean services` if volumes or generated service files need to be cleared manually.
 - SSO redirect or Keycloak issues appear locally:

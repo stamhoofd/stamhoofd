@@ -5,6 +5,7 @@ import {
     createBackup,
     defaultBackupName,
     isValidBackupName,
+    requireMysqlContainer,
 } from '../../../runtime/db-backup-helpers.js';
 import { confirm, warning } from '../../../runtime/ux.js';
 
@@ -23,6 +24,7 @@ export default class DbBackup extends BaseCommand {
 
     async run(): Promise<void> {
         const { flags, context } = await this.parseWithContext(DbBackup);
+        requireMysqlContainer('stam db backup');
         const name = flags.name ?? defaultBackupName();
 
         if (!isValidBackupName(name)) {

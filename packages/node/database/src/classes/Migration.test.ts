@@ -3,8 +3,9 @@ import { Database, DatabaseInstance } from './Database.js';
 import { Migration } from './Migration.js';
 
 describe('Migration.runAll', () => {
-    // A second database, like a service that has access to more than one.
-    const databaseName = 'simple-database-tests-migrations';
+    // A second database, like a service that has access to more than one. Named after the test
+    // database, so worktrees that share a MySQL server do not share it.
+    const databaseName = `${process.env.DB_DATABASE}-migrations`;
     const folder = path.join(import.meta.dirname, '../../tests/scoped-migrations');
     const migrationFile = '1773930130-scoped-test-table.sql';
     let other: DatabaseInstance;

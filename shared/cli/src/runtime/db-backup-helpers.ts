@@ -4,6 +4,7 @@ import path from 'node:path';
 import { input, select } from './prompts.js';
 import type { CliContext } from '../context/create-context.js';
 import { mysqlDataVolume, mysqlImage } from '../config/shared-service-config.js';
+import { MysqlMode, mysqlModeVariable, resolveMysqlTarget } from '../config/mysql-mode.js';
 import { mysqlService } from '../services/definitions/mysql-service.js';
 import * as docker from '../services/docker.js';
 import { step } from './ux.js';
@@ -108,6 +109,18 @@ export async function resolveBackupOption(options: {
     });
 }
 
+/**
+ * Backups copy the data volume of the MySQL container. A local MySQL has none, so it gets its own
+ * backup tools instead. Checked by the backup commands before they ask anything.
+ */
+export function requireMysqlContainer(command: string): void {
+    if (resolveMysqlTarget().mode === MysqlMode.Local) {
+        throw new Error(
+            `\`${command}\` copies the data volume of the MySQL container, and this computer uses the local MySQL mode. Back up your local MySQL with its own tools (such as mysqldump), or switch to a MySQL container with \`stam setup mysql\` (or ${mysqlModeVariable}=shared).`,
+        );
+    }
+}
+
 export async function createBackup(context: CliContext, name: string): Promise<void> {
     await docker.requireDocker();
     const dir = backupPath(context, name);
@@ -126,9 +139,7 @@ export async function createBackup(context: CliContext, name: string): Promise<v
         );
     } finally {
         if (status.running) {
-            await step(`Starting ${mysqlService.name}`, () =>
-                mysqlService.start(context, undefined),
-            );
+            await step(`Starting ${mysqlService.name}`, () => mysqlService.start(context));
         }
     }
 }
@@ -145,7 +156,7 @@ export async function restoreBackup(context: CliContext, name: string): Promise<
     await step(`Restoring MySQL data from "${name}"`, () =>
         docker.copyDirectoryToVolume(dir, mysqlDataVolume, mysqlImage, context.verbose),
     );
-    await step(`Starting ${mysqlService.name}`, () => mysqlService.start(context, undefined));
+    await step(`Starting ${mysqlService.name}`, () => mysqlService.start(context));
 }
 
 export async function renameBackup(context: CliContext, from: string, to: string): Promise<void> {

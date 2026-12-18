@@ -2,6 +2,7 @@ import {
     checkbox as checkboxPrompt,
     confirm as confirmPrompt,
     input as inputPrompt,
+    password as passwordPrompt,
     select as selectPrompt,
 } from '@inquirer/prompts';
 import { getCliTelemetry, withCliPrompt } from './telemetry-context.js';
@@ -29,6 +30,15 @@ export function confirm(...args: Parameters<typeof confirmPrompt>): Promise<bool
 export function input(...args: Parameters<typeof inputPrompt>): Promise<string> {
     return withCliPrompt(() =>
         inputPrompt(args[0], { ...args[1], signal: args[1]?.signal ?? getCliTelemetry()?.signal }),
+    );
+}
+
+export function password(...args: Parameters<typeof passwordPrompt>): Promise<string> {
+    return withCliPrompt(() =>
+        passwordPrompt(args[0], {
+            ...args[1],
+            signal: args[1]?.signal ?? getCliTelemetry()?.signal,
+        }),
     );
 }
 
