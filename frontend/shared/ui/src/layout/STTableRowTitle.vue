@@ -1,17 +1,11 @@
 <template>
-    <div class="st-list-item-summary">
-        <div class="heading">
-            <div class="title" :title="suffix ? `${title} ${suffix}` : title">
-                <strong>{{ title }}</strong>
-                <span v-if="suffix" class="suffix">{{ suffix }}</span>
-            </div>
-            <slot name="right" />
-            <strong v-if="value" class="value">{{ value }}</strong>
+    <div class="st-table-row-title">
+        <div class="title" :title="suffix ? `${title} ${suffix}` : title">
+            <strong>{{ title }}</strong>
+            <span v-if="suffix" class="suffix">{{ suffix }}</span>
         </div>
-        <slot />
-        <div v-if="$slots.footer" class="footer">
-            <slot name="footer" />
-        </div>
+        <slot name="right" />
+        <strong v-if="value" class="value">{{ value }}</strong>
     </div>
 </template>
 
@@ -27,25 +21,14 @@ defineProps<{
 defineSlots<{
     /** Optional context before the value. */
     right?: () => unknown;
-    /** Stacked detail lines below the heading. */
-    default?: () => unknown;
-    /** Wrapping metadata, typically STTag components. */
-    footer?: () => unknown;
 }>();
 </script>
 
 <style scoped lang="scss">
 @use '@stamhoofd/scss/base/variables' as *;
 
-.st-list-item-summary {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 5px;
+.st-table-row-title {
     min-width: 0;
-    text-align: left;
-}
-
-.heading {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -77,11 +60,5 @@ defineSlots<{
 .value {
     text-align: right;
     overflow-wrap: anywhere;
-}
-
-.footer {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
 }
 </style>

@@ -100,11 +100,11 @@ and is no extra tab stop.
 
 ### Group headers
 
-Import `STGroupHeader` from `@stamhoofd/ui/layout/STGroupHeader.vue`. Replace a custom heading button,
+Import `STTableGroupHeader` from `@stamhoofd/ui/layout/STTableGroupHeader.vue`. Replace a custom heading button,
 arrow and count with one header. Keep the list inset and spacing in the parent.
 
 ```vue
-<STGroupHeader
+<STTableGroupHeader
     v-model:expanded="open"
     label="Afhalen"
     icon="box"
@@ -194,20 +194,38 @@ After:
 </template>
 ```
 
-### List item content
+### Table rows
 
-`STListItem` is the row. It provides spacing, a divider, optional side slots and interaction.
-Place `STListItemSummary` in its default slot to arrange the title, suffix, value, details and tags.
-Use `STListItemDetail` for one secondary text block, with or without a summary.
+Use `STTableRow` for one record in a table’s list view. It owns the vertical spacing.
+A row action and a checkbox are independent. Use `STCheckboxListItem` for a setting
+where clicking the text should toggle the checkbox.
 
-- [STListItemDetail](http://localhost:6006/?path=/docs/typography-stlistitemdetail--docs) replaces a small decorative icon
-  followed by loose secondary text. Pass translated text as `label` and the optional glyph as `icon`.
-  It wraps the text internally and preserves line breaks. Use `variant="warning"` to accent the icon only.
-- [STListItemSummary](http://localhost:6006/?path=/docs/layout-stlistitemsummary--docs) replaces a custom heading and
-  right-aligned value inside a list item. Move secondary title text to `suffix`, context before the value
-  to `#right`, detail lines to the default slot and wrapping tags to `#footer`. Keep selection and actions
-  on the parent. Import the components from `@stamhoofd/ui/layout/STListItemSummary.vue` and
-  `@stamhoofd/ui/typography/STListItemDetail.vue`.
+```vue
+<STTableRow
+    v-model:selected="selected"
+    :label="openLabel"
+    :selection-label="selectLabel"
+    @click="openOrder"
+>
+    <STTableRowTitle :title="customer" :suffix="number" :value="total">
+        <template #right>
+            <STSecondaryText v-if="warning" icon="warning" variant="warning" :label="warning" />
+        </template>
+    </STTableRowTitle>
+    <STSecondaryText :label="articles" />
+    <STTableRowFooter v-if="time">
+        <STTag icon="date-time" :label="time" />
+    </STTableRowFooter>
+</STTableRow>
+```
+
+- `STTableRowTitle` keeps the suffix next to the title and the value on the right.
+- `STSecondaryText` preserves line breaks and supports a decorative icon. It also works in filters.
+- `STTableRowFooter` wraps tags. Omit it when there are no tags.
+- For automatic conversion only, use `<STTableRow><STTableRowAutoColumns :columns="values" /></STTableRow>`.
+  Supply formatted visible columns in display order. The first is the title, the rest stack below it.
+- `STTableRowSkeleton` replaces a whole row while loading. Put `aria-busy` on the collection.
+
 - [Bestelrij](http://localhost:6006/?path=/story/layout-bestelrij--alle-gegevens) demonstrates the composition.
   Toggle **gegevens** in Controls or open **Compact** or **Alleen naam**. The examples use preformatted fictional strings.
   When migrating, keep field selection, formatting and item counts in the caller. Omit empty slots.
@@ -216,15 +234,15 @@ Use `STListItemDetail` for one secondary text block, with or without a summary.
 
 - `actions/STFilterButton.vue` accepts a translated `label` and an `icon`. Omit both for Filter. For other actions, describe the active dot with a translated `activeDescription`.
 - `inputs/STDropdown.vue` uses `label` as its accessible name. The story also shows this label above the control.
-- `overlays/STSheet.vue` uses `v-model:open`, `title`, `closeLabel` and an optional trigger element as `anchor`. Use it for anchored settings with a full-height phone alternative. Use STBottomSheet for shorter, draggable surfaces.
+- `overlays/STSheet.vue` uses `v-model:open`, `title`, `closeLabel` and an optional trigger element as `anchor`. Use `variant="menu"` on desktop when `STMenu` supplies the heading and dismissal action. On phones, display the same menu inside `STBottomSheet`.
 - In **Overlays/Weergave**, open Weergave beside Filter. Choose Status, change the order, switch between Kolommen and Lijst and compare the independent selections. Smartphone uses the phone viewport.
 
-### List selection and context actions
+### Table selection and context actions
 
-Use [STSelectableListItem](http://localhost:6006/?path=/story/layout-stselectablelistitem--selected)
+Use [STTableRow](http://localhost:6006/?path=/story/layout-sttablerow--selected)
 for a list with separate selection and row actions. Place adjacent rows directly next to each other
-inside the same inset as STGroupHeader. Pass non-interactive content through the default slot.
-Bind `v-model:selected`, handle `range` in the parent and pass `contextual` until the menu closes.
+inside the same inset as STTableGroupHeader. Pass non-interactive content through the default slot.
+Set `label` for the action and `selectionLabel` for the checkbox. Bind `v-model:selected`, handle `range` in the parent and pass `contextual` until the menu closes.
 The row emits the original click and contextmenu events. Prevent the native menu when replacing it.
 
 Use `actions/STButton.vue` with `variant="icon"` for a labelled icon-only action. Call `open(event)` on

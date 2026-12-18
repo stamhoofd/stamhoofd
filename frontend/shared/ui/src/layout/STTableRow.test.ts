@@ -3,14 +3,17 @@ import { expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
-import STSelectableListItem from './STSelectableListItem.vue';
+import STSecondaryText from '#typography/STSecondaryText.vue';
+import STTableRowFooter from './STTableRowFooter.vue';
+import STTableRowTitle from './STTableRowTitle.vue';
+import STTableRow from './STTableRow.vue';
 
 test('keeps selection, range, context and row activation separate', async () => {
     const change = vi.fn();
     const onRange = vi.fn();
     const onClick = vi.fn();
     const onContextmenu = vi.fn();
-    const screen = render(STSelectableListItem, {
+    const screen = render(STTableRow, {
         props: {
             'label': 'Acties',
             'tooltip': 'Lotte #1047',
@@ -44,7 +47,7 @@ test('keeps selection, range, context and row activation separate', async () => 
 test('keeps label clicks local to separate Vue apps on a shared docs page', async () => {
     const models = ref([false, false]);
     for (const [index, name] of ['Jan', 'Sofie'].entries()) {
-        await render(() => h(STSelectableListItem, {
+        await render(() => h(STTableRow, {
             'label': name,
             'selectionLabel': 'Selecteer ' + name,
             'selected': models.value[index]!,
@@ -69,7 +72,7 @@ test.each(['ctrlKey', 'metaKey'])('toggles once with %s and keeps the row inacti
     });
     const onRange = vi.fn();
     const onClick = vi.fn();
-    const screen = render(() => h(STSelectableListItem, {
+    const screen = render(() => h(STTableRow, {
         'label': 'Acties',
         'selectionLabel': 'Selecteer rij',
         'selected': selected.value,
@@ -95,7 +98,7 @@ test.each(['button', 'padding', 'label'])('keeps selection and restores focus af
     const selected = ref(new Set(names.slice(0, 2)));
     const context = ref('');
     const screen = render(() => h('div', [
-        ...names.map(name => h(STSelectableListItem, {
+        ...names.map(name => h(STTableRow, {
             'label': name,
             'selectionLabel': 'Selecteer ' + name,
             'selected': selected.value.has(name),
@@ -140,4 +143,66 @@ test.each(['button', 'padding', 'label'])('keeps selection and restores focus af
     expect(screen.container.querySelector('article.contextual')).toBeNull();
     await expect.element(area === 'label' ? screen.getByRole('checkbox', { name: 'Selecteer Sofie' }) : action).toHaveFocus();
     expect([...selected.value]).toEqual(['Lotte', 'Jan']);
+});
+
+test('stacks title, text and footer without adding controls to a static row', () => {
+    const { container } = render(STTableRow, {
+        slots: {
+            default: () => [
+                h(STTableRowTitle, { title: 'Lotte', suffix: '#1047', value: '€ 42' }),
+                h(STSecondaryText, { label: 'Spaghetti' }),
+                h(STTableRowFooter, null, () => 'Afhalen'),
+            ],
+        },
+    });
+    expect(container.querySelector('input, button')).toBeNull();
+    const title = container.querySelector('.st-table-row-title')!.getBoundingClientRect();
+    const text = container.querySelector('.st-secondary-text')!.getBoundingClientRect();
+    const footer = container.querySelector('.st-table-row-footer')!.getBoundingClientRect();
+    expect(text.top - title.bottom).toBeCloseTo(5);
+    expect(footer.top - text.bottom).toBeCloseTo(5);
+});
+
+test('allows an action without a checkbox', async () => {
+    const onClick = vi.fn();
+    const screen = render(STTableRow, { props: { label: 'Open Lotte', onClick }, slots: { default: 'Lotte' } });
+    expect(screen.container.querySelector('input')).toBeNull();
+    await screen.getByRole('button', { name: 'Open Lotte' }).click();
+    expect(onClick).toHaveBeenCalledOnce();
+});
+
+test('allows selection without a row action', async () => {
+    const change = vi.fn();
+    const screen = render(STTableRow, {
+        props: { 'selectionLabel': 'Selecteer Lotte', 'onUpdate:selected': change, 'selected': false },
+        slots: { default: 'Lotte' },
+    });
+    expect(screen.container.querySelector('button')).toBeNull();
+    await screen.getByRole('checkbox', { name: 'Selecteer Lotte' }).click();
+    expect(change).toHaveBeenCalledExactlyOnceWith(true);
+});
+
+test('highlights a static row while its context menu is open without moving the content', async () => {
+    const { container, rerender } = render(STTableRow, { props: { contextual: false }, slots: { default: 'Lotte' } });
+    const row = container.querySelector('article')!;
+    const original = getComputedStyle(row).backgroundColor;
+    const rect = row.getBoundingClientRect();
+    await rerender({ contextual: true });
+    expect(getComputedStyle(row).backgroundColor).not.toBe(original);
+    expect(getComputedStyle(row).boxShadow).not.toBe('none');
+    expect(row.getBoundingClientRect().height).toBe(rect.height);
+    await rerender({ contextual: false });
+    expect(getComputedStyle(row).backgroundColor).toBe(original);
+    expect(getComputedStyle(row).boxShadow).toBe('none');
+});
+
+test.each(['selected', 'contextual'] as const)('keeps the %s background on hover', async (state) => {
+    const screen = render(STTableRow, {
+        props: { label: 'Open Lotte', [state]: true },
+        slots: { default: 'Lotte' },
+    });
+    const row = screen.getByRole('article');
+    const before = getComputedStyle(row.element()).backgroundColor;
+    await row.hover();
+    expect(getComputedStyle(row.element()).backgroundColor).toBe(before);
 });

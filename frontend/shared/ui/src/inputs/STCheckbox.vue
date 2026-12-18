@@ -171,7 +171,7 @@ function handleClick(e: MouseEvent) {
             pointer-events: none;
         }
 
-        // Primary focus ring, like STSelectableListItem and STGroupHeader
+        // Primary focus ring, like STTableRow and STTableGroupHeader
         &:focus-visible + div > div:first-child {
             outline: 2px solid $color-primary;
             outline-offset: 2px;

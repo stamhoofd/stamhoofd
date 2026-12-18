@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { expect, within } from 'storybook/test';
-import STListItemDetail from '#typography/STListItemDetail.vue';
+import STSecondaryText from '#typography/STSecondaryText.vue';
 import STTag from '#typography/STTag.vue';
-import STListItem from './STListItem.vue';
-import STListItemSummary from './STListItemSummary.vue';
+import STTableRow from './STTableRow.vue';
+import STTableRowFooter from './STTableRowFooter.vue';
+import STTableRowTitle from './STTableRowTitle.vue';
 
 const examples = [
     {
@@ -74,8 +75,8 @@ const meta = {
             const tags = count('Status', 'Tijdstip', 'Methode', 'Betaalmethode');
             const details = count('Artikels', 'Opmerking');
             await expect(article.querySelectorAll('.st-tag')).toHaveLength(tags);
-            await expect(article.querySelectorAll('.st-list-item-detail')).toHaveLength(details + count('Betaalstatus'));
-            await expect(article.querySelector('.footer') !== null).toBe(tags > 0);
+            await expect(article.querySelectorAll('.st-secondary-text')).toHaveLength(details + count('Betaalstatus'));
+            await expect(article.querySelector('.st-table-row-footer') !== null).toBe(tags > 0);
             for (const field of fields) {
                 const label = labels[field];
                 if (label && args.gegevens.includes(field)) {
@@ -96,31 +97,31 @@ const meta = {
         await expect(within(rows[2]!).queryByText(/Niet betaald|Nog €/)).not.toBeInTheDocument();
     },
     render: args => ({
-        components: { STListItem, STListItemSummary, STListItemDetail, STTag },
+        components: { STTableRow, STTableRowTitle, STTableRowFooter, STSecondaryText, STTag },
         setup: () => ({
             examples,
             visible: (field: Field) => args.gegevens.includes(field),
         }),
         template: `
-            <STListItem v-for="row in examples" :key="row.number">
-                <STListItemSummary
+            <STTableRow v-for="row in examples" :key="row.number">
+                <STTableRowTitle
                     :title="row.name"
                     :suffix="visible('Nummer') ? row.number : undefined"
                     :value="visible('Totaal') ? row.total : undefined"
                 >
                     <template v-if="visible('Betaalstatus') && row.warning" #right>
-                        <STListItemDetail icon="warning" variant="warning" :label="row.warning" />
+                        <STSecondaryText icon="warning" variant="warning" :label="row.warning" />
                     </template>
-                    <STListItemDetail v-if="visible('Artikels')" :label="row.lines" />
-                    <STListItemDetail v-if="visible('Opmerking') && row.note" icon="feedback-line" :label="row.note" />
-                    <template v-if="visible('Status') || visible('Tijdstip') || visible('Methode') || (visible('Betaalmethode') && row.payment)" #footer>
-                        <STTag v-if="visible('Status')" v-bind="row.status" />
-                        <STTag v-if="visible('Tijdstip')" icon="date-time" :label="row.time" />
-                        <STTag v-if="visible('Methode')" icon="location" :label="row.method" />
-                        <STTag v-if="visible('Betaalmethode') && row.payment" icon="card" :label="row.payment" />
-                    </template>
-                </STListItemSummary>
-            </STListItem>
+                </STTableRowTitle>
+                <STSecondaryText v-if="visible('Artikels')" :label="row.lines" />
+                <STSecondaryText v-if="visible('Opmerking') && row.note" icon="feedback-line" :label="row.note" />
+                <STTableRowFooter v-if="visible('Status') || visible('Tijdstip') || visible('Methode') || (visible('Betaalmethode') && row.payment)">
+                    <STTag v-if="visible('Status')" v-bind="row.status" />
+                    <STTag v-if="visible('Tijdstip')" icon="date-time" :label="row.time" />
+                    <STTag v-if="visible('Methode')" icon="location" :label="row.method" />
+                    <STTag v-if="visible('Betaalmethode') && row.payment" icon="card" :label="row.payment" />
+                </STTableRowFooter>
+            </STTableRow>
         `,
     }),
 } satisfies Meta<{ gegevens: Field[] }>;

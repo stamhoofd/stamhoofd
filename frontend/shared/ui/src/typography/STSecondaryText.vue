@@ -1,5 +1,5 @@
 <template>
-    <span class="st-list-item-detail">
+    <span class="st-secondary-text">
         <STIcon v-if="icon" :name="icon" class="detail-icon" :data-variant="variant" />
         <span>{{ label }}</span>
     </span>
@@ -21,7 +21,7 @@ defineProps<{
 <style scoped lang="scss">
 @use '@stamhoofd/scss/base/variables' as *;
 
-.st-list-item-detail {
+.st-secondary-text {
     display: flex;
     gap: 5px;
     color: $color-gray-text;

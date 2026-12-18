@@ -33,7 +33,7 @@ const emit = defineEmits<{
 }>();
 
 defineSlots<{
-    /** One STFilterPill per active filter. A read-only bar can also hold gray text between the pills (STListItemDetail). */
+    /** One STFilterPill per active filter. A read-only bar can also hold gray text between the pills (STSecondaryText). */
     default?(): any;
 }>();
 

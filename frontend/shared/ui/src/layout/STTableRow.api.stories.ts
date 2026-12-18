@@ -2,17 +2,17 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { useArgs } from 'storybook/preview-api';
 import { expect, fireEvent, waitFor, within } from 'storybook/test';
 import { ref, watch } from 'vue';
-import STListItemSummary from './STListItemSummary.vue';
-import STSelectableListItem from './STSelectableListItem.vue';
+import STTableRowTitle from './STTableRowTitle.vue';
+import STTableRow from './STTableRow.vue';
 
 const meta = {
-    title: 'Layout/STSelectableListItem API',
-    component: STSelectableListItem,
+    title: 'Layout/STTableRow API',
+    component: STTableRow,
     tags: ['autodocs'],
     parameters: {
         docs: {
             description: {
-                component: 'Plaats niet-interactieve inhoud in het standaardslot en bind de selectie met v-model:selected. De checkbox en de rijactie hebben elk een eigen label. Zie Layout → STSelectableListItem voor bereikselectie en het contextmenu met meerdere rijen.',
+                component: 'Plaats niet-interactieve inhoud in het standaardslot en bind de selectie met v-model:selected. De checkbox en de rijactie hebben elk een eigen label. Zie Layout → STTableRow voor bereikselectie en het contextmenu met meerdere rijen.',
             },
         },
     },
@@ -26,7 +26,7 @@ const meta = {
     render: (args, { viewMode }) => {
         const [, updateArgs] = useArgs();
         return {
-            components: { STSelectableListItem, STListItemSummary },
+            components: { STTableRow, STTableRowTitle },
             setup: () => {
                 // Inline Docs examples can share a story ID with the primary example.
                 const selected = ref(args.selected);
@@ -42,13 +42,13 @@ const meta = {
                 return { args, selected, select };
             },
             template: `
-                <STSelectableListItem v-bind="args" :selected="selected" @update:selected="select" @range="select(!selected)">
-                    <STListItemSummary title="Lotte Peeters" suffix="#1047" value="€ 42,00" />
-                </STSelectableListItem>
+                <STTableRow v-bind="args" :selected="selected" @update:selected="select" @range="select(!selected)">
+                    <STTableRowTitle title="Lotte Peeters" suffix="#1047" value="€ 42,00" />
+                </STTableRow>
             `,
         };
     },
-} satisfies Meta<typeof STSelectableListItem>;
+} satisfies Meta<typeof STTableRow>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;

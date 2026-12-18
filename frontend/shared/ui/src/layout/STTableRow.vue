@@ -1,16 +1,25 @@
 <template>
+    <STListItem v-if="!label && !selectionLabel" :class="{ contextual }" @contextmenu="$emit('contextmenu', $event)">
+        <template v-if="$slots.left" #left>
+            <slot name="left" />
+        </template>
+        <div class="content">
+            <slot />
+        </div>
+    </STListItem>
     <article
-        class="st-selectable-list-item"
-        :class="{ selected, contextual }"
+        v-else
+        class="st-table-row"
+        :class="{ selected, contextual, selectable: selectionLabel }"
         @contextmenu="$emit('contextmenu', $event)"
     >
-        <div class="selection" @click="onSelectionClick">
+        <div v-if="selectionLabel" class="selection" @click="onSelectionClick">
             <label :for="checkboxId" />
             <STCheckbox :id="checkboxId" v-model="selected" size="small" :aria-label="selectionLabel" />
         </div>
         <div class="content">
             <slot />
-            <button type="button" :aria-label="label" :title="tooltip" @click="$emit('click', $event)" />
+            <button v-if="label" type="button" :aria-label="label" :title="tooltip" @click="$emit('click', $event)" />
         </div>
     </article>
 </template>
@@ -18,21 +27,22 @@
 <script setup lang="ts">
 import STCheckbox from '#inputs/STCheckbox.vue';
 import { useId } from 'vue';
+import STListItem from './STListItem.vue';
 
 const checkboxId = useId();
 
 defineProps<{
     /** Accessible name of the row action, independent of selection. */
-    label: string;
+    label?: string;
     /** Full text for truncated content beneath the row action. */
     tooltip?: string;
     /** Accessible name of the checkbox. */
-    selectionLabel: string;
+    selectionLabel?: string;
     /** Highlight this row while its context menu is open. */
     contextual?: boolean;
 }>();
 
-const selected = defineModel<boolean>('selected', { required: true });
+const selected = defineModel<boolean>('selected', { default: false });
 const emit = defineEmits<{
     click: [event: MouseEvent];
     contextmenu: [event: MouseEvent];
@@ -41,8 +51,10 @@ const emit = defineEmits<{
 }>();
 
 defineSlots<{
-    /** Non-interactive row content, typically STListItemSummary. */
+    /** Non-interactive row content, typically STTableRowTitle. */
     default(): unknown;
+    /** Leading content for a static row. */
+    left?(): unknown;
 }>();
 
 function onSelectionClick(event: MouseEvent) {
@@ -59,16 +71,32 @@ function onSelectionClick(event: MouseEvent) {
 <style scoped lang="scss">
 @use '@stamhoofd/scss/base/variables' as *;
 
-.st-selectable-list-item {
+.content {
     display: grid;
-    grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+    min-width: 0;
+    text-align: left;
+}
+
+.st-table-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     padding: 13px 10px;
     position: relative;
     border-radius: $border-radius;
     user-select: none;
 
-    @media (max-width: 550px) {
-        grid-template-columns: 20px minmax(0, 1fr);
+    --action-start: 0px;
+
+    &.selectable {
+        grid-template-columns: 32px minmax(0, 1fr);
+        --action-start: 42px;
+
+        @media (max-width: 550px) {
+            grid-template-columns: 20px minmax(0, 1fr);
+            --action-start: 30px;
+        }
     }
 
     .selection {
@@ -87,13 +115,9 @@ function onSelectionClick(event: MouseEvent) {
 
     .content > button {
         position: absolute;
-        inset: 0 0 0 42px;
+        inset: 0 0 0 var(--action-start);
         cursor: pointer;
         border-radius: inherit;
-
-        @media (max-width: 550px) {
-            left: 30px;
-        }
 
         &:focus-visible {
             outline: 2px solid $color-primary;
@@ -101,15 +125,11 @@ function onSelectionClick(event: MouseEvent) {
     }
 
     @media (hover: hover) {
-        &:hover { background: $color-background-shade; }
+        &:not(.selected, .contextual):hover { background: $color-background-shade; }
     }
 
-    &.selected, &.contextual {
+    &.selected {
         background: $color-primary-background;
-    }
-
-    &.contextual {
-        box-shadow: inset 0 0 0 1px $color-primary;
     }
 
     &.selected + &.selected {
@@ -125,12 +145,13 @@ function onSelectionClick(event: MouseEvent) {
     &:not(.selected, .contextual, :hover) + &:not(.selected, .contextual, :hover)::before {
         content: '';
         position: absolute;
-        inset: 0 10px auto 42px;
+        inset: 0 10px auto max(10px, var(--action-start));
         border-top: $border-width-thin solid $color-border;
-
-        @media (max-width: 550px) {
-            left: 30px;
-        }
     }
+}
+
+.contextual {
+    background: $color-primary-background;
+    box-shadow: inset 0 0 0 1px $color-primary;
 }
 </style>

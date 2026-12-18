@@ -4,12 +4,13 @@ import { expect, userEvent, within } from 'storybook/test';
 import { computed, onMounted, ref, watch } from 'vue';
 import STCheckbox from '#inputs/STCheckbox.vue';
 import STSearchBar from '#inputs/STSearchBar.vue';
-import STListItemDetail from '#typography/STListItemDetail.vue';
+import STSecondaryText from '#typography/STSecondaryText.vue';
 import STTag from '#typography/STTag.vue';
 import STList from './STList.vue';
-import STListItem from './STListItem.vue';
-import STListItemSkeleton from './STListItemSkeleton.vue';
-import STListItemSummary from './STListItemSummary.vue';
+import STTableRow from './STTableRow.vue';
+import STTableRowSkeleton from './STTableRowSkeleton.vue';
+import STTableRowFooter from './STTableRowFooter.vue';
+import STTableRowTitle from './STTableRowTitle.vue';
 
 const names = [
     'Lotte Peeters', 'Jan De Smet', 'Ella Maes', 'Noor Jacobs', 'Amir Willems', 'Sofie Goossens',
@@ -77,7 +78,7 @@ const meta = {
         await userEvent.click(toggle);
     },
     render: ({ situatie }) => ({
-        components: { STSearchBar, STCheckbox, STList, STListItem, STListItemSkeleton, STListItemSummary, STListItemDetail, STTag },
+        components: { STSearchBar, STCheckbox, STList, STTableRow, STTableRowSkeleton, STTableRowTitle, STTableRowFooter, STSecondaryText, STTag },
         setup() {
             const viewport = ref<HTMLElement>();
             const changed = ref(false);
@@ -120,21 +121,20 @@ const meta = {
                 <section ref="viewport" class="st-scroll-example-rows" aria-label="Bestellingen" tabindex="0">
                     <STList :aria-busy="loading || (situatie === 'terug' && !changed)">
                         <template v-for="row in results" :key="row.number">
-                            <STListItemSkeleton
+                            <STTableRowSkeleton
                                 v-if="loading || (situatie === 'terug' && row.number === 1045 && !changed)"
                                 :details="row.note ? 2 : 1"
                             />
-                            <STListItem v-else :data-number="row.number">
-                                <STListItemSummary :title="row.name" :suffix="'#' + row.number" :value="row.total">
-                                    <STListItemDetail :label="row.lines" />
-                                    <STListItemDetail v-if="row.note" icon="feedback-line" :label="row.note" />
-                                    <STListItemDetail v-if="extra(row.number)" icon="feedback-line" label="We komen met acht personen. Kunnen we aan één lange tafel zitten?" />
-                                    <template #footer>
-                                        <STTag icon="date-time" label="za 14 dec, 18:00 – 18:30" />
-                                        <STTag icon="location" label="Afhalen in het ontmoetingscentrum" />
-                                    </template>
-                                </STListItemSummary>
-                            </STListItem>
+                            <STTableRow v-else :data-number="row.number">
+                                <STTableRowTitle :title="row.name" :suffix="'#' + row.number" :value="row.total" />
+                                <STSecondaryText :label="row.lines" />
+                                <STSecondaryText v-if="row.note" icon="feedback-line" :label="row.note" />
+                                <STSecondaryText v-if="extra(row.number)" icon="feedback-line" label="We komen met acht personen. Kunnen we aan één lange tafel zitten?" />
+                                <STTableRowFooter>
+                                    <STTag icon="date-time" label="za 14 dec, 18:00 – 18:30" />
+                                    <STTag icon="location" label="Afhalen in het ontmoetingscentrum" />
+                                </STTableRowFooter>
+                            </STTableRow>
                         </template>
                     </STList>
                 </section>

@@ -1,23 +1,23 @@
 import STTag from '#typography/STTag.vue';
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
-import './STGroupHeader.stories.scss';
-import STGroupHeader from './STGroupHeader.vue';
+import './STTableGroupHeader.stories.scss';
+import STTableGroupHeader from './STTableGroupHeader.vue';
 
 const meta = {
-    title: 'Layout/STGroupHeader',
-    component: STGroupHeader,
+    title: 'Layout/STTableGroupHeader',
+    component: STTableGroupHeader,
     tags: ['autodocs'],
     args: { label: 'Afhalen' },
     parameters: {
         layout: 'padded',
         docs: {
             description: {
-                component: 'Vervang een losse groepsknop met iconen en tekst door `<STGroupHeader v-model:expanded="open" label="Afhalen" :count="aantal" />`. Gebruik bij een bestaande ingeklapte toestand het omgekeerde van die waarde. Laat expanded weg voor een vaste kop. De ouder bepaalt de inspringing van de lijst, de afstand tussen groepen en welke rijen zichtbaar zijn.',
+                component: 'Vervang een losse groepsknop met iconen en tekst door `<STTableGroupHeader v-model:expanded="open" label="Afhalen" :count="aantal" />`. Gebruik bij een bestaande ingeklapte toestand het omgekeerde van die waarde. Laat expanded weg voor een vaste kop. De ouder bepaalt de inspringing van de lijst, de afstand tussen groepen en welke rijen zichtbaar zijn.',
             },
         },
     },
-} satisfies Meta<typeof STGroupHeader>;
+} satisfies Meta<typeof STTableGroupHeader>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -33,12 +33,12 @@ const groups: Header[] = [
     { label: 'Ter plaatse', count: 12 },
 ];
 
-type Header = InstanceType<typeof STGroupHeader>['$props'];
+type Header = InstanceType<typeof STTableGroupHeader>['$props'];
 
 function example(items: Header[], showRows = false): Story {
     return {
         render: () => ({
-            components: { STGroupHeader, STTag },
+            components: { STTableGroupHeader, STTag },
             setup() {
                 const open = ref(items.map((_, index) => !showRows || index !== items.length - 1));
                 return { items, open, showRows };
@@ -46,8 +46,8 @@ function example(items: Header[], showRows = false): Story {
             template: `
                 <div style="display: grid; gap: 6px">
                     <template v-for="(item, index) in items" :key="item.label">
-                        <STGroupHeader v-bind="item" v-model:expanded="open[index]" />
-                        <div v-if="showRows && open[index]" class="st-group-header-example-row">
+                        <STTableGroupHeader v-bind="item" v-model:expanded="open[index]" />
+                        <div v-if="showRows && open[index]" class="st-table-group-header-example-row">
                             <STTag icon="location" label="Zaal Noord" />
                         </div>
                     </template>

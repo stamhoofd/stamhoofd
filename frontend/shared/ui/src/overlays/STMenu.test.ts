@@ -492,3 +492,18 @@ test('shows the empty message when nothing matches after loading', async () => {
 
     await expect.element(screen.getByText('Geen resultaten')).toBeVisible();
 });
+
+test('keeps native controls in the prefix independent from the keyboard selection', async () => {
+    const choose = vi.fn();
+    const screen = render(STMenu, {
+        props: { title: 'Weergave' },
+        slots: {
+            prefix: () => h('select', { 'aria-label': 'Groeperen' }, [h('option', 'Status')]),
+            default: () => h(STMenuItem, { label: 'Naam', onClick: choose }),
+        },
+    });
+    const select = screen.getByRole('combobox').element();
+    expect(select.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))).toBe(true);
+    expect(choose).not.toHaveBeenCalled();
+    expect(screen.getByRole('listbox').element().tabIndex).toBe(0);
+});
