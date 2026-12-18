@@ -1,4 +1,4 @@
-import { BalanceItemWithPrivatePayments, CartItem, OrderData, OrderStatus, PrivateOrderWithTickets, Product, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, BalanceItemWithPrivatePayments, CartItem, OrderData, OrderStatus, PrivateOrderWithTickets, Product, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import STTableRowFooter from '@stamhoofd/ui/layout/STTableRowFooter.vue';
 import STTableRowTitle from '@stamhoofd/ui/layout/STTableRowTitle.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
@@ -50,7 +50,7 @@ test.each([390, 834])('updates selected fields immediately at %i px', async (wid
         return CartItem.create({ product, productPrice: product.prices[0], amount: 2 });
     });
     order.data.timeSlot = WebshopTimeSlot.create({ date: new Date(2026, 11, 14) });
-    order.data.checkoutMethod = WebshopTakeoutMethod.create({ name: 'Sporthal' });
+    order.data.checkoutMethod = WebshopTakeoutMethod.create({ name: 'Sporthal', address: Address.create({}) });
     const columns = getOrderListFields([
         new Column({ name: 'name', getValue: () => 'Lotte' }),
         new Column({ name: 'number', getValue: () => 1047 }),

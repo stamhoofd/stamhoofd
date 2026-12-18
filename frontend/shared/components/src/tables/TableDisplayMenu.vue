@@ -4,8 +4,6 @@
         size="small"
         :label="$t('Weergave')"
         icon="sliders"
-        :active="!!grouping"
-        :active-description="$t('Groepering actief')"
         aria-haspopup="dialog"
         :aria-expanded="open"
         @click="show"
@@ -29,24 +27,6 @@
                         @update:model-value="preferences.setMode"
                     />
                     <div class="display-fields">
-                        <template v-if="groups.length">
-                            <label class="display-field">
-                                <span>{{ $t('Groeperen op') }}</span>
-                                <STDropdown :label="$t('Groeperen op')" width="full" :model-value="grouping?.column.id ?? ''" @update:model-value="setGroup">
-                                    <option value="">{{ $t('Niet groeperen') }}</option>
-                                    <option v-for="column in groups" :key="column.id" :value="column.id">{{ column.name }}</option>
-                                </STDropdown>
-                            </label>
-                            <label class="display-field">
-                                <span>{{ $t('Volgorde groepen') }}</span>
-                                <STDropdown :label="$t('Volgorde groepen')" width="full" :disabled="!grouping" :model-value="grouping?.direction ?? ''" @update:model-value="setGroupDirection">
-                                    <option v-if="!grouping" value="">–</option>
-                                    <template v-else>
-                                        <option v-for="(label, direction) in directions(grouping.column)" :key="direction" :value="direction">{{ label }}</option>
-                                    </template>
-                                </STDropdown>
-                            </label>
-                        </template>
                         <template v-if="sortable.length">
                             <label class="display-field">
                                 <span>{{ $t('Sorteren op') }}</span>
@@ -101,8 +81,6 @@ const props = defineProps<{
     listFields?: readonly Field[];
     mobile: boolean;
     hasListRow: boolean;
-    /** Enable only when the table renders group headers. */
-    allowGrouping?: boolean;
     sortBy: Field | undefined;
     sortDirection: SortItemDirection;
 }>();
@@ -115,8 +93,6 @@ const list = computed(() => props.hasListRow && props.preferences.mode.value ===
 const ordered = computed(() => [...props.columns].sort((a, b) => a.index - b.index));
 const fields = computed(() => list.value ? props.listFields ?? props.columns.filter(column => column.id !== 'name') : ordered.value);
 const sortable = computed(() => ordered.value.filter(column => column.allowSorting));
-const groups = computed(() => list.value && props.allowGrouping ? fields.value.filter(column => column.group) : []);
-const grouping = computed(() => groups.value.length ? props.preferences.grouping.value : null);
 const visible = computed(() => {
     const selected = list.value ? props.preferences.listColumns.value : props.columns.filter(column => column.enabled);
     return new Set(selected.map(column => column.id));
@@ -139,22 +115,13 @@ watch(open, (shown) => {
 
 function toggle(column: Field) {
     if (!list.value) {
+        column.width = null;
+        column.renderWidth = null;
         column.enabled = !column.enabled;
         return;
     }
     const selected = props.preferences.listColumns.value;
     props.preferences.setListColumns(visible.value.has(column.id) ? selected.filter(field => field.id !== column.id) : [...selected, column]);
-}
-
-function setGroup(id: string) {
-    const column = groups.value.find(field => field.id === id);
-    props.preferences.setGrouping(column ? { column, direction: SortItemDirection.ASC } : null);
-}
-
-function setGroupDirection(direction: SortItemDirection) {
-    if (grouping.value) {
-        props.preferences.setGrouping({ column: grouping.value.column, direction });
-    }
 }
 
 function setSort(id: string) {

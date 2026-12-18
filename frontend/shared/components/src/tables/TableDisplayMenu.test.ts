@@ -12,7 +12,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-async function showMenu(mobile = false, allowGrouping = false) {
+async function showMenu(mobile = false) {
     await page.viewport(mobile ? 390 : 1024, 800);
     vi.spyOn(Storage.keyValue, 'getItem').mockResolvedValue(null);
     vi.spyOn(Storage.keyValue, 'setItem').mockResolvedValue(undefined);
@@ -29,7 +29,7 @@ async function showMenu(mobile = false, allowGrouping = false) {
             const listFields = [status];
             const preferences = useTableViewPreferences(crypto.randomUUID(), listFields, ref(mobile), { 'list-row': () => [] });
             return () => h(TableDisplayMenu<string>, {
-                columns: [name, number], listFields, mobile, preferences, hasListRow: true, allowGrouping,
+                columns: [name, number], listFields, mobile, preferences, hasListRow: true,
                 sortBy: name, sortDirection: SortItemDirection.ASC, onSort,
             });
         },
@@ -67,13 +67,10 @@ test('keeps list fields independent of column visibility when switching and reop
     await expect.element(field('Status')).toHaveAttribute('aria-checked', 'false');
 });
 
-test('allows grouping on mobile without changing visible fields or exposing the mode switch', async () => {
-    await showMenu(true, true);
+test('keeps the mobile list and restores focus on Escape', async () => {
+    const { trigger } = await showMenu(true);
     expect(page.getByRole('radiogroup').query()).toBeNull();
-    await expect.element(dropdown('Volgorde groepen')).toBeDisabled();
-    await dropdown('Groeperen op').selectOptions('status');
-    await dropdown('Volgorde groepen').selectOptions('DESC');
-    await expect.element(dropdown('Volgorde groepen')).toHaveValue('DESC');
-    await expect.element(page.getByTestId('filter-active')).toBeVisible();
     await expect.element(field('Status')).toHaveAttribute('aria-checked', 'true');
+    await userEvent.keyboard('{Escape}');
+    await expect.element(trigger).toHaveFocus();
 });

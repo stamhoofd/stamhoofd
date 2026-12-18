@@ -86,7 +86,7 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
         expect(document.querySelector('[data-testid="table-list"]')).toBeNull();
     }
 
-    return { flags, table, column, extra, expectColumnBody, open, present };
+    return { flags, table, column, extra, expectColumnBody, open, present, tableObjectFetcher, fetch };
 }
 
 function mountedPreferences() {
@@ -179,4 +179,14 @@ test('uses the table action and selection handlers in list mode', async () => {
     const menu = present.mock.calls.at(-1)![0].components[0].properties;
     expect([menu.x, menu.y]).toEqual([123, 87]);
     expect([...menu.selection.markedRows.keys()]).toEqual(['existing row']);
+});
+
+test('reloads a single list result after sorting', async () => {
+    const { flags, tableObjectFetcher, fetch, column } = await useTable(true);
+    flags.push('table-list-view');
+    await expect.poll(() => document.querySelector('[data-testid=table-list]')?.textContent).toContain('existing row');
+    fetch.mockClear();
+    tableObjectFetcher.setSort([{ key: column.id, order: SortItemDirection.DESC }]);
+    await expect.poll(() => fetch.mock.calls.length).toBeGreaterThan(0);
+    await expect.poll(() => document.querySelector('[data-testid=table-list]')?.textContent).toContain('existing row');
 });

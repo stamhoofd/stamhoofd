@@ -487,5 +487,28 @@ test.describe('Webshop order list @table-list-view', () => {
         await expect(list).toHaveCount(0);
         await expect(page.getByTestId('table-head')).toBeVisible();
         await expect(page.getByTestId('table-row').filter({ hasText: 'Jane Janssens' })).toBeVisible();
+
+        await page.getByRole('button', { name: 'Weergave', exact: true }).click();
+        await page.getByRole('radio', { name: 'Lijst' }).click();
+        await page.getByRole('button', { name: 'Klaar' }).click();
+        const row = list.getByTestId('table-row').filter({ hasText: 'Jane Janssens' });
+        await expect(row).toBeVisible();
+        await row.scrollIntoViewIfNeeded();
+        const bounds = await row.boundingBox();
+        const point = { x: 90, y: 18 };
+        await row.click({ button: 'right', position: point });
+        const menu = page.locator('.context-menu').filter({ hasText: 'Openen' });
+        await expect(menu).toBeVisible();
+        await expect.poll(async () => {
+            const rect = await menu.boundingBox();
+            if (!rect || !bounds) {
+                return Infinity;
+            }
+            const dx = bounds.x + point.x - rect.x;
+            const dy = bounds.y + point.y - rect.y;
+            return Math.max(Math.min(Math.abs(dx), Math.abs(dx - rect.width)), Math.min(Math.abs(dy), Math.abs(dy - rect.height)));
+        }).toBeLessThan(3);
+        await menu.getByText('Openen', { exact: true }).click();
+        await expect(page.getByTestId('order-view')).toContainText('Jane Janssens');
     });
 });
