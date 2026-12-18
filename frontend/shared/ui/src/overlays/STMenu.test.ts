@@ -507,3 +507,166 @@ test('keeps native controls in the prefix independent from the keyboard selectio
     expect(choose).not.toHaveBeenCalled();
     expect(screen.getByRole('listbox').element().tabIndex).toBe(0);
 });
+
+async function renderSubMenu(prefix: 'search' | 'field' | 'none', options: { canPop?: boolean } = {}) {
+    const pop = vi.fn();
+    const text = ref('');
+    const clicks: string[] = [];
+    const prefixes = {
+        search: () => h(STMenuSearch, { 'modelValue': text.value, 'onUpdate:modelValue': (value: string) => { text.value = value; } }),
+        field: () => h(STMenuField, { 'label': 'Leeftijd', 'modelValue': text.value, 'onUpdate:modelValue': (value: string) => { text.value = value; } }),
+        none: undefined,
+    };
+    const { screen } = await renderFocused(defineComponent({
+        setup: () => () => h(STMenu, { title: 'Leeftijdsgroep' }, {
+            prefix: prefixes[prefix],
+            default: () => groups.map(name => h(STMenuItem, { key: name, label: name, check: 'checkbox', onClick: () => clicks.push(name) })),
+        }),
+    }), { global: { provide: { reactive_navigation_can_pop: options.canPop ?? true, reactive_navigation_pop: pop } } });
+    return { screen, pop, text, clicks };
+}
+
+/** Types in the focused input like a person: the value changes and the input event updates the v-model. */
+async function type(value: string) {
+    const input = document.activeElement as HTMLInputElement;
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+}
+
+test('goes back to the previous view with Escape, from the search field, the input field and the list', async () => {
+    for (const prefix of ['search', 'field', 'none'] as const) {
+        const { screen, pop } = await renderSubMenu(prefix);
+
+        expect(await press('Escape')).toBe(true);
+        expect(pop).toHaveBeenCalledTimes(1);
+        await screen.unmount();
+    }
+});
+
+test('leaves Escape to the sheet around the menu when there is no view to go back to, so the sheet closes', async () => {
+    const { pop } = await renderSubMenu('search', { canPop: false });
+
+    expect(await press('Escape')).toBe(false);
+    expect(pop).not.toHaveBeenCalled();
+});
+
+test('clears the search query with the first Escape, and goes back with the next one', async () => {
+    const { text, pop } = await renderSubMenu('search');
+    await type('kap');
+
+    expect(await press('Escape')).toBe(true);
+    expect(text.value).toBe('');
+    expect(pop).not.toHaveBeenCalled();
+
+    await press('Escape');
+    expect(pop).toHaveBeenCalledTimes(1);
+});
+
+test('goes back with Backspace in an empty search or input field, and leaves Backspace to the field while it has text', async () => {
+    for (const prefix of ['search', 'field'] as const) {
+        const { screen, pop } = await renderSubMenu(prefix);
+        await type('7');
+
+        expect(await press('Backspace')).toBe(false);
+        expect(pop).not.toHaveBeenCalled();
+
+        await type('');
+        expect(await press('Backspace')).toBe(true);
+        expect(pop).toHaveBeenCalledTimes(1);
+        await screen.unmount();
+    }
+});
+
+test('does not go back while Backspace is held down to clear the field', async () => {
+    const { pop } = await renderSubMenu('field');
+
+    const handled = !document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', repeat: true, bubbles: true, cancelable: true }));
+    expect(handled).toBe(true);
+    expect(pop).not.toHaveBeenCalled();
+});
+
+test('keeps Backspace in the first view, where there is nothing to go back to', async () => {
+    const { pop } = await renderSubMenu('search', { canPop: false });
+
+    expect(await press('Backspace')).toBe(false);
+    expect(pop).not.toHaveBeenCalled();
+});
+
+test('continues typing in the field when a key is pressed while an operator is selected', async () => {
+    const { screen, input } = await renderOperatorMenu();
+
+    await press('ArrowDown');
+    expect(document.activeElement?.getAttribute('role')).toBe('listbox');
+    expect(selectedLabel(screen.container)).toBe('Gelijk aan');
+
+    // The browser types the key in the element that has the focus after the keydown
+    expect(await press('8')).toBe(false);
+    expect(document.activeElement).toBe(input);
+    expect(selectedLabel(screen.container)).toBeNull();
+
+    await press('ArrowDown');
+    expect(await press('Backspace')).toBe(false);
+    expect(document.activeElement).toBe(input);
+});
+
+test('ticks the selected value with a space after a search query, unless a value continues with a space after it', async () => {
+    const values = ['Kapoenen', 'Jong Givers', 'Jonggivers'];
+    const clicks: string[] = [];
+    const query = ref('');
+    await renderFocused(defineComponent({
+        setup: () => () => h(STMenu, { title: 'Leeftijdsgroep' }, {
+            prefix: () => h(STMenuSearch, { 'modelValue': query.value, 'onUpdate:modelValue': (value: string) => { query.value = value; } }),
+            default: () => values
+                .filter(name => name.toLowerCase().includes(query.value.toLowerCase()))
+                .map(name => h(STMenuItem, { key: name, label: name, check: 'checkbox', onClick: () => clicks.push(name) })),
+        }),
+    }));
+
+    await type('kap');
+    expect(await press(' ')).toBe(true);
+    expect(clicks).toEqual(['Kapoenen']);
+
+    await type('jong');
+    expect(await press(' ')).toBe(false);
+    expect(clicks).toEqual(['Kapoenen']);
+});
+
+test('selects the item that opened the next view again when the menu shows again, also when the list rendered again', async () => {
+    const shown = ref(true);
+    const query = ref('');
+    const opened: string[] = [];
+    const Menu = defineComponent({
+        name: 'ExampleMenu',
+        setup: () => () => h(STMenu, { label: 'Filters' }, {
+            prefix: () => h(STMenuSearch, { 'modelValue': query.value, 'onUpdate:modelValue': (value: string) => { query.value = value; } }),
+            // Like the sections of the filter sheet, the items render in another parent while searching
+            default: () => h(STMenuSection, { key: query.value ? 'results' : 'all' }, () => groups
+                .filter(name => name.toLowerCase().includes(query.value.toLowerCase()))
+                .map(name => h(STMenuItem, { key: name, value: name, label: name, onClick: () => {
+                    opened.push(name);
+                    shown.value = false;
+                } }))),
+        }),
+    });
+    const screen = render(defineComponent({
+        setup: () => () => h(KeepAlive, null, shown.value ? h(Menu) : h('p', 'Andere view')),
+    }));
+    await settle();
+    screen.container.querySelector('input')!.focus();
+
+    await type('giv');
+    await press('ArrowDown');
+    expect(selectedLabel(screen.container)).toBe('Givers');
+    await press('Enter');
+    expect(opened).toEqual(['Givers']);
+
+    // The view that opened clears the query, e.g. after it saved a filter
+    query.value = '';
+    await settle();
+    shown.value = true;
+    await settle();
+    await settle();
+
+    expect(selectedLabel(screen.container)).toBe('Givers');
+});

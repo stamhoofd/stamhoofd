@@ -300,6 +300,54 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(count).toHaveText('1 van 4');
     });
 
+    test('adds a filter with only the keyboard, going back after choosing the wrong filter', async ({ page }) => {
+        test.setTimeout(90_000);
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await openAllMembers(page, await seed());
+        const count = page.locator('.title-suffix');
+        await expect(count).toHaveText('4');
+
+        await page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }).focus();
+        await page.keyboard.press('Enter');
+        const sheet = page.locator('.positionable-sheet');
+        const search = sheet.getByRole('combobox', { name: 'Filter op…' });
+        await expect(search).toBeFocused();
+
+        // The wrong filter: Escape goes back to the filters, with that filter selected and the search query kept
+        await page.keyboard.type('straat');
+        await expect(sheet.getByRole('option').first()).toHaveText('Straatnaam');
+        await page.keyboard.press('Enter');
+        await expect(sheet.getByRole('heading', { name: 'Straatnaam' })).toBeVisible();
+        await expect(sheet.getByTestId('menu-field')).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(sheet.getByRole('heading', { name: 'Straatnaam' })).toHaveCount(0);
+        await expect(search).toBeFocused();
+        await expect(search).toHaveValue('straat');
+        await expect(sheet.getByRole('option', { name: 'Straatnaam', exact: true })).toHaveAttribute('aria-selected', 'true');
+
+        // Backspace in an empty field also goes back
+        await page.keyboard.press('Enter');
+        await expect(sheet.getByTestId('menu-field')).toBeFocused();
+        await page.keyboard.press('Backspace');
+        await expect(search).toBeFocused();
+
+        for (let i = 0; i < 'straat'.length; i++) {
+            await page.keyboard.press('Backspace');
+        }
+        await expect(search).toHaveValue('');
+        await expect(sheet).toHaveCount(1);
+        await page.keyboard.type('gemeente');
+        await expect(sheet.getByRole('option').first()).toHaveText('Gemeente');
+        await page.keyboard.press('Enter');
+        await expect(sheet.getByTestId('menu-field')).toBeFocused();
+        await page.keyboard.type('Gent');
+        await page.keyboard.press('Enter');
+        await expect(sheet).toHaveCount(0);
+
+        await expect(page.getByTestId('filter-pill')).toHaveText([/Gemeente\s*bevat\s*Gent/]);
+        await expect(count).toHaveText('3 van 4');
+    });
+
     test('adds a number filter with the field above its operators, and changes the operator with the keyboard', async ({ page }) => {
         test.setTimeout(90_000);
         await page.setViewportSize({ width: 1280, height: 900 });

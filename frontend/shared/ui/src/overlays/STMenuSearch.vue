@@ -20,6 +20,7 @@
             :spellcheck="false"
             autocapitalize="off"
             data-testid="menu-search"
+            @keydown="onKeydown"
         />
     </div>
 </template>
@@ -48,13 +49,21 @@ watch(model, () => {
     menu?.selectFirst();
 });
 
+// Escape first clears the query. With an empty query, the STMenu goes back or the sheet closes.
+function onKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape' && model.value !== '' && !event.isComposing) {
+        event.preventDefault();
+        model.value = '';
+    }
+}
+
 // Also when the view shows again after going back in a navigation controller
 function focusOnShow() {
     input.value?.focus({ preventScroll: true });
 }
 let unregister: (() => void) | null = null;
 onMounted(() => {
-    unregister = menu?.registerSearch() ?? null;
+    unregister = menu?.registerSearch({ isEmpty: () => model.value === '' }) ?? null;
     focusOnShow();
 });
 onBeforeUnmount(() => {

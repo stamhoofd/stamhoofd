@@ -43,9 +43,14 @@ function focus() {
     element.value?.querySelector<HTMLElement>('input, textarea, [contenteditable]')?.focus({ preventScroll: true });
 }
 
+// A custom input, such as a date, can have several inputs
+function isEmpty() {
+    return [...element.value?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea') ?? []].every(input => input.value === '');
+}
+
 let unregister: ((hadFocus: boolean) => void) | null = null;
 onMounted(() => {
-    unregister = menu?.registerField({ focus }) ?? null;
+    unregister = menu?.registerField({ focus, isEmpty }) ?? null;
     focus();
 });
 // Also when the view shows again after going back in a navigation controller

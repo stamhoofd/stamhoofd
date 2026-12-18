@@ -283,6 +283,97 @@ describe('UIFilterSheetRootView', () => {
     });
 });
 
+describe('UIFilterSheetRootView with the keyboard', () => {
+    const search = () => document.querySelector<HTMLInputElement>('input[data-testid="menu-search"]');
+    const selected = () => document.querySelector('[role=option][aria-selected=true] .label')?.textContent ?? null;
+    const sheet = () => document.querySelector('.positionable-sheet');
+
+    test('goes back to the filters with Escape in a filter, with that filter selected, and closes the sheet with Escape in the filters', async () => {
+        const filter = readFilter(null);
+        await open(filter);
+
+        await userEvent.keyboard('leef{ArrowDown}{Enter}');
+        await expect.element(page.getByRole('heading', { name: 'Leeftijd' }), { timeout: 5000 }).toBeVisible();
+        await expect.poll(() => document.activeElement).toBe(document.querySelector('[data-testid="menu-field"] input, input[data-testid="menu-field"]'));
+
+        await userEvent.keyboard('{Escape}');
+        await expect.poll(() => page.getByRole('heading', { name: 'Leeftijd' }).query()).toBeNull();
+        expect(sheet()).not.toBeNull();
+        await expect.poll(() => document.activeElement).toBe(search());
+        expect(search()!.value).toBe('leef');
+        expect(selected()).toBe('Leeftijd');
+        expect(filter.filters).toHaveLength(0);
+
+        // The first Escape clears the search query, the next one closes the sheet
+        await userEvent.keyboard('{Escape}');
+        expect(search()!.value).toBe('');
+        expect(sheet()).not.toBeNull();
+        await userEvent.keyboard('{Escape}');
+        await expect.poll(() => sheet()).toBeNull();
+    });
+
+    test('goes back with Backspace in the empty field of a filter, and only deletes text while the field has text', async () => {
+        const filter = readFilter(null);
+        await open(filter);
+
+        await userEvent.keyboard('{ArrowDown}{Enter}');
+        await expect.element(page.getByRole('heading', { name: 'Leeftijd' }), { timeout: 5000 }).toBeVisible();
+        const field = page.getByRole('textbox', { name: 'Leeftijd' });
+        await expect.element(field).toHaveFocus();
+
+        await userEvent.keyboard('7{Backspace}');
+        await expect.element(field).toHaveValue('');
+        expect(page.getByRole('heading', { name: 'Leeftijd' }).query()).not.toBeNull();
+
+        await userEvent.keyboard('{Backspace}');
+        await expect.poll(() => page.getByRole('heading', { name: 'Leeftijd' }).query()).toBeNull();
+        await expect.poll(() => document.activeElement).toBe(search());
+        expect(selected()).toBe('Leeftijd');
+        expect(filter.filters).toHaveLength(0);
+
+        // Backspace in the empty search field of the filters keeps the sheet open
+        await userEvent.keyboard('{Backspace}');
+        expect(sheet()).not.toBeNull();
+    });
+
+    test('goes back with Backspace in the empty search field of a choice filter', async () => {
+        await open(readFilter(null));
+
+        await userEvent.keyboard('{Enter}');
+        await expect.element(page.getByRole('heading', { name: 'Leeftijdsgroep' }), { timeout: 5000 }).toBeVisible();
+        await userEvent.keyboard('w{Backspace}');
+        expect(page.getByRole('heading', { name: 'Leeftijdsgroep' }).query()).not.toBeNull();
+
+        await userEvent.keyboard('{Backspace}');
+        await expect.poll(() => page.getByRole('heading', { name: 'Leeftijdsgroep' }).query()).toBeNull();
+        await expect.poll(() => document.activeElement).toBe(search());
+        expect(selected()).toBe('Leeftijdsgroep');
+    });
+
+    test('adds a choice filter with only the keyboard, and selects that filter again after its search was cleared', async () => {
+        // The choice filter is not the first filter, so the selection after going back is not the default selection
+        const filter = reactive<object>(new GroupUIFilterBuilder({ builders: [name, ageGroups] }).create()) as GroupUIFilter;
+        await open(filter);
+
+        await userEvent.keyboard('leef{Enter}');
+        await expect.element(page.getByRole('heading', { name: 'Leeftijdsgroep' }), { timeout: 5000 }).toBeVisible();
+        await userEvent.keyboard('kap ');
+        await expect.poll(() => filter.build()).toEqual({ groupId: { $in: ['kapoenen'] } });
+        expect(search()!.value).toBe('kap');
+
+        await userEvent.keyboard('{Escape}{Escape}');
+        await expect.poll(() => page.getByRole('heading', { name: 'Leeftijdsgroep' }).query()).toBeNull();
+        await expect.poll(() => document.activeElement).toBe(search());
+        // Saving the filter cleared the search query of the filters
+        expect(search()!.value).toBe('');
+        await expect.poll(() => selected()).toBe('Leeftijdsgroep');
+
+        await userEvent.keyboard('{Escape}');
+        await expect.poll(() => sheet()).toBeNull();
+        expect(filter.build()).toEqual({ groupId: { $in: ['kapoenen'] } });
+    });
+});
+
 type Activity = { id: string; name: string; count: number | null };
 
 const activities: Activity[] = ['Weekend', 'Kamp', 'Bivak', 'Dagtocht', 'Spaghettiavond'].map((name, index) => ({

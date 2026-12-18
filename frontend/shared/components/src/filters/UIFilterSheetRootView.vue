@@ -7,6 +7,7 @@
             <STMenuItem
                 v-for="item of section.items"
                 :key="item.key"
+                :value="item.key"
                 :label="item.label"
                 :icon="item.icon"
                 :highlight="query"
