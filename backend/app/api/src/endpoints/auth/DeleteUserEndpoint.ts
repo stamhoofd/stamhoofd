@@ -59,7 +59,7 @@ export class DeleteUserEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                     language: user.language,
                 }),
             ],
-            singleBcc: bcc.replyTo || bcc.from,
+            singleBcc: bcc.sender ?? bcc.from,
             template: {
                 type: EmailTemplateType.DeleteAccountConfirmation,
             },

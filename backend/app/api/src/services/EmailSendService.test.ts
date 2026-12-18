@@ -22,6 +22,7 @@ import {
     UserFactory,
 } from '@stamhoofd/models';
 import { EmailSendService } from './EmailSendService.js';
+import { SenderAddressService } from './SenderAddressService.js';
 import { Formatter } from '@stamhoofd/utility';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 
@@ -607,8 +608,11 @@ describe('EmailSendService', () => {
         // Check to header
         expect(EmailMocker.getSucceededEmail(0)).toMatchObject({
             to: 'example@domain.be',
-            from: '"My Platform" <noreply@broadcast.my-platform.com>', // domain has changed here
-            replyTo: '"My Platform" <info@other-platform.com>', // Reply to should be set
+            from:
+                '"My Platform" <noreply+' +
+                SenderAddressService.getSenderCode('info@other-platform.com') +
+                '@broadcast.my-platform.com>',
+            replyTo: undefined,
         });
     }, 15_000);
 
@@ -656,8 +660,11 @@ describe('EmailSendService', () => {
         // Check to header
         expect(EmailMocker.getSucceededEmail(0)).toMatchObject({
             to: 'example@domain.be',
-            from: '"My Platform" <noreply-uritest@broadcast.my-platform.com>', // domain has changed here
-            replyTo: '"My Platform" <info@my-platform.com>', // Reply to should be set
+            from:
+                '"My Platform" <noreply-uritest+' +
+                SenderAddressService.getSenderCode('info@my-platform.com') +
+                '@broadcast.my-platform.com>',
+            replyTo: undefined,
         });
     }, 15_000);
 
@@ -713,7 +720,7 @@ describe('EmailSendService', () => {
     }, 15_000);
 
     describe('Replacements', () => {
-        it('[Regression] When sending an email the organization fromAddress is replaced to the reply-to if it is not allowed to be sent from', async () => {
+        it('[Regression] When sending an email the organization fromAddress is replaced to the sender if it is not allowed to be sent from', async () => {
             TestUtils.setEnvironment('domains', {
                 ...STAMHOOFD.domains,
                 defaultTransactionalEmail: {
@@ -756,8 +763,13 @@ describe('EmailSendService', () => {
             // Check to header
             expect(EmailMocker.getSucceededEmail(0)).toMatchObject({
                 to: 'example@domain.be',
-                from: '"Custom Name" <noreply-' + organization.uri + '@broadcast.my-platform.com>',
-                replyTo: '"Custom Name" <custom@customdomain.com>', // domain has changed here
+                from:
+                    '"Custom Name" <noreply-' +
+                    organization.uri +
+                    '+' +
+                    SenderAddressService.getSenderCode('custom@customdomain.com') +
+                    '@broadcast.my-platform.com>',
+                replyTo: undefined,
                 subject: 'custom@customdomain.com',
                 html: 'custom@customdomain.com',
                 text: 'custom@customdomain.com',

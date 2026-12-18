@@ -1,8 +1,9 @@
 import { EmailAddress } from '@stamhoofd/email';
-import { OrganizationFactory, UserFactory } from '@stamhoofd/models';
+import { OrganizationFactory, Platform, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { OrganizationEmail, Permissions } from '@stamhoofd/structures';
 
+import { SenderAddressService } from '../services/SenderAddressService.js';
 import { ForwardHandler } from './ForwardHandler.js';
 
 describe('ForwardHandler', () => {
@@ -281,6 +282,172 @@ describe('ForwardHandler', () => {
                 },
             ],
             subject: 'E-mail unsubscribe mislukt',
+        });
+    });
+
+    it('should forward a reply to the sender the email was sent in name of', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        organization.privateMeta.emails.push(
+            OrganizationEmail.create({
+                name: 'default',
+                email: 'def@example.com',
+                default: true,
+            }),
+            OrganizationEmail.create({
+                name: 'Webshop',
+                email: 'webshop@example.com',
+            }),
+        );
+        await organization.save();
+
+        const address =
+            'noreply-' +
+            organization.uri +
+            '+' +
+            SenderAddressService.getSenderCode('webshop@example.com') +
+            '@stamhoofd.email';
+
+        const options = await ForwardHandler.handle(
+            'From: someone@example.com\nSubject: Hello\nTo: ' +
+                address +
+                '\nContent-Type: text/plain\n\nContent hier',
+            {
+                recipients: [address],
+                spamVerdict: { status: 'PASS' },
+                virusVerdict: { status: 'PASS' },
+                spfVerdict: { status: 'PASS' },
+                dkimVerdict: { status: 'PASS' },
+                dmarcVerdict: { status: 'PASS' },
+            },
+        );
+        expect(options).toMatchObject({
+            to: [
+                {
+                    email: 'webshop@example.com',
+                    name: 'Webshop',
+                },
+            ],
+            subject: 'Hello',
+        });
+    });
+
+    it('should forward a reply to the platform sender', async () => {
+        const platform = await Platform.getForEditing();
+        platform.privateConfig.emails = [
+            OrganizationEmail.create({
+                name: 'Platform',
+                email: 'info@platform-example.com',
+                default: true,
+            }),
+        ];
+        await platform.save();
+
+        try {
+            const address =
+                'noreply+' +
+                SenderAddressService.getSenderCode('info@platform-example.com') +
+                '@stamhoofd.email';
+
+            const options = await ForwardHandler.handle(
+                'From: someone@example.com\nSubject: Hello\nTo: ' +
+                    address +
+                    '\nContent-Type: text/plain\n\nContent hier',
+                {
+                    recipients: [address],
+                    spamVerdict: { status: 'PASS' },
+                    virusVerdict: { status: 'PASS' },
+                    spfVerdict: { status: 'PASS' },
+                    dkimVerdict: { status: 'PASS' },
+                    dmarcVerdict: { status: 'PASS' },
+                },
+            );
+            expect(options).toMatchObject({
+                to: [
+                    {
+                        email: 'info@platform-example.com',
+                        name: 'Platform',
+                    },
+                ],
+                subject: 'Hello',
+            });
+        } finally {
+            platform.privateConfig.emails = [];
+            await platform.save();
+        }
+    });
+
+    function receipt(address: string) {
+        return {
+            recipients: [address],
+            spamVerdict: { status: 'PASS' },
+            virusVerdict: { status: 'PASS' },
+            spfVerdict: { status: 'PASS' },
+            dkimVerdict: { status: 'PASS' },
+            dmarcVerdict: { status: 'PASS' },
+        };
+    }
+
+    function message(address: string) {
+        return (
+            'From: someone@example.com\nSubject: Hello\nTo: ' +
+            address +
+            '\nContent-Type: text/plain\n\nContent hier'
+        );
+    }
+
+    it('should forward a reply to the default e-mail when the sender no longer exists', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        organization.privateMeta.emails.push(
+            OrganizationEmail.create({
+                name: 'default',
+                email: 'def@example.com',
+                default: true,
+            }),
+        );
+        await organization.save();
+
+        const address =
+            'noreply-' +
+            organization.uri +
+            '+' +
+            SenderAddressService.getSenderCode('deleted@example.com') +
+            '@stamhoofd.email';
+
+        const options = await ForwardHandler.handle(message(address), receipt(address));
+        expect(options).toMatchObject({
+            to: [{ email: 'def@example.com', name: 'default' }],
+        });
+    });
+
+    it('should never forward a reply to a platform address to an organization with the same uri', async () => {
+        const organization = await new OrganizationFactory({ uri: 'noreply' }).create();
+        organization.privateMeta.emails.push(
+            OrganizationEmail.create({
+                name: 'Organization',
+                email: 'organization@example.com',
+                default: true,
+            }),
+        );
+        await organization.save();
+
+        const address = 'noreply@stamhoofd.email';
+        const options = await ForwardHandler.handle(message(address), receipt(address));
+
+        // No platform emails: bounced
+        expect(options).toMatchObject({
+            to: [{ email: 'someone@example.com' }],
+            subject: 'Ongeldig e-mailadres',
+        });
+    });
+
+    it('should bounce when the organization has no emails and no administrators', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const address = 'noreply-' + organization.uri + '@stamhoofd.email';
+
+        const options = await ForwardHandler.handle(message(address), receipt(address));
+        expect(options).toMatchObject({
+            to: [{ email: 'someone@example.com' }],
+            subject: 'Ongeldig e-mailadres',
         });
     });
 });

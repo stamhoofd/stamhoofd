@@ -1802,7 +1802,6 @@ export class AuthenticatedStructures {
                 await fillRecipientReplacements(rr, {
                     organization: Context.organization ?? null,
                     from: null,
-                    replyTo: null,
                     forPreview: true,
                     forceRefresh: false,
                 });
