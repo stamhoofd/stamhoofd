@@ -132,7 +132,7 @@ describe('grouped table sort', () => {
             objectFetcher: {
                 extendSort: sort => assertSort(sort, [{ key: 'id', order: sort.at(-1)?.order }]),
                 fetchCount: async () => 1,
-                fetch: async request => {
+                fetch: async (request) => {
                     requests.push(request.sort);
                     return { results: [{ id: '1' }] };
                 },
