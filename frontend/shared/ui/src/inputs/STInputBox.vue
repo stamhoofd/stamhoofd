@@ -72,10 +72,6 @@ const hasError = computed(() => !!props.error || props.invalid);
         }
     }
 
-    .st-list + & {
-        padding-top: 15px;
-    }
-
     > h4:has(.button) {
         max-width: 315px;
 
@@ -94,10 +90,6 @@ const hasError = computed(() => !!props.error || props.invalid);
 
     &.max > h4 {
         max-width: none;
-    }
-
-    &:has(.st-list):not(:has(.st-card)) {
-        padding-bottom: 5px;
     }
 
     & + .style-description-small, & + .style-description, + div:not([class]) > .style-description-small:first-child {
@@ -155,10 +147,6 @@ const hasError = computed(() => !!props.error || props.invalid);
 
         > *:first-child {
             margin-top: 4px;
-
-            &.st-list {
-                margin-top: 2px; // list
-            }
         }
 
         &.without-title {

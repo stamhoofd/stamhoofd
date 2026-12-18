@@ -1,7 +1,7 @@
 <template>
     <div ref="errorElement" :class="{'input-errors': errors.length > 0}" data-testid="input-errors">
         <slot />
-        <div>
+        <div class="errors-input-list">
             <STErrorBox v-for="(error, index) of errors" :key="index" :error="error" />
         </div>
     </div>
@@ -32,3 +32,10 @@ const errors = useInputErrors({
     element: () => errorsElement.value,
 });
 </script>
+
+<style lang="scss" scoped>
+// The padding of the previous error already separates them, like in STInputBox
+.errors-input-list > * + * > :deep(.error-box-parent) {
+    padding-top: 0;
+}
+</style>
