@@ -113,12 +113,12 @@ test('stacks an embedded list on a phone with full-width pills that line up afte
 
 // The column of the words fits the dropdown, also where it uses 16 px text (phones, iOS)
 test.each([
-    { device: 'desktop', variant: 'popover', setup: () => setTestDevice({ platform: 'web', phone: false, width: 1280 }) },
-    { device: 'iOS phone', variant: 'embedded', setup: () => setTestDevice({ platform: 'iOS', phone: true, width: 390 }) },
-    { device: 'iOS tablet', variant: 'popover', setup: () => setTestDevice({ platform: 'iOS', phone: false, width: 1024 }) },
-] as const)('gives the dropdown at least its natural width on a $device', ({ variant, setup }) => {
+    { device: 'desktop', variant: 'popover', size: 'small', setup: () => setTestDevice({ platform: 'web', phone: false, width: 1280 }) },
+    { device: 'iOS phone', variant: 'embedded', size: 'large', setup: () => setTestDevice({ platform: 'iOS', phone: true, width: 390 }) },
+    { device: 'iOS tablet', variant: 'popover', size: 'small', setup: () => setTestDevice({ platform: 'iOS', phone: false, width: 1024 }) },
+] as const)('gives the dropdown at least its natural width on a $device', ({ variant, size, setup }) => {
     setup();
-    const natural = render(() => h('div', { style: 'width: max-content' }, [h(STDropdown, { size: 'small', modelValue: 'and' }, () => [h('option', { value: 'and' }, 'en'), h('option', { value: 'or' }, 'of')])]));
+    const natural = render(() => h('div', { style: 'width: max-content' }, [h(STDropdown, { size, modelValue: 'and' }, () => [h('option', { value: 'and' }, 'en'), h('option', { value: 'or' }, 'of')])]));
     const naturalWidth = natural.container.querySelector('select')!.getBoundingClientRect().width;
 
     const { container } = renderList({ variant }, 3, 360);
@@ -176,6 +176,28 @@ test.each([
 
     expect(pill.height).toBe(height);
     expect(button.height).toBe(height);
+});
+
+test.each([
+    { device: 'desktop', variant: 'popover', height: 28, setup: () => setTestDevice({ platform: 'web', phone: false, width: 1280 }) },
+    { device: 'desktop', variant: 'embedded', height: 28, setup: () => setTestDevice({ platform: 'web', phone: false, width: 1280 }) },
+    { device: 'phone', variant: 'popover', height: 28, setup: () => setTestDevice({ platform: 'iOS', phone: true, width: 390 }) },
+    { device: 'phone', variant: 'embedded', height: 40, setup: () => setTestDevice({ platform: 'iOS', phone: true, width: 390 }) },
+] as const)('gives the dropdown of a $variant list on a $device the height of its pills', ({ variant, height, setup }) => {
+    setup();
+    const { container } = renderList({ variant }, 2, 360);
+    const pill = container.querySelector('.st-filter-pill')!.getBoundingClientRect();
+    const select = container.querySelector('.mode select')!;
+
+    expect(pill.height).toBe(height);
+    expect(select.getBoundingClientRect().height).toBe(height);
+});
+
+test.each(['popover', 'embedded'] as const)('keeps a 16 px font in the dropdown of a %s list on a phone, so iOS does not zoom', (variant) => {
+    setTestDevice({ platform: 'iOS', phone: true, width: 390 });
+    const { container } = renderList({ variant }, 2, 360);
+
+    expect(parseFloat(getComputedStyle(container.querySelector('.mode select')!).fontSize)).toBe(16);
 });
 
 test('gives the pills and the add button the border, radius, background and shadow of the dropdown', () => {
