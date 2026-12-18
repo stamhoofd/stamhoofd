@@ -78,12 +78,12 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
     }
 
     /**
-     * Adds a filter with the existing filter editor, which the add button of the pills opens too.
+     * Adds a filter with the compact filter sheet, which the add button of the pills opens too.
      */
     async function addFilter(page: Page, opener: Locator, name: string, fill: (sheet: Locator) => Promise<void>) {
         await opener.click();
         const sheet = page.locator('.positionable-sheet');
-        await sheet.locator('.st-list-item').filter({ has: page.getByRole('heading', { name, exact: true }) }).click();
+        await sheet.getByRole('option', { name, exact: true }).click();
         await fill(sheet);
         await sheet.getByRole('button', { name: 'Toepassen' }).click();
         await page.keyboard.press('Escape');
@@ -150,5 +150,48 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(pills).toHaveCount(0);
         await expect(count).toHaveText('4');
         await expect(rows).toHaveCount(4);
+    });
+
+    test('searches the compact filter sheet, also inside relations, and edits a filter that already has a pill', async ({ page }) => {
+        test.setTimeout(90_000);
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await openAllMembers(page, await seed());
+        const count = page.locator('.title-suffix');
+        await expect(count).toHaveText('4');
+
+        await page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }).click();
+        const sheet = page.locator('.positionable-sheet');
+        const search = sheet.getByRole('combobox', { name: 'Filter op…' });
+        await expect(search).toBeFocused();
+        await expect(sheet.getByRole('group', { name: 'Geavanceerd' }).getByRole('option', { name: 'Filtergroep (en/of)' })).toBeVisible();
+
+        // A filter inside a relation shows up below the name of the relation
+        await search.fill('werkjaar');
+        await expect(sheet.getByRole('group', { name: 'Historische inschrijving' }).getByRole('option', { name: 'Werkjaar' })).toBeVisible();
+
+        // Enter opens the first result in the same sheet, applying goes back to the list
+        await search.fill('gemeente');
+        await expect(sheet.getByRole('option').first()).toHaveText('Gemeente');
+        await search.press('Enter');
+        await sheet.locator('input.input.option').fill('Gent');
+        await sheet.getByRole('button', { name: 'Toepassen' }).click();
+        await expect(search).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+
+        const pills = page.getByTestId('filter-pill');
+        await expect(pills).toHaveText([/Gemeente\s*bevat\s*Gent/]);
+        await expect(count).toHaveText('3 van 4');
+
+        // Choosing the same filter again edits its pill instead of adding a second one
+        await page.getByRole('button', { name: 'Filter toevoegen' }).click();
+        await sheet.getByRole('option', { name: 'Gemeente', exact: true }).click();
+        await expect(sheet.locator('input.input.option')).toHaveValue('Gent');
+        await sheet.locator('input.input.option').fill('Antwerpen');
+        await sheet.getByRole('button', { name: 'Toepassen' }).click();
+        await page.keyboard.press('Escape');
+
+        await expect(pills).toHaveText([/Gemeente\s*bevat\s*Antwerpen/]);
+        await expect(count).toHaveText('1 van 4');
     });
 });
