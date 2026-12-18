@@ -209,7 +209,10 @@ export class StringFilterBuilder implements UIFilterBuilder<StringUIFilter> {
     }
 
     fromFilter(filter: StamhoofdFilter): UIFilter | null {
-        const { markerValue: unwrapped, isInverted, match } = unwrapFilterForBuilder(this, filter);
+        const { markerValue, isInverted, match } = unwrapFilterForBuilder(this, filter);
+
+        // A wrapper with the marker in an $and list, such as a free input field of a product, returns a list
+        const unwrapped = Array.isArray(markerValue) && markerValue.length === 1 ? markerValue[0] : markerValue;
 
         if (!match || !unwrapped) {
             return null;

@@ -1,5 +1,5 @@
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { Option, OptionMenu, Product, ProductPrice, Webshop } from '@stamhoofd/structures';
+import { Option, OptionMenu, Product, ProductPrice, Webshop, WebshopField } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 import { GroupUIFilter } from '../GroupUIFilter';
 import type { UIFilter } from '../UIFilter';
@@ -18,7 +18,8 @@ describe('getCartFilterBuilder', () => {
     const large = ProductPrice.create({ name: 'Groot' });
     const chocolate = Option.create({ name: 'Chocolade' });
     const topping = OptionMenu.create({ name: 'Topping', options: [chocolate, Option.create({ name: 'Suiker' })] });
-    const product = Product.create({ name: 'Wafels', prices: [small, large], optionMenus: [topping] });
+    const remark = WebshopField.create({ name: 'Opmerking' });
+    const product = Product.create({ name: 'Wafels', prices: [small, large], optionMenus: [topping], customFields: [remark] });
     const webshop = Webshop.create({ products: [product] });
     const builder = getCartFilterBuilder(webshop);
     const productGroupBuilder = builder.builders.find(b => b.name === 'Wafels');
@@ -27,10 +28,12 @@ describe('getCartFilterBuilder', () => {
     const priceFilter = { productPrice: { id: { $in: [small.id] } } };
     const toppingFilter = { options: { $elemMatch: { optionMenu: { id: topping.id }, option: { id: { $in: [chocolate.id] } } } } };
 
-    test.each([
+    test.each<[string, StamhoofdFilter]>([
         ['one condition', priceFilter],
         ['two conditions', { $and: [priceFilter, toppingFilter] }],
-    ])('reads a product filter with %s back as the product group', (_, conditions: StamhoofdFilter) => {
+        ['a free input field that equals a value', { fieldAnswers: { $and: [{ field: { id: remark.id } }, { answer: { $eq: 'Zonder suiker' } }] } }],
+        ['a free input field that contains a value', { fieldAnswers: { $and: [{ field: { id: remark.id } }, { answer: { $contains: 'suiker' } }] } }],
+    ])('reads a product filter with %s back as the product group', (_, conditions) => {
         const filter = { items: { $elemMatch: { $and: [{ product: { id: product.id } }, conditions] } } };
 
         const uiFilter = builder.fromFilter(filter) as GroupUIFilter;
