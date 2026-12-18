@@ -3,7 +3,7 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
 import { FilterWrapperMarker, unwrapFilter, unwrapFilterByPath } from '@stamhoofd/structures';
 
-import { StringFilterMode } from './StringFilterMode';
+import { StringFilterMode, stringFilterModeIgnoresValue } from './StringFilterMode';
 import type { StyledDescriptionChoice, UIFilterBuilder, UIFilterUnwrapper, UIFilterWrapper, UIFilterSheetHandlers } from './UIFilter';
 import { UIFilter, unwrapFilterForBuilder } from './UIFilter';
 
@@ -117,11 +117,7 @@ export class StringUIFilter extends UIFilter<StringFilterBuilder> {
     }
 
     get ignoreValue(): boolean {
-        switch (this.mode) {
-            case StringFilterMode.Empty: return true;
-            case StringFilterMode.NotEmpty: return true;
-        }
-        return false;
+        return stringFilterModeIgnoresValue(this.mode);
     }
 
     get styledDescription() {

@@ -1,7 +1,7 @@
 <template>
     <STMenu :title="title" :submit-label="$t('%bt')" @submit="apply">
         <template #prefix>
-            <STMenuField v-model="text" :label="title" :placeholder="$t('%bV')" :inputmode="numberFilterInputMode(filter.builder)" :invalid="invalid" />
+            <STMenuField v-model="text" :label="title" :placeholder="numberText.placeholder" :inputmode="numberText.inputMode" :invalid="invalid" />
         </template>
         <STMenuItem v-for="option of modes" :key="option.mode" :label="option.label" check="checkmark" :checked="mode === option.mode" @click="mode = option.mode" />
     </STMenu>
@@ -14,11 +14,11 @@ import STMenuField from '@stamhoofd/ui/overlays/STMenuField.vue';
 import STMenuItem from '@stamhoofd/ui/overlays/STMenuItem.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { nextTick, ref, watch } from 'vue';
-import { numberFilterInputMode, numberFilterTextToValue, numberFilterValueToText } from './NumberFilterText';
 import { NumberUIFilter } from './NumberUIFilter';
 import type { SimpleNumberUIFilter } from './SimpleNumberUIFilter';
 import type { UIFilterSheetHandlers } from './UIFilter';
 import { UINumberFilterMode } from './UINumberFilterMode';
+import { useNumberFilterText } from './useNumberFilterText';
 
 const props = defineProps<{
     /** A filter with an operator, or a filter on one value without operators. */
@@ -27,9 +27,10 @@ const props = defineProps<{
 
 const dismiss = useDismiss();
 const title = Formatter.capitalizeFirstLetter(props.filter.builder.name);
+const numberText = useNumberFilterText(props.filter.builder);
 
-// A new filter starts empty instead of with the 0 of its builder
-const text = ref(props.deleteHandler ? numberFilterValueToText(props.filter.value, props.filter.builder) : '');
+// A new filter starts empty instead of with the 0 of its builder. Only a filter that is already in the table has a deleteHandler.
+const text = ref(props.deleteHandler ? numberText.toText(props.filter.value) : '');
 const invalid = ref(false);
 watch(text, () => {
     invalid.value = false;
@@ -48,7 +49,7 @@ const modes = props.filter instanceof NumberUIFilter
     : [];
 
 async function apply() {
-    const value = numberFilterTextToValue(text.value, props.filter.builder);
+    const value = numberText.toValue(text.value);
     if (value === null) {
         // Clearing the field of a filter in the table removes it, like an empty text filter
         if (text.value.trim() === '' && props.deleteHandler) {

@@ -84,4 +84,16 @@ describe('StringUIFilterSheetView', () => {
         await userEvent.keyboard('{Enter}');
         await expect.poll(() => filter.filters.length).toBe(0);
     });
+
+    test('marks the empty field of a new filter and keeps the sheet open', async () => {
+        const filter = readFilter(null);
+        await openFilterSheet(filter);
+        await chooseName();
+
+        await userEvent.keyboard('{Enter}');
+
+        await expect.element(field()).toHaveAttribute('aria-invalid', 'true');
+        expect(sheetIsOpen()).toBe(true);
+        expect(filter.filters).toHaveLength(0);
+    });
 });
