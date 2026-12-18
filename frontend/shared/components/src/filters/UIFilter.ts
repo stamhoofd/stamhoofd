@@ -229,6 +229,14 @@ export abstract class UIFilter<Builder extends BaseUIFilterBuilder = BaseUIFilte
     abstract get styledDescription(): StyledDescription;
 }
 
+/**
+ * The operators of a filter, such as “is” and “is niet”: the choices of the second part of its description, which a pill shows as its operator.
+ * Empty for a filter without operators.
+ */
+export function getOperatorChoices(filter: UIFilter): StyledDescriptionChoice[] {
+    return filter.styledDescription[1]?.choices ?? [];
+}
+
 export function filterToString(filter: StamhoofdFilter, builder: UIFilterBuilder) {
     const uiFilter = builder.fromFilter(filter);
     if (uiFilter) {

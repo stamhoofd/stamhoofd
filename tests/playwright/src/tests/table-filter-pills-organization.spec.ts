@@ -137,10 +137,14 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(count).toHaveText('2 van 4');
         await expect(rows.filter({ hasText: 'Piet Peeters' })).toHaveCount(1);
 
-        // A click on a pill opens the editor of that filter
-        await pills.nth(1).getByRole('button', { name: 'E-mailadres lid', exact: true }).click();
+        // The name of a pill opens its field with the current value, below the name
+        const emailName = pills.nth(1).getByRole('button', { name: 'E-mailadres lid', exact: true });
+        await emailName.click();
         const sheet = page.locator('.positionable-sheet');
-        await sheet.locator('input.input.option').fill('janssens');
+        const field = sheet.getByTestId('menu-field');
+        await expect(field).toHaveValue('peeters');
+        await expect(emailName).toHaveAttribute('aria-expanded', 'true');
+        await field.fill('janssens');
         await sheet.getByRole('button', { name: 'Toepassen' }).click();
         await expect(sheet).toHaveCount(0);
         await expect(pills.nth(1)).toHaveText(/E-mailadres lid\s*bevat\s*janssens/);
@@ -214,6 +218,26 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(sheet).toHaveCount(0);
         await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Welpen/]);
         await expect(count).toHaveText('1 van 4');
+
+        // The operator of a pill opens its operators, with the current one checked
+        const operator = pills.nth(0).getByRole('button', { name: 'is', exact: true });
+        await operator.click();
+        await expect(operator).toHaveAttribute('aria-expanded', 'true');
+        await expect(sheet.getByRole('option', { name: 'is', exact: true })).toHaveAttribute('aria-checked', 'true');
+        await sheet.getByRole('option', { name: 'is niet', exact: true }).click();
+        await expect(sheet).toHaveCount(0);
+        await expect(pills).toHaveText([/Leeftijdsgroep\s*is niet\s*Welpen/]);
+        await expect(count).toHaveText('3 van 4');
+
+        // The value of a pill opens the values right away, without a back arrow, and every tick applies
+        await pills.nth(0).getByRole('button', { name: 'Welpen', exact: true }).click();
+        await expect(sheet.getByRole('heading', { name: 'Leeftijdsgroep' })).toBeVisible();
+        await expect(sheet.getByRole('button', { name: 'Terug' })).toHaveCount(0);
+        await kapoenen.click();
+        await expect(pills).toHaveText([/Leeftijdsgroep\s*is niet\s*Welpen, Kapoenen/]);
+        await expect(count).toHaveText('1 van 4');
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
     });
 
     test('tells events with the same name apart by their date in the compact filter sheet', async ({ page }) => {
@@ -477,6 +501,16 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(pills).toHaveText([/Leeftijd\s*<\s*7/]);
         await expect(count).toHaveText('2 van 4');
         await expect(page.getByTestId('table').locator('[data-testid="table-row"]:visible').filter({ hasText: 'Jan Janssens' })).toHaveCount(1);
+
+        // The name of the pill opens the field with the current value and operator
+        await pills.nth(0).getByRole('button', { name: 'Leeftijd', exact: true }).click();
+        await expect(field).toHaveValue('7');
+        await expect(sheet.getByRole('option', { name: 'Kleiner dan', exact: true })).toHaveAttribute('aria-checked', 'true');
+        await field.fill('100');
+        await page.keyboard.press('Enter');
+        await expect(sheet).toHaveCount(0);
+        await expect(pills).toHaveText([/Leeftijd\s*<\s*100/]);
+        await expect(count).toHaveText('4');
     });
 
     test('adds an amount filter with the price field, and shows the amount as a price in its pill', async ({ page }) => {

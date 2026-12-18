@@ -4,6 +4,7 @@
             v-for="child of group.filters"
             :key="child.id"
             :pill="getUIFilterPill(child)"
+            :open="openSegment(child)"
             data-testid="condition-pill"
             @click="(segment: FilterPillSegment, event: MouseEvent) => editFilterInGroup(group, child, segment, event)"
             @remove="removeFilterFromGroup(group, child)"
@@ -50,7 +51,7 @@ const mode = computed<ConditionMode>({
 });
 
 const { presentPositionableSheet } = usePositionableSheet();
-const editFilterInGroup = useEditFilterInGroup();
+const { editFilterInGroup, openSegment } = useEditFilterInGroup();
 
 async function add(event: MouseEvent) {
     await presentPositionableSheet(event, {
