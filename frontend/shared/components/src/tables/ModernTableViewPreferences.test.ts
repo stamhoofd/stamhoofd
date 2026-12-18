@@ -194,7 +194,12 @@ test('reloads a single list result after sorting', async () => {
 test('only tracks nested order changes for column widths while columns are visible', async () => {
     const { tableObjectFetcher, table } = await useTable(true, { enabled: true });
     const readDetails = vi.fn(() => 'details');
-    const order = { id: 'new order', get details() { return readDetails(); } };
+    const order = {
+        id: 'new order',
+        get details() {
+            return readDetails();
+        },
+    };
     tableObjectFetcher.objects = [order];
     await flushPromises();
     expect(document.querySelector('[data-testid=table-list]')?.textContent).toContain('new order');
