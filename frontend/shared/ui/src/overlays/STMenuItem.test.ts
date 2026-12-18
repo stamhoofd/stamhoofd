@@ -113,7 +113,7 @@ test('cuts off a long description on one line', () => {
     expect(screen.container.querySelector('.count')!.getBoundingClientRect().right).toBeLessThanOrEqual(200);
 });
 
-test('is 30 px high', () => {
+test('is 32 px high', () => {
     const screen = render(STMenuItem, { props: { label: 'Leeftijd', icon: 'history' } });
-    expect(screen.getByRole('option').element().getBoundingClientRect().height).toBe(30);
+    expect(screen.getByRole('option').element().getBoundingClientRect().height).toBe(32);
 });

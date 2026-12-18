@@ -29,8 +29,8 @@ const titleId = useId();
 .st-menu-section {
     // A line separates the section from the section before it, from edge to edge of the menu
     & + & {
-        margin: 4px calc(-1 * var(--st-menu-list-padding, 0px)) 0;
-        padding: 4px var(--st-menu-list-padding, 0px) 0;
+        margin: 6px calc(-1 * var(--st-menu-list-padding, 0px)) 0;
+        padding: 6px var(--st-menu-list-padding, 0px) 0;
         border-top: $border-width-thin solid $color-border-lighter;
     }
 

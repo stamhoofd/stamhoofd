@@ -76,7 +76,7 @@ defineExpose({
     gap: 10px;
     box-sizing: border-box;
     height: 42px;
-    padding: 0 14px;
+    padding: 0 15px;
     border-bottom: $border-width-thin solid $color-border-lighter;
     color: $color-gray-1;
 

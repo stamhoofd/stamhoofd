@@ -264,6 +264,23 @@ describe('UIFilterSheetRootView', () => {
         // At most the border of the sheet below the screen
         expect(document.querySelector('.st-menu')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight + 1);
     });
+
+    test('insets and rounds the highlighted row like a context menu', async () => {
+        await open(readFilter(null));
+
+        await expect.poll(() => document.querySelector('.st-menu-item[data-active]')).not.toBeNull();
+        const row = document.querySelector('.st-menu-item[data-active]')!;
+
+        const sheet = document.querySelector('.st-menu')!.closest('.positionable-sheet > div')!;
+        const sheetStyle = getComputedStyle(sheet);
+        const sheetInnerLeft = sheet.getBoundingClientRect().left + parseFloat(sheetStyle.borderLeftWidth);
+        const inset = row.getBoundingClientRect().left - sheetInnerLeft;
+        const sheetRadius = parseFloat(sheetStyle.borderTopLeftRadius);
+        const rowRadius = parseFloat(getComputedStyle(row).borderTopLeftRadius);
+
+        // The values of ContextMenuView
+        expect({ sheetRadius, inset, rowRadius, rowHeight: row.getBoundingClientRect().height }).toEqual({ sheetRadius: 16, inset: 7, rowRadius: 9, rowHeight: 32 });
+    });
 });
 
 type Activity = { id: string; name: string; count: number | null };
