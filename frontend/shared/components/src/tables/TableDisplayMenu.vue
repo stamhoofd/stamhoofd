@@ -46,12 +46,12 @@
             </template>
             <STMenuSection :title="list ? $t('Zichtbare gegevens') : $t('Kolommen')">
                 <STMenuItem
-                    v-for="column in fields"
-                    :key="column.id"
+                    v-for="(column, index) in fields"
+                    :key="list ? column.id : index"
                     :label="column.name"
                     check="checkbox"
-                    :checked="visible.has(column.id)"
-                    :disabled="!list && visible.size === 1 && visible.has(column.id)"
+                    :checked="list ? visibleListIds.has(column.id) : column.enabled"
+                    :disabled="!list && column.enabled && enabledCount === 1"
                     @click="toggle(column)"
                 />
             </STMenuSection>
@@ -93,10 +93,8 @@ const list = computed(() => props.hasListRow && props.preferences.mode.value ===
 const ordered = computed(() => [...props.columns].sort((a, b) => a.index - b.index));
 const fields = computed(() => list.value ? props.listFields ?? props.columns.filter(column => column.id !== 'name') : ordered.value);
 const sortable = computed(() => ordered.value.filter(column => column.allowSorting));
-const visible = computed(() => {
-    const selected = list.value ? props.preferences.listColumns.value : props.columns.filter(column => column.enabled);
-    return new Set(selected.map(column => column.id));
-});
+const visibleListIds = computed(() => new Set(props.preferences.listColumns.value.map(column => column.id)));
+const enabledCount = computed(() => props.columns.filter(column => column.enabled).length);
 
 function show(event: MouseEvent) {
     anchor.value = event.currentTarget as HTMLElement;
@@ -121,7 +119,7 @@ function toggle(column: Field) {
         return;
     }
     const selected = props.preferences.listColumns.value;
-    props.preferences.setListColumns(visible.value.has(column.id) ? selected.filter(field => field.id !== column.id) : [...selected, column]);
+    props.preferences.setListColumns(visibleListIds.value.has(column.id) ? selected.filter(field => field.id !== column.id) : [...selected, column]);
 }
 
 function setSort(id: string) {

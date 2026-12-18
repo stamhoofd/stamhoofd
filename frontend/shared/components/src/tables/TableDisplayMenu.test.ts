@@ -12,7 +12,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-async function showMenu(mobile = false) {
+async function showMenu(mobile = false, extraColumns: Column<string, string>[] = []) {
     await page.viewport(mobile ? 390 : 1024, 800);
     vi.spyOn(Storage.keyValue, 'getItem').mockResolvedValue(null);
     vi.spyOn(Storage.keyValue, 'setItem').mockResolvedValue(undefined);
@@ -29,7 +29,7 @@ async function showMenu(mobile = false) {
             const listFields = [status];
             const preferences = useTableViewPreferences(crypto.randomUUID(), listFields, ref(mobile), { 'list-row': () => [] });
             return () => h(TableDisplayMenu<string>, {
-                columns: [name, number], listFields, mobile, preferences, hasListRow: true,
+                columns: [name, number, ...extraColumns], listFields, mobile, preferences, hasListRow: true,
                 sortBy: name, sortDirection: SortItemDirection.ASC, onSort,
             });
         },
@@ -73,4 +73,31 @@ test('keeps the mobile list and restores focus on Escape', async () => {
     await expect.element(field('Status')).toHaveAttribute('aria-checked', 'true');
     await userEvent.keyboard('{Escape}');
     await expect.element(trigger).toHaveFocus();
+});
+
+function question(name: string, enabled: boolean) {
+    return shallowReactive(new Column<string, string>({ name, enabled, allowSorting: false, getValue: row => row }));
+}
+
+test('keeps two questions named Kleur independently selectable', async () => {
+    await showMenu(false, [question('Kleur', true), question('Kleur', false)]);
+    await page.getByRole('radio', { name: 'Kolommen' }).click();
+    const first = field('Kleur').nth(0);
+    const second = field('Kleur').nth(1);
+    expect(second.element().getAttribute('aria-checked')).toBe('false');
+    await second.click();
+    await first.click();
+    await expect.element(first).toHaveAttribute('aria-checked', 'false');
+    await expect.element(second).toHaveAttribute('aria-checked', 'true');
+});
+
+test('counts a question and a built-in column with the same id separately', async () => {
+    await showMenu(false, [question('number', true)]);
+    await page.getByRole('radio', { name: 'Kolommen' }).click();
+    await field('Naam').click();
+    expect(field('Nummer').element().getAttribute('aria-disabled')).toBeNull();
+    await field('Nummer').click();
+    await expect.element(field('Nummer')).toHaveAttribute('aria-checked', 'false');
+    await expect.element(field('number')).toHaveAttribute('aria-checked', 'true');
+    await expect.element(field('number')).toHaveAttribute('aria-disabled', 'true');
 });
