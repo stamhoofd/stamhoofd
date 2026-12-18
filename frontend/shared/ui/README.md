@@ -87,6 +87,10 @@ legacy row and menu buttons as the sole focus targets. A direct re-export would 
 including decorative check marks. [STA-1776](https://linear.app/stamhoofd/issue/STA-1776/maak-zelfstandige-checkboxacties-in-bestaande-rijbuttons-bereikbaar)
 tracks separate keyboard access to the existing row actions.
 
+`STCheckbox` is reachable with Tab, toggles with space and shows a primary focus ring around the box.
+`STMenuItem` marks its checkbox `inert`: the menu selects rows with the arrow keys, so the checkbox only shows the state
+and is no extra tab stop.
+
 ### Group headers
 
 Import `STGroupHeader` from `@stamhoofd/ui/layout/STGroupHeader.vue`. Replace a custom heading button,

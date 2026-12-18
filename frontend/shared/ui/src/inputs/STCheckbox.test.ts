@@ -293,3 +293,27 @@ test('sets the id on the input so a label elsewhere toggles it', async () => {
     await nextTick();
     expect(selected.value).toBe(true);
 });
+
+test.each([{ onlyLine: false }, { onlyLine: true }])('shows the primary focus ring when %o is reached with Tab, and toggles with space', async (props) => {
+    await import('@stamhoofd/scss/components/checkbox.scss');
+    const selected = ref(false);
+    const screen = render(() => h('div', { style: { '--color-primary': 'rgb(10, 120, 30)' } }, [
+        h('button', 'Vorige'),
+        h(STCheckbox, { ...props, 'modelValue': selected.value, 'onUpdate:modelValue': (value: boolean) => {
+            selected.value = value;
+        } }, () => 'Telefoonnummer'),
+    ]));
+    const input = screen.getByRole('checkbox', { name: 'Telefoonnummer' }).element() as HTMLInputElement;
+    const box = screen.container.querySelector('label > div > div:first-child')!;
+
+    screen.container.querySelector('button')!.focus();
+    await userEvent.keyboard('[Tab]');
+    expect(document.activeElement).toBe(input);
+    const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(box);
+    expect([outlineStyle, outlineWidth, outlineColor]).toEqual(['solid', '2px', 'rgb(10, 120, 30)']);
+
+    await userEvent.keyboard('[Space]');
+    expect(selected.value).toBe(true);
+    await userEvent.keyboard('[Space]');
+    expect(selected.value).toBe(false);
+});
