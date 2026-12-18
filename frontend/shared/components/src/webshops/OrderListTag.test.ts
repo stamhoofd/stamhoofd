@@ -16,29 +16,43 @@ function mountTag<T>(column: Column<PrivateOrderWithTickets, T>, order = Private
     });
 }
 
-test('row and group use the same icons in status order and preserve column colors', () => {
+const statuses = [
+    [OrderStatus.Created, 'new', 'primary', 'info'],
+    [OrderStatus.Prepared, 'clock', 'secondary', 'secundary'],
+    [OrderStatus.Collect, 'box', 'tertiary', 'tertiary'],
+    [OrderStatus.Completed, 'success', 'success', 'success'],
+    [OrderStatus.Canceled, 'canceled', 'error', 'error'],
+    [OrderStatus.Deleted, 'trash', 'error', 'error'],
+] as const;
+
+test('covers all statuses in order', () => {
+    expect(statuses.map(([status]) => status)).toEqual(Object.values(OrderStatus));
+});
+
+test.each(statuses)('shares the %s icon with the group and preserves column colors when toggling the flag', async (status, icon, color, columnColor) => {
     const column = new Column<PrivateOrderWithTickets, OrderStatus>({
         name: 'status',
         getValue: order => order.status,
         getStyle: OrderStatusHelper.getColor,
         format: OrderStatusHelper.getName,
     });
-    const statuses = Object.values(OrderStatus).filter(status => status !== OrderStatus.Deleted);
-    expect(statuses.map((status) => {
-        const order = PrivateOrderWithTickets.create({ status });
-        const wrapper = mountTag(column, order);
-        const { name, variant } = wrapper.getComponent(STIcon).props();
-        expect(wrapper.text()).toBe(orderStatusGroup.getName(status));
-        expect(orderStatusGroup.getStyle(status)).toEqual({ icon: name, color: variant });
-        return [status, name, variant, column.getStyleFor(order)];
-    })).toEqual([
-        [OrderStatus.Created, 'new', 'primary', 'info'],
-        [OrderStatus.Prepared, 'clock', 'secondary', 'secundary'],
-        [OrderStatus.Collect, 'box', 'tertiary', 'tertiary'],
-        [OrderStatus.Completed, 'success', 'success', 'success'],
-        [OrderStatus.Canceled, 'canceled', 'error', 'error'],
-    ]);
-    expect(mountTag(column, PrivateOrderWithTickets.create({ status: OrderStatus.Deleted })).findComponent(STIcon).exists()).toBe(false);
+    const flags = reactive<string[]>([]);
+    const order = PrivateOrderWithTickets.create({ status });
+    const wrapper = mountTag(column, order, flags);
+    expect(wrapper.findComponent(STIcon).exists()).toBe(false);
+    expect(column.getStyleFor(order)).toBe(columnColor);
+
+    flags.push('table-list-view');
+    await nextTick();
+    expect(wrapper.getComponent(STIcon).props()).toMatchObject({ name: icon, variant: color });
+    expect(wrapper.text()).toBe(orderStatusGroup.getName(status));
+    expect(orderStatusGroup.getStyle(status)).toEqual({ icon, color });
+    expect(column.getStyleFor(order)).toBe(columnColor);
+
+    flags.pop();
+    await nextTick();
+    expect(wrapper.findComponent(STIcon).exists()).toBe(false);
+    expect(column.getStyleFor(order)).toBe(columnColor);
 });
 
 test('long metadata stays neutral and follows the flag in both directions', async () => {

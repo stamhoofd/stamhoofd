@@ -1,0 +1,376 @@
+import { ComponentWithProperties, ComponentWithPropertiesInstance, NavigationController, useShow } from '@stamhoofd/browser-navigation';
+import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import type { PropType } from 'vue';
+import { computed, defineComponent, markRaw, onMounted, ref } from 'vue';
+import type { ExampleFilter, ExampleOperator } from '../../tests/menuExamples.ts';
+import { ageGroups, dateOperators, menuSurface, numberOperators, orderStatuses, searchFilters, textOperators } from '../../tests/menuExamples.ts';
+import STIcon from '../typography/STIcon.vue';
+import STThumbnail from '../typography/STThumbnail.vue';
+import STMenu from './STMenu.vue';
+import STMenuField from './STMenuField.vue';
+import STMenuItem from './STMenuItem.vue';
+import STMenuSearch from './STMenuSearch.vue';
+import STMenuSection from './STMenuSection.vue';
+
+/** Presses keys in the focused element once the menu selected its first item, to show the selection at another place. */
+function usePresses(presses: () => string[] | undefined) {
+    onMounted(() => {
+        setTimeout(() => {
+            for (const key of presses() ?? []) {
+                document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+            }
+        }, 50);
+    });
+}
+
+const FilterList = defineComponent({
+    components: { STMenu, STMenuSearch, STMenuSection, STMenuItem },
+    props: {
+        search: { type: String, default: '' },
+        presses: { type: Array as PropType<string[]>, default: undefined },
+    },
+    emits: ['open'],
+    setup(props) {
+        const query = ref(props.search);
+        usePresses(() => props.presses);
+        return { query, sections: computed(() => searchFilters(query.value)) };
+    },
+    template: `
+        <STMenu label="Filters">
+            <template #prefix>
+                <STMenuSearch v-model="query" placeholder="Filter op…" />
+            </template>
+            <STMenuSection v-for="section of sections" :key="section.title ?? section.filters[0].label" :title="section.title">
+                <STMenuItem
+                    v-for="filter of section.filters"
+                    :key="filter.label"
+                    :label="filter.label"
+                    :icon="filter.icon"
+                    :highlight="query"
+                    arrow
+                    @click="$emit('open', filter)"
+                />
+            </STMenuSection>
+        </STMenu>`,
+});
+
+const ChoiceList = defineComponent({
+    components: { STMenu, STMenuSearch, STMenuItem, STThumbnail },
+    props: {
+        title: { type: String, default: 'Leeftijdsgroep' },
+        selected: { type: Array as PropType<string[]>, default: () => ['kapoenen'] },
+        search: { type: String, default: '' },
+        presses: { type: Array as PropType<string[]>, default: undefined },
+    },
+    setup(props) {
+        const query = ref(props.search);
+        const checked = ref(new Set(props.selected));
+        const options = computed(() => ageGroups.filter(group => group.name.toLocaleLowerCase().includes(query.value.trim().toLocaleLowerCase())));
+        function toggle(id: string) {
+            if (!checked.value.delete(id)) {
+                checked.value.add(id);
+            }
+            checked.value = new Set(checked.value);
+        }
+        usePresses(() => props.presses);
+        return { query, checked, options, toggle };
+    },
+    template: `
+        <STMenu :title="title">
+            <template #prefix>
+                <STMenuSearch v-model="query" />
+            </template>
+            <STMenuItem
+                v-for="option of options"
+                :key="option.id"
+                :label="option.name"
+                :highlight="query"
+                check="checkbox"
+                :checked="checked.has(option.id)"
+                :count="option.count"
+                @click="toggle(option.id)"
+            >
+                <template #left>
+                    <STThumbnail :src="option.image" />
+                </template>
+            </STMenuItem>
+        </STMenu>`,
+});
+
+const InputWithOperators = defineComponent({
+    components: { STMenu, STMenuField, STMenuItem },
+    props: {
+        title: { type: String, required: true },
+        value: { type: String, default: '' },
+        operators: { type: Array as PropType<ExampleOperator[]>, required: true },
+        operator: { type: String, required: true },
+        inputmode: { type: String as PropType<'text' | 'numeric' | 'decimal'>, default: 'text' },
+        presses: { type: Array as PropType<string[]>, default: undefined },
+    },
+    emits: ['apply'],
+    setup(props, { emit }) {
+        const input = ref(props.value);
+        const checked = ref(props.operator);
+        const withoutValue = computed(() => !!props.operators.find(operator => operator.id === checked.value)?.withoutValue);
+        usePresses(() => props.presses);
+        return {
+            input,
+            checked,
+            withoutValue,
+            apply: () => emit('apply', { operator: checked.value, value: input.value }),
+        };
+    },
+    template: `
+        <STMenu :title="title" submit-label="Toepassen" @submit="apply">
+            <template v-if="!withoutValue" #prefix>
+                <STMenuField v-model="input" :label="title" :inputmode="inputmode" />
+            </template>
+            <STMenuItem
+                v-for="operator of operators"
+                :key="operator.id"
+                :label="operator.label"
+                check="checkmark"
+                :checked="checked === operator.id"
+                @click="checked = operator.id"
+            />
+        </STMenu>`,
+});
+
+/** Shows a view as the second view of a navigation controller, so its header has a back arrow. */
+function inNavigation(component: object, properties: Record<string, unknown> = {}) {
+    const placeholder = defineComponent({ template: '<div />' });
+    return markRaw(new ComponentWithProperties(NavigationController, {
+        initialComponents: [new ComponentWithProperties(placeholder), new ComponentWithProperties(component, properties)],
+    }));
+}
+
+const meta = {
+    title: 'Overlays/STMenu',
+    component: STMenu,
+    tags: ['autodocs'],
+    decorators: [menuSurface],
+    parameters: {
+        layout: 'fullscreen',
+        docs: {
+            description: {
+                component: [
+                    'Een compacte view in een `presentPositionableSheet`, die eruitziet als een contextmenu: smal, weinig padding en rijen van 30 px. In plaats van een submenu ernaast schuift een keuze het hele venster door naar de volgende view in dezelfde `NavigationController`. Het compacte filtervenster gebruikt dit.',
+                    '',
+                    '- `title` toont een kleine kop. Is er een view om naar terug te gaan, dan staat er een terugpijl voor de titel; anders het `icon`.',
+                    '- In `#prefix` staat een [STMenuSearch](/docs/overlays-stmenusearch--docs) of een [STMenuField](/docs/overlays-stmenufield--docs). Dat deel scrolt niet mee.',
+                    '- De rijen zijn [STMenuItem](/docs/overlays-stmenuitem--docs), eventueel in een [STMenuSection](/docs/overlays-stmenusection--docs).',
+                    '- `submitLabel` toont een primaire knop onder de lijst en stuurt `submit`.',
+                    '- Zonder `title` geeft `label` de lijst een toegankelijke naam.',
+                    '',
+                    '### Toetsenbord',
+                    '',
+                    'De toetsen werken in het zoek- of invoerveld en in de lijst; knoppen zoals de terugpijl en Toepassen behandelen hun eigen toetsen. De focus blijft in het zoekveld; pijltjes verplaatsen de grijze selectie, Enter klikt op de geselecteerde rij en spatie ook (behalve midden in een zoekopdracht). Met een zoekveld is er altijd een rij geselecteerd, zodat Enter meteen het eerste resultaat opent. Met een invoerveld vormen het veld en de rijen één lijst: pijl omlaag verlaat het veld, pijl omhoog vanaf de eerste rij zet de focus terug in het veld, en Enter in het veld of op een rij met een vinkje die al aangevinkt is stuurt `submit`. Een klik op een rij met een vinkje die al aangevinkt is, stuurt ook `submit`. Er staan geen toetsenbordhints in beeld. Escape en de focus na het doorschuiven regelt de view die het menu gebruikt.',
+                    '',
+                    '```vue',
+                    '<STMenu :title="$t(\'Leeftijdsgroep\')">',
+                    '    <template #prefix>',
+                    '        <STMenuSearch v-model="search" />',
+                    '    </template>',
+                    '    <STMenuItem v-for="group of groups" :key="group.id" :label="group.name" check="checkbox" :checked="isChecked(group)" :count="group.count" @click="toggle(group)">',
+                    '        <template #left>',
+                    '            <STThumbnail :src="group.squarePhotoUrl" />',
+                    '        </template>',
+                    '    </STMenuItem>',
+                    '</STMenu>',
+                    '```',
+                ].join('\n'),
+            },
+        },
+    },
+} satisfies Meta<typeof STMenu>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Filters: Story = {
+    name: 'List with sections',
+    render: () => ({ components: { FilterList }, template: '<FilterList />' }),
+};
+
+export const Search: Story = {
+    name: 'Search with highlight',
+    render: () => ({ components: { FilterList }, template: '<FilterList search="leef" />' }),
+};
+
+export const EmptySearch: Story = {
+    name: 'Search without results',
+    render: () => ({ components: { FilterList }, template: '<FilterList search="lidnummer" />' }),
+};
+
+export const Choices: Story = {
+    name: 'Choices with images and counts',
+    render: () => ({
+        components: { ComponentWithPropertiesInstance },
+        setup: () => ({ component: inNavigation(ChoiceList, { selected: ['kapoenen', 'welpen'] }) }),
+        template: '<ComponentWithPropertiesInstance :component="component" />',
+    }),
+};
+
+export const ChoicesWithoutBack: Story = {
+    name: 'Choices with icon instead of back arrow',
+    render: () => ({
+        components: { STMenu, STMenuSearch, STMenuItem, STThumbnail },
+        setup: () => ({ groups: ageGroups, checked: ref(new Set(['jonggivers'])) }),
+        template: `
+            <STMenu title="Leeftijdsgroep" icon="group">
+                <template #prefix>
+                    <STMenuSearch />
+                </template>
+                <STMenuItem v-for="group of groups" :key="group.id" :label="group.name" check="checkbox" :checked="checked.has(group.id)" :count="group.count" @click="checked.has(group.id) ? checked.delete(group.id) : checked.add(group.id)">
+                    <template #left>
+                        <STThumbnail :src="group.image" />
+                    </template>
+                </STMenuItem>
+            </STMenu>`,
+    }),
+};
+
+export const ChoicesWithIcons: Story = {
+    name: 'Choices with value icons',
+    render: () => ({
+        components: { STMenu, STMenuSearch, STMenuItem, STIcon },
+        setup: () => ({ statuses: orderStatuses, checked: ref(new Set(['created', 'prepared'])) }),
+        template: `
+            <STMenu title="Status" icon="flag">
+                <template #prefix>
+                    <STMenuSearch />
+                </template>
+                <STMenuItem
+                    v-for="status of statuses"
+                    :key="status.id"
+                    :label="status.name"
+                    check="checkbox"
+                    :checked="checked.has(status.id)"
+                    :count="status.count"
+                    @click="checked.has(status.id) ? checked.delete(status.id) : checked.add(status.id)"
+                >
+                    <template #left>
+                        <STIcon :name="status.icon" :variant="status.variant" size="small" />
+                    </template>
+                </STMenuItem>
+            </STMenu>`,
+    }),
+};
+
+export const NumberValue: Story = {
+    name: 'Number',
+    render: () => ({
+        components: { ComponentWithPropertiesInstance },
+        setup: () => ({ component: inNavigation(InputWithOperators, { title: 'Leeftijd', value: '7', operators: numberOperators, operator: 'gte', inputmode: 'numeric' }) }),
+        template: '<ComponentWithPropertiesInstance :component="component" />',
+    }),
+};
+
+export const DateValue: Story = {
+    name: 'Date',
+    render: () => ({
+        components: { ComponentWithPropertiesInstance },
+        setup: () => ({ component: inNavigation(InputWithOperators, { title: 'Geboortedatum', value: '01/01/2017', operators: dateOperators, operator: 'gt' }) }),
+        template: '<ComponentWithPropertiesInstance :component="component" />',
+    }),
+};
+
+export const TextValue: Story = {
+    name: 'Text',
+    render: () => ({
+        components: { ComponentWithPropertiesInstance },
+        setup: () => ({ component: inNavigation(InputWithOperators, { title: 'Naam', value: 'Peeters', operators: textOperators, operator: 'contains' }) }),
+        template: '<ComponentWithPropertiesInstance :component="component" />',
+    }),
+};
+
+export const TextOperatorWithoutValue: Story = {
+    name: 'Text, operator without a value',
+    render: () => ({
+        components: { ComponentWithPropertiesInstance },
+        setup: () => ({ component: inNavigation(InputWithOperators, { title: 'Naam', operators: textOperators, operator: 'empty' }) }),
+        template: '<ComponentWithPropertiesInstance :component="component" />',
+    }),
+};
+
+export const KeyboardSelectionInList: Story = {
+    name: 'Keyboard: selection further down the list',
+    render: () => ({ components: { FilterList }, template: `<FilterList :presses="['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown']" />` }),
+};
+
+export const KeyboardSelectionInChoices: Story = {
+    name: 'Keyboard: selection on a choice',
+    render: () => ({ components: { ChoiceList }, template: `<ChoiceList :presses="['ArrowDown', 'ArrowDown']" />` }),
+};
+
+export const KeyboardSelectionOnOperator: Story = {
+    name: 'Keyboard: selection on an operator',
+    render: () => ({
+        components: { InputWithOperators },
+        setup: () => ({ operators: numberOperators }),
+        template: `<InputWithOperators title="Leeftijd" value="7" :operators="operators" operator="gte" inputmode="numeric" :presses="['ArrowDown', 'ArrowDown', 'ArrowDown']" />`,
+    }),
+};
+
+export const PhoneChoices: Story = {
+    name: 'Phone: choices with long names',
+    parameters: { fullWidth: true },
+    globals: { viewport: { value: 'phone' } },
+    render: () => ({
+        components: { STMenu, STMenuSearch, STMenuItem, STThumbnail },
+        setup: () => ({
+            groups: [...ageGroups, { id: 'long', name: 'Leiding en begeleiding van de jongste leeftijdsgroepen', image: ageGroups[0].image, count: 1280 }],
+            checked: ref(new Set(['kapoenen'])),
+        }),
+        template: `
+            <STMenu title="Standaard leeftijdsgroep van een inschrijving in het huidige werkjaar">
+                <template #prefix>
+                    <STMenuSearch />
+                </template>
+                <STMenuItem v-for="group of groups" :key="group.id" :label="group.name" check="checkbox" :checked="checked.has(group.id)" :count="group.count" @click="checked.has(group.id) ? checked.delete(group.id) : checked.add(group.id)">
+                    <template #left>
+                        <STThumbnail :src="group.image" />
+                    </template>
+                </STMenuItem>
+            </STMenu>`,
+    }),
+};
+
+export const PhoneNumber: Story = {
+    name: 'Phone: number',
+    parameters: { fullWidth: true },
+    globals: { viewport: { value: 'phone' } },
+    render: () => ({
+        components: { InputWithOperators },
+        setup: () => ({ operators: numberOperators }),
+        template: '<InputWithOperators title="Openstaand bedrag" value="1250,50" :operators="operators" operator="gt" inputmode="decimal" />',
+    }),
+};
+
+const FilterFlow = defineComponent({
+    components: { FilterList },
+    setup() {
+        const show = useShow();
+        function open(filter: ExampleFilter) {
+            const view = filter.type === 'number'
+                ? new ComponentWithProperties(InputWithOperators, { title: filter.label, operators: numberOperators, operator: filter.label === 'Leeftijd' ? 'gte' : 'eq', inputmode: 'numeric' })
+                : filter.type === 'date'
+                    ? new ComponentWithProperties(InputWithOperators, { title: filter.label, operators: dateOperators, operator: 'gt' })
+                    : filter.type === 'text'
+                        ? new ComponentWithProperties(InputWithOperators, { title: filter.label, operators: textOperators, operator: 'contains' })
+                        : new ComponentWithProperties(ChoiceList, { title: filter.label, selected: [] });
+            show({ components: [view], adjustHistory: false }).catch(console.error);
+        }
+        return { open };
+    },
+    template: '<FilterList @open="open" />',
+});
+
+export const Transition: Story = {
+    name: 'Slides to the next view',
+    render: () => ({
+        components: { ComponentWithPropertiesInstance },
+        setup: () => ({ component: markRaw(new ComponentWithProperties(NavigationController, { root: new ComponentWithProperties(FilterFlow) })) }),
+        template: '<ComponentWithPropertiesInstance :component="component" />',
+    }),
+};

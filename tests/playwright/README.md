@@ -90,6 +90,14 @@ Seperate test files for each userMode exist.
 Tests for userMode `platform` end with `-platform`, tests for userMode `organization` end with `-organization`.
 Each worker authenticates a user. This way every test file can share the same user without having to authenticate again. If tests for different userModes would be mixed the authentication would have to be done again every time the userMode changes.
 
+## Phone tests (WebKit and Chromium)
+
+Files ending in `.phone.spec.ts` run in the projects `phone-webkit` (iPhone 15, the engine of iOS Safari) and `phone-chromium` (Pixel 7), not in the desktop `chromium` project. Every other test only runs in desktop Chromium. CI installs WebKit for this next to Chromium. Locally, install it once with `pnpm --dir tests/playwright exec playwright install webkit`.
+
+Playwright has no touch gestures: dispatch `touchstart`, `touchmove` and `touchend` with `locator.dispatchEvent` (see `bottom-sheet.phone.spec.ts`). These events do not scroll the page natively, and a headless browser has no virtual keyboard, so that spec replaces `window.visualViewport` to simulate one.
+
+Components that no view uses yet can get a test page in `frontend/app/web-app/playwright`. Only the Playwright build includes those pages, at `/playwright/<name>.html` on the dashboard.
+
 ## Error resolving
 
 Here are some solutions for errors that may appear.

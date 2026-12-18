@@ -71,6 +71,7 @@ export function useGroupsRelationFetcher() {
             getName,
             getValue: group => group.id,
             getDescription,
+            getImage: group => group.settings.squarePhoto,
             filter,
             subFilter,
             sort: [{ key: 'name', order: SortItemDirection.ASC }, { key: 'periodId', order: SortItemDirection.ASC }],

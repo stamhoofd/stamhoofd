@@ -3,12 +3,28 @@ import type { OrderStatus } from '@stamhoofd/structures';
 import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant';
 import type { ColumnGroup } from '#tables/classes/Column';
 
-// Shared by the status tag and the group header. Filtering belongs to the table.
+/**
+ * OrderStatusHelper.getColor returns the legacy style class names ('info', 'secundary'), which are named differently in STIcon.
+ */
+function getOrderStatusIconColor(status: OrderStatus): IconVariant {
+    const color = OrderStatusHelper.getColor(status);
+    switch (color) {
+        case 'info':
+            return 'primary';
+        case 'secundary':
+            return 'secondary';
+        case 'tertiary':
+        case 'success':
+        case 'error':
+            return color;
+    }
+    return 'error';
+}
+
+// Shared by the status filter, tag and group header. Filtering belongs to the table.
 export const orderStatusGroup = {
     getName: OrderStatusHelper.getName,
     getStyle(status: OrderStatus) {
-        const color = OrderStatusHelper.getColor(status);
-        const variant: IconVariant = color === 'info' ? 'primary' : color === 'secundary' ? 'secondary' : color;
-        return { icon: OrderStatusHelper.getIcon(status), color: variant };
+        return { icon: OrderStatusHelper.getIcon(status), color: getOrderStatusIconColor(status) };
     },
 } satisfies Pick<ColumnGroup<OrderStatus>, 'getName' | 'getStyle'>;

@@ -80,24 +80,7 @@ export class OrderStatusHelper {
         }
     }
 
-    static getIcon(status: OrderStatus) {
-        switch (status) {
-            case OrderStatus.Created:
-                return 'new';
-            case OrderStatus.Prepared:
-                return 'clock';
-            case OrderStatus.Collect:
-                return 'box';
-            case OrderStatus.Completed:
-                return 'success';
-            case OrderStatus.Canceled:
-                return 'canceled';
-            case OrderStatus.Deleted:
-                return undefined;
-        }
-    }
-
-    static getColor(status: OrderStatus): 'success' | 'secundary' | 'tertiary' | 'error' | 'info' {
+    static getColor(status: OrderStatus): string {
         switch (status) {
             case OrderStatus.Completed:
                 return 'success';
@@ -111,6 +94,23 @@ export class OrderStatusHelper {
                 return 'info';
         }
         return 'error';
+    }
+
+    static getIcon(status: OrderStatus): string {
+        switch (status) {
+            case OrderStatus.Created:
+                return 'new';
+            case OrderStatus.Prepared:
+                return 'clock';
+            case OrderStatus.Collect:
+                return 'box';
+            case OrderStatus.Completed:
+                return 'success';
+            case OrderStatus.Canceled:
+                return 'canceled';
+            case OrderStatus.Deleted:
+                return 'trash';
+        }
     }
 }
 

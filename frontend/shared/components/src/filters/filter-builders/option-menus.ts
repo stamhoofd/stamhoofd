@@ -10,6 +10,7 @@ export function getFilterBuildersForOptionMenus(optionMenus: (GroupOptionMenu | 
         all.push(
             new MultipleChoiceFilterBuilder({
                 name: prefix + optionMenu.name,
+                icon: 'radio-list',
                 options: optionMenu.options.map(o => new MultipleChoiceUIFilterOption(o.name.toString(), o.id)),
                 wrapper: {
                     options: {

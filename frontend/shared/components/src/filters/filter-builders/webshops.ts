@@ -7,16 +7,18 @@ import type { UIFilterBuilders } from '../UIFilter';
 import { useGetOrganizationUIFilterBuilders } from './organizations';
 
 export function useGetWebshopUIFilterBuilders() {
-    const { getOrganizationUIFilterBuilders } = useGetOrganizationUIFilterBuilders({ onlyBaseFilters: true });
+    const { getOrganizationUIFilterBuilderGroups } = useGetOrganizationUIFilterBuilders({ onlyBaseFilters: true });
     const getWebshopUIFilterBuilders = (): UIFilterBuilders => {
         const builders: UIFilterBuilders = [
             new StringFilterBuilder({
                 name: $t('%1Os'),
+                icon: 'text-style',
                 key: 'name',
             }),
 
             new MultipleChoiceFilterBuilder({
                 name: $t('%1JM'),
+                icon: 'flag',
                 multipleChoiceConfiguration: {
                     isSubjectPlural: false,
                     mode: MultipleChoiceUIFilterMode.Or,
@@ -37,7 +39,8 @@ export function useGetWebshopUIFilterBuilders() {
 
             new GroupUIFilterBuilder({
                 name: $t('%1PI'),
-                builders: getOrganizationUIFilterBuilders().slice(1),
+                icon: 'links',
+                builderGroups: getOrganizationUIFilterBuilderGroups(),
                 wrapper: {
                     organization: {
                         $elemMatch: FilterWrapperMarker,
@@ -46,12 +49,10 @@ export function useGetWebshopUIFilterBuilders() {
             }),
         ];
 
-        // Put a GroupUIFilterBuilder first so it can parse any filter structure,
-        // including the defaultFilter which uses $or for the status.
         // ModernTableView uses filterBuilders[0].fromFilter(defaultFilter) to restore state.
-        builders.unshift(new GroupUIFilterBuilder({ builders }));
-
-        return builders;
+        // The root group also reads the $or the defaultFilter uses for the status.
+        const root = new GroupUIFilterBuilder({ icon: 'category', builders });
+        return [root, ...root.builders];
     };
 
     return { getWebshopUIFilterBuilders };
