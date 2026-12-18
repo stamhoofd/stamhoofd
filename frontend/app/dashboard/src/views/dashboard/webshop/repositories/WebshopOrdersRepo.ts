@@ -9,8 +9,8 @@ import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext'
 import type { CountFilteredRequest, InMemoryFilterRunner, SortItem, SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import { compileToInMemoryFilter, CountResponse, LimitedFilteredRequest, OrderStatus, PaginatedResponseDecoder, PrivateOrder, privateOrderWithTicketsFilterCompilers, SortItemDirection, Version } from '@stamhoofd/structures';
 import { IndexBoxDecoder } from '../IndexBox';
-import type { OrderIndexedDBIndex, OrderIndexKey, OrderIndexLookup } from '../ordersIndexedDBSorters';
-import { compareIndexKeys, createPrivateOrderIndexBox, getExactIndexLookup, getFilterConjuncts, getIndexKeysOfFilter, getPrivateOrderIndexes, isIndexableValue, orderIndexesInMemoryFilterCompilers } from '../ordersIndexedDBSorters';
+import type { OrderIndexedDBIndex, OrderIndexKey, OrderIndexLookup, OrderSortItem } from '../ordersIndexedDBSorters';
+import { compareIndexKeys, createPrivateOrderIndexBox, getExactIndexLookup, getFilterConjuncts, getIndexKeysOfFilter, getPrivateOrderIndexes, groupedOrderKey, isIndexableValue, orderIndexesInMemoryFilterCompilers } from '../ordersIndexedDBSorters';
 import type { WebshopDatabase, WebshopStoreName } from './WebshopDatabase';
 import { WebshopSettingsKeys, WebshopSettingsStore } from './WebshopSettingsStore';
 import type { ProgressListener, SyncProgress } from './syncProgress';
@@ -233,6 +233,7 @@ export class WebshopOrdersRepo {
         sortItem?: SortItem & { key: OrderIndexedDBIndex | 'id' };
         after?: IDBValidKey | null;
         ids?: string[];
+        idOffset?: number;
         openTransaction?: IDBTransaction;
         signal?: AbortSignal;
     },
@@ -278,6 +279,10 @@ export class WebshopOrdersRepo {
         return this.store.sortIds(ids, sortItem, after);
     }
 
+    async sortGroupedIds(ids: Set<string> | null, sort: OrderSortItem[], after: IDBValidKey[] | null) {
+        return this.store.sortGroupedIds(ids, sort, after);
+    }
+
     async countAll() {
         return await this.store.countAll();
     }
@@ -288,6 +293,23 @@ function requestResult<T>(request: IDBRequest): Promise<T> {
         request.onsuccess = () => resolve(request.result as T);
         request.onerror = () => reject(request.error);
     });
+}
+
+function firstAfter<T>(entries: T[], compare: (a: T, b: T) => number, after: T | null): number {
+    if (after === null) {
+        return 0;
+    }
+    let start = 0;
+    let end = entries.length;
+    while (start < end) {
+        const middle = (start + end) >>> 1;
+        if (compare(entries[middle], after) <= 0) {
+            start = middle + 1;
+        } else {
+            end = middle;
+        }
+    }
+    return start;
 }
 
 function setIndexValue(values: Map<string, IDBValidKey>, id: string, value: unknown) {
@@ -303,6 +325,8 @@ function setIndexValue(values: Map<string, IDBValidKey>, id: string, value: unkn
  * Up to this many orders are sorted by reading their own stored index values, if the values of the whole sort index are not cached yet.
  */
 const maxIdsToSortWithoutIndexValues = 100;
+
+type GroupedEntry = [IDBValidKey, IDBValidKey, string];
 
 type SortEntry = { value: IDBValidKey; id: string };
 
@@ -326,6 +350,7 @@ export class OrdersStore {
     /**
      * The last candidate ids that sortIds sorted, so the next pages of the same sort only need to find where they start.
      */
+    private lastGrouped: { ids: Set<string> | null; sortKey: string; token: string; entries: GroupedEntry[]; sortedIds: string[] } | null = null;
     private lastSorted: { ids: Set<string>; sortKey: string; token: string; entries: SortEntry[] } | null = null;
 
     constructor({ database }: { database: WebshopDatabase }) {
@@ -337,6 +362,7 @@ export class OrdersStore {
         this.indexValuesToken = null;
         this.lastCandidates = null;
         this.lastSorted = null;
+        this.lastGrouped = null;
     }
 
     reset() {
@@ -487,10 +513,7 @@ export class OrdersStore {
         if (this.lastSorted && this.lastSorted.ids === ids && this.lastSorted.sortKey === sortKey && this.lastSorted.token === token) {
             entries = this.lastSorted.entries;
         } else {
-            const isCached = this.indexValuesToken === token && this.indexValues.has(sortItem.key);
-            const values = (sortItem.key === 'id' || isCached || ids.size > maxIdsToSortWithoutIndexValues)
-                ? await this.getIndexValues(sortItem.key, token)
-                : await this.readStoredIndexValues(ids, sortItem.key);
+            const [values] = await this.getSortValues([sortItem.key], ids, token);
 
             entries = [];
             for (const id of ids) {
@@ -503,31 +526,69 @@ export class OrdersStore {
             this.lastSorted = { ids, sortKey, token, entries };
         }
 
-        let start = 0;
-        if (after !== null) {
-            const afterEntry: SortEntry = sortItem.key === 'id' ? { value: after, id: after as string } : { value: (after as IDBValidKey[])[0], id: (after as IDBValidKey[])[1] as string };
+        const cursor = after as IDBValidKey[];
+        const afterEntry = after === null ? null : sortItem.key === 'id' ? { value: after, id: after as string } : { value: cursor[0], id: cursor[1] as string };
+        return entries.slice(firstAfter(entries, compare, afterEntry)).map(e => e.id);
+    }
 
-            // First entry after afterEntry
-            let end = entries.length;
-            while (start < end) {
-                const middle = (start + end) >>> 1;
-                if (compare(entries[middle], afterEntry) <= 0) {
-                    start = middle + 1;
-                } else {
-                    end = middle;
+    private async getSortValues(keys: OrderIndexKey[], ids: Set<string> | null, token: string) {
+        const cached = this.indexValuesToken === token && keys.every(key => this.indexValues.has(key));
+        if (ids && ids.size <= maxIdsToSortWithoutIndexValues && !cached && !keys.includes('id')) {
+            return this.readStoredIndexValues(ids, keys);
+        }
+        return Promise.all(keys.map(key => this.getIndexValues(key, token)));
+    }
+
+    async sortGroupedIds(ids: Set<string> | null, sort: OrderSortItem[], after: IDBValidKey[] | null) {
+        if (ids?.size === 0) {
+            return { ids: [], idOffset: 0, cursorFor: () => null };
+        }
+        const token = await this.getChangeToken();
+        const sortKey = JSON.stringify(sort);
+        const compare = (a: IDBValidKey[], b: IDBValidKey[]) => {
+            for (const [i, item] of sort.entries()) {
+                const c = compareIndexKeys(a[i], b[i]);
+                if (c !== 0) {
+                    return item.order === SortItemDirection.DESC ? -c : c;
                 }
             }
+            return 0;
+        };
+
+        let entries: GroupedEntry[];
+        let sortedIds: string[];
+        if (this.lastGrouped && this.lastGrouped.ids === ids && this.lastGrouped.sortKey === sortKey && this.lastGrouped.token === token) {
+            entries = this.lastGrouped.entries;
+            sortedIds = this.lastGrouped.sortedIds;
+        } else {
+            const keys = [...new Set([sort[0].key, sort[1].key])];
+            const [[groups, rows = groups], all] = await Promise.all([
+                this.getSortValues(keys, ids, token),
+                ids ?? this.getIndexValues('id', token),
+            ]);
+            entries = [];
+            for (const id of all.keys()) {
+                entries.push([groupedOrderKey(sort[0].key, groups.get(id)), groupedOrderKey(sort[1].key, rows.get(id)), id]);
+            }
+            entries.sort(compare);
+            sortedIds = entries.map(entry => entry[2]);
+            this.lastGrouped = { ids, sortKey, token, entries, sortedIds };
         }
 
-        return entries.slice(start).map(e => e.id);
+        const idOffset = firstAfter(entries, compare, after);
+        return {
+            ids: sortedIds,
+            idOffset,
+            cursorFor: (id: string) => entries[sortedIds.indexOf(id, idOffset)],
+        };
     }
 
     /**
      * The index values of these orders, read from their records.
      */
-    private async readStoredIndexValues(ids: Set<string>, index: OrderIndexedDBIndex): Promise<Map<string, IDBValidKey>> {
+    private async readStoredIndexValues(ids: Set<string>, keys: OrderIndexKey[]) {
         const db = await this.database.get();
-        const values = new Map<string, IDBValidKey>();
+        const values = keys.map(() => new Map<string, IDBValidKey>());
 
         await new Promise<void>((resolve, reject) => {
             const transaction = db.transaction([OrdersStore.storeName], 'readonly');
@@ -538,9 +599,11 @@ export class OrdersStore {
             for (const id of ids) {
                 const request = objectStore.get(id);
                 request.onsuccess = () => {
-                    const value: unknown = request.result?.indexes?.[index];
-                    if (isIndexableValue(value)) {
-                        values.set(id, value);
+                    for (const [i, key] of keys.entries()) {
+                        const value: unknown = request.result?.indexes?.[key];
+                        if (isIndexableValue(value)) {
+                            values[i].set(id, value);
+                        }
                     }
                 };
             }
@@ -684,7 +747,7 @@ export class OrdersStore {
         });
     }
 
-    async streamRaw<T>({ callback, filter, limit, sortItem, after, ids, transform, openTransaction, signal }: {
+    async streamRaw<T>({ callback, filter, limit, sortItem, after, ids, idOffset, transform, openTransaction, signal }: {
         transform: (rawOrder: any) => Promise<T>;
         /**
          * Called for every order that matches, before the cursor moves on. Anything it awaits has to
@@ -703,6 +766,7 @@ export class OrdersStore {
          * Only visit these orders, in this order. Cannot be combined with a sortItem or after.
          */
         ids?: string[];
+        idOffset?: number;
         openTransaction?: IDBTransaction;
         /**
          * Stops the stream and rejects with the abort reason. Checked before every cursor step.
@@ -787,7 +851,7 @@ export class OrdersStore {
                     reject(new Error('ids cannot be combined with a sortItem or after'));
                     return;
                 }
-                let position = 0;
+                let position = idOffset ?? 0;
 
                 const getNext = () => {
                     if (shouldStop()) {

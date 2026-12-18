@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defaultInclude } from 'vitest/config';
 import { resolve } from 'path';
 import { buildConfig } from '@stamhoofd/vite-config';
 import { FrontendApp } from '@stamhoofd/types/FrontendApp';
@@ -6,12 +6,16 @@ import { FrontendApp } from '@stamhoofd/types/FrontendApp';
 // Set timezone!
 process.env.TZ = 'UTC';
 
-// https://vitejs.dev/config/
-// eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-export default defineConfig({
-    ...await buildConfig({
-        name: FrontendApp.WebApp,
-        port: 0,
-        frontendDir: resolve(import.meta.dirname, '../..'),
-    }),
-} as any);
+const config = await buildConfig({
+    name: FrontendApp.WebApp,
+    port: 0,
+    frontendDir: resolve(import.meta.dirname, '../..'),
+});
+
+// Run dashboard browser tests with the existing components suite.
+config.test = {
+    ...config.test,
+    include: [...defaultInclude, '../../app/dashboard/src/**/*.test.ts'],
+};
+
+export default config;

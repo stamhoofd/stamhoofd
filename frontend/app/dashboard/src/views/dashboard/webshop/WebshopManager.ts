@@ -312,6 +312,7 @@ export class WebshopManager {
         sortItem?: SortItem & { key: OrderIndexedDBIndex | 'id' };
         after?: IDBValidKey | null;
         ids?: string[];
+        idOffset?: number;
         signal?: AbortSignal;
     }): Promise<number> {
         const db = await this.database.get();
