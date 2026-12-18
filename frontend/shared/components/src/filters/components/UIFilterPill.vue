@@ -3,7 +3,7 @@
         :icon="pill.icon"
         :name="pill.name"
         :name-prefix="pill.namePrefix"
-        :operator="pill.operator"
+        :operator="operator"
         :value="pill.value"
         :conditions="pill.conditions"
         :connector="pill.connector"
@@ -23,6 +23,7 @@
 
 <script setup lang="ts">
 import STFilterPill from '@stamhoofd/ui/inputs/STFilterPill.vue';
+import { computed } from 'vue';
 import STThumbnailStack from '@stamhoofd/ui/typography/STThumbnailStack.vue';
 import type { UIFilterPillData } from '../UIFilterPillData';
 import FilterOptionIcon from './FilterOptionIcon.vue';
@@ -30,7 +31,7 @@ import FilterOptionIcon from './FilterOptionIcon.vue';
 /**
  * An STFilterPill for one filter. Other attributes (open) and the click and remove events go to the STFilterPill.
  */
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
     pill: UIFilterPillData;
     size?: 'small' | 'medium' | 'large';
     readonly?: boolean;
@@ -38,4 +39,7 @@ withDefaults(defineProps<{
     size: 'medium',
     readonly: false,
 });
+
+// The en/of of a filter group is the operator to switch it. A read-only pill only shows the word between its conditions.
+const operator = computed(() => props.readonly && props.pill.conditions && !props.pill.name ? undefined : props.pill.operator);
 </script>

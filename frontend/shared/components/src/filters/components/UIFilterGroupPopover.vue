@@ -22,7 +22,7 @@ import { computed, onBeforeUnmount, reactive } from 'vue';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import type { GroupUIFilter } from '../GroupUIFilter';
 import { GroupUIFilterMode } from '../GroupUIFilter';
-import { removeFilterFromGroup } from '../GroupUIFilterEditing';
+import { cleanUpFiltersInGroup, removeFilterFromGroup } from '../GroupUIFilterEditing';
 import { getUIFilterPill } from '../UIFilterPillData';
 import UIFilterPill from './UIFilterPill.vue';
 import { filterSheetWidth, useEditFilterInGroup } from './useEditFilterInGroup';
@@ -34,10 +34,10 @@ import { filterSheetWidth, useEditFilterInGroup } from './useEditFilterInGroup';
 const props = withDefaults(defineProps<{
     /** A relation or filter group that is part of the filter of a table. */
     filter: GroupUIFilter;
-    /** Removes the group from the filter it is part of. Called when the popover closes without conditions. */
-    deleteHandler?: (() => void) | null;
+    /** Called when the popover closes, to remove a group without conditions or replace a group with one condition. */
+    closeHandler?: (() => void) | null;
 }>(), {
-    deleteHandler: null,
+    closeHandler: null,
 });
 
 // The same proxy as in the filter of the table, so the table and its pills follow every change
@@ -64,8 +64,7 @@ async function add(event: MouseEvent) {
 }
 
 onBeforeUnmount(() => {
-    if (group.filters.length === 0) {
-        props.deleteHandler?.();
-    }
+    cleanUpFiltersInGroup(group);
+    props.closeHandler?.();
 });
 </script>

@@ -98,17 +98,20 @@ function summarizeValues(names: string[], separator: string) {
 }
 
 /**
- * A relation pill (“Heeft” · historische inschrijving · conditions), a filter group “Niet”, or a filter group without a name, with its filters as conditions.
+ * A relation pill (“Heeft” · historische inschrijving · conditions), a filter group “Niet” (“Niet” · conditions), or a filter group
+ * without a name (“of” · conditions), with its filters as conditions.
  */
 function getGroupPill(filter: GroupUIFilter): UIFilterPillData {
     const relation = filter.builder.isRelation;
+    const connector = filter.mode === GroupUIFilterMode.And ? $t('%M1') : $t('%GT');
     return {
         icon: filter.builder.icon,
-        // The operator comes first, so the lowercase name of the relation reads as a sentence
-        operator: relation ? getRelationOperator(filter) : undefined,
+        // The operator comes first, so the lowercase name of the relation reads as a sentence. A filter group shows its en/of
+        // there; a filter group “Niet” only in its popover, so the pill reads “Niet · conditions”.
+        operator: relation ? getRelationOperator(filter) : (filter.isInverted ? undefined : connector),
         name: relation ? filter.builder.name : (filter.isInverted ? $t('Niet') : undefined),
         conditions: filter.filters.map(getCondition),
-        connector: filter.mode === GroupUIFilterMode.And ? $t('%M1') : $t('%GT'),
+        connector,
         visuals: [],
     };
 }

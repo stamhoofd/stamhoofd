@@ -76,7 +76,7 @@ const props = withDefaults(defineProps<{
     name?: string;
     /** Gray text before the name, such as the questionnaire of a question: “Medische fiche › Allergieën”. */
     namePrefix?: string;
-    /** Short operator, such as “is” or “≥”. Only a relation passes an operator together with `conditions` (“Heeft”, “Heeft geen”); it is then shown first. */
+    /** Short operator, such as “is” or “≥”. Together with `conditions` it is shown first: the operator of a relation (“Heeft”, “Heeft geen”) or the en/of of a filter group. */
     operator?: string;
     /** Value text. With more than two values, pass a count such as “4 groepen”. */
     value?: string;

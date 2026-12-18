@@ -4,7 +4,7 @@ import type { FilterPillSegment } from '@stamhoofd/ui/inputs/FilterPill.ts';
 import { shallowRef, toRaw } from 'vue';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { GroupUIFilter } from '../GroupUIFilter';
-import { createFilterEditHandlers, removeFilterFromGroup } from '../GroupUIFilterEditing';
+import { cleanUpFilterInGroup, createFilterEditHandlers } from '../GroupUIFilterEditing';
 import type { UIFilter } from '../UIFilter';
 import { getOperatorChoices } from '../UIFilter';
 import { UnknownUIFilter } from '../UnknownUIFilter';
@@ -19,13 +19,15 @@ type OpenPill = { filter: UIFilter; segment: FilterPillSegment };
 
 /**
  * Edits a filter of a relation or filter group from its pill, below the clicked part:
- * - the operator of a relation pill opens the choice between “Heeft” and “Heeft geen”;
+ * - the operator of a relation pill opens the choice between “Heeft” and “Heeft geen”, of a filter group pill between “en” and “of”;
  * - the rest of a relation or filter group pill opens the popover with its conditions;
  * - the operator of another filter opens the list of its operators;
  * - the name and the value open the editor of the filter in the compact filter sheet, without a back arrow.
  * A filter without a view in the compact filter sheet opens UIFilterEditor from every part.
  *
  * `openSegment` returns the part of a pill whose popover is open, for the `open` prop of the pill.
+ * `presentGroupPopover` and `presentModeSheet` open the popover and the en/of choice of a filter group directly,
+ * such as for the filter group pill of a table with “of”.
  */
 export function useEditFilterInGroup() {
     const { presentPositionableSheet } = usePositionableSheet();
@@ -59,6 +61,18 @@ export function useEditFilterInGroup() {
         }
     }
 
+    /** The popover with the conditions of a relation or filter group. `closeHandler` is called when it closes. */
+    async function presentGroupPopover(filter: GroupUIFilter, segment: FilterPillSegment, event: MouseEvent, closeHandler: (() => void) | null = null) {
+        await presentForPill(filter, segment, event, AsyncComponent(() => import('./UIFilterGroupPopover.vue'), { filter, closeHandler }), groupPopoverWidth);
+    }
+
+    /** The choice between “en” and “of” of a filter group. `changeHandler` is called after a choice. */
+    async function presentModeSheet(filter: GroupUIFilter, event: MouseEvent, changeHandler: (() => void) | null = null) {
+        await presentForPill(filter, 'operator', event, new ComponentWithProperties(NavigationController, {
+            root: AsyncComponent(() => import('../FilterGroupModeSheetView.vue'), { filter, changeHandler }),
+        }), filterSheetWidth);
+    }
+
     async function editFilterInGroup(group: GroupUIFilter, filter: UIFilter, segment: FilterPillSegment, event: MouseEvent) {
         // A filter that no builder can read can only be removed
         if (filter instanceof UnknownUIFilter) {
@@ -72,10 +86,11 @@ export function useEditFilterInGroup() {
                 }), filterSheetWidth);
                 return;
             }
-            await presentForPill(filter, segment, event, AsyncComponent(() => import('./UIFilterGroupPopover.vue'), {
-                filter,
-                deleteHandler: () => removeFilterFromGroup(group, filter),
-            }), groupPopoverWidth);
+            if (segment === 'operator') {
+                await presentModeSheet(filter, event, () => cleanUpFilterInGroup(group, filter));
+                return;
+            }
+            await presentGroupPopover(filter, segment, event, () => cleanUpFilterInGroup(group, filter));
             return;
         }
 
@@ -93,5 +108,5 @@ export function useEditFilterInGroup() {
         await presentForPill(filter, segment, event, new ComponentWithProperties(NavigationController, { root }), filterSheetWidth);
     }
 
-    return { editFilterInGroup, openSegment, presentForPill };
+    return { editFilterInGroup, openSegment, presentForPill, presentGroupPopover, presentModeSheet };
 }

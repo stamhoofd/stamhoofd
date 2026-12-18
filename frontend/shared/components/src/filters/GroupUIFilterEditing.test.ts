@@ -2,7 +2,7 @@ import { FilterWrapperMarker } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 import type { GroupUIFilter } from './GroupUIFilter';
 import { GroupUIFilterBuilder, GroupUIFilterMode } from './GroupUIFilter';
-import { addFilterToGroup, createFilterEditHandlers, removeFilterFromGroup, replaceFilterInGroup, wrapFilterInRelation } from './GroupUIFilterEditing';
+import { addFilterToGroup, cleanUpFilterInGroup, cleanUpFiltersInGroup, createFilterEditHandlers, oppositeMode, removeFilterFromGroup, replaceFilterInGroup, wrapFilterInRelation } from './GroupUIFilterEditing';
 import { NumberFilterBuilder } from './NumberUIFilter';
 import type { NumberUIFilter } from './NumberUIFilter';
 import { StringFilterBuilder } from './StringUIFilter';
@@ -75,6 +75,20 @@ describe('addFilterToGroup', () => {
         expect(addFilterToGroup(group, root.create())).toEqual([]);
     });
 
+    test('keeps a new filter group with one condition as a group', () => {
+        const group = read({ age: { $gte: 7 } });
+        const filterGroup = root.create();
+        filterGroup.mode = GroupUIFilterMode.Or;
+        filterGroup.filters = read({ name: { $contains: 'Peeters' } }).filters;
+
+        const [added] = addFilterToGroup(group, filterGroup, { keepGroup: true });
+
+        expect(group.filters[1]).toBe(added);
+        expect((added as GroupUIFilter).filters).toHaveLength(1);
+        expect(addFilterToGroup(group, root.create(), { keepGroup: true })).toEqual([]);
+        expect(group.build()).toEqual({ $and: [{ age: { $gte: 7 } }, { name: { $contains: 'Peeters' } }] });
+    });
+
     test('wraps a filter in a relation', () => {
         const group = root.create();
         const child = age.create();
@@ -109,6 +123,89 @@ describe('removeFilterFromGroup', () => {
         removeFilterFromGroup(group, group.filters[0]);
 
         expect(group.build()).toEqual({ name: { $contains: 'Peeters' } });
+    });
+});
+
+describe('cleanUpFilterInGroup', () => {
+    test('removes a filter group or relation without conditions', () => {
+        const group = read({ $and: [{ age: { $gte: 7 } }, { $or: [{ age: { $lt: 3 } }, { name: { $contains: 'Peeters' } }] }, { registrations: { $elemMatch: { age: { $eq: 7 } } } }] });
+        const [, filterGroup, relation] = group.filters as GroupUIFilter[];
+        filterGroup.filters = [];
+        relation.filters = [];
+
+        cleanUpFilterInGroup(group, filterGroup);
+        cleanUpFilterInGroup(group, relation);
+
+        expect(group.build()).toEqual({ age: { $gte: 7 } });
+    });
+
+    test('replaces a filter group with one condition by that condition', () => {
+        const group = read({ $and: [{ age: { $gte: 7 } }, { $or: [{ age: { $lt: 3 } }, { name: { $contains: 'Peeters' } }] }] });
+        const filterGroup = group.filters[1] as GroupUIFilter;
+        filterGroup.filters.splice(0, 1);
+
+        cleanUpFilterInGroup(group, filterGroup);
+
+        expect(group.filters).toHaveLength(2);
+        expect(group.filters[1]).toBe(filterGroup.filters[0]);
+    });
+
+    test('merges a filter group that combines like its parent, also inside a relation', () => {
+        const group = read({ $and: [{ age: { $gte: 7 } }, { $or: [{ age: { $lt: 3 } }, { name: { $contains: 'Peeters' } }] }] });
+        const filterGroup = group.filters[1] as GroupUIFilter;
+        filterGroup.mode = GroupUIFilterMode.And;
+
+        cleanUpFilterInGroup(group, filterGroup);
+
+        expect(group.filters).toHaveLength(3);
+        expect(group.build()).toEqual({ $and: [{ age: { $gte: 7 } }, { age: { $lt: 3 } }, { name: { $contains: 'Peeters' } }] });
+
+        const relation = read({ registrations: { $elemMatch: { $or: [{ age: { $eq: 7 } }, { $and: [{ age: { $gt: 3 } }, { age: { $lt: 5 } }] }] } } }).filters[0] as GroupUIFilter;
+        const subgroup = relation.filters[1] as GroupUIFilter;
+        subgroup.mode = GroupUIFilterMode.Or;
+
+        cleanUpFilterInGroup(relation, subgroup);
+
+        expect(relation.filters).toHaveLength(3);
+    });
+
+    test('takes over the conditions and en/of of a filter group that is its only filter', () => {
+        const group = read({ $and: [{ age: { $gte: 7 } }, { $or: [{ age: { $lt: 3 } }, { name: { $contains: 'Peeters' } }] }] });
+        removeFilterFromGroup(group, group.filters[0]);
+
+        cleanUpFilterInGroup(group, group.filters[0] as GroupUIFilter);
+
+        expect(group.mode).toBe(GroupUIFilterMode.Or);
+        expect(group.filters).toHaveLength(2);
+        expect(group.build()).toEqual({ $or: [{ age: { $lt: 3 } }, { name: { $contains: 'Peeters' } }] });
+    });
+
+    test('keeps a filter group with “of” in a table with “en”, and a relation with one condition', () => {
+        const group = read({ $and: [{ $or: [{ age: { $lt: 3 } }, { name: { $contains: 'Peeters' } }] }, { registrations: { $elemMatch: { age: { $eq: 7 } } } }] });
+        const [filterGroup, relation] = group.filters as GroupUIFilter[];
+
+        cleanUpFilterInGroup(group, filterGroup);
+        cleanUpFilterInGroup(group, relation);
+
+        expect(group.filters).toEqual([filterGroup, relation]);
+    });
+});
+
+describe('cleanUpFiltersInGroup', () => {
+    test('cleans up every filter group and relation in a group', () => {
+        const group = read({ $or: [{ age: { $gte: 7 } }, { $and: [{ age: { $lt: 3 } }, { name: { $contains: 'Peeters' } }] }, { $or: [{ age: { $eq: 5 } }, { age: { $eq: 6 } }] }] });
+        (group.filters[1] as GroupUIFilter).filters.splice(1, 1);
+
+        cleanUpFiltersInGroup(group);
+
+        expect(group.build()).toEqual({ $or: [{ age: { $gte: 7 } }, { age: { $lt: 3 } }, { age: { $eq: 5 } }, { age: { $eq: 6 } }] });
+    });
+});
+
+describe('oppositeMode', () => {
+    test('a new filter group combines the other way than its parent', () => {
+        expect(oppositeMode(GroupUIFilterMode.And)).toBe(GroupUIFilterMode.Or);
+        expect(oppositeMode(GroupUIFilterMode.Or)).toBe(GroupUIFilterMode.And);
     });
 });
 

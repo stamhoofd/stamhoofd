@@ -13,13 +13,12 @@
 </template>
 
 <script setup lang="ts">
-import { AsyncComponent } from '#containers/AsyncComponent.ts';
-import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import type { FilterPillSegment } from '@stamhoofd/ui/inputs/FilterPill.ts';
 import STFilterPillBar from '@stamhoofd/ui/inputs/STFilterPillBar.vue';
 import { computed, watchEffect } from 'vue';
-import { GroupUIFilter, GroupUIFilterMode } from '../GroupUIFilter';
-import { combinesWithOr, removeFilterFromGroup, replaceFilterInGroup } from '../GroupUIFilterEditing';
+import type { GroupUIFilter } from '../GroupUIFilter';
+import { GroupUIFilterMode } from '../GroupUIFilter';
+import { cleanUpFiltersInGroup, combinesWithOr } from '../GroupUIFilterEditing';
 import type { UIFilter } from '../UIFilter';
 import { getUIFilterPill } from '../UIFilterPillData';
 import UIFilterPill from './UIFilterPill.vue';
@@ -35,7 +34,7 @@ const emit = defineEmits<{
     add: [event: MouseEvent];
 }>();
 
-const { editFilterInGroup, openSegment, presentForPill } = useEditFilterInGroup();
+const { editFilterInGroup, openSegment, presentGroupPopover, presentModeSheet } = useEditFilterInGroup();
 
 // A root group with "or" can't be split into pills that are combined with "and", so it is one filter group pill
 const isOrGroup = computed(() => combinesWithOr(props.filter));
@@ -65,17 +64,13 @@ function clear() {
 }
 
 async function edit(filter: UIFilter, segment: FilterPillSegment, event: MouseEvent) {
-    // A filter group with en/of keeps the existing filter editor until it gets its own popover
-    if (isOrGroup.value || (filter instanceof GroupUIFilter && !filter.builder.isRelation)) {
-        const root = isOrGroup.value
-            // Edits the root group directly, like the filter button of the table
-            ? AsyncComponent(() => import('../UIFilterEditor.vue'), { filter })
-            : AsyncComponent(() => import('../UIFilterEditor.vue'), {
-                    filter,
-                    saveHandler: (edited: UIFilter) => replaceFilterInGroup(props.filter, filter, edited),
-                    deleteHandler: () => removeFilterFromGroup(props.filter, filter),
-                });
-        await presentForPill(filter, segment, event, new ComponentWithProperties(NavigationController, { root }));
+    // The filter group pill of a table with “of” edits the table itself: switching it to “en” splits it into pills
+    if (isOrGroup.value) {
+        if (segment === 'operator') {
+            await presentModeSheet(props.filter, event, () => cleanUpFiltersInGroup(props.filter));
+            return;
+        }
+        await presentGroupPopover(props.filter, segment, event);
         return;
     }
     await editFilterInGroup(props.filter, filter, segment, event);
