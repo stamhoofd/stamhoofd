@@ -14,6 +14,7 @@ import {
 import type { CliContext } from '../../context/create-context.js';
 import { answersHttp } from '../../runtime/port-probe.js';
 import * as docker from '../docker.js';
+import { SharedDockerService } from '../docker-service.js';
 import { CaddyService, caddyService } from './caddy-service.js';
 
 vi.mock('../docker.js', async (importOriginal) => ({
@@ -82,22 +83,30 @@ describe('CaddyService.ensureImage', () => {
 
 describe('CaddyService.canReuse', () => {
     const running = { name: 'Caddy', running: true, detail: '' };
+    const now = Date.parse('2026-12-18T10:00:00Z');
+    let startedAt: number;
 
     beforeEach(() => {
         vi.clearAllMocks();
-        vi.useFakeTimers();
+        vi.useFakeTimers({ now });
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        startedAt = now - 60 * 60_000;
         const networkMode =
             buildCaddyServiceProfile().caddyRunMode === SharedServiceCaddyRunMode.Bridge
                 ? 'bridge'
                 : 'host';
         vi.mocked(docker.containerIsRunning).mockResolvedValue(true);
-        vi.mocked(docker.run).mockResolvedValue({ stdout: `${networkMode}\n` } as Awaited<
-            ReturnType<typeof docker.run>
-        >);
+        vi.mocked(docker.run).mockImplementation(async (args) => {
+            const stdout = args.includes('{{.State.StartedAt}}')
+                ? new Date(startedAt).toISOString()
+                : networkMode;
+            return { stdout: `${stdout}\n` } as Awaited<ReturnType<typeof docker.run>>;
+        });
     });
 
     afterEach(() => {
         vi.useRealTimers();
+        vi.restoreAllMocks();
     });
 
     async function canReuse(): Promise<boolean> {
@@ -123,11 +132,62 @@ describe('CaddyService.canReuse', () => {
 
         expect(await canReuse()).toBe(false);
         expect(answersHttp).toHaveBeenCalledTimes(3);
+        expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('Recreating'));
     });
 
-    it('reuses a container that only answered after it finished booting', async () => {
+    it('reuses a container that only answered after a failed probe', async () => {
         vi.mocked(answersHttp).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
 
         expect(await canReuse()).toBe(true);
+    });
+
+    it('keeps probing a container that was started a moment ago until it answers', async () => {
+        startedAt = now - 1_000;
+        let probes = 0;
+        vi.mocked(answersHttp).mockImplementation(async () => {
+            probes += 1;
+            return Date.now() >= now + 8_000;
+        });
+
+        expect(await canReuse()).toBe(true);
+        expect(probes).toBeGreaterThan(3);
+    });
+
+    it('recreates a container that was started a moment ago once its boot time passed', async () => {
+        startedAt = now - 1_000;
+        vi.mocked(answersHttp).mockResolvedValue(false);
+
+        expect(await canReuse()).toBe(false);
+        expect(Date.now()).toBeGreaterThanOrEqual(startedAt + 15_000);
+    });
+});
+
+describe('CaddyService.start', () => {
+    let generatedDir: string;
+
+    beforeEach(async () => {
+        vi.clearAllMocks();
+        generatedDir = await fs.mkdtemp(path.join(os.tmpdir(), 'stamhoofd-caddy-'));
+    });
+
+    afterEach(async () => {
+        vi.restoreAllMocks();
+        await fs.rm(generatedDir, { recursive: true, force: true });
+    });
+
+    it('holds the shared config lock while it decides to reuse or recreate the container', async () => {
+        const lockPath = path.join(generatedDir, 'shared', 'caddy-config.lock');
+        let lockHeld = false;
+        vi.spyOn(SharedDockerService.prototype, 'start').mockImplementation(async () => {
+            lockHeld = await fs
+                .access(lockPath)
+                .then(() => true)
+                .catch(() => false);
+            return { message: '' };
+        });
+
+        await caddyService.start(context(generatedDir), undefined);
+
+        expect(lockHeld).toBe(true);
     });
 });

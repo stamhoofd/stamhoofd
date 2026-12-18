@@ -190,11 +190,14 @@ function describeFetchError(error: unknown): string {
     if (!(error instanceof Error)) {
         return String(error);
     }
-    const cause = error.cause as (Error & { code?: string }) | undefined;
-    if (!cause) {
+    const cause = error.cause;
+    if (cause === undefined) {
         return error.message;
     }
-    return `${error.message}: ${cause.code ?? cause.message}`;
+    if (cause instanceof Error) {
+        return `${error.message}: ${(cause as Error & { code?: string }).code ?? cause.message}`;
+    }
+    return `${error.message}: ${JSON.stringify(cause)}`;
 }
 
 function parseIssuer(body: string): string | undefined {

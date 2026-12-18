@@ -40,7 +40,10 @@ import {
 } from '../../runtime/route-reservation.js';
 import { SharedDockerService } from '../docker-service.js';
 import * as docker from '../docker.js';
-import type { ServiceStatus } from '../service.js';
+import type { ServiceStartResult, ServiceStatus } from '../service.js';
+
+/** How long after its start a Caddy container may still be booting and not answer yet. */
+const bootGraceMs = 15_000;
 
 type CaddyPrepared = {
     config: string;
@@ -126,26 +129,55 @@ export class CaddyService extends SharedDockerService<CaddyPrepared> {
         if (!networkModeMatches) {
             return false;
         }
-        return await CaddyService.httpsPortAnswers(profile.caddyHttpsHostPort);
+        if (await CaddyService.httpsPortAnswers(profile.caddyHttpsHostPort)) {
+            return true;
+        }
+        console.warn(
+            `Caddy is running, but its HTTPS port ${profile.caddyHttpsHostPort} does not answer. Recreating the container.`,
+        );
+        return false;
+    }
+
+    /**
+     * Holds the config lock while deciding whether to reuse the container and while recreating
+     * it. Other worktrees start the same shared container: without the lock, one could recreate a
+     * Caddy another one just started, or two could recreate it at the same time.
+     */
+    override async start(context: CliContext, options: void): Promise<ServiceStartResult> {
+        return await withConfigLock(context, async () => await super.start(context, options));
     }
 
     /**
      * Docker Desktop sometimes stops forwarding the published HTTPS port of a running container:
      * the host port still accepts connections but resets each one, while Caddy itself and the
      * other ports keep working. Every HTTPS request (and so every e2e run) then fails with a bare
-     * `fetch failed`. Recreating the container restores the forward. Probed a few times so a
-     * Caddy that another process started a moment ago is not recreated while it boots.
+     * `fetch failed`. Recreating the container restores the forward.
+     *
+     * Probed at least a few times, and for as long as the container is still booting, so a Caddy
+     * that was started a moment ago is not recreated before it listens.
      */
-    static async httpsPortAnswers(port: number): Promise<boolean> {
-        for (let attempt = 0; attempt < 3; attempt += 1) {
-            if (attempt > 0) {
-                await new Promise((resolve) => setTimeout(resolve, 500));
-            }
+    private static async httpsPortAnswers(port: number): Promise<boolean> {
+        const startedAt = await CaddyService.containerStartedAt();
+        const bootingUntil = (startedAt ?? 0) + bootGraceMs;
+
+        for (let attempt = 0; ; attempt += 1) {
             if (await answersHttp(port)) {
                 return true;
             }
+            if (attempt >= 2 && Date.now() >= bootingUntil) {
+                return false;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 500));
         }
-        return false;
+    }
+
+    private static async containerStartedAt(): Promise<number | undefined> {
+        const result = await docker.run(
+            ['inspect', '-f', '{{.State.StartedAt}}', CaddyService.container],
+            { capture: true, allowFailure: true },
+        );
+        const startedAt = Date.parse(result.stdout.trim());
+        return Number.isFinite(startedAt) ? startedAt : undefined;
     }
 
     async getDockerArgs(
