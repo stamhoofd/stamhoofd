@@ -40,3 +40,30 @@ describe('GroupUIFilterBuilder default mode', () => {
         });
     });
 });
+
+describe('GroupUIFilter relation', () => {
+    const members = createTypeBuilder('Leden', ['MemberAdded', 'MemberDeleted']);
+    const relation = new GroupUIFilterBuilder({
+        name: 'huidige inschrijving',
+        builders: [members],
+        wrapper: { registrations: { $elemMatch: FilterWrapperMarker } },
+    });
+
+    test('builds nothing without conditions, also when inverted', () => {
+        const filter = relation.create();
+        expect(filter.build()).toBeNull();
+
+        filter.isInverted = true;
+        expect(filter.build()).toBeNull();
+    });
+
+    test('wraps its conditions', () => {
+        const filter = relation.create();
+        const condition = members.create();
+        condition.selectedOptions = [members.multipleChoiceOptions[0]];
+        filter.filters = [condition];
+        filter.isInverted = true;
+
+        expect(filter.build()).toEqual({ $not: { registrations: { $elemMatch: { type: { $in: ['MemberAdded'] } } } } });
+    });
+});

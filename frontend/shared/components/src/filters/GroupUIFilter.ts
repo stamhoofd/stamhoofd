@@ -2,10 +2,11 @@ import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
 import { isEqualFilter } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
 
 import { markRaw } from 'vue';
 
-import type { StyledDescription, UIFilterBuilder, UIFilterWrapper } from './UIFilter';
+import type { StyledDescription, UIFilterBuilder, UIFilterSheetHandlers, UIFilterWrapper } from './UIFilter';
 import { UIFilter, unwrapFilterForBuilder } from './UIFilter';
 import type { UIFilterBuilderGroup } from './UIFilterBuilderGroup';
 import { UnknownFilterBuilder, UnknownUIFilter } from './UnknownUIFilter';
@@ -38,6 +39,14 @@ export class GroupUIFilter extends UIFilter<GroupUIFilterBuilder> {
         };
     }
 
+    override build(): StamhoofdFilter | null {
+        // A relation without conditions filters nothing, instead of "has any registration"
+        if (this.builder.isRelation && this.doBuild() === null) {
+            return null;
+        }
+        return super.build();
+    }
+
     clone() {
         const c = super.clone() as GroupUIFilter;
         c.filters = this.filters.map(f => f.clone());
@@ -50,10 +59,10 @@ export class GroupUIFilter extends UIFilter<GroupUIFilterBuilder> {
             return null;
         }
 
-        let flattened = this.builder.wrapFilter || this.builder.wrapper ? this.filters.slice() : this.filters.map(f => f?.flatten()).filter(f => !!f);
+        let flattened = this.builder.isRelation ? this.filters.slice() : this.filters.map(f => f?.flatten()).filter(f => !!f);
 
         flattened = flattened.flatMap((f) => {
-            if (f instanceof GroupUIFilter && f.mode === this.mode && !f.builder.wrapFilter && !f.builder.wrapper) {
+            if (f instanceof GroupUIFilter && f.mode === this.mode && !f.builder.isRelation) {
                 return f.filters;
             }
             return f;
@@ -63,7 +72,7 @@ export class GroupUIFilter extends UIFilter<GroupUIFilterBuilder> {
             return null;
         }
 
-        if (flattened.length === 1 && !this.builder.wrapFilter && !this.builder.wrapper) {
+        if (flattened.length === 1 && !this.builder.isRelation) {
             return flattened[0];
         }
 
@@ -75,6 +84,22 @@ export class GroupUIFilter extends UIFilter<GroupUIFilterBuilder> {
     getComponent(): ComponentWithProperties {
         return AsyncComponent(() => import('./GroupUIFilterView.vue'), {
             filter: this,
+        });
+    }
+
+    /**
+     * A new relation shows its filters in the compact filter sheet. It is saved once it has its first condition.
+     * A filter group (en/of) still uses UIFilterEditor.
+     */
+    override getSheetComponent({ saveHandler }: UIFilterSheetHandlers): ComponentWithProperties | null {
+        if (!this.builder.isRelation) {
+            return null;
+        }
+        return AsyncComponent(() => import('./UIFilterSheetRootView.vue'), {
+            filter: this,
+            title: Formatter.capitalizeFirstLetter(this.builder.name),
+            nested: true,
+            saveHandler,
         });
     }
 
@@ -191,6 +216,13 @@ export class GroupUIFilterBuilder implements UIFilterBuilder<GroupUIFilter> {
     }
 
     /**
+     * Whether this is a relation, such as "huidige inschrijving": its filters apply to one related object.
+     */
+    get isRelation(): boolean {
+        return !!this.wrapper || !!this.wrapFilter;
+    }
+
+    /**
      * All filters of all groups, in the order they are listed.
      */
     get builders(): UIFilterBuilder[] {
@@ -211,7 +243,7 @@ export class GroupUIFilterBuilder implements UIFilterBuilder<GroupUIFilter> {
      * It reads the nested and/or groups of a filter.
      */
     get andOrGroupBuilder(): GroupUIFilterBuilder {
-        if (!this.wrapper && !this.wrapFilter) {
+        if (!this.isRelation) {
             return this;
         }
         this.unwrappedGroupBuilder ??= new GroupUIFilterBuilder({

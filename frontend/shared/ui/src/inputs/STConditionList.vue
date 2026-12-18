@@ -41,7 +41,7 @@ import { filterPillLayoutKey } from './FilterPill.ts';
 
 const props = withDefaults(defineProps<{
     /**
-     * Popover: in the popover of a relation or filter group, one condition per row. The popover draws the surface.
+     * Popover: in the popover of a relation or filter group, one condition per row. The popover draws the border and shadow, the list the space inside it.
      * Embedded: in a page, the conditions side by side, on a phone full width below each other.
      * List: the active filters on a phone, full width below each other. It shows no “en/of”, so only use it for conditions that all have to match.
      * The view around it shows the title and “Wissen”.
@@ -141,6 +141,10 @@ function rows(): Row[] {
     --st-condition-list-word-font-size: 14px;
 
     min-width: 0;
+
+    &[data-variant='popover'] {
+        padding: 12px;
+    }
 
     &[data-size='large'] {
         --st-condition-list-word-font-size: 15px;

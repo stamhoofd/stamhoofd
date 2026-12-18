@@ -25,7 +25,7 @@ const meta = {
                     '',
                     'Varianten:',
                     '',
-                    '- `popover` (standaard): in het venster van een relatie of filtergroep, één voorwaarde per rij. Het woord staat ook voor **+ Filter**. Het venster tekent de rand en schaduw.',
+                    '- `popover` (standaard): in het venster van een relatie of filtergroep, één voorwaarde per rij. Het woord staat ook voor **+ Filter**. Het venster tekent de rand en schaduw, de lijst de ruimte erbinnen.',
                     '- `embedded`: in een pagina, zoals bij vragenlijsten. Zonder rand, de pills naast elkaar zoals onder de zoekbalk, de eerste links uitgelijnd. Op een smartphone op volle breedte onder elkaar, met het woord vooraan op dezelfde lijn.',
                     '- `list`: de actieve filters op een smartphone. Brede pills onder elkaar zonder en/of: gebruik deze variant enkel als alle voorwaarden moeten kloppen (en). De titel en **Wissen** staan in de view eromheen (STTitle met een STButton).',
                     '',
@@ -70,7 +70,7 @@ const long = [longQuestion, longValue, age];
 const none: Pill[] = [];
 
 // Stands in for the popover that presents the list in the app
-const popoverFrame = { width: 'fit-content', maxWidth: '560px', padding: '12px', border: '1px solid rgba(0, 0, 0, 0.1)', borderRadius: '12px' };
+const popoverFrame = { width: 'fit-content', maxWidth: '560px', border: '1px solid rgba(0, 0, 0, 0.1)', borderRadius: '12px' };
 
 function listStory(pills: Pill[], options: { variant: 'popover' | 'embedded' | 'list'; addLabel?: string; mode?: ConditionMode }) {
     return () => ({

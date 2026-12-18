@@ -5,7 +5,7 @@ import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { FilterWrapperMarker } from '@stamhoofd/structures';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { describe, expect, test } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import TestAppWithModalStackComponent from '../../../tests/helpers/TestAppWithModalStackComponent.vue';
 import STErrorsDefault from '../../errors/STErrorsDefault.vue';
@@ -127,6 +127,19 @@ describe('UIFilterPills', () => {
         expect(pillTexts(screen)).toEqual([['Heeft huidige inschrijving', 'Leeftijdsgroep is Welpen']]);
     });
 
+    test('switches a relation between “Heeft” and “Heeft geen” with its name', async () => {
+        const filter = readFilter({ registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } });
+        const screen = renderPills(filter);
+
+        await screen.getByRole('button', { name: 'Heeft huidige inschrijving', exact: true }).click();
+
+        expect(pillTexts(screen)).toEqual([['Heeft geen huidige inschrijving', 'Leeftijdsgroep is Welpen']]);
+        expect(filter.build()).toEqual({ $not: { registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } } });
+
+        await screen.getByRole('button', { name: 'Heeft geen huidige inschrijving', exact: true }).click();
+        expect(filter.build()).toEqual({ registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } });
+    });
+
     test('shows a filter it can not read as an unknown filter that can only be removed', async () => {
         const filter = readFilter({ $and: [{ age: { $gte: 7 } }, { somethingElse: { $eq: 1 } }] });
         const screen = renderPills(filter);
@@ -225,6 +238,33 @@ describe('UIFilterPills', () => {
             await page.getByRole('button', { name: 'Toepassen' }).click();
 
             await expect.poll(() => filter.build()).toEqual({ $and: [{ groupId: { $in: ['welpen', 'kapoenen'] } }, { age: { $gte: 7 } }] });
+        });
+
+        test('opens the conditions of a relation in a popover', async () => {
+            await page.viewport(1000, 800);
+            const filter = readFilter({ $and: [{ age: { $gte: 7 } }, { registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } }] });
+            renderInApp(filter);
+
+            await page.getByRole('button', { name: 'Leeftijdsgroep is Welpen' }).click();
+
+            const condition = page.getByTestId('condition-pill');
+            await expect.element(condition).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);
+            await expect.element(page.getByRole('button', { name: 'Filter', exact: true })).toBeVisible();
+        });
+
+        test('removes a relation whose popover closes without conditions', async () => {
+            await page.viewport(1000, 800);
+            const filter = readFilter({ $and: [{ age: { $gte: 7 } }, { registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } }] });
+            renderInApp(filter);
+
+            await page.getByRole('button', { name: 'Leeftijdsgroep is Welpen' }).click();
+            await page.getByTestId('condition-pill').getByRole('button', { name: 'Leeftijdsgroep verwijderen' }).click();
+            // The relation stays until its popover closes
+            expect(filter.filters).toHaveLength(2);
+
+            await userEvent.keyboard('{Escape}');
+
+            await expect.poll(() => filter.build()).toEqual({ age: { $gte: 7 } });
         });
 
         test('removes the filter that is deleted in the editor', async () => {

@@ -2,7 +2,7 @@ import { FilterWrapperMarker } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 import type { GroupUIFilter } from './GroupUIFilter';
 import { GroupUIFilterBuilder, GroupUIFilterMode } from './GroupUIFilter';
-import { addFilterToGroup, removeFilterFromGroup, replaceFilterInGroup, wrapFilterInRelation } from './GroupUIFilterEditing';
+import { addFilterToGroup, createFilterEditHandlers, removeFilterFromGroup, replaceFilterInGroup, wrapFilterInRelation } from './GroupUIFilterEditing';
 import { NumberFilterBuilder } from './NumberUIFilter';
 import type { NumberUIFilter } from './NumberUIFilter';
 import { StringFilterBuilder } from './StringUIFilter';
@@ -49,6 +49,14 @@ describe('addFilterToGroup', () => {
         expect(group.build()).toEqual({ $and: [{ $or: [{ name: { $contains: 'Peeters' } }, { age: { $lt: 12 } }] }, { age: { $gte: 7 } }] });
     });
 
+    test('adds a filter to a relation or filter group with “or” as one more condition when it follows its mode', () => {
+        const group = read({ $or: [{ name: { $contains: 'Peeters' } }, { age: { $lt: 12 } }] });
+
+        addFilterToGroup(group, read({ age: { $gte: 7 } }), { followMode: true });
+
+        expect(group.build()).toEqual({ $or: [{ name: { $contains: 'Peeters' } }, { age: { $lt: 12 } }, { age: { $gte: 7 } }] });
+    });
+
     test('does not add an empty filter, also not inside a relation', () => {
         const group = read({ age: { $gte: 7 } });
 
@@ -62,7 +70,7 @@ describe('addFilterToGroup', () => {
         const group = read({ $and: [{ age: { $gte: 7 } }, { name: { $contains: 'Peeters' } }] });
         const added = read({ age: { $lt: 12 } }).filters[0];
 
-        expect(addFilterToGroup(group, added, 1)).toEqual([added]);
+        expect(addFilterToGroup(group, added, { index: 1 })).toEqual([added]);
         expect(group.build()).toEqual({ $and: [{ age: { $gte: 7 } }, { age: { $lt: 12 } }, { name: { $contains: 'Peeters' } }] });
         expect(addFilterToGroup(group, root.create())).toEqual([]);
     });
@@ -101,5 +109,53 @@ describe('removeFilterFromGroup', () => {
         removeFilterFromGroup(group, group.filters[0]);
 
         expect(group.build()).toEqual({ name: { $contains: 'Peeters' } });
+    });
+});
+
+describe('createFilterEditHandlers', () => {
+    function ageFilter(value: number) {
+        const filter = age.create();
+        filter.value = value;
+        return filter;
+    }
+
+    test('adds a new filter at the first save and replaces it at later saves', () => {
+        const group = read({ name: { $contains: 'Peeters' } });
+        const { saveHandler, deleteHandler } = createFilterEditHandlers(group, undefined);
+
+        saveHandler(ageFilter(7));
+        saveHandler(ageFilter(9));
+
+        expect(deleteHandler).toBeNull();
+        expect(group.build()).toEqual({ $and: [{ name: { $contains: 'Peeters' } }, { age: { $eq: 9 } }] });
+    });
+
+    test('removes a filter that became empty and puts it back at the same position', () => {
+        const group = read({ $and: [{ age: { $gte: 7 } }, { name: { $contains: 'Peeters' } }] });
+        const { saveHandler } = createFilterEditHandlers(group, group.filters[0]);
+
+        saveHandler(root.create());
+        expect(group.build()).toEqual({ name: { $contains: 'Peeters' } });
+
+        saveHandler(ageFilter(9));
+        expect(group.build()).toEqual({ $and: [{ age: { $eq: 9 } }, { name: { $contains: 'Peeters' } }] });
+    });
+
+    test('wraps the filter, deletes it and reports every change', () => {
+        const group = root.create();
+        let changes = 0;
+        const existing = wrapFilterInRelation(registration, ageFilter(7));
+        addFilterToGroup(group, existing);
+        const { saveHandler, deleteHandler } = createFilterEditHandlers(group, group.filters[0], {
+            wrap: filter => wrapFilterInRelation(registration, filter),
+            onChange: () => changes++,
+        });
+
+        saveHandler(ageFilter(9));
+        expect(group.build()).toEqual({ registrations: { $elemMatch: { age: { $eq: 9 } } } });
+
+        deleteHandler!();
+        expect(group.build()).toBeNull();
+        expect(changes).toBe(2);
     });
 });

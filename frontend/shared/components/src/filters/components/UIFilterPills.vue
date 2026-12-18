@@ -5,7 +5,7 @@
             :key="child.id"
             :pill="getUIFilterPill(child)"
             data-testid="filter-pill"
-            @click="(_segment: FilterPillSegment, event: MouseEvent) => edit(child, event)"
+            @click="(segment: FilterPillSegment, event: MouseEvent) => edit(child, segment, event)"
             @remove="remove(index)"
         />
     </STFilterPillBar>
@@ -18,13 +18,13 @@ import type { FilterPillSegment } from '@stamhoofd/ui/inputs/FilterPill.ts';
 import STFilterPillBar from '@stamhoofd/ui/inputs/STFilterPillBar.vue';
 import { computed, watchEffect } from 'vue';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
-import type { GroupUIFilter } from '../GroupUIFilter';
-import { GroupUIFilterMode } from '../GroupUIFilter';
+import { GroupUIFilter, GroupUIFilterMode } from '../GroupUIFilter';
 import { combinesWithOr, removeFilterFromGroup, replaceFilterInGroup } from '../GroupUIFilterEditing';
 import type { UIFilter } from '../UIFilter';
 import { getUIFilterPill } from '../UIFilterPillData';
 import { UnknownUIFilter } from '../UnknownUIFilter';
 import UIFilterPill from './UIFilterPill.vue';
+import { useEditFilterInGroup } from './useEditFilterInGroup';
 
 const props = defineProps<{
     /** The root filter of a table. Its filters are combined with “and” and each get a pill. */
@@ -37,6 +37,7 @@ const emit = defineEmits<{
 }>();
 
 const { presentPositionableSheet } = usePositionableSheet();
+const editFilterInGroup = useEditFilterInGroup();
 
 // A root group with "or" can't be split into pills that are combined with "and", so it is one filter group pill
 const isOrGroup = computed(() => combinesWithOr(props.filter));
@@ -65,12 +66,17 @@ function clear() {
     props.filter.mode = GroupUIFilterMode.And;
 }
 
-// Until the compact filter popover exists, a pill opens the existing filter editor
-async function edit(filter: UIFilter, event: MouseEvent) {
+async function edit(filter: UIFilter, segment: FilterPillSegment, event: MouseEvent) {
     // A filter that no builder can read can only be removed
     if (filter instanceof UnknownUIFilter) {
         return;
     }
+    // A relation switches between “Heeft” and “Heeft geen” and opens the popover with its conditions
+    if (!isOrGroup.value && filter instanceof GroupUIFilter && filter.builder.isRelation) {
+        await editFilterInGroup(props.filter, filter, segment, event);
+        return;
+    }
+    // Until the compact filter popover exists, other pills open the existing filter editor
     const root = isOrGroup.value
         // Edits the root group directly, like the filter button of the table
         ? AsyncComponent(() => import('../UIFilterEditor.vue'), { filter })
