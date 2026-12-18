@@ -206,3 +206,23 @@ test('a link has no href during the delay', async () => {
     expect(link.getAttribute('aria-disabled')).toBe('true');
     await expect.poll(() => link.getAttribute('href')).toBe('https://www.stamhoofd.be');
 });
+
+test.each(['column', 'row'] as const)('a delayed button fills its outline in a %s of buttons', (direction) => {
+    // Without the Transition stub of the test utils, so the outline is positioned as in the apps
+    const { container } = render({
+        render: () => h('div', { style: `display: flex; flex-direction: ${direction}; width: 300px` }, [
+            h(STButton, { variant: 'destructive', delay: 5000 }, () => 'Verwijderen'),
+            h(STButton, {}, () => 'Annuleren'),
+        ]),
+    }, { global: { stubs: { transition: false } } });
+    const outline = container.querySelector('.progress-outline')!.getBoundingClientRect();
+    const button = container.querySelector('button')!.getBoundingClientRect();
+
+    expect(button.width).toBe(outline.width);
+    expect(button.height).toBe(outline.height);
+    if (direction === 'column') {
+        expect(outline.width).toBe(300);
+    } else {
+        expect(outline.width).toBeLessThan(300);
+    }
+});

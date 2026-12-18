@@ -217,11 +217,17 @@ function onClick(event: MouseEvent) {
 
 // The colors of a disabled button
 .st-button-delay {
-    display: inline-block;
+    display: inline-flex;
     color: $color-gray-2;
 
+    // The button fills the outline when a parent stretches it, e.g. in a column of buttons
+    > .st-button {
+        flex-grow: 1;
+    }
+
     &[data-width='full'] {
-        display: block;
+        display: flex;
+        width: 100%;
     }
 
     &[data-variant='destructive'] {
