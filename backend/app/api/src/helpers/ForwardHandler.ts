@@ -7,6 +7,7 @@ import { Organization, Platform } from '@stamhoofd/models';
 import { Formatter } from '@stamhoofd/utility';
 import { simpleParser } from 'mailparser';
 import { OrganizationAdminService } from '../services/OrganizationAdminService.js';
+import { SenderAddressService } from '../services/SenderAddressService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -24,9 +25,10 @@ export class ForwardHandler {
     ) {
         const recipients = receipt.recipients;
         const email: string | undefined = recipients[0];
-        const organization: Organization | undefined = email
-            ? await Organization.getByEmail(email)
-            : undefined;
+        // Platform addresses (noreply@, hallo@) are never matched with an organization that has the same uri
+        const isPlatformAddress = email ? SenderAddressService.isPlatformAddress(email) : false;
+        const organization: Organization | undefined =
+            email && !isPlatformAddress ? await Organization.getByEmail(email) : undefined;
 
         const parsed = await simpleParser(content);
         const from = parsed.from?.value[0]?.address;
@@ -124,8 +126,12 @@ export class ForwardHandler {
         }
 
         if (organization) {
-            organizationEmails = await OrganizationAdminService.getReplyEmails(organization);
-            if (!organizationEmails) {
+            // Forward to the email address the original email was sent in name of
+            const sender = SenderAddressService.findSender(email, organization.privateMeta.emails);
+            organizationEmails = sender
+                ? [{ name: sender.name, email: sender.email }]
+                : await OrganizationAdminService.getReplyEmails(organization);
+            if (organizationEmails.length === 0) {
                 if (STAMHOOFD.environment === 'test') {
                     // ignore
                 } else {
@@ -138,6 +144,16 @@ export class ForwardHandler {
             } else {
                 defaultEmail = organizationEmails;
             }
+        } else if (isPlatformAddress) {
+            const emails = (await Platform.getSharedPrivateStruct()).privateConfig.emails;
+            const sender =
+                SenderAddressService.findSender(email, emails) ??
+                emails.find((e) => e.default) ??
+                emails[0];
+            if (!sender) {
+                return doBounce();
+            }
+            defaultEmail = [{ name: sender.name, email: sender.email }];
         } else {
             return doBounce();
         }

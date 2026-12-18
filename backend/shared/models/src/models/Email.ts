@@ -30,7 +30,6 @@ import {
     SimpleErrors,
 } from '@stamhoofd/common-errors';
 import { I18n } from '@stamhoofd/backend-i18n/I18n';
-import type { EmailInterfaceRecipient } from '@stamhoofd/email';
 import type { QueueHandlerOptions } from '@stamhoofd/queues';
 import { isAbortedError, isCanceledError, QueueHandler } from '@stamhoofd/queues';
 import {
@@ -44,7 +43,6 @@ import {
 import { errorToSimpleErrors } from '../helpers/errorToSimpleErrors.js';
 import { EmailRecipient } from './EmailRecipient.js';
 import { EmailTemplate } from './EmailTemplate.js';
-import type { Organization } from './Organization.js';
 
 const logger = logs.getLogger('@stamhoofd/models');
 
@@ -469,26 +467,6 @@ export class Email extends QueryableModel {
         return {
             name: this.fromName,
             email: this.fromAddress!,
-        };
-    }
-
-    getDefaultFromAddress(organization?: Organization | null): EmailInterfaceRecipient {
-        const i18n = new I18n($getLanguage(), $getCountry());
-        let address: EmailInterfaceRecipient = {
-            email: 'noreply@' + i18n.localizedDomains.defaultBroadcastEmail(),
-        };
-
-        if (organization) {
-            address = organization.getDefaultFrom(organization.i18n, 'broadcast');
-        }
-
-        if (!this.fromName) {
-            return address;
-        }
-
-        return {
-            name: this.fromName,
-            email: address.email,
         };
     }
 
