@@ -187,6 +187,27 @@ describe('grouped table sort', () => {
         expect(getTableSort(row, null)).toEqual(row);
     });
 
+    test('passes identical group and row sorts to extendSort before appending the id', async () => {
+        const status = { key: 'status', order: DESC };
+        const extendSort = vi.fn((sort: SortList) => assertSort(sort, [{ key: 'id' }]));
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>().mockResolvedValue({ results: [{ id: '1' }] });
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: { extendSort, fetch, fetchCount: async () => 1 },
+        });
+
+        try {
+            table.setSort([status], { column, direction: DESC });
+            table.delayFetchUntil = null;
+            table.currentEndIndex = 1;
+            await table.fetchIfNeeded();
+
+            expect(extendSort).toHaveBeenCalledExactlyOnceWith([status, status]);
+            expect(fetch.mock.calls[0][0].sort).toEqual([status, status, { key: 'id', order: DESC }]);
+        } finally {
+            table.destroy();
+        }
+    });
+
     test('keeps the group direction first even when sorting rows on the same column', () => {
         const { objectFetcher } = controllableFetcher();
         const table = new TableObjectFetcher<Item>({ objectFetcher });
