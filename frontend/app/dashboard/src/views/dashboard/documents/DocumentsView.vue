@@ -33,6 +33,7 @@ import { Formatter, Sorter } from '@stamhoofd/utility';
 import { useDocumentsObjectFetcher } from '@stamhoofd/components/fetchers/useDocumentsObjectFetcher.ts';
 import { computed } from 'vue';
 import { DocumentActionBuilder } from './DocumentActionBuilder';
+import { getBelcotaxKey, hasDocumentNumbers } from './hasDocumentNumbers';
 
 const props = defineProps<{
     template: DocumentTemplatePrivate;
@@ -58,35 +59,37 @@ const defaultFilter: StamhoofdFilter = {
     },
 };
 
+const numberColumn = new Column<Document, number | null>({
+    id: 'number',
+    name: $t('%cH'),
+    getValue: v => v.number,
+    compare: (a, b) => Sorter.byNumberValue(b ?? 0, a ?? 0),
+    format: n => n ? n.toString() : $t('%1SV'),
+    getStyle: (status) => {
+        if (status === null) {
+            return 'gray';
+        }
+        return '';
+    },
+    minimumWidth: 100,
+    recommendedWidth: 200,
+    grow: false,
+    enabled: false,
+});
+
 const allColumns: Column<Document, any>[] = [
     new Column<Document, string>({
         id: 'id',
         enabled: false,
-        name: $t('%Kq'),
-        getValue: v => v.id,
+        name: hasDocumentNumbers(props.template) ? $t('%Kq') : $t('Sleutel voor Belcotax'),
+        getValue: v => hasDocumentNumbers(props.template) ? v.id : getBelcotaxKey(props.template, v),
         compare: (a, b) => Sorter.byStringValue(a, b),
         minimumWidth: 100,
         recommendedWidth: 370,
         grow: false,
     }),
 
-    new Column<Document, number | null>({
-        id: 'number',
-        name: $t('%cH'),
-        getValue: v => v.number,
-        compare: (a, b) => Sorter.byNumberValue(b ?? 0, a ?? 0),
-        format: n => n ? n.toString() : $t('%1SV'),
-        getStyle: (status) => {
-            if (status === null) {
-                return 'gray';
-            }
-            return '';
-        },
-        minimumWidth: 100,
-        recommendedWidth: 200,
-        grow: false,
-        enabled: false,
-    }),
+    ...(hasDocumentNumbers(props.template) ? [numberColumn] : []),
 
     new Column<Document, string>({
         id: 'description',
