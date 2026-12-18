@@ -200,7 +200,20 @@ function onScroll() {
     }
 }
 
+/**
+ * The ResizeObserver reports the height only after the next frame. A NavigationController measures a new view in that
+ * frame to animate its own height, so without the height of the bar in --st-navigation-bar-height the view would grow
+ * by that height once the animation ends.
+ */
+function measureNow() {
+    // offsetHeight ignores transforms, such as a popup that scales in
+    if (barElement.value && height.value === 0) {
+        height.value = barElement.value.offsetHeight;
+    }
+}
+
 onMounted(() => {
+    measureNow();
     if (props.title) {
         url.setTitle(props.title);
     }
@@ -211,6 +224,7 @@ onMounted(() => {
 });
 
 onActivated(() => {
+    measureNow();
     if (props.title) {
         url.setTitle(props.title);
     }

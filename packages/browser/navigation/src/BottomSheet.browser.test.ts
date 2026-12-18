@@ -6,7 +6,7 @@ import { bottomSheetSurfaceKey } from './BottomSheetSurface.js';
 import { ComponentWithProperties } from './ComponentWithProperties.js';
 import { HistoryManager } from './HistoryManager.js';
 import ModalStackComponent from './ModalStackComponent.vue';
-import { useDismiss } from './utils/navigationHooks.js';
+import { useDismiss, usePop, useShow } from './utils/navigationHooks.js';
 
 const phone = { width: 390, height: 700 };
 const headerHeight = 60;
@@ -26,8 +26,11 @@ const TestSurface = defineComponent({
     emits: ['close'],
     setup(props, { emit, slots, expose }) {
         const surface = ref<HTMLElement | null>(null);
-        expose({ surface });
-        return () => h('div', { 'data-testid': 'bottom-sheet', 'style': { position: 'fixed', left: '0', right: '0', top: `${props.viewport.top}px`, bottom: `${props.viewport.bottom}px` } }, [
+        const handle = ref<HTMLElement | null>(null);
+        expose({ surface, handle });
+        // Like the surface in @stamhoofd/ui: the sheet stays where it is on the screen when the keyboard opens (iOS
+        // scrolls the page down by viewport.top), and the content gets the part the keyboard covers as bottom padding.
+        return () => h('div', { 'data-testid': 'bottom-sheet', 'style': { position: 'fixed', left: '0', right: '0', top: `${props.viewport.top}px`, bottom: `${-props.viewport.top}px` } }, [
             h('div', {
                 'data-testid': 'backdrop',
                 'style': { position: 'absolute', inset: '0', background: 'rgba(0, 0, 0, 0.25)', touchAction: 'none', opacity: String(Math.max(0, 1 - Math.max(0, props.offset) / sheetHeight)) },
@@ -40,20 +43,48 @@ const TestSurface = defineComponent({
                 'style': { position: 'absolute', left: '0', right: '0', bottom: '0', maxHeight: '100%', display: 'flex', flexDirection: 'column', background: 'white', transform: `translate3d(0, ${props.offset}px, 0)` },
             }, [
                 // Scrolls when the sheet has less room than its content, like the surface in @stamhoofd/ui
-                h('div', { 'data-testid': 'content', 'style': { flex: '1 1 auto', minHeight: '0', overflowY: 'auto' } }, slots.default?.()),
+                h('div', { 'data-testid': 'content', 'style': { flex: '1 1 auto', minHeight: '0', overflowY: 'auto', paddingBottom: `${props.viewport.top + props.viewport.bottom}px` } }, slots.default?.()),
+                // Lies over the top of the content
+                h('div', { 'ref': handle, 'data-testid': 'handle', 'style': { position: 'absolute', top: '0', left: '0', right: '0', height: '20px', touchAction: 'none' } }),
             ]),
         ]);
+    },
+});
+
+/** Answers of views that ask before they close, like a dialog about unsaved changes. */
+let confirmations: ((allowed: boolean) => void)[] = [];
+
+const detailHeight = { short: 200, tall: 600 };
+
+const DetailView = defineComponent({
+    props: {
+        height: { type: Number, required: true },
+    },
+    setup(props) {
+        const pop = usePop();
+        return () => h('div', { 'data-testid': 'detail-view', 'style': { height: `${props.height}px`, background: 'white' }, 'onPopDetail': () => pop() }, 'Detail');
     },
 });
 
 const SheetView = defineComponent({
     props: {
         allowClose: { type: Boolean, default: true },
+        confirm: { type: Boolean, default: false },
     },
     setup(props, { expose }) {
         const dismiss = useDismiss();
-        expose({ shouldNavigateAway: () => props.allowClose });
-        return () => h('div', { 'data-testid': 'sheet-view', 'onDismissWithoutAnimation': () => dismiss({ animated: false }) }, [
+        const show = useShow();
+        expose({
+            shouldNavigateAway: () => props.confirm
+                ? new Promise<boolean>(resolve => confirmations.push(resolve))
+                : props.allowClose,
+        });
+        return () => h('div', {
+            'data-testid': 'sheet-view',
+            'style': { background: 'white' },
+            'onDismissWithoutAnimation': () => dismiss({ animated: false }),
+            'onShowDetail': (event: CustomEvent<number>) => show(new ComponentWithProperties(DetailView, { height: event.detail })),
+        }, [
             h('div', { 'data-testid': 'header', 'style': { height: `${headerHeight}px` } }, 'Leeftijdsgroep'),
             h('div', { 'data-testid': 'scroller', 'style': { height: `${scrollerHeight}px`, overflowY: 'auto', overscrollBehavior: 'contain' } }, [
                 h('div', { style: { height: '1500px', background: 'linear-gradient(white, gray)' } }, 'Lange lijst'),
@@ -62,15 +93,16 @@ const SheetView = defineComponent({
     },
 });
 
-const fieldTop = 400;
+const fieldTop = 500;
 const fieldHeight = 40;
 
-/** A form with a text field near the bottom of the sheet: a virtual keyboard would cover it. */
+/** A form higher than the screen, with a text field that a virtual keyboard would cover. */
 const FormView = defineComponent({
     setup: () => () => h('div', { 'data-testid': 'form-view' }, [
         h('div', { style: { height: `${fieldTop}px` } }, 'Leeftijdsgroep'),
         h('input', { 'data-testid': 'field', 'type': 'text', 'style': { display: 'block', boxSizing: 'border-box', height: `${fieldHeight}px`, width: '100%' } }),
-        h('div', { style: { height: '20px' } }),
+        h('div', { style: { height: '300px' } }),
+        h('div', { 'data-testid': 'last', 'style': { height: '20px' } }, 'Einde'),
     ]),
 });
 
@@ -104,6 +136,7 @@ afterEach(async () => {
     restoreVisualViewport = null;
     restoreVirtualKeyboard?.();
     restoreVirtualKeyboard = null;
+    confirmations = [];
     app?.unmount();
     host?.remove();
     app = null;
@@ -266,6 +299,65 @@ async function flick(from: { x: number; y: number }, distance: number) {
 function pointIn(testId: string, offsetY = 0) {
     const rect = query(testId)!.getBoundingClientRect();
     return { x: rect.left + rect.width / 2, y: rect.top + offsetY };
+}
+
+/** A mouse through the DevTools protocol, with the left button. */
+async function mouse(type: 'mousePressed' | 'mouseMoved' | 'mouseReleased', x: number, y: number, time?: number) {
+    const frame = window.frameElement?.getBoundingClientRect();
+    const scale = frame ? frame.width / window.innerWidth : 1;
+    await cdp().send('Input.dispatchMouseEvent', {
+        type,
+        x: (frame?.left ?? 0) + x * scale,
+        y: (frame?.top ?? 0) + y * scale,
+        button: 'left',
+        buttons: type === 'mouseReleased' ? 0 : 1,
+        clickCount: type === 'mouseMoved' ? 0 : 1,
+        ...(time === undefined ? {} : { timestamp: (performance.timeOrigin + time) / 1000 }),
+    });
+}
+
+type FrameSample = { time: number; offset: number | null; top: number; height: number; scrollbars: boolean; scrollTop: number };
+
+/** Measures the sheet in every animation frame until the returned function is called. */
+function recordFrames() {
+    const frames: FrameSample[] = [];
+    let request = 0;
+    const sample = (time: number) => {
+        const surface = query('surface');
+        const content = query('content');
+        if (surface && content) {
+            const rect = surface.getBoundingClientRect();
+            frames.push({
+                time,
+                offset: getOffset(),
+                top: rect.top,
+                height: rect.height,
+                scrollbars: content.scrollHeight > content.clientHeight || content.scrollWidth > content.clientWidth,
+                scrollTop: content.scrollTop,
+            });
+        }
+        request = requestAnimationFrame(sample);
+    };
+    request = requestAnimationFrame(sample);
+    return () => {
+        cancelAnimationFrame(request);
+        return frames;
+    };
+}
+
+/** The values only increase (1) or only decrease (-1), allowing for subpixel rounding. */
+function expectMonotonic(values: number[], direction: 1 | -1) {
+    for (let i = 1; i < values.length; i++) {
+        expect((values[i] - values[i - 1]) * direction, `frame ${i} of ${values.map(v => v.toFixed(1)).join(', ')}`).toBeGreaterThanOrEqual(-0.5);
+    }
+}
+
+/** The offset never changes faster than `max` px per ms between two frames. Frames can be skipped in the test runner. */
+function expectNoJumps(frames: FrameSample[], max: number) {
+    for (let i = 1; i < frames.length; i++) {
+        const speed = Math.abs(frames[i].offset! - frames[i - 1].offset!) / Math.max(1, frames[i].time - frames[i - 1].time);
+        expect(speed, `frame ${i} of ${frames.map(frame => frame.offset!.toFixed(1)).join(', ')}`).toBeLessThanOrEqual(max);
+    }
 }
 
 describe('BottomSheet', () => {
@@ -438,10 +530,12 @@ describe('BottomSheet', () => {
         await presentSheet(stack, { allowClose: false });
         const start = pointIn('header', 20);
 
+        const stop = recordFrames();
         await flick(start, 100);
 
-        await expect.poll(getOffset).toBeGreaterThan(100);
         await waitForOffset(0);
+        const offsets = stop().map(frame => frame.offset!);
+        expect(Math.max(...offsets)).toBeGreaterThan(50);
         expect(query('sheet-view')).not.toBeNull();
 
         query('backdrop')!.click();
@@ -487,7 +581,7 @@ describe('BottomSheet', () => {
         await waitUntilClosed();
     });
 
-    test('shrinks above the virtual keyboard and keeps the focused field visible', async () => {
+    test('stays in place when the virtual keyboard opens and scrolls the focused field above it', async () => {
         const keyboard = fakeVisualViewport();
         const stack = await mount();
         await stack.present({ components: [new ComponentWithProperties(FormView)], modalDisplayStyle: 'bottom-sheet' });
@@ -495,75 +589,87 @@ describe('BottomSheet', () => {
         await waitForOffset(0);
         const field = query('field')! as HTMLInputElement;
         field.focus();
-        expect(query('surface')!.getBoundingClientRect().bottom).toBe(phone.height);
+        const before = query('surface')!.getBoundingClientRect();
+        expect(before.bottom).toBe(phone.height);
 
         keyboard.keyboard(300);
 
-        // The sheet ends where the keyboard starts and its content scrolls to the field
+        // The sheet runs on below the keyboard; its content pads the keyboard like a bottom safe area
         const visibleBottom = phone.height - 300;
-        await expect.poll(() => query('surface')!.getBoundingClientRect().bottom).toBe(visibleBottom);
-        expect(query('surface')!.getBoundingClientRect().height).toBe(visibleBottom);
+        await expect.poll(() => query('content')!.style.paddingBottom).toBe('300px');
+        expect(query('surface')!.getBoundingClientRect().toJSON()).toEqual(before.toJSON());
         await expect.poll(() => field.getBoundingClientRect().bottom).toBeLessThanOrEqual(visibleBottom);
         expect(field.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
         expect(query('content')!.scrollTop).toBeGreaterThan(0);
         expect(document.activeElement).toBe(field);
         expect(getOffset()).toBe(0);
 
-        // Closing the keyboard gives the sheet its full height back, without moving it
+        // At the end of the content, the last element lies above the keyboard
+        const content = query('content')!;
+        content.scrollTop = content.scrollHeight;
+        await nextFrame();
+        expect(query('last')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(visibleBottom);
+
         keyboard.keyboard(0);
-        await expect.poll(() => query('surface')!.getBoundingClientRect().bottom).toBe(phone.height);
-        expect(getOffset()).toBe(0);
+        await expect.poll(() => query('content')!.style.paddingBottom).toBe('0px');
+        expect(query('surface')!.getBoundingClientRect().toJSON()).toEqual(before.toJSON());
     });
 
-    test('follows the visual viewport when the browser scrolls it to show the field', async () => {
+    test('stays in place on the screen when the browser scrolls the page to show the field', async () => {
         const keyboard = fakeVisualViewport();
         const stack = await mount();
         await stack.present({ components: [new ComponentWithProperties(FormView)], modalDisplayStyle: 'bottom-sheet' });
         await nextTick();
         await waitForOffset(0);
+        const before = query('surface')!.getBoundingClientRect();
         query('field')!.focus();
 
         keyboard.keyboard(300, 100);
 
+        // iOS moves the page up by 100px: the sheet moves down as much, so it stays in place on the screen
         await expect.poll(() => query('bottom-sheet')!.getBoundingClientRect().top).toBe(100);
+        expect(query('surface')!.getBoundingClientRect().top).toBe(before.top + 100);
+        // The keyboard covers the 300px below the visible part and the 100px the sheet moved down
+        expect(query('content')!.style.paddingBottom).toBe('400px');
         const visibleBottom = phone.height - 300;
-        expect(query('surface')!.getBoundingClientRect().bottom).toBe(visibleBottom);
         await expect.poll(() => query('field')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(visibleBottom);
         expect(query('field')!.getBoundingClientRect().top).toBeGreaterThanOrEqual(100);
     });
 
-    test('stays above a keyboard that lies over the page (VirtualKeyboard API)', async () => {
+    test('pads a keyboard that lies over the page (VirtualKeyboard API)', async () => {
         const keyboard = fakeVirtualKeyboard();
         const stack = await mount();
         await stack.present({ components: [new ComponentWithProperties(FormView)], modalDisplayStyle: 'bottom-sheet' });
         await nextTick();
         await waitForOffset(0);
+        const before = query('surface')!.getBoundingClientRect();
         const field = query('field')!;
         field.focus();
 
         keyboard.open(300);
 
         const visibleBottom = phone.height - 300;
-        await expect.poll(() => query('surface')!.getBoundingClientRect().bottom).toBe(visibleBottom);
+        await expect.poll(() => query('content')!.style.paddingBottom).toBe('300px');
+        expect(query('surface')!.getBoundingClientRect().toJSON()).toEqual(before.toJSON());
         await expect.poll(() => field.getBoundingClientRect().bottom).toBeLessThanOrEqual(visibleBottom);
 
         keyboard.open(0);
-        await expect.poll(() => query('surface')!.getBoundingClientRect().bottom).toBe(phone.height);
+        await expect.poll(() => query('content')!.style.paddingBottom).toBe('0px');
     });
 
     test('handles all viewport events of a frame at once', async () => {
         const keyboard = fakeVisualViewport();
         const stack = await mount();
         await presentSheet(stack);
-        const sheet = query('bottom-sheet')!;
+        const content = query('content')!;
         const updates: string[] = [];
-        const observer = new MutationObserver(() => updates.push(sheet.style.bottom));
-        observer.observe(sheet, { attributes: true, attributeFilter: ['style'] });
+        const observer = new MutationObserver(() => updates.push(content.style.paddingBottom));
+        observer.observe(content, { attributes: true, attributeFilter: ['style'] });
 
         keyboard.keyboard(100);
         keyboard.keyboard(200);
         keyboard.keyboard(300);
-        expect(sheet.style.bottom).toBe('0px');
+        expect(content.style.paddingBottom).toBe('0px');
         await nextFrame();
         await nextFrame();
         observer.disconnect();
@@ -620,5 +726,212 @@ describe('BottomSheet', () => {
 
         await sleep(150);
         await touch('touchEnd', start.x, y);
+    });
+
+    test.each([
+        ['a shorter view', detailHeight.short],
+        ['a taller view', detailHeight.tall],
+    ])('pushes and pops %s without scrollbars or jumps', async (_, height) => {
+        const stack = await mount();
+        await presentSheet(stack);
+        // The sheet moves its top edge in one direction: up when it grows, down when it shrinks
+        const direction = height > sheetHeight ? -1 : 1;
+
+        let stop = recordFrames();
+        query('sheet-view')!.dispatchEvent(new CustomEvent('show-detail', { detail: height }));
+        await expect.poll(() => query('surface')!.getBoundingClientRect().height).toBe(height);
+        await sleep(400);
+        let frames = stop();
+        expect(query('sheet-view')).toBeNull();
+        // The animation was measured, even when a busy machine skips frames
+        expect(frames.length).toBeGreaterThan(5);
+        expect(frames.filter(frame => frame.scrollbars)).toEqual([]);
+        expect(frames.every(frame => frame.scrollTop === 0 && frame.offset === 0)).toBe(true);
+        expectMonotonic(frames.map(frame => frame.top), direction);
+
+        stop = recordFrames();
+        query('detail-view')!.dispatchEvent(new CustomEvent('pop-detail'));
+        await expect.poll(() => query('surface')!.getBoundingClientRect().height).toBe(sheetHeight);
+        await sleep(400);
+        frames = stop();
+        expect(query('detail-view')).toBeNull();
+        expect(query('sheet-view')).not.toBeNull();
+        expect(frames.filter(frame => frame.scrollbars)).toEqual([]);
+        expect(frames.every(frame => frame.scrollTop === 0 && frame.offset === 0)).toBe(true);
+        expectMonotonic(frames.map(frame => frame.top), -direction as 1 | -1);
+    });
+
+    test('springs back from a stretch at the end of the content without a jump', async () => {
+        const stack = await mount();
+        await presentSheet(stack);
+        const scroller = query('scroller')!;
+        scroller.scrollTop = scroller.scrollHeight;
+        await nextFrame();
+        const start = pointIn('scroller', 300);
+
+        const y = await swipe(start, -150, 15);
+        const released = getOffset()!;
+        expect(released).toBeLessThan(-10);
+
+        const stop = recordFrames();
+        await touch('touchEnd', start.x, y);
+        await waitForOffset(0);
+        await nextFrame();
+        const frames = stop();
+        const offsets = frames.map(frame => frame.offset!);
+
+        // From where the finger let go back into place: no drop at the release, no bounce below the resting place
+        expect(offsets[0]).toBeLessThanOrEqual(released * 0.8);
+        expectMonotonic(offsets, 1);
+        expectNoJumps(frames, Math.abs(released) * 0.03);
+        expect(offsets.every(offset => offset <= 0)).toBe(true);
+    });
+
+    test('springs back after a short drag without a jump', async () => {
+        const stack = await mount();
+        await presentSheet(stack);
+        const start = pointIn('header', 30);
+
+        const y = await swipe(start, 80, 10);
+        const released = getOffset()!;
+        await sleep(150);
+        const stop = recordFrames();
+        await touch('touchEnd', start.x, y);
+        await waitForOffset(0);
+        const frames = stop();
+        const offsets = frames.map(frame => frame.offset!);
+
+        expect(offsets[0]).toBeGreaterThanOrEqual(released * 0.8);
+        // Moves up until it reaches its place, then may overshoot a little
+        const first = offsets.findIndex(offset => offset <= 0);
+        expectMonotonic(offsets.slice(0, first + 1), -1);
+        expectNoJumps(frames, released * 0.03);
+        expect(Math.min(...offsets)).toBeGreaterThan(-20);
+    });
+
+    test('springs back while the view asks to confirm a swipe, and closes after confirmation', async () => {
+        const stack = await mount();
+        await presentSheet(stack, { confirm: true });
+        const start = pointIn('header', 30);
+
+        await flick(start, 100);
+        await expect.poll(() => confirmations.length).toBe(1);
+        // The sheet comes back up while the dialog is open
+        await waitForOffset(0);
+        await sleep(200);
+        expect(getOffset()).toBe(0);
+        expect(query('sheet-view')).not.toBeNull();
+
+        const stop = recordFrames();
+        confirmations[0](true);
+        await waitUntilClosed();
+        const offsets = stop().map(frame => frame.offset).filter(offset => offset !== null);
+
+        // Closes with an animation that starts where the sheet is
+        expect(offsets.length).toBeGreaterThan(4);
+        expect(offsets[0]).toBeLessThan(sheetHeight * 0.35);
+        expectMonotonic(offsets, 1);
+        expect(confirmations).toHaveLength(1);
+    });
+
+    test('stays open when the view refuses after asking, and asks again on the next swipe', async () => {
+        const stack = await mount();
+        await presentSheet(stack, { confirm: true });
+        const start = pointIn('header', 30);
+
+        await flick(start, 100);
+        await expect.poll(() => confirmations.length).toBe(1);
+        confirmations[0](false);
+        await waitForOffset(0);
+        await sleep(200);
+        expect(getOffset()).toBe(0);
+        expect(query('sheet-view')).not.toBeNull();
+
+        await flick(start, 100);
+        await expect.poll(() => confirmations.length).toBe(2);
+        confirmations[1](true);
+        await waitUntilClosed();
+    });
+
+    test.each([
+        ['a tap next to the sheet', () => query('backdrop')!.click()],
+        ['Escape', () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))],
+        ['the back button', () => history.back()],
+    ])('asks before closing with %s, and closes with an animation after confirmation', async (_, close) => {
+        const stack = await mount();
+        await presentSheet(stack, { confirm: true });
+        await expect.poll(() => history.state?.counter).toBe(HistoryManager.counter);
+
+        close();
+        await expect.poll(() => confirmations.length).toBe(1);
+        await sleep(200);
+        expect(getOffset()).toBe(0);
+        // A second tap while the dialog is open does not ask again
+        query('backdrop')!.click();
+        await sleep(50);
+        expect(confirmations).toHaveLength(1);
+
+        const stop = recordFrames();
+        confirmations[0](true);
+        await waitUntilClosed();
+        const offsets = stop().map(frame => frame.offset).filter(offset => offset !== null);
+        expect(offsets.length).toBeGreaterThan(4);
+        expectMonotonic(offsets, 1);
+    });
+
+    test('closes when the handle is dragged down with a mouse past a quarter of its height', async () => {
+        const stack = await mount();
+        await presentSheet(stack);
+        const start = pointIn('handle', 10);
+
+        await mouse('mousePressed', start.x, start.y);
+        let y = start.y;
+        for (let step = 0; step < 12; step++) {
+            y += 12;
+            await mouse('mouseMoved', start.x, y);
+            await nextFrame();
+        }
+        expect(getOffset()).toBeGreaterThan(sheetHeight * 0.25);
+        // Dragging does not select text
+        expect(window.getSelection()?.toString()).toBe('');
+        await sleep(150);
+        await mouse('mouseReleased', start.x, y);
+
+        await waitUntilClosed();
+    });
+
+    test('springs back after a short drag of the handle with a mouse', async () => {
+        const stack = await mount();
+        await presentSheet(stack);
+        const start = pointIn('handle', 10);
+
+        await mouse('mousePressed', start.x, start.y);
+        let y = start.y;
+        for (let step = 0; step < 6; step++) {
+            y += 10;
+            await mouse('mouseMoved', start.x, y);
+            await nextFrame();
+        }
+        expect(getOffset()).toBeGreaterThan(30);
+        await sleep(150);
+        await mouse('mouseReleased', start.x, y);
+
+        await waitForOffset(0);
+        expect(query('bottom-sheet')).not.toBeNull();
+    });
+
+    test('does not move the sheet when the mouse drags the content', async () => {
+        const stack = await mount();
+        await presentSheet(stack);
+        const start = pointIn('header', 30);
+
+        await mouse('mousePressed', start.x, start.y);
+        for (let step = 1; step <= 6; step++) {
+            await mouse('mouseMoved', start.x, start.y + step * 20);
+            await nextFrame();
+        }
+        await mouse('mouseReleased', start.x, start.y + 120);
+
+        expect(getOffset()).toBe(0);
     });
 });

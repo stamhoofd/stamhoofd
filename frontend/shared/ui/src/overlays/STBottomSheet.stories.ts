@@ -63,7 +63,7 @@ const FilterContent = {
     },
     setup: () => ({ selected: ref(['Kapoenen', 'Givers']) }),
     template: `
-        <div style="padding: 18px var(--st-horizontal-padding, 20px) 10px">
+        <div style="padding: calc(var(--st-safe-area-top, 0px) + 18px) var(--st-horizontal-padding, 20px) calc(10px + max(var(--st-safe-area-bottom, 0px), var(--keyboard-height, 0px)))">
             <h2 class="style-title-2">Leeftijdsgroep</h2>
             <STList>
                 <STListItem v-for="group of groups" :key="group" element-name="label" :selectable="true">
@@ -98,11 +98,11 @@ const meta = {
             story: { inline: false, height: '700px' },
             description: {
                 component: [
-                    'Het oppervlak van de bottom sheet op smartphone: afgeronde bovenhoeken, een schaduw, een sleepbalk en een donkere achtergrond. De sleepbalk heeft een eigen band boven de inhoud. De sheet is zo hoog als haar inhoud en laat bovenaan 40px vrij onder de veilige zone. Langere inhoud scrolt; een view erin is zo hoog als haar inhoud.',
+                    'Het oppervlak van de bottom sheet op smartphone: afgeronde bovenhoeken, een schaduw, een sleepbalk en een donkere achtergrond. De sleepbalk ligt over de bovenkant van de inhoud. De inhoud krijgt die hoogte als `--st-safe-area-top` en houdt er rekening mee zoals met de veilige zone van een scherm, zodat de navigatiebalk van een view onder de sleepbalk doorloopt. De sheet is zo hoog als haar inhoud en laat bovenaan 40px vrij onder de veilige zone. Langere inhoud scrolt; een view erin is zo hoog als haar inhoud.',
                     '',
                     '`offset` schuift de sheet naar beneden met enkel `transform`, en laat de achtergrond mee vervagen. Zo kan de sleeplogica die waarde elk frame aanpassen zonder layout-werk. Een tik op de achtergrond stuurt `close`.',
                     '',
-                    '`viewport` geeft de hoogte van het scherm en de delen boven en onder die niet zichtbaar zijn, zoals het virtuele toetsenbord. De sheet blijft erbuiten en haar inhoud krimpt. Zonder `viewport` volgt de sheet `--keyboard-height` van de app.',
+                    '`viewport` geeft de hoogte van het scherm en de delen boven en onder die niet zichtbaar zijn, zoals het virtuele toetsenbord. De sheet blijft op haar plaats en loopt door onder het toetsenbord. Haar inhoud krijgt het deel dat het toetsenbord bedekt als `--keyboard-height` en houdt er rekening mee zoals met de veilige zone onderaan: de inhoud kan verder scrollen, zodat alles boven het toetsenbord zichtbaar wordt. Zonder `viewport` volgt de sheet `--keyboard-height` van de app.',
                     '',
                     'De component sleept, animeert en sluit niet zelf. Dat doet `BottomSheet.vue` in `@stamhoofd/browser-navigation`, met `modalDisplayStyle: \'bottom-sheet\'`. Probeer het in de story Slepen in de navigatie, met aanraken (of aanraken nabootsen in de ontwikkelaarstools).',
                 ].join('\n'),
@@ -161,7 +161,7 @@ export const FocusedField: Story = {
         },
         template: `
             <STBottomSheet v-bind="args">
-                <div style="padding: 18px var(--st-horizontal-padding, 20px) 0">
+                <div style="padding: calc(var(--st-safe-area-top, 0px) + 18px) var(--st-horizontal-padding, 20px) max(var(--st-safe-area-bottom, 0px), var(--keyboard-height, 0px))">
                     <STSearchBar ref="search" v-model="query" placeholder="Zoek een filter" />
                 </div>
                 <FilterContent :groups="groups.filter(g => g.toLowerCase().includes(query.toLowerCase()))" />
@@ -170,7 +170,7 @@ export const FocusedField: Story = {
 };
 
 export const WithKeyboard: Story = {
-    name: 'Boven het toetsenbord',
+    name: 'Met het toetsenbord open',
     args: {
         // As BottomSheet.vue passes it when a keyboard of 300px is open on the phone viewport
         viewport: { height: 844, top: 0, bottom: 300 },
