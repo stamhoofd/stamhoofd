@@ -490,7 +490,9 @@ export class OrderActionBuilder {
                 return;
             }
             try {
-                const snapshot = listEnabled ? await this.webshopManager.orders.paymentSnapshot() : null;
+                const snapshot = listEnabled
+                    ? await this.webshopManager.orders.paymentSnapshot(orders, data.getPatches().map(patch => patch.id))
+                    : null;
                 const response = await session.authenticatedServer.request({
                     method: 'PATCH',
                     path: '/organization/payments',

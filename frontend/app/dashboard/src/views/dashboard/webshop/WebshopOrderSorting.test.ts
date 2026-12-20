@@ -757,6 +757,70 @@ describe('Local webshop order sorting', () => {
         }
     });
 
+    it.each([
+        { syncedAt: 3000, rejected: false },
+        { syncedAt: 2000, rejected: false },
+        { syncedAt: 3000, rejected: true },
+    ])('protects the first payment while its PATCH is pending across two stores (synced at: $syncedAt, rejected: $rejected)', async ({ syncedAt, rejected }) => {
+        const { manager, displayed, payment, request, paid, selection } = await usePaymentSelection(true);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const oldPage = displayed.clone();
+        const reversal = displayed.clone();
+        reversal.payments[0].updatedAt = new Date(syncedAt);
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(reversal.clone());
+        const otherVerify = vi.spyOn(second.orders.apiClient, 'getById');
+
+        let started!: () => void;
+        const patchStarted = new Promise<void>((resolve) => {
+            started = resolve;
+        });
+        let finish!: () => void;
+        const response = new Promise<void>((resolve) => {
+            finish = resolve;
+        });
+        request.mockImplementationOnce(async () => {
+            started();
+            await response;
+            if (rejected) {
+                throw new Error('PATCH rejected');
+            }
+            return { data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded, updatedAt: new Date(2000) })] };
+        });
+        let action: Promise<void> | undefined;
+        vi.spyOn(second.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await onResultsReceived([reversal]);
+        });
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            action = paid.handle(selection(true));
+            await patchStarted;
+            await second.orders.fetchAllUpdated();
+            expect((await manager.orders.get(displayed.id))!.payments[0].updatedAt).toEqual(new Date(syncedAt));
+            await onResultsReceived([oldPage]);
+        });
+
+        try {
+            expect(await second.database.get()).not.toBe(await manager.database.get());
+            await manager.orders.fetchAllUpdated();
+            const pending = (await second.orders.get(displayed.id))!;
+            expect(verify).not.toHaveBeenCalled();
+            finish();
+            await action;
+            const stored = (await second.orders.get(displayed.id))!;
+            for (const order of [pending, stored, ...(rejected ? [] : [displayed])]) {
+                expect(order.payments[0].updatedAt).toEqual(new Date(syncedAt));
+                expect(order.payments[0].status).toBe(PaymentStatus.Created);
+                expect(order.openBalance).toBe(100);
+            }
+            expect(request).toHaveBeenCalledOnce();
+            expect(verify).toHaveBeenCalledTimes(syncedAt === 2000 && !rejected ? 1 : 0);
+            expect(otherVerify).not.toHaveBeenCalled();
+        } finally {
+            finish();
+            await action;
+            second.database.close();
+        }
+    });
+
     it.each([PaymentStatus.Created, PaymentStatus.Succeeded])('checks a same-second sync before a delayed PATCH response (server status: %s)', async (status) => {
         const { manager, displayed, payment, request, paid, selection } = await usePaymentSelection(true);
         const synced = displayed.clone();

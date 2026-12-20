@@ -326,8 +326,16 @@ export class WebshopOrdersRepo {
         return this.store.get(id);
     }
 
-    paymentSnapshot() {
-        return this.store.paymentSnapshot(true);
+    paymentSnapshot(orders: PrivateOrder[], paymentIds: string[]) {
+        const patched = new Set(paymentIds);
+        const byOrder = new Map<string, string[]>();
+        for (const order of orders) {
+            const ids = order.payments.map(payment => payment.id).filter(id => patched.has(id));
+            if (ids.length) {
+                byOrder.set(order.id, ids);
+            }
+        }
+        return this.store.paymentSnapshot(byOrder);
     }
 
     async refreshUnsavedPayments(orders: PrivateOrder[]) {
@@ -863,7 +871,7 @@ export class OrdersStore {
     }
 
     /** Payment timestamps only distinguish seconds. Track overlapping syncs from the first payment PATCH onwards. */
-    async paymentSnapshot(beforePatch = false): Promise<PaymentSnapshot> {
+    async paymentSnapshot(beforePatch?: Map<string, string[]>): Promise<PaymentSnapshot> {
         const unsaved = new Map(this.database.unsavedPayments);
         const invalidations = new Map<string, string>();
         if (!beforePatch) {
@@ -879,8 +887,24 @@ export class OrdersStore {
             const settings = db.transaction(WebshopSettingsStore.storeName, beforePatch ? 'readwrite' : 'readonly').objectStore(WebshopSettingsStore.storeName);
             const key = WebshopSettingsKeys.OrdersPaymentRevision;
             const revision = await requestResult<number | undefined>(settings.get(key));
-            if (beforePatch && revision === undefined) {
-                await requestResult(settings.put(0, key));
+            if (beforePatch) {
+                if (revision === undefined) {
+                    await requestResult(settings.put(0, key));
+                }
+                // A sync can observe a reversal before the first PATCH responds. Start
+                // tracking these payments without claiming a change if the request fails.
+                await Promise.all([...beforePatch].map(async ([orderId, ids]) => {
+                    const revisions = await paymentRevisions(settings.transaction, orderId);
+                    const size = revisions.size;
+                    for (const id of ids) {
+                        if (!revisions.has(id)) {
+                            revisions.set(id, 0);
+                        }
+                    }
+                    if (revisions.size !== size) {
+                        await requestResult(settings.put(revisions, [key, orderId]));
+                    }
+                }));
             }
             return { revision: revision ?? 0, unsaved, invalidations };
         } catch {
@@ -1056,7 +1080,7 @@ export class OrdersStore {
         const trackSync = snapshot && revision !== undefined;
         const unsaved = new Map(this.database.unsavedPayments);
         const verify = snapshot?.verify;
-        if (!paymentTransaction && (revision || unsaved.size)) {
+        if (!paymentTransaction && (revision !== undefined || unsaved.size)) {
             await Promise.all(orders.map(order => this.reconcileStoredPayments(order, transaction, nextRevision, unsaved.get(order.id), snapshot)));
         }
         if (verify?.size) {
