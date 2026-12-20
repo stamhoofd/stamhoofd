@@ -51,10 +51,11 @@ export class MultipleChoiceUIFilter extends UIFilter<MultipleChoiceFilterBuilder
         });
     }
 
-    override getSheetComponent({ saveHandler }: UIFilterSheetHandlers): ComponentWithProperties {
+    override getSheetComponent({ saveHandler, appliedHandler }: UIFilterSheetHandlers): ComponentWithProperties {
         return AsyncComponent(() => import('./MultipleChoiceUIFilterSheetView.vue'), {
             filter: this,
             saveHandler,
+            appliedHandler,
         });
     }
 

@@ -566,7 +566,7 @@ const canFilter = computed(() => {
     return !!props.filterBuilders;
 });
 
-// Below this width the active filters stay hidden behind the dot on the filter button, until phones get their own view
+// Below this width (phones) the table only shows a dot on the filter button, and the filter button opens the active filters in a bottom sheet
 const showFilterPills = computed(() => canFilter.value && deviceWidth.value >= 800);
 const selectedGroupUIFilter = computed(() => selectedUIFilter.value instanceof GroupUIFilter ? selectedUIFilter.value : null);
 
@@ -579,7 +579,20 @@ async function editFilter(event: MouseEvent) {
         selectedUIFilter.value = filter;
     }
 
-    // Next to the pills, the compact filter sheet adds a filter. Without pills, the editor also lists the active filters.
+    // Without pills (on a phone), a bottom sheet lists the active filters and adds new ones
+    if (!showFilterPills.value && filter instanceof GroupUIFilter) {
+        await present({
+            components: [
+                new ComponentWithProperties(NavigationController, {
+                    root: AsyncComponent(() => import('../filters/UIFilterListSheetView.vue'), { filter }),
+                }),
+            ],
+            modalDisplayStyle: 'bottom-sheet',
+        });
+        return;
+    }
+
+    // Next to the pills, the compact filter sheet adds a filter
     const compact = showFilterPills.value && filter instanceof GroupUIFilter;
     const root = compact
         ? AsyncComponent(() => import('../filters/UIFilterSheetRootView.vue'), { filter })

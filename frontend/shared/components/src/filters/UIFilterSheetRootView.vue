@@ -51,12 +51,15 @@ const props = withDefaults(defineProps<{
     list?: GroupUIFilterBuilder | null;
     /** A chosen filter follows the en/of of `filter`, also “of”, for a list of conditions that shows its en/of choice. */
     followMode?: boolean;
+    /** Passed to the editor of the chosen filter, see UIFilterSheetHandlers. */
+    appliedHandler?: UIFilterSheetHandlers['appliedHandler'];
 }>(), {
     title: undefined,
     nested: false,
     saveHandler: null,
     list: null,
     followMode: false,
+    appliedHandler: null,
 });
 
 type FilterSheetItem = {
@@ -188,7 +191,7 @@ function findExistingFilter(item: FilterSheetItem): UIFilter | undefined {
  */
 function createHandlers(item: FilterSheetItem, existing: UIFilter | undefined): UIFilterSheetHandlers {
     const relation = item.relation;
-    return createFilterEditHandlers(props.filter, existing, {
+    const handlers = createFilterEditHandlers(props.filter, existing, {
         followMode: props.nested || props.followMode,
         keepGroup: item.key === andOrGroupKey,
         wrap: relation ? edited => wrapFilterInRelation(relation, edited) : undefined,
@@ -198,6 +201,7 @@ function createHandlers(item: FilterSheetItem, existing: UIFilter | undefined): 
             props.saveHandler?.(props.filter);
         },
     });
+    return { ...handlers, appliedHandler: props.appliedHandler };
 }
 
 function create(item: FilterSheetItem): UIFilter {

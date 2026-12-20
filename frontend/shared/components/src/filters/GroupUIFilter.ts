@@ -92,12 +92,13 @@ export class GroupUIFilter extends UIFilter<GroupUIFilterBuilder> {
      * A new relation or filter group shows its filters in the compact filter sheet. It is saved once it has its
      * first condition. Its en/of is chosen in the popover of its pill.
      */
-    override getSheetComponent({ saveHandler }: UIFilterSheetHandlers, { title }: { title?: string } = {}): ComponentWithProperties | null {
+    override getSheetComponent({ saveHandler, appliedHandler }: UIFilterSheetHandlers, { title }: { title?: string } = {}): ComponentWithProperties | null {
         return AsyncComponent(() => import('./UIFilterSheetRootView.vue'), {
             filter: this,
             title: title ?? Formatter.capitalizeFirstLetter(this.builder.name),
             nested: true,
             saveHandler,
+            appliedHandler,
         });
     }
 

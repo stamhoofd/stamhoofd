@@ -32,15 +32,18 @@ import { nextTick } from 'vue';
 import STNavigationBar from '../navigation/STNavigationBar.vue';
 import STToolbar from '../navigation/STToolbar.vue';
 import { CenteredMessage } from '../overlays/CenteredMessage';
-import type { UIFilter } from './UIFilter';
+import type { UIFilter, UIFilterSheetHandlers } from './UIFilter';
 
 const props = withDefaults(defineProps<{
     filter: UIFilter;
     saveHandler?: ((filter: UIFilter) => void) | null;
     deleteHandler?: (() => void) | null;
+    /** Called after saving or deleting instead of going back, see UIFilterSheetHandlers. */
+    appliedHandler?: UIFilterSheetHandlers['appliedHandler'];
 }>(), {
     saveHandler: null,
     deleteHandler: null,
+    appliedHandler: null,
 });
 
 const pop = usePop();
@@ -59,8 +62,7 @@ async function applyFilter() {
     }
 
     props.saveHandler(clonedFilter);
-    await nextTick();
-    await pop({ force: true });
+    await close();
 }
 
 async function deleteFilter() {
@@ -68,7 +70,15 @@ async function deleteFilter() {
         return;
     }
     props.deleteHandler();
+    await close();
+}
+
+async function close() {
     await nextTick();
+    if (props.appliedHandler) {
+        await props.appliedHandler();
+        return;
+    }
     await pop({ force: true });
 }
 

@@ -71,3 +71,13 @@ test('knows the height of its navigation bar as soon as it is mounted', async ()
     expect(bar.offsetHeight).toBeGreaterThan(0);
     expect(view.style.getPropertyValue('--st-navigation-bar-height')).toBe(`${bar.offsetHeight.toFixed(2)}px`);
 });
+
+test('lets taps through the empty header of a navigation bar without buttons', () => {
+    const screen = render(STView, { props: { title: 'Filters' }, slots: { default: () => 'Inhoud' } });
+    const header = screen.container.querySelector<HTMLElement>('.st-navigation-bar > .header')!;
+    expect(getComputedStyle(header).pointerEvents).toBe('none');
+
+    const withButton = render(STView, { props: { title: 'Filters' }, slots: { 'default': () => 'Inhoud', 'navigation-right': () => h('button', 'Wissen') } });
+    const headers = withButton.container.querySelectorAll<HTMLElement>('.st-navigation-bar > .header');
+    expect(getComputedStyle(headers[headers.length - 1]).pointerEvents).toBe('all');
+});
