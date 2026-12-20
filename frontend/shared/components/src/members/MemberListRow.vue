@@ -39,10 +39,7 @@ function tagVariant(style?: string): IconVariant | undefined {
 }
 
 // Tags truncate at narrow widths. Leave room for longer details to wrap.
-const tagFields = new Set([
-    'birthDay', 'language', 'membership', 'price', 'toPay',
-    'registrationCachedBalance.price', 'registrationCachedBalance.toPay', 'memberCachedBalance.amountOpen',
-]);
+const tagFields = new Set(['birthDay', 'language', 'membership']);
 
 const fields = computed(() => {
     const { row, columns } = props;

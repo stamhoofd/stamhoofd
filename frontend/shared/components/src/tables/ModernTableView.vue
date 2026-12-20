@@ -179,6 +179,8 @@ const props = withDefaults(
         tableObjectFetcher: TableObjectFetcher<Value>;
         filterBuilders?: UIFilterBuilders | null;
         columnConfigurationId: string;
+        /** Scope list fields separately when multiple groups share a column layout. */
+        listConfigurationId?: string;
 
         // warning: do not use as these are not reactive
         allColumns: Column<Value, any>[];
@@ -288,7 +290,7 @@ const deviceWidth = useDeviceWidth();
 const isMobile = computed(() => deviceWidth.value < 600);
 const slots = defineSlots<TableSlots<Value>>();
 const listFields = props.listFields ?? reactiveColumns;
-const preferences = useContext().value ? useTableViewPreferences(props.columnConfigurationId, listFields, isMobile, slots) : null;
+const preferences = useContext().value ? useTableViewPreferences(props.columnConfigurationId, listFields, isMobile, slots, props.listConfigurationId) : null;
 const displayPreferences = computed(() => slots['list-row'] && preferences?.mode.value ? preferences : null);
 const list = computed(() => !!slots['list-row'] && preferences?.mode.value === 'list');
 function rowName(row: Value) {

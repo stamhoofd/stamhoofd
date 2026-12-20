@@ -7,6 +7,7 @@
             :filter-builders="filterBuilders"
             :title="title"
             :column-configuration-id="configurationId"
+            :list-configuration-id="group ? configurationId + '-' + group.id : configurationId"
             :default-filter="defaultFilter"
             :actions="actions"
             :all-columns="allColumns"

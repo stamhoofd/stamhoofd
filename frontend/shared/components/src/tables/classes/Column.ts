@@ -35,6 +35,7 @@ export class Column<T, ValueType> {
     minimumWidth = 100;
 
     recommendedWidth = 100;
+    private readonly listFormatWidth: number;
 
     /**
      * When growing, columns with grow = true will only grow (if all other columns have reached the recommended size)
@@ -116,6 +117,8 @@ export class Column<T, ValueType> {
         this.grow = settings?.grow ?? false;
         this.minimumWidth = settings?.minimumWidth ?? 100;
         this.recommendedWidth = settings?.recommendedWidth ?? 100;
+        // The column layout recalculates recommendedWidth from the displayed cells during resizing.
+        this.listFormatWidth = this.recommendedWidth;
         this.align = settings.align;
 
         this.width = this.recommendedWidth;
@@ -132,7 +135,7 @@ export class Column<T, ValueType> {
         if (this.isListValueEmpty?.(value) ?? (value == null || value === '' || (Array.isArray(value) && !value.length))) {
             return;
         }
-        const label = this.format(value, this.recommendedWidth).trim();
+        const label = this.format(value, this.listFormatWidth).trim();
         if (label) {
             return { label, style: this.getStyleForObject?.(row, false) ?? this.getStyle?.(value, false) };
         }

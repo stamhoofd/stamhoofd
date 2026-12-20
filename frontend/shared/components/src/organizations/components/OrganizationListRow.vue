@@ -11,6 +11,7 @@
         </template>
     </STTableRowTitle>
     <STSecondaryText v-if="fields.location" :label="fields.location" />
+    <STSecondaryText v-for="detail in fields.details" :key="detail.id" :label="detail.label" />
     <STTableRowFooter v-if="fields.tags.length">
         <STTag v-for="tag in fields.tags" :key="tag.id" :icon="tag.icon" :variant="tag.variant" :label="tag.label" />
     </STTableRowFooter>
@@ -39,6 +40,7 @@ const fields = computed(() => {
     const tags: { id: string; icon: string; label: string; variant?: IconVariant }[] = [];
     let uri = '';
     const location: string[] = [];
+    const details: { id: string; label: string }[] = [];
     for (const column of columns) {
         const id = column.id;
         const label = column.getListField(organization)?.label;
@@ -51,10 +53,12 @@ const fields = computed(() => {
             location.push(label);
         } else if (id === 'status') {
             tags.push({ id, label, icon: organization.active ? 'success' : 'canceled', variant: organization.active ? 'success' : 'error' });
-        } else {
+        } else if (id === 'setupSteps') {
             tags.push({ id, icon: column.icon ?? 'label', label: column.name + ': ' + label });
+        } else {
+            details.push({ id, label: column.name + ': ' + label });
         }
     }
-    return { uri, location: location.join(', '), tags };
+    return { uri, location: location.join(', '), details, tags };
 });
 </script>

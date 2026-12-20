@@ -36,12 +36,12 @@ afterEach(async () => {
     await Promise.all(keys.map(key => Storage.keyValue.removeItem(key)));
 });
 
-function useTestTableView(hasSlot = true, id = 'test-a', initiallyEnabled = false, columns = [status, hidden]) {
+function useTestTableView(hasSlot = true, id = 'test-a', initiallyEnabled = false, columns = [status, hidden], listConfigurationId?: string) {
     const mobile = ref(false);
     const flags = reactive<string[]>(initiallyEnabled ? [flag] : []);
     const app = createApp({});
     app.provide('$context', { platform: { config: { featureFlags: flags } }, organization: null });
-    const view = scope.run(() => app.runWithContext(() => useTableViewPreferences(id, columns, mobile, hasSlot ? { 'list-row': () => [] } : {})))!;
+    const view = scope.run(() => app.runWithContext(() => useTableViewPreferences(id, columns, mobile, hasSlot ? { 'list-row': () => [] } : {}, listConfigurationId)))!;
     return { ...view, mobile, flags };
 }
 
@@ -122,6 +122,18 @@ test('list choices survive remounts independently of legacy column settings and 
     expect(hidden.enabled).toBe(false);
     expect(status.enabled).toBe(true);
     expect(await Storage.keyValue.getItem(legacyKey)).toBe(legacy);
+});
+
+test('preserves a group-specific choice when editing another group with shared column settings', async () => {
+    const first = useTestTableView(true, 'test-a', true, [status, hidden], 'test-a');
+    await flushPromises();
+    first.setListColumns([hidden]);
+    const second = useTestTableView(true, 'test-a', true, [status], 'test-b');
+    await flushPromises();
+    second.setListColumns([status]);
+    const restored = useTestTableView(true, 'test-a', true, [status, hidden], 'test-a');
+    await flushPromises();
+    expect(restored.listColumns.value).toEqual([hidden]);
 });
 
 test('group methods retain their original receiver', () => {

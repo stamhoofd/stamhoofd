@@ -77,8 +77,7 @@ test('shows the registration group and date before answers and optional financia
     expect(wrapper.findComponent(STTableRowFooter).exists()).toBe(false);
     const allowed = getRegistrationColumns({ ...settings, financialRead: true });
     await wrapper.setProps({ columns: allowed.filter(c => c.id === 'registrationCachedBalance.toPay') });
-    expect(wrapper.getComponent(STTag).text()).toBe('Te betalen: ' + Formatter.price(50000));
-    expect(wrapper.findComponent(STSecondaryText).exists()).toBe(false);
+    expect(wrapper.getComponent(STSecondaryText).text()).toBe('Te betalen: ' + Formatter.price(50000));
     await wrapper.setProps({ columns: [] });
     expect(wrapper.text()).toBe('Anne Peeters');
 });
@@ -93,7 +92,7 @@ test('omits empty member details and hides balances unless permitted and selecte
     expect(wrapper.text()).toBe('Anne Peeters');
     const allowed = getMemberColumns({ ...settings, financialRead: true });
     await wrapper.setProps({ columns: allowed.filter(c => ids.includes(c.id)) });
-    expect(wrapper.getComponent(STTag).text()).toBe('Openstaand bedrag: ' + Formatter.price(120000));
+    expect(wrapper.getComponent(STSecondaryText).text()).toBe('Openstaand bedrag: ' + Formatter.price(120000));
 });
 
 test('shows free and paid registrations and unchecked answers in both lists, but omits unanswered questions', () => {
@@ -112,9 +111,33 @@ test('shows free and paid registrations and unchecked answers in both lists, but
         mount(MemberListRow<PlatformRegistration>, { props: { row: registration, columns: registrations } }),
     ];
     for (const row of rows) {
-        expect.soft(row.findAllComponents(STSecondaryText).map(text => text.text())).toEqual(['Vervoer: Niet aangevinkt']);
-        expect.soft(row.findAllComponents(STTag).map(tag => tag.text())).toEqual(['Prijs: Gratis', 'Te betalen: Betaald']);
+        expect.soft(row.findAllComponents(STSecondaryText).map(text => text.text())).toEqual(['Vervoer: Niet aangevinkt', 'Prijs: Gratis', 'Te betalen: Betaald']);
     }
+});
+
+test('preserves the registration year after resizing recalculates the recommended width', () => {
+    const { registration, settings } = createRows();
+    registration.startDate = new Date(2026, 2, 10);
+    const date = getRegistrationColumns(settings).find(c => c.id === 'startDate')!;
+    const original = date.getFormattedValue(registration);
+    expect(original).toContain('2026');
+    date.renderWidth = 100;
+    date.recommendedWidth = 115;
+    expect(date.getFormattedValue(registration)).not.toContain('2026');
+    const wrapper = mount(MemberListRow<PlatformRegistration>, { props: { row: registration, columns: [date] } });
+    expect(wrapper.text()).toContain(original);
+});
+
+test('wraps the full outstanding balance on a narrow screen', () => {
+    const { member, settings } = createRows();
+    member.member.balances = [GenericBalance.create({ amountOpen: 12345678 })];
+    const columns = getMemberColumns({ ...settings, financialRead: true }).filter(c => c.id === 'memberCachedBalance.amountOpen');
+    const wrapper = mount(MemberListRow<PlatformMember>, { attachTo: document.body, props: { row: member, columns } });
+    wrapper.element.parentElement!.style.width = '185px';
+    const amount = Formatter.price(12345678);
+    const text = wrapper.findAll('span').find(el => !el.element.childElementCount && el.text().includes(amount))!.element;
+    expect(text.clientWidth).toBeGreaterThan(0);
+    expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
 });
 
 test('wraps the full judicial record status in both lists on a narrow screen', () => {
@@ -174,7 +197,7 @@ test('uses stable field IDs and keeps the previous translated column keys', () =
     const config = { ...settings, groups: [registration.group], financialRead: true };
     const members = getMemberColumns(config);
     const registrations = getRegistrationColumns(config);
-    const keys = (columns: Column<any, any>[]) => columns.filter(c => c.legacyId).map(c => {
+    const keys = (columns: Column<any, any>[]) => columns.filter(c => c.legacyId).map((c) => {
         expect(c.legacyId).toBe(c.name);
         return c.id;
     });
