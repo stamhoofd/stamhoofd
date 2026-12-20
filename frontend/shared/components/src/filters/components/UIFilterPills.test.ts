@@ -328,7 +328,7 @@ describe('UIFilterPills', () => {
 
             await segment(1, 'Leeftijd').click();
 
-            const field = page.getByTestId('menu-field');
+            const field = page.getByRole('textbox', { name: 'Leeftijd' });
             await expect.element(field).toHaveValue('7');
             await expect.element(page.getByRole('option', { name: 'Groter dan of gelijk aan' })).toHaveAttribute('aria-checked', 'true');
             await expect.element(segment(1, 'Leeftijd')).toHaveAttribute('aria-expanded', 'true');
@@ -351,7 +351,7 @@ describe('UIFilterPills', () => {
 
             await segment(1, '7').click();
 
-            const field = page.getByTestId('menu-field');
+            const field = page.getByRole('textbox', { name: 'Leeftijd' });
             await expect.element(field).toHaveValue('7');
             await expect.element(segment(1, '7')).toHaveAttribute('aria-expanded', 'true');
 
