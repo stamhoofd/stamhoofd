@@ -134,6 +134,7 @@
 <script lang="ts" setup generic="Value extends TableListable">
 import { reportBrowserException } from '#errors/reportCaughtException';
 import UIFilterPills from '#filters/components/UIFilterPills.vue';
+import { filterSheetWidth } from '#filters/components/useEditFilterInGroup.ts';
 import { GroupUIFilter } from '#filters/GroupUIFilter.ts';
 import type { UIFilter, UIFilterBuilders } from '#filters/UIFilter.ts';
 import { useContext } from '#hooks/useContext.ts';
@@ -588,7 +589,7 @@ async function editFilter(event: MouseEvent) {
         components: [
             new ComponentWithProperties(NavigationController, { root }),
         ],
-    }, compact ? { width: 270 } : undefined);
+    }, compact ? { width: filterSheetWidth } : undefined);
 }
 
 async function handleAction(action: TableAction<Value>, event: MouseEvent) {

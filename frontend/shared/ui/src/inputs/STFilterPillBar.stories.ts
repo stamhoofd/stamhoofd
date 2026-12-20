@@ -64,7 +64,7 @@ const many: Pill[] = [
     { id: 2, icon: 'card', name: 'Betaalstatus', operator: 'is', value: 'Nog te betalen', valueIcons: [{ name: 'warning', variant: 'warning' }] },
     { id: 3, icon: 'location', name: 'Methode', operator: 'is', value: 'Afhalen' },
     { id: 4, icon: 'group', name: 'Leeftijdsgroep', operator: 'is', value: 'Kapoenen, Welpen', images: [kapoenen, welpen] },
-    { id: 5, icon: 'links', name: 'Heeft een inschrijving', conditions: [{ name: 'werkjaar', operator: 'is', value: '2025-2026' }, { name: 'prijs', operator: '>', value: '€ 10,00' }] },
+    { id: 5, icon: 'links', operator: 'Heeft', name: 'historische inschrijving', conditions: [{ name: 'werkjaar', operator: 'is', value: '2025-2026' }, { name: 'leeftijdsgroep', operator: 'is', value: 'Givers' }] },
     { id: 6, icon: 'history', name: 'Leeftijd', operator: '≥', value: '7' },
     { id: 7, icon: 'calendar', name: 'Geboortedatum', operator: 'na', value: '1 januari 2015' },
 ];

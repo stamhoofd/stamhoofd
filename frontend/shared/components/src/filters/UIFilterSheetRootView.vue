@@ -1,5 +1,5 @@
 <template>
-    <STMenu :label="$t('%2J')">
+    <STMenu :title="title" :label="$t('%2J')">
         <template #prefix>
             <STMenuSearch v-model="query" :placeholder="$t('Filter op…')" />
         </template>
@@ -29,13 +29,26 @@ import { Formatter } from '@stamhoofd/utility';
 import { computed, ref, toRaw } from 'vue';
 import type { GroupUIFilter } from './GroupUIFilter';
 import { GroupUIFilterBuilder } from './GroupUIFilter';
-import { addFilterToGroup, combinesWithOr, removeFilterFromGroup, replaceFilterInGroup, wrapFilterInRelation } from './GroupUIFilterEditing';
+import { combinesWithOr, createFilterEditHandlers, wrapFilterInRelation } from './GroupUIFilterEditing';
 import type { UIFilter, UIFilterBuilder, UIFilterSheetHandlers } from './UIFilter';
 
-const props = defineProps<{
-    /** The root filter of a table. A chosen filter is added to it, or edited when it already has one. */
+const props = withDefaults(defineProps<{
+    /** The root filter of a table, or a relation or filter group. A chosen filter is added to it, or edited when it already has one. */
     filter: GroupUIFilter;
-}>();
+    /** Shown in the header, with a back arrow when there is a view to go back to. */
+    title?: string;
+    /**
+     * For a relation or filter group inside the filter of a table: a chosen filter is one more condition that follows
+     * its en/of, and the filter group (en/of) is listed first.
+     */
+    nested?: boolean;
+    /** For a new relation that is not in the table yet: called with `filter` after every change to its filters. */
+    saveHandler?: ((filter: UIFilter) => void) | null;
+}>(), {
+    title: undefined,
+    nested: false,
+    saveHandler: null,
+});
 
 type FilterSheetItem = {
     key: string;
@@ -93,6 +106,10 @@ const allSections = computed<FilterSheetSection[]>(() => {
         label: $t('Filtergroep (en/of)'),
         icon: 'category',
     };
+    if (props.nested) {
+        sections.unshift({ key: 'and-or', items: [andOrGroup] });
+        return sections;
+    }
     const advanced = sections.find(section => section.title === advancedTitle);
     if (advanced) {
         advanced.items.unshift(andOrGroup);
@@ -139,39 +156,19 @@ function findExistingFilter(item: FilterSheetItem): UIFilter | undefined {
 }
 
 /**
- * Saves an edited filter in the table. A live editor saves after every change: the first save adds the filter and
- * later saves replace it. A filter that became empty is removed, and a next save puts it back at the same position.
+ * Saves an edited filter in the group. In a new relation, every change also saves the relation in the table.
  */
 function createHandlers(item: FilterSheetItem, existing: UIFilter | undefined): UIFilterSheetHandlers {
-    // An en/of group that combines like the table is saved as several filters
-    let current: UIFilter[] = existing ? [existing] : [];
-    let position: number | undefined;
-    const group = props.filter;
-    return {
-        saveHandler: (edited: UIFilter) => {
-            const next = item.relation ? wrapFilterInRelation(item.relation, edited) : edited;
-            for (const filter of current.slice(1)) {
-                removeFilterFromGroup(group, filter);
-            }
-            const index = current.length ? group.filters.indexOf(current[0]) : -1;
-            if (index === -1) {
-                current = addFilterToGroup(group, next, position);
-            } else {
-                current = replaceFilterInGroup(group, group.filters[index], next);
-                position = index;
-            }
+    const relation = item.relation;
+    return createFilterEditHandlers(props.filter, existing, {
+        followMode: props.nested,
+        wrap: relation ? edited => wrapFilterInRelation(relation, edited) : undefined,
+        onChange: () => {
             // Back in the list, all filters show again to add the next one
             query.value = '';
+            props.saveHandler?.(props.filter);
         },
-        deleteHandler: existing
-            ? () => {
-                    for (const filter of current) {
-                        removeFilterFromGroup(group, filter);
-                    }
-                    query.value = '';
-                }
-            : null,
-    };
+    });
 }
 
 async function choose(item: FilterSheetItem) {

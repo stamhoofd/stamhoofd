@@ -70,26 +70,32 @@ test('shows a read-only pill as text, without click zones or remove button', () 
     expect(onClick).not.toHaveBeenCalled();
 });
 
-test('shows the conditions of a relation as one click zone with gray operators and connectors', () => {
+test('shows the operator of a relation first, then its name and its conditions as one click zone', () => {
     const onClick = vi.fn();
     const { container } = render(STFilterPill, { props: {
         icon: 'links',
-        name: 'Heeft een inschrijving',
-        operator: 'is',
+        name: 'historische inschrijving',
+        operator: 'Heeft',
         connector: 'en',
         conditions: [{ name: 'werkjaar', operator: 'is', value: '2025-2026' }, { name: 'prijs', operator: '>', value: '€ 10,00' }],
         onClick,
     } });
-    const [name, conditions] = segments(container);
+    const [operator, name, conditions] = segments(container);
 
-    expect(segments(container)).toHaveLength(3);
-    expect(name.textContent!.trim()).toBe('Heeft een inschrijving');
+    expect(segments(container).map(segment => segment.className.replace('segment ', ''))).toEqual(['operator-segment', 'name-segment', 'value-segment', 'remove-segment']);
+    expect(operator.textContent!.trim()).toBe('Heeft');
+    expect(name.textContent!.trim()).toBe('historische inschrijving');
+    expect(name.querySelector('.st-icon.links')).not.toBeNull();
     expect(conditions.textContent).toBe('werkjaar is 2025-2026 en prijs > € 10,00');
     expect(conditions.querySelector('.text')!.getAttribute('title')).toBe('werkjaar is 2025-2026 en prijs > € 10,00');
     expect([...conditions.querySelectorAll('.muted')].map(token => token.textContent!.trim())).toEqual(['is', 'en', '>']);
 
+    expect(container.querySelector('.remove-segment')!.getAttribute('aria-label')).toBe('Heeft historische inschrijving verwijderen');
+
+    operator.click();
+    name.click();
     conditions.click();
-    expect(onClick.mock.calls[0][0]).toBe('value');
+    expect(onClick.mock.calls.map(call => call[0])).toEqual(['operator', 'name', 'value']);
 });
 
 test('shows a filter group without a name', () => {

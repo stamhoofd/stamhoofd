@@ -6,47 +6,49 @@
         :data-readonly="readonly ? '' : undefined"
         :style="{ gridTemplateColumns: columns }"
     >
-        <component
-            :is="segmentTag"
-            v-if="showName"
-            v-bind="segmentAttributes('name')"
-            class="segment name-segment"
-            @click="select('name', $event)"
-        >
-            <STIcon v-if="icon" class="pill-icon" :name="icon" />
-            <span class="text" :title="fullName">
-                <span v-if="namePrefix" class="muted">{{ namePrefix }} › </span>{{ name }}
-            </span>
-        </component>
+        <template v-for="segment of segments" :key="segment">
+            <component
+                :is="segmentTag"
+                v-if="segment === 'name'"
+                v-bind="segmentAttributes('name')"
+                class="segment name-segment"
+                @click="select('name', $event)"
+            >
+                <STIcon v-if="icon" class="pill-icon" :name="icon" />
+                <span class="text" :title="fullName">
+                    <span v-if="namePrefix" class="muted">{{ namePrefix }} › </span>{{ name }}
+                </span>
+            </component>
 
-        <component
-            :is="segmentTag"
-            v-if="showOperator"
-            v-bind="segmentAttributes('operator')"
-            class="segment operator-segment"
-            @click="select('operator', $event)"
-        >
-            <span class="text">{{ operator }}</span>
-        </component>
+            <component
+                :is="segmentTag"
+                v-else-if="segment === 'operator'"
+                v-bind="segmentAttributes('operator')"
+                class="segment operator-segment"
+                @click="select('operator', $event)"
+            >
+                <span class="text">{{ operator }}</span>
+            </component>
 
-        <component
-            :is="segmentTag"
-            v-if="showValue"
-            v-bind="segmentAttributes('value')"
-            class="segment value-segment"
-            :data-conditions="conditions ? '' : undefined"
-            @click="select('value', $event)"
-        >
-            <span v-if="!conditions && $slots['value-prefix']" class="value-prefix">
-                <slot name="value-prefix" />
-            </span>
-            <span class="text" :title="fullValue">
-                <template v-if="conditions">
-                    <span v-for="(token, index) in conditionTokens" :key="index" :class="{ muted: token.muted }">{{ token.text }}</span>
-                </template>
-                <template v-else>{{ value }}</template>
-            </span>
-        </component>
+            <component
+                :is="segmentTag"
+                v-else
+                v-bind="segmentAttributes('value')"
+                class="segment value-segment"
+                :data-conditions="conditions ? '' : undefined"
+                @click="select('value', $event)"
+            >
+                <span v-if="!conditions && $slots['value-prefix']" class="value-prefix">
+                    <slot name="value-prefix" />
+                </span>
+                <span class="text" :title="fullValue">
+                    <template v-if="conditions">
+                        <span v-for="(token, index) in conditionTokens" :key="index" :class="{ muted: token.muted }">{{ token.text }}</span>
+                    </template>
+                    <template v-else>{{ value }}</template>
+                </span>
+            </component>
+        </template>
 
         <button
             v-if="showRemove"
@@ -74,11 +76,11 @@ const props = withDefaults(defineProps<{
     name?: string;
     /** Gray text before the name, such as the questionnaire of a question: “Medische fiche › Allergieën”. */
     namePrefix?: string;
-    /** Short operator, such as “is” or “≥”. */
+    /** Short operator, such as “is” or “≥”. Only a relation passes an operator together with `conditions` (“Heeft”, “Heeft geen”); it is then shown first. */
     operator?: string;
     /** Value text. With more than two values, pass a count such as “4 groepen”. */
     value?: string;
-    /** Conditions of a relation or group pill, shown as one text instead of the operator and value. */
+    /** Conditions of a relation or group pill, shown as one text instead of the value. */
     conditions?: FilterPillCondition[];
     /** Gray word between the conditions, such as “en” or “of”. */
     connector?: string;
@@ -117,7 +119,9 @@ defineSlots<{
 }>();
 
 const $t = useTranslate();
-const removeLabel = computed(() => props.name ? $t('{filter} verwijderen', { filter: props.name }) : $t('Filter verwijderen'));
+// A relation reads as a sentence with its operator: “Heeft historische inschrijving verwijderen”
+const sentenceName = computed(() => props.conditions && props.operator && props.name ? `${props.operator} ${props.name}` : props.name);
+const removeLabel = computed(() => sentenceName.value ? $t('{filter} verwijderen', { filter: sentenceName.value }) : $t('Filter verwijderen'));
 
 const layout = inject(filterPillLayoutKey, null);
 const pillSize = computed(() => props.size ?? layout?.value.size ?? 'medium');
@@ -142,24 +146,30 @@ function select(segment: FilterPillSegment, event: MouseEvent) {
     emit('click', segment, event);
 }
 
-// Name and value share the free space equally, so a short value stays complete while a long name is truncated.
-// At full width the value also takes the space that is left.
-const showName = computed(() => !!props.name);
-const showOperator = computed(() => !!props.operator && !props.conditions);
-const showValue = computed(() => !!props.value || !!props.conditions);
 const showRemove = computed(() => !props.readonly);
 
+// A relation reads as a sentence: “Heeft” · historische inschrijving · werkjaar is 2025-2026
+const segments = computed<FilterPillSegment[]>(() => {
+    const order: FilterPillSegment[] = props.conditions ? ['operator', 'name', 'value'] : ['name', 'operator', 'value'];
+    return order.filter((segment) => {
+        switch (segment) {
+            case 'name': return !!props.name;
+            case 'operator': return !!props.operator;
+            case 'value': return !!props.value || !!props.conditions;
+        }
+    });
+});
+
+// Name and value share the free space equally, so a short value stays complete while a long name is truncated.
+// At full width the value also takes the space that is left.
 const columns = computed(() => {
-    const columns: string[] = [];
-    if (showName.value) {
-        columns.push('minmax(0, max-content)');
-    }
-    if (showOperator.value) {
-        columns.push('max-content');
-    }
-    if (showValue.value) {
-        columns.push(pillWidth.value === 'full' ? 'minmax(0, auto)' : 'minmax(0, max-content)');
-    }
+    const columns: string[] = segments.value.map((segment) => {
+        switch (segment) {
+            case 'name': return 'minmax(0, max-content)';
+            case 'operator': return 'max-content';
+            case 'value': return pillWidth.value === 'full' ? 'minmax(0, auto)' : 'minmax(0, max-content)';
+        }
+    });
     if (showRemove.value) {
         columns.push('var(--pill-height)');
     }

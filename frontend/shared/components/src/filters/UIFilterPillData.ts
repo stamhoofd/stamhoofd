@@ -1,5 +1,6 @@
 import type { PropertyFilter, StamhoofdFilter } from '@stamhoofd/structures';
 import { isEmptyFilter } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
 import type { FilterPillCondition } from '@stamhoofd/ui/inputs/FilterPill.ts';
 import type { FilterOptionVisual } from './FilterOptionVisual';
 import { GroupUIFilter, GroupUIFilterMode } from './GroupUIFilter';
@@ -37,7 +38,7 @@ export function getUIFilterPills(filter: StamhoofdFilter, builder: UIFilterBuild
     if (!flattened) {
         return [];
     }
-    if (flattened instanceof GroupUIFilter && !isRelation(flattened) && !flattened.isInverted && flattened.mode === GroupUIFilterMode.And) {
+    if (flattened instanceof GroupUIFilter && !flattened.builder.isRelation && !flattened.isInverted && flattened.mode === GroupUIFilterMode.And) {
         return flattened.filters.map(getUIFilterPill);
     }
     return [getUIFilterPill(flattened)];
@@ -97,34 +98,41 @@ function summarizeValues(names: string[], separator: string) {
 }
 
 /**
- * A relation pill (“Heeft inschrijving”) or a filter group without a name, with its filters as conditions.
+ * A relation pill (“Heeft” · historische inschrijving · conditions) or a filter group without a name, with its filters as conditions.
  */
 function getGroupPill(filter: GroupUIFilter): UIFilterPillData {
+    const relation = filter.builder.isRelation;
     return {
         icon: filter.builder.icon,
-        name: isRelation(filter) ? `${filter.isInverted ? $t('%bO') : $t('%bN')} ${filter.builder.name}` : undefined,
+        // The operator comes first, so the lowercase name of the relation reads as a sentence
+        operator: relation ? getRelationOperator(filter) : undefined,
+        name: relation ? filter.builder.name : undefined,
         conditions: filter.filters.map(getCondition),
         connector: filter.mode === GroupUIFilterMode.And ? $t('%M1') : $t('%GT'),
         visuals: [],
     };
 }
 
+/**
+ * “Heeft” or “Heeft geen”: whether the members need a related object that matches the conditions, or must not have one.
+ */
+function getRelationOperator(filter: GroupUIFilter) {
+    return filter.isInverted ? $t('%bO') : $t('%bN');
+}
+
 function getCondition(filter: UIFilter): FilterPillCondition {
     const pill = getUIFilterPill(filter);
     if (pill.conditions) {
         // A nested group or relation is too long to show inside the text of a pill
-        return { name: pill.name ?? '(…)' };
+        return { name: pill.name ? `${pill.operator} ${pill.name}` : '(…)' };
     }
     return { name: pill.name ?? '', operator: pill.operator, value: pill.value };
 }
 
-function isRelation(filter: GroupUIFilter) {
-    return !!filter.builder.wrapper || !!filter.builder.wrapFilter;
-}
-
 function splitName(namePrefix: string | undefined, name: string): { name: string; namePrefix?: string } {
     if (namePrefix && name.startsWith(namePrefix + filterNamePrefixSeparator)) {
-        return { namePrefix, name: name.slice(namePrefix.length + filterNamePrefixSeparator.length) };
+        return { namePrefix, name: Formatter.capitalizeFirstLetter(name.slice(namePrefix.length + filterNamePrefixSeparator.length)) };
     }
-    return { name };
+    // Like in the list of filters: some builders have a lowercase name to use inside a sentence
+    return { name: Formatter.capitalizeFirstLetter(name) };
 }

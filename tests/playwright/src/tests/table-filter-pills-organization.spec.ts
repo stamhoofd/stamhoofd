@@ -9,7 +9,7 @@ import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { GroupService } from '@stamhoofd/backend/services/GroupService';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { Member, Organization, User } from '@stamhoofd/models';
-import { EventFactory, GroupFactory, MemberFactory, OrganizationFactory, RegistrationFactory, UserFactory } from '@stamhoofd/models';
+import { EventFactory, GroupFactory, MemberFactory, OrganizationFactory, RegistrationFactory, RegistrationPeriodFactory, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Address, appToUri, GroupType, MemberDetails, Permissions, PropertyFilter, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
@@ -256,6 +256,92 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(page.getByTestId('filter-pill')).toHaveText([/Activiteit\s*is\s*Weekend/]);
         await expect(count).toHaveText('2 van 4');
         await expect(first).toHaveAttribute('aria-checked', 'false');
+    });
+
+    test('combines a relation with a filter: Leeftijdsgroep is Jins and has a registration in Givers in an earlier year', async ({ page }) => {
+        test.setTimeout(120_000);
+        await page.setViewportSize({ width: 1280, height: 900 });
+        const seeded = await seed();
+        const [janPeeters, pietPeeters, anPeeters] = seeded.members;
+        const previousPeriod = await new RegistrationPeriodFactory({
+            organization: seeded.organization,
+            startDate: new Date(2022, 8, 1, 0, 0, 0, 0),
+            endDate: new Date(2023, 7, 31, 23, 59, 59, 999),
+        }).create();
+        const groups = [
+            { name: 'Jins', period: undefined, members: [janPeeters, anPeeters] },
+            { name: 'Givers', period: previousPeriod, members: [anPeeters, pietPeeters] },
+            { name: 'Verkenners', period: previousPeriod, members: [janPeeters] },
+        ];
+        for (const { name, period, members } of groups) {
+            const group = await new GroupFactory({ organization: seeded.organization, period, name: new TranslatedString(name) }).create();
+            for (const member of members) {
+                await new RegistrationFactory({ member, group }).create();
+            }
+        }
+        await openAllMembers(page, seeded);
+
+        const rows = page.getByTestId('table').locator('[data-testid="table-row"]:visible');
+        const count = page.locator('.title-suffix');
+        await expect(count).toHaveText('4');
+        const pills = page.getByTestId('filter-pill');
+        const sheet = page.locator('.positionable-sheet');
+
+        await page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }).click();
+        await sheet.getByRole('option', { name: 'Leeftijdsgroep', exact: true }).click();
+        await sheet.getByRole('option', { name: /Jins/ }).click();
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+        await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Jins/]);
+        await expect(count).toHaveText('2 van 4');
+
+        // Advanced → a relation slides to its own filters, with the filter group first
+        await page.getByRole('button', { name: 'Filter toevoegen' }).click();
+        await sheet.getByRole('option', { name: 'Historische inschrijving' }).click();
+        await expect(sheet.getByRole('heading', { name: 'Historische inschrijving' })).toBeVisible();
+        await expect(sheet.getByRole('option').first()).toHaveText('Filtergroep (en/of)');
+        await sheet.getByRole('option', { name: 'Werkjaar' }).click();
+        await sheet.getByRole('option', { name: /2022 - 2023/ }).click();
+
+        // The relation gets its pill with the first condition
+        const relation = pills.nth(1);
+        await expect(relation).toHaveText(/Heeft\s*historische inschrijving\s*Werkjaar is Werkjaar 2022 - 2023/);
+        await expect(count).toHaveText('2 van 4');
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+
+        // A click on the conditions opens them in a popover, where + Filter adds the next one
+        await relation.getByRole('button', { name: /Werkjaar is/ }).click();
+        const conditions = page.getByTestId('condition-pill');
+        await expect(conditions).toHaveText([/Werkjaar\s*is\s*Werkjaar 2022 - 2023/]);
+        await page.getByRole('button', { name: 'Filter', exact: true }).click();
+        const filterSheet = sheet.last();
+        await filterSheet.getByRole('option', { name: 'Inschrijvingsgroep', exact: true }).click();
+        await filterSheet.getByRole('checkbox', { name: /Givers/ }).click();
+        await filterSheet.getByRole('button', { name: 'Toepassen' }).click();
+
+        await expect(conditions).toHaveText([/Werkjaar\s*is\s*Werkjaar 2022 - 2023/, /Inschrijvingsgroep\s*is\s*Givers/]);
+        await expect(page.getByRole('combobox', { name: 'Combineer de voorwaarden met' })).toHaveValue('and');
+        await expect(count).toHaveText('1 van 4');
+        await expect(rows).toHaveText([/An Peeters/]);
+
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+        await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Jins/, /Heeft\s*historische inschrijving\s*Werkjaar is Werkjaar 2022 - 2023 en Inschrijvingsgroep is Givers/]);
+
+        // The operator of the relation chooses between “Heeft” and “Heeft geen”
+        await relation.getByRole('button', { name: 'Heeft', exact: true }).click();
+        await expect(sheet.getByRole('option', { name: 'Heeft', exact: true })).toHaveAttribute('aria-checked', 'true');
+        await sheet.getByRole('option', { name: 'Heeft geen' }).click();
+        await expect(sheet).toHaveCount(0);
+        await expect(relation).toHaveText(/Heeft geen\s*historische inschrijving/);
+        await expect(count).toHaveText('1 van 4');
+        await expect(rows).toHaveText([/Jan Peeters/]);
+
+        await relation.getByRole('button', { name: 'Heeft geen', exact: true }).click();
+        await sheet.getByRole('option', { name: 'Heeft', exact: true }).click();
+        await expect(rows).toHaveText([/An Peeters/]);
     });
 
     test('searches the compact filter sheet, also inside relations, and edits a filter that already has a pill', async ({ page }) => {
