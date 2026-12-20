@@ -49,7 +49,7 @@
 <script setup lang="ts">
 import { useCanPop, useFocused, usePop } from '@stamhoofd/browser-navigation';
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, shallowRef, useId, useSlots, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, useId, useSlots, useTemplateRef, watch } from 'vue';
 import STButton from '../actions/STButton.vue';
 import STSpinner from '../feedback/STSpinner.vue';
 import STIcon from '../typography/STIcon.vue';
@@ -313,17 +313,71 @@ function isFromMenu(target: EventTarget | null) {
  * selected item has no checkbox or checkmark, or when an item continues with a space after the query, like "Jong Givers".
  */
 function spaceIsText(active: MenuItemRegistration, available: MenuItemRegistration[], query: string) {
-    // The server can match other words or another order, so the loaded items say nothing about the next word
-    if (!active.checkable() || search.value?.serverSearch()) {
+    if (!active.checkable()) {
         return true;
     }
-    const text = (query + ' ').toLocaleLowerCase();
+    const text = (query.trim() + ' ').toLocaleLowerCase();
     return available.some(item => item.label().toLocaleLowerCase().includes(text));
 }
 
-function isTypingInText(target: EventTarget | null) {
+function isTypingInText(target: EventTarget | null): target is HTMLInputElement | HTMLTextAreaElement {
     return (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) && target.value.length > 0;
 }
+
+/**
+ * A space typed while the server still searches for the query, so no item is selected yet. Once the results are there,
+ * it ticks the selected item or becomes text, by the same rule as a space typed after the results.
+ */
+let pendingSpace: { input: HTMLInputElement | HTMLTextAreaElement; query: string } | null = null;
+
+function typeSpace(input: HTMLInputElement | HTMLTextAreaElement) {
+    input.setRangeText(' ', input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length, 'end');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/** Typing on before the results are there: the space was text. */
+function typePendingSpace() {
+    if (!pendingSpace) {
+        return;
+    }
+    const { input, query } = pendingSpace;
+    pendingSpace = null;
+    if (input.value === query) {
+        typeSpace(input);
+    }
+}
+
+function resolvePendingSpace() {
+    if (!pendingSpace) {
+        return;
+    }
+    const available = getItems();
+    // Without a field, the first item gets selected right after the items rendered
+    const active = available.find(item => item.id === activeId.value) ?? (field.value ? undefined : available[0]);
+    if (!active && props.loading) {
+        return;
+    }
+    const { input, query } = pendingSpace;
+    if (input.value !== query) {
+        // The query changed in the meantime, e.g. Escape cleared it
+        pendingSpace = null;
+        return;
+    }
+    if (active && !spaceIsText(active, available, query)) {
+        pendingSpace = null;
+        active.activate();
+        return;
+    }
+    typePendingSpace();
+}
+
+// The items of the results register once they mounted
+watch([activeId, () => props.loading], () => {
+    nextTick(resolvePendingSpace).catch(console.error);
+});
+onDeactivated(() => {
+    pendingSpace = null;
+});
 
 /** The search or input field above the list has text that Backspace can delete. */
 function hasText() {
@@ -357,6 +411,10 @@ function onKeydown(event: KeyboardEvent) {
     }
     if (!event.repeat) {
         ignoreHeldBackspace = false;
+    }
+
+    if (isPrintable(event) || event.key === ' ' || event.key === 'Backspace' || event.key === 'Delete') {
+        typePendingSpace();
     }
 
     if (goesBack(event)) {
@@ -424,7 +482,13 @@ function onKeydown(event: KeyboardEvent) {
             break;
         }
         case ' ': {
-            if (!active || (isTypingInText(event.target) && spaceIsText(active, available, (event.target as HTMLInputElement).value))) {
+            const typing = isTypingInText(event.target);
+            if (typing && !active && props.loading) {
+                event.preventDefault();
+                pendingSpace = { input: event.target, query: event.target.value };
+                break;
+            }
+            if (!active || (typing && spaceIsText(active, available, (event.target as HTMLInputElement | HTMLTextAreaElement).value))) {
                 return;
             }
             event.preventDefault();

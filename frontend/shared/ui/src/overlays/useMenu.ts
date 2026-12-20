@@ -23,8 +23,6 @@ export type MenuFieldRegistration = {
 
 export type MenuSearchRegistration = {
     isEmpty: () => boolean;
-    /** The server searches the items. */
-    serverSearch: () => boolean;
 };
 
 type MenuContext = {

@@ -35,8 +35,6 @@ import { useMenu } from './useMenu.ts';
 const props = defineProps<{
     /** Placeholder and accessible name. Defaults to "Zoeken". */
     placeholder?: string;
-    /** The server searches the items: a space after the query is always text, instead of ticking the selected item. */
-    serverSearch?: boolean;
 }>();
 
 const $t = useTranslate();
@@ -66,7 +64,7 @@ function focusOnShow() {
 }
 let unregister: (() => void) | null = null;
 onMounted(() => {
-    unregister = menu?.registerSearch({ isEmpty: () => model.value === '', serverSearch: () => props.serverSearch }) ?? null;
+    unregister = menu?.registerSearch({ isEmpty: () => model.value === '' }) ?? null;
     focusOnShow();
 });
 onBeforeUnmount(() => {

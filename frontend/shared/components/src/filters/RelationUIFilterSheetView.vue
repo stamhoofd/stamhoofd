@@ -1,7 +1,7 @@
 <template>
     <STMenu :title="title" :loading="loading" :submit-label="appliedHandler ? $t('%bt') : undefined" @submit="apply" @reach-end="reachEnd">
         <template v-if="searchEnabled || errorBox" #prefix>
-            <STMenuSearch v-if="searchEnabled" v-model="query" server-search />
+            <STMenuSearch v-if="searchEnabled" v-model="query" />
             <STErrorsDefault v-if="errorBox" :error-box="errorBox" />
         </template>
         <!-- Hidden while searching: Enter then checks the first value instead of opening the options of the sub filter -->
