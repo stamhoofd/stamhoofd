@@ -1,6 +1,7 @@
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
+import { SimpleError } from '@stamhoofd/common-errors';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import type { RecipientChooseOneOption, RecipientMultipleChoiceOption } from '@stamhoofd/components/email/EmailView.vue';
@@ -11,6 +12,7 @@ import { useOrganization } from '@stamhoofd/components/hooks/useOrganization.ts'
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import type { FetchAllOptions } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import type { TableAction, TableActionSelection } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import { AsyncTableAction, InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
@@ -47,6 +49,43 @@ export function usePaymentActions({ configurationId, methods, reload }: { config
         context,
         reload: reload ?? null,
     });
+}
+
+class PaymentSelectionAction extends InMemoryTableAction<PaymentGeneral> {
+    override async getSelection(selection: TableActionSelection<PaymentGeneral>, options: FetchAllOptions<PaymentGeneral>) {
+        if (selection.markedRowsAreSelected === false) {
+            return super.getSelection(selection, options);
+        }
+
+        // Explicit marks survive searches. Only the server knows which marks still match a partial page.
+        const items: PaymentGeneral[] = [];
+        if (selection.markedRowsAreSelected && selection.markedRows.size) {
+            const pending = new Map(selection.markedRows);
+            const matches = await this.fetchAll(selection.filter, selection.fetcher, {
+                ...options,
+                countAfterFirstPage: () => selection.fetcher.fetchCount(selection.filter),
+            });
+            for (const match of matches) {
+                const payment = pending.get(match.id);
+                if (payment) {
+                    pending.delete(match.id);
+                    if (payment !== match) {
+                        payment.deepSet(match);
+                    }
+                    items.push(payment);
+                }
+            }
+        }
+
+        if (!items.length) {
+            throw new SimpleError({
+                code: 'empty_selection',
+                message: 'No selected payments match the current filters',
+                human: $t('Geen van de geselecteerde betalingen voldoet nog aan de filters.'),
+            });
+        }
+        return { items, wereItemsFetched: true };
+    }
 }
 
 export class PaymentActionBuilder {
@@ -91,7 +130,7 @@ export class PaymentActionBuilder {
 
     getActions(): TableAction<ObjectType>[] {
         const actions: (TableAction<ObjectType> | null)[] = [
-            new InMemoryTableAction({
+            new PaymentSelectionAction({
                 name: $t('%1JQ'),
                 icon: 'success',
                 priority: 3,
@@ -103,7 +142,7 @@ export class PaymentActionBuilder {
                     await this.markPaid(payments, true);
                 },
             }),
-            new InMemoryTableAction({
+            new PaymentSelectionAction({
                 name: $t('%MZ'),
                 icon: 'canceled',
                 priority: 2,
@@ -199,7 +238,7 @@ export class PaymentActionBuilder {
     private getCancelPaymentsAction(): TableAction<ObjectType> | null {
         // only for methods transfer and point of sale, not if any other method
         if (this.methods && this.methods.every(method => method === PaymentMethod.Transfer || method === PaymentMethod.PointOfSale)) {
-            return new InMemoryTableAction({
+            return new PaymentSelectionAction({
                 name: $t('%1Lh'),
                 icon: 'canceled',
                 priority: 1,
@@ -215,7 +254,7 @@ export class PaymentActionBuilder {
                         return;
                     }
 
-                    const text = filteredPayments.length === 1 ? $t('%1KD') : $t('%1NX', { count: payments.length });
+                    const text = filteredPayments.length === 1 ? $t('%1KD') : $t('%1NX', { count: filteredPayments.length });
                     if (!await CenteredMessage.confirm({
                         title: text,
                         confirmText: $t('%1Jy'),
@@ -252,7 +291,7 @@ export class PaymentActionBuilder {
             return null;
         }
 
-        return new InMemoryTableAction({
+        return new PaymentSelectionAction({
             name: $t('%ZlG'),
             icon: 'undo',
             priority: 0,
