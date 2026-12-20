@@ -41,7 +41,7 @@ async function showMenu(mobile = false, extraColumns: Column<string, string>[] =
                 reactive_navigation_can_pop: true,
                 reactive_navigation_pop: pop,
             },
-            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            config: { globalProperties: { $t: (globalThis as any).$t, $isPhone: mobile } as any },
         },
     });
     const trigger = page.getByRole('button', { name: 'Weergave' });
@@ -56,6 +56,9 @@ test.each([false, true])('names the display menu without a redundant heading (mo
     await showMenu(mobile);
     const dialog = page.getByRole('dialog', { name: 'Weergave' });
     await expect.element(dialog.getByRole('listbox', { name: 'Weergave' })).toBeVisible();
+    if (mobile) {
+        expect(dialog.element().getBoundingClientRect().width).toBe(390);
+    }
     expect(dialog.getByRole('heading', { name: 'Weergave' }).query()).toBeNull();
     await dialog.getByRole('button', { name: 'Klaar' }).click();
     await expect.element(dialog).not.toBeInTheDocument();
