@@ -5,7 +5,9 @@
             <strong>{{ title }}</strong>
             <span v-if="suffix" class="suffix">{{ suffix }}</span>
         </div>
-        <slot name="right" />
+        <div v-if="$slots.right" class="context-slot">
+            <slot name="right" />
+        </div>
         <strong v-if="value" class="value">{{ value }}</strong>
     </div>
 </template>
@@ -34,7 +36,9 @@ defineSlots<{
     min-width: 0;
     display: flex;
     align-items: center;
-    gap: 12px;
+    container-type: inline-size;
+    flex-wrap: wrap;
+    gap: 2px 12px;
     color: $color-dark;
     font-size: 14px;
     line-height: 1.4;
@@ -70,7 +74,18 @@ defineSlots<{
     font-weight: 500;
 }
 
+.context-slot {
+    max-width: 100%;
+
+    @container (max-width: 310px) {
+        order: 1;
+        flex-basis: 100%;
+    }
+}
+
 .value {
+    max-width: 100%;
+    margin-left: auto;
     text-align: right;
     overflow-wrap: anywhere;
 }

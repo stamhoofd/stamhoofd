@@ -1,6 +1,8 @@
 import { Column } from '#tables/classes/Column';
 import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 import TableDisplayMenu from '#tables/TableDisplayMenu.vue';
+import { getOrderListFields } from '#webshops/getOrderListFields';
+import type { PrivateOrderWithTickets } from '@stamhoofd/structures';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { SortItemDirection } from '@stamhoofd/structures';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -187,6 +189,50 @@ test('reserves the names of other fields when numbering duplicates', async () =>
     expect(field('Kleur (1)').elements()).toHaveLength(1);
     expect(field('Kleur (2)').elements()).toHaveLength(1);
     expect(field('Kleur (3)').elements()).toHaveLength(1);
+});
+
+test('keeps webshop questions numbered consistently when only the list calls the order number Nummer', async () => {
+    await page.viewport(1024, 800);
+    vi.spyOn(Storage.keyValue, 'getItem').mockResolvedValue(null);
+    vi.spyOn(Storage.keyValue, 'setItem').mockResolvedValue(undefined);
+    const column = (id: string, name: string) => shallowReactive(new Column<PrivateOrderWithTickets, string>({ id, name, getValue: row => row.id }));
+    const first = column('question-a', 'Nummer');
+    const second = column('question-b', 'Nummer');
+    const number = column('number', '#');
+    const columns = [number, first, second];
+    const listFields = getOrderListFields(columns);
+    render(defineComponent({
+        setup() {
+            const preferences = useTableViewPreferences(crypto.randomUUID(), listFields, ref(false), { 'list-row': () => [] });
+            return () => h(TableDisplayMenu<PrivateOrderWithTickets>, {
+                columns, listFields, mobile: false, preferences, hasListRow: true,
+                sortBy: number, sortDirection: SortItemDirection.ASC,
+            });
+        },
+    }), {
+        global: {
+            provide: {
+                $context: { platform: { config: { featureFlags: ['table-list-view'] } }, organization: null },
+                reactive_navigation_can_pop: true,
+                reactive_navigation_pop: vi.fn(),
+            },
+            config: { globalProperties: { $t: (globalThis as any).$t, $isPhone: false } as any },
+        },
+    });
+    const trigger = page.getByRole('button', { name: 'Weergave' });
+    await trigger.click();
+    await page.getByRole('radio', { name: 'Kolommen' }).click();
+    await field('Nummer (2)').click();
+    expect(second.enabled).toBe(false);
+    await userEvent.keyboard('{Escape}');
+    second.index = 1;
+    first.index = 2;
+    await trigger.click();
+    await expect.element(field('Nummer (2)')).toHaveAttribute('aria-checked', 'false');
+    await page.getByRole('radio', { name: 'Lijst' }).click();
+    const options = page.getByRole('listbox').getByRole('option', { name: /^Nummer/ });
+    await expect.element(options.last()).toHaveAccessibleName('Nummer (2)');
+    await expect.element(options.first()).toHaveAccessibleName('Nummer (3)');
 });
 
 test('counts a question and a built-in column with the same id separately', async () => {

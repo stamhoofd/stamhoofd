@@ -100,15 +100,21 @@ const visibleListIds = computed(() => new Set(props.preferences.listColumns.valu
 const enabledCount = computed(() => props.columns.filter(column => column.enabled).length);
 
 const fieldNumbers = computed(() => {
-    // Use the original fields, not the order restored from the user's column preferences.
-    const source = list.value ? fields.value : props.columns;
-    const groups = new Map<string, Field[]>();
-    for (const field of source) {
-        const group = groups.get(field.name);
-        if (group) {
-            group.push(field);
-        } else {
-            groups.set(field.name, [field]);
+    // Match the same field across layouts, even when columns have been reordered.
+    // Legacy questions can also share an ID within one layout.
+    const groups = new Map<string, Field[][]>();
+    for (const columns of [props.columns, props.listFields ?? []]) {
+        const used = new Set<Field[]>();
+        for (const field of columns) {
+            const group = groups.get(field.name) ?? [];
+            const same = group.find(entry => entry[0].id === field.id && !used.has(entry));
+            const entry = same ?? [];
+            if (!same) {
+                group.push(entry);
+                groups.set(field.name, group);
+            }
+            entry.push(field);
+            used.add(entry);
         }
     }
 
@@ -116,11 +122,14 @@ const fieldNumbers = computed(() => {
     for (const [name, group] of groups) {
         if (group.length > 1) {
             let number = 1;
-            for (const field of group) {
+            for (const fields of group) {
                 while (groups.has(numberedLabel(name, number))) {
                     number++;
                 }
-                numbers.set(field, number++);
+                for (const field of fields) {
+                    numbers.set(field, number);
+                }
+                number++;
             }
         }
     }

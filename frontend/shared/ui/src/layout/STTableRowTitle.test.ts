@@ -89,6 +89,14 @@ test('keeps the name readable with an order number, payment warning and total on
     container.style.width = '220px';
     const name = container.querySelector('.title strong')!.getBoundingClientRect();
     const number = container.querySelector('.suffix')!.getBoundingClientRect();
+    const warning = container.querySelector('.st-secondary-text')!;
+    const total = container.querySelector('.value')!;
+    for (const amount of [warning.lastElementChild!, total]) {
+        const range = document.createRange();
+        range.selectNodeContents(amount);
+        expect.soft(range.getClientRects().length).toBe(1);
+    }
+    expect.soft(warning.getBoundingClientRect().top).toBeGreaterThanOrEqual(total.getBoundingClientRect().bottom);
     expect(name.width).toBeGreaterThanOrEqual(60);
     expect(number.top).toBeGreaterThanOrEqual(name.bottom);
     expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth);
