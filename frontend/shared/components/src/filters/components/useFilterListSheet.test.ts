@@ -54,7 +54,6 @@ async function renderList(width: number) {
         },
     });
     await page.getByRole('button', { name: 'Filter', exact: true }).click();
-    await expect.element(page.getByRole('group', { name: 'Filters' }), { timeout: 10_000 }).toBeVisible();
     // Like the watchEffect of a list that fetches with the filter, so a change to the filter must be reactive
     return computed(() => selectedUIFilter.value?.build() ?? null);
 }
@@ -62,6 +61,7 @@ async function renderList(width: number) {
 describe('useFilterListSheet', () => {
     test('opens the active filters below the filter button, where + Filter adds a filter to the list', async () => {
         const builtFilter = await renderList(1000);
+        await expect.element(page.getByRole('group', { name: 'Filters' }), { timeout: 10_000 }).toBeVisible();
         expect(document.querySelector('.positionable-sheet')).not.toBeNull();
         expect(document.querySelector('.st-bottom-sheet')).toBeNull();
 
@@ -76,8 +76,17 @@ describe('useFilterListSheet', () => {
         await expect.element(page.getByRole('button', { name: 'Wissen' })).toBeVisible();
     });
 
-    test('opens the active filters in a bottom sheet on a phone', async () => {
-        await renderList(390);
+    test('opens the list of filters in a bottom sheet on a phone without active filters, and the active filters after Toepassen', async () => {
+        const builtFilter = await renderList(390);
+        await expect.element(page.getByRole('combobox', { name: 'Filter op…' }), { timeout: 10_000 }).toBeVisible();
         expect(document.querySelector('.st-bottom-sheet')).not.toBeNull();
+
+        await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
+        await page.getByRole('option', { name: 'Kapoenen' }).click();
+        await page.getByRole('button', { name: 'Toepassen' }).click();
+
+        await expect.element(page.getByRole('group', { name: 'Filters' }), { timeout: 10_000 }).toBeVisible();
+        await expect.element(page.getByTestId('filter-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Kapoenen/);
+        expect(builtFilter.value).toEqual({ groupId: { $in: ['kapoenen'] } });
     });
 });
