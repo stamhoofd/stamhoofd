@@ -1,5 +1,5 @@
 import type { SortList } from '@stamhoofd/structures';
-import { assertSort, SortItemDirection } from '@stamhoofd/structures';
+import { assertSort, LimitedFilteredRequest, SortItemDirection } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
 import { createApp, effectScope, reactive, ref } from 'vue';
 import { Column } from '#tables/classes/Column';
@@ -133,6 +133,32 @@ describe('grouped table sort', () => {
         fetch.mockResolvedValueOnce({ results: [{ id: 'a' }, { id: 'b' }] });
         table.reset();
         await expect.poll(() => table.objects.map(item => item.id)).toEqual(['a', 'b']);
+        expect(table.errorState).toBeNull();
+        table.destroy();
+    });
+
+    test('keeps the expected count and allows retry when a grouped page is still short after refreshing', async () => {
+        const first = () => ({ results: [{ id: 'a' }, { id: 'b' }], next: new LimitedFilteredRequest({ limit: 2 }) });
+        const last = { results: [{ id: 'd' }] };
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>()
+            .mockResolvedValueOnce(first())
+            .mockResolvedValueOnce(last)
+            .mockResolvedValueOnce(first())
+            .mockResolvedValueOnce(last);
+        const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount: async () => 4 } });
+        table.minimumLimit = 2;
+        table.limit = 2;
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 3);
+        await expect.poll(() => table.errorState).toBeInstanceOf(Error);
+        expect(fetch).toHaveBeenCalledTimes(4);
+        expect(table.totalFilteredCount).toBe(4);
+        expect(table.objects.map(item => item.id)).toEqual(['a', 'b']);
+
+        fetch.mockResolvedValueOnce(first()).mockResolvedValueOnce({ results: [{ id: 'c' }, { id: 'd' }] });
+        table.reset();
+        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['a', 'b', 'c', 'd']);
         expect(table.errorState).toBeNull();
         table.destroy();
     });
