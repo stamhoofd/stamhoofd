@@ -50,8 +50,9 @@
                 <STMenuItem
                     v-for="(column, index) in fields"
                     :key="list ? column.id : index"
-                    :label="fieldLabels[index]"
-                    :aria-label="fieldLabels[index]"
+                    :label="column.name"
+                    :count="fieldNumbers.get(column)"
+                    :aria-label="fieldLabel(column)"
                     check="checkbox"
                     :checked="list ? visibleListIds.has(column.id) : column.enabled"
                     :disabled="!list && column.enabled && enabledCount === 1"
@@ -98,21 +99,42 @@ const sortable = computed(() => ordered.value.filter(column => column.allowSorti
 const visibleListIds = computed(() => new Set(props.preferences.listColumns.value.map(column => column.id)));
 const enabledCount = computed(() => props.columns.filter(column => column.enabled).length);
 
-const fieldLabels = computed(() => {
-    const totals = new Map<string, number>();
-    for (const { name } of fields.value) {
-        totals.set(name, (totals.get(name) ?? 0) + 1);
-    }
-    const seen = new Map<string, number>();
-    return fields.value.map(({ name }) => {
-        if (totals.get(name) === 1) {
-            return name;
+const fieldNumbers = computed(() => {
+    // Use the original fields, not the order restored from the user's column preferences.
+    const source = list.value ? fields.value : props.columns;
+    const groups = new Map<string, Field[]>();
+    for (const field of source) {
+        const group = groups.get(field.name);
+        if (group) {
+            group.push(field);
+        } else {
+            groups.set(field.name, [field]);
         }
-        const index = (seen.get(name) ?? 0) + 1;
-        seen.set(name, index);
-        return $t('{name} ({index})', { name, index });
-    });
+    }
+
+    const numbers = new Map<Field, number>();
+    for (const [name, group] of groups) {
+        if (group.length > 1) {
+            let number = 1;
+            for (const field of group) {
+                while (groups.has(numberedLabel(name, number))) {
+                    number++;
+                }
+                numbers.set(field, number++);
+            }
+        }
+    }
+    return numbers;
 });
+
+function numberedLabel(name: string, index: number) {
+    return $t('{name} ({index})', { name, index });
+}
+
+function fieldLabel(column: Field) {
+    const number = fieldNumbers.value.get(column);
+    return number ? numberedLabel(column.name, number) : column.name;
+}
 
 function show(event: MouseEvent) {
     anchor.value = event.currentTarget as HTMLElement;

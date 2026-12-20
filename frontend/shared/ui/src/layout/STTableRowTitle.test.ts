@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
 import STTableRowTitle from './STTableRowTitle.vue';
+import STSecondaryText from '../typography/STSecondaryText.vue';
 import STThumbnail from '../typography/STThumbnail.vue';
 
 test('keeps the thumbnail and value visible when the title is truncated', () => {
@@ -74,8 +75,21 @@ test.each(['#123456', '12ab34cd'])('keeps the identifier %s visible beside a lon
     const text = document.createRange();
     text.selectNodeContents(identifier);
     expect(text.getBoundingClientRect().right).toBeLessThan(value.getBoundingClientRect().left);
-    expect(text.getBoundingClientRect().left).toBeGreaterThan(name.getBoundingClientRect().right);
+    expect(text.getBoundingClientRect().top).toBeGreaterThanOrEqual(name.getBoundingClientRect().bottom);
     expect(name.getBoundingClientRect().width).toBeGreaterThan(0);
     expect(value.scrollWidth).toBeLessThanOrEqual(value.clientWidth);
+    expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth);
+});
+
+test('keeps the name readable with an order number, payment warning and total on a phone', () => {
+    const { container } = render(STTableRowTitle, {
+        props: { title: 'Alexandra Willems', suffix: '#123456', value: '€ 134,00' },
+        slots: { right: () => h(STSecondaryText, { icon: 'warning', variant: 'warning', label: 'Nog € 123,45' }) },
+    });
+    container.style.width = '220px';
+    const name = container.querySelector('.title strong')!.getBoundingClientRect();
+    const number = container.querySelector('.suffix')!.getBoundingClientRect();
+    expect(name.width).toBeGreaterThanOrEqual(60);
+    expect(number.top).toBeGreaterThanOrEqual(name.bottom);
     expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth);
 });

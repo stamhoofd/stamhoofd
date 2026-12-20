@@ -47,10 +47,11 @@ defineSlots<{
 
 .title {
     flex: 1;
-    min-width: 0;
+    min-width: min(45%, 100px);
     display: flex;
     align-items: baseline;
-    gap: 5px;
+    flex-wrap: wrap;
+    gap: 0 5px;
 
     strong {
         min-width: 0;
@@ -62,7 +63,7 @@ defineSlots<{
 
 .suffix {
     flex-shrink: 0;
-    max-width: 65%;
+    max-width: 100%;
     overflow-wrap: anywhere;
     color: $color-gray-1;
     font-size: 13px;

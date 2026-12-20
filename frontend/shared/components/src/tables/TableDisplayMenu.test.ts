@@ -27,7 +27,7 @@ async function showMenu(mobile = false, extraColumns: Column<string, string>[] =
     const pop = vi.fn();
     render(defineComponent({
         setup() {
-            const listFields = [status];
+            const listFields = [status, ...extraColumns];
             const preferences = useTableViewPreferences(crypto.randomUUID(), listFields, ref(mobile), { 'list-row': () => [] });
             return () => h(TableDisplayMenu<string>, {
                 columns: [name, number, ...extraColumns], listFields, mobile, preferences, hasListRow: true,
@@ -144,13 +144,49 @@ test('keeps two questions named Kleur independently selectable', async () => {
     await page.getByRole('radio', { name: 'Kolommen' }).click();
     const first = field('Kleur (1)');
     const second = field('Kleur (2)');
-    await expect.element(first).toHaveTextContent('Kleur (1)');
-    await expect.element(second).toHaveTextContent('Kleur (2)');
+    expect(first.element().querySelector('.count')?.textContent).toBe('1');
+    expect(second.element().querySelector('.count')?.textContent).toBe('2');
     expect(second.element().getAttribute('aria-checked')).toBe('false');
     await second.click();
     await first.click();
     await expect.element(first).toHaveAttribute('aria-checked', 'false');
     await expect.element(second).toHaveAttribute('aria-checked', 'true');
+});
+
+test('keeps duplicate field numbers stable across reordered columns and list mode', async () => {
+    const first = shallowReactive(new Column<string, string>({ id: 'a', name: 'Kleur', enabled: false, getValue: row => row }));
+    const second = shallowReactive(new Column<string, string>({ id: 'b', name: 'Kleur', enabled: false, getValue: row => row }));
+    const { trigger } = await showMenu(false, [first, second]);
+    await page.getByRole('radio', { name: 'Kolommen' }).click();
+    await field('Kleur (2)').click();
+    expect(second.enabled).toBe(true);
+    await userEvent.keyboard('{Escape}');
+    second.index = 1;
+    first.index = 2;
+    await trigger.click();
+    await expect.element(field('Kleur (2)')).toHaveAttribute('aria-checked', 'true');
+    await page.getByRole('radio', { name: 'Lijst' }).click();
+    await field('Kleur (2)').click();
+    await expect.element(field('Kleur (2)')).toHaveAttribute('aria-checked', 'true');
+    await expect.element(field('Kleur (1)')).toHaveAttribute('aria-checked', 'false');
+});
+
+test('keeps duplicate numbers in view even for truncated questions on a phone', async () => {
+    const label = 'Welke kleur zouden jullie het liefst willen voor de nieuwe kamptrui van dit jaar?';
+    await showMenu(true, [question(label, true), question(label, false)]);
+    const option = field(label + ' (2)').element();
+    const number = option.querySelector('.count')!;
+    expect(number.textContent).toBe('2');
+    expect(number.getBoundingClientRect().right).toBeLessThanOrEqual(option.getBoundingClientRect().right);
+    expect(number.getBoundingClientRect().width).toBeGreaterThan(0);
+});
+
+test('reserves the names of other fields when numbering duplicates', async () => {
+    await showMenu(false, [question('Kleur', true), question('Kleur', false), question('Kleur (1)', true)]);
+    await page.getByRole('radio', { name: 'Kolommen' }).click();
+    expect(field('Kleur (1)').elements()).toHaveLength(1);
+    expect(field('Kleur (2)').elements()).toHaveLength(1);
+    expect(field('Kleur (3)').elements()).toHaveLength(1);
 });
 
 test('counts a question and a built-in column with the same id separately', async () => {
