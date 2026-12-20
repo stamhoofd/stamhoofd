@@ -116,21 +116,25 @@ export function getOrderListFields(columns: readonly OrderColumn[]): OrderColumn
             id: 'timeSlot', name: $t('%1GD'), icon: 'date-time',
             getValue: order => order.data.timeSlot?.timeIndex ?? null,
             compare: compareIndexStrings,
-            group: columns.some(column => column.id === 'timeSlotTime') ? {
-                sortKey: 'timeSlotTime',
-                getName: timeRange,
-                getFilter: key => ({ timeSlotTime: { $eq: key } }),
-            } : undefined,
+            group: columns.some(column => column.id === 'timeSlotTime')
+                ? {
+                        sortKey: 'timeSlotTime',
+                        getName: timeRange,
+                        getFilter: key => ({ timeSlotTime: { $eq: key } }),
+                    }
+                : undefined,
         }, order => order.data.timeSlot?.toString() ?? ''),
         new GroupedOrderField<CheckoutMethodType | null>({
             id: 'checkoutMethod', name: $t('%Zop'), icon: 'location',
             getValue: order => order.data.checkoutMethod?.type ?? null,
             compare: (a, b) => a && b ? compareCheckoutMethods(a, b) : compareIndexStrings(a, b),
-            group: columns.some(column => column.id === 'checkoutMethod') ? {
-                getDirectionLabels: alphabeticalDirections,
-                getName: key => key === null ? $t('Geen methode') : CheckoutMethodTypeHelper.getName(key),
-                getFilter: key => ({ checkoutMethod: { $eq: key } }),
-            } : undefined,
+            group: columns.some(column => column.id === 'checkoutMethod')
+                ? {
+                        getDirectionLabels: alphabeticalDirections,
+                        getName: key => key === null ? $t('Geen methode') : CheckoutMethodTypeHelper.getName(key),
+                        getFilter: key => ({ checkoutMethod: { $eq: key } }),
+                    }
+                : undefined,
         }, method),
         ...columns.filter(column => !replaced.includes(column.id)).map(groupedField),
     ];
