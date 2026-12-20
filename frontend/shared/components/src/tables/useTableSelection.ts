@@ -68,6 +68,7 @@ export function useTableSelection<Value extends TableListable>(
     const partialSelectionCount = ref<number | null | 'blocked'>(null);
     type ExclusionCheck = {
         controller: AbortController;
+        loadSignal: AbortSignal;
         queryChanged: boolean;
         total: number | null;
         counts?: { remaining: number; excluded: number };
@@ -150,7 +151,7 @@ export function useTableSelection<Value extends TableListable>(
     watch(() => props.tableObjectFetcher.totalFilteredCount, (total) => {
         if (partialSelectionCount.value !== 'blocked') {
             partialSelectionCount.value = null;
-        } else if (pendingCheck && !pendingCheck.queryChanged && pendingCheck.total === null && total !== null) {
+        } else if (pendingCheck && !pendingCheck.queryChanged && !pendingCheck.loadSignal.aborted && pendingCheck.total === null && total !== null) {
             pendingCheck.total = total;
             finishExclusionCheck(pendingCheck);
         }
@@ -622,7 +623,12 @@ export function useTableSelection<Value extends TableListable>(
     }
 
     async function checkLastExclusion(total: number | null) {
-        const check: ExclusionCheck = { controller: new AbortController(), queryChanged: false, total };
+        const check: ExclusionCheck = {
+            controller: new AbortController(),
+            loadSignal: props.tableObjectFetcher.loadSignal,
+            queryChanged: false,
+            total,
+        };
         pendingCheck = check;
         const { signal } = check.controller;
         // Pending and failed checks must never select rows revealed by widening the filter.

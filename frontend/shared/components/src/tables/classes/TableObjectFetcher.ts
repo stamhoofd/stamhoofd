@@ -78,6 +78,10 @@ export class TableObjectFetcher<O extends { id: string }> {
      */
     _abortController = new AbortController();
 
+    get loadSignal() {
+        return this._abortController.signal;
+    }
+
     nextRequest: LimitedFilteredRequest | null = null;
 
     constructor({ objectFetcher, maxLimit }: { objectFetcher: ObjectFetcher<O>; maxLimit?: number }) {

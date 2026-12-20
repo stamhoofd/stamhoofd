@@ -1084,6 +1084,7 @@ test.each([
     'new order',
     'new order before total',
     'new order after total',
+    'new order with replacement total',
 ])('checks a potentially empty partial selection without expanding it (%s)', async (scenario) => {
     const { fetcher, selection, find, items } = await mountList(3);
     setGroupedSort(fetcher);
@@ -1120,6 +1121,12 @@ test.each([
     if (scenario === 'new order after total') {
         fetcher.totalFilteredCount = 2;
     }
+    if (scenario === 'new order with replacement total') {
+        fetcher.currentEndIndex = -1;
+        fetcher.reset(true, true);
+        fetcher.objects = [items[0], items[1], items[3]];
+        fetcher.totalFilteredCount = 3;
+    }
     finish();
     await afterScroll();
     if (scenario.endsWith('before total')) {
@@ -1128,7 +1135,8 @@ test.each([
         await afterScroll();
     }
     const current = selection.buildSelectionObject();
-    if (scenario === 'failed count') {
+    if (scenario === 'failed count' || scenario === 'new order with replacement total') {
+        expect(selection.hasSelection.value).toBe(false);
         expect(current.markedRowsAreSelected).toBe(true);
         expect(current.markedRows.size).toBe(0);
     } else if (scenario.startsWith('new order')) {
